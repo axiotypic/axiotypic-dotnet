@@ -2061,13 +2061,20 @@ if they are exactly equal, so round calculated values first if tiny differences 
 ### Adjust p-values for several tests
 
 If you run 100 tests of true null hypotheses at 0.05, expect about five small p-values by chance. `PValueAdjustment`
-limits the false discovery rate instead. This is the expected share of true null hypotheses among those that you reject,
-counted as zero if you reject none. To keep it to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
+allows for the number of tests. Its methods limit one of two things:
+
+- **The chance of rejecting even one true null hypothesis.** Holm's method limits this. Use it if a single false positive
+  would be costly.
+- **The false discovery rate.** This is the expected share of true null hypotheses among those that you reject, counted
+  as zero if you reject none. The other two methods limit this. Use one of them to pick out results for further study.
+
+To keep either one to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
 
 ```csharp
 using Axiotypic.Statistics;
 
 double[] pValues = [0.01, 0.04, 0.03];
+double[] holm = PValueAdjustment.Holm(pValues);                        // 0.03, 0.06, 0.06
 double[] adjusted = PValueAdjustment.BenjaminiHochberg(pValues);       // 0.03, 0.04, 0.04
 double[] anyDependence = PValueAdjustment.BenjaminiYekutieli(pValues); // 0.055, 0.0733, 0.0733
 ```
@@ -2077,48 +2084,23 @@ open System
 open Axiotypic.Statistics
 
 let pValues = [| 0.01; 0.04; 0.03 |]
+let holm = PValueAdjustment.Holm(ReadOnlySpan pValues)                        // 0.03, 0.06, 0.06
 let adjusted = PValueAdjustment.BenjaminiHochberg(ReadOnlySpan pValues)       // 0.03, 0.04, 0.04
 let anyDependence = PValueAdjustment.BenjaminiYekutieli(ReadOnlySpan pValues) // 0.055, 0.0733, 0.0733
 ```
 
-| Method | Use it if the tests |
-| --- | --- |
-| `BenjaminiHochberg` | Are independent, or depend on each other in a suitable positive way |
-| `BenjaminiYekutieli` | May depend on each other in any way. It rejects fewer hypotheses. |
+| Method | Limits | Use it if the tests |
+| --- | --- | --- |
+| `Holm` | The chance of one or more false positives | May depend on each other in any way |
+| `BenjaminiHochberg` | The false discovery rate | Are independent, or depend on each other in a suitable positive way |
+| `BenjaminiYekutieli` | The false discovery rate | May depend on each other in any way. It rejects fewer hypotheses than `BenjaminiHochberg`. |
+
+At 0.05, Holm's method rejects only the first hypothesis above. Benjamini and Hochberg's method rejects all three, and
+accepts that some rejections may be wrong.
 
 The results are in the order of the input, and an empty input gives an empty array. A missing value or one outside 0 to
 1 throws `NumericsArgumentException`, because leaving it out would change the other results. Pass the p-values of every
 test that you ran, and not only the small ones.
-
-Holm's method answers a stricter question. It limits the chance of rejecting even one true null hypothesis. For the
-p-values above, it multiplies the smallest by 3, the next by 2 and the largest by 1, and never lets a value fall below
-the one before. That gives 0.03, 0.06 and 0.06, in the order of the input. At 0.05, Holm's method rejects only the first
-hypothesis. Benjamini and Hochberg's method rejects all three, and accepts that some rejections may be wrong. Choose
-Holm's criterion if a single false positive would be costly, and the false discovery rate to pick out results for further
-study.
-
-### Several tests at once
-
-Each test at the 5% level has a 5% chance of a false positive when there is nothing to find. With 20 independent tests,
-the chance of at least one is 64%. `MultipleComparisons.Holm` adjusts the p-values so that the chance of one or more false
-positives among all of them stays at or below the level that you compare them with.
-
-```csharp
-using Axiotypic.Statistics;
-
-double[] adjusted = MultipleComparisons.Holm([0.01, 0.04, 0.03]); // 0.03, 0.06, 0.06
-```
-
-```fsharp
-open System
-open Axiotypic.Statistics
-
-let adjusted = MultipleComparisons.Holm(ReadOnlySpan [| 0.01; 0.04; 0.03 |]) // 0.03, 0.06, 0.06
-```
-
-All three p-values are below 0.05, but only the first still is after the adjustment. The results are in the order of the
-input. The method holds however the tests depend on each other. Pass the p-value of every test that you ran, and not only
-the small ones. A missing p-value throws `ArgumentOutOfRangeException`, because leaving it out would change the others.
 
 ## Pool estimates from several studies
 
