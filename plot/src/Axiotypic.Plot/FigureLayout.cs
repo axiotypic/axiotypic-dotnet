@@ -20,7 +20,8 @@ namespace Axiotypic.Plot;
 /// <b>The rule.</b> Try automatic steps that give at least two ticks. Count axes can have fewer because
 /// their automatic ticks fall on whole numbers. Keep every visible tick the caller chose.
 /// A label counts for the room that it really takes: one that is well inside the plot area needs none
-/// beside it. A larger page can therefore never be refused when a smaller one is not.
+/// beside it. A larger page can therefore never be refused when a smaller one is not, except for a label of a text layer, which
+/// gets no room of its own.
 /// </para>
 /// </remarks>
 internal sealed partial class FigureLayout
@@ -644,7 +645,7 @@ internal sealed partial class FigureLayout
         var y = Scale(_panel.Y, area.Bottom, area.Y);
 
         var measurer = _text.ForPanel();
-        if (PlaceTexts(measurer, x, y, diagnostics, cancellationToken) is not { } texts)
+        if (PlaceTexts(measurer, x, y, theme, diagnostics, cancellationToken) is not { } texts)
         {
             return null;
         }

@@ -206,7 +206,8 @@ internal static partial class PanelPainter
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
 
-    private static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
+    /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
+    internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
         // A layer without a series belongs to the frame of the plot, so it looks like an axis.
         var color = layer.Series is { } series ? _colors[series % _colors.Length] : Ink(theme);

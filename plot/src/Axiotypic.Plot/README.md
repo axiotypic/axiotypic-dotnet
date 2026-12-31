@@ -662,7 +662,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
   [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
   Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
-  still fits when enlarged. A category axis never drops a label, so many categories need a larger page.
+  still fits when enlarged, unless the figure [names positions with text](#name-positions-with-text). A category axis
+  never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -1410,9 +1411,12 @@ Positions take the same types as points. For columns, use the same `Mark.Text` i
 - **Limits.** Only the positions count for automatic limits. A position outside fixed limits has a row in the table but
   no label on the page.
 - **Edges.** A label can go past the plot area. If it would leave the page, or its cell in a grid, layout reports
-  `NotEnoughSpace` with its row. Use a [wider margin](#change-the-margin-around-the-data), another place or a larger page.
-- **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change that.
-  The layer is no series. It takes no series color and has no legend entry, even with a title.
+  `NotEnoughSpace` with its row. Use another place, a [wider margin](#change-the-margin-around-the-data) or wider fixed
+  limits. A larger page does not always help. Layout keeps no room for labels, and other ticks can make the space beside
+  the plot area smaller.
+- **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
+  that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
+  series color and has no legend entry, even with a title.
 - **Overlaps.** Labels stay where you put them, even if they overlap.
 
 ## Fill an area to a baseline

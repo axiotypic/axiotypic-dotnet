@@ -134,6 +134,82 @@ public class TextTests
     }
 
     [Fact]
+    public void EveryLabelThatCannotBeDrawnIsReported()
+    {
+        // One script is not supported, and two labels are too long. A second layer has a fault too.
+        var axis = Axis.Linear(new Range<int>(0, 10));
+        var first = Mark.Text([5, 5, 5, 5], [2, 4, 6, 8], ["漢", new string('w', 200), "ok", new string('n', 200)]).WithKey("first");
+        var second = Mark.Text([10], [5], ["Brook"]).WithTextPlacement(TextPlacement.Right, 20).WithKey("second");
+        var prepared = Figure.Single(Panel.Create(first, second).WithX(axis).WithY(axis)).Prepare();
+
+        Assert.False(prepared.TryLayout(_page, _style, out _, out var problems));
+        Assert.Equal(
+            [
+                (PlotDiagnosticCode.UnsupportedLabel, "first", 0),
+                (PlotDiagnosticCode.NotEnoughSpace, "first", 1),
+                (PlotDiagnosticCode.NotEnoughSpace, "first", 3),
+                (PlotDiagnosticCode.NotEnoughSpace, "second", 0),
+            ],
+            problems.Select(problem => (problem.Code, problem.Layer!, problem.Row!.Value)));
+    }
+
+    [Fact]
+    public void LabelsThatAreNotDrawnCannotStopTheLayout()
+    {
+        var axis = Axis.Linear(new Range<int>(0, 10));
+        var layer = Mark.Text([5, 10], [5, 5], ["漢", "Brook"]).WithTextPlacement(TextPlacement.Right, 20).WithKey("names");
+        var plain = Plots.Points([1], [1]).WithX(axis).WithY(axis);
+        var hidden = new[] { layer.WithOpacity(0), layer.WithOpacity(0.001), layer.WithColor(new(1, 2, 3, 0)) };
+        Assert.All(hidden, text =>
+        {
+            var figure = Figure.Single(plain.Add(text)).Prepare();
+            Assert.True(figure.TryLayout(_page, _style, out var layout, out var problems));
+            Assert.Empty(problems);
+            Assert.Empty(Texts(layout));
+
+            // The layer still has its table and its place in the summary.
+            Assert.Equal(2, figure.GetTable("names").Values<string>("label").Length);
+            Assert.Contains("names (text), 2 labels", figure.Summary, StringComparison.Ordinal);
+        });
+        Assert.False(Figure.Single(plain.Add(layer.WithOpacity(0.01))).Prepare().TryLayout(_page, _style, out _, out _));
+
+        // The position of a hidden label counts for the limits, like that of a hidden point.
+        var far = Panel.Create(Mark.Text([1, 7], [1, 2], ["a", "b"]).WithOpacity(0));
+        Assert.StartsWith("X from 0.7 to 7.3.", Figure.Single(far).Prepare().Summary.Replace("7/10", "0.7", StringComparison.Ordinal)
+            .Replace("73/10", "7.3", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EachTextLayerDrawsItsOwnLabels()
+    {
+        var first = Mark.Text([1, 2], [1, 2], ["alpha", "beta"]).WithColor(new(200, 10, 20, 255));
+        var second = Mark.Text([1, 2], [1, 2], ["gamma", "delta"]).WithTextPlacement(TextPlacement.Below);
+        var panel = Panel.Create(first, second);
+        Assert.Equal(["alpha", "beta", "gamma", "delta"], Texts(Layout(panel)).Select(label => label.Text));
+
+        var page = XDocument.Parse(Svg(panel));
+        Assert.Equal("#c80a14", Fill("alpha"));
+        Assert.Equal("#c80a14", Fill("beta"));
+        Assert.Equal("#000000", Fill("gamma"));
+        Assert.Equal("#000000", Fill("delta"));
+
+        string Fill(string text) => Assert.Single(
+            Assert.Single(page.Descendants(), element => element.Name.LocalName == "title" && element.Value == text).Parent!.Descendants()
+                .Select(element => element.Attribute("fill")?.Value).OfType<string>().Distinct());
+    }
+
+    [Fact]
+    public void PositionsThatRoundTogetherAreReportedWithTheirRow()
+    {
+        var layer = Mark.Text([0L, 1L << 60, 5, (1L << 60) + 1], [1, 2, 3, 4], ["a", "b", null, "d"]).WithKey("names");
+        var layout = FigureLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(), _page, _text, out var problems, Token);
+        Assert.NotNull(layout);
+        var problem = Assert.Single(problems);
+        Assert.Equal((PlotDiagnosticCode.PrecisionLoss, "names", "x"), (problem.Code, problem.Layer, problem.Channel));
+        Assert.Contains(problem.Row, new int?[] { 1, 3 });
+    }
+
+    [Fact]
     public void ALabelCanEnterTheMarginUpToTheEdgeOfThePage()
     {
         // The position is 8 units from the right edge, and the label is 6 units wide.
@@ -298,6 +374,8 @@ public class TextTests
 
         // A page then shows a category by its name, even if the key is a number.
         Assert.Equal([true, false, false], table.Columns.Select(column => column.IsCategory));
+        var upright = Panel.Create(Mark.Text([1, 2, 3], towns, ["a", "b", "c"])).WithY(Axis.Category());
+        Assert.Equal([false, true, false], Figure.Single(upright).Prepare().GetTable("layer-1").Columns.Select(column => column.IsCategory));
 
         // Without declared levels, the text has only one of the three categories.
         var loose = Plots.Points(towns, [1, 2, 3]).Add(Mark.Text(towns, [1, 2, 3], labels)).WithX(Axis.Category());

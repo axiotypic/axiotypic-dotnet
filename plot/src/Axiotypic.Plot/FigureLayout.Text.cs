@@ -16,16 +16,16 @@ internal sealed partial class FigureLayout
     /// <summary>Finds the places of the labels in each text layer, or returns null if one cannot be drawn or leaves the page.</summary>
     /// <remarks>
     /// Text layers have a line height of their own. A tall letter in a label would otherwise move the ticks and the axes, although the
-    /// layout keeps no room for these labels.
+    /// layout keeps no room for these labels. A layer that the painter leaves out needs no place, so its labels cannot stop the layout.
     /// </remarks>
     private Dictionary<string, ImmutableArray<PlacedLabel>>? PlaceTexts(
-        TextMeasurer text, PlotScale? x, PlotScale? y, ImmutableArray<PlotDiagnostic>.Builder problems, CancellationToken cancellationToken)
+        TextMeasurer text, PlotScale? x, PlotScale? y, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder problems, CancellationToken cancellationToken)
     {
         var visible = new List<(PreparedLayer Layer, List<(int Row, string Label, PointD Position)> Rows)>();
         var valid = true;
         foreach (var layer in _panel.Layers)
         {
-            if (layer.Source is not TextSource source)
+            if (layer.Source is not TextSource source || PanelPainter.Color(layer, theme).A == 0)
             {
                 continue;
             }
@@ -39,18 +39,20 @@ internal sealed partial class FigureLayout
                     if (x!.Place(layer.Channels[0], row, out var across) == 0 && y!.Place(layer.Channels[1], row, out var down) == 0)
                     {
                         var label = source.Labels.Values[row];
-                        valid &= text.Check(label, _panel.Key, TextSource.Channel, problems, layer.Key, row);
-                        rows.Add((row, label, new(across, down)));
+                        if (text.Check(label, _panel.Key, TextSource.Channel, problems, layer.Key, row))
+                        {
+                            rows.Add((row, label, new(across, down)));
+                        }
+                        else
+                        {
+                            // Go on, so that one call reports every label that cannot be drawn or leaves the page.
+                            valid = false;
+                        }
                     }
                 }
             }
 
             visible.Add((layer, rows));
-        }
-
-        if (!valid)
-        {
-            return null;
         }
 
         // Every label is measured now, so they all get the same height and labels side by side have one baseline.
@@ -69,7 +71,7 @@ internal sealed partial class FigureLayout
                         PlotDiagnosticCode.NotEnoughSpace,
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"The label '{MessageText.Describe(label)}' in row {row} of layer '{MessageText.Describe(layer.Key)}' goes {overhang} edge of the {_place} of {_size.Width:G6} by {_size.Height:G6}. Use a larger page, smaller text, another placement or a wider axis margin."),
+                            $"The label '{MessageText.Describe(label)}' in row {row} of layer '{MessageText.Describe(layer.Key)}' goes {overhang} edge of the {_place} of {_size.Width:G6} by {_size.Height:G6}. Use another placement, smaller text, a wider axis margin or wider fixed limits."),
                         _panel.Key, layer.Key, TextSource.Channel, row));
                 }
             }

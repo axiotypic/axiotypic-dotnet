@@ -243,8 +243,10 @@ output replay the same path with the layer's opacity.
 **Text.** Select rows with a position and a nonblank label before choosing limits. Project the position with the scale
 of the marks, then apply the distance in page units, so that reversing an axis keeps the label on its side. Skip a
 position outside the limits. Measure the labels of a panel together and give them one line height, but keep it apart
-from that of the ticks. A tall letter then moves no axis. Reserve no space for labels. Report `NotEnoughSpace` for each
-one that crosses the edge of the page or of its cell. Paint in layer order, in the color of the axes by default.
+from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
+one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
+and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
+in the color of the axes by default.
 
 **Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
 start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
