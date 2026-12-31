@@ -36,7 +36,7 @@ internal readonly record struct LocalLevelUnits(double Origin, int Exponent)
         var result = Math.ScaleB(value, power);
         if (!double.IsFinite(result) || Math.Abs(Math.ScaleB(result, -power) - value) > 1e-12 * value)
         {
-            throw new OverflowException("The posterior variance cannot be represented with sufficient precision.");
+            throw new OverflowException("A variance is too large or too small for a double.");
         }
 
         return result;

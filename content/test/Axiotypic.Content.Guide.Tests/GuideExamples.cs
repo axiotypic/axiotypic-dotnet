@@ -124,6 +124,41 @@ internal sealed class GuideExamples(TextWriter output)
         page.Write(figure);
     }
 
+    public ContentReport ShowAReport(DataFrame trial, ImageBlock figure)
+    {
+        using var live = new ConsoleContentWriter(Console.Out);
+        var report = new ContentReport("Dose study", live);
+        var findings = report.AddSection("Findings");
+        var checks = report.AddSection("Checks");
+
+        checks.WriteLine($"All {trial.RowCount} rows have a response.");
+        findings.WriteLine("The response rises with the dose.");
+        findings.Write(figure);
+        checks.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+
+        HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page => page.Write(report));
+        return report;
+    }
+
+    public static void SaveAReport(ContentReport report)
+    {
+        SaveReport(report);
+
+        static void SaveReport(ContentReport report)
+        {
+            var images = MarkdownContentWriter.SaveWithImages(
+                "docs/report.md", page => page.Write(report), new ImageFolder("docs/images", "images"));
+
+            if (Directory.Exists("docs/images"))
+            {
+                foreach (var old in Directory.GetFiles("docs/images").Except(images))
+                {
+                    File.Delete(old);
+                }
+            }
+        }
+    }
+
     public void DescribeAType()
     {
         using var page = new ConsoleContentWriter(Console.Out);

@@ -3,7 +3,7 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Creates plans for learning column scales or a vocabulary from training rows.</summary>
+/// <summary>Creates plans for learning column scales, principal components or a vocabulary from training rows.</summary>
 /// <remarks>Fit the transform on training rows and apply that same fitted transform to new rows. To keep test data out
 /// of this step during validation, put the transform in a <see cref="Pipeline"/>, <see cref="SparsePipeline"/> or
 /// <see cref="TextPipeline"/>.</remarks>
@@ -15,6 +15,31 @@ public static class Transforms
     /// scale 1. For example, training values 2 and 6 have mean 4 and scale 2, so they become −1 and 1. A new value of 8
     /// becomes 2.</remarks>
     public static Standardizer Standardize() => new();
+
+    /// <summary>Replaces the columns with a smaller number that keeps as much of the variance as possible.</summary>
+    /// <remarks>The new columns are the principal components of the training rows. The variance divides by the number of
+    /// rows. If the columns have different units, fit <see cref="Standardize"/> first and pass its result to this
+    /// plan. To find clusters of the projected rows, use a <see cref="ProjectionPipeline"/>. A
+    /// <see cref="Pipeline"/> does not accept this plan. To validate it before a regressor, fit both inside a
+    /// <see cref="Regressor{TModel}"/> of your own, so that each fold learns its own axes.</remarks>
+    /// <param name="count">Number of components to keep. The training data need at least this many columns and one more
+    /// row, and must vary in this many independent directions.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number is not positive.</exception>
+    /// <example>
+    /// These rows lie on a line, so one component keeps everything. The axis is (0.71, 0.71), and each new value is the
+    /// distance along the line from the mean (1, 1).
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    /// using System.Numerics.Tensors;
+    ///
+    /// var rows = Tensor.Create(new double[] { 0, 0, 1, 1, 2, 2 }, [3, 2]);
+    /// var fitted = Transforms.PrincipalComponents(count: 1).Fit(rows);
+    /// double variance = fitted.ExplainedVariances[0]; // About 1.333
+    /// var next = Tensor.Create(new double[] { 3, 3 }, [1, 2]);
+    /// double distance = fitted.Transform(next)[0, 0]; // About 2.828
+    /// </code>
+    /// </example>
+    public static PrincipalComponents PrincipalComponents(int count) => new(count);
 
     /// <summary>Divides each column of a sparse matrix by its training population standard deviation, without centering
     /// it.</summary>
@@ -38,5 +63,28 @@ public static class Transforms
     /// double unknown = counts[1, 0]; // 0
     /// </code>
     /// </example>
-    public static WordCounter CountWords(int minDocuments = 1) => new(minDocuments);
+    public static WordCounter CountWords(int minDocuments = 1) => new(minDocuments, includesPairs: false);
+
+    /// <summary>Gives each word, and each pair of adjacent words, of the training documents a column. It counts both in each
+    /// document.</summary>
+    /// <remarks>
+    /// Counts of words alone lose the order of the words. Pairs keep some of it, so <c>cheap not quiet</c> and
+    /// <c>quiet not cheap</c> get different rows. Whether that improves predictions depends on the documents, so compare both
+    /// plans on the same folds. Most pairs are rare. With a minimum of 1, the columns can outnumber the words many times over,
+    /// and the time and memory of a fit grow with them. Start with 2. A pipeline that counts pairs cannot be saved yet.
+    /// </remarks>
+    /// <param name="minDocuments">Smallest number of training documents that must contain a word or a pair to keep it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number is not positive.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    ///
+    /// var counter = Transforms.CountWordsAndPairs(minDocuments: 1).Fit(["red blue red"]);
+    /// var names = string.Join(", ", counter.Words); // blue, blue red, red, red blue
+    /// var counts = counter.Transform(["Red, blue!", "red green blue"]);
+    /// double together = counts[0, 3]; // 1
+    /// double apart = counts[1, 3]; // 0, because "green" stands between the words.
+    /// </code>
+    /// </example>
+    public static WordCounter CountWordsAndPairs(int minDocuments) => new(minDocuments, includesPairs: true);
 }

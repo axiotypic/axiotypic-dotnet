@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Globalization;
 
@@ -99,6 +100,34 @@ public sealed class MarkdownContentWriter : ContentWriter
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Save(string path, Action<MarkdownContentWriter> write, ImageFolder? images, ContentOptions? options) =>
         Save(path, write, images, options, CalloutForm.Quotation);
+
+    /// <summary>
+    /// Saves a Markdown document as <see cref="Save(string, Action{MarkdownContentWriter}, ImageFolder?, ContentOptions?, CalloutForm)"/>
+    /// does, and says which image files it uses. You can then delete the images that only an earlier document used.
+    /// </summary>
+    /// <param name="path">The file, in a directory that exists.</param>
+    /// <param name="write">Writes the document. The writer is of no use after it returns.</param>
+    /// <param name="images">Where the images go.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <returns>
+    /// The path of each image file, in the order of the document. A path starts with <see cref="ImageFolder.Directory"/> as you gave
+    /// it, so it equals the one from <see cref="System.IO.Directory.GetFiles(string)"/> for that directory. It is empty if the
+    /// document has no images, and the directory then need not exist.
+    /// </returns>
+    /// <remarks>
+    /// This never deletes a file. The paths do not include a file that only a <see cref="RawBlock"/> links to.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="IOException">The directory does not exist, or a file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or a file cannot be replaced.</exception>
+    public static ImmutableArray<string> SaveWithImages(string path, Action<MarkdownContentWriter> write, ImageFolder images, ContentOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(images);
+        MarkdownContentWriter? document = null;
+        SavedDocument.Save(
+            path, write, (output, files) => document = new MarkdownContentWriter(output, options) { Images = images, Files = files });
+        return [.. (document?._files?.Names ?? []).Select(name => Path.Combine(images.Directory, name))];
+    }
 
     /// <summary>Writes one value as Markdown. An image shows its title and description.</summary>
     /// <param name="value">The value. A <see langword="null"/> gives no text.</param>

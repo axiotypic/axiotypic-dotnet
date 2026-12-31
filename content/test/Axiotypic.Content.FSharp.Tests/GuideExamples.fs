@@ -118,6 +118,32 @@ let saveNoFigure (Console: GuideConsole) =
         use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Never)
         page.Write figure
 
+let showAReport (Console: GuideConsole) =
+    do
+        use live = new ConsoleContentWriter(Console.Out)
+        let report = ContentReport("Dose study", live)
+        let findings = report.AddSection "Findings"
+        let checks = report.AddSection "Checks"
+
+        checks.WriteLineFormat $"All {trial.RowCount} rows have a response."
+        findings.WriteLine "The response rises with the dose."
+        findings.Write figure
+        checks.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+
+        HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
+
+let saveReport (report: ContentReport) =
+    let images =
+        MarkdownContentWriter.SaveWithImages(
+            "docs/report.md",
+            (fun page -> page.Write report),
+            ImageFolder("docs/images", "images")
+        )
+
+    if Directory.Exists "docs/images" then
+        for old in Directory.GetFiles "docs/images" |> Seq.except images do
+            File.Delete old
+
 type DoseSummary(drug: string, mean: float, lower: float, upper: float) =
     interface IContentSource with
         member _.ToContent options =

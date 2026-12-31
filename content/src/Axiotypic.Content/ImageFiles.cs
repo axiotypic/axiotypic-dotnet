@@ -20,6 +20,9 @@ internal sealed class ImageFiles(string directory, bool makesDirectory = true, P
     // Every name already saved, with the next number to try if another title gives that name.
     private readonly Dictionary<string, int> _numbers = [];
 
+    /// <summary>The name of each file, in the order of the document.</summary>
+    public List<string> Names { get; } = [];
+
     /// <summary>Saves a file and gives its name. A file from an earlier run is replaced.</summary>
     public string Save(string? title, string extension, ReadOnlySpan<byte> content)
     {
@@ -40,6 +43,7 @@ internal sealed class ImageFiles(string directory, bool makesDirectory = true, P
         var file = name + extension;
         WriteFile(file, content);
         _numbers.Add(name, 2);
+        Names.Add(file);
         if (name != first)
         {
             _numbers[first] = number;

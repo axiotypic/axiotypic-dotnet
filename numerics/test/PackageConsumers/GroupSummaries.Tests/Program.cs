@@ -11,7 +11,8 @@ var site = Col.Named<string>("site");
 var score = Col.Named<double>("score");
 var visits = DataFrame.Create(Series.Create([" A ", " B ", "B", "A", "A"], "site"),
     Series.Create([5d, 8, 6, 7, 6], "score"));
-var result = visits.WithColumn(site.Trim()).GroupByColumns(site).Summarize(
+var groups = visits.WithColumn(site.Trim()).GroupByColumns(site);
+var result = groups.Summarize(
     score.Sum(), score.Min(), score.Max(), score.CountDistinct(),
     score.Summarize("total", values => TensorPrimitives.Sum(values)));
 
@@ -23,6 +24,11 @@ if (!result.Column(site).SequenceEqual(["A", "B"])
     || !result.Column<NaInt<int>>("score_distinct").SequenceEqual<NaInt<int>>([3, 2]))
 {
     throw new InvalidOperationException("Unexpected score summary by site.");
+}
+
+if (!groups.RunningTotal(score).SequenceEqual([5d, 8, 14, 12, 18]))
+{
+    throw new InvalidOperationException("Unexpected running total by site.");
 }
 
 Console.WriteLine("Score totals for A and B are 18 and 14.");

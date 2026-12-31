@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Drawing.Raster.MixedSvgWriter
+static Axiotypic.Drawing.Raster.MixedSvgWriter.Write(Axiotypic.Drawing.Picture! picture, System.IO.Stream! stream, System.Collections.Generic.IEnumerable<string!>! parts, double scale, Axiotypic.Drawing.SvgOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
