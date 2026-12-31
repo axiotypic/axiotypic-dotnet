@@ -62,6 +62,9 @@ public sealed partial class CompiledModel
                 case Operation.LogSumExp:
                     output[0] = LogSumKernels.LogSumExp(x);
                     return;
+                case Operation.Categorical:
+                    Node.Categorical!.Forward(x, Node.Indices, output);
+                    break;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);
                     return;
@@ -415,6 +418,9 @@ public sealed partial class CompiledModel
                     return;
                 case Operation.LogSumExp:
                     LogSumKernels.AccumulateLogSumExpDerivative(dx, upstream[0], x);
+                    return;
+                case Operation.Categorical:
+                    Node.Categorical!.Reverse(x, Node.Indices, upstream, dx);
                     return;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.AccumulateThresholdDerivatives(upstream, width, LeftActive ? dx : default, dy);
