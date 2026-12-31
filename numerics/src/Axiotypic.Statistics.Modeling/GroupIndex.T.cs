@@ -64,7 +64,7 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
 
     internal override GroupIndex MapSeries(IReadOnlySeries series, string parameter)
     {
-        var keys = series.RequireType<T>(Name, parameter).AsReadOnlySpan();
+        var keys = FrameSeries<T>.Values(series.RequireType<T>(Name, parameter), parameter);
         return keys.IsEmpty ? WithoutRows() : new GroupIndex<T>(Name, Levels, Encode(Name, Levels, keys, parameter));
     }
 

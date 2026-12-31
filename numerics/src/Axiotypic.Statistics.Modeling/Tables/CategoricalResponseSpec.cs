@@ -9,9 +9,8 @@ namespace Axiotypic.Statistics.Modeling.Tables;
 
 /// <summary>Counts of labeled classes with one design row per profile.</summary>
 /// <remarks>
-/// A profile is one combination of predictor values. Each profile has one count for every class and its total is
-/// fixed. Every class uses the same design columns. A fitter estimates separate coefficients for each class relative
-/// to a reference, so the reference belongs to the fit and not to this specification.
+/// A profile is one combination of predictor values. Each profile has one count for every class.
+/// The fitting method determines which coefficients the classes share and whether to use a reference class.
 /// </remarks>
 public sealed class CategoricalResponseSpec
 {
@@ -72,9 +71,9 @@ public sealed class CategoricalResponseSpec
     /// of those axes varies fastest.
     /// </param>
     /// <remarks>
-    /// A profile with no trials keeps its row. If a predictor has the name of a profile axis, each of its rows must
-    /// hold the key of that axis, in the same type, and the predictor must have a different value for each key. A predictor
-    /// with any other name is not compared with the table.
+    /// A profile with no trials keeps its row. A predictor named after a profile axis must have the same type as its
+    /// keys and encode the expected key in each row. The keys must remain distinct after encoding. Check the row
+    /// order yourself for predictors with other names.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The table lacks the class axis, has an excluded cell, or has a count or a profile total above
@@ -95,8 +94,7 @@ public sealed class CategoricalResponseSpec
 
         var profileCount = layout.Size / classAxis.LevelCount;
         CheckDesign(classAxis, profileCount, design);
-        var positions = Enumerable.Range(0, table.Axes.Count).Where(i => i != classPosition).ToArray();
-        var varying = layout.Varying(positions);
+        var classStride = layout.Strides[classPosition];
         var counts = new int[layout.Size];
         var trials = new int[profileCount];
         for (var cell = 0; cell < counts.Length; cell++)
@@ -104,41 +102,54 @@ public sealed class CategoricalResponseSpec
             if (!table.Support[cell])
                 throw new ArgumentException($"Cell {cell} is excluded. Every class must be possible in every profile.", nameof(table));
 
-            var profile = layout.IndexOn(cell, varying);
+            // Remove the class coordinate, preserving the order of the axes before and after it.
+            var (block, after) = int.DivRem(cell, classStride);
+            var (before, level) = int.DivRem(block, classAxis.LevelCount);
+            var profile = before * classStride + after;
             // The table has already checked that the sum of all its counts fits in Int64.
             var total = trials[profile] + table.Counts[cell];
             if (total > int.MaxValue)
                 throw new ArgumentException(
                     $"The counts of profile {profile} exceed {int.MaxValue} at cell {cell}.", nameof(table));
             trials[profile] = (int)total;
-            counts[(profile * classAxis.LevelCount) + layout.Level(cell, classPosition)] = (int)table.Counts[cell];
+            counts[(profile * classAxis.LevelCount) + level] = (int)table.Counts[cell];
         }
 
-        foreach (var position in positions)
+        var axes = table.Axes.Where(axis => axis != classAxis).ToArray();
+        var stride = profileCount;
+        int[]? codes = null;
+        foreach (var axis in axes)
         {
-            var axis = table.Axes[position];
-            if (design.Schema.Inputs.FirstOrDefault(input => input.Name == axis.Name) is not { } predictor)
+            stride /= axis.LevelCount;
+            if (design.Schema.FindMainEffect(axis.Name)?.Inputs[0] is not { } predictor)
                 continue;
 
-            var codes = new int[profileCount];
-            for (var cell = 0; cell < counts.Length; cell++)
-                codes[layout.IndexOn(cell, varying)] = layout.Level(cell, position);
-            axis.ToGroups(codes).ValidateRows(design);
-            CheckDistinctKeys(axis, predictor, nameof(design));
+            var keys = axis.ToGroups([.. Enumerable.Range(0, axis.LevelCount)]);
+            // When only this axis varies, the profiles are already in key order.
+            var groups = keys;
+            if (axis.LevelCount != profileCount)
+            {
+                // Only the temporary grouping uses these codes. Reuse the buffer for the next axis.
+                codes ??= new int[profileCount];
+                for (var profile = 0; profile < profileCount; profile++)
+                    codes[profile] = profile / stride % axis.LevelCount;
+                groups = axis.ToGroups(codes);
+            }
+
+            groups.ValidateRows(design);
+            CheckDistinctKeys(keys, predictor, nameof(design));
         }
 
-        var axes = Array.ConvertAll(positions, i => table.Axes[i]);
         return new CategoricalResponseSpec(classAxis, new MultinomialResponse(counts, trials, classAxis.LevelCount), design,
             ImmutableCollectionsMarshal.AsImmutableArray(axes));
     }
 
     /// <summary>Checks that the predictor tells every key of the axis apart. Otherwise two swapped rows would look right.</summary>
-    private static void CheckDistinctKeys(TableAxis axis, DesignInput predictor, string parameter)
+    private static void CheckDistinctKeys(GroupIndex keys, DesignInput predictor, string parameter)
     {
-        var keys = axis.ToGroups([.. Enumerable.Range(0, axis.LevelCount)]);
-        var levels = new Dictionary<double, int>(axis.LevelCount);
-        var columns = new double[predictor.ColumnCount];
-        for (var level = 0; level < axis.LevelCount; level++)
+        var levels = new Dictionary<double, int>(keys.Count, SeededEqualityComparer<double>.Instance);
+        Span<double> columns = stackalloc double[1];
+        for (var level = 0; level < keys.Count; level++)
         {
             var value = predictor.ReadGroupKey(keys, level, parameter);
             // Centering and scaling can round two numbers to one. Different levels of a factor always have different columns.
@@ -150,7 +161,7 @@ public sealed class CategoricalResponseSpec
 
             if (!levels.TryAdd(value, level))
                 throw new ArgumentException(
-                    $"The predictor '{MessageText.Describe(axis.Name)}' has the same value for the keys " +
+                    $"The predictor '{MessageText.Describe(keys.Name)}' has the same value for the keys " +
                     $"'{MessageText.Describe(keys.KeyText(levels[value]))}' and '{MessageText.Describe(keys.KeyText(level))}'.",
                     parameter);
         }
@@ -161,7 +172,7 @@ public sealed class CategoricalResponseSpec
         if (design.RowCount != profileCount)
             throw new ArgumentException(
                 $"Supply one design row per profile. Expected {profileCount} and found {design.RowCount}.", nameof(design));
-        if (design.Schema.Inputs.Any(input => input.Name == classes.Name))
+        if (design.Schema.FindMainEffect(classes.Name) is not null)
             throw new ArgumentException(
                 $"The classes '{MessageText.Describe(classes.Name)}' cannot also be a predictor.", nameof(design));
     }

@@ -1756,7 +1756,9 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
-  columns before it builds a term.
+  columns before it builds a term. Both `Check` and `Bind` can need much more memory than the load. They build a dense
+  design for the study and one for any reference population, and keep a contrast for each estimand. For plans from other
+  people, lower `MaxColumns` and check the numbers of cells and estimands before binding.
 - **A plan has nothing from a study.** The file has no study rows, seeds, expected study grids or results. Category
   keys and reference profiles can still contain names.
 
@@ -1845,10 +1847,11 @@ is what the check compares with a grid.
 - **A list holds the details.** The layout gives an object with a field named `array` a meaning of its own, and a method
   can choose that name.
 - **The reader checks each part against the plan.** The plan must have a sample rule, a method and a unit for each number.
-  The number of rows must be the number of cells in any grid. The groups of a grid must be levels in the plan, and its
-  numbers must be ones that their column can hold and tell apart. Each method must have one outcome. Each note must be one
-  that a study can have under the plan. An `outsideObservedRange` note names an estimand or population that allows
-  extrapolation. Both use the `estimand` field.
+  The number of rows must be the number of cells in any grid. The groups must be levels in the plan and include every
+  group that an estimand needs. The numeric column must hold the grid values and tell them apart. The trials column must
+  hold the count per cell exactly. Each method must have one outcome. Each note must be one that a study can have under
+  the plan. An `outsideObservedRange` note names an estimand or population that allows extrapolation. Both use the
+  `estimand` field.
 - **The random streams are not in the record.** The plan and the seed give them.
 - **The environment explains a difference and proves nothing.** The same calculation can give other last digits in another
   environment. The reader accepts any text that is not blank and any number of bits from 0, because a later system can
