@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.GaussianProcesses;
 using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
@@ -24,6 +25,7 @@ internal static class SavedPosteriorFiles
         ["posterior"] = () => Fit(Mixed()),
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
         ["named"] = () => Fit(Named()),
+        ["table"] = () => Fit(Table()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(RegressionModel()),
         ["counts"] = () => Fit(Counts()),
@@ -62,6 +64,18 @@ internal static class SavedPosteriorFiles
         model.Coefficients("a", x.Build().Schema, new Normal(0, 1));
         model.Coefficients("b", x.Continuous("z", [3d, 5]).Build().Schema, new Normal(0, 1));
         return model.SamplePrior(2, 1, Token);
+    }
+
+    // Effects for two years and three sizes. The rows of the second table have no grouping.
+    internal static Model Table()
+    {
+        var years = GroupIndex.Create(Series.Create([2024, 2025], name: "year"), [2024, 2025]);
+        var sizes = GroupIndex.Create(Series.Create(["small", "large", "medium"], name: "size"), ["small", "medium", "large"]);
+        var model = new Model();
+        var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(years), Dimension.ForGroups(sizes));
+        var half = model.ZeroSumTable("half", 1, new Dimension("wave", 2), Dimension.ForGroups(sizes));
+        model.Observe("y", new Normal(table.Values + half.Values, 1), [1, 2, 3, 2, 1, 0]);
+        return model;
     }
 
     internal static Model Bounded(double lower, double upper)
@@ -251,6 +265,7 @@ internal static class SavedPosteriorFiles
         for (var chain = 0; chain < expected.Sampler?.Options.Chains; chain++)
         {
             Assert.Equal(expected.Sampler.Statistics(chain).ToArray(), actual.Sampler!.Statistics(chain).ToArray());
+            AssertSameWarmup(expected.Sampler.Warmup(chain), actual.Sampler.Warmup(chain));
         }
 
         Assert.Equal((expected.Import?.UpdateCount, expected.Import?.MoveCount, expected.Import?.Divergences),
@@ -277,6 +292,15 @@ internal static class SavedPosteriorFiles
                 Assert.Equal(first.Ancestors.ToArray(), second.Ancestors.ToArray());
                 break;
         }
+    }
+
+    // A record compares two arrays by reference, so compare the scales first and then the rest.
+    internal static void AssertSameWarmup(WarmupRecord? expected, WarmupRecord? actual)
+    {
+        Assert.NotNull(expected);
+        Assert.NotNull(actual);
+        Assert.Equal(Bits([.. expected.InverseMass]), Bits([.. actual.InverseMass]));
+        Assert.Equal(expected, actual with { InverseMass = expected.InverseMass });
     }
 
     internal static void AssertSameValues(DrawSet expected, DrawSet actual)
@@ -317,12 +341,23 @@ internal static class SavedPosteriorFiles
     }
 
     // Versions 1 and 2 have no record of the likelihood.
-    internal static Func<ParameterDraws> AsVersion(int version, byte[] bytes) => Change(bytes, (manifest, _) =>
+    internal static Func<ParameterDraws> AsVersion(int version, byte[] bytes) => Change(bytes, (manifest, arrays) =>
     {
         var content = manifest["content"]!.AsObject();
         content["version"] = version;
         content.Remove("responses");
+        if (version < 5)
+        {
+            RemoveTuning(content, arrays);
+        }
     });
+
+    // Version 5 adds the results of warm-up.
+    internal static void RemoveTuning(JsonObject content, Dictionary<string, FileArray> arrays)
+    {
+        RemoveArrays(content["sampler"]?["tuning"], arrays);
+        content["sampler"]?.AsObject().Remove("tuning");
+    }
 
     // A part that goes takes its arrays with it. Otherwise the check of the references fails first.
     internal static void RemoveArrays(JsonNode? node, Dictionary<string, FileArray> arrays)

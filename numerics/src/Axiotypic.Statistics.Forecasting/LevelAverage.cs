@@ -22,7 +22,8 @@ public sealed class LevelAverage
     public int SettingCount { get; }
 
     /// <summary>
-    /// Gets how many settings with equal weights would say as much: one divided by the sum of the squared weights.
+    /// Gets the effective number of settings, one divided by the sum of the squared weights.
+    /// It equals the number of settings when they all have equal weight.
     /// </summary>
     public double EffectiveCount { get; }
 
@@ -30,7 +31,8 @@ public sealed class LevelAverage
     public double LargestWeight { get; }
 
     /// <summary>
-    /// Gets the mean gain, from 0 to 1. The gain is the share of each surprise that the level keeps, once it has settled.
+    /// Gets the mean gain, from 0 to 1. For each setting the gain is the share of each surprise the level keeps after
+    /// many readings without gaps.
     /// </summary>
     public double Gain { get; }
 

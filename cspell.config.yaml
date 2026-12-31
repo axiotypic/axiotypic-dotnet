@@ -497,6 +497,7 @@ words:
   - Marschner
   - Mathlib
   - mathml
+  - mathop
   - mathrm
   - Mathtext
   - matérn
@@ -694,6 +695,7 @@ words:
   - pytensor
   - pytestmark
   - pᵀaᵀr
+  - qcut
   - quadpack
   - Rabee
   - Radau
@@ -772,6 +774,7 @@ words:
   - stepanov
   - Stieltjes
   - Stigler
+  - STIX
   - studentized
   - subnamespace
   - Säilynoja

@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.DataFrames.Csv;
+using System.Globalization;
+
+namespace Axiotypic.DataFrames.Import;
 
 // One lookup per text column, kept across batches. Bound both the table and the text it can keep alive.
-internal sealed class CsvTextPool
+internal sealed class TextPool
 {
     private const int MaxNames = 1_024;
     private const int MaxCharacters = 65_536;

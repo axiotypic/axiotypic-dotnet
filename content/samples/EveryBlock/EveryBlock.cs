@@ -45,6 +45,8 @@ page.WriteBlock(new TableBlock(
 
 page.WriteHeading(2, "Other blocks");
 page.WriteBlock(new CodeBlock("if dose > 10:\n\tprint('high')", "python"));
+page.WriteBlock(new EquationBlock(@"\text{response}_i = \beta_0 + \beta_1 \text{dose}_i + \varepsilon_i"));
+page.WriteLine($"The slope is {RichText.Equation(@"\beta_1")}.");
 page.WriteBlock(new CalloutBlock(CalloutKind.Note, "A value cannot act on the terminal: \e[31mthis is not red."));
 page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
 page.WriteBlock(new ImageBlock("The response rises with the dose.", ImageSource.Svg(WriteFigure))

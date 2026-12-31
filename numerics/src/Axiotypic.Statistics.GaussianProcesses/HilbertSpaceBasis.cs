@@ -164,8 +164,8 @@ public sealed class HilbertSpaceBasis
         double longestLengthScale, HilbertSpaceAccuracy accuracy = HilbertSpaceAccuracy.Standard, int maximumCount = 1000)
     {
         CheckInputs(smallestInput, largestInput);
-        CheckParameter(shortestLengthScale);
-        CheckParameter(longestLengthScale);
+        LengthScaling.Validate(shortestLengthScale);
+        LengthScaling.Validate(longestLengthScale);
         if (longestLengthScale < shortestLengthScale)
         {
             throw new ArgumentOutOfRangeException(nameof(longestLengthScale), longestLengthScale,
@@ -257,13 +257,14 @@ public sealed class HilbertSpaceBasis
             throw new ArgumentOutOfRangeException(nameof(angularFrequency), angularFrequency, "The frequency must be finite.");
         }
 
-        CheckParameters(lengthScale, variance);
+        LengthScaling.Validate(lengthScale, variance);
 
         // Riutort-Mayol et al., spectral density of the squared exponential kernel, in one dimension.
         // √S stays in the normal range wherever S does not round to zero.
         var root = Damp(RootPeriod * Math.Sqrt(variance), Math.Sqrt(lengthScale), Decay(lengthScale * angularFrequency));
         var density = root * root;
-        return double.IsFinite(density) ? density : CheckResult(ExactDensity(angularFrequency, lengthScale, variance));
+        // Rounding can hide an overflow as well as cause one. Check the top exponent in both directions.
+        return density < double.MaxValue / 2 ? density : CheckResult(ExactDensity(angularFrequency, lengthScale, variance));
     }
 
     /// <summary>Writes the heights of the sine waves at the supplied inputs, before applying weights.</summary>
@@ -297,6 +298,12 @@ public sealed class HilbertSpaceBasis
             if (Math.Abs(offset) <= HalfWidth / 2)
             {
                 var relative = offset / HalfWidth;
+                if (offset != 0 && Math.Abs(relative) < 2 * DoubleConstants.SmallestNormal)
+                {
+                    WriteSmallAngles(destination, i, offset, fromCenter: true);
+                    continue;
+                }
+
                 for (var j = 0; j < Count; j++)
                 {
                     var angle = (j + 1.0) * relative / 2;
@@ -314,12 +321,37 @@ public sealed class HilbertSpaceBasis
             }
 
             // Near an end, measure from that end. By reflection, φⱼ(c + d) = (−1)ʲ⁺¹ φⱼ(c − d).
-            var distance = DistanceToNearerEnd(inputs[i], out var isUpper) / HalfWidth;
+            var gap = DistanceToNearerEnd(inputs[i], out var isUpper);
+            var distance = gap / HalfWidth;
+            if (gap != 0 && distance < 2 * DoubleConstants.SmallestNormal)
+            {
+                WriteSmallAngles(destination, i, isUpper ? -gap : gap, fromCenter: false);
+                continue;
+            }
+
             for (var j = 0; j < Count; j++)
             {
                 var value = _amplitude * double.SinPi((j + 1.0) * distance / 2);
                 destination[i, j] = isUpper && (j & 1) == 1 ? -value : value;
             }
+        }
+    }
+
+    // For angles this small, sin(t) rounds to t and cos(t) to 1. Scale the displacement first
+    // so that dividing by the half-width does not lose a subnormal wave before the final rounding.
+    private void WriteSmallAngles(TensorSpan<double> destination, int row, double offset, bool fromCenter)
+    {
+        var step = Math.ScaleB(offset, 512) / HalfWidth * HalfPi * _amplitude;
+        for (var j = 0; j < Count; j++)
+        {
+            var sine = Math.ScaleB((j + 1.0) * step, -512);
+            destination[row, j] = fromCenter ? (j & 3) switch
+            {
+                0 => _amplitude,
+                1 => -sine,
+                2 => -_amplitude,
+                _ => sine,
+            } : (j & 1) == 0 ? Math.Abs(sine) : sine;
         }
     }
 
@@ -334,15 +366,9 @@ public sealed class HilbertSpaceBasis
     /// <exception cref="ArgumentException">The destination does not have one element per basis function.</exception>
     public void Weights(double lengthScale, double variance, Span<double> weights)
     {
-        CheckParameters(lengthScale, variance);
+        LengthScaling.Validate(lengthScale, variance);
         CheckLength(weights);
-        var (scale, root) = (RootPeriod * Math.Sqrt(variance), Math.Sqrt(lengthScale));
-        for (var j = 0; j < weights.Length; j++)
-        {
-            // At a given half-width the weight is largest where ℓω₁ = 1. That stays below 1.77e308 for any
-            // variance and half-width, so a weight cannot overflow.
-            weights[j] = Damp(scale, root, Decay(ScaledFrequency(j, lengthScale)));
-        }
+        FillWeights(lengthScale, variance, weights, default, default);
     }
 
     /// <summary>Writes the weights and how fast each changes with length scale and variance.</summary>
@@ -363,28 +389,59 @@ public sealed class HilbertSpaceBasis
     public void Weights(double lengthScale, double variance, Span<double> weights,
         Span<double> lengthScaleDerivatives, Span<double> varianceDerivatives)
     {
-        CheckParameters(lengthScale, variance);
+        LengthScaling.Validate(lengthScale, variance);
         CheckLength(weights);
         CheckLength(lengthScaleDerivatives);
         CheckLength(varianceDerivatives);
-        if (weights.Overlaps(lengthScaleDerivatives) || weights.Overlaps(varianceDerivatives) ||
-            lengthScaleDerivatives.Overlaps(varianceDerivatives))
+        if (weights.Overlaps(lengthScaleDerivatives))
         {
-            throw new ArgumentException("The destinations must not overlap.", nameof(weights));
+            throw new ArgumentException("The destinations must not overlap.", nameof(lengthScaleDerivatives));
         }
 
+        if (weights.Overlaps(varianceDerivatives) || lengthScaleDerivatives.Overlaps(varianceDerivatives))
+        {
+            throw new ArgumentException("The destinations must not overlap.", nameof(varianceDerivatives));
+        }
+
+        FillWeights(lengthScale, variance, weights, lengthScaleDerivatives, varianceDerivatives);
+    }
+
+    private void FillWeights(double lengthScale, double variance, Span<double> weights,
+        Span<double> byScale, Span<double> byVariance)
+    {
         var deviation = Math.Sqrt(variance);
         var root = Math.Sqrt(lengthScale);
+        var relative = lengthScale / HalfWidth;
+        var inverseRoot = 1 / root;
+        var inverseDeviation = 1 / deviation;
         for (var j = 0; j < weights.Length; j++)
         {
             // With t = ℓω, the weight is (2π)^¼ σ √ℓ exp(−t²/4). Its derivatives are w(1 − t²) / (2ℓ) and w / (2σ²).
             // Form each from its own factors, because w can round to zero when a derivative does not.
-            var t = ScaledFrequency(j, lengthScale);
+            var t = ScaledFrequency(j, relative);
             var decay = Decay(t);
+            if (decay == 0)
+            {
+                // Frequencies increase with j. Once the decay rounds to zero even the largest
+                // permitted scale factors leave the weight and both derivatives below range.
+                weights[j..].Clear();
+                if (!byScale.IsEmpty)
+                {
+                    byScale[j..].Clear();
+                    byVariance[j..].Clear();
+                }
+
+                return;
+            }
+
+            // The maximum over all waves and length scales occurs at ℓω₁ = 1. Even with the
+            // largest variance and half-width, it stays below 1.77e308.
             weights[j] = Damp(RootPeriod * deviation, root, decay);
-            lengthScaleDerivatives[j] =
-                CheckResult(Damp(RootPeriod / 2 * deviation * ((1 - t) * (1 + t)), 1 / root, decay));
-            varianceDerivatives[j] = CheckResult(Damp(RootPeriod / 2 * root, 1 / deviation, decay));
+            if (!byScale.IsEmpty)
+            {
+                byScale[j] = CheckResult(Damp(RootPeriod / 2 * deviation * ((1 - t) * (1 + t)), inverseRoot, decay));
+                byVariance[j] = CheckResult(Damp(RootPeriod / 2 * root, inverseDeviation, decay));
+            }
         }
     }
 
@@ -444,7 +501,7 @@ public sealed class HilbertSpaceBasis
         return Math.Max(0, isUpper ? HalfWidth - offset - error : HalfWidth + offset + error);
     }
 
-    // Roundings can take a density just below the largest double above it, so calculate such a density to 107 bits.
+    // Recompute near overflow with about 107 bits for √(2π).
     private static double ExactDensity(double angularFrequency, double lengthScale, double variance)
     {
         var squared = new ExactProductSum();
@@ -465,7 +522,7 @@ public sealed class HilbertSpaceBasis
     // Riutort-Mayol et al., approximate covariance and linear model: k(x, y) ≈ Σⱼ S(ωⱼ) φⱼ(x) φⱼ(y), so the
     // coefficient of φⱼ has standard deviation √S(ωⱼ). This is ℓωⱼ. The ratio of the length scale to the
     // half-width stays in range when ωⱼ itself does not.
-    private double ScaledFrequency(int index, double lengthScale) => (index + 1.0) * HalfPi * (lengthScale / HalfWidth);
+    private static double ScaledFrequency(int index, double relative) => (index + 1.0) * HalfPi * relative;
 
     // The square root of exp(−t²/4). It rounds to zero only for a result far below the double range.
     private static double Decay(double t) => Math.Exp(-0.125 * t * t);
@@ -480,20 +537,6 @@ public sealed class HilbertSpaceBasis
 
         var product = x * y;
         return double.IsFinite(product) ? product * decay * decay : x * decay * (y * decay);
-    }
-
-    private static void CheckParameters(double lengthScale, double variance)
-    {
-        CheckParameter(lengthScale);
-        CheckParameter(variance);
-    }
-
-    private static void CheckParameter(double value, [CallerArgumentExpression(nameof(value))] string? name = null)
-    {
-        if (!(value > 0) || !double.IsFinite(value))
-        {
-            throw new ArgumentOutOfRangeException(name, value, "The value must be finite and positive.");
-        }
     }
 
     private void CheckLength(Span<double> destination, [CallerArgumentExpression(nameof(destination))] string? name = null)

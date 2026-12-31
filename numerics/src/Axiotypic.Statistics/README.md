@@ -256,7 +256,8 @@ round the smallest values to zero.
 that is three quarters of the way from 10 to 20, giving 17.5.
 
 `Quantiles` takes several probabilities or uses equally spaced probabilities. Ties can give repeated cut points, so
-the resulting groups can differ in size. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
+the resulting groups can differ in size. To put each row in its group, use
+[`QuantileBins`](#groups-of-about-equal-size). `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
 NumPy and R also default to linear interpolation at the same positions.
 
 Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
@@ -270,6 +271,51 @@ When a quantile falls between a negative and a positive integer or decimal, roun
 first can erase the result. When computing in `double`, `Quantile`, `Quantiles` and `Describe` keep the original
 pair if conversion could lose digits. `Median` does the same for a midpoint. For example,
 `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives −0.5. Converting the two values first would give zero.
+
+### Groups of about equal size
+
+`QuantileBins` takes a number of groups and returns the
+[bins](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins)
+that split a column into them. The edges are the quantiles of the values that are present.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var score = Col.Named<double>("score");
+ReadOnlyDataFrame training = [ReadOnlySeries.Create([31.0, 40, 44, 52, 47, 60], "score")];
+
+var thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high");
+var grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds));
+// thirds.Edges = 42.666666666666664, 48.666666666666664
+// group = low, low, middle, high, middle, high
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let score = Col.Named<float>("score")
+let training = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 31.; 40.; 44.; 52.; 47.; 60. |], "score"))
+
+let thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high")
+let grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds))
+```
+
+Use `thirds` on new scores to put them in the training groups. The ends are open, so a new score below 31 is low and one
+above 60 is high.
+
+Equal values always share a group. If many are equal, quantiles repeat and there are fewer groups than you asked for.
+`QuantileBins` then throws `ArgumentException`. Pass `allowFewer: true` to accept them and read how many there are from
+`Count`. By default a value equal to an edge goes in the group below it. `ClosedSide.Left` puts it in the group above.
+
+A method such as `InvertedCdf` picks one of the values as the edge. Closed on the left, the lowest group can then be
+empty, even if all values differ.
+
+An edge is a `double`. If a quantile rounds across a value, the edge moves to the nearest `double` that keeps the value
+in its group. Two large whole numbers can be too close for any `double` to separate them, and that is an error.
 
 ## Skewness, kurtosis and Describe
 
@@ -2295,6 +2341,11 @@ You decide what a size means. Here it is the number of pupils who start in each 
   and the number of the study. Other sizes and the number of workers change nothing. Reusing the same draws can reduce
   the random error of the difference when the two plans tend to succeed on the same data. Use another seed to check a
   result independently.
+- **Compare two analyses with one run each.** Give both runs the same seed, the same sizes and the same `generate`. They
+  then analyze the same data, and each report counts its own failures. If one run did both analyses, a study in which one
+  of them failed would have no result for the other either. Do not catch the exception and return null instead. The
+  study then counts as completed, so `Missing` stays the same and the rate has no bounds. The goal also gets the null. A
+  goal such as `result => result is { PValue: <= 0.05 }` counts it as a miss, and one that does not expect it can throw.
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
@@ -2320,6 +2371,28 @@ if (rate.Missing > 0)
 allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
 only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
 not pass its checks.
+
+The report does not keep the data. To look into a failure, make the data again from the same random numbers. `generate`
+is the function that you gave to `Run`:
+
+```csharp
+var report = reports[0];
+var failed = report.Outcomes.First(outcome => outcome.Status == StudyStatus.Failed);
+var random = PhiloxStreams.Create(report.Seed, report.Streams.Operation, report.Size, failed.Study.Index);
+random.NextUInt64(); // The seed of the analysis comes first. It is also in failed.Study.AnalysisSeed.
+var (data, gain) = generate(report.Size, random);
+```
+
+```fsharp
+let report = reports[0]
+let failed = report.Outcomes |> Seq.find (fun outcome -> outcome.Status = StudyStatus.Failed)
+let random = PhiloxStreams.Create(report.Seed, report.Streams.Operation, report.Size, failed.Study.Index)
+random.NextUInt64() |> ignore // The seed of the analysis comes first. It is also in failed.Study.AnalysisSeed.
+let study = generate report.Size random
+```
+
+With that seed, the analysis does what it did in the run. You can also give a Bayesian fit another seed or more draws, to
+see whether the data or the draws caused the failure. The study still counts as failed in the plan.
 
 If you cancel the token, `Run` returns the studies that finished and does not throw. The others count as missing. Pass a
 fresh `StudySimulationProgress` to follow a long run from another thread.

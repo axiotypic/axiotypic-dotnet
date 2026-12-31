@@ -13,13 +13,14 @@ internal sealed class FormulaRows
 {
     private readonly DesignSchema _schema;
     private readonly Column[] _columns;
+    private readonly Dictionary<string, int> _positions;
 
     internal FormulaRows(DesignSchema schema, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, CancellationToken token)
     {
         _schema = schema;
-        var positions = Enumerable.Range(0, schema.Inputs.Count).ToDictionary(i => schema.Inputs[i].Name, StringComparer.Ordinal);
-        var (background, referenceCount) = ReadInputs(reference, positions, nameof(reference), token);
-        var (queries, queryCount) = ReadInputs(rows, positions, nameof(rows), token);
+        _positions = Enumerable.Range(0, schema.Inputs.Count).ToDictionary(i => schema.Inputs[i].Name, StringComparer.Ordinal);
+        var (background, referenceCount) = ReadInputs(reference, _positions, nameof(reference), token);
+        var (queries, queryCount) = ReadInputs(rows, _positions, nameof(rows), token);
         ReferenceCount = referenceCount;
         QueryCount = queryCount;
         _columns = new Column[schema.Inputs.Count];
@@ -51,7 +52,10 @@ internal sealed class FormulaRows
         if (design.Missing.Count != 0)
         {
             var missing = design.Missing[0];
-            throw new ArgumentException($"Missing '{missing.Input}' in comparison for query {query} at batch row {missing.Row}.");
+            var fromQuery = (mask & (1 << _positions[missing.Input])) != 0;
+            var row = fromQuery ? query : first + missing.Row;
+            var parameter = fromQuery ? "rows" : "reference";
+            throw new ArgumentException($"Missing '{missing.Input}' at row {row}.", parameter);
         }
 
         return design;

@@ -18,7 +18,8 @@ Every backtest reports the first two so you can compare them with your chosen me
 
 ## Forecast a year
 
-`LastSeason` repeats the previous year in the [SeasonalForecast sample](../../samples/SeasonalForecast/README.md).
+`LastSeason` repeats the previous year in the
+[SeasonalForecast sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/samples/SeasonalForecast/README.md).
 Run it in C# or F# to see the forecast and prediction interval for each month and the year.
 
 `income` holds five years of monthly income, one row for each month, starting in January.
@@ -46,8 +47,10 @@ Console.WriteLine(forecast);
 ```
 
 ```fsharp
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Forecasting
 
+let income = Income.monthly // From Income.fs in the samples
 let method = Forecasters.LastSeason(season = 12)
 let forecast = method.Fit(income).Forecast(horizon = 12)
 let january = forecast.Periods[0].Point
@@ -96,13 +99,13 @@ let bestGain = model.GetBestSetting().Gain
 
 - **Each path is one possible year.** `year.GetPath(0)` holds its 12 months. To ask about a running balance or the worst
   month, work out the answer for each path, then count or average the answers. Do not add up the ranges of the months.
-- **The gain** is the share of each surprise that the level keeps. At 0 the level never moves. At 1 the last month is the
-  best guess for the next.
-- **The best single setting is for comparison.** Other software often reports it. Its range is too narrow because it
-  treats the setting as known, as the table below shows. `GetBestSetting().Model` gives its forecast.
-- **An average can fail to settle.** The method doubles the number of settings up to 4,096. If the average still moves,
-  `IsStable` is false and each forecast throws an exception. A backtest then ends too. `Rounds` holds the diagnostics.
-  The method never uses the best single setting instead.
+- **The gain** is the share of a surprise that the level keeps once the readings have been regular for long enough.
+  The share can differ at the start and after a gap. At gain 0 the level never moves. At 1 each reading is exact.
+- **The best single setting is for comparison.** `GetBestSetting().Model` treats that setting as known. This can make
+  the range too narrow, as in the trial below.
+- **An average can fail to settle.** The method starts with 128 settings. It doubles the count up to 4,096 and checks
+  the weights, averages and range limits after each doubling. It needs two passes in a row by the last round. If it
+  falls short, `IsStable` is false and a forecast or backtest throws. `Rounds` holds each round's results.
 - **A seed repeats the paths.** The number of workers does not change them. Path i draws from
   `PhiloxStreams.Create(seed, RandomStreamOperation.NumericsForecast, run, i)`. Give each forecast in a study its own
   `run`. A backtest uses 10,000 paths and a seed of 0, as `Forecast(12)` does.
@@ -118,13 +121,14 @@ with a gain of 0.3. A good 90% range holds about 90% of the totals.
 | 60 | 89.7% | 84.1% | 99.9% | 58.7% |
 | 120 | 89.7% | 87.3% | 100.0% | 57.7% |
 
-Every average settled. The data came from the model that was fitted. Real data will not, so expect less coverage in use.
+Every average settled. The trial used data from the fitted model. On other data, coverage can be higher or lower.
 `AnnualCoverageTests` repeats the trial with a seed of 235. It runs only on request and takes about 100 minutes
 on four cores.
 
 ## Supply the variances of a changing level
 
-Run the [LocalLevel sample](../../samples/LocalLevel/README.md) in C# or F# to see how the range widens each month.
+Run the [LocalLevel sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/samples/LocalLevel/README.md)
+in C# or F# to see how the range widens each month.
 
 If you know how much the level moves, give `LocalLevel` the variance of a change per period and the variance of a
 measurement error. Both are fixed. The method assumes independent normal changes and errors and accounts for the
@@ -179,16 +183,17 @@ let nextJanuary = nextYear.Periods[0].Point
 let struct (least, most) = nextYear.Total.GetInterval(level = 0.90)
 ```
 
-- **The trend.** `Trend.Linear` keeps the last slope for good. `Trend.Damped` keeps the share `damping` of it after each
-  month, so growth levels off. `Trend.None` has no slope.
+- **The trend.** `Trend.Linear` forecasts a constant slope. `Trend.Damped` adds the current slope to the level, then
+  multiplies the slope by `damping` for the next month. The expected level approaches a limit. `Trend.None` has no slope.
 - **The season.** Each month has its own effect. With a `seasonVariance` of 0, the effects never change. Use a season of
   1 for none.
 - **The starting values are unknown.** The first readings settle them. A season of 12 needs a known value for each of its
   months, and a trend needs one value more, in a month that already has one. With less, `Fit` throws an exception that
-  says how many it needs. That is the least that gives an answer, and a range from so little history is wide.
+  says how many it needs. Even with enough readings, a damped slope may have faded too much to estimate.
 - **Missing months.** Mark them with NaN. Those before the first known value have no effect.
-- **Time.** In a Release build in a cloud container, fitting these 60 months took about 0.03 seconds. A long season, such
-  as 365 days, takes far longer.
+- **Cost.** The filter stores square matrices with one row per state entry, including an entry for each part of the
+  season. Long seasons can take much more memory and time. Limit the season length when it comes from outside your
+  program.
 
 ## Track several quantities at once
 
@@ -277,8 +282,8 @@ independent between periods and independent of the start.
   once before the first reading. A wrong choice gives different results that can still look reasonable.
 - **Give every period an entry.** Mark each missing reading with NaN. The filter then uses only the other readings of
   that period and the covariance of their errors. If there are none, the prediction stands and the log likelihood stays
-  the same. `new FilterPeriod(move)` is a period without a measurement. This assumes that no reading is missing
-  because of its value, as when a sensor fails above some limit.
+  the same. `new FilterPeriod(move)` is a period without a measurement. If a sensor fails above a limit, its failure
+  tells you something about the value. Marking it as missing discards that information.
 - **Keep the history if you need it.** `KalmanFilter.RunWithHistory` returns a `FilterUpdate` for each period. It holds
   the state before the readings (`Prediction`), each reading minus the value predicted for it (`Residual`) and the state
   after them. A later reading never changes an earlier entry.
@@ -296,20 +301,18 @@ independent between periods and independent of the start.
 The start needs finite variances. If you know nothing about a single level, use `Forecasters.LocalLevel` without a
 starting level instead.
 
-The calculation keeps its intermediate sums exact, so the time rises steeply with the size of the state and with the
-number of readings used together. On one machine, a period with one reading took 0.07 ms for a state of 2 entries, 0.8 ms
-for 10 and 94 ms for 49. If the errors in a period fall into independent groups, call `Observe` once for each group. The
-result is the same apart from rounding.
+The cost rises steeply with the size of the state and the number of readings used together. If the measurement errors
+fall into independent groups, you can call `Observe` once per group without moving the state between calls. The results
+agree in exact arithmetic. Rounding can affect the answer or whether an update succeeds.
 
 ## What a range means
 
-A forecast of 5029 will be wrong. The range says by how much it is likely to be wrong. If a method makes many forecasts
-with 90% ranges, about 90 of every 100 outcomes should fall inside. About 10 should fall outside, so a miss now and then
-is no fault.
+A prediction interval describes uncertainty about the outcome. Under the assumptions of the two simple methods, about
+90 of every 100 outcomes should fall inside their 90% intervals over many independent trials with nonzero variance.
 
 - **The range of the year is not the sum of the monthly ranges.** Adding up the 12 low ends and the 12 high ends gives
-  4718 to 5340 here, which is more than three times too wide for this method. Some months come in high and others low,
-  and part of that cancels. Read the range from `forecast.Total`.
+  4718 to 5340 here, more than three times as wide as the interval for the total. High and low errors can cancel.
+  Read the range from `forecast.Total`.
 - **Steady growth makes ranges miss.** Both methods assume that the changes average zero, so neither expects growth. If
   a series climbs by about the same amount each month, the outcomes come in high. With `LastValue`, they are further off
   each month ahead, and its ranges soon miss. With `LastSeason`, each month of the next year is off by about a year's
@@ -346,9 +349,9 @@ nothing after it. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/blo
 with a straight line on series that wander at random, shuffled validation reported an error of 2.06, and the next 12
 months gave 3.96. Repeating the last value gave 2.59, so shuffled validation also made the worse method look better.
 
-Both versions of the [Backtest sample](../../samples/Backtest/README.md) extend the straight line that fits the
-history best. To write a method, derive from `Forecaster` and `ForecastModel`. This one gives a single number for
-each month and no range.
+The [Backtest sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/samples/Backtest/README.md)
+extends the straight line that fits the history best. To write a method, derive from `Forecaster` and `ForecastModel`.
+This one gives a single number for each month and no range.
 
 ```csharp
 using Axiotypic.Statistics;
@@ -424,16 +427,16 @@ Last season (12)  116.7         2.369                38%
 
 It ends by comparing the errors in words, and then says what to be careful about. Here the straight line does not beat
 repeating last year, for single months or for the total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give
-the same answers to a program. Each is true only if the figure under **Error** is smaller for the method than for both
-simple forecasts. If you test one of those two as the method, it ties with itself, so the answer is false.
+the same answers to a program. Each compares the mean absolute errors before rounding for display. The method must
+beat both simple forecasts. If you test one of those two, it ties with itself, so the answer is false.
 
 - **Error** is how far the forecasts missed on average, in the unit of the series, counting misses up and down alike.
 - **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
   unit, so you can compare a large department with a small one. Compare it between the rows, and not with 1, because
-  forecasts further ahead miss by more. Percentage errors are left out: they fail when a month is near zero.
+  forecasts further ahead often miss by more. The yearly score uses the same monthly divisor as the monthly score.
 - **Held by 90% range** should be close to 90%. If a share uses only some known outcomes, the report says how many.
   Others can lack a range or be too large to compare. The ranges for the total of `Last season (12)` held it only 38%
-  of the time, so do not use the range of 4939 to 5119 above for a budget. It is too narrow for this series.
+  of the time. That gives reason to question the range of 4939 to 5119 above.
 
 **Do not read too much into one test.** The 24 starting points share most of their months. Only two of them forecast
 separate years, and the report says so. A small difference between two methods can be chance, and the better one here
@@ -483,12 +486,13 @@ Each figure is also a property. `report.Method`, `report.LastValue` and `report.
 - **Have enough history.** `LastValue` needs two known values. `LastSeason` needs a known value for each part of the
   season and a second one for at least one part. A test needs these before the first starting point. With no missing
   months, add the season, the months ahead and the number of starting points to get the minimum of 48 in the example.
-- **Allow space for the report.** Each method keeps one prediction per starting point and period ahead, plus one total
-  per starting point. The number of single-period predictions per method must fit in one array.
+- **Allow space for the report.** Each of the three methods keeps one prediction per starting point and period ahead,
+  plus one total per starting point. The single-period predictions for one method must fit in one array. Limit the
+  horizon, number of starting points and path count to what your program can afford before you call the library.
 
-An infinite value is refused. If a series never changes, its range has no width. The scaled error would then divide by
-zero, so it leaves out those starting points, and the report says how many. It does the same if a history has no two
-neighboring months that are both known.
+The library rejects infinite values. For a constant history the two simple methods give ranges of zero width, while
+`LocalLevel()` cannot estimate the variances. A scaled error needs a positive, finite mean absolute change between
+consecutive months with known values. The report says how many single periods it omitted from the scaled error.
 
 ## Formulas
 

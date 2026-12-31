@@ -15,6 +15,7 @@ internal readonly record struct EquatableDiagnostic
     public EquatableDiagnostic(
         DiagnosticDescriptor descriptor,
         string filePath,
+        int treeOrdinal,
         TextSpan textSpan,
         LinePositionSpan lineSpan,
         string typeName,
@@ -22,6 +23,7 @@ internal readonly record struct EquatableDiagnostic
     {
         Descriptor = descriptor;
         FilePath = filePath;
+        TreeOrdinal = treeOrdinal;
         TextSpan = textSpan;
         LineSpan = lineSpan;
         TypeName = typeName;
@@ -30,6 +32,12 @@ internal readonly record struct EquatableDiagnostic
 
     public DiagnosticDescriptor Descriptor { get; }
     public string FilePath { get; }
+
+    /// <summary>
+    /// The number of earlier syntax trees with the same path. Trees made in memory often have an empty path.
+    /// </summary>
+    public int TreeOrdinal { get; }
+
     public TextSpan TextSpan { get; }
     public LinePositionSpan LineSpan { get; }
     public string TypeName { get; }
@@ -38,12 +46,14 @@ internal readonly record struct EquatableDiagnostic
     public static EquatableDiagnostic Create(
         DiagnosticDescriptor descriptor,
         Location location,
+        Compilation compilation,
         string typeName,
         string? argument = null)
     {
         return new EquatableDiagnostic(
             descriptor,
             location.SourceTree?.FilePath ?? string.Empty,
+            GetTreeOrdinal(location.SourceTree, compilation),
             location.SourceSpan,
             location.GetLineSpan().Span,
             typeName,
@@ -54,11 +64,17 @@ internal readonly record struct EquatableDiagnostic
     {
         object?[] arguments = Argument is null ? [TypeName] : [TypeName, Argument];
 
+        var ordinal = 0;
         foreach (var tree in compilation.SyntaxTrees)
         {
-            if (tree.FilePath == FilePath && tree.Length >= TextSpan.End)
+            if (tree.FilePath == FilePath && ordinal++ == TreeOrdinal)
             {
-                return Diagnostic.Create(Descriptor, Location.Create(tree, TextSpan), arguments);
+                if (tree.Length >= TextSpan.End)
+                {
+                    return Diagnostic.Create(Descriptor, Location.Create(tree, TextSpan), arguments);
+                }
+
+                break;
             }
         }
 
@@ -66,5 +82,24 @@ internal readonly record struct EquatableDiagnostic
             ? Location.None
             : Location.Create(FilePath, TextSpan, LineSpan);
         return Diagnostic.Create(Descriptor, location, arguments);
+    }
+
+    private static int GetTreeOrdinal(SyntaxTree? sourceTree, Compilation compilation)
+    {
+        var ordinal = 0;
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            if (tree == sourceTree)
+            {
+                return ordinal;
+            }
+
+            if (tree.FilePath == sourceTree?.FilePath)
+            {
+                ordinal++;
+            }
+        }
+
+        return 0;
     }
 }

@@ -17,7 +17,7 @@ internal static class HostileText
         "-", "--", "---", "- ", "+ ", "++", "* ", "> ", "1. ", "2) ", "a. ", "iv) ", "(b) ", ":", "::", ":::", ": ", "Table: ", "%", "...", "\"", "'", "(c)",
         "[", "]", "[x]", "[ ] ", "[^1]", "[a](b)", "![", "!", "(", ")", "{", "}", "{.a}", "{#b}", "{{< env HOME >}}", "&", "&amp;", "&#35;", "&copy", ";",
         "<", ">", "<b>", "</td>", "<script>alert(1)</script>", "<!--", "-->", "<!-- -->", "<https://a.example>", "https://a.example/x", "www.a.example",
-        "a@b.example", "@user", "mailto:a@b.example", ":smile:", ":100:", "12:30:45", "|---|", "+---+", "---:", "</code>", "</strong>", "<br>", "\"", "' onload='x",
+        "a@b.example", "@user", "mailto:a@b.example", ":smile:", ":100:", "12:30:45", "|---|", "+---+", "---:", "</code>", "</strong>", "<br>", "\"", "' onload='x", "select",
     ];
 
     public static string Next(Random random)
@@ -44,7 +44,19 @@ internal static class HostileText
             (RunStyle)random.Next(4),
             random.Next(4) is 0 ? new Uri($"https://a.example/(x)_y_?q={Uri.EscapeDataString("|&*")}&copy;=[{random.Next(3)}]") : null))]);
 
+    /// <summary>The same with equations among the parts. A subscript of each equation is text of the same kind.</summary>
+    public static RichText NextWithEquations(Random random) => Enumerable.Range(0, random.Next(1, 5)).Aggregate(
+        NextStyled(random),
+        (text, _) => (random.Next(3), RichText.Equation($"x_{{{Equation.Text(Next(random))}}}")) switch
+        {
+            (0, var equation) => text + equation,
+            (1, var equation) => text + RichText.Link(equation, new Uri("https://a.example/")),
+            _ => text + NextStyled(random),
+        });
+
     /// <summary>What a reader must get back: the same text, with an escape for each character that acts on a terminal.</summary>
     public static RichText Shown(RichText text) =>
-        RichText.FromRuns([.. text.Runs.Select(run => run with { Text = DisplayText.Escape(run.Text) })]);
+        RichText.FromRuns([.. text.Runs.Select(run => run.Equation is { } equation
+            ? MarkdownReader.Equation(equation.ToMarkdown(Encoding.UTF8), run.Target)
+            : run with { Text = DisplayText.Escape(run.Text) })]);
 }

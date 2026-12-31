@@ -40,6 +40,8 @@ internal readonly record struct MomentWeights(double Decay, double Total, double
 // https://github.com/stan-dev/stan/blob/develop/src/stan/mcmc/var_adaptation.hpp
 internal sealed class MassAdaptation
 {
+    internal const int MinimumIterations = 20;
+
     private readonly int _initial;
     private readonly int _last;
     private readonly double[] _mean;
@@ -57,7 +59,7 @@ internal sealed class MassAdaptation
     internal MassAdaptation(int coordinateCount, int iterations, MassAdaptationMode mode = MassAdaptationMode.Position,
         Action<MetricSetup>? report = null)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 20);
+        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, MinimumIterations);
         _initial = iterations < 150 ? 3 * iterations / 20 : 75;
         _last = iterations - (iterations < 150 ? iterations / 10 : 50);
         _end = iterations < 150 ? _last : WindowEnd(_initial, 25);
