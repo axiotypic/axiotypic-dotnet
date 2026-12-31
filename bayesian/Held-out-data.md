@@ -144,6 +144,9 @@ that were fitted to the same scores, so it makes the model look better than it i
   can then tell whether a group uses its own value of an effect that you did not name, or its own proportions from
   `ProportionsBy`. Without that, it can miss such an effect if only one group has rows, or if each group also uses the
   values of the others, such as their mean.
+- **Effects that add up to zero.** A new group has no effect of that kind, so the call refuses
+  [`ZeroSumEffects`](Groups.md#make-the-effects-add-up-to-zero) for the groups that you average over. They can describe
+  something else, such as the questions that each person answers.
 - **How it numbers the groups.** `Unit` is the position of a group in the effect that the model declares first. The order
   of the names does not matter.
 - **Three or more effects.** The number of points grows quickly with each effect, so the call takes at most two.

@@ -800,6 +800,12 @@ public sealed class GroupPairAverageTests
         { "rowsShares", [0, 1, 2], "'y' also depends on 'other'" },
         { "rowsShares", [2, 2, 2], "'y' also depends on 'other'" },
         { "centerShares", [2, 2, 2], "'y' also depends on 'other'" },
+        // The effects of all people add up to zero, so each one depends on every sampled value.
+        { "rowsZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "rowsZeroSum", [1, 1, 1], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "rowsZeroSumLessFirst", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "centerZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "centerZeroSum", [2, 2, 2], "'y' also depends on 'other', which has effects that add up to zero" },
     };
 
     // The model has three groups and three rows. One or two effects have names, and 'other' has none.
@@ -819,6 +825,8 @@ public sealed class GroupPairAverageTests
                     GroupIndex.Create(Series.Create(codes, name: "person"), [2, 1, 0])),
                 "namedRows" => model.Parameter("other", new Normal(0, 1), new Dimension("person", 3)),
                 "rowsShares" or "centerShares" => model.Proportions("other", new Dirichlet(2, 3, 4), new Dimension("person", 3)),
+                _ when use.Contains("ZeroSum", StringComparison.Ordinal) =>
+                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people)),
                 _ when use.Contains("Proportions", StringComparison.Ordinal) =>
                     model.ProportionsBy("other", new Dirichlet(2, 3), people)[1],
                 _ => model.ParameterBy("other", new Normal(0, 1), people),
@@ -826,7 +834,7 @@ public sealed class GroupPairAverageTests
             var values = use switch
             {
                 _ when use.EndsWith("LessMean", StringComparison.Ordinal) => other - (Functions.Sum(other) / 3),
-                "rowsLessFirst" => other - other[0],
+                _ when use.EndsWith("LessFirst", StringComparison.Ordinal) => other - other[0],
                 "centerContrast" or "rowsContrast" => Functions.Dot(
                     new System.Numerics.Tensors.ReadOnlyTensorSpan<double>(contrast, [3, 3]), other),
                 _ => other,
@@ -849,6 +857,32 @@ public sealed class GroupPairAverageTests
             var error = Assert.Throws<ArgumentException>(nameof(averageOver),
                 () => model.LogLikelihood(fit, "y", averageOver, cancellationToken: Token));
             Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // The effects of the items, or of the people that someone rates, stay the same for a new person. Only their own effect
+    // is averaged, so the exact density is that of a normal distribution.
+    [Theory]
+    [InlineData("item", 2)]
+    [InlineData("person", 3)]
+    public void ZeroSumEffectsOfSomethingElseMatchTheExactDensity(string dimension, int count)
+    {
+        int[] codes = [0, 0, 1, 1, 2, 2];
+        int[] others = count == 2 ? [0, 1, 0, 1, 0, 1] : [1, 2, 0, 2, 0, 1];
+        double[] y = [0.1, 0.4, -0.3, 0.9, 0.2, -0.6];
+        var people = People(codes, 3);
+        var model = new Model();
+        var other = model.ZeroSumEffects("other", 0.7, new Dimension(dimension, count));
+        var level = model.ParameterBy("level", new Normal(0, 0.9), people);
+        model.Observe("y", new Normal(level[people] + other[(ReadOnlySpan<int>)others], 0.5), y);
+        var fit = model.Sample(new NutsOptions(1619) { Chains = 1, Warmup = 50, Draws = 1 }, cancellationToken: Token);
+        var effects = new double[count];
+        fit["other"].CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(effects, [1, 1, count]));
+        var values = Values(model.LogLikelihood(fit, "y", ["level"], cancellationToken: Token));
+        for (var g = 0; g < 3; g++)
+        {
+            double[] rest = [y[2 * g] - effects[others[2 * g]], y[(2 * g) + 1] - effects[others[(2 * g) + 1]]];
+            Assert.Equal(MultivariateNormal(rest, [0, 0], 0.9, 0, 0, 0.5), values[g], 1e-6);
         }
     }
 
