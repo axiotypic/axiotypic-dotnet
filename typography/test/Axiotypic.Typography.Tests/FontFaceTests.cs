@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Typography.Internal.Fonts;
@@ -737,6 +738,16 @@ public class FontFaceTests
         var file = File.OpenRead(PathOf("NotoSansHebrew-Regular.ttf"));
         file.Dispose();
         AssertUnreadable(file);
+    }
+
+    [Fact]
+    public void AnOpenWriteOnlyStreamIsRefusedAsUnreadable()
+    {
+        using var stream = new GZipStream(Stream.Null, CompressionMode.Compress);
+
+        AssertUnreadable(stream);
+
+        Assert.True(stream.CanWrite);
     }
 
     [Theory]
