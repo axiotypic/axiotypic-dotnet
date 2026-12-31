@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Causal.Dag.GetVariable(string! id) -> Axiotypic.Causal.DagVariable!
+Axiotypic.Causal.Dag.TryGetVariable(string! id, out Axiotypic.Causal.DagVariable? variable) -> bool
