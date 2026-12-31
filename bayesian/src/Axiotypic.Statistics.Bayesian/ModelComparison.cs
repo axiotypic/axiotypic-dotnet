@@ -18,12 +18,20 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
     /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
     internal string[]? Answers { get; init; }
 
+    /// <summary>Gets the original reports if any continuous measurement was censored.</summary>
+    internal ValueRange[]? Ranges { get; init; }
+
+    /// <summary>Gets the entry limits for a truncated sample, before intersection with the distribution's support.</summary>
+    internal Interval[]? Selection { get; init; }
+
     /// <summary>Describes a response of a model, so that every score of it holds the same information.</summary>
     internal static ScoringTarget For(ObservedFactor observed, int[]? groups = null) =>
         new(observed.Name, observed.Kind, observed.Data, observed.Trials, groups, observed.UpperCounts,
             observed.Terms.Multivariate?.Columns ?? 1, observed.Target)
         {
             Answers = observed.Answers,
+            Ranges = observed.Ranges,
+            Selection = observed.Selection,
         };
 
     internal string? Mismatch(ScoringTarget other)
@@ -31,6 +39,16 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
         if (Name != other.Name)
         {
             return "The response names differ.";
+        }
+
+        if (!Selection.AsSpan().SequenceEqual(other.Selection))
+        {
+            return "The truncation limits differ.";
+        }
+
+        if (!Ranges.AsSpan().SequenceEqual(other.Ranges))
+        {
+            return "The observed value ranges differ.";
         }
 
         // The distributions can differ. A probability and a density have different units, so their ratio means nothing.
@@ -203,7 +221,7 @@ public sealed class ModelComparison : IContentSource
     /// <summary>Compares like criteria on the same named response, observed values or ranges, trial counts and grouping.</summary>
     /// <remarks>
     /// The distributions can differ, such as binomial and beta-binomial models of the same counts. Both models must
-    /// give probabilities or both must give densities.
+    /// use the same kind of term at each row, with identical limits for censored values.
     /// With observation keys, both scores must have the same ordered keys, scale, conditioning rule and horizon.
     /// Otherwise the caller must ensure that rows identify the same units, including where observed values tie.
     /// Group labels can differ when they assign the same rows to each unit.

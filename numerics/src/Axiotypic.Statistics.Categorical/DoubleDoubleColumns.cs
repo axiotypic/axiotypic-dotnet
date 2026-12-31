@@ -8,6 +8,11 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>Columns of numbers with about 32 digits.</summary>
 internal sealed class DoubleDoubleColumns
 {
+    // Rounding hides a column if the others leave less than this share of it.
+    private const double SmallestPart = 1e-24;
+
+    private readonly int _rows;
+
     // Each column has zeros at the end to fill its last vector.
     private readonly int _stride;
     private readonly Vector<double>[] _high;
@@ -15,6 +20,7 @@ internal sealed class DoubleDoubleColumns
 
     internal DoubleDoubleColumns(int rows, int columns)
     {
+        _rows = rows;
         _stride = (rows + Vector<double>.Count - 1) / Vector<double>.Count;
         _high = new Vector<double>[checked(_stride * columns)];
         _low = new Vector<double>[_high.Length];
@@ -41,6 +47,39 @@ internal sealed class DoubleDoubleColumns
     {
         _high.AsSpan(column * _stride, _stride).CopyTo(destination._high);
         _low.AsSpan(column * _stride, _stride).CopyTo(destination._low);
+    }
+
+    internal DoubleDouble Length(int column) => DoubleDouble.Sqrt(Dot(this, column, this, column));
+
+    // Subtract the projection onto the first coordinates.Length columns, which must be orthonormal.
+    // Modified Gram-Schmidt with a second pass removes the rounding of the first.
+    // See Giraud et al. (2005), https://doi.org/10.1007/s00211-005-0615-4.
+    internal void RemoveProjection(DoubleDoubleColumns vectors, int column, Span<DoubleDouble> coordinates)
+    {
+        coordinates.Clear();
+        for (var pass = 0; pass < 2; pass++)
+        {
+            for (var k = 0; k < coordinates.Length; k++)
+            {
+                var part = Dot(this, k, vectors, column);
+                coordinates[k] += part;
+                vectors.SubtractMultiple(column, part, this, k);
+            }
+        }
+    }
+
+    // The preceding columns are orthonormal. Return this column's entries in the upper triangle.
+    internal bool TryNormalize(int column, Span<DoubleDouble> coordinates, out DoubleDouble left)
+    {
+        var length = Length(column).High;
+        RemoveProjection(this, column, coordinates[..column]);
+        left = Length(column);
+        if (!(left.High > SmallestPart * length))
+            return false;
+
+        for (var row = 0; row < _rows; row++)
+            this[row, column] /= left;
+        return true;
     }
 
     /// <summary>Gets the sum of the products of two columns.</summary>

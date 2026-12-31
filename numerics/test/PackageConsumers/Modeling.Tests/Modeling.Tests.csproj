@@ -3,6 +3,7 @@
     <PackageReference Include="Axiotypic.Statistics.Modeling" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../ModelingReference/classes.v1.predictor" LogicalName="classes" />
     <EmbeddedResource Include="../../ModelingReference/line.v1.predictor" LogicalName="line" />
     <EmbeddedResource Include="../../ModelingReference/schools.v1.predictor" LogicalName="schools" />
     <EmbeddedResource Include="../../ModelingReference/visits.v1.predictor" LogicalName="visits" />
