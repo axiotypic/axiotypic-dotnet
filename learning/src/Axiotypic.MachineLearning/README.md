@@ -5,6 +5,8 @@ Use this .NET 11 package to predict a number (regression) or a label (classifica
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
 
+It can also [divide rows into clusters](#divide-rows-into-clusters) without known labels.
+
 Each row describes one observation. The **features** are what you know when making a prediction, such as hours of
 practice. The **target** is what you want to predict, such as a test mark. A feature matrix has shape
 `[observations, features]`. Supply one target per row. The built-in models require finite values and handle the
@@ -21,6 +23,7 @@ intercept themselves.
 | Replace many columns with a few | [Find principal components](#reduce-the-number-of-columns) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
+| Find groups of similar rows | [Fit k-means](#divide-rows-into-clusters) |
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -962,6 +965,73 @@ Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `M
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
 probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
 probabilities of a row must not depend on the other rows.
+
+## Divide rows into clusters
+
+`Clusterers.KMeans` divides rows into the number of **clusters** that you ask for, without targets. Each cluster has a
+**center**, the mean of its rows. The fit looks for centers that make the sum of the squared distances from the rows to
+their centers small. The model then gives each new row the number of the closest center.
+
+```csharp
+var visits = Tensor.Create(new double[] { 0, 2, 8, 10 }, [4, 1]);
+KMeansModel clusters = Clusterers.KMeans(clusters: 2).Fit(visits, new FitOptions { Seed = 42 });
+double sum = clusters.SumOfSquaredDistances; // 4: every row is 1 away from its center, 1 or 9.
+
+var newVisits = Tensor.Create(new double[] { 3, 7, -5 }, [3, 1]);
+int[] assigned = clusters.Assign(newVisits); // The first and last rows get the same number.
+```
+
+```fsharp
+let visits = column [| 0.; 2.; 8.; 10. |]
+let clusters = Clusterers.KMeans(clusters = 2).Fit(visits, FitOptions(Seed = 42UL))
+let sum = clusters.SumOfSquaredDistances // 4: every row is 1 away from its center, 1 or 9.
+
+let newVisits = column [| 3.; 7.; -5. |]
+let assigned = clusters.Assign newVisits // The first and last rows get the same number.
+```
+
+The numbers run from 0 and have no order or meaning. Another seed can number the same clusters differently. Read the
+centers from `clusters.Centers`, which has one row per cluster.
+
+Before you rely on the clusters:
+
+* **Put the features on one scale.** A feature with large numbers counts for more in a distance. Fit
+  `Transforms.Standardize()` on the training rows, and apply the same fitted scaler to new rows.
+* **Choose the number of clusters yourself.** The sum falls as you add clusters, down to 0 when every different row has
+  its own. The smallest sum therefore cannot tell you how many there are. The fit finds clusters even in rows without
+  groups.
+* **Use several starts.** A fit can stop at clusters that other first centers would improve. It starts 10 times by
+  default and keeps the smallest sum. More starts take longer and find a smaller sum more often, but cannot promise the
+  smallest one.
+
+To supply the first centers yourself, use `KMeansFrom`. Cluster `i` starts from row `i`, and the fit makes no random
+choices.
+
+```csharp
+var first = Tensor.Create(new double[] { 0, 10 }, [2, 1]);
+KMeansModel fromZeroAndTen = Clusterers.KMeansFrom(first).Fit(visits);
+int[] middle = fromZeroAndTen.Assign(Tensor.Create(new double[] { 5 }, [1, 1])); // 0
+```
+
+```fsharp
+let first = column [| 0.; 10. |]
+let fromZeroAndTen = Clusterers.KMeansFrom(first).Fit visits
+let middle = fromZeroAndTen.Assign(column [| 5. |]) // [| 0 |]
+```
+
+The centers are 1 and 9, and 5 lies halfway between them. If several centers are equally close, the lowest number wins.
+
+The same seed, rows and settings give the same clusters with any number of workers. A fit needs at least as many
+different rows as clusters. If a center loses all its rows, it moves to the row that is farthest from its own center, so
+no cluster of a fitted model is empty.
+
+A start ends when no row changes its cluster, or when an iteration lowers the sum by no more than the share `tolerance`,
+by default 0.001%. A start that needs more than `maxIterations` does not count. If none is left, the fit throws an
+`InvalidOperationException` rather than return centers that are still moving.
+
+The fit compares rows with centers in blocks, so the distances take at most 512 KiB for each worker. See
+[time and memory](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/KMeans.md) for
+measurements. You cannot save the model yet, or put it in a pipeline.
 
 ## Validate a plan
 

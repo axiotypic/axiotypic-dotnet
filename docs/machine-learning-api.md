@@ -1219,6 +1219,34 @@ is 0, the log odds of one half. The same split must then give these results:
 | None | -2 | 2 | 0.119203 | 0.880797 |
 | 1 | -0.666667 | 0.666667 | 0.339244 | 0.660756 |
 
+### K-means
+
+[`Clusterers.KMeans`](../learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters) is not an
+`IRegressor` or a classifier, because it has no targets. `Fit(rows)` returns a `KMeansModel`, and `Assign(rows)` gives
+zero-based cluster numbers as `int[]`. These rules decide each result:
+
+* **Ties.** Compare squared distances after rounding to double precision. The lowest center number wins.
+* **Iterations.** One iteration assigns every row and then checks whether to stop. It stops if no row changed its
+  cluster, or if the sum fell by no more than `tolerance` times the previous sum. Otherwise each center moves to the mean
+  of its rows. The reported sum therefore always belongs to the reported centers.
+* **Starts.** Each start draws its first centers from its own [random stream](machine-learning-execution.md#random-streams).
+  Leave out a start that reaches `maxIterations`. The smallest sum wins, then the earliest start. If every start reaches
+  the limit, throw.
+* **Empty clusters.** Move the center to the training row that is farthest from its own center, and take the first of
+  several. Rows that are closer to the new center move with it, and the rule for ties applies. Repeat until every cluster
+  has a row. An iteration that moves a center this way is never the last. If all rows already sit on centers, there are
+  fewer different rows than clusters, so reject the features.
+* **Workers.** The numbers of rows, columns and clusters alone fix the blocks and the order of every sum. The worker
+  limit cannot change a bit of the result.
+
+For example, start `[0, 2, 8, 10]` from the centers 0 and 10. The centers must become 1 and 9 with a sum of 4, and a new
+row at 5 must get cluster 0. Start again from 0, 10 and 100. No row is closest to 100. The rows 2 and 8 are equally far
+from their centers, so 100 moves to 2, and the fit ends with the centers 0, 9 and 2 and a sum of 2.
+
+The default tolerance is 10⁻⁵. On rows without groups, five starts took 165 to 467 iterations without a tolerance and 60
+to 128 with this one, for sums 0.01% to 0.2% larger. The [measurements](../learning/benchmarks/KMeans.md) also show that
+the memory for distances does not grow with the rows or the clusters.
+
 ## F# as a release criterion
 
 The [F# package consumer](../learning/test/PackageConsumers/Pipelines.FSharp.Tests/Program.fs) calls

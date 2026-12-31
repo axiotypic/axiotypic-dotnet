@@ -192,6 +192,16 @@ var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0,
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
 Near("decimal query", 4.5, numeric.Predict(Matrix([2m], 1))[0]);
 
+// Two clusters with the means 1 and 9, from a seed and from given centers. The row 5 is halfway, so the first center wins.
+var visits = Matrix([0d, 2, 8, 10], 1);
+var clusters = Clusterers.KMeans(clusters: 2).Fit(visits, new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 });
+Near("k-means sum", 4, clusters.SumOfSquaredDistances);
+Near("k-means centers", 9, Math.Max(clusters.Centers[0, 0], clusters.Centers[1, 0]));
+var given = Clusterers.KMeansFrom(Matrix([0d, 10], 1)).Fit(visits);
+Near("first given center", 1, given.Centers[0, 0]);
+Near("cluster of a tie", 0, given.Assign(Matrix([5d], 1))[0]);
+Near("cluster of a float query", 1, given.AssignNumeric(Matrix([6f], 1))[0]);
+
 // Leave one row out. The other two targets have means 4, 2.5 and 2.5.
 var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
 var report = Validation.CrossValidate(start.Then(Regressors.Mean()), x, y, Splits.KFold(3, shuffle: false),
