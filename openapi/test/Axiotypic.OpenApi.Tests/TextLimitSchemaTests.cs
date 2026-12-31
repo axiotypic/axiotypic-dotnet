@@ -93,30 +93,59 @@ public sealed class TextLimitSchemaTests
         }
     }
 
-    [Fact]
-    public async Task ACustomWriterCanExceedTheTypesMaximum()
+    public static TheoryData<JsonConverter, JsonConverter> CustomConverters => new()
     {
-        // A converter that an application derives says how much it writes, so the type's limit does not apply.
-        var written = JsonSerializer.SerializeToNode(new CustomModel(s_longestTag, s_longestTag), JsonSerializerOptions.Web);
-        Assert.True(written?["custom"]?.GetValue<string>().Length > Tag.MaxLength);
+        { new PrefixedTagConverter(), new PrefixedIdentifierConverter() },
+        { new DerivedTagConverter(), new DerivedIdentifierConverter() },
+    };
 
-        var property = await OpenApiDocuments
+    [Theory]
+    [MemberData(nameof(CustomConverters))]
+    public async Task AConverterThatTheApplicationRegistersGetsNoLimitOrExample(JsonConverter tag, JsonConverter identifier)
+    {
+        var options = new JsonSerializerOptions(JsonSerializerOptions.Web) { Converters = { tag, identifier } };
+        var written = JsonSerializer.SerializeToNode(new TextLimitNested(s_longestTag, s_longestIdentifier), options);
+        var document = await OpenApiDocuments.CreateAsync<TextLimitNested>(
+            options => options.AddValuesSchemas(),
+            configureJson: options =>
+            {
+                options.Converters.Add(tag);
+                options.Converters.Add(identifier);
+            }).ConfigureAwait(true);
+
+        Assert.True(written?["tag"]?.GetValue<string>().Length > Tag.MaxLength);
+        Assert.True(written?["identifier"]?.GetValue<string>().Length > Identifier.MaxLength);
+        AssertGeneral(document.Resolve(document.GetProperty<TextLimitNested>("tag")), "tag");
+        AssertGeneral(document.Resolve(document.GetProperty<TextLimitNested>("identifier")), "identifier");
+
+        // The example of the built-in writers has no prefix, so these converters refuse it.
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Tag>($"\"{TagExample}\"", options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Identifier>($"\"{IdentifierExample}\"", options));
+    }
+
+    [Fact]
+    public async Task AConverterThatAPropertyNamesGetsNoLimitOrExample()
+    {
+        var document = await OpenApiDocuments
             .CreateAsync<CustomModel>(options => options.AddValuesSchemas())
             .ConfigureAwait(true);
-        AssertCustom(property.GetProperty<CustomModel>("custom"));
-        AssertText("tag", property.Resolve(property.GetProperty<CustomModel>("tag")), "tag", Tag.MaxLength, TagExample);
 
-        var application = await OpenApiDocuments.CreateAsync<CustomModel>(
-            options => options.AddValuesSchemas(),
-            configureJson: options => options.Converters.Add(new PrefixedTagConverter())).ConfigureAwait(true);
-        AssertCustom(application.Resolve(application.GetProperty<CustomModel>("tag")));
+        AssertGeneral(document.GetProperty<CustomModel>("prefixed"), "tag");
+        AssertGeneral(document.GetProperty<CustomModel>("derived"), "tag");
+        AssertGeneral(document.GetProperty<CustomModel>("derivedIdentifier"), "identifier");
+        AssertText("tag", document.Resolve(document.GetProperty<CustomModel>("tag")), "tag", Tag.MaxLength, TagExample);
+    }
 
-        static void AssertCustom(JsonNode schema)
-        {
-            Assert.Equal("tag", schema["format"]?.GetValue<string>());
-            Assert.Null(schema["maxLength"]);
-            Assert.Null(schema["minLength"]);
-        }
+    [Fact]
+    public async Task AnExplicitMappingOfABuiltInConverterStillAppliesToOnesDerivedFromIt()
+    {
+        var document = await OpenApiDocuments.CreateAsync<CustomModel>(options => options.AddValuesSchemas(schemas => schemas
+            .MapConverter(typeof(JsonStringTagConverter), () => new() { Type = JsonSchemaType.String, Format = "mapped", MaxLength = 124 })))
+            .ConfigureAwait(true);
+
+        var derived = document.GetProperty<CustomModel>("derived");
+        Assert.Equal("mapped", derived["format"]?.GetValue<string>());
+        Assert.Equal(124, derived["maxLength"]?.GetValue<int>());
     }
 
     [Fact]
@@ -191,6 +220,15 @@ public sealed class TextLimitSchemaTests
         Assert.Equal([example], Assert.IsType<JsonArray>(schema["examples"]).Select(item => item?.GetValue<string>()));
     }
 
+    // The converter decides what it writes, so only the format is known.
+    private static void AssertGeneral(JsonNode schema, string format)
+    {
+        Assert.Equal(format, schema["format"]?.GetValue<string>());
+        Assert.Null(schema["maxLength"]);
+        Assert.Null(schema["minLength"]);
+        Assert.Null(schema["examples"]);
+    }
+
     private static void AssertFits(string name, JsonNode schema, string text, int expectedLength)
     {
         Assert.Equal(expectedLength, text.Length);
@@ -200,26 +238,105 @@ public sealed class TextLimitSchemaTests
 
     private sealed record CustomModel(
         Tag Tag,
-        [property: JsonConverter(typeof(PrefixedTagConverter))] Tag Custom);
+        [property: JsonConverter(typeof(PrefixedTagConverter))] Tag Prefixed,
+        [property: JsonConverter(typeof(DerivedTagConverter))] Tag Derived,
+        [property: JsonConverter(typeof(DerivedIdentifierConverter))] Identifier DerivedIdentifier);
+
+    private static class Prefixed
+    {
+        public const string Prefix = "id:";
+
+        public static bool TryFormat<T>(T value, Span<char> data, out int charsWritten)
+        {
+            return data.TryWrite($"{Prefix}{value}", out charsWritten);
+        }
+
+        public static bool TryParse<T>(ReadOnlySpan<char> data, out T value)
+            where T : struct, ISpanParsable<T>
+        {
+            value = default;
+            return data.StartsWith(Prefix, StringComparison.Ordinal)
+                && T.TryParse(data[Prefix.Length..], CultureInfo.InvariantCulture, out value);
+        }
+    }
 
     private sealed class PrefixedTagConverter : CharWritingJsonConverter<Tag>
     {
-        private const string Prefix = "tag:";
+        protected override int MaxCharCountToRead => Prefixed.Prefix.Length + Tag.MaxLength;
 
         protected override int GetMaxCharCountToWrite(Tag value)
         {
-            return Prefix.Length + Tag.MaxLength;
+            return MaxCharCountToRead;
         }
 
         protected override bool TryParse(ReadOnlySpan<char> data, out Tag value)
         {
-            value = default;
-            return data.StartsWith(Prefix, StringComparison.Ordinal) && Tag.TryParse(data[Prefix.Length..], out value);
+            return Prefixed.TryParse(data, out value);
         }
 
         protected override bool TryFormat(Tag value, Span<char> data, out int charsWritten)
         {
-            return data.TryWrite($"{Prefix}{value}", out charsWritten);
+            return Prefixed.TryFormat(value, data, out charsWritten);
+        }
+    }
+
+    private sealed class DerivedTagConverter : JsonStringTagConverter
+    {
+        protected override int MaxCharCountToRead => Prefixed.Prefix.Length + Tag.MaxLength;
+
+        protected override int GetMaxCharCountToWrite(Tag value)
+        {
+            return MaxCharCountToRead;
+        }
+
+        protected override bool TryParse(ReadOnlySpan<char> data, out Tag value)
+        {
+            return Prefixed.TryParse(data, out value);
+        }
+
+        protected override bool TryFormat(Tag value, Span<char> data, out int charsWritten)
+        {
+            return Prefixed.TryFormat(value, data, out charsWritten);
+        }
+    }
+
+    private sealed class PrefixedIdentifierConverter : CharWritingJsonConverter<Identifier>
+    {
+        protected override int MaxCharCountToRead => Prefixed.Prefix.Length + Identifier.MaxLength;
+
+        protected override int GetMaxCharCountToWrite(Identifier value)
+        {
+            return MaxCharCountToRead;
+        }
+
+        protected override bool TryParse(ReadOnlySpan<char> data, out Identifier value)
+        {
+            return Prefixed.TryParse(data, out value);
+        }
+
+        protected override bool TryFormat(Identifier value, Span<char> data, out int charsWritten)
+        {
+            return Prefixed.TryFormat(value, data, out charsWritten);
+        }
+    }
+
+    private sealed class DerivedIdentifierConverter : JsonStringIdentifierConverter
+    {
+        protected override int MaxCharCountToRead => Prefixed.Prefix.Length + Identifier.MaxLength;
+
+        protected override int GetMaxCharCountToWrite(Identifier value)
+        {
+            return MaxCharCountToRead;
+        }
+
+        protected override bool TryParse(ReadOnlySpan<char> data, out Identifier value)
+        {
+            return Prefixed.TryParse(data, out value);
+        }
+
+        protected override bool TryFormat(Identifier value, Span<char> data, out int charsWritten)
+        {
+            return Prefixed.TryFormat(value, data, out charsWritten);
         }
     }
 }
