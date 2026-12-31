@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.Optimization;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Reference;
@@ -351,6 +352,97 @@ public sealed class LaplaceTrialTests
         // Either answer sends the reader to NUTS. Only the quiet one says what the checks cannot see.
         Assert.StartsWith("A check warns", LaplaceFit.Advice(checks), StringComparison.Ordinal);
         Assert.Contains("none can rule out", LaplaceFit.Advice(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DrawsFromAGaussianPosteriorKeepEqualWeights()
+    {
+        var fit = LaplaceFit.TryFit(Gaussian()).RequireFit();
+        var weights = fit.Weigh(fit.Draw(2000, 7), workers: 3);
+        Assert.All(weights.Values.ToArray(), weight => Assert.Equal(1 / 2000.0, weight, 1e-9));
+        Assert.Equal(2000, weights.EffectiveDraws, 1e-3);
+        Assert.False(weights.Check.Warns);
+    }
+
+    // The library fits the same tail for its own weights. That code shares nothing with the trial.
+    [Theory]
+    [InlineData(2000, 0.3)]
+    [InlineData(2000, 1.5)]
+    [InlineData(40, 1)]
+    public void TheWeightsMatchThoseOfTheLibrary(int count, double spread)
+    {
+        var ratios = new double[count];
+        NormalDistribution.Standard.Sample(ratios, new Philox(11));
+        TensorPrimitives.Multiply(ratios, spread, ratios);
+        ratios[3] = double.NegativeInfinity;
+        var values = new double[count];
+        NormalDistribution.Standard.Sample(values, new Philox(12));
+
+        var weights = LaplaceWeights.Create(ratios);
+        var expected = new ImportanceWeights([.. ratios], 1, count, independent: true, smooth: true);
+        Assert.Equal(expected.Check.ParetoK, weights.Check.Value, 1e-10);
+        Assert.Equal(expected.Check.Threshold, weights.Check.Threshold, 1e-15);
+        Assert.Equal(expected.Check.EffectiveSampleSize, weights.EffectiveDraws, 1e-9 * count);
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal(expected.Normalized[i], weights.Values[i], 1e-13);
+        }
+
+        var (mean, _) = ImportanceWeights.Moments(values, expected.Normalized);
+        Assert.Equal(mean, weights.Mean(values), 1e-12);
+        var (lower, upper) = ImportanceWeights.Quantiles([.. values], [.. expected.Normalized], 0.05, 0.95);
+        var quantile = weights.Quantiles(values);
+        Assert.Equal(lower, quantile(0.05));
+        Assert.Equal(upper, quantile(0.95));
+    }
+
+    [Fact]
+    public void WeightsCorrectTheProbabilityAfterNoHits()
+    {
+        // With no hits in nine tosses, p is Beta(1, 10). The exact mean is 1/11, and 1 − 0.99¹⁰ = 9.56% lies below 0.01.
+        // The Gaussian puts 1.44% there, and its mean is 0.126.
+        const int Count = 100_000;
+        var fit = LaplaceFit.TryFit(Globe(0, 9)).RequireFit();
+        var draws = fit.Draw(Count, 7);
+        var weights = fit.Weigh(draws);
+        var p = draws.Values("p");
+        double[] low = [.. p.Select(value => value < 0.01 ? 1.0 : 0)];
+        Assert.InRange(low.Average(), 0.013, 0.016);
+        Assert.Equal(1 - Math.Pow(0.99, 10), weights.Mean(low), 0.01);
+        Assert.Equal(1 / 11.0, weights.Mean(p), 0.002);
+        Assert.True(p.Average() - (1 / 11.0) > 0.03);
+        Assert.Equal(new BetaDistribution(1, 10).Quantile(0.95), weights.Quantiles(p)(0.95), 0.01);
+    }
+
+    [Fact]
+    public void WeightsCannotFindAPeakThatNoDrawReached()
+    {
+        // The exact mean of these equal peaks is zero. Every draw comes from the one at ten, twenty deviations from the other.
+        var fit = LaplaceFit.TryFit(Mixture(1, (0.5, -10, 1), (0.5, 10, 1)), new LaplaceOptions { Starts = [[9]] }).RequireFit();
+        var draws = fit.Draw(2000, 7);
+        var weights = fit.Weigh(draws);
+        Assert.False(weights.Check.Warns);
+        Assert.Equal(10, weights.Mean(draws.Positions), 0.1);
+    }
+
+    [Fact]
+    public void ADrawOutsideTheDomainHasNoWeight()
+    {
+        // The logarithm of 2 − x rejects every draw above two, which is well inside the Gaussian.
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.AddLogDensity((-0.5 * x * x) + Functions.Log(2 - x));
+        var fit = LaplaceFit.TryFit(model.Compile()).RequireFit();
+        var draws = fit.Draw(5000, 7);
+        var weights = fit.Weigh(draws);
+        Assert.Contains(draws.Positions.ToArray(), value => value > 2);
+        for (var i = 0; i < draws.Count; i++)
+        {
+            Assert.Equal(draws.Position(i)[0] < 2, weights.Values[i] > 0);
+        }
+
+        Assert.True(weights.Quantiles(draws.Positions)(1) < 2);
+        Assert.Throws<InvalidOperationException>(() => LaplaceWeights.Create(Enumerable.Repeat(double.NegativeInfinity, 50).ToArray()));
     }
 
     private static void Check(LaplaceAttempt attempt, LaplaceFailure failure, string reason)
