@@ -235,6 +235,33 @@ public sealed class IpfTests
         AllNear([2, 1, 1, 0, 1, 1], fit.FittedCounts);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(33)]
+    public void ContiguousRowsMatchTheSameTotalsInAnotherOrder(int width)
+    {
+        // The 21 rows include a partial batch. Reordering just the first margin forces indexed updates
+        // without changing the order of the counts within a total.
+        var a = Axis("a", 3);
+        var b = Axis("b", 7);
+        var c = Axis("c", width);
+        var cells = Enumerable.Range(0, 21 * width).ToArray();
+        var table = CountTable.Create([a, b, c], [.. cells.Select(i => 1L + i % 11)]);
+        var offset = Offset.Fixed([.. cells.Select(i => (i * 13 % 19) / 8.0)]);
+        var columns = table.Project(c);
+        var rows = table.Project(a, b);
+        var indexed = Fit(rows.Reorder(b, a));
+        var contiguous = Fit(rows);
+        Assert.True(contiguous.FittedCounts.SequenceEqual(indexed.FittedCounts));
+        Assert.True(contiguous.Diagnostics.ScaledErrors.SequenceEqual(indexed.Diagnostics.ScaledErrors));
+        Assert.Equal(indexed.Diagnostics.LargestCorrection, contiguous.Diagnostics.LargestCorrection);
+
+        MarginFit Fit(CountTable margin) =>
+            Regular(Ipf.Fit(MarginProblem.Create([a, b, c], [margin, columns], offset: offset)));
+    }
+
     [Fact]
     public void ALongMarginPreservesAnAlreadySolvedTotal()
     {

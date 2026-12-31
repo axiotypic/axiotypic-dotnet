@@ -182,6 +182,23 @@ public sealed class MarginProblem
     /// <summary>Gets the position, in the order of a margin, of the total that a cell belongs to.</summary>
     internal int Locate(int margin, int cell) => Locate(_layouts[margin], cell);
 
+    // When the margin keeps the leading axes in order, each total covers one contiguous row of the same length.
+    // Removing cells breaks that layout. A one-level axis makes no difference to the strides.
+    internal int RowLength(int margin)
+    {
+        if (PossibleCells != Support.Length)
+            return 0;
+
+        var length = PossibleCells;
+        foreach (var (stride, levels) in _layouts[margin])
+        {
+            if (stride * levels != length)
+                return 0;
+            length = stride;
+        }
+        return length;
+    }
+
     private static int Locate((int Stride, int Levels)[] layout, int cell)
     {
         var index = 0;

@@ -21,6 +21,13 @@ internal readonly record struct DoubleDouble(double High, double Low)
         return Normalize(high, low + last);
     }
 
+    // When adding a single count, only the running sum has a low part.
+    internal DoubleDouble Add(double value)
+    {
+        var (high, low) = Sum(High, value);
+        return Normalize(high, Low + low);
+    }
+
     public static DoubleDouble operator -(DoubleDouble value) => new(-value.High, -value.Low);
 
     public static DoubleDouble operator -(DoubleDouble left, DoubleDouble right) => left + -right;

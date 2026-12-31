@@ -16,6 +16,9 @@ namespace Axiotypic.Statistics.Categorical;
 /// </remarks>
 internal sealed class MarginCycle
 {
+    // Short rows cost less to adjust by index than by calling the tensor operations for each row.
+    private const int MinimumRowLength = 16;
+
     private readonly MarginProblem _problem;
     private readonly int[][] _slices;
     private readonly double[][] _logTargets;
@@ -92,20 +95,14 @@ internal sealed class MarginCycle
             cancellationToken.ThrowIfCancellationRequested();
             var slices = _slices[margin];
             ReadOnlySpan<double> targets = _logTargets[margin];
+            var width = _problem.RowLength(margin);
             var peaks = _peaks.AsSpan(0, targets.Length);
-            peaks.Fill(double.NegativeInfinity);
-            for (var i = 0; i < slices.Length; i++)
-                peaks[slices[i]] = Math.Max(peaks[slices[i]], _logMeans[i]);
-
-            // Divide each total's counts by the largest of them before leaving the log scale.
-            for (var i = 0; i < slices.Length; i++)
-                _logMeans[i] -= peaks[slices[i]];
+            Center(slices, width, peaks);
 
             TensorPrimitives.Exp(_logMeans, _means);
             var sums = _sums.AsSpan(0, targets.Length);
             sums.Clear();
-            for (var i = 0; i < slices.Length; i++)
-                sums[slices[i]] += _means[i];
+            Accumulate(slices, width, sums);
 
             // A total without a possible cell has a sum of zero here, and no cell reads its factor.
             var shifts = peaks;
@@ -113,8 +110,19 @@ internal sealed class MarginCycle
                 shifts[i] = sums[i].High;
             TensorPrimitives.Log(shifts, shifts);
             TensorPrimitives.Subtract(targets, shifts, shifts);
-            for (var i = 0; i < slices.Length; i++)
-                _logMeans[i] += shifts[slices[i]];
+            if (width >= MinimumRowLength)
+            {
+                for (var j = 0; j < shifts.Length; j++)
+                {
+                    var row = _logMeans.AsSpan(j * width, width);
+                    TensorPrimitives.Add(row, shifts[j], row);
+                }
+            }
+            else
+            {
+                for (var i = 0; i < slices.Length; i++)
+                    _logMeans[i] += shifts[slices[i]];
+            }
         }
     }
 
@@ -127,15 +135,13 @@ internal sealed class MarginCycle
         for (var margin = 0; margin < _slices.Length; margin++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var slices = _slices[margin];
             var targets = _problem.Margins[margin].Counts;
             // A count that must reach zero can be too small to change a rounded total. Keep the difference
             // from the exact target so it still contributes to the correction.
             var differences = _sums.AsSpan(0, targets.Length);
             for (var i = 0; i < targets.Length; i++)
                 differences[i] = -DoubleDouble.FromInt64(targets[i]);
-            for (var i = 0; i < slices.Length; i++)
-                differences[slices[i]] += _means[i];
+            Accumulate(_slices[margin], _problem.RowLength(margin), differences);
 
             for (var i = 0; i < differences.Length; i++)
             {
@@ -150,6 +156,59 @@ internal sealed class MarginCycle
         }
 
         return new MarginCheck(absolute, scaled, worstMargin, worstCell, TensorPrimitives.Min<double>(_means));
+    }
+
+    // Divide each total's counts by their maximum before leaving the log scale.
+    private void Center(int[] slices, int width, Span<double> peaks)
+    {
+        if (width >= MinimumRowLength)
+        {
+            for (var j = 0; j < peaks.Length; j++)
+            {
+                var row = _logMeans.AsSpan(j * width, width);
+                TensorPrimitives.Subtract(row, TensorPrimitives.Max<double>(row), row);
+            }
+            return;
+        }
+
+        peaks.Fill(double.NegativeInfinity);
+        for (var i = 0; i < slices.Length; i++)
+            peaks[slices[i]] = Math.Max(peaks[slices[i]], _logMeans[i]);
+        for (var i = 0; i < slices.Length; i++)
+            _logMeans[i] -= peaks[slices[i]];
+    }
+
+    private void Accumulate(int[] slices, int width, Span<DoubleDouble> sums)
+    {
+        if (sums.Length == 1)
+        {
+            var total = sums[0];
+            foreach (var count in _means)
+                total = total.Add(count);
+            sums[0] = total;
+            return;
+        }
+
+        if (width > 1)
+        {
+            // Interleave independent rows so one addition need not wait for the preceding one.
+            // Keep the same order within each total and limit the number of rows in use at once.
+            const int batch = 16;
+            for (var start = 0; start < sums.Length; start += batch)
+            {
+                var stop = Math.Min(sums.Length, start + batch);
+                for (var i = 0; i < width; i++)
+                    for (var j = start; j < stop; j++)
+                        sums[j] = sums[j].Add(_means[j * width + i]);
+            }
+            return;
+        }
+
+        for (var i = 0; i < slices.Length; i++)
+        {
+            ref var sum = ref sums[slices[i]];
+            sum = sum.Add(_means[i]);
+        }
     }
 
     private static double[] LogCounts(CountTable margin)

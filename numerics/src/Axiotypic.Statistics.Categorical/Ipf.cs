@@ -134,18 +134,35 @@ public static class Ipf
     private static (MarginFitError Error, int Margin, int Cell)? FindUnusableTotal(MarginProblem problem, int[] cells,
         int[][] slices, CancellationToken cancellationToken)
     {
-        var isZero = new bool[cells.Length];
+        // On a complete table every total has cells. If all totals are positive, none can exclude a cell.
+        var complete = cells.Length == problem.Support.Length;
+        var isZero = complete && !problem.Margins.Any(margin => margin.Counts.Contains(0L)) ? null : new bool[cells.Length];
         for (var margin = 0; margin < slices.Length; margin++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var totals = problem.Margins[margin].Counts;
             var positions = slices[margin] = new int[cells.Length];
-            for (var i = 0; i < cells.Length; i++)
+            var width = problem.RowLength(margin);
+            if (width > 1)
             {
-                positions[i] = problem.Locate(margin, cells[i]);
-                isZero[i] |= totals[positions[i]] == 0;
+                for (var j = 0; j < totals.Length; j++)
+                    positions.AsSpan(j * width, width).Fill(j);
+            }
+            else
+            {
+                for (var i = 0; i < cells.Length; i++)
+                    positions[i] = problem.Locate(margin, cells[i]);
+            }
+
+            if (isZero is not null)
+            {
+                for (var i = 0; i < cells.Length; i++)
+                    isZero[i] |= totals[positions[i]] == 0;
             }
         }
+
+        if (isZero is null)
+            return null;
 
         (MarginFitError, int, int)? empty = null;
         for (var margin = 0; margin < slices.Length; margin++)
