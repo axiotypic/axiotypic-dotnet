@@ -6,6 +6,7 @@
     <!-- Run the optional consumer as a file-based app so regular tests have no dependency on Causal. -->
     <Compile Remove="Examples/RecursiveGraph.cs" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.Categorical/Axiotypic.Statistics.Categorical.csproj" />
   </ItemGroup>
 </Project>
