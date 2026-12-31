@@ -280,10 +280,10 @@ internal sealed class LaplaceCheck
         var response = _spec.Response;
         var nodes = CollectionsMarshal.AsSpan(_nodes)[..count];
         var logs = _logs.AsSpan(0, count);
-        var atPeak = CountRow.Compare(response, row, center).LogLikelihood;
+        var atPeak = Compare(response, row, center).LogLikelihood;
         for (var k = 0; k < nodes.Length; k++)
         {
-            logs[k] += CountRow.Compare(response, row, center + loading * nodes[k].Step).LogLikelihood - atPeak;
+            logs[k] += Compare(response, row, center + loading * nodes[k].Step).LogLikelihood - atPeak;
         }
     }
 
@@ -297,7 +297,7 @@ internal sealed class LaplaceCheck
         var mean = 0.0;
         for (var k = 0; k < nodes.Length; k++)
         {
-            scores[k] = CountRow.Compare(response, row, center + loading * nodes[k].Step).Score;
+            scores[k] = Compare(response, row, center + loading * nodes[k].Step).Score;
             mean += shares[k] * Information(row, scores[k]);
         }
 
@@ -362,7 +362,7 @@ internal sealed class LaplaceCheck
             foreach (var i in rows)
             {
                 var loading = deviation * _loadings[i];
-                var score = CountRow.Compare(_spec.Response, i, _eta[i] + loading * u).Score;
+                var score = Compare(_spec.Response, i, _eta[i] + loading * u).Score;
                 slope += loading * score;
                 curvature += loading * loading * Information(i, score);
             }
@@ -389,5 +389,23 @@ internal sealed class LaplaceCheck
 
             u = next;
         }
+    }
+
+    // The score and the row log likelihood, less a constant. For Poisson counts the constant differs from that of
+    // CountRow.LogKernel. Use this only to compare values of eta. It costs much less than CountRow.Evaluate.
+    private static (double Score, double LogLikelihood) Compare(Response response, int index, double eta)
+    {
+        if (response is PoissonResponse poisson)
+        {
+            var count = poisson.Counts[index];
+            var mean = Math.Exp(eta);
+            return (count - mean, count * eta - mean);
+        }
+
+        var binomial = (BinomialResponse)response;
+        var (p, q, logP, logQ) = CountRow.Probabilities(eta);
+        var y = binomial.Successes[index];
+        var failures = binomial.Trials[index] - y;
+        return (y * q - failures * p, y * logP + failures * logQ);
     }
 }
