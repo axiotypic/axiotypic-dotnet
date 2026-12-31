@@ -69,6 +69,9 @@ Console.WriteLine($"{test.GetProbabilityOfSuccess(64, belief):F2}"); // 0.67, th
 Console.WriteLine(test.FindSize(target: 0.8, belief).Size);          // 148 in each group, for an assurance of 80%.
 ```
 
+Both targets of 80% are for a one-sided t-test. To plan for a decision from a Bayesian model, like the one below,
+[simulate the study](bayesian/samples/StudyPlanning/README.md).
+
 ### 3. Estimate the gain
 
 No trial has taken place, so the program makes up scores in which tutoring adds 4 points. A Bayesian model combines them
@@ -93,14 +96,17 @@ var points = fit["gain"];
 Console.WriteLine($"{points.Quantile(0.025):F1} to {points.Quantile(0.975):F1}"); // 1.5 to 5.9
 ```
 
-Given the model and these scores, the gain has a 95% chance of being between 1.5 and 5.9 points.
+In one run, the estimated 95% credible interval for the gain was 1.5 to 5.9 points. Given the model and these scores, the
+gain has a 95% chance of being in the interval. The last digits can vary by processor.
+
+The [TutoringTrial sample](causal/samples/TutoringTrial/README.md) has this program in C# and F#.
 
 ### Go further
 
 - [Check a causal graph](causal/src/Axiotypic.Causal/README.md), or
   [estimate an effect from records](causal/samples/BayesianTutoring/README.md) when the common cause was measured.
-- [Plan a study](numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size). The plan above assumes a t-test. To
-  plan for the Bayesian model itself, [simulate the study](bayesian/samples/StudyPlanning/README.md).
+- [Plan a study](numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size) with t-tests, two proportions or
+  simulation.
 - [Build and check a Bayesian model](bayesian/src/Axiotypic.Statistics.Bayesian/README.md).
 - [Draw figures](plot/src/Axiotypic.Plot/README.md) of data, [causal graphs](causal/src/Axiotypic.Causal.Plot/README.md)
   and [Bayesian fits](bayesian/src/Axiotypic.Statistics.Bayesian.Plot/README.md).

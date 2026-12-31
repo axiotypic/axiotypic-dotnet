@@ -1,8 +1,11 @@
 # Libraries
 
-Each link opens the guide for one library. Most guides have examples in C# and F#. A library marked "in development" has
-no package yet, but you can build it from source. To add a package, follow the
-[installation guide](../README.md#install-a-package).
+Each link opens the guide for one library. Most guides have examples in C# and F#. To add a package, follow the
+[installation guide](../README.md#install-a-package). Two marks show a library that has no package yet. You can build
+either kind from source.
+
+- **Next release:** the library gets its first package in the release after 0.27.0.
+- **In development:** no release is set.
 
 The names leave out the `Axiotypic.` prefix that every package has. The headings name the directory of each family.
 
@@ -63,8 +66,8 @@ To replace NetMC, see [how to move from it](../bayesian/Move-from-NetMC.md).
 | [MachineLearning](../learning/src/Axiotypic.MachineLearning/README.md) | Regression, classification with two labels, k-means clusters, word counts and cross-validation |
 | [MachineLearning.Modeling](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) | Feature plans and saved ridge predictors for named columns |
 | [MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md) | Exact Gaussian process regression |
-| [MachineLearning.Explainability](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) | SHAP explanations, with [figures](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) |
-| [MachineLearning.Bayesian](../learning/src/Axiotypic.MachineLearning.Bayesian/README.md) | SHAP explanations across posterior draws |
+| [MachineLearning.Explainability](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) | SHAP explanations, with [figures](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) (figures: next release) |
+| [MachineLearning.Bayesian](../learning/src/Axiotypic.MachineLearning.Bayesian/README.md) | SHAP explanations across posterior draws (next release) |
 | [MachineLearning.Trees](../learning/src/Axiotypic.MachineLearning.Trees/README.md) | Regression trees and boosted trees (in development) |
 | [MachineLearning.MLNet](../learning/src/Axiotypic.MachineLearning.MLNet/README.md) and [MachineLearning.Onnx](../learning/src/Axiotypic.MachineLearning.Onnx/README.md) | Trials of ML.NET pipelines and ONNX export (in development) |
 

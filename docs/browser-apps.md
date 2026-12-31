@@ -35,4 +35,5 @@ browser.
 | Numerics | DataFrames, DataFrames.Csv, DataFrames.FSharp, DataFrames.Import, DataFrames.Spss, Numerics, Statistics, Statistics.FSharp, Statistics.GaussianProcesses, Statistics.Modeling, Statistics.Regression |
 | Bayesian | Statistics.Bayesian |
 | Plot | Plot, Plot.FSharp, Plot.Raster |
+| Values | Values, only to record a quantity in seconds and read it back in minutes |
 | Typography | Typography, Typography.Fonts.DejaVuSans, Typography.Fonts.NotoSansMath |
