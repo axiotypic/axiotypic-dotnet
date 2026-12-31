@@ -12,7 +12,7 @@ internal sealed class SumKernel : CompositeKernel
     private readonly Lazy<(AffineKernel Affine, Kernel[] Others)> _terms;
     private readonly Lazy<double> _maximumCancelable;
 
-    internal SumKernel(Kernel left, Kernel right) : base(left, right, product: false)
+    internal SumKernel(Kernel left, Kernel right, Size size) : base(left, right, product: false, size)
     {
         _terms = new(Flatten);
         _maximumCancelable = new(BoundCancelable);
@@ -186,8 +186,9 @@ internal sealed class SumKernel : CompositeKernel
     private (AffineKernel Affine, Kernel[] Others) Flatten()
     {
         var affine = new AffineKernel(0, 0);
-        var others = new List<Kernel>();
-        foreach (var kernel in Terms())
+        var others = FlattenTerms();
+        var count = 0;
+        foreach (var kernel in others)
         {
             if (kernel is AffineKernel term)
             {
@@ -195,10 +196,11 @@ internal sealed class SumKernel : CompositeKernel
             }
             else
             {
-                others.Add(kernel);
+                others[count++] = kernel;
             }
         }
 
-        return (affine, others.ToArray());
+        Array.Resize(ref others, count);
+        return (affine, others);
     }
 }

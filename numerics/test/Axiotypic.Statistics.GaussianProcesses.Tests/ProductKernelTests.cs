@@ -293,8 +293,31 @@ public sealed class ProductKernelTests
         });
 
         Assert.Equal(1, result[0]);
-        // Even 512 bytes per factor leaves room for the expression, the traversal and the final array.
-        Assert.InRange(bytes, 0, 512 * 1024);
+        // The expression and one array of references fit within 80 bytes per factor.
+        Assert.InRange(bytes, 0, 80 * 1024);
+    }
+
+    [Fact]
+    public void FlatteningPreservesOrderWhenTheOperandsContainOtherOperations()
+    {
+        var x = new double[] { 0 };
+        var y = new double[] { 1 };
+        var affine = Kernels.Constant(1) + Kernels.Linear(2);
+        var term = Kernels.Exponential(1, 2);
+        var factor = term + affine;
+        var left = factor;
+        var right = term;
+        for (var i = 1; i < 128; i++)
+        {
+            var next = i % 2 == 0 ? factor : term;
+            left *= next;
+            right = (i % 2 == 0 ? term : factor) * right;
+        }
+
+        // Each pair contributes exp(-1/2) (1 + exp(-1/2)).
+        var expected = Math.Pow(Math.Exp(-0.5) * (1 + Math.Exp(-0.5)), 64);
+        Assert.Equal(expected, left.Evaluate(x, y), expected * 1e-13);
+        Assert.Equal(left.Evaluate(x, y), right.Evaluate(x, y));
     }
 
     [Fact]

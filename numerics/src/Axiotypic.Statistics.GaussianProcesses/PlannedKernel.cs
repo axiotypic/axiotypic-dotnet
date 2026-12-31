@@ -7,7 +7,8 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 
 // A kernel whose expanded expression is too large for the direct row routines.
 // Delay compilation until evaluation, so appending a term never rebuilds the prefix.
-internal sealed class PlannedKernel(Kernel left, Kernel right, bool product) : CompositeKernel(left, right, product)
+internal sealed class PlannedKernel(Kernel left, Kernel right, bool product, CompositeKernel.Size size)
+    : CompositeKernel(left, right, product, size)
 {
     private KernelPlan? _plan;
 

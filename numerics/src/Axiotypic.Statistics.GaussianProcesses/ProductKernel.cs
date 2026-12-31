@@ -10,7 +10,7 @@ internal sealed class ProductKernel : CompositeKernel
 {
     private Kernel[]? _factors;
 
-    internal ProductKernel(Kernel left, Kernel right) : base(left, right, product: true)
+    internal ProductKernel(Kernel left, Kernel right, Size size) : base(left, right, product: true, size)
     {
         // Two factors already form a flat product. Longer chains need a traversal only when used.
         if (left is not ProductKernel && right is not ProductKernel)
@@ -20,9 +20,7 @@ internal sealed class ProductKernel : CompositeKernel
     }
 
     private Kernel[] Factors =>
-        Volatile.Read(ref _factors) ?? LazyInitializer.EnsureInitialized(ref _factors, Flatten);
-
-    private Kernel[] Flatten() => [.. Terms()];
+        Volatile.Read(ref _factors) ?? LazyInitializer.EnsureInitialized(ref _factors, FlattenTerms);
 
     internal override bool CanBeNegative => Array.Exists(Factors, factor => factor.CanBeNegative);
 

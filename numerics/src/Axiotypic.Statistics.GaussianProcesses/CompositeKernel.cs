@@ -12,8 +12,10 @@ internal abstract class CompositeKernel : Kernel
     private const int DirectDepth = 8;
     internal const int DirectWork = 1024;
 
-    protected CompositeKernel(Kernel left, Kernel right, bool product)
-        : base(Levels(left, right, product), CombinedWork(left, right))
+    internal readonly record struct Size(int Depth, int Work);
+
+    protected CompositeKernel(Kernel left, Kernel right, bool product, Size size)
+        : base(size.Depth, size.Work)
     {
         Left = left;
         Right = right;
@@ -36,12 +38,13 @@ internal abstract class CompositeKernel : Kernel
 
     internal static Kernel Create(Kernel left, Kernel right, bool product)
     {
-        if (CombinedWork(left, right) > DirectWork || Levels(left, right, product) > DirectDepth)
+        var size = new Size(Levels(left, right, product), CombinedWork(left, right));
+        if (size.Work > DirectWork || size.Depth > DirectDepth)
         {
-            return new PlannedKernel(left, right, product);
+            return new PlannedKernel(left, right, product, size);
         }
 
-        return product ? new ProductKernel(left, right) : new SumKernel(left, right);
+        return product ? new ProductKernel(left, right, size) : new SumKernel(left, right, size);
     }
 
     private static int Levels(Kernel left, Kernel right, bool product) =>
@@ -50,22 +53,30 @@ internal abstract class CompositeKernel : Kernel
     private static int Levels(Kernel child, bool product) =>
         child is CompositeKernel pair && pair.IsProduct == product ? child.Depth : child.Depth + 1;
 
-    // Adjacent sums or products form one sequence in input order.
-    protected IEnumerable<Kernel> Terms()
+    // Only the direct kernels flatten their terms. Work bounds the number of terms
+    // even when some are already combined or have a different operation. The output
+    // grows from the front and the stack of pending operands grows from the back.
+    protected Kernel[] FlattenTerms()
     {
-        var pending = new Stack<Kernel>();
-        pending.Push(this);
-        while (pending.TryPop(out var kernel))
+        var terms = new Kernel[Work];
+        var pending = terms.Length;
+        var count = 0;
+        terms[--pending] = this;
+        while (pending < terms.Length)
         {
+            var kernel = terms[pending++];
             if (kernel is CompositeKernel pair && pair.IsProduct == IsProduct)
             {
-                pending.Push(pair.Right);
-                pending.Push(pair.Left);
+                terms[--pending] = pair.Right;
+                terms[--pending] = pair.Left;
             }
             else
             {
-                yield return kernel;
+                terms[count++] = kernel;
             }
         }
+
+        Array.Resize(ref terms, count);
+        return terms;
     }
 }
