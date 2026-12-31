@@ -131,6 +131,40 @@ public class MissingDataTests
     }
 
     [Fact]
+    public void InfiniteCategoryKeysAreErrorsEvenInAnObjectColumn()
+    {
+        object[] infinities =
+        [
+            double.PositiveInfinity, float.NegativeInfinity, Half.PositiveInfinity, BFloat16.NegativeInfinity,
+            NFloat.PositiveInfinity, Decimal32.NegativeInfinity, Decimal64.PositiveInfinity, Decimal128.NegativeInfinity,
+            (NaFloat<double>)double.NegativeInfinity, (NaFloat<Decimal32>)Decimal32.PositiveInfinity,
+        ];
+        Assert.All(infinities, infinity =>
+        {
+            var counts = Mark.Counts(Column.Copy<object>(["a", double.NaN, infinity]), MissingValues.Omit);
+            Assert.False(Figure.Single(Panel.Create(counts)).TryPrepare(out _, out var faults));
+            var fault = Assert.Single(faults);
+            Assert.Equal((PlotDiagnosticCode.InvalidData, "x", 2), (fault.Code, fault.Channel, fault.Row));
+        });
+
+        var masked = Column.Copy<object>(["a", double.NegativeInfinity], [true, false]);
+        var table = Prepare(Panel.Create(Mark.Counts(masked, MissingValues.Omit))).GetTable("layer-1");
+        Assert.Equal([1], table.Values<int>("count"));
+        Assert.Equal([1], table.OmittedRows);
+    }
+
+    [Fact]
+    public void OmissionDoesNotHideAnInfiniteCategoryBesideAMissingObservation()
+    {
+        var categories = Column.Copy([(Decimal64)1, Decimal64.NegativeInfinity]);
+        var sample = Column.Copy([1, double.NaN]);
+        var panel = Plots.BoxPlot(categories, sample, MissingValues.Omit);
+        Assert.False(Figure.Single(panel).TryPrepare(out _, out var faults));
+        var fault = Assert.Single(faults);
+        Assert.Equal((PlotDiagnosticCode.InvalidData, "x", 1), (fault.Code, fault.Channel, fault.Row));
+    }
+
+    [Fact]
     public void ChangingTheArraysAfterwardsHasNoEffect()
     {
         int[] values = [1, 2, 3];

@@ -35,11 +35,12 @@ first comparison. Results:
 | Huber, samples | 0.9880 | 0.9785 | 1.0% |
 | Absolute, samples | 0.9142 | 0.9292 | -1.6% |
 
-We looked for the cause of the difference in a separate run of the first case with 150 seeds. The predictions for the
-training rows agreed to within 0.0001 for 149 seeds, so the programs split those rows in the same way. The predictions
-for other rows can still differ, because a cut can go anywhere in the gap between two training values. Our mean
-held-out error was 0.0047 higher, with a standard error of 0.0047, so that run shows no clear difference. With
-samples, the programs also draw different rows.
+We looked for the cause of the difference in a separate run of the first case with 150 seeds. That run used the code
+before [#1805](https://github.com/axiotypic/axiotypic-dotnet/pull/1805), which stopped rounding from deciding ties
+between splits. The predictions for the training rows agreed to within 0.0001 for 149 seeds, so the programs split those
+rows in the same way. The predictions for other rows can still differ, because a cut can go anywhere in the gap between
+two training values. Our mean held-out error was 0.0047 higher, with a standard error of 0.0047, so that run shows no
+clear difference. With samples, the programs also draw different rows.
 
 The test also checks that it can fail: the error of a model without trees is more than 30% above the limit.
 

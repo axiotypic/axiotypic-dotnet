@@ -48,6 +48,21 @@ public class PlannedProportionTestTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Power_AtTheLargestSize_CanIncludeEverySuccess(bool pooled)
+    {
+        // Counting failures instead of successes reverses the difference but leaves a two-sided test unchanged.
+        var test = PlannedProportionTest.TwoSample(pooled);
+        var failure = Math.ScaleB(1.0, -27);
+        var expected = test.GetPower(int.MaxValue, failure, 0.0);
+
+        Assert.InRange(expected, 0.99, Math.BitDecrement(1.0));
+        Assert.Equal(expected, test.GetResult(int.MaxValue, 1.0 - failure, 1.0).Power, 1e-13);
+        Assert.Equal(0.0, test.GetPower(int.MaxValue, 1.0, 1.0));
+    }
+
+    [Theory]
     [InlineData(2, 0.125)]
     [InlineData(13, 0.07556131482124329)]
     public void Power_WithEqualProportions_IsTheRateOfFalsePositives(int size, double expected)

@@ -148,10 +148,13 @@ reproducible across worker counts. Inspect `Failed` before reporting `PValue`. A
 Very large Gaussian means or offsets lose digits here for the [same
 reason](rounding-in-tests.qmd#resampling-tests-with-large-means) as without groups. They also leave rounding in the
 likelihood of the fits that you supply. The test then fits each model again, to the response less the offsets and the
-means of that model. It uses the default solver controls. `Statistic` is the ratio of the new fits, so it can differ
-from the ratio of yours. For k coefficients, the limit is about k + 3 times lower than without groups.
+means of that model. `Statistic` is the likelihood-ratio statistic of these new fits, so it can differ from the one for
+yours. For k coefficients, the limit is about k + 3 times lower than without groups. The simulation still draws group
+deviations and uses the new population means, so `NoiseOnly` is false. With `CompareMixedRecorded`, `CenteredFit` on
+each set of refits records this preliminary step.
 
-For replay, replicate i uses Philox child i with the seed in the low 64 bits and 0x4D495842 in the high 32 bits. Both
-refits use the default solver controls. In observed and simulated comparisons, likelihood ratios within
-`1e-12 × (1 + |reduced log likelihood|)` of zero count as ties. For counts the tie tolerance is at least `1e-8` to allow
-for the inner and outer optimizations. A larger negative difference invalidates the comparison.
+For replay, replicate i uses Philox child i with the seed in the low 64 bits and 0x4D495842 in the high 32 bits. By
+default both refits use the original method and factorization with the usual iteration limit and tolerance. In observed
+and simulated comparisons, likelihood-ratio statistics within `1e-12 × (1 + |reduced log likelihood|)` of zero count as
+ties. For counts the tie tolerance is at least `1e-8` to allow for the inner and outer optimizations. A larger negative
+difference invalidates the comparison.

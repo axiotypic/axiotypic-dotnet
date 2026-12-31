@@ -10,9 +10,9 @@ namespace Axiotypic.Plot;
 
 internal sealed partial class PanelPreparation
 {
-    // Two values always give the same shape. In simulations with ten values from normal, uniform, exponential and two-peaked
-    // populations, the curve put less than two fifths of the probability in the wrong place in nine samples of ten. With five
-    // values it was about half.
+    // With the default options, two distinct values always give the same shape up to scale. In simulations with ten
+    // observations, nine samples out of ten put less than 40% of the probability in the wrong place. With five observations
+    // it was about 50%. See https://github.com/axiotypic/axiotypic-dotnet/pull/1655.
     private const int FewestValuesWithAShape = 10;
 
     public PreparedLayer Violin<TKey, T>(Layer layer, ViolinData<TKey, T> data)
@@ -149,7 +149,7 @@ internal sealed partial class PanelPreparation
                 // Report it below, with the category.
             }
 
-            // Values that differ can still be equal or infinite as doubles. The curve then has no points.
+            // Rounding can leave a bandwidth rule with just one distinct value. An infinite sample also gives no curve.
             if (curve is null || curve.Points.IsEmpty)
             {
                 faults.Add(new(PlotDiagnosticCode.InvalidData,

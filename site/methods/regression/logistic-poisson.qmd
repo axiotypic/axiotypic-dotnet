@@ -79,14 +79,15 @@ every step, so the method is called *iteratively reweighted least squares*.
 ### The whole fit
 
 1. **Scale.** Divide each column of $X$ by a power of two, so that its largest absolute value is at least 1 and less
-   than 2. This division is exact.
+   than 2. Scaling by a power of two preserves all digits unless a value underflows.
 2. **Change the basis.** Factor $X = U S V^\top$ with the [SVD](../linear-algebra/svd.qmd), and replace $X$ by
    $Q = X V S^{-1}$. Apart from rounding, its columns have length 1 and are at right angles. Later steps use $Q$ in
    place of $X$. The next section says how the code calculates it.
 3. **Start.** Make a rough value of each $\eta_i$ from the data, subtract the offset, and fit the results by least
    squares without weights, as @green1984 [section 2.3] suggests. For logistic regression, the rough value is
    $\log \{ (y_i + 0.5) / (n_i - y_i + 0.5) \}$. For Poisson regression, it is $\log (y_i + 0.5)$. A Poisson model with
-   an intercept starts from one rate for all rows instead, which is the total count divided by the total exposure.
+   an intercept starts from one rate for all rows, the total count divided by the total exposure. When the total count
+   is zero, the code uses half an event for this first step.
 4. **Step.** Solve the least-squares problem for $d$ with the SVD of the weighted rows.
 5. **Test for separation.** If $d$ shows that no finite estimate exists, stop. See [separation](separation.qmd).
 6. **Shorten the step.** While the deviance would rise by more than rounding can explain, halve the step. A step within
@@ -128,14 +129,17 @@ For logistic regression, let $t = e^{-|\eta_i|}$. The code calculates the larger
 and the smaller as $t / (1 + t)$, so the smaller keeps its digits. The logarithms of both need $\log(1 + t)$. For small
 $t$, the sum $1 + t$ loses most of the digits of $t$. The code multiplies $\log(1 + t)$ by $t / ((1 + t) - 1)$, with the
 same rounded sum in both places, and the errors nearly cancel. This is the formula of @goldberg1991 [theorem 4]. We read
-the [edited reprint](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html) that Oracle publishes. The source
-code does not name this source.
+the [edited reprint](https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html) that Oracle publishes.
 
 ### Results for the coefficients and rows
 
 The covariance matrix of $\hat\beta$ is $(X^\top W X)^{-1}$ [@green1984, section 1.2], with $W$ from the fitted means.
 The standard errors are the square roots of its diagonal. The code keeps the matrix as a product $L L^\top$, which it
 gets from the last SVD.
+
+The fitted means use the linear predictors from the last step. Predictions on new rows use the rounded coefficients.
+If a predictor has a large common part, subtract it before fitting a model with an intercept. Otherwise even a
+prediction on a training row can lose digits when the fitted intercept cancels most of another term.
 
 For each row, the code gives:
 
@@ -179,7 +183,7 @@ which we did not read.
 | @nelder1972 [section 2.1] start with a weighted regression. For logistic regression, they suggest changing a count only if it is 0 or $n_i$, by one half. The code uses no weights, and adds one half to every count of successes, failures and events. | Not recorded in the source code. Green says that a regression without weights usually gives a suitable start, and that the choice is not particularly critical. |
 | A Poisson model with an intercept starts from one rate for all rows, not from a regression on transformed data. | Not recorded in the source code. |
 | R's `glm` stops when the deviance changes by a small enough fraction [@marschner2011]. The code stops when no $\eta_i$ changes by more than the tolerance. | Not recorded in the source code. A comment there says that a step within the tolerance can change the deviance by less than its rounding error. |
-| R's `glm` shortens a step only if the deviance is not finite or a fitted value is not valid [@marschner2011]. The code shortens a step whenever the deviance rises. | Not recorded in the source code. Marschner shows fits for which `glm` does not converge, and gets them to converge with a rule like the one here. |
+| R's `glm` shortens a step only if the deviance is not finite or a fitted value is not valid [@marschner2011]. Beyond the stopping tolerance, the code also shortens a step if the deviance rises by more than rounding can explain. | Marschner shows fits for which `glm` does not converge, and gets them to converge with a rule like the one here. |
 | If $w_i$ is almost zero but $r_i$ is not, the code adds $x_i r_i$ to the right side of @eq-count-step separately. | The quotient $r_i / \sqrt{w_i}$ would be too large. This happens if the model is almost certain of the wrong outcome. |
 | @ogita2005 add the two parts of a sum's error first, and then the error of the product. The code starts with the error of the product. | Not recorded in the source code. This adds a rounding error to terms that are themselves rounding errors. The proof in the paper does not cover this order. |
 | @dowd2014 [equation 17] average over the rows of the sample, with one weight for all. The code weights each cell by its number of trials. | The population comes from the analysis plan and not from the data. @muller2014 also allow any target population. |

@@ -45,6 +45,7 @@ public sealed class GuideSampleTests
     [InlineData("SchoolScores")]
     [InlineData("PeopleAndQuestions")]
     [InlineData("SeveralStarts")]
+    [InlineData("SameAnswers")]
     [InlineData("SmallSampleTests")]
     [InlineData("SparseAndDense")]
     [InlineData("SavedMixedFit")]

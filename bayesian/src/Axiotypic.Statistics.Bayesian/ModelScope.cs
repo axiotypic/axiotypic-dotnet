@@ -98,6 +98,13 @@ public sealed partial class ModelScope
     public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension) =>
         _model.ZeroSumEffects(Qualify(name), scale, dimension);
 
+    /// <summary>
+    /// Declares one effect for each cell of a table in this scope. Every row and every column of the table adds up to zero.
+    /// </summary>
+    /// <inheritdoc cref="Model.ZeroSumTable" path="/param|/returns|/remarks|/exception"/>
+    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns) =>
+        _model.ZeroSumTable(Qualify(name), scale, rows, columns);
+
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
@@ -135,6 +142,14 @@ public sealed partial class ModelScope
     /// <summary>Adds a log probability for each row of category counts.</summary>
     public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, Categorical, UnorderedAnswers)"/>
+    public void Observe(string name, Categorical distribution, UnorderedAnswers answers) =>
+        _model.Observe(Qualify(name), distribution, answers);
+
+    /// <inheritdoc cref="Model.Observe(string, Categorical, IReadOnlyList{string}, MultinomialResponse)"/>
+    public void Observe(string name, Categorical distribution, IReadOnlyList<string> labels, MultinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, labels, counts);
 
     /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
@@ -180,6 +195,14 @@ public sealed partial class ModelScope
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
     public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, int)"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, int count) =>
+        _model.Outcome(Qualify(name), distribution, labels, count);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, labels, trials);
 
     /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) =>

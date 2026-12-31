@@ -43,7 +43,7 @@ Under the null, draw one response vector from the reduced fit and refit both mod
 controls. `RegressionSpec.WithResponse` retains the design, original column indices and offsets of a complete
 specification. Each group's trial count stays fixed. Poisson fitted counts already include exposure. Gaussian draws use
 the reduced residual standard deviation. If the Gaussian means are [very
-large](rounding-in-tests.qmd#resampling-tests-with-large-means), the draws are the noise alone.
+large](rounding-in-tests.qmd#resampling-tests-with-large-means), the draws are the noise alone and `NoiseOnly` is true.
 
 The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference for counts. For B
 replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within 1e-8 × max(1, observed) of the observed

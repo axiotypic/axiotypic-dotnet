@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.MachineLearning;
 
@@ -28,8 +29,15 @@ namespace Axiotypic.MachineLearning;
 /// <see cref="MultinomialLogisticClassificationModel.ErrorBound"/> is at most the tolerance, and throws
 /// <see cref="InvalidOperationException"/> if it cannot get there. It works on a scaled copy of the features.
 /// </para>
+/// <para>
+/// It fits dense features, and features that are mostly zero. Both give the same model, apart from the error that the
+/// tolerance allows and rounding. For a sparse matrix, the memory grows with the number of stored entries, and with the
+/// number of classes times the numbers of rows and columns. The fit never forms a dense matrix. Neither kind of fit accepts
+/// row weights.
+/// </para>
 /// </remarks>
-public sealed class MultinomialLogisticClassifier : MulticlassClassifier<MultinomialLogisticClassificationModel>
+public sealed class MultinomialLogisticClassifier : MulticlassClassifier<MultinomialLogisticClassificationModel>,
+    ISparseMulticlassClassifier<MultinomialLogisticClassificationModel>
 {
     internal MultinomialLogisticClassifier(ClassLabels classes, double penalty, double tolerance, int maxIterations)
         : base(classes)
@@ -58,6 +66,35 @@ public sealed class MultinomialLogisticClassifier : MulticlassClassifier<Multino
 
     /// <summary>Largest number of iterations before a fit fails.</summary>
     public int MaxIterations { get; }
+
+    /// <summary>Fits a new model from one row of sparse features and one label per observation.</summary>
+    /// <remarks>
+    /// The inputs are borrowed for the call. A column with the same value in every row, including one with no entries, gets
+    /// slopes of zero.
+    /// </remarks>
+    /// <param name="features">The features, with one row per observation and no column for the intercept.</param>
+    /// <param name="targets">One declared label per row. Every declared class must occur.</param>
+    /// <param name="options">Settings of the run. This fit uses one worker and makes no random choices.</param>
+    /// <param name="cancellationToken">Stops the fit between iterations.</param>
+    /// <returns>A fitted classifier with the same classes in the same order.</returns>
+    /// <exception cref="ArgumentException">There are no rows or no columns, the number of targets differs from the number of
+    /// rows, a feature is not finite, a target is not one of the declared classes, or a declared class has no row.</exception>
+    /// <exception cref="InvalidOperationException">The fit did not reach the tolerance, or the scale of a feature or a slope
+    /// is outside the range of a double.</exception>
+    public MultinomialLogisticClassificationModel Fit(SparseMatrix<double> features, string[] targets,
+        FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = FitOptions.Resolve(options);
+        DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
+        SparseData.CheckFeatures(features);
+        var encoded = MulticlassTargets.EncodeTraining(Classes, targets);
+        var model = new MultinomialLogisticSolver(features, encoded, Classes.Count, Penalty, cancellationToken).Solve(this);
+        cancellationToken.ThrowIfCancellationRequested();
+        return model;
+    }
 
     /// <inheritdoc/>
     protected override MultinomialLogisticClassificationModel FitCore(in ReadOnlyTensorSpan<double> features,

@@ -41,9 +41,10 @@ Both print this output.
 ## Residuals and scale
 
 `Residuals` are in the original units. `WhitenedResiduals` use the same Cholesky solve as the adjusted response and
-design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`,
-the fit estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6.
-That needs more observations than coefficients.
+design. With `CovarianceScale.Known`, the multiplier of the covariance is one. With `CovarianceScale.Estimated`, the fit
+estimates it by the sum of squares of the whitened residuals per residual degree of freedom, here 25/6. That needs more
+observations than coefficients. A small multiplier can round to zero in `Dispersion`. The covariance calculations keep
+its scale separately.
 
 ## Uncertainty of means and new observations
 

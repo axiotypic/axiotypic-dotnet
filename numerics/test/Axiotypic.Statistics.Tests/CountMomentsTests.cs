@@ -103,6 +103,21 @@ public sealed class CountMomentsTests
     }
 
     [Fact]
+    public void DirichletMultinomialPreservesCountsWhoseProbabilityRoundsToZero()
+    {
+        // The rare category has probability about epsilon / 2. Multiplying by six trials and
+        // the factor (6 + 2) / (1 + 2) gives a variance that rounds to eight times epsilon.
+        double[] concentrations = [2, double.Epsilon];
+        const double variance = 8 * double.Epsilon;
+        Assert.Equal(variance, CountMoments.DirichletMultinomialCovariance(6, concentrations, 0, 0));
+        Assert.Equal(variance, CountMoments.DirichletMultinomialCovariance(6, concentrations, 1, 1));
+        Assert.Equal(-variance, CountMoments.DirichletMultinomialCovariance(6, concentrations, 0, 1));
+
+        // If both concentrations are tiny, the count is nearly always zero or six, with equal chances.
+        Assert.Equal(9.0, CountMoments.DirichletMultinomialCovariance(6, [double.Epsilon, double.Epsilon], 0, 0));
+    }
+
+    [Fact]
     public void C03DispersionUsesTheUpperTailConditionalOnTheTotal()
     {
         // Sample mean 20, variance 100. Chi-squared on two degrees of freedom has tail exp(-x/2).

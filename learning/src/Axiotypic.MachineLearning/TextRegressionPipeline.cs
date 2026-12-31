@@ -3,7 +3,7 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Fits a list of words, any column scales and a regressor together on the same training documents.</summary>
+/// <summary>Fits a list of words, any word weights or column scales and a regressor together on the same training documents.</summary>
 public sealed class TextRegressionPipeline<TModel> where TModel : ISparseRegressionModel
 {
     private readonly TextPipeline _pipeline;
@@ -15,7 +15,7 @@ public sealed class TextRegressionPipeline<TModel> where TModel : ISparseRegress
         _regressor = regressor;
     }
 
-    /// <summary>Learns the words, then any scales, and fits the regressor to the counts. Inputs are borrowed.</summary>
+    /// <summary>Learns the words, then any weights or scales, and fits the regressor to the counts. Inputs are borrowed.</summary>
     /// <param name="documents">The training documents. An empty one is allowed.</param>
     /// <param name="targets">One target per document.</param>
     /// <param name="options">Settings of the run, or null for the defaults.</param>
@@ -29,8 +29,8 @@ public sealed class TextRegressionPipeline<TModel> where TModel : ISparseRegress
         cancellationToken.ThrowIfCancellationRequested();
         var run = FitOptions.Resolve(options);
         TextPipeline.CheckTraining(documents.Count, targets);
-        var (words, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
+        var (words, weighter, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
         var model = _regressor.Fit(features, targets, run, cancellationToken);
-        return new FittedTextPipeline<TModel>(words, scaler, model);
+        return new FittedTextPipeline<TModel>(words, scaler, model, weighter);
     }
 }

@@ -77,8 +77,8 @@ for months:
   the four methods usually give similar answers.
 - **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
   zero, so they throw `InvalidOperationException` and name the row. This applies from 1 − 1.5e-8, because rounding can
-  hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a number, but the row adds
-  nothing to it, so do not trust the error of a coefficient that depends on this row alone.
+  hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a covariance matrix but refuse
+  the test for a coefficient that depends on this row alone.
 - **Reference.** Tests use a t distribution with n − p degrees of freedom for a Gaussian fit, and a normal distribution
   for a logistic or Poisson fit.
 

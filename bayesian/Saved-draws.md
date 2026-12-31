@@ -62,22 +62,24 @@ var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
 If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
-effects from `ZeroSumEffects`, every latent curve and the coefficients of every approximate curve, such as
-`trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others, to check
-that it matches the file.
+effects from `ZeroSumEffects` and `ZeroSumTable`, every latent curve and the coefficients of every approximate curve,
+such as `trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others,
+to check that it matches the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
 
 - the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
-- the keys of a group, or their order
-- the element names of a parameter or of the effects from `ZeroSumEffects`, or their order, if both the model and the
-  file have names
+- the keys of a group, or their order, including the groups of the rows and columns of a `ZeroSumTable`
+- the element names of a parameter or of the effects from `ZeroSumEffects` or `ZeroSumTable`, or their order, if both the
+  model and the file have names
 - the [distribution of a response](#the-likelihood-of-a-response), or the link or kind of offset of a regression
 - the interval or the number of functions of an approximate curve
 - the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
   draw except those permanently excluded by a log weight of minus infinity
+- the values of a calculation that uses [a function of yours](Custom-models.md#call-a-function-that-supplies-its-own-derivative),
+  which the model also calculates again, if the file and the model have a calculation with that name and length
 
 These methods do not compare the element names of your own calculations, because the model calculates their values
 again. If a calculation has the same elements as a parameter, use one named dimension for both. Another order then gives
@@ -91,7 +93,7 @@ means that the priors, the likelihood or the training data are not the same. Thi
 `Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
 processes share all their parameters, the check cannot show that their names were swapped.
 
-Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
+The calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
 covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
 a process in a model with thousands of other rows, because the allowance follows the total log density.
 These methods throw `ArithmeticException` if rounding makes the covariance impossible to factor, or if it can explain a
@@ -102,8 +104,9 @@ again with a larger `jitter`.
 to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
 change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
 
-The other methods do not compare priors, data or formulas, except those of the curves above. Any other changed formula
-gives other predictions without an error. Keep the code that declares the model with the file.
+The other methods do not compare priors, data or formulas, except those of the curves and functions above. Any other
+changed formula gives other predictions without an error. A file cannot show that the model had a function of yours, so
+record its result with `Deterministic` and keep it in the file. Keep the code that declares the model with the file.
 
 **What a file does not hold:**
 

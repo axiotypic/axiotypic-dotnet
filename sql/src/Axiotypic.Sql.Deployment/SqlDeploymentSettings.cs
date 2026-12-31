@@ -11,6 +11,11 @@ namespace Axiotypic.Sql.Deployment;
 /// Everything a deployment takes from the project rather than from one request: names, profiles, formats and how
 /// to run sqlpackage. The defaults suit a new project.
 /// </summary>
+/// <remarks>
+/// These settings keep the collections you supply. <see cref="SqlDeployer"/> and <see cref="SqlProjectFiles"/>
+/// copy them at construction. They compare environment names ordinally, including case, and match validation
+/// function names without regard to case.
+/// </remarks>
 public sealed record SqlDeploymentSettings
 {
     /// <summary>The journals a database keeps of its releases and once-only steps.</summary>
@@ -44,7 +49,8 @@ public sealed record SqlDeploymentSettings
     /// <exception cref="SqlDeploymentException">The file is missing or is not valid settings.</exception>
     public static async Task<SqlDeploymentSettings> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        cancellationToken.ThrowIfCancellationRequested();
         var full = Path.GetFullPath(path);
         if (!File.Exists(full))
         {
@@ -70,7 +76,7 @@ public sealed record SqlDeploymentSettings
         {
             Environments = settings.Environments.ToDictionary(
                 pair => pair.Key,
-                pair => pair.Value with { PublishProfile = Rooted(pair.Value.PublishProfile), ReportProfile = Rooted(pair.Value.ReportProfile) },
+                pair => pair.Value with { PublishProfile = Rooted(pair.Value.PublishProfile), UpgradeComparisonProfile = Rooted(pair.Value.UpgradeComparisonProfile) },
                 StringComparer.Ordinal),
             SqlPackage = settings.SqlPackage with
             {
@@ -85,8 +91,49 @@ public sealed record SqlDeploymentSettings
         string? Rooted(string? relative) => relative is null ? null : Path.GetFullPath(relative, directory);
     }
 
-    internal void Validate()
+    // Copy before validation. In particular, clearing a caller's dictionary must never open up every environment.
+    internal SqlDeploymentSettings ValidatedCopy()
     {
+        Require(Environments is not null, "environments is null.");
+        Require(Bundle?.Formats is not null, "the bundle settings need a list of formats.");
+        Require(SqlPackage?.Arguments is not null && SqlPackage.Properties is not null, "sqlpackage needs argument and property lists.");
+        Require(UpgradeCheck?.IgnoredColumns is not null && UpgradeCheck.ValidationFunctions is not null,
+            "the upgrade check needs ignored columns and validation functions.");
+        var copy = this with
+        {
+            Environments = Environments.ToDictionary(StringComparer.Ordinal),
+            Bundle = Bundle with { Formats = [.. Bundle.Formats.Select(CopyFormat)] },
+            SqlPackage = SqlPackage with { Arguments = [.. SqlPackage.Arguments], Properties = [.. SqlPackage.Properties] },
+            UpgradeCheck = UpgradeCheck with
+            {
+                IgnoredColumns = [.. UpgradeCheck.IgnoredColumns],
+                // Keep all spellings. Seeding combines the values of functions that match ignoring case.
+                ValidationFunctions = UpgradeCheck.ValidationFunctions.ToDictionary(pair => pair.Key, pair => CopyValues(pair.Value), StringComparer.Ordinal),
+            },
+        };
+        copy.Validate();
+        return copy;
+
+        static BundleFormat CopyFormat(BundleFormat format)
+        {
+            Require(format?.AdditionalDatabaseMembers is not null, "each bundle format needs a list of additional database members.");
+            return format with { AdditionalDatabaseMembers = [.. format.AdditionalDatabaseMembers] };
+        }
+
+        static IReadOnlyList<string> CopyValues(IReadOnlyList<string> values)
+        {
+            Require(values is not null, "each validation function needs a list of values.");
+            return [.. values];
+        }
+    }
+
+    private void Validate()
+    {
+        Require(Journal is { Schema: not null, ReleaseTable: not null, StepTable: not null }, "the journal needs a schema and two table names.");
+        Require(Bundle.TagPrefix is not null, "the bundle tag prefix is null.");
+        Require(Steps is { Directory: not null, Rules: not null, DefaultComment: not null, FileHeader: not null }
+            && Steps is { PreStepRules: not null, HashComment: not null, ColumnRetirementMarker: not null }, "the step settings contain a null value.");
+        Require(UpgradeCheck.DatabaseSuffix is not null && UpgradeCheck.ServerLock is not null, "the upgrade check needs a database suffix and server lock.");
         Journal.Validate();
         Bundle.Validate();
         Steps.Validate();

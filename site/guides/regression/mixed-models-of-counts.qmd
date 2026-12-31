@@ -151,11 +151,70 @@ differ by only 1.1, so these few data do not rule out either explanation.
 - **Time.** These fits took about six times as long.
 - **Groups with only zeros or only successes.** The likelihoods of counts are approximations. For such groups, they can
   be too high at very large variances, and a higher value is then no proof of a better fit. This is common with yes/no
-  answers. Do not trust a result with a very large variance. If the model has one deviation for each group, use
-  [adaptive quadrature](#counts-with-few-observations-per-group) and repeat the fit with more nodes.
+  answers. Do not trust a result with a very large variance. Check if the [groups separate the
+  answers](#groups-that-separate-the-answers). If the model has one deviation for each group, use [adaptive
+  quadrature](#counts-with-few-observations-per-group) and repeat the fit with more nodes.
 - **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
   Increase `MaxIterations`.
 - **Gaussian fits** already search again if the residuals suggest a higher maximum. With this setting, they always do.
 - **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
   `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
 - **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.
+
+## Groups that separate the answers
+
+**This needs a version later than 0.27.0.**
+
+With yes/no data, every group can give the same answer in all its rows. A larger standard deviation between the groups
+then fits those rows even better, and the data may set no upper limit on it. `IsSeparated` is true if this can happen.
+The printed fit then has a warning.
+
+Here ten people each answer four questions. Four people get all of them right, and six get none right.
+
+::: {.panel-tabset}
+
+### C# program for separated groups
+
+```csharp
+{{< include ../../../numerics/samples/SameAnswers/SameAnswers.cs >}}
+```
+
+### F# script for separated groups
+
+```fsharp
+{{< include ../../../numerics/samples/SameAnswers/SameAnswers.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SameAnswers/SameAnswers.txt >}}
+```
+
+The number 59 comes from the approximation, not from the data. With 7, 25 and 51 quadrature nodes, the standard
+deviation is 156, 712 and 27. Without an approximation, the log likelihood rises toward −6.73 as the standard deviation
+grows, and never reaches it. So no standard deviation is the best one.
+
+- **What it checks.** Each row must have only successes or only failures. Its fitted probability, without the offset,
+  must be above one half for successes and below it for failures. If you then multiply all coefficients and deviations by
+  the same number above one, every probability moves closer to its answer. So the likelihood stays above a positive value
+  however large the deviations become.
+- **What it means.** Do not rely on the size of the standard deviations or of the coefficients, which grow with them. We
+  simulated data with one varying intercept and integrated the likelihoods numerically. Of 1,194 Laplace fits, 80 were
+  separated. In 73 of these, no standard deviation was the best. In the other 7, one was, but a 95% likelihood interval
+  for it had no upper end. In 130 separated fits with varying slopes or two groupings, we made all effects larger
+  together. The interval for that scale had no upper end in 128.
+- **What to do.** Collect more answers from each group, if they can differ. A
+  [Bayesian model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
+  can limit the standard deviation with a prior. For an average effect over all groups, fit a logistic regression without
+  varying terms and allow for the groups in its [standard errors](choose-standard-errors.qmd#groups-of-rows).
+- **What it can miss.** If `IsSeparated` is false, the data can still leave the standard deviation without a limit. This
+  is common with one yes/no answer from each group.
+- **Large values without a warning.** The Laplace approximation often gives a standard deviation that is too large if the
+  groups differ a lot. In 220 simulated fits that were not separated, it was between 8 and 30. Half of these values were
+  more than 1.7 times those with 25 nodes. For example, add two people to the ten above, with two answers right and one
+  right. The fit is then not separated. The standard deviation is 15.7 with Laplace and 8.1 with 51 nodes.
+- **Fits from a file.** The check needs the training rows, so `IsSeparated` throws `InvalidOperationException` for a
+  loaded binomial fit. It is false for every Gaussian and Poisson fit.

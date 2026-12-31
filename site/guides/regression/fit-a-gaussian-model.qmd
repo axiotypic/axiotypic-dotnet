@@ -88,12 +88,14 @@ A failed fit shows a warning with the reason. A formatter for the fit also appli
   [Satterthwaite tests](test-a-mixed-model.qmd). The first print prepares them, which can take time for a large fit. A
   fit of counts has only estimates and standard errors, because the library has no tests for it. A note names the
   [formula of the standard errors](mixed-models-of-counts.qmd#standard-errors-for-counts). A warning says if the [fit is
-  singular](test-a-mixed-model.qmd#singular-fits).
+  singular](test-a-mixed-model.qmd#singular-fits) or if the [groups separate the
+  answers](mixed-models-of-counts.qmd#groups-that-separate-the-answers).
 - **Missing columns.** A column that has no value in any row is left out, and a note or a warning says why. For example,
   the tests of a logistic or Poisson fit have no degrees of freedom. A fit that refuses its tests shows its estimates
   and the reason.
-- **Fits from a file.** A [loaded fit](save-a-fit.qmd) prints the same text. `WithErrors` needs the training rows, so
-  fit the model again to use it.
+- **Fits from a file.** A [loaded fit](save-a-fit.qmd) prints the same text, with one exception. A binomial
+  mixed-effects fit cannot give the warning about separation, and a note says so. `WithErrors` needs the training rows,
+  so fit the model again to use it.
 - **A narrow terminal.** To fit the table to the terminal, write it with `ConsoleContentWriter` from
   [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
   Long terms wrap. If that is not enough, it leaves out columns from the middle and says how many.

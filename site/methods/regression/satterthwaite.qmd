@@ -17,7 +17,7 @@ A *mixed model* is for rows that come in groups, such as the pupils of one schoo
 $\beta$, and each group has its own deviations from them. The deviations and the errors have normal distributions. The
 *variance parameters* $\theta$ are the variances and covariances of the deviations, and the variance of the errors.
 
-For a vector $y$ of $n$ responses, the model is [@kuznetsova2017, equation 1; @halekoh2014, equation 23]
+For $n$ responses $y$ minus any offsets, the model is [@kuznetsova2017, equation 1; @halekoh2014, equation 23]
 
 $$ y \sim N(X \beta, V(\theta)), \qquad V(\theta) = \sum_{r=1}^{s} \theta_r G_r . $$ {#eq-sw-model}
 
@@ -77,8 +77,8 @@ $f$, has the variance $2 f^2 / \nu$. The variance of $f(\hat\theta)$ is approxim
 
    $$ E = \sum_{m=1}^{q} \frac{\nu_m}{\nu_m - 2}, \qquad \nu = \frac{2 E}{E - q} . $$ {#eq-sw-joint}
 
-The p-value comes from an F distribution with $q$ and $\nu$ degrees of freedom. If the t statistics are independent, $E$
-is the mean of $q F$. @eq-sw-joint gives the F distribution the same mean.
+The p-value comes from an F distribution with $q$ and $\nu$ degrees of freedom. The sum of the expected squared t
+statistics, $E$, estimates the mean of $q F$. @eq-sw-joint matches the mean of $F$ to $E / q$.
 
 This mean exists only if each $\nu_m$ is above 2. The code therefore has two more rules. If the $\nu_m$ agree to within
 one part in 10,000, $\nu$ is their mean. Otherwise, if any $\nu_m$ is 2 or less, $\nu$ is 2.

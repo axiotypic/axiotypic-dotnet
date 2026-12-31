@@ -45,6 +45,11 @@ Each row contributes one binomial observation. The full and reduced ranks are 6 
 probability. A row without trials has no proportion, so a fit throws `ArgumentException` with its row number. Multiply
 predictions by fresh denominators for expected counts.
 
+For binomial and Poisson models, `FittedValues` uses the solver's linear predictors. `PredictMean` uses the reported
+coefficients, as does an exported predictor. On the training rows these can differ when rounding the coefficients loses
+digits, especially if a predictor varies little about a large value. In a model with an intercept, center such
+predictors before fitting.
+
 At age 12, the fitted probability is 0.7 for B and about 0.403 for A. The observed proportion for A is 4/10. The model
 uses all three ages to fit each group's trend in log odds, so the fitted value can differ from the observed one. The
 probability difference is about 0.297, or 29.7 percentage points. With equal offsets, exponentiating the contrast gives

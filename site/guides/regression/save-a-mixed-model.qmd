@@ -51,7 +51,7 @@ on the processor, the operating system and the version of .NET, as they do witho
 | Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
 | Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |
-| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block` and `ParametricBootstrapTest` |
+| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block`, `ParametricBootstrapTest` and, for a binomial fit, `IsSeparated` |
 
 A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
 Check `fit.HasTrainingRows` first if your code accepts both kinds of fit. `fit.TrainingData` describes the file, so it
