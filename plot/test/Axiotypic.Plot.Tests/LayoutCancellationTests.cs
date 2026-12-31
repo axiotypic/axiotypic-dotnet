@@ -98,15 +98,23 @@ public class LayoutCancellationTests
     public void AStopWithinALabelReachesTheCallerOfTryLayout()
     {
         using var source = new CancellationTokenSource();
-        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12);
-        var prepared = Figure.Single(Plots.Line([0, 1], [1, 2])).WithTitle("First").Prepare();
+
+        // The selector makes layout look for the character in the next font, after the first one has canceled the token.
+        var readsFallback = false;
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12)
+        {
+            FallbackFaces = [ObservedFont.Load(() => readsFallback = true)],
+        };
+        var prepared = Figure.Single(Plots.Line([0, 1], [1, 2])).WithTitle("A\uFE0F").Prepare();
 
         var error = Assert.Throws<OperationCanceledException>(
             () => prepared.TryLayout(_size, style, _culture, source.Token, out _, out _));
         Assert.Equal(source.Token, error.CancellationToken);
+        Assert.False(readsFallback, "Layout went on with the label after the stop.");
 
         var expected = prepared.Layout(_size, _style, _culture, TestContext.Current.CancellationToken);
         var again = prepared.Layout(_size, style, _culture, TestContext.Current.CancellationToken);
+        Assert.True(readsFallback);
         Assert.Equal<PlacedLabel>(expected.Labels, again.Labels);
     }
 
