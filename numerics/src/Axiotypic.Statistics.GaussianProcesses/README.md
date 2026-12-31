@@ -236,9 +236,11 @@ let related =
   or product if the kernels require different names, a different order or incompatible column counts.
 - **Variances multiply.** For distance kernels, set all but one variance to 1 to let the other set the overall variance.
   For a linear kernel, the variance also depends on the row. Two negative covariances give a positive product.
-- **Size.** A kernel can have up to 64 nested levels and 65,536 terms. A chain of additions, multiplications or column
-  selections of the same kind takes one level. Each use of a term counts, even if you reuse the same kernel. Direct
-  sums of constant and linear kernels count as one term. A larger expression throws `ArgumentException` at construction.
+- **Grouping.** Changing the parentheses in a sum or a product leaves its value unchanged. Keep the terms in the
+  same order.
+- **Cost.** Large or deeply nested kernels build an evaluation plan on first use. If you reuse the same kernel,
+  the plan computes its value once per column selection for each pair of rows and each precision. More distinct
+  column selections require more storage. When large terms nearly cancel, the plan may need more precision.
 
 ## Fill a matrix from single inputs
 

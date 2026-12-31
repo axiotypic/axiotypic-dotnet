@@ -158,6 +158,10 @@ package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#give-e
   If a factor or partial product leaves the normal range, the kernel tracks the power of two separately. Each
   multiplication can still round. The higher precision calculation allows for how much the other factors can enlarge
   each rounding error.
+* **Large expressions.** Replacing `k` with `k * k` doubles the number of factors. After 40 steps a list of the
+  factors would need more than a trillion entries. An evaluation plan stores each squaring once. It tracks a lower
+  and an upper bound for each value and repeats the calculation with more bits if the bounds round differently.
+  This keeps the low bits of a shared factor that a later multiplication or subtraction may need.
 * **Signs.** A linear factor can make a product negative. Two negative factors give a positive product. A sum checks
   for cancellation when terms have opposite signs.
 * **An exponential in time is a filter.** With `kₜ = exp(−|t − t′| / ℓ)` and `φ = exp(−Δ / ℓ)` for a step `Δ`, the
