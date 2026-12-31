@@ -289,6 +289,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaincc
   - gammaln
   - gammaprod
   - Garbow
@@ -442,6 +443,7 @@ words:
   - leggauss
   - Leibler
   - lemire
+  - Lentz
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -768,6 +770,7 @@ words:
   - stepanov
   - Stieltjes
   - Stigler
+  - studentized
   - subnamespace
   - Säilynoja
   - samp
@@ -839,6 +842,7 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - tfidf
   - Thoemmes
   - tibshirani
   - toarray

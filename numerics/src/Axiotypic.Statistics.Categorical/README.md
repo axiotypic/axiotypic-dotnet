@@ -1167,6 +1167,139 @@ and without an injury. The second compares minor and severe injuries among the i
 - The other axes stay the same objects. A sampling plan that fixes their totals works for both tables.
 - `Partition` also accepts a boundary fit. A forced zero adds nothing to either part, and the result has no p-value.
 
+## Test with every possible table
+
+Most tests of a model compare a statistic with a chi-squared distribution. That is an approximation, and it can be poor
+if the counts are small. An exact test needs no approximation. It lists every table that has the same totals as the
+data, works out how likely each one is if the model is true, and adds up the probabilities of those at least as extreme.
+
+Here ten patients had one of three treatments. The counts are invented.
+
+```csharp
+var treatment = TableAxis.Create<string>("treatment", ["A", "B", "C"]);
+var outcome = TableAxis.Create<string>("outcome", ["worse", "same", "better"]);
+var patients = CountTable.Create([treatment, outcome], [2, 0, 2, 2, 0, 2, 0, 2, 0]);
+var unrelated = LogLinearSpec.Create(patients, GeneratorSet.Maximal(Generator.Of(treatment), Generator.Of(outcome)),
+    SamplingPlan.FixedBy(treatment));
+
+var problem = ConditionalProblem.Create(unrelated);
+switch (ExactConditional.Test(problem, TableOrdering.Deviance))
+{
+    case ExactResult.Complete { Test: var test } result:
+        Console.WriteLine($"{result.TableCount} {test.Statistic:F2} {test.PValue:F3}"); // 49 10.01 0.086
+        break;
+    case ExactResult.Failure { Error: var error }:
+        Console.WriteLine($"No answer: {error}");
+        break;
+}
+```
+
+```fsharp
+let treatment = TableAxis.Create("treatment", [| "A"; "B"; "C" |])
+let outcome = TableAxis.Create("outcome", [| "worse"; "same"; "better" |])
+let patients = CountTable.Create([| treatment; outcome |], [| 2L; 0L; 2L; 2L; 0L; 2L; 0L; 2L; 0L |])
+let terms = GeneratorSet.Maximal(Generator.Of(treatment), Generator.Of(outcome))
+let unrelated = LogLinearSpec.Create(patients, terms, SamplingPlan.FixedBy(treatment))
+
+let problem = ConditionalProblem.Create(unrelated)
+
+match ExactConditional.Test(problem, TableOrdering.Deviance) with
+| :? ExactResult.Complete as result ->
+    printfn $"{result.TableCount} %.2f{result.Test.Statistic.Value} %.3f{result.Test.PValue}" // 49 10.01 0.086
+| :? ExactResult.Failure as failure -> printfn $"No answer: {failure.Error}"
+| _ -> ()
+```
+
+The deviance is 10.01 with 4 degrees of freedom. The chi-squared approximation gives a p-value of 0.040. The exact
+p-value is more than twice as large.
+
+- **What is fixed.** `ConditionalProblem.Create` takes a model and fixes the totals that determine its fit. It can also
+  take only the margins, as a `MarginProblem`, or any whole-number sums of the counts, as `IntegerStatistics`. Include
+  every total that the design fixed.
+- **What counts as extreme.** `TableOrdering` offers the probability of a table, its Pearson statistic and its deviance.
+  For this table they give 0.147, 0.040 and 0.086. Choose one before you see the data. The last two need a decomposable
+  model with no offset and no impossible cells. The probability works for every problem.
+- **What to report.** The result keeps the order as `Ordering`, or the tail as `Tail` if you compare two models. Report
+  it with the p-value.
+- **The smallest p-value.** No p-value can be smaller than the probability of the least likely table. If only one table
+  is possible, it is 1.
+- **Every table.** `ExactConditional.Enumerate` returns the tables themselves with their probabilities.
+- **Offsets.** An offset for a cell multiplies the weight of a table by e to the power of the offset, once for each
+  count in the cell. Give an offset only for effects that you know.
+
+### Compare two models exactly
+
+`ExactConditional.Compare` asks whether a model needs something more. The totals of the smaller model stay fixed. Each
+table with those totals has a value of the statistics that the larger model adds. The test adds up the probabilities of
+the tables with the same value, and only then puts the values in order.
+
+Here three groups of five people had different doses. The added statistic is the total dose of those who improved.
+
+```csharp
+var dose = TableAxis.Create<int>("dose", [0, 5, 20]);
+var improved = TableAxis.Create<string>("improved", ["no", "yes"]);
+var trial = CountTable.Create([dose, improved], [5, 0, 4, 1, 1, 4]);
+var noEffect = LogLinearSpec.Create(trial, GeneratorSet.Maximal(Generator.Of(dose), Generator.Of(improved)),
+    SamplingPlan.FixedBy(dose));
+
+var totalDose = IntegerStatistics.Create(6, [0, 0, 0, 5, 0, 20]);
+if (ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper)
+    is ExactResult.Complete { Test: var trend } search)
+{
+    // 21 18 85 0.0087
+    Console.WriteLine($"{search.TableCount} {trend.OutcomeCount} {trend.IntegerStatistic} {trend.PValue:F4}");
+}
+```
+
+```fsharp
+let dose = TableAxis.Create("dose", [| 0; 5; 20 |])
+let improved = TableAxis.Create("improved", [| "no"; "yes" |])
+let trial = CountTable.Create([| dose; improved |], [| 5L; 0L; 4L; 1L; 1L; 4L |])
+
+let noEffect =
+    LogLinearSpec.Create(trial, GeneratorSet.Maximal(Generator.Of(dose), Generator.Of(improved)), SamplingPlan.FixedBy(dose))
+
+let totalDose = IntegerStatistics.Create(6, ReadOnlySpan [| 0L; 0L; 0L; 5L; 0L; 20L |])
+
+match ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper) with
+| :? ExactResult.Complete as search ->
+    let trend = search.Test
+    // 21 18 85 0.0087
+    printfn $"{search.TableCount} {trend.OutcomeCount} {trend.IntegerStatistic.Value} %.4f{trend.PValue}"
+| _ -> ()
+```
+
+- **Direction.** With one added statistic, `ExactTail.Upper` looks for more improvement at higher doses. `Lower`,
+  `Doubled` and `ProbabilityOrder` are the other choices.
+- **Two models.** `Compare(reduced, full)` takes two `LogLinearSpec` values and compares the totals of the larger one.
+  It orders them by probability, because several totals have no single direction. The larger model must contain the
+  smaller one.
+- **Fractions.** Scores such as 1/3 go in `IntegerStatistics.FromRatios`, which makes them whole without rounding. There
+  is no version for floating-point scores, because rounding would decide which tables tie.
+- **The whole distribution.** `Enumerate` and then `GroupBy` give the probability of each value. `Test` on the result
+  gives the same p-value as `Compare`.
+- **Tables and groups differ.** The order of the groups can give another p-value than the order of the tables. The first
+  asks about the added statistics, and the second about any difference from the smaller model.
+
+### Limits on the search
+
+The number of tables grows fast. Two factors with four levels each and 24 observations can share their totals with
+34,000 tables. The `EnumerationBudget` stops a search after 1,000,000 states or 256 MiB. A state is the start, or a
+value tried in a cell that has more than one possible value. If a search stops, the result is a `Failure` with no
+p-value. The tables that it found so far say nothing about the rest. If the token is canceled, the call throws
+`OperationCanceledException` instead.
+
+`EnumerationError` also covers problems that no budget can solve. `NoTable` means that the margins contradict each
+other, or that only fractions satisfy them. `InfiniteSupport` means that the fixed sums allow counts of any size.
+`UnprovenSupport` means that the check for this gave up. That can happen if no single sum limits more than 256 of the
+cells, or if there are more than 128 independent sums.
+
+Without an offset, the weights are whole numbers, so every tie is found and each probability is rounded only once. With
+an offset, the weights are rounded. If the order is that of the probabilities, the test then counts a table as a tie if
+rounding could hide one, and `UnresolvedProbability` gives the total probability of those tables. This also applies to
+counts so large that a weight would need more than about 80,000 digits. The other orders and tails never leave a tie in
+doubt.
+
 ## Fit a response with several classes
 
 Use one row per profile, with the class counts in the order of the class axis. For example, the first group below
@@ -1306,8 +1439,84 @@ which gives the residual of 7.76.
 - **Order.** Row *i* of each result is level *i* of its axis. A row or column with no counts has no percentages, so a table
   that has one is refused. With `OmitEmptyLevels`, it keeps its position and its coordinates are undefined (`NaN`).
 - **Impossible cells.** Independence expects some counts in every cell. A table with an impossible cell is refused.
-- **More than two axes.** Use `Project` to add up the table over the others. The map then describes that sum, which can
-  hide or reverse a pattern within them.
+- **More than two axes.** `MultipleCorrespondenceAnalysis` maps the levels of all axes. Or use `Project` to add up the
+  table over the others. The map then describes that sum, which can hide or reverse a pattern within them.
+
+### Map several factors
+
+`MultipleCorrespondenceAnalysis` maps three or more factors at once. It gives a point to every category of every factor,
+and to every combination of categories in the data. This example has how 240 people travel to work, where they live and
+their hours. The counts are invented.
+
+```csharp
+var transport = TableAxis.Create<string>("transport", ["car", "bicycle", "train"]);
+var home = TableAxis.Create<string>("home", ["city", "suburb", "country"]);
+var hours = TableAxis.Create<string>("hours", ["full time", "part time"]);
+var workers = CountTable.Create([transport, home, hours],
+    [4, 2, 30, 12, 38, 14, 26, 18, 8, 10, 3, 5, 22, 4, 28, 6, 8, 2]);
+
+var indicator = CompleteIndicator.FromTable(workers);
+var plane = MultipleCorrespondenceAnalysis.Fit(indicator, new MapOptions { MaxDimensions = 2 });
+foreach (var value in plane.SingularValues)
+    Console.Write($"{value * value:F2} "); // 0.52 0.42 0.33 0.24 0.15
+Console.WriteLine();
+var places = plane.Categories.Principal;
+for (var column = 0; column < indicator.ColumnCount; column++)
+{
+    var axis = indicator.Axes[indicator.AxisByColumn[column]];
+    var level = axis.Levels<string>().Keys[indicator.LevelByColumn[column]];
+    Console.WriteLine($"{level}: {places[column, 0]:F2} {places[column, 1]:F2}");
+}
+// car: -0.95 -0.40
+// bicycle: 1.16 -0.66
+// train: 0.20 1.23
+// city: 1.18 -0.02
+// suburb: -0.24 0.55
+// country: -0.96 -0.71
+// full time: -0.16 0.40
+// part time: 0.37 -0.92
+```
+
+```fsharp
+let transport = TableAxis.Create("transport", [| "car"; "bicycle"; "train" |])
+let home = TableAxis.Create("home", [| "city"; "suburb"; "country" |])
+let hours = TableAxis.Create("hours", [| "full time"; "part time" |])
+let journeys = [| 4L; 2L; 30L; 12L; 38L; 14L; 26L; 18L; 8L; 10L; 3L; 5L; 22L; 4L; 28L; 6L; 8L; 2L |]
+let indicator = CompleteIndicator.FromTable(CountTable.Create([| transport; home; hours |], journeys))
+
+let plane = MultipleCorrespondenceAnalysis.Fit(indicator, MapOptions(MaxDimensions = Nullable 2))
+
+for value in plane.SingularValues do
+    printf $"%.2f{value * value} " // 0.52 0.42 0.33 0.24 0.15
+
+printfn ""
+let places = plane.Categories.Principal
+
+for column in 0 .. indicator.ColumnCount - 1 do
+    let axis = indicator.Axes[indicator.AxisByColumn[column]]
+    let level = axis.Levels<string>().Keys[indicator.LevelByColumn[column]]
+    printfn $"{level}: %.2f{places[column, 0]} %.2f{places[column, 1]}" // The same points as in C#
+```
+
+The first dimension has cars and the country at one end, and bicycles and the city at the other. The second has trains,
+suburbs and full-time hours at one end.
+
+- **How much is a lot.** With three factors that are not related at all, every dimension would have an inertia of 1/3.
+  Look at the dimensions above that, which are the first two here. The total is always (J − Q)/Q for J categories of Q
+  factors, so it says nothing about the data.
+- **Rare categories.** A category that n of N people have is at a squared distance of N/n − 1 from the center. So a rare
+  one is always far out. Check its `Contributions` before you read much into a dimension.
+- **Only pairs count.** The category points depend on the two-way tables alone, which `CrossProducts` returns. Suppose
+  that people answer three yes-or-no questions, and each person says yes to none or two of them. Two answers then decide
+  the third. Yet if the four possible sets of answers are equally common, every two-way table has equal counts, as for
+  answers at random. The category points are the same too. To look for a relation between three factors, fit a
+  log-linear model.
+- **Rows of data.** `CompleteIndicator.FromRows` takes the position of each level, with −1 for a missing one.
+  `MissingLevels` says whether to refuse it, leave out the row, or give the factor a category for missing levels.
+  Leaving out rows can change the picture if the missing answers have a pattern.
+- **Repeated rows.** Rows with the same categories have the same point. `Merge` puts them together, which takes less
+  time and memory. `RowByInput` finds the row of each person.
+- **Unused levels.** A level that nobody has is refused, unless `OmitEmptyLevels` leaves it out.
 
 ## Workspace
 
@@ -1345,11 +1554,12 @@ limit and within `SupportOptions.MaxWorkspaceBytes`.
 `MatrixIpf.Fit` with m rows and c columns budgets 6mc + 16(m + c) doubles for the scaled design, singular value
 decomposition, constraint checks and sweep buffers. As for `Ipf.Fit`, the error history takes one more double per sweep.
 
-A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. It estimates the arrays for the residuals, the
-decomposition and the result. When omitting empty levels, it checks a lower bound before allocating the margins, then
-uses the margins to count the active levels and check the full estimate. A smaller `MaxDimensions` can lower the estimate.
+A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. All maps check the estimated space for residuals,
+the decomposition and the result before allocating residuals. A two-way map that omits empty levels first checks a lower
+bound before allocating the margins, then uses them to count the active levels.
+
 A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about 160 MB.
-The cancellation token has no effect during the decomposition.
+A smaller `MaxDimensions` can lower the estimate. The cancellation token has no effect during the decomposition.
 
 `SupportAnalysis` keeps one row for each independent equation, and one column for each possible cell, each row and the
 total. That is at most 128 × 385 whole numbers at the default limits, or 394 kB as Int64. If a number does not fit in
@@ -1364,6 +1574,15 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+`EnumerationBudget.MaxWorkspaceBytes` limits the same kind of estimate for `ExactConditional`. The search starts with 64
+bytes for each weight that is not zero in a fixed sum, 256 for each possible cell and each sum, and 16 for each cell of
+the full table. It adds 16 for each cell and each sum whenever it goes one choice deeper. With an offset, the logs take
+16 for each count that a cell can have. The Pearson statistic and the deviance take 96 bytes for each cell and 8 more
+for each margin in its fitted count. If two Pearson statistics are too close for doubles, whole numbers settle the
+order, and each cell can need one with the digits of every fitted count. `Enumerate` also keeps each table and its
+weight. `Compare` keeps each group, the added statistics, and up to 48 bytes for each cell in each sum to check that
+they are new. On one machine a search of a million states took between one and three seconds.
 
 [contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
 [table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model

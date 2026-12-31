@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Controls for a map of a two-way table.</summary>
+/// <summary>Controls for a map of a two-way table, or of several factors.</summary>
 public sealed record MapOptions
 {
     /// <summary>The rank tolerance that applies unless the caller supplies one.</summary>
@@ -20,14 +20,14 @@ public sealed record MapOptions
     public int? MaxDimensions { get; init; }
 
     /// <summary>Gets whether to leave out rows and columns with no counts. The default refuses such a table.</summary>
-    /// <remarks>An empty row or column has no profile. If it is left out, it keeps its position in the results, with
+    /// <remarks>An empty row, column or level has no profile. If omitted, it keeps its position in the results, with
     /// undefined (NaN) coordinates.</remarks>
     public bool OmitEmptyLevels { get; init; }
 
     /// <summary>Gets the largest estimated size, in bytes, of the arrays for the work and the result.</summary>
     /// <remarks>
-    /// The map checks the budget before allocating the margins. When omitting empty levels, it first checks a lower bound
-    /// and then uses the margins to count the active levels. The estimate includes arrays from different phases.
+    /// All maps check the budget before allocating residuals. For a two-way table the map also checks before allocating
+    /// the margins, using a lower bound if it can omit empty levels. The estimate includes arrays from different phases.
     /// A smaller <see cref="MaxDimensions"/> can lower it.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = DefaultMaxWorkspaceBytes;

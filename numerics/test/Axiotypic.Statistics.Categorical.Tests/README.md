@@ -500,6 +500,21 @@ possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹�
 A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
 rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
 
+## Maps of several factors
+
+[MultipleCorrespondenceAnalysisTests](MultipleCorrespondenceAnalysisTests.cs) and
+[CompleteIndicatorTests](CompleteIndicatorTests.cs) use the same tolerances. One method checks every number of a map
+against the counts. A category point times its inertia is the average, over the factors, of the points that its two-way
+tables give. Each row is at the average of its categories, and each category at the average of its rows. All distances
+follow from the totals and the two-way tables. The inertias add up to (J − Q)/Q, so no dimension is missing.
+
+| Case | Independent reference |
+| --- | --- |
+| C50 | Sixteen observations have three and four levels, with totals of 6, 6, 4 and 3, 5, 4, 4. The matrix is 16 × 7 with two ones in each row, and its cross-products have the two-way table and the totals. The squared singular values of that table are 19/80 and 1/9. Each one s² gives inertias of (1 + s)/2 and (1 − s)/2, and the extra level gives 1/2. The total is 2.5. |
+| C50, two factors | The same relation holds for the four tables of [ExactMap](ExactMap.cs). The category points are then the points of the two-way map, with the factors on opposite sides for (1 − s)/2. |
+| C50, pairs of factors | Three factors with two levels each have all combinations with an even number of ones, all with an odd number, or all eight. The pairs have equal tables, and every inertia is 1/3. A second pair of tables has related factors. |
+| Repeated rows | For 91 observations of 24 combinations, the expanded and merged matrices give the same points. |
+
 ## Forced zeros
 
 [SupportAnalysisTests](SupportAnalysisTests.cs), [IntegerSimplexTests](IntegerSimplexTests.cs) and
@@ -570,6 +585,25 @@ exactly.
 | Forced zeros | Leave one answer without observations, then a whole group. The parts must equal the deviances of regular fits to the smaller tables. |
 | Large counts | Each count is 500,000,000 plus or minus a difference from 1 to 200,000,000. The deviance is 4n times the sum of c²ʲ / (j(2j − 1)), where c is the relative difference. All its terms are positive, so it loses no digits. |
 | Any fit | The two parts add up for a model whose group totals no fit reproduces, for each axis in turn. |
+
+## Exact conditional tests
+
+[TableReference](TableReference.cs) finds the tables with some fixed sums in another way. It shares out the observations
+between the cells in every possible way, and keeps the results with the right sums. It has no limits for the cells and
+drops nothing early. The weight of a table is N!/∏ nᵢ!, as a whole number.
+[ExactConditionalTests](ExactConditionalTests.cs) and [ExactComparisonTests](ExactComparisonTests.cs) compare each list
+of tables without tolerance, and each probability within 1e-12.
+
+| Method | Independent reference |
+| --- | --- |
+| C46 | A 3 × 3 table with row and column totals of 1, 2 and 3 has 12 tables. The one with 1, 2 and 3 on its diagonal has a Pearson statistic of 12, and its p-value is 1/60. For each table of three sets of margins, sort all the tables by probability, by Pearson statistic and by deviance, with fractions and powers of whole numbers. For one table a separate Python script gives 11/75, 1/25 and 3/35. All 624 tables of 2 × 2 cells with counts from 0 to 4 agree with `FisherExact`. |
+| C47 | A 2 × 2 × 2 table of ten observations has 9 tables under `[AC][BC]` and 28 under `[B][AC]`. Its probabilities are .36 and 1/7. With an offset of ln 3 in one cell and −ln 2 in another, multiply the weights by powers of 3 and 2 as whole numbers. Another 120 random tables in ten models include some with impossible cells. |
+| C48 | With `[B][AC]` fixed, the number at the first level of B and C is 0 to 5. Its weights are the squares of the binomial coefficients of 5, so they are 1, 25, 100, 100, 25 and 1 of 252. The two extreme values have probability 2/252 together. Four single tables are as unlikely as the observed one, so the p-value of the tables is 4/252. For a common odds ratio, a trend and a contrast with negative weights, group every table by a dictionary of whole-number sums. |
+
+C47 also asks for constraints that are equivalent, contradictory or too large to finish. The first use the same margin
+twice, a margin of a margin, and sums with negative weights. The second include margins that only halves satisfy. A
+script found those 16 cells, and `SupportAnalysis` finds the halves. For the last,
+[ExactConditionalFailureTests](ExactConditionalFailureTests.cs) tries every limit on the states below the number needed.
 
 ## Joint response likelihoods
 
@@ -658,7 +692,11 @@ two independent readings by key and have another reviewer check the measurements
 - C36 needs the eight response counts of the three drugs in Example 10.6.1 and their printed sums of squares.
 - C37 needs the grouped injury counts of chapter 11.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
+- C46 needs a source review of Exercise 2.7.5. The test takes its margins from the worked check.
+- C47 needs the original counts of Table 14.2. The test uses other counts with the same numbers of tables.
+- C48 needs the original counts of Table 14.6. The test uses other counts with the same six weights.
 - C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
   [worked check](../../../docs/categorical-models-checks.md#c49).
+- C50 needs the original 16 rows of §15.4. The test has the same column totals, with its own two-way table.
 
 A boundary fit has its own result type. No comparison above uses it as a regular fit.

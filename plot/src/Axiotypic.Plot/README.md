@@ -430,8 +430,8 @@ match Figure.tryPrepare figure with
         printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
 ```
 
-Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a calculated
-count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
+Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a rule, a
+calculated count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
 
 | In the data | What `Prepare` does |
 | --- | --- |
@@ -559,7 +559,9 @@ for bars, counts and histograms. A histogram's horizontal axis places the bin ed
 stay in data units. `Mark.FittedLine` requires linear axes and reports `AxisTypeMismatch` otherwise.
 To draw a curve, sample the fit at enough values and use `Mark.Line`.
 
-Logarithms and square roots use double precision. The two limits map exactly to the ends of the plot.
+The limits map exactly to the ends of the plot. Square-root scales keep nearby values in order. If distinct
+observations round to the same position on the page, layout reports `PrecisionLoss`.
+
 `FromPosition<T>` rounds the inverse to the nearest value of the requested type, with ties to even.
 Extrapolating below the zero of a square-root scale throws `ArgumentOutOfRangeException`. Extrapolating
 more than 1,024 decades past a log limit throws `OverflowException`.
@@ -664,11 +666,11 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
-- **Positions.** `ToPosition` takes any supported number type. On a linear axis it calculates the fraction of the axis
-  exactly, then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
-  position. The layout reports `PrecisionLoss` once per affected axis. `FromPosition<T>` maps a page coordinate back
-  to a value. It rounds integer results to the nearest whole number, with ties to even. `Axis.Reverse()` reverses the
-  direction without changing the limits.
+- **Positions.** `ToPosition` takes a supported number on a numeric axis, a zero-based category index on a category axis
+  or an instant on a UTC axis. A linear scale calculates the fraction exactly, then rounds to a `double`. If distinct
+  values round to the same position, layout reports `PrecisionLoss` once per affected axis. To read a page coordinate,
+  use `FromPositionUtc` for instants and `FromPosition<T>` otherwise. Integer results round to the nearest whole number,
+  with ties to even. `Axis.Reverse()` reverses the direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 
 ## Put a figure in a page
@@ -768,6 +770,7 @@ of [Draw a figure](#draw-a-figure). A scale of 2 makes a 1280 × 960 PNG from th
 the same ticks, labels and margins.
 
 ```csharp
+using Axiotypic.Plot;
 using Axiotypic.Plot.Raster;
 
 static void WritePng(PlotLayout layout)
@@ -778,6 +781,8 @@ static void WritePng(PlotLayout layout)
 ```
 
 ```fsharp
+open System.IO
+open Axiotypic.Plot
 open Axiotypic.Plot.Raster
 
 let writePng (layout: PlotLayout) =
@@ -794,9 +799,10 @@ avoid rendering a dense bitmap on the UI thread.
 
 A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
 the last interval includes both ends. Here the bins have widths 1 and 3. Their densities are 1/5 and 4/15, so the
-total area is one. Prepare once to read the counts and draw the bars with the [style above](#draw-a-figure).
+total area is one. Prepare once to read the counts and draw the bars.
 
 ```csharp
+using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
 double[] values = [0, 1, 1, 2, 4];
@@ -805,12 +811,13 @@ var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).Wit
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var prepared = figure.Prepare();
 var counts = prepared.GetTable("heights").Values<int>("count");
-var layout = prepared.Layout(new SizeD(640, 480), style);
+var layout = prepared.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
 using var output = File.Create("heights.svg");
 layout.WriteSvg(output);
 ```
 
 ```fsharp
+open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -825,7 +832,7 @@ let figure =
 
 let prepared = Figure.prepare figure
 let counts = prepared.GetTable("heights").Values<int>("count")
-let layout = prepared.Layout(SizeD(640., 480.), style)
+let layout = prepared.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
 
 let writeHistogram () =
     use output = System.IO.File.Create "heights.svg"
@@ -1513,7 +1520,7 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 
 Plot treats each of the following as missing:
 
-- a null, or an F# `None` or `ValueNone`
+- a null, `None` in `Column.ofOptions` or `ValueNone` in `Column.ofValueOptions`
 - a floating-point NaN
 - the NA of a type such as `NaInt<int>`
 - a flag of false beside the value
@@ -1545,7 +1552,7 @@ let prepared = Mark.lineColumns day fromOptions |> Panel.single |> Figure.single
 let empty = prepared.IsEmpty // false
 ```
 
-`Plots.Points` and `Plots.Line` do not take an array of nullable values or of options. Make a column first, as above.
+For nullable values or F# options, make a column first so Plot sees the underlying type and the missing rows.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
