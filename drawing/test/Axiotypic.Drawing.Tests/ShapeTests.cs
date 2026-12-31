@@ -84,6 +84,8 @@ public class ShapeTests
                 () => page.FillCircle(center, radius, Colors.Red),
                 () => page.FillCircle(center, radius, Colors.Transparent),
                 () => page.DrawCircle(center, radius, new(Colors.Red, 1)),
+                () => page.DrawCircle(center, radius, new(Colors.Transparent, 1)),
+                () => page.DrawCircle(center, radius, null!),
             ],
             (Action call) => Assert.Equal(radius, Assert.Throws<ArgumentOutOfRangeException>(nameof(radius), call).ActualValue));
 
