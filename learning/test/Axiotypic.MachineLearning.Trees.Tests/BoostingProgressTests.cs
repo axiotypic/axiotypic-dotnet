@@ -21,7 +21,7 @@ public sealed class BoostingProgressTests
         Assert.Equal(BoostingPhase.Waiting, progress.Read().Phase);
         var previous = new List<BoostingSnapshot>();
         var plan = Plan.StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2,
-            metrics: [Metrics.RootMeanSquaredError, ReadDuringScoring]);
+            scores: [ValidationScore.RootMeanSquaredError, new("read", ReadDuringScoring, BestScore.Smallest)]);
         // Training on 0 and 10 starts at 5. Half the correction predicts both held-out targets exactly.
         var model = plan.FitWithProgress(Column(1, 2, 3, 4), [2.5, 0, 10, 7.5], progress,
             options: Options(1), cancellationToken: Token);
@@ -46,10 +46,10 @@ public sealed class BoostingProgressTests
         Assert.Equal(1, last.BestTreeCount);
         Assert.Equal(0, last.BestScore);
 
-        double ReadDuringScoring(ReadOnlySpan<double> actual, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
+        double ReadDuringScoring(ReadOnlySpan<double> actual, ReadOnlySpan<double> predictions)
         {
             previous.Add(progress.Read());
-            return Metrics.MeanAbsoluteError(actual, predictions, weights);
+            return Metrics.MeanAbsoluteError(actual, predictions);
         }
     }
 
@@ -81,7 +81,7 @@ public sealed class BoostingProgressTests
     public void PreCanceledEarlyStoppingLeavesInputsAndMonitorReadyForRetry(int rows, int workers)
     {
         var (x, y) = MakeData(rows, 12);
-        var plan = Plan.StopEarly(Splits.Holdout(0.2), patience: 3, metrics: [Metrics.MeanAbsoluteError]);
+        var plan = Plan.StopEarly(Splits.Holdout(0.2), patience: 3, scores: [ValidationScore.MeanAbsoluteError]);
         var expected = plan.Fit(x, y, Options(1), Token);
         var progress = new BoostingProgress();
         var canceled = new CancellationToken(canceled: true);
@@ -112,7 +112,7 @@ public sealed class BoostingProgressTests
         var boosting = TreeRegressors.BoostedTrees(8, 0.2, RegressionLoss.Huber(0.5),
             TreeRegressors.RegressionTree(maxLeaves: 8), rowShare: 0.8, columnShare: 0.8);
         var plan = boosting.StopEarly(Splits.Holdout(0.2), patience: 3,
-            metrics: [Metrics.MeanAbsoluteError, Metrics.RootMeanSquaredError]);
+            scores: [ValidationScore.MeanAbsoluteError, ValidationScore.RootMeanSquaredError]);
         var expected = plan.FitWeighted(x, y, weights, options, token);
         var progress = new BoostingProgress();
         var task = Task.Run(() => plan.FitWithProgress(x, y, progress, weights, options, token), token);
@@ -156,7 +156,7 @@ public sealed class BoostingProgressTests
     {
         var progress = new BoostingProgress();
         var plan = Plan.StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2,
-            metrics: [(_, _, _) => 1], higherIsBetter: true);
+            scores: [new("constant", (_, _) => 1, BestScore.Largest)]);
         var model = plan.FitWithProgress(Column(1, 2, 3, 4), [2, 0, 10, 8], progress, cancellationToken: Token);
         Assert.Equal(0, model.TreeCount);
         var last = progress.Read();
@@ -176,7 +176,8 @@ public sealed class BoostingProgressTests
         BoostingSnapshot? during = null;
         var primary = 0;
         var secondary = 0;
-        var plan = Plan.StopEarly(Splits.Holdout(0.25), metrics: [Measure, (_, _, _) => ++secondary], higherIsBetter: true);
+        var plan = Plan.StopEarly(Splits.Holdout(0.25), scores:
+            [new("primary", Measure, BestScore.Largest), new("secondary", (_, _) => ++secondary, BestScore.Largest)]);
         var error = Assert.ThrowsAny<OperationCanceledException>(() => plan.FitWithProgress(x, y, progress,
             options: Options(workers), cancellationToken: stop.Token));
         Assert.Equal(stop.Token, error.CancellationToken);
@@ -189,7 +190,7 @@ public sealed class BoostingProgressTests
         Assert.Equal(1, last.BestTreeCount);
         Assert.Equal(2, last.BestScore);
 
-        double Measure(ReadOnlySpan<double> actual, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
+        double Measure(ReadOnlySpan<double> actual, ReadOnlySpan<double> predictions)
         {
             // The first call scores the starting value. Cancel during the third call, inside the second tree's score.
             if (++primary == 3)
@@ -215,7 +216,8 @@ public sealed class BoostingProgressTests
         var progress = new BoostingProgress();
         var failure = new ArithmeticException("Metric failed.");
         var calls = 0;
-        var plan = Plan.StopEarly(Splits.Holdout(0.25), metrics: [(_, _, _) => ++calls == 2 ? throw failure : 1]);
+        var plan = Plan.StopEarly(Splits.Holdout(0.25), scores:
+            [new("failure", (_, _) => ++calls == 2 ? throw failure : 1, BestScore.Smallest)]);
         var (x, y) = MakeData(64, 3);
         Assert.Same(failure, Assert.Throws<ArithmeticException>(() =>
             plan.FitWithProgress(x, y, progress, cancellationToken: Token)));

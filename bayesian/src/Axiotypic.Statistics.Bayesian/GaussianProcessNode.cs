@@ -82,6 +82,7 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
         var n = inputs.Length;
         var lower = work[..(n * n)];
         var adjoint = scratch[..(n * n)];
+        var adjointPower = 0;
         if (latent)
         {
             for (var i = 0; i < n; i++)
@@ -101,13 +102,41 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
             var alpha = scratch[(n * n)..];
             whitened.CopyTo(alpha);
             GaussianProcessFactor.SolveTranspose(lower, alpha);
+
+            // A product in the score can overflow before the diagonal sensitivity
+            // takes its factor of 1/2. The recurrence is linear in the whole score,
+            // so remove a common power of two until it has finished.
+            // Include the inverse pivot as well as the residuals. A zero residual
+            // still leaves a diagonal score proportional to the inverse pivot squared.
+            var largest = 1.0;
             for (var i = 0; i < n; i++)
             {
                 dx[i] -= upstream[0] * alpha[i];
+                var inverse = 1 / lower[i * n + i];
+                adjoint[i * n + i] = inverse;
+                largest = Math.Max(largest, Math.Max(inverse, Math.Max(Math.Abs(alpha[i]), Math.Abs(whitened[i]))));
+            }
+
+            if (double.IsFinite(largest) && double.IsFinite(upstream[0]))
+            {
+                var productPower = 2 * (Math.ILogB(largest) + 1);
+                var weightPower = Math.Max(0, Math.ILogB(Math.Abs(upstream[0])) + 1);
+                adjointPower = Math.Max(0, productPower + weightPower - 1023);
+            }
+
+            for (var i = 0; i < n; i++)
+            {
+                var coefficient = alpha[i];
+                var diagonal = adjoint[i * n + i];
+                if (adjointPower != 0)
+                {
+                    coefficient = Math.ScaleB(coefficient, -adjointPower);
+                    diagonal = Math.ScaleB(diagonal, -adjointPower);
+                }
+
                 for (var j = 0; j <= i; j++)
                 {
-                    var diagonal = i == j ? 1 / lower[i * n + i] : 0;
-                    adjoint[i * n + j] = upstream[0] * (alpha[i] * whitened[j] - diagonal);
+                    adjoint[i * n + j] = upstream[0] * (coefficient * whitened[j] - (i == j ? diagonal : 0));
                 }
             }
         }
@@ -133,10 +162,6 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
                     if (i == j)
                     {
                         sensitivity *= 0.5;
-                        if (!latent)
-                        {
-                            dp[2] += sensitivity;
-                        }
                     }
                     else
                     {
@@ -162,9 +187,34 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
             {
                 for (var j = i; j >= 0; j--)
                 {
-                    // The factorization kept each exponential above the diagonal. On the diagonal it is 1.
+                    // Above the diagonal the factor holds the exponential, or NaN for the tail calculation.
                     var sensitivity = adjoint[i * n + j];
-                    var decay = i == j ? 1 : lower[j * n + i];
+                    if (adjointPower != 0)
+                    {
+                        sensitivity = Math.ScaleB(sensitivity, adjointPower);
+                    }
+
+                    if (i == j)
+                    {
+                        dp[1] += sensitivity;
+                        if (!latent)
+                        {
+                            dp[2] += sensitivity;
+                        }
+
+                        continue;
+                    }
+
+                    var decay = lower[j * n + i];
+                    if (double.IsNaN(decay))
+                    {
+                        var tail = StationaryCovariance.TailDerivatives(kernel, inputs[i], inputs[j], parameters[0],
+                            parameters[1], sensitivity);
+                        dp[0] += tail.LengthScale;
+                        dp[1] += tail.Variance;
+                        continue;
+                    }
+
                     var correlation = StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], parameters[0], ref decay,
                         out var slope);
                     dp[0] += sensitivity * slope * parameters[1] / parameters[0];

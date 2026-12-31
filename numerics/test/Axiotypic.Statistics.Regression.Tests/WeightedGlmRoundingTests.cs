@@ -20,18 +20,20 @@ public sealed class WeightedGlmRoundingTests
     private static RegressionSpec Gaussian(DesignMatrix design, double[] response, double[]? offset = null) =>
         new(design, Response.Gaussian(response), Link.Identity, offset is null ? null : Offset.Fixed(offset));
 
-    private static ExtendedGlmFit Fit(RegressionSpec spec, ObservationWeights weights) =>
+    private static ExtendedGlmFit Fit(RegressionSpec spec, ObservationWeights? weights) =>
         Glm.Fit(GlmSpec.From(spec, weights)).GetFitOrThrow();
 
     private static int[] Repeat(int[] frequencies) =>
         [.. frequencies.SelectMany((frequency, row) => Enumerable.Repeat(row, frequency))];
 
-    [Fact]
-    public void FittedCountsDoNotLoseTheDigitsOfTheCoefficients()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FittedCountsDoNotLoseTheDigitsOfTheCoefficients(bool weighted)
     {
         // The log means lie on a line, so each fitted mean is its observation. The coefficients round to about 1e-4 of a mean.
         var design = Line(1e12, 1e12 + 1, 1e12 + 2);
-        var weights = ObservationWeights.Frequency([2, 1, 3]);
+        var weights = weighted ? ObservationWeights.Frequency([2, 1, 3]) : null;
         var poisson = Fit(new RegressionSpec(design, Response.Poisson([1, 2, 4]), Link.Log), weights);
         Near([1, 2, 4], poisson.FittedValues);
         Near([0, 0, 0], poisson.Residuals);

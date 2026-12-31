@@ -23,9 +23,9 @@ rows, a larger slope always gives a higher probability to what happened:
 
 : The fit improves without end {tbl-colwidths="[20,40,40]"}
 
-The limit is a log-likelihood of 0, which no finite slope reaches. In a Poisson regression, the same happens if a group
-has no events. The fit improves as the rate of that group falls toward zero, and the logarithm of the rate then has no
-finite value.
+The log-likelihood of the first and last rows approaches 0, which no finite slope reaches. In a Poisson regression,
+the same happens if a group with its own rate has no events. The fit improves as the rate of that group falls toward
+zero, and the logarithm of the rate then has no finite value.
 
 ### Conditions
 
@@ -42,7 +42,7 @@ estimate if and only if some $\gamma \ne 0$ meets three conditions [@correia2026
 : Conditions for separation {tbl-colwidths="[25,75]"}
 
 A move in such a direction makes no row less probable, and at least one row more probable. In any other direction, some
-row becomes less and less probable, without a limit.
+row has a probability that tends to zero.
 
 It follows that a Poisson regression without a zero count always has a finite estimate. Every $z_i$ would have to be
 zero, and with independent columns only $\gamma = 0$ does that. @nelder1972 [section 3.2] already state this result.
