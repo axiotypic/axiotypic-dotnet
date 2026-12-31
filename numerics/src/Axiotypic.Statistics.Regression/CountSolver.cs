@@ -51,33 +51,6 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return 1e-13 * scores;
     }
 
-    // The score and the row log likelihood, less a constant. Only compare values of eta for the same row.
-    internal static (double Score, double LogLikelihood) Compare(Response response, int index, double eta)
-    {
-        // Near the mean, a Poisson log kernel can be as large as y log(y). Above 1,024 counts or trials, compare
-        // deviances to keep the small differences between quadrature nodes. Below that limit, the cheaper kernels
-        // at the mean have magnitude below 10,000, so rounding there costs at most about 1e-12 per term.
-        var size = response is PoissonResponse pCount ? pCount.Counts[index] : ((BinomialResponse)response).Trials[index];
-        if (size > 1024)
-        {
-            var row = Evaluate(response, index, eta);
-            return (row.Score, -0.5 * row.Deviance);
-        }
-
-        if (response is PoissonResponse poisson)
-        {
-            var count = poisson.Counts[index];
-            var mean = Math.Exp(eta);
-            return (count - mean, count * eta - mean);
-        }
-
-        var binomial = (BinomialResponse)response;
-        var (p, q, logP, logQ) = Probabilities(eta);
-        var y = binomial.Successes[index];
-        var failures = binomial.Trials[index] - y;
-        return (y * q - failures * p, y * logP + failures * logQ);
-    }
-
     // Correct log(1 + tail) for rounding in the sum. See theorem 4 of Goldberg (1991),
     // https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html.
     internal static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)

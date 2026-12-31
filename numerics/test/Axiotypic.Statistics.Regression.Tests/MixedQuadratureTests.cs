@@ -84,21 +84,71 @@ public sealed class MixedQuadratureTests
     }
 
     [Theory]
-    [InlineData(1024)]
-    [InlineData(1025)]
-    public void QuadratureKeepsTheSameLikelihoodDifferencesInTheTail(int count)
+    [InlineData(Family.Binomial, 0)]
+    [InlineData(Family.Binomial, 5_000_000)]
+    [InlineData(Family.Poisson, 0)]
+    [InlineData(Family.Poisson, 10_000_000)]
+    public void RedistributingCountsWithinAGroupLeavesTheCorrectionUnchanged(Family family, int transfer)
     {
-        // Check both sides of the switch to deviances. At -1000 the mean rounds to zero, but the log
-        // probability stays finite. At zero the Poisson mean is one and the binomial probability is a half.
-        Check(Response.Poisson([count]), 1 - 1000.0 * count);
-        Check(Response.Binomial([count], count), count * (Math.Log(2) - 1000));
+        // Both rows have the same predictor and loading. Moving successes or events between them
+        // changes the log likelihood by a constant, even when the individual deviances are large.
+        const int N = 100_000_000;
+        var poisson = family == Family.Poisson;
+        var mean = poisson ? N / 2 : N / 4;
+        int[] counts = [mean - transfer, mean + transfer, mean - transfer, mean + transfer];
+        Response response = poisson ? Response.Poisson(counts) : Response.Binomial(counts, N / 2);
+        var design = new DesignMatrixBuilder(4).Intercept().Build();
+        var spec = new RegressionSpec(design, response, poisson ? Link.Log : Link.Logit).WithVarying(Groups([1, 1, 2, 2]), design);
+        var mixed = new MixedDesign(spec);
+        mixed.Update([1]);
+        var quadrature = new GroupQuadrature(response, mixed, 2);
+        var center = poisson ? Math.Log(mean) : 0;
+        var weight = poisson ? mean : mean / 2;
+        var correction = quadrature.Correct([center, center, center, center], [0, 0], [weight, weight, weight, weight]);
+        var expected = (poisson ? 1.0 / 36 : -1.0 / 12) / N;
+        Assert.Equal(expected, correction / 2, 5e-11);
+    }
+
+    [Fact]
+    public void QuadratureKeepsTheSameLikelihoodDifferencesInTheTail()
+    {
+        // At -1000 the mean rounds to zero, but the log probability stays finite.
+        // At zero the Poisson mean is one and the binomial probability is a half.
+        const int Count = 2000;
+        Check(Response.Poisson([Count]), 1 - 1000.0 * Count);
+        Check(Response.Binomial([Count], Count), Count * (Math.Log(2) - 1000));
 
         void Check(Response response, double difference)
         {
-            var center = CountRow.Compare(response, 0, 0);
-            var tail = CountRow.Compare(response, 0, -1000);
-            Assert.Equal(count, tail.Score);
-            Assert.Equal(difference, tail.LogLikelihood - center.LogLikelihood, 5e-10);
+            var center = new QuadratureRow(response, 0, 0);
+            var tail = new QuadratureRow(response, 0, -1000);
+            var (score, loss) = center.AtStep(-1000);
+            Assert.Equal(Count, score);
+            Assert.Equal(difference, -1000 * center.Score - loss, 5e-10);
+            Assert.Equal(-difference, 1000 * tail.Score - tail.AtStep(1000).Loss, 5e-10);
+        }
+    }
+
+    [Theory]
+    [InlineData(-0.376)]
+    [InlineData(-0.375)]
+    [InlineData(0.375)]
+    [InlineData(0.376)]
+    public void NodeScoresAndLikelihoodChangesAgreeAcrossTheSeriesBoundary(double step)
+    {
+        // At moderate counts the log kernels give an independent check for both signs of the logit.
+        Check(Response.Poisson([7]), 2);
+        Check(Response.Binomial([7], 10), 2);
+        Check(Response.Binomial([7], 10), -2);
+
+        void Check(Response response, double center)
+        {
+            var row = new QuadratureRow(response, 0, center);
+            var (score, loss) = row.AtStep(step);
+            var start = CountRow.Evaluate(response, 0, center);
+            var end = CountRow.Evaluate(response, 0, center + step);
+            Assert.Equal(end.Score, score, 1e-13);
+            Assert.Equal(end.LogKernel - start.LogKernel, step * row.Score - loss, 1e-13);
         }
     }
 
