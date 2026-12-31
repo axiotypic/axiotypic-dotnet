@@ -46,7 +46,8 @@ which differ from those of the plan's own threshold.
 
 In one example with three classes, each class has its own column. That makes the best slopes easy to work out by hand. With
 the penalty in the program, the class of a row gets the probability 1/2 and each of the others 1/4. The programs also
-choose between two penalties, and check that a loaded classifier keeps the order of its classes.
+choose between two penalties, fit and validate the same rows as a sparse matrix, and check that a loaded classifier keeps
+the order of its classes.
 
 Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against

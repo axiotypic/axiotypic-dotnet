@@ -33,6 +33,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-5)]
     public static CrossValidationResult CrossValidate<TModel>(IBinaryClassifier<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, FitOptions? options = null,
@@ -69,6 +71,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-6)]
     public static CrossValidationResult CrossValidate<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
         double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options = null,
@@ -85,8 +89,9 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
-        return RunClassifier(plan.LabelRule, targets, split, metric, run, FoldFitOf(plan, features, targets, cancellationToken),
-            cancellationToken);
+        var rule = plan.LabelRule;
+        return RunClassifier(rule, targets, split, metric, run,
+            FoldFitOf(plan, rule, features, targets, cancellationToken), cancellationToken);
     }
 
     /// <summary>Fits and tests a classifier on each fold of a split of sparse features, and scores its probabilities with
@@ -104,6 +109,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-8)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseBinaryClassifier<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options = null,
@@ -130,6 +137,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-9)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseBinaryClassifier<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
@@ -146,26 +155,42 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
-        return RunClassifier(plan.LabelRule, targets, split, metric, run, FoldFitOf(plan, features, targets, cancellationToken),
-            cancellationToken);
+        var rule = plan.LabelRule;
+        return RunClassifier(rule, targets, split, metric, run,
+            FoldFitOf(plan, rule, features, targets, cancellationToken), cancellationToken);
     }
 #pragma warning restore RS0026, RS0027
 
-    private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
-        double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
+    private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, LabelRule rule,
+        Tensor<double> features, double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : IBinaryClassificationModel
         => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
-            (_, training, labels, weights, options) => FitPlan(plan, training, labels, weights, options, cancellationToken),
+            (_, training, labels, weights, options) =>
+                FitPlan(plan, rule, training, labels, weights, options, cancellationToken),
             (model, rows, probabilities) => model.PredictProbabilitiesInto(rows.AsReadOnlyTensorSpan(), probabilities),
             cancellationToken, fitWeights, targets);
 
-    private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
-        double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
+    private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, LabelRule rule,
+        SparseMatrix<double> features, double[] targets, CancellationToken cancellationToken,
+        double[]? fitWeights = null)
         where TModel : ISparseBinaryClassificationModel
         => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
-            (_, training, labels, weights, options) => FitPlan(plan, training, labels, weights, options, cancellationToken),
+            (_, training, labels, weights, options) =>
+                FitPlan(plan, rule, training, labels, weights, options, cancellationToken),
             (model, rows, probabilities) => model.PredictProbabilitiesInto(rows, probabilities),
             cancellationToken, fitWeights, targets);
+
+    private static void CheckProbabilities(double[] values, int[] rows, int fold, Exception? error = null)
+    {
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i] is not (>= 0 and <= 1))
+            {
+                throw new InvalidOperationException($"The classifier in fold {fold} returned {values[i]} for row {rows[i]}. "
+                    + "A probability must be between 0 and 1.", error);
+            }
+        }
+    }
 
     private static CrossValidationResult RunClassifier<TModel>(LabelRule rule, double[] targets, ValidationSplit split,
         RegressionMetric metric, FitOptions run, FoldFit<TModel> fitAndPredict, CancellationToken cancellationToken)

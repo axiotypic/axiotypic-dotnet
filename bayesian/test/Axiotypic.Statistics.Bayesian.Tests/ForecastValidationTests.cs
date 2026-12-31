@@ -122,6 +122,59 @@ public sealed class ForecastValidationTests
     }
 
     [Fact]
+    public void ReplayIgnoresRangesOnlyBeyondTheLastWindow()
+    {
+        foreach (var counts in new[] { false, true })
+        {
+            var original = Run(counts, 3, -1);
+            Assert.Equal(0, original.ElpdDifference(Run(counts, 4, 3)));
+            Assert.Throws<ArgumentException>("reference", () => original.ElpdDifference(Run(counts, 4, 2)));
+        }
+
+        static ForecastValidationReport Run(bool counts, int rows, int ranged)
+        {
+            var model = new Model();
+            if (counts)
+            {
+                var rate = model.Parameter("rate", new Gamma(2, 1));
+                model.Observe("y", new Poisson(rate), Enumerable.Range(0, rows)
+                    .Select(i => new CountRange(1, i == ranged ? 2 : 1)).ToArray());
+            }
+            else
+            {
+                var mean = model.Parameter("mu", new Normal(0, 1));
+                model.Observe("y", new Normal(mean, 1), Enumerable.Range(0, rows)
+                    .Select(i => new ValueRange(1, i == ranged ? 2 : 1)).ToArray());
+            }
+
+            var keys = Enumerable.Range(1, rows).Select(i => $"t{i}").ToArray();
+            model.IdentifyObservations(new("y", keys, "reading", "past rows"));
+            return model.ValidateForecastsAt("y", 1, [2], Short, checks: Limits, cancellationToken: Token);
+        }
+    }
+
+    [Theory]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(-1.0)]
+    public void ReplayIgnoresEntryLimitsOnlyBeyondTheLastWindow(double lower)
+    {
+        var original = Run([lower, lower, lower]);
+        Assert.Equal(0, original.ElpdDifference(Run([lower, lower, lower, 0])));
+        Assert.Throws<ArgumentException>("reference", () => original.ElpdDifference(Run([lower, lower, 0, 0])));
+
+        static ForecastValidationReport Run(double[] limits)
+        {
+            var model = new Model();
+            var mean = model.Parameter("mu", new Normal(0, 1));
+            var response = Truncated.ByRow(new Normal(mean, 1), limits);
+            model.Observe("y", response, Enumerable.Repeat(1.0, limits.Length).ToArray());
+            var keys = Enumerable.Range(1, limits.Length).Select(i => $"t{i}").ToArray();
+            model.IdentifyObservations(new("y", keys, "reading", "past rows"));
+            return model.ValidateForecastsAt("y", 1, [2], Short, checks: Limits, cancellationToken: Token);
+        }
+    }
+
+    [Fact]
     public void ForwardWeightsIncludeTheChangeInEveryTrainingFactor()
     {
         double[] y = [-0.5, 0.2, 0.1, 0.5, 0.9, -1];

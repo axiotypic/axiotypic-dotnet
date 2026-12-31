@@ -1,4 +1,10 @@
 #nullable enable
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator !=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 Axiotypic.Values.AlphaCode.IsInitialized.get -> bool
 Axiotypic.Values.AlphaNumericCode.IsInitialized.get -> bool
 Axiotypic.Values.Code.IsEmpty.get -> bool
@@ -12,3 +18,9 @@ Axiotypic.Values.Tag.IsInitialized.get -> bool
 override Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter.TryFormat(Axiotypic.Values.Identifier value, System.Span<char> data, out int charsWritten) -> bool
 override Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter.TryFormat(Axiotypic.Values.Label value, System.Span<char> data, out int charsWritten) -> bool
 override Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter.TryFormat(Axiotypic.Values.Tag value, System.Span<char> data, out int charsWritten) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator !=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool

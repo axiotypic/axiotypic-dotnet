@@ -151,12 +151,15 @@ public sealed class BacktestContentTests
     [InlineData(0.07, "7%")] // A hundred times this level is 7.000000000000001.
     [InlineData(0.99999, "99.999%")]
     [InlineData(0.00001, "0.001%")]
+    [InlineData(1e-14, "1E-12%")]
+    [InlineData(1.4e-12, "1.4E-10%")]
+    [InlineData(0.9999999999999999, "99.99999999999999%")]
     public void AHeadingDoesNotRoundTheLevelToNoneOrAll(double level, string expected)
     {
         var report = Backtest.Run(
             Forecasters.LastValue(), Series.Create([1.0, 2, 4, 5.5]), horizon: 1, origins: 1, season: 1, level);
 
-        var headings = report.ToContent(ContentOptions.Default).Blocks.OfType<TableBlock>()
+        var headings = report.ToContent(new ContentOptions { MaxDigits = 1 }).Blocks.OfType<TableBlock>()
             .Select(table => Text(table.Columns[^1].Text));
 
         var heading = $"Held by {expected} range";

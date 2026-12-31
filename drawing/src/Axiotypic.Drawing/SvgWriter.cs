@@ -49,8 +49,12 @@ public static class SvgWriter
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">A writable stream for the UTF-8 file. The stream stays open.</param>
     /// <exception cref="ArgumentNullException">The picture or stream is null.</exception>
-    /// <exception cref="ArgumentException">The stream is not writable.</exception>
-    /// <exception cref="IOException">The stream failed to accept the data.</exception>
+    /// <exception cref="ArgumentException">
+    /// The stream is not writable, for example because it is read-only or closed. Nothing is written.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// The stream failed to accept the data. It can hold part of the file, which the caller should discard.
+    /// </exception>
     public static void Write(Picture picture, Stream stream)
     {
         Write(picture, stream, new SvgOptions());
@@ -61,8 +65,12 @@ public static class SvgWriter
     /// <param name="stream">A writable stream for the UTF-8 file. The stream stays open.</param>
     /// <param name="options">The title, the description and the prefix of the identifiers.</param>
     /// <exception cref="ArgumentNullException">The picture, stream or options are null.</exception>
-    /// <exception cref="ArgumentException">The stream is not writable.</exception>
-    /// <exception cref="IOException">The stream failed to accept the data.</exception>
+    /// <exception cref="ArgumentException">
+    /// The stream is not writable, for example because it is read-only or closed. Nothing is written.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// The stream failed to accept the data. It can hold part of the file, which the caller should discard.
+    /// </exception>
     public static void Write(Picture picture, Stream stream, SvgOptions options)
     {
         ArgumentNullException.ThrowIfNull(picture);

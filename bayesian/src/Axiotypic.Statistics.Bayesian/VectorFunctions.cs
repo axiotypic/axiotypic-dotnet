@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -21,21 +23,37 @@ internal static class VectorFunctions
     /// <summary>Writes the inverse logit, choosing the form that stays accurate in each tail.</summary>
     public static void Logistic(ReadOnlySpan<double> x, Span<double> destination)
     {
-        Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
         for (var start = 0; start < x.Length; start += Chunk)
         {
             var length = Math.Min(Chunk, x.Length - start);
-            var logits = x.Slice(start, length);
-            var output = destination.Slice(start, length);
-            var denominator = scratch[..length];
-            Tail(logits, output);
-            PinnedPrimitives.Add(output, 1.0, denominator);
-            for (var i = 0; i < length; i++)
-            {
-                output[i] = logits[i] < 0 ? output[i] : 1;
-            }
+            Logistic(x.Slice(start, length), destination.Slice(start, length), complement: false);
+        }
+    }
 
-            PinnedPrimitives.Divide(output, denominator, output);
+    // Both σ(x) and σ(−x) divide by 1 + exp(−|x|). Select the numerator and divide in one pass.
+    private static void Logistic(ReadOnlySpan<double> x, Span<double> output, bool complement)
+    {
+        Tail(x, output);
+        var i = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            for (; i <= x.Length - Vector<double>.Count; i += Vector<double>.Count)
+            {
+                var logits = new Vector<double>(x[i..]);
+                var tail = new Vector<double>(output[i..]);
+                var small = complement
+                    ? Vector.GreaterThan(logits, Vector<double>.Zero)
+                    : Vector.LessThan(logits, Vector<double>.Zero);
+                var numerator = Vector.ConditionalSelect(small, tail, Vector<double>.One);
+                (numerator / (Vector<double>.One + tail)).CopyTo(output[i..]);
+            }
+        }
+
+        for (; i < x.Length; i++)
+        {
+            var tail = output[i];
+            var small = complement ? x[i] > 0 : x[i] < 0;
+            output[i] = (small ? tail : 1) / (1 + tail);
         }
     }
 
@@ -106,8 +124,7 @@ internal static class VectorFunctions
             PinnedPrimitives.Add(tail, 1.0, denominator);
             PinnedPrimitives.Multiply(denominator, denominator, denominator);
             PinnedPrimitives.Divide(tail, denominator, tail);
-            PinnedPrimitives.MultiplyAdd(upstream.Slice(start, length), tail, target.Slice(start, length),
-                target.Slice(start, length));
+            AccumulateExponentialSlopes(target.Slice(start, length), upstream.Slice(start, length), x.Slice(start, length), tail);
         }
     }
 
@@ -115,23 +132,32 @@ internal static class VectorFunctions
     public static void AccumulateLogLogisticDerivative(Span<double> target, ReadOnlySpan<double> upstream,
         ReadOnlySpan<double> x)
     {
-        Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, x.Length)];
+        Span<double> scratch = stackalloc double[Math.Min(Chunk, x.Length)];
         for (var start = 0; start < x.Length; start += Chunk)
         {
             var length = Math.Min(Chunk, x.Length - start);
             var logits = x.Slice(start, length);
             var probability = scratch[..length];
-            var denominator = scratch.Slice(length, length);
-            Tail(logits, probability);
-            PinnedPrimitives.Add(probability, 1.0, denominator);
-            for (var i = 0; i < length; i++)
-            {
-                probability[i] = logits[i] > 0 ? probability[i] : 1;
-            }
+            Logistic(logits, probability, complement: true);
+            AccumulateExponentialSlopes(target.Slice(start, length), upstream.Slice(start, length), logits, probability);
+        }
+    }
 
-            PinnedPrimitives.Divide(probability, denominator, probability);
-            PinnedPrimitives.MultiplyAdd(upstream.Slice(start, length), probability, target.Slice(start, length),
-                target.Slice(start, length));
+    // For exp(x), σ(x), ln σ(x) and the shares of a log-sum, a subnormal or zero slope is exp(−|x|)
+    // to working precision. A large weight can bring the product back into range even if the slope rounded to zero.
+    internal static void AccumulateExponentialSlopes(Span<double> target, ReadOnlySpan<double> upstream,
+        ReadOnlySpan<double> x, ReadOnlySpan<double> slopes)
+    {
+        if (slopes.Length >= VectorKernels.MinimumLength && TensorPrimitives.IsNormalAll(slopes))
+        {
+            VectorKernels.AccumulateProduct(target, upstream, slopes);
+            return;
+        }
+
+        for (var i = 0; i < slopes.Length; i++)
+        {
+            target[target.Length == 1 ? 0 : i] += slopes[i] < DoubleConstants.SmallestNormal
+                ? GammaFunctions.ScaledExp(-Math.Abs(x[i]), upstream[i], 1) : upstream[i] * slopes[i];
         }
     }
 

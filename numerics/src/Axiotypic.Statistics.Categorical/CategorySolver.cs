@@ -139,6 +139,10 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
         return new NotConverged(Limit);
     }
 
+    // With shared slopes, the cut gaps are the same for all profiles.
+    // Only separate slopes can make an empty profile constrain the fit.
+    private bool NeedsEvaluation(int trials) => trials > 0 || model.Constraints?.Domain != null;
+
     // A small step on the observed rows can still take a cut gap to zero at
     // another point of the domain. Such a boundary has no regular covariance.
     private bool GapsConverged(double[] beta, double[] delta)
@@ -148,6 +152,8 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
         for (var i = 0; i < model.Spec.Design.RowCount; i++)
         {
             token.ThrowIfCancellationRequested();
+            if (!NeedsEvaluation(model.Spec.Response.Trials[i]))
+                continue;
             var counts = model.Spec.Response.Counts.Slice(i * model.Classes, model.Classes);
             if (!_row.GapsConverged(model.Spec.Design.RowSpan(i), beta, delta, counts, Tolerance))
                 return false;
@@ -184,7 +190,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
         {
             token.ThrowIfCancellationRequested();
             var n = response.Trials[i];
-            if (n == 0 && !model.Cumulative)
+            if (!NeedsEvaluation(n))
                 continue;
             if (!_row.Evaluate(model.Spec.Design.RowSpan(i), beta))
                 return double.PositiveInfinity;

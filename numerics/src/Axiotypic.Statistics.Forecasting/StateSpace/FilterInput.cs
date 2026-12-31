@@ -11,6 +11,18 @@ namespace Axiotypic.Statistics.Forecasting.StateSpace;
 // Copies what a caller supplies and checks the copy, so that a later change to the original has no effect.
 internal static class FilterInput
 {
+    // A view can repeat one entry. Each dimension needs a square covariance, even in a rectangular design.
+    internal static (int Rows, int Columns) Shape(in ReadOnlyTensorSpan<double> matrix, bool square = false,
+        [CallerArgumentExpression(nameof(matrix))] string? name = null)
+    {
+        if (matrix.Rank == 2 && !matrix.IsEmpty)
+        {
+            GaussianConditioning.CheckOrder(Math.Max(matrix.Lengths[0], matrix.Lengths[1]), name);
+        }
+
+        return DenseMatrix.Shape(matrix, square, name);
+    }
+
     internal static double[] CopyVector(ReadOnlySpan<double> values, int length,
         [CallerArgumentExpression(nameof(values))] string? name = null)
     {
@@ -27,7 +39,7 @@ internal static class FilterInput
     internal static double[] CopyCovariance(in ReadOnlyTensorSpan<double> matrix, int order,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)
     {
-        if (TensorViews.Dimensions(matrix, name) != (order, order))
+        if (Shape(matrix, name: name) != (order, order))
         {
             throw new ArgumentException($"Expected a {order} by {order} matrix.", name);
         }

@@ -6,6 +6,9 @@
 > [!WARNING]
 > This is a warning.
 
+> [!NOTE]
+> $\beta_{1}$ starts this note, and it ends with $\beta_{2}$
+
 ## Values that try to act as markup
 
 Each value below is the text of one note.

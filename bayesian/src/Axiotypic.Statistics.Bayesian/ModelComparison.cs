@@ -18,7 +18,7 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
     // Null if only the caller says which study the rows are from.
     internal ScoredStudy? Study { get; init; }
 
-    /// <summary>Gets the labels of answers, whose data are positions in this list, or null for other data.</summary>
+    /// <summary>Gets the labels for answer positions or columns of counts, or null if the response has no labels.</summary>
     internal string[]? Answers { get; init; }
 
     /// <summary>Gets the original reports if any continuous measurement was censored.</summary>

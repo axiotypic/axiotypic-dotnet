@@ -213,8 +213,10 @@ independent comparisons. This phase produces the first complete public example.
   tied responses. Test a missing posterior and a failed method without losing the other result.
 
 - Validate immutable capture, bounded reading, changed artifact detection, unsupported versions, unknown method
-  descriptors and removal of private fields. Add a public example bundle with synthetic data, C# and F# consumers, a
-  lockfile, method notes and a single verification command.
+  descriptors and removal of private fields. Add a public example bundle with synthetic data, C# and F# consumers,
+  method notes and a single verification command. Run the example from the repository revision that supplies the bundle.
+  In that revision, `Directory.Packages.props` sets the package versions and `global.json` names the SDK, so the example
+  has no lockfile of its own.
 
 **Exit test.** A second analyst can recover the scientific definition from the bundle, reproduce the original within its
 specified comparison policy and independently fit the new cohort. The report shows both estimates, Δ, grid checks,
