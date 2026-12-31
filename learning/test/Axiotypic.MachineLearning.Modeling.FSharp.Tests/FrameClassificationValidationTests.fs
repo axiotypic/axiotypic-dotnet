@@ -108,3 +108,9 @@ let AFunctionWithoutTypesStillResolvesToAPlanForTwoLabels () =
     let validate classifier data target = FrameValidation.CrossValidate(scores, classifier, data, target, split)
     let expected = FrameValidation.CrossValidate(scores, plan, visits, outcome, split, FitOptions())
     Assert.Equal<float>(expected.Predictions, (validate plan visits outcome).Predictions)
+
+[<Fact>]
+let ANamedClassifierWithoutATypeIsTheOneForTwoLabels () =
+    let chain (inputs: FeaturePlan) named = inputs.Then(classifier = named)
+    let classifier = Classifiers.Logistic 1.
+    Assert.Same(classifier, (chain (Features.Combine(Col.Named<float>("hours").ImputeMean())) classifier).Classifier)

@@ -218,7 +218,8 @@ public static partial class FrameValidation
         var columns = new ReadOnlySeries[plan.Features.Inputs.Fields.Count];
         plan.Features.Bind(data, target, splitKey, nameof(data), out var response, columns);
         var targets = response.ToArray();
-        return (targets, FoldFitOf<double, FittedFrameRidge>(ReadOnlyDataFrame.Create(columns), targets,
+        return (targets, FoldFitOf<double, FittedFrameRidge>(ReadOnlyDataFrame.Create(columns),
+            (trainTargets, _) => trainTargets,
             (training, observed, options, rows, out matrix) =>
                 plan.Fit(training, observed, options, rows, cancellationToken, out matrix),
             (fitted, rows, sourceRows) => fitted.Predict(rows, sourceRows),
@@ -229,18 +230,20 @@ public static partial class FrameValidation
     private delegate TModel FitRows<TTarget, TModel>(FrameColumnIndex training, TTarget[] targets, FitOptions options,
         int[] sourceRows, out DesignMatrix matrix);
 
-    // Every kind of plan learns from the training rows of a fold and predicts its test rows in the same steps. The targets
-    // are the original ones, because the runner encodes labels for the scores.
-    private static Validation.FoldFit<TModel> FoldFitOf<TTarget, TModel>(ReadOnlyDataFrame predictors, TTarget[] targets,
-        FitRows<TTarget, TModel> fit, Func<TModel, ReadOnlyDataFrame, int[], double[]> predict,
+    // Every kind of plan learns from the training rows of a fold and predicts its test rows in the same steps. The runner
+    // passes the training targets of the fold. A classifier selects its own, because the runner encodes labels for the
+    // scores.
+    private static Validation.FoldFit<TModel> FoldFitOf<TTarget, TModel>(ReadOnlyDataFrame predictors,
+        Func<double[], int[], TTarget[]> targetsOf, FitRows<TTarget, TModel> fit,
+        Func<TModel, ReadOnlyDataFrame, int[], double[]> predict,
         Func<TModel, DesignMatrix, int[], double[]> predictTraining, int? repetition, CancellationToken cancellationToken) =>
-        (fold, trainRows, _, testRows, options, measurements) =>
+        (fold, trainRows, trainTargets, testRows, options, measurements) =>
         {
             var step = "training";
             try
             {
                 var training = new FrameColumnIndex(predictors.TakeRows(trainRows));
-                var observed = MulticlassTargets.Select<TTarget>(targets, trainRows);
+                var observed = targetsOf(trainTargets, trainRows);
                 measurements?.StartFit();
                 var fitted = fit(training, observed, options, trainRows, out var matrix);
                 measurements?.StartPrediction();

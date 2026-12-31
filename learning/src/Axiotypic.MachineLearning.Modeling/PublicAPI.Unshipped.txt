@@ -1,5 +1,5 @@
 #nullable enable
-Axiotypic.MachineLearning.Modeling.FeaturePlan.Then(Axiotypic.MachineLearning.MultinomialLogisticClassifier! classifier) -> Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan!
+Axiotypic.MachineLearning.Modeling.FeaturePlan.Then(Axiotypic.MachineLearning.MultinomialLogisticClassifier! multinomialClassifier) -> Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Encoder.get -> Axiotypic.MachineLearning.Modeling.FittedFeaturePlan!

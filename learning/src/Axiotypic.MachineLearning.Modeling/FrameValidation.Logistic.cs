@@ -129,7 +129,8 @@ public static partial class FrameValidation
 
     private static Func<int?, Validation.FoldFit<FittedFrameLogistic>> FoldFits(FrameLogisticPlan classifier,
         ReadOnlyDataFrame predictors, double[] labels, CancellationToken cancellationToken) =>
-        repetition => FoldFitOf<double, FittedFrameLogistic>(predictors, labels,
+        repetition => FoldFitOf<double, FittedFrameLogistic>(predictors,
+            (_, rows) => MulticlassTargets.Select<double>(labels, rows),
             (training, observed, options, rows, out matrix) =>
                 classifier.Fit(training, observed, options, rows, cancellationToken, out matrix),
             (fitted, rows, sourceRows) => fitted.PredictProbabilities(rows, sourceRows),

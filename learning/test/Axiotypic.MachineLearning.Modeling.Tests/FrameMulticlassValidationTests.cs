@@ -244,6 +244,35 @@ public sealed class FrameMulticlassValidationTests
         Assert.Equal(0, progress.Read().FoldCount);
     }
 
+    [Fact]
+    public void TooManyProbabilitiesAreRejectedBeforeValidationStarts()
+    {
+        // Each fold has one row of every class. The probabilities of all the rows need one element more than 2^31 - 1.
+        const int Classes = 32_768;
+        string[] labels = [.. Enumerable.Range(0, Classes).Select(position => $"class {position}")];
+        ReadOnlyDataFrame data =
+        [
+            ReadOnlySeries.Create(new double[2 * Classes], "hours"),
+            ReadOnlySeries.Create<string>([.. labels, .. labels], "outcome"),
+        ];
+        var plan = Features.Combine(Hours.ImputeMean())
+            .Then(Classifiers.MultinomialLogistic(new ClassLabels(labels), penalty: 1));
+        var progress = new ValidationProgress();
+        var scores = new ValidationScores(ValidationScore.LogLoss) { Progress = progress };
+        var split = Splits.FromAssignments([.. new int[Classes], .. Enumerable.Repeat(1, Classes)]);
+        var fit = Assert.Throws<ArgumentException>("train", () => plan.Fit(data, Outcome, cancellationToken: Token));
+        var single = Assert.Throws<ArgumentException>("data", () => FrameValidation.CrossValidate(scores, plan, data,
+            Outcome, split, cancellationToken: Token));
+        var search = Assert.Throws<ArgumentException>("data", () => FrameValidation.SelectBest(scores, [plan, plan],
+            data, Outcome, split, cancellationToken: Token));
+        foreach (var error in new[] { fit, single, search })
+        {
+            Assert.Contains("The classes times the rows", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(0, progress.Read().FoldCount);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]

@@ -180,7 +180,7 @@ public sealed class FrameMultinomialLogisticTests
     public void InvalidRolesAndFitRequestsFail()
     {
         var plan = FeaturesForVisits().Then(Classifiers.MultinomialLogistic(s_classes, penalty: 1));
-        Assert.Throws<ArgumentNullException>("classifier", () =>
+        Assert.Throws<ArgumentNullException>("multinomialClassifier", () =>
             FeaturesForVisits().Then((MultinomialLogisticClassifier)null!));
         Assert.Throws<ArgumentNullException>("train", () => plan.Fit(null!, Outcome, cancellationToken: Token));
         Assert.Throws<ArgumentNullException>("target", () => plan.Fit(Training, null!, cancellationToken: Token));

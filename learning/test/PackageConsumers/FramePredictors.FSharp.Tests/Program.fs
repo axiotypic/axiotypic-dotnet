@@ -306,6 +306,29 @@ let validateClassifier classifierPlan data target =
     )
 
 let heldOut = (validateClassifier plans[0] peopleVisits missed).Predictions
+
+// With options, F# 11 needs the type of the plan or the target.
+let validateWithoutPerson (classifierPlan: FrameLogisticPlan) data target =
+    FrameValidation.CrossValidate(
+        ValidationScores ValidationScore.BrierScore,
+        classifierPlan,
+        data,
+        target,
+        Splits.GroupKFold(3, people),
+        splitKey = person
+    )
+
+require
+    ((validateWithoutPerson plans[0] peopleVisits missed).Predictions = heldOut)
+    "A split key that is no predictor changed the predictions."
+
+// The name of the argument is enough for F# to choose the classifier for two labels.
+let chainClassifier (inputs: FeaturePlan) named = inputs.Then(classifier = named)
+
+require
+    ((chainClassifier plans[0].Features (Classifiers.Logistic 1.)).Classifier.Penalty = 1.)
+    "The plan has another classifier."
+
 near "held-out chance to miss, one hour" (1. - heldOut[0]) heldOut[1]
 near "held-out chance to miss, hours missing" 0.5 heldOut[2]
 

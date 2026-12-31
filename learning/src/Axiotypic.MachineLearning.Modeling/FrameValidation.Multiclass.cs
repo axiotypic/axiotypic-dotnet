@@ -176,7 +176,8 @@ public static partial class FrameValidation
             }
 
             var predictors = ReadOnlyDataFrame.Create(columns);
-            var fold = FoldFitOf<string, FittedFrameMultinomialLogistic>(predictors, labels,
+            var fold = FoldFitOf<string, FittedFrameMultinomialLogistic>(predictors,
+                (_, rows) => MulticlassTargets.Select<string>(labels, rows),
                 (training, outcomes, run, rows, out matrix) =>
                     plan.Fit(training, outcomes, run, rows, cancellationToken, out matrix),
                 (fitted, rows, sourceRows) => fitted.PredictProbabilities(rows, sourceRows),

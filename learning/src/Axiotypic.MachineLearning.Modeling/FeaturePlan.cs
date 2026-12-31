@@ -48,13 +48,14 @@ public sealed class FeaturePlan
     }
 
     /// <summary>Pairs this feature plan with a logistic classifier for several declared classes.</summary>
-    /// <param name="classifier">The classifier that supplies the classes, their order and the penalty.</param>
+    /// <param name="multinomialClassifier">The classifier that supplies the classes, their order and the penalty.</param>
     /// <returns>A plan that learns the encoding and fits the classifier on the same training rows.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="classifier"/> is null.</exception>
-    public FrameMultinomialLogisticPlan Then(MultinomialLogisticClassifier classifier)
+    /// <exception cref="ArgumentNullException"><paramref name="multinomialClassifier"/> is null.</exception>
+    // The name differs from the one for two labels, so that F# can tell the overloads apart by a named argument.
+    public FrameMultinomialLogisticPlan Then(MultinomialLogisticClassifier multinomialClassifier)
     {
-        ArgumentNullException.ThrowIfNull(classifier);
-        return new(this, classifier);
+        ArgumentNullException.ThrowIfNull(multinomialClassifier);
+        return new(this, multinomialClassifier);
     }
 
     /// <summary>Learns the preparation rules and column layout from all the supplied training rows.</summary>
@@ -124,6 +125,12 @@ public sealed class FeaturePlan
     {
         var index = BindColumns(train, target, splitKey, parameterName, predictors);
         labels = index.Values(target, parameterName);
+        if ((long)labels.Length * classes.Count > Array.MaxLength)
+        {
+            // Validation keeps a probability for each row and class. Check before it starts to report progress.
+            throw new ArgumentException("The classes times the rows exceed the maximum array length.", parameterName);
+        }
+
         observed = new int[labels.Length];
         for (var row = 0; row < observed.Length; row++)
         {
