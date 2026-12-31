@@ -39,7 +39,11 @@ public sealed class RawBlock : Block
             .Trim().Equals(mediaType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Reads the alternative in order, stopping at markup the writer understands.</summary>
-    internal IEnumerable<Block> Alternatives(string? mediaType = null)
+    /// <remarks>
+    /// It checks the token before each block, also one that it does not return. A small result can hold a great many raw
+    /// blocks with nothing in them, because alternatives can share content.
+    /// </remarks>
+    internal IEnumerable<Block> Alternatives(string? mediaType = null, CancellationToken cancellationToken = default)
     {
         var pending = new Stack<ImmutableArray<Block>.Enumerator>();
         var blocks = Otherwise.Blocks.GetEnumerator();
@@ -47,6 +51,7 @@ public sealed class RawBlock : Block
         {
             while (blocks.MoveNext())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (blocks.Current is RawBlock raw && (mediaType is null || !raw.IsOfType(mediaType)))
                 {
                     pending.Push(blocks);
