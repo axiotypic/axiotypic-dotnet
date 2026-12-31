@@ -25,24 +25,27 @@ public sealed record ReleaseRequest
     public required string Commit { get; init; }
 
     /// <summary>
-    /// The repository that published the database last, when it is returning from that repository to this one.
-    /// Otherwise a publish after another repository's is refused.
+    /// The repository that published the database last, when the database returns to this repository. For example,
+    /// the first move from A to B needs no declaration. To move back to A, name B here in both report and publish.
     /// </summary>
     public string? ReturnedFrom { get; init; }
 
-    internal void Validate()
+    internal ReleaseRequest Validate(string parameterName)
     {
         foreach (var (name, value) in ((string, string?)[])[("repository", Repository), ("repository the database returns from", ReturnedFrom ?? Repository), ("release tag", Tag), ("commit", Commit)])
         {
-            if (string.IsNullOrEmpty(value) || value.Any(char.IsWhiteSpace))
+            ArgumentNullException.ThrowIfNull(value, parameterName);
+            if (value.Length is 0 || value.Any(char.IsWhiteSpace))
             {
-                throw new SqlDeploymentException($"The {name} is '{value}'. It must hold at least one character and no spaces.");
+                throw new ArgumentException($"The {name} must hold at least one character and no spaces.", parameterName);
             }
         }
 
         if (string.Equals(ReturnedFrom, Repository, StringComparison.OrdinalIgnoreCase))
         {
-            throw new SqlDeploymentException($"The database cannot return from {Repository}, the repository that is publishing it.");
+            throw new ArgumentException($"The database cannot return from {Repository}, the repository that is publishing it.", parameterName);
         }
+
+        return this with { BundleDirectory = DeploymentRequest.FullPath(BundleDirectory, nameof(BundleDirectory), parameterName) };
     }
 }

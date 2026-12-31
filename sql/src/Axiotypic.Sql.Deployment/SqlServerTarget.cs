@@ -13,15 +13,15 @@ public sealed class SqlServerTarget
 
     /// <summary>Initializes a target.</summary>
     /// <param name="server">The server, as a connection string's data source.</param>
-    /// <param name="database">The database's name on the server.</param>
+    /// <param name="databaseName">The database's name on the server.</param>
     /// <param name="signIn">How to sign in. Targets can share one.</param>
-    public SqlServerTarget(string server, string database, SqlSignIn signIn)
+    public SqlServerTarget(string server, string databaseName, SqlSignIn signIn)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(server);
-        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
         ArgumentNullException.ThrowIfNull(signIn);
         Server = server;
-        Database = database;
+        DatabaseName = databaseName;
         _signIn = signIn;
     }
 
@@ -29,15 +29,15 @@ public sealed class SqlServerTarget
     public string Server { get; }
 
     /// <summary>The database's name on the server.</summary>
-    public string Database { get; }
+    public string DatabaseName { get; }
 
-    internal SqlServerTarget OnDatabase(string database) => new(Server, database, _signIn);
+    internal SqlServerTarget OnDatabase(string databaseName) => new(Server, databaseName, _signIn);
 
     // The arguments that name and reach the target. They go in a response file, never on a command line.
     internal async Task<string[]> SqlPackageArgumentsAsync(CancellationToken cancellationToken) =>
         await _signIn.GetTokenAsync(cancellationToken).ConfigureAwait(false) is { } token
-            ? [$"/TargetServerName:{Server}", $"/TargetDatabaseName:{Database}", $"/AccessToken:{token}"]
-            : [$"/TargetConnectionString:{_signIn.ConnectionString(Server, Database)}"];
+            ? [$"/TargetServerName:{Server}", $"/TargetDatabaseName:{DatabaseName}", $"/AccessToken:{token}"]
+            : [$"/TargetConnectionString:{_signIn.ConnectionString(Server, DatabaseName)}"];
 
     /// <summary>Refreshes the sign-in if it needs it, and opens an unpooled connection.</summary>
     internal async Task<SqlConnection> OpenConnectionAsync(CancellationToken cancellationToken)
@@ -65,9 +65,9 @@ public sealed class SqlServerTarget
     }
 
     private SqlConnection CreateConnection(string? token) => token is not null
-        ? new SqlConnection(new SqlConnectionStringBuilder { DataSource = Server, InitialCatalog = Database, Encrypt = true, Pooling = false }.ConnectionString)
+        ? new SqlConnection(new SqlConnectionStringBuilder { DataSource = Server, InitialCatalog = DatabaseName, Encrypt = true, Pooling = false }.ConnectionString)
         {
             AccessToken = token,
         }
-        : new SqlConnection(_signIn.ConnectionString(Server, Database));
+        : new SqlConnection(_signIn.ConnectionString(Server, DatabaseName));
 }

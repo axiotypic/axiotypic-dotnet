@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Text.Json;
 using Axiotypic.Sql.Deployment.Tool;
 
 namespace Axiotypic.Sql.Deployment.Tests;
@@ -13,6 +14,62 @@ public sealed class SummaryTests
     private const string Name = "[dbo].[a\n  dataLoss: passed\r\n  Note: none\u001B[32m]";
 
     private const string Shown = @"[dbo].[a\n  dataLoss: passed\r\n  Note: none\u001B[32m]";
+
+    [Theory]
+    [InlineData(DeploymentOutcome.Permitted, 0)]
+    [InlineData(DeploymentOutcome.Refused, 1)]
+    [InlineData(DeploymentOutcome.Failed, 2)]
+    public async Task Json_is_the_verdict_alone_and_preserves_the_exit_code(DeploymentOutcome outcome, int expected)
+    {
+        var verdict = Verdict(outcome) with
+        {
+            Failure = outcome == DeploymentOutcome.Failed ? "Check the journal." : null,
+            UpgradeCheck = Check(new UpgradeStage("install", outcome, Name), Name),
+        };
+
+        var (code, output, error) = await WriteAsync(verdict, asJson: true);
+
+        Assert.Equal(expected, code);
+        Assert.Equal(verdict.ToJson() + Environment.NewLine, output);
+        Assert.Equal(verdict.Failure is null ? "" : $"Failure: {verdict.Failure}{Environment.NewLine}", error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_publish_that_cannot_save_its_verdict_still_reports_its_phase_and_warns_on_standard_error(bool asJson)
+    {
+        var verdict = Verdict(DeploymentOutcome.Permitted) with
+        {
+            Command = "publish",
+            Publish = new PublishSection
+            {
+                Phase = PublishPhase.Recorded,
+                Profile = "built-in publish",
+                ProfileSha256 = "abc",
+                PropertyOverrides = [],
+                AllowDestructive = false,
+                AllowDataLoss = false,
+            },
+            VerdictWriteError = "verdict.json could not be written: disk full.",
+        };
+
+        var (code, output, error) = await WriteAsync(verdict, asJson);
+
+        Assert.Equal(0, code);
+        Assert.Equal($"Warning: {verdict.VerdictWriteError}{Environment.NewLine}", error);
+        Assert.DoesNotContain("Verdict:", output, StringComparison.Ordinal);
+        if (asJson)
+        {
+            using var json = JsonDocument.Parse(output);
+            Assert.Equal("recorded", json.RootElement.GetProperty("publish").GetProperty("phase").GetString());
+            Assert.Equal(verdict.VerdictWriteError, json.RootElement.GetProperty("verdictWriteError").GetString());
+        }
+        else
+        {
+            Assert.Contains("Phase: Recorded", output, StringComparison.Ordinal);
+        }
+    }
 
     [Fact]
     public async Task A_verdict_has_a_line_for_each_gate_stage_and_note()
@@ -135,18 +192,18 @@ public sealed class SummaryTests
     {
         Command = "upgrade-check",
         Outcome = outcome,
-        Database = "shop",
+        DatabaseId = "shop",
         Environment = "test",
         Target = new("localhost", "shop-upgrade-check"),
     };
 
     private static UpgradeCheckSection Check(UpgradeStage stage, string note) => new() { Variant = UpgradeVariant.Upgrade, Stages = [stage], Notes = [note] };
 
-    private static async Task<(int ExitCode, string Output, string Error)> WriteAsync(DeploymentVerdict verdict)
+    private static async Task<(int ExitCode, string Output, string Error)> WriteAsync(DeploymentVerdict verdict, bool asJson = false)
     {
         await using var output = new StringWriter();
         await using var error = new StringWriter();
-        var exitCode = await Summary.WriteAsync(verdict, "out", new InvocationConfiguration { Output = output, Error = error });
+        var exitCode = await Summary.WriteAsync(verdict, "out", new InvocationConfiguration { Output = output, Error = error }, asJson);
         return (exitCode, output.ToString(), error.ToString());
     }
 
