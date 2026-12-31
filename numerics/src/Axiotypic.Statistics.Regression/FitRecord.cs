@@ -141,6 +141,7 @@ public sealed class FitRecord
     }
 
     /// <summary>Writes the private record, leaving the stream open.</summary>
+    /// <remarks>The file omits <see cref="MixedFitOptions.UseSeveralStarts"/>. A loaded record uses its default, false.</remarks>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         SavedFile.Write(destination, s_format, SavedTrainingData.None, writer =>
         {
@@ -256,7 +257,7 @@ public sealed class FitRecord
             && (Status != FitStatus.Success ||
                 (Factorization.HasValue && ProjectedGradientNorm >= 0 && ProjectedGradientNorm <= EffectiveTolerance))
             && (Preliminary is null ? Status == FitStatus.MissingData
-                : Preliminary.Mixed is null && Preliminary.Link == Link && Preliminary.Count == population
+                : Preliminary.Mixed is null && Preliminary.Link == Link && Preliminary.Count == population && Preliminary.Policy == Policy
                 && Preliminary.IsValid() && Preliminary.Columns.SequenceEqual(Columns)
                 && (Preliminary.Status == FitStatus.Success || Status == Preliminary.Status));
     }
