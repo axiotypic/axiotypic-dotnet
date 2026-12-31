@@ -884,9 +884,9 @@ a sum and not a mean, so the penalty matters less as you add rows. The intercept
 where this one has two that are opposite, so the sum of squares differs.
 
 **Standardize the features.** The effect of a penalty depends on their units, and a fit can fail if their scales differ
-by a factor of 1,000 or more. A pipeline does not accept a classifier for several classes yet. Fit the scales with
-`Transforms.Standardize().Fit(x)`, and give the plan the transformed features. If you then cross-validate, the scales
-have already seen the held-out rows, so the score can be a little too good.
+by a factor of 1,000 or more. Put the classifier in a pipeline after `Transforms.Standardize()`, as in the
+[comparison of penalties](#compare-plans-for-several-classes) below. Each fold then learns the scales from its own
+training rows.
 
 **Accuracy and failure.** `ErrorBound` limits the error in the probabilities of the training rows, compared with the
 exact fit. If the fit cannot bring it below the `tolerance`, 10⁻⁸ by default, it throws `InvalidOperationException`.
@@ -959,7 +959,49 @@ lacks a class. A row that is never held out has `NaN` in each column and null in
 `Splits.StratifiedKFold` avoids it if every fitting weight is above 0. It balances the numbers of rows and does not see
 the weights. It needs at least as many rows of each class as there are folds.
 
-Choosing between plans, saved files, sparse features and documents do not support several classes yet.
+### Compare plans for several classes
+
+`SelectBest` also takes a list of classifiers for several classes. It validates each plan on the same folds and fits the
+winner to all rows. This example compares three penalties for the nine children above:
+
+```csharp
+double[] strengths = [10, 1, 0.1];
+var readingPlans = strengths.Select(strength => Pipeline.Start(Transforms.Standardize())
+    .Then(Classifiers.MultinomialLogistic(levels, strength))).ToArray();
+var choice = Validation.SelectBest(new ValidationScores(ValidationScore.LogLoss), readingPlans, hours, grades,
+    Splits.KFold(9));
+
+double chosenStrength = strengths[choice.BestIndex]; // 1
+double smallestLoss = choice.Best.PooledScore; // 1.034. The others have 1.259 and 1.091.
+string[] forReaders = choice.Model.PredictLabels(readers); // "below" and "expected"
+```
+
+```fsharp
+let strengths = [ 10.; 1.; 0.1 ]
+let readingPlans: IMulticlassClassifier<_> list =
+    [ for strength in strengths ->
+        Pipeline.Start(Transforms.Standardize()).Then(Classifiers.MultinomialLogistic(levels, strength)) ]
+let choice =
+    Validation.SelectBest(
+        ValidationScores ValidationScore.LogLoss, readingPlans, hours, grades, Splits.KFold 9)
+
+let chosenStrength = strengths[choice.BestIndex] // 1
+let smallestLoss = choice.Best.PooledScore // 1.034. The others have 1.259 and 1.091.
+let forReaders = choice.Model.PredictLabels readers // "below" and "expected"
+```
+
+The second reader gets "above" from the model in the first example and "expected" from this one. The penalty is 1 in
+both, but here it applies to hours in standard deviations. That makes it stronger, because one standard deviation is
+about 2.6 hours.
+
+`Best` is the validation of the winner, with its held-out probabilities and decisions. The scores helped to choose the
+plan, so they are [a little too good](#compare-plans-and-keep-the-best). Every plan must have the same classes in the
+same order. You can also
+[search a grid or sample settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings)
+with a function that builds each plan.
+
+Nested and repeated selection, learning curves, saved files, sparse features and documents do not support several
+classes yet.
 
 ### Write a classifier for several classes
 
@@ -1405,7 +1447,8 @@ simplest one first.
 For example, the F# list above has type `IRegressor<RidgeRegressionModel> list`. The underscore in `IRegressor<_>`
 lets the compiler infer the model type. Use `ISparseRegressor<_>` for sparse features and
 `TextRegressionPipeline<_>` for [documents](#choose-a-text-pipeline). Classifiers use `IBinaryClassifier<_>` or
-`ISparseBinaryClassifier<_>` and must agree on both labels.
+`ISparseBinaryClassifier<_>` and must agree on both labels. Use `IMulticlassClassifier<_>` for
+[several classes](#compare-plans-for-several-classes), which must be the same and in the same order.
 
 **Compare a baseline with ridge in F#.** These two plans return different types of models. Both models implement
 `IRegressionModel`, so the search can treat either winner as a predictor. C# can make this conversion implicitly.

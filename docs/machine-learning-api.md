@@ -281,7 +281,10 @@ public interface IMulticlassClassificationModel
   the classes. `ValidationScore.LogLoss` serves both kinds of classifier, because its meaning is the same.
   `ValidationScore.MulticlassAccuracy` has no rule or threshold.
 * **Result type.** `CrossValidationResult` holds one prediction per row, so `CrossValidate` returns a
-  `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions.
+  `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions. `SelectBest`
+  returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
+* **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
+  classifier. The training rows of each fold decide the means and scales.
 
 ### Numerical choices that change the answer
 
@@ -505,7 +508,7 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | Compared score | A delegate defaults to the pooled score. A named measure specifies its own rule. Both allow the mean of the fold scores. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
 | Equal scores | The first plan in the list wins. | The caller can put the simplest plan first. |
 | Failures | Stop at the first plan that fails or has a primary test score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
-| Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
+| Labels | Every classifier must have the same positive and negative label. With several classes, every plan must declare the same classes in the same order. | The metric gets 1 for the positive label, or a matrix with a column per class. Other labels or another order would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
 
 ### Search a grid or sample settings
