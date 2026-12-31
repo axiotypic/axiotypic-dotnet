@@ -1,5 +1,6 @@
 #nullable enable
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.LogLikelihood(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
+Axiotypic.Statistics.Bayesian.BayesianLogitResult.Sensitivity(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.SensitivityResult!
 Axiotypic.Statistics.Bayesian.ChainComparison
 Axiotypic.Statistics.Bayesian.ChainComparison.Advice.get -> string!
 Axiotypic.Statistics.Bayesian.ChainComparison.ChainsSettled.get -> bool

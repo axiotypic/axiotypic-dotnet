@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
@@ -62,6 +63,28 @@ public sealed class BayesianLogitTests
         Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => CoefficientPrior.IndependentNormal(0, double.PositiveInfinity));
 
         static MethodSpec Make(CoefficientPrior prior, NutsRecipe recipe, double level) => BayesianLogit.Plan(Nuts, prior, recipe, level, Effect);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ASmallChangeOfThePriorMovesTheEstimateAsAnotherPriorWould()
+    {
+        // prior_scales.py integrates over a grid with the prior that each power gives. The two shifts are about 0.0026.
+        var reference = ReferenceFile.Load("prior_scales.json");
+        var mean = reference.GetProperty("posteriors").EnumerateArray()
+            .Single(item => item.GetProperty("standardDeviation").GetDouble() == 1).GetProperty("mean").GetDouble();
+        var shifts = reference.GetProperty("priorPowers").EnumerateArray()
+            .ToDictionary(item => item.GetProperty("power").GetDouble(), item => item.GetProperty("mean").GetDouble() - mean);
+
+        var token = TestContext.Current.CancellationToken;
+        var result = Run(Bind(Method()));
+        var sensitivity = result.Sensitivity(token);
+        Assert.True(sensitivity.WeakerPrior.UpdateDiagnostics.WeightCheck.Passed && sensitivity.StrongerPrior.UpdateDiagnostics.WeightCheck.Passed);
+
+        // Both means come from the same draws, so most of the simulation error cancels. What is left is about 0.0002.
+        var estimate = result.Outcome.Effects[0].Estimate;
+        Assert.Equal(shifts[0.99], sensitivity.WeakerPrior[BayesianLogit.Estimands].Summary(0, 0.95, token).Mean - estimate, 0.001);
+        Assert.Equal(shifts[1.01], sensitivity.StrongerPrior[BayesianLogit.Estimands].Summary(0, 0.95, token).Mean - estimate, 0.001);
     }
 
     [Theory]

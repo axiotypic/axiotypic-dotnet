@@ -916,6 +916,7 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xlog
   - xlogy
   - xorshift
   - xoshiro
