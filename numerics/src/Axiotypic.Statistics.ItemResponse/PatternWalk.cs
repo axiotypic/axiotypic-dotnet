@@ -13,7 +13,7 @@ namespace Axiotypic.Statistics.ItemResponse;
 internal sealed class PatternWalk
 {
     private const int Functions = ItemCurveSearch.Functions;
-    private const int MostItems = JointInformation.MostItems;
+    private const int MostItems = JointInformation.MostListedItems;
 
     private readonly FittedAnswers _answers;
     private readonly int _nodeCount;

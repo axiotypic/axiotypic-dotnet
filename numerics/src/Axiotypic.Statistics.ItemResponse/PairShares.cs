@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -20,92 +21,190 @@ internal sealed class PairShares
     private readonly ValueLayout _layout;
     private readonly double[] _fitted;
     private readonly double[]? _inverse;
-    private readonly List<SetPairs> _sets;
+    private readonly AnswerSimulator _simulator;
 
-    // The sets of people that answered each item, with the place of the item in the set.
-    private readonly List<(int Set, int Place)>[] _setsOfItem;
+    // The people that answered each item, with the place of the item among theirs.
+    private readonly List<(SetPairs Set, int Place)>[] _setsOfItem;
+    private readonly List<(AnswerDraws Draws, int Place)>[] _drawsOfItem;
 
     /// <param name="layout">The rows of the values of the fit.</param>
     /// <param name="fitted">The information about those values.</param>
-    /// <param name="sets">The people with few answers.</param>
-    internal PairShares(ValueLayout layout, double[] fitted, List<SetPairs> sets)
+    /// <param name="sets">The products from every pattern of answers.</param>
+    /// <param name="draws">The answers that stand for the other people.</param>
+    /// <param name="simulator">What drew those answers.</param>
+    /// <param name="workers">The most threads.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    internal PairShares(ValueLayout layout, double[] fitted, List<SetPairs> sets, List<AnswerDraws> draws, AnswerSimulator simulator,
+        int workers, CancellationToken cancellationToken)
     {
         _layout = layout;
         _fitted = fitted;
-        _sets = sets;
+        _simulator = simulator;
         if (CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(fitted, [layout.Count, layout.Count], []),
             Triangle.Lower, out var factor))
         {
             _inverse = new double[fitted.Length];
             factor.GetInverse().AsTensorSpan().FlattenTo(_inverse);
+            ReplicateLoop.Run(draws.Count, workers, () => new double[layout.Count], (part, buffer) => FindLeverages(draws[part], buffer),
+                finish: null, progress: null, cancellationToken);
         }
 
-        _setsOfItem = [.. Enumerable.Range(0, layout.ItemCount).Select(_ => new List<(int, int)>())];
-        for (var set = 0; set < sets.Count; set++)
+        _setsOfItem = Sort(sets, set => set.Items);
+        _drawsOfItem = Sort(draws, part => part.Set.Items);
+
+        List<(T, int)>[] Sort<T>(List<T> parts, Func<T, int[]> getItems)
         {
-            for (var place = 0; place < sets[set].Items.Length; place++)
+            var sorted = Enumerable.Range(0, layout.ItemCount).Select(_ => new List<(T, int)>()).ToArray();
+            foreach (var part in parts)
             {
-                _setsOfItem[sets[set].Items[place]].Add((set, place));
+                foreach (var (place, item) in getItems(part).Index())
+                {
+                    sorted[item].Add((part, place));
+                }
             }
+
+            return sorted;
         }
     }
 
     /// <summary>Finds the share for each pair of an item and one after it.</summary>
     /// <param name="first">The item.</param>
-    /// <param name="cross">
+    /// <param name="getLong">
     /// Gets the products of the derivative for a pair with itself and with the values of its two items, from the people with many
     /// answers.
     /// </param>
-    /// <returns>For each later item, the share, or NaN if nothing is left.</returns>
-    internal double[] Find(int first, Func<int, int, double> cross)
+    /// <param name="isNeeded">Whether the share for a later item is needed.</param>
+    /// <returns>For each later item, the share, or NaN if nothing is left or the share is not needed.</returns>
+    internal double[] Find(int first, Func<int, int, double> getLong, Func<int, bool> isNeeded)
     {
         var shares = new double[_layout.ItemCount - first - 1];
-        Array.Fill(shares, double.NaN);
         if (_inverse is null)
         {
+            Array.Fill(shares, double.NaN);
             return shares;
         }
 
-        var places = new List<(int Set, int Pair)>[shares.Length];
+        // For each later item, the square of the derivative for the pair, the part of it that the values of the fit take up by chance
+        // because there are only so many draws, and its products with those values.
+        var squares = new double[shares.Length];
+        var chances = new double[shares.Length];
+        var products = new double[checked(shares.Length * _layout.Count)];
+        for (var i = 0; i < shares.Length; i++)
+        {
+            var second = first + 1 + i;
+            var own = products.AsSpan(i * _layout.Count, _layout.Count);
+            squares[i] = getLong(0, second);
+            own[_layout.GetIntercept(first)] += getLong(1, second);
+            own[_layout.GetSlope(first)] += getLong(2, second);
+            own[_layout.GetIntercept(second)] += getLong(3, second);
+            own[_layout.GetSlope(second)] += getLong(4, second);
+        }
+
         foreach (var (set, place) in _setsOfItem[first])
         {
-            var items = _sets[set].Items;
-            for (var other = place + 1; other < items.Length; other++)
+            for (var other = place + 1; other < set.Items.Length; other++)
             {
-                (places[items[other] - first - 1] ??= []).Add((set, ItemPairChecks.GetPlace(place, other, items.Length)));
+                var pair = ItemPairChecks.GetPlace(place, other, set.Items.Length);
+                var i = set.Items[other] - first - 1;
+                squares[i] += set.Squares[pair];
+                AddTo(products.AsSpan(i * _layout.Count, _layout.Count), set.Rows,
+                    set.Cross.AsSpan(pair * set.Rows.Length, set.Rows.Length));
             }
         }
 
-        var products = new double[_layout.Count];
-        var used = new List<int>();
+        foreach (var (draws, place) in _drawsOfItem[first])
+        {
+            AddDraws(draws, place, squares, chances, products);
+        }
+
         for (var i = 0; i < shares.Length; i++)
         {
-            shares[i] = FindShare(first, first + i + 1, places[i] ?? [], row => cross(row, first + i + 1), products, used);
+            shares[i] = isNeeded(first + 1 + i)
+                ? FindShare(first, first + 1 + i, squares[i], chances[i], products.AsSpan(i * _layout.Count, _layout.Count))
+                : double.NaN;
         }
 
         return shares;
     }
 
-    private double FindShare(int first, int second, List<(int Set, int Pair)> places, Func<int, double> cross, double[] products,
-        List<int> used)
+    private void FindLeverages(AnswerDraws draws, double[] buffer)
     {
-        var square = cross(0);
+        var rows = draws.Rows;
+        var inverse = new double[rows.Length * rows.Length];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            for (var j = 0; j < rows.Length; j++)
+            {
+                inverse[i * rows.Length + j] = _inverse![rows[i] * _layout.Count + rows[j]];
+            }
+        }
+
+        var sums = buffer.AsSpan(0, rows.Length);
+        for (var draw = 0; draw < draws.Count; draw++)
+        {
+            ReadOnlySpan<double> derivatives = draws.GetDerivatives(draw);
+            for (var i = 0; i < rows.Length; i++)
+            {
+                sums[i] = PinnedPrimitives.Dot(derivatives, inverse.AsSpan(i * rows.Length, rows.Length));
+            }
+
+            draws.Leverages[draw] = draws.People * PinnedPrimitives.Dot(derivatives, sums);
+        }
+    }
+
+    private static void AddTo(Span<double> target, int[] rows, ReadOnlySpan<double> values)
+    {
+        for (var i = 0; i < rows.Length; i++)
+        {
+            target[rows[i]] += values[i];
+        }
+    }
+
+    /// <summary>Adds the products for the pairs of the item at a place with the later items of the same draws.</summary>
+    private void AddDraws(AnswerDraws draws, int place, double[] squares, double[] chances, double[] products)
+    {
+        var (items, rows) = (draws.Set.Items, draws.Rows);
+        var after = items.Length - place - 1;
+        if (after == 0)
+        {
+            return;
+        }
+
+        var sums = new double[after * rows.Length];
+        var yes = _simulator.GetYes(items[place]);
+        var left = new double[yes.Length];
+        for (var draw = 0; draw < draws.Count; draw++)
+        {
+            // What is left of an answer is 1 for a yes and 0 for a no, less the chance of a yes.
+            var answers = draws.GetAnswers(draw);
+            var weights = draws.GetWeights(draw);
+            PinnedPrimitives.Subtract(answers[place] ? 1.0 : 0, yes, left);
+            PinnedPrimitives.Multiply(weights, left, left);
+            var all = PinnedPrimitives.Sum<double>(left);
+            for (var i = 0; i < after; i++)
+            {
+                var item = items[place + 1 + i];
+                var derivative = (answers[place + 1 + i] ? all : 0) - PinnedPrimitives.Dot(left, _simulator.GetYes(item));
+                var square = draws.People * derivative * derivative;
+                squares[item - items[place] - 1] += square;
+                chances[item - items[place] - 1] += draws.Leverages[draw] * square;
+                var target = sums.AsSpan(i * rows.Length, rows.Length);
+                PinnedPrimitives.MultiplyAdd(draws.GetDerivatives(draw), draws.People * derivative, target, target);
+            }
+        }
+
+        for (var i = 0; i < after; i++)
+        {
+            AddTo(products.AsSpan((items[place + 1 + i] - items[place] - 1) * _layout.Count, _layout.Count), rows,
+                sums.AsSpan(i * rows.Length, rows.Length));
+        }
+    }
+
+    private double FindShare(int first, int second, double square, double chance, ReadOnlySpan<double> products)
+    {
         int[] own = _layout.IsShared
             ? [_layout.GetIntercept(first), _layout.GetIntercept(second)]
             : [_layout.GetIntercept(first), _layout.GetSlope(first), _layout.GetIntercept(second), _layout.GetSlope(second)];
-        Add(_layout.GetIntercept(first), cross(1));
-        Add(_layout.GetSlope(first), cross(2));
-        Add(_layout.GetIntercept(second), cross(3));
-        Add(_layout.GetSlope(second), cross(4));
-        foreach (var (set, pair) in places)
-        {
-            var values = _sets[set];
-            square += values.Squares[pair];
-            for (var i = 0; i < values.Rows.Length; i++)
-            {
-                Add(values.Rows[i], values.Cross[pair * values.Rows.Length + i]);
-            }
-        }
 
         // Take out what the values of the two items explain, and then what all the values do.
         var size = own.Length + 1;
@@ -121,40 +220,16 @@ internal sealed class PairShares
         }
 
         var before = TakeOutOthers(alone, size);
-        var after = square;
-        foreach (var row in used)
+        var after = square + chance;
+        for (var row = 0; row < products.Length; row++)
         {
-            var sum = 0.0;
-            foreach (var column in used)
+            if (products[row] != 0)
             {
-                sum += _inverse![row * _layout.Count + column] * products[column];
+                after -= products[row] * PinnedPrimitives.Dot(_inverse.AsSpan(row * _layout.Count, _layout.Count), products);
             }
-
-            after -= products[row] * sum;
         }
 
-        foreach (var row in used)
-        {
-            products[row] = 0;
-        }
-
-        used.Clear();
-        return after > SmallestShare * before ? after / before : double.NaN;
-
-        void Add(int row, double value)
-        {
-            if (value == 0)
-            {
-                return;
-            }
-
-            if (products[row] == 0)
-            {
-                used.Add(row);
-            }
-
-            products[row] += value;
-        }
+        return after > SmallestShare * before ? Math.Min(1, after / before) : double.NaN;
     }
 
     /// <summary>Takes what all the later rows of a symmetric matrix explain out of its first entry.</summary>

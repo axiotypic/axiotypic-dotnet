@@ -132,7 +132,7 @@ public sealed class ReadmeTests
         Assert.Equal(
         [
             "ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09 (2.9E-08 after the adjustment)",
-            "ball and milk: an extra correlation of -0.13, with a p-value of 0.00065 (0.009 after the adjustment)",
+            "ball and milk: an extra correlation of -0.12, with a p-value of 0.00065 (0.009 after the adjustment)",
         ], tested.Zip(adjusted).Where(pair => pair.Second < 0.05)
             .Select(pair => string.Create(CultureInfo.InvariantCulture, $"{pair.First} ({pair.Second:G2} after the adjustment)")));
         Assert.Equal(28, pairs.TestedCount);

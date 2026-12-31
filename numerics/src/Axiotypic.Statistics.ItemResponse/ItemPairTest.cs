@@ -32,25 +32,33 @@ internal static class ItemPairTest
     // likeness from it too.
     private const double SmallestShareForSearch = 0.85;
 
+    // Beyond JointInformation.MostItems answers, nothing finds what the other values take up. In a trial with 60 items it was at
+    // most 2% if the other answers gave at least this much information about ability, where the spread of ability gives 1.
+    private const double LeastInformation = 5;
+
     internal static ItemPairChecks Run(ItemFit fit, FittedAnswers answers, int workers, CancellationToken cancellationToken)
     {
         var isShared = fit.Model == ItemModel.Rasch;
         var sums = PairSums.Create(answers, workers, cancellationToken);
-        var shares = JointInformation.CreatePairShares(answers, isShared,
-            [.. Enumerable.Range(0, answers.Data.ItemCount).Select(item => GetInformation(sums.LongOwn, item))], workers,
-            cancellationToken);
+        var shares = JointInformation.CreatePairShares(answers, isShared, workers, cancellationToken);
         var items = answers.Data.ItemCount;
+        var information = Enumerable.Range(0, items).Select(item => GetInformation(answers, sums, item)).ToArray();
+        var leastOfLong = FindLeastOfLong(answers.Data, information);
         var checks = new ItemPairCheck[ItemPairChecks.CountPairs(items)];
         ReplicateLoop.Run(items, workers, () => new ItemPairSearch(answers, isShared), (first, search) =>
         {
-            var left = shares?.Find(first, (row, second) => sums.GetLong(row, first, second));
+            var left = shares?.Find(first, (row, second) => sums.GetLong(row, first, second),
+                second => CanTell(sums, first, second));
             for (var second = first + 1; second < items; second++)
             {
                 // A search can take a second if a million people answered.
                 cancellationToken.ThrowIfCancellationRequested();
                 var (one, other) = (answers.Places[first], answers.Places[second]);
                 var (lower, upper) = (Math.Min(one, other), Math.Max(one, other));
-                var (size, pValue) = Test(sums, first, second, isShared, left?[second - first - 1] ?? 1, search);
+                var share = leastOfLong - information[first] - information[second] < LeastInformation && sums.HasLong(first, second)
+                    ? double.NaN
+                    : left?[second - first - 1] ?? 1;
+                var (size, pValue) = Test(sums, first, second, isShared, share, search);
                 checks[ItemPairChecks.GetPlace(lower, upper, items)] = new ItemPairCheck(fit.Items[lower].Name, fit.Items[upper].Name,
                     (int)sums.Get(PairKernel.People, first, second), size, pValue);
             }
@@ -58,15 +66,42 @@ internal static class ItemPairTest
         return new ItemPairChecks(ImmutableCollectionsMarshal.AsImmutableArray(checks), [.. fit.Items.Select(item => item.Name)]);
     }
 
+    /// <summary>Gets the average information about ability from an answer to an item.</summary>
+    private static double GetInformation(FittedAnswers answers, PairSums sums, int item)
+    {
+        var (slope, count) = (answers.Values.Slopes[item], answers.Data.ItemStarts[item + 1] - answers.Data.ItemStarts[item]);
+        return slope * slope * sums.Own[item * PairTable.OwnRows] / count;
+    }
+
+    /// <summary>Finds the least information about ability from all the answers of a person with many answers.</summary>
+    private static double FindLeastOfLong(FitData data, double[] information)
+    {
+        var least = double.PositiveInfinity;
+        for (var person = 0; person < data.PersonCount; person++)
+        {
+            if (JointInformation.IsShort(data, person))
+            {
+                continue;
+            }
+
+            var sum = 0.0;
+            foreach (var item in data.PersonItems.AsSpan(data.PersonStarts[person]..data.PersonStarts[person + 1]))
+            {
+                sum += information[item];
+            }
+
+            least = Math.Min(least, sum);
+        }
+
+        return least;
+    }
+
     private static (double Size, double PValue) Test(PairSums sums, int first, int second, bool isShared, double share,
         ItemPairSearch search)
     {
-        for (var cell = 0; cell < 4; cell++)
+        if (!CanTell(sums, first, second))
         {
-            if (sums.Get(PairKernel.Cells + cell, first, second) < FewestPeople)
-            {
-                return (double.NaN, double.NaN);
-            }
+            return (double.NaN, double.NaN);
         }
 
         var square = sums.Get(0, first, second);
@@ -80,6 +115,25 @@ internal static class ItemPairTest
 
         // With few people, chance can take the estimate past the largest correlation.
         return (Math.Clamp(size, -1, 1), pValue);
+    }
+
+    /// <summary>Whether enough people answered both items, and answered them in different ways.</summary>
+    private static bool CanTell(PairSums sums, int first, int second)
+    {
+        for (var cell = 0; cell < 4; cell++)
+        {
+            if (sums.Get(PairKernel.Cells + cell, first, second) < FewestPeople)
+            {
+                return false;
+            }
+        }
+
+        // If everyone with both items gave the same answer to one of them, they cannot show whether the answers go together. This
+        // happens if that answer decided who got the other item.
+        return !IsConstant(PairKernel.FirstYes) && !IsConstant(PairKernel.SecondYes);
+
+        bool IsConstant(int row) =>
+            sums.Get(row, first, second) is var yes && (yes == 0 || yes == sums.Get(PairKernel.People, first, second));
     }
 
     /// <summary>Gets the variance of the derivative after the part that the values of the two items explain.</summary>
@@ -123,12 +177,5 @@ internal static class ItemPairTest
 
             double Get(int which) => sums.Own[item * PairTable.OwnRows + which] - sums.Get(own + which, first, second);
         }
-    }
-
-    /// <summary>Gets the information about the three functions of ability for an item, without the square of ability.</summary>
-    private static double[] GetInformation(double[] own, int item)
-    {
-        var part = own.AsSpan(item * PairTable.OwnRows, PairTable.OwnRows);
-        return [part[0], part[1], 0, part[1], part[2], 0, 0, 0, 0];
     }
 }

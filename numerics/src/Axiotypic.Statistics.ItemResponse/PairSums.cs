@@ -25,7 +25,6 @@ internal sealed class PairSums
         _sums = MakeRows(PairKernel.Rows);
         _long = hasShort ? MakeRows(PairKernel.CrossRows) : null;
         Own = new double[items * PairTable.OwnRows];
-        LongOwn = new double[Own.Length];
 
         double[][] MakeRows(int rows) => [.. Enumerable.Range(0, items).Select(item => new double[checked(rows * (items - item - 1))])];
     }
@@ -33,15 +32,15 @@ internal sealed class PairSums
     /// <summary>For each item, the information about its intercept, both of its values and its slope, given all other answers.</summary>
     internal double[] Own { get; }
 
-    /// <summary>The part of <see cref="Own"/> from the people with many answers.</summary>
-    internal double[] LongOwn { get; }
-
     /// <summary>Gets a sum for the item <paramref name="first"/> and one after it.</summary>
     internal double Get(int row, int first, int second) => _sums[first][GetPlace(row, first, second)];
 
     /// <summary>Gets one of the first rows for the people with many answers.</summary>
     internal double GetLong(int row, int first, int second) =>
         _long is null ? Get(row, first, second) : _long[first][GetPlace(row, first, second)];
+
+    /// <summary>Whether a person with many answers answered both items.</summary>
+    internal bool HasLong(int first, int second) => GetLong(0, first, second) > 0;
 
     internal static PairSums Create(FittedAnswers answers, int workers, CancellationToken cancellationToken)
     {
@@ -90,7 +89,6 @@ internal sealed class PairSums
         for (var row = 0; row < PairTable.OwnRows; row++)
         {
             Own[item * PairTable.OwnRows + row] += table.GetOwn(row)[place];
-            LongOwn[item * PairTable.OwnRows + row] += table.IsShort ? 0 : table.GetOwn(row)[place];
         }
 
         if (place == table.Count - 1)

@@ -118,7 +118,7 @@ let ``the pairs of items of a fit can be checked`` () =
     Assert.Equal<string>(
         [
             "ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09"
-            "ball and milk: an extra correlation of -0.13, with a p-value of 0.00065"
+            "ball and milk: an extra correlation of -0.12, with a p-value of 0.00065"
         ],
         alike
     )

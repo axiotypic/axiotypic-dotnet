@@ -109,8 +109,6 @@ def move_own(odds):
     return np.array([expit(-odds), expit(odds)]), np.array([[-y.imag / STEP, y.imag / STEP] for y in yes])
 
 
-
-
 def list_patterns(sets, items, odds, shared):
     """Return the information about all values of the fit and about each pair, from the people with few answers.
 
@@ -215,11 +213,12 @@ def check_pairs(answers, curves, curve_of, slopes, places, shared):
             two = [first, second] if shared else rows
             share = take_out(joint, range(size), row_of_pair) / take_out(joint, two, row_of_pair)
 
-        # The product of what is left of the two answers, less what the model expects, over the spread at equal ability.
-        a, b = given[:, 2] + given[:, 3], given[:, 1] + given[:, 3]
-        left = (answers[people, first] - a) * (answers[people, second] - b) - (given[:, 3] - a * b)
+        # If the chance of two yes answers is d above the model, the four chances differ by d, -d, -d and d. Solve for
+        # the d of each person: the average of sign / chance over the four is then d times the sum of 1 / chance.
+        left = np.array([1, -1, -1, 1])[combination] / given[row, combination] / (1 / given).sum(axis=1)
         spread = [np.sum(weights @ (expit(odds[item]) * expit(-odds[item]))) for item in (first, second)]
-        is_tested = given.sum(axis=0).min() >= FEWEST
+        is_constant = any(len(np.unique(answers[people, item])) < 2 for item in (first, second))
+        is_tested = given.sum(axis=0).min() >= FEWEST and not is_constant
         correlation = None
         if is_tested and share * variance >= LEAST_LEFT * everything:
             correlation = float(left.sum() / np.sqrt(spread[0] * spread[1]))

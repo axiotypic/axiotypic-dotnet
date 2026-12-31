@@ -58,7 +58,14 @@ public sealed class ItemPairCheck
     /// the answers cannot tell.
     /// </summary>
     /// <remarks>
-    /// Two items have four combinations of answers. The value is NaN if the model expects fewer than two people with one of them.
+    /// <para>
+    /// Two items have four combinations of answers. The value is NaN if the model expects fewer than two people with one of them,
+    /// or if everyone who answered both items gave the same answer to one of them. It is also NaN if people gave more than 64
+    /// answers that together say little about their ability.
+    /// </para>
+    /// <para>
+    /// The value is less exact if the answers to some items decided which other items a person got.
+    /// </para>
     /// </remarks>
     public double PValue { get; }
 

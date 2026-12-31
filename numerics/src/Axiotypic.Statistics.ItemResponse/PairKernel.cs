@@ -22,13 +22,23 @@ internal sealed class PairKernel
 
     /// <summary>The four rows from here on are the chances of the combinations.</summary>
     internal const int Cells = 16;
+
+    /// <summary>
+    /// How far the chance of two yes answers is above that of the model, as one person's answers show it. If it is above by
+    /// <c>d</c>, the four chances differ by <c>d</c>, <c>−d</c>, <c>−d</c> and <c>d</c>. Then the average over them is <c>d</c>. It
+    /// is 0 for a right model, even if only the people with one of the answers to an item got the other item.
+    /// </summary>
     internal const int Excess = 20;
     internal const int FirstSpread = 21;
     internal const int SecondSpread = 22;
     internal const int FirstOwn = 23;
     internal const int SecondOwn = 26;
     internal const int People = 29;
-    internal const int Rows = 30;
+
+    /// <summary>The number of people who said yes to the first item, and to the second.</summary>
+    internal const int FirstYes = 30;
+    internal const int SecondYes = 31;
+    internal const int Rows = 32;
 
     /// <summary>The first rows are the products of the derivative for the likeness with itself and with the four others.</summary>
     internal const int CrossRows = 5;
@@ -67,6 +77,7 @@ internal sealed class PairKernel
         }
 
         _results.AsSpan(People * _stride + after, count).Fill(1);
+        _results.AsSpan(FirstYes * _stride + after, count).Fill(table.GetIsYes(place) ? 1 : 0);
     }
 
     private void AddPanel(PairTable table, int place, int panel)
@@ -153,9 +164,15 @@ internal sealed class PairKernel
         Set(Cells + 2, ny);
         Set(Cells + 3, nn);
 
-        // The product of what is left of the two answers, less what the model expects of it.
-        var (chance, otherChance) = (yy + yn, yy + ny);
-        Set(Excess, (new Vector<double>(saidYes ? 1 : 0) - chance) * (isYes - otherChance) - (yy * nn - yn * ny));
+        Set(SecondYes, isYes);
+
+        // The inverse of the chance of the answers over the sum of the four inverses, with a minus if the answers differ. The
+        // smallest chance scales the inverses.
+        var least = Vector.Max(Vector.Min(Vector.Min(yy, yn), Vector.Min(ny, nn)), smallest);
+        var all = least * inverses[0] + least * inverses[1] + least * inverses[2] + least * inverses[3];
+        Set(Excess, least / all * (saidYes
+            ? Vector.ConditionalSelect(isBoth, inverses[0], -inverses[1])
+            : Vector.ConditionalSelect(isBoth, -inverses[2], inverses[3])));
         Set(FirstSpread, by + bn);
         Set(SecondSpread, yb + nb);
 

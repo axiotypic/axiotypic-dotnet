@@ -433,7 +433,7 @@ let showAlike (fit: ItemFit) (answers: ItemResponses) =
 ```text
 28
 ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09 (2.9E-08 after the adjustment)
-ball and milk: an extra correlation of -0.13, with a p-value of 0.00065 (0.009 after the adjustment)
+ball and milk: an extra correlation of -0.12, with a p-value of 0.00065 (0.009 after the adjustment)
 ```
 
 - **The extra correlation says how alike the answers are among people of equal ability.** The model expects 0. If one
@@ -448,20 +448,27 @@ ball and milk: an extra correlation of -0.13, with a p-value of 0.00065 (0.009 a
   smallest p-value, leave out one of its items, and fit and check again.
 - **The p-values work if people answered different items.** We simulated 1,000 sets of 20 items for 500 people, and
   1,000 sets of two forms with 1,000 people. The model was right. Of the pairs, 5.0% had a p-value below 0.05, and 0.1%
-  had one below 0.001. The share below 0.05 of a single pair went from 2.9% to 6.9%.
+  had one below 0.001. The share below 0.05 of a single pair went from 2.8% to 7.4%.
+- **They are less exact if earlier answers choose the later items.** The check does not know that rule. In two simulated
+  tests of this kind, 4% and 5% of the pairs had a p-value below 0.05, but the share of a single pair went from 0% to
+  14%. Trust the average, and look twice at a pair with an item that helped to choose the others. The correlation stays
+  near 0 for a right model. If everyone with both items gave the same answer to one of them, the pair has no p-value and
+  no correlation. This happens if only the people who said yes to the first item got the second.
 - **A pair can have no p-value.** Two answers have four combinations. If the model expects fewer than two people with
   one of them, the p-value and the correlation are NaN. This is common for two very easy items, and for items of forms
-  that few people both answered.
+  that few people both answered. It also happens if people gave more than 64 answers that together say little about their
+  ability.
 - **A short test can have p-values without correlations.** In a two-parameter fit to a few items, steeper curves can
   explain the likeness away. The correlation would then be too small, so it is NaN. In simulations of the two-parameter
   model this happened to 66% of the pairs with 4 items, to 31% with 5 items and to none with 8. It also happens in a long
-  test if each person answers only a few of the items. If one item repeated another for three people in ten, the average
-  correlation in such tests was up to 11% too small.
+  test if each person answers only a few of the items. We simulated 12 items with 4 answers from each person, where one
+  item repeated another for three people in ten. For two such pairs, 7 and 39 of 40 sets had no correlation. The average
+  of the others was 8% and 14% too small.
 - **A check can miss a problem.** In a test of 20 items and 500 people, the check found a pair where one answer repeated
-  the other for two people in ten in 98.5% of 200 sets. For one person in ten it was 57.5%. These shares use p-values
+  the other for two people in ten in 97% of 200 sets. For one person in ten it was 57%. These shares use p-values
   below 0.05 for one pair, without an adjustment.
 - **A large correlation is rough.** If one of 12 items repeated another for six people in ten, the average estimate was
-  0.72 and the truth 0.63.
+  0.69 and the truth 0.63.
 
 If two items are alike, keep one of them, or join them into one item with your own rule. The library does neither.
 
@@ -595,9 +602,9 @@ details. A fit works with a square table that has two rows for each item, so its
 number of items. A two-parameter fit can hold 23,170 items and a Rasch fit 46,339. Pass a `CancellationToken` to stop a
 long fit.
 
-`CheckPairs` took about 22 seconds for the 230,860 pairs of those 680 items on four threads, and 77 seconds on one. A
-[benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md) gives the
-details.
+`CheckPairs` took about 22 seconds for the 230,860 pairs of those 680 items on four threads, and about 85 seconds on
+one. A [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md)
+gives the details.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.

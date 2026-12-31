@@ -65,6 +65,51 @@ public sealed class ItemPairCheckSimulationTests
         Assert.Equal(asked == items ? items * (items - 1) / 2 : items * (asked - 1), CheckFalseAlarms(checks));
     }
 
+    [Fact]
+    public void ManyItemsThatSayLittleGiveTheRightNumberOfFalseAlarmsToo()
+    {
+        // Only the first three items say much about ability, so a pair of them has little else to go by.
+        const int Items = 9;
+        const int Sets = 500;
+        var bank = ItemBank.FromDifficulty(Enumerable.Range(0, Items).Select(i => $"item {i}"),
+            Enumerable.Range(0, Items).Select(i => i < 3 ? 1.5 : 0.2), Enumerable.Range(0, Items).Select(i => i < 3 ? 0.75 * (i - 1) : 0));
+
+        var checks = Run(Sets, set =>
+        {
+            var responses = bank.Simulate(800, seed: 70_000 + (ulong)set, cancellationToken: Token);
+            return ItemResponseModel.Fit(responses, ItemModel.TwoParameter, cancellationToken: Token) is ItemFitResult.Fitted { Fit: var fit }
+                ? fit.CheckPairs(responses, cancellationToken: Token)
+                : null;
+        });
+
+        // Items that say so little sometimes leave the fit without an answer.
+        var fitted = checks.OfType<ItemPairChecks>().ToArray();
+        Assert.InRange(fitted.Length, 0.8 * Sets, Sets);
+        Assert.Equal(Items * (Items - 1) / 2, CheckFalseAlarms(fitted));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void AnAnswerThatDecidesTheNextItemDoesNotMakeAPairLookAlike(ItemModel model)
+    {
+        // Everyone who said yes to the first item got the last one, and one in five of the others did.
+        const int Items = 10;
+        const int Sets = 100;
+        var bank = MakeBank(Items, model, 1);
+
+        var checks = Run(Sets, set =>
+        {
+            var all = bank.Simulate(2_000, seed: 80_000 + (ulong)set, cancellationToken: Token);
+            var responses = new AnswerRows().Add(all, (person, item) => item < Items - 1 || person % 5 == 0 ||
+                all.GetAnswers(person).Answers.Span[0]).ToResponses();
+            return Check(responses, model)["item 0", $"item {Items - 1}"];
+        });
+
+        Assert.All(checks, check => Assert.InRange(check.ExtraCorrelation, -1, 1));
+        Assert.Equal(0, checks.Average(check => check.ExtraCorrelation), 0.02);
+    }
+
     [Theory]
     [InlineData(ItemModel.Rasch, 5, 2_000)]
     [InlineData(ItemModel.Rasch, 20, 500)]

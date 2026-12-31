@@ -118,6 +118,124 @@ public sealed class ItemPairCheckTests
         }
     }
 
+    [Theory]
+    [InlineData(-300)]
+    [InlineData(-38)]
+    [InlineData(-35)]
+    [InlineData(-2)]
+    [InlineData(0)]
+    [InlineData(1e-9)]
+    [InlineData(2)]
+    [InlineData(35)]
+    [InlineData(300)]
+    public void AnOddsRatioGivesFourChancesHoweverExtremeItIs(double logRatio)
+    {
+        const double Tolerance = 1e-12;
+        double[] chances = [1e-9, 0.2, 0.5, 0.8, 0.9];
+        foreach (var one in chances)
+        {
+            foreach (var other in chances)
+            {
+                double[] cells =
+                [
+                    ItemPairSearch.Join(one, other, logRatio), ItemPairSearch.Join(one, 1 - other, -logRatio),
+                    ItemPairSearch.Join(1 - one, other, -logRatio), ItemPairSearch.Join(1 - one, 1 - other, logRatio),
+                ];
+
+                Assert.All(cells, cell => Assert.InRange(cell, 0, 1));
+                Assert.Equal(1, cells.Sum(), Tolerance);
+                Assert.Equal(one, cells[0] + cells[1], Tolerance);
+                Assert.Equal(other, cells[0] + cells[2], Tolerance);
+                if (Math.Abs(logRatio) <= 2)
+                {
+                    Assert.Equal(Math.Exp(logRatio), cells[0] * cells[3] / (cells[1] * cells[2]), 1e-6);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch, 9, 1e-7)]
+    [InlineData(ItemModel.TwoParameter, 9, 1e-7)]
+    [InlineData(ItemModel.Rasch, 20, 0.01)]
+    [InlineData(ItemModel.TwoParameter, 20, 0.01)]
+    public void TheGroupThatSetsTheScaleDoesNotMatter(ItemModel model, int items, double tolerance)
+    {
+        // The first group answered only the first two items. With 20 items, the check draws answers for the second group.
+        const int People = 1_500;
+        const int FirstGroup = 900;
+        var bank = ItemBank.FromDifficulty(Enumerable.Range(0, items).Select(i => $"item {i}"), Enumerable.Repeat(1.5, items),
+            new double[items]);
+        var all = bank.Simulate(People, seed: 28, cancellationToken: Token);
+        var groups = all.People.Index().ToDictionary(person => person.Item, person => person.Index < FirstGroup ? "a" : "b");
+        var responses = new AnswerRows().Add(all, (person, item) => person >= FirstGroup || item < 2).ToResponses();
+        var turned = new AnswerRows().Add(all, (person, _) => person == FirstGroup)
+            .Add(all, (person, item) => person > FirstGroup || person < FirstGroup && item < 2).ToResponses();
+
+        var expected = Check(responses);
+        var actual = Check(turned);
+
+        Assert.Equal(expected.TestedCount, actual.TestedCount);
+        Assert.All(expected, pair =>
+        {
+            var other = actual[pair.First, pair.Second];
+            Assert.Equal(pair.PValue, other.PValue, tolerance);
+            Assert.Equal(pair.ExtraCorrelation, other.ExtraCorrelation, 1e-6);
+        });
+
+        ItemPairChecks Check(ItemResponses answers) => ItemResponseModel.Fit(answers, model, groups, cancellationToken: Token)
+            .GetFitOrThrow().CheckPairs(answers, groups, cancellationToken: Token);
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void DrawnAnswersTakeUpAsMuchAsEveryPattern(ItemModel model)
+    {
+        const int Items = 10;
+        var data = ItemFitTests.MakeBank(Items).Simulate(2_000, seed: 26, cancellationToken: Token);
+        var fit = Fit(data, model);
+        var answers = FittedAnswers.Create(fit, data, groups: null, workers: 1, Token);
+
+        var listed = JointInformation.CreatePairShares(answers, model == ItemModel.Rasch, workers: 1, Token, mostListed: Items)!;
+        var drawn = JointInformation.CreatePairShares(answers, model == ItemModel.Rasch, workers: 1, Token, mostListed: Items - 1)!;
+
+        // An error of 0.05 in the share moves a p-value of 0.05 by about 0.005.
+        var differences = Find(listed).Zip(Find(drawn), (one, other) => one - other).ToArray();
+        Assert.All(differences, difference => Assert.InRange(difference, -0.05, 0.05));
+        Assert.InRange(Math.Sqrt(differences.Average(difference => difference * difference)), 0, 0.01);
+
+        static IEnumerable<double> Find(PairShares shares) =>
+            Enumerable.Range(0, Items - 1).SelectMany(first => shares.Find(first, (_, _) => 0, _ => true));
+    }
+
+    [Fact]
+    public void AnAnswerThatDecidesWhoGetsTheOtherItemLeavesNothingToTest()
+    {
+        var bank = ItemBank.FromDifficulty(["A", "B", "C"], [1.5, 1.5, 1.5], [1, 0, 0]);
+        var all = bank.Simulate(4_000, seed: 1, cancellationToken: Token);
+        var responses = new AnswerRows().Add(all, (person, item) => item != 1 || all.GetAnswers(person).Answers.Span[0]).ToResponses();
+
+        var checks = Fit(responses, ItemModel.Rasch).CheckPairs(responses, cancellationToken: Token);
+
+        Assert.Equal((double.NaN, double.NaN), (checks["A", "B"].PValue, checks["A", "B"].ExtraCorrelation));
+        Assert.Equal(2, checks.TestedCount);
+    }
+
+    [Fact]
+    public void ManyAnswersThatSayLittleAboutAbilityGiveNoPValue()
+    {
+        const int Items = JointInformation.MostItems + 1;
+        var weak = MakeBank(0.2).Simulate(1_000, seed: 27, cancellationToken: Token);
+        var strong = MakeBank(1).Simulate(1_000, seed: 27, cancellationToken: Token);
+
+        Assert.Equal(0, Fit(weak, ItemModel.Rasch).CheckPairs(weak, cancellationToken: Token).TestedCount);
+        Assert.Equal(Items * (Items - 1) / 2, Fit(strong, ItemModel.Rasch).CheckPairs(strong, cancellationToken: Token).TestedCount);
+
+        static ItemBank MakeBank(double discrimination) => ItemBank.FromDifficulty(Enumerable.Range(0, Items).Select(i => $"item {i}"),
+            Enumerable.Repeat(discrimination, Items), new double[Items]);
+    }
+
     [Fact]
     public void TheOrderOfTheAnswersDoesNotMatter()
     {
@@ -337,8 +455,7 @@ public sealed class ItemPairCheckTests
                 sums[PairKernel.Cells + cell] += chances[cell] / all;
             }
 
-            var (yes, otherYes) = ((chances[0] + chances[1]) / all, (chances[0] + chances[2]) / all);
-            sums[PairKernel.Excess] += (row[first] - '0' - yes) * (row[second] - '0' - otherYes) - (chances[0] / all - yes * otherYes);
+            sums[PairKernel.Excess] += (given is 0 or 3 ? 1 : -1) / chances[given] / chances.Sum(chance => 1 / chance);
             sums[PairKernel.FirstSpread] += firstSpread / all;
             sums[PairKernel.SecondSpread] += secondSpread / all;
         }

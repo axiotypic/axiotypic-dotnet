@@ -277,14 +277,20 @@ internal sealed class ItemPairSearch(FittedAnswers answers, bool isShared)
 
     /// <summary>Gets the chance of two events from the chance of each and the logarithm of their odds ratio.</summary>
     /// <remarks>
-    /// This is the smaller root of the quadratic equation, in the form that does not subtract two numbers that are nearly equal.
+    /// This root of the quadratic equation, and the square inside it, each have two forms. Use the one that does not subtract two
+    /// numbers that are nearly equal.
     /// </remarks>
     internal static double Join(double one, double other, double logRatio)
     {
-        var excess = Math.Exp(logRatio) - 1;
+        // The sum of the excess and 1 loses a small ratio, so keep the ratio.
+        var ratio = Math.Exp(logRatio);
+        var excess = ratio - 1;
         var middle = 1 + (one + other) * excess;
-        var root = Math.Sqrt(Math.Max(0, middle * middle - 4 * (1 + excess) * excess * one * other));
-        return 2 * (1 + excess) * one * other / (middle + root);
+        var square = excess > 0
+            ? 1 + 2 * excess * (one + other - 2 * one * other) + (one - other) * (one - other) * excess * excess
+            : middle * middle - 4 * ratio * excess * one * other;
+        var root = Math.Sqrt(square);
+        return middle < 0 ? (middle - root) / (2 * excess) : 2 * ratio * one * other / (middle + root);
     }
 
     /// <summary>Gets the correlation from the average covariance and variances of the people who answered both items.</summary>

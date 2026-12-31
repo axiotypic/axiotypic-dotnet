@@ -31,9 +31,9 @@ SciPy is the more independent check of the groups.
 
 No package that we know of fits the same two numbers for the shape, so only SciPy checks them. The same is true of the
 p-values of the items. `checks.py` works out how the chance of each answer moves with the values of the item, given the
-person's other answers. It uses complex steps, and the library uses algebra. For people with few answers, both go through
-every pattern of answers. The script puts the information about all the values in one matrix and solves for each item. The
-library factors a matrix with only the values of the fit.
+person's other answers. It uses complex steps, and the library uses algebra. Both go through every pattern of answers.
+The script puts the information about all the values in one matrix and solves for each item. The library factors a matrix
+with only the values of the fit.
 
 No package that we know of offers the same test for a pair of items either. mirt has the X² and G² of
 [Chen and Thissen](https://doi.org/10.3102/10769986022003265), the Q3 of Yen and a jackknife, which measure the likeness
