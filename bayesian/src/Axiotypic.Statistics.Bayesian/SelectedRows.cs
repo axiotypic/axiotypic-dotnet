@@ -64,8 +64,8 @@ internal static class SelectedRows
                 // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
                 // whichever results the rows use.
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
-                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights =>
-                    (Whole(node), null),
+                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                    Operation.ZeroSumTable => (Whole(node), null),
                 Operation.Thresholds => Sets(node, elements, node.Left!.Length),
                 // Each group has one more share than it has coordinates. The coordinates are a parameter, which stays whole.
                 Operation.LogProportions => Sets(node, elements, node.Length - node.Left!.Length),
@@ -98,7 +98,12 @@ internal static class SelectedRows
         {
             var left = _kept[node.Left!].Value;
             var right = node.Right is null ? null : _kept[node.Right].Value;
-            return left == node.Left && right == node.Right ? node : new Expr(node.Operation, node.Length, left, right)
+            if (left == node.Left && right == node.Right)
+            {
+                return node;
+            }
+
+            return new Expr(node.Operation, node.Length, left, right, offset: node.Offset)
             {
                 Process = node.Process,
                 Weights = node.Weights,

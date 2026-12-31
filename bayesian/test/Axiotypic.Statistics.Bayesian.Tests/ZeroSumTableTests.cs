@@ -371,6 +371,43 @@ public sealed class ZeroSumTableTests
         }
     }
 
+    // Nothing else observes the cell of the first row, so the refit reads only some cells of the table.
+    [Theory]
+    [InlineData(ZeroSumCoordinates.StandardNormal)]
+    [InlineData(ZeroSumCoordinates.EffectScale)]
+    public void ARefitWithoutARowEqualsAModelOfTheOtherRows(ZeroSumCoordinates coordinates)
+    {
+        int[] row = [1, 0, 0, 0, 1, 1, 0, 1];
+        int[] column = [2, 0, 1, 2, 0, 1, 0, 1];
+        double[] y = [0.3, -1.1, 0.8, 0.2, 1.4, -0.6, -0.9, 0.1];
+        var model = Declare(row, column, y);
+        var score = model.LogLikelihood(Fit(model), "y", Token).Loo(Token);
+        for (var left = 0; left < 2; left++)
+        {
+            int[] kept = [.. Enumerable.Range(0, y.Length).Where(i => i != left)];
+            var refit = model.LeaveOut(score, left, HeldOutInputs.KeepAsFitted).Training;
+            var byHand = Declare([.. kept.Select(i => row[i])], [.. kept.Select(i => column[i])], [.. kept.Select(i => y[i])])
+                .Compile();
+            var position = Enumerable.Range(0, byHand.CoordinateCount).Select(i => Math.Sin(1 + (2.3 * i))).ToArray();
+            var (expected, actual) = (new double[position.Length], new double[refit.CoordinateCount]);
+            Assert.Equal(byHand.Evaluate(position, expected), refit.Evaluate(position, actual), 1e-12);
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.Equal(expected[i], actual[i], 1e-12);
+            }
+        }
+
+        Model Declare(int[] rows, int[] columns, double[] observed)
+        {
+            var target = new Model();
+            var average = target.Parameter("average", new Normal(0, 2));
+            var scale = target.Parameter("scale", new HalfNormal(1));
+            var table = target.ZeroSumTable("table", scale, new Dimension("row", 2), new Dimension("column", 3), coordinates);
+            target.Observe("y", new Normal(average + table[rows, columns], 0.8), observed);
+            return target;
+        }
+    }
+
     // The sampled values belong to no cell, so only the effects show which rows and columns the draws in a file belong to.
     [Theory]
     [InlineData(true, ZeroSumCoordinates.StandardNormal)]

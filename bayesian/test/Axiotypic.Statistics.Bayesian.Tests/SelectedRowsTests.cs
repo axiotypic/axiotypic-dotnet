@@ -126,6 +126,8 @@ public sealed class SelectedRowsTests
         ["proportions of groups"] = v => GroupedProportions(v, out var groups)[1][groups] * v.Row,
         ["multinomial from proportions of groups"] = v => new Multinomial(GroupedProportions(v, out var groups), groups)
             .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 4, 0], [5, 1, 2], [0, 3, 4]])),
+        // The lookup inside the table keeps only two of its elements, so the table needs a new operand.
+        ["zero-sum table"] = v => new Expr(Operation.ZeroSumTable, 6, (v.Row * 2)[[3, 1]], offset: 3)[[5, 0, 1, 3]] * v.Row,
         ["vectors"] = v => MultivariateNormal.FromFactors(Functions.Concat(v.Row, 2 * v.Row), [[v.Shared], [v.Loadings[1]]],
             Expr.Constant([1.0, 2])).LogDensities(Matrix(2, s_vectors)),
         ["vectors with one mean per column"] = v => MultivariateNormal.FromFactors(v.Loadings[[2, 0]], [[v.Shared], [0.5]],
