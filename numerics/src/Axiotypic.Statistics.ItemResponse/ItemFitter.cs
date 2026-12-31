@@ -46,11 +46,6 @@ internal sealed class ItemFitter
     // Keep the second derivatives for the next step if the last one made the steps this much shorter.
     private const double GoodProgress = 0.1;
 
-    // With nodes 0.75 standard errors apart, the sum over the nodes of a normal curve is wrong by about 1 in 1e15. The chance
-    // of a yes has a pole at a distance of π / slope from the real line, which makes the error about e^(−2π² / 0.8), or 2e−11.
-    private const double MostErrorsApart = 0.75;
-    private const double MostLogOddsApart = 0.8;
-
     private readonly FitData _data;
     private readonly bool _isShared;
     private readonly ItemFitSettings _settings;
@@ -193,25 +188,13 @@ internal sealed class ItemFitter
     private bool AddNodes()
     {
         var before = NodeCount;
-        while (_settings.AddsNodes && AreTooFarApart())
+        while (_settings.AddsNodes && _likelihood.IsTooCoarse(Values.LargestSlope))
         {
             _likelihood = new MarginalLikelihood(_data, 2 * _likelihood.Density, _likelihood.LargestAbility, _workers, _likelihood);
             Weigh();
         }
 
         return NodeCount > before;
-    }
-
-    private bool AreTooFarApart()
-    {
-        var smallest = double.PositiveInfinity;
-        foreach (var variance in _likelihood.Variances)
-        {
-            smallest = Math.Min(smallest, variance);
-        }
-
-        return _likelihood.Spacing > MostErrorsApart * Math.Sqrt(smallest) ||
-            _likelihood.Spacing * Values.LargestSlope > MostLogOddsApart;
     }
 
     /// <summary>Takes Newton steps until they are too short to matter.</summary>

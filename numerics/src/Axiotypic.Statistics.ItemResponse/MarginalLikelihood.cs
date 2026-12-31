@@ -35,6 +35,11 @@ internal sealed class MarginalLikelihood
     private const double Negligible = 40;
     private const int BlockSize = 64;
 
+    // With nodes 0.75 standard errors apart, the sum over the nodes of a normal curve is wrong by about 1 in 1e15. The chance
+    // of a yes has a pole at a distance of π / slope from the real line, which makes the error about e^(−2π² / 0.8), or 2e−11.
+    private const double MostErrorsApart = 0.75;
+    private const double MostLogOddsApart = 0.8;
+
     private readonly FitData _data;
     private readonly int _workers;
     private readonly int _half;
@@ -191,6 +196,45 @@ internal sealed class MarginalLikelihood
 
             AbilitySums[item] = abilitySum;
         }, finish: null, progress: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Whether the nodes are too far apart for the narrowest range of abilities of a person or for the steepest item.
+    /// </summary>
+    internal bool IsTooCoarse(double largestSlope)
+    {
+        var smallest = double.PositiveInfinity;
+        foreach (var variance in Variances)
+        {
+            smallest = Math.Min(smallest, variance);
+        }
+
+        return Spacing > MostErrorsApart * Math.Sqrt(smallest) || Spacing * largestSlope > MostLogOddsApart;
+    }
+
+    /// <summary>
+    /// Gets the odds against one of a person's answers, given all the others and the curve, after <see cref="Evaluate"/>.
+    /// </summary>
+    /// <remarks>
+    /// A person's weights leave out nodes that hardly matter given all the answers. Some of these can matter given all but
+    /// one, so this goes over every node.
+    /// </remarks>
+    /// <param name="person">The person.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="answer">The answer that the person gave.</param>
+    /// <param name="log">Room for a number for each node.</param>
+    internal double GetOddsAgainst(int person, int item, bool answer, double[] log)
+    {
+        AddLogs(person, log, 0, NodeCount);
+        var given = (answer ? _logYes : _logNo).AsSpan(item * NodeCount, NodeCount);
+        var other = (answer ? _logNo : _logYes).AsSpan(item * NodeCount, NodeCount);
+        var odds = 0.0;
+        for (var node = 0; node < NodeCount; node++)
+        {
+            odds += Math.Exp(log[node] - _logLikelihoods[person] + (other[node] - given[node]));
+        }
+
+        return odds;
     }
 
     /// <summary>Gets the expected number of people of a curve at each node, after <see cref="CountAnswers"/>.</summary>

@@ -1,0 +1,379 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Text.Json;
+using Axiotypic.Content;
+using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Statistics.ItemResponse;
+
+public sealed class ItemCheckTests
+{
+    private const double SciPyTolerance = 1e-7;
+    private const double MirtTolerance = 1e-4;
+
+    // The library adds up a range of ability from nodes that lie up to 0.3 apart. SciPy uses 120 nodes in each range.
+    private const double ShareTolerance = 1e-4;
+
+    private static readonly JsonElement s_checks = ReferenceFile.Load("checks.json").GetProperty("cases");
+    private static readonly JsonElement s_gaps = ReferenceFile.Load("gaps.json").GetProperty("cases");
+    private static readonly JsonElement s_sets = ReferenceFile.Load("fits.json").GetProperty("sets");
+    private static readonly JsonElement s_groups = ReferenceFile.Load("groups.json");
+    private static readonly JsonElement s_shape = ReferenceFile.Load("shape.json");
+
+    private static readonly string[] s_names = ["four items", "answers missing", "groups", "shape"];
+    private static readonly ItemBank s_bank = ItemFitTests.MakeBank(12);
+    private static readonly ItemResponses s_responses = s_bank.Simulate(600, seed: 20);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    public static TheoryData<string, ItemModel> Cases =>
+    [
+        .. from name in s_names
+           from model in Enum.GetValues<ItemModel>()
+           select new TheoryDataRow<string, ItemModel>(name, model),
+    ];
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void TheChecksMatchSciPy(string name, ItemModel model)
+    {
+        var expected = s_checks.EnumerateArray().Single(check => check.GetProperty("name").GetString() == name &&
+            check.GetProperty("model").GetString() == (model == ItemModel.Rasch ? "rasch" : "twoParameter"));
+        var (responses, groups) = Read(name);
+        var fit = groups is not null
+            ? ItemResponseModel.Fit(responses, model, groups, cancellationToken: Token).GetFitOrThrow()
+            : ItemResponseModel.Fit(responses, model, name == "shape" ? AbilityShape.Estimated : AbilityShape.Normal,
+                cancellationToken: Token).GetFitOrThrow();
+
+        var checks = fit.CheckItems(responses, groups, cancellationToken: Token);
+
+        Assert.Equal(fit.Items.Count, checks.TestedCount);
+        for (var i = 0; i < fit.Items.Count; i++)
+        {
+            var check = checks[$"item {i}"];
+            Assert.Equal(expected.GetProperty("pValues")[i].GetDouble(), check.PValue, SciPyTolerance);
+            Assert.Equal(expected.GetProperty("gaps")[i].GetDouble(), check.Gap, SciPyTolerance);
+            Assert.Equal(check.AnswerCount, check.Levels.Sum(level => level.PersonCount), 1e-6);
+            Assert.All(check.Levels, (level, place) =>
+            {
+                var numbers = ReferenceFile.Doubles(expected.GetProperty("levels")[i][place]).ToArray();
+                Assert.Equal(numbers[0], level.PersonCount, ShareTolerance * check.AnswerCount);
+                Assert.Equal(numbers[1], level.YesShare, ShareTolerance);
+                Assert.Equal(numbers[2], level.ModelShare, ShareTolerance);
+            });
+        }
+    }
+
+    [Fact]
+    public void TheGapsMatchMirt()
+    {
+        var (responses, _) = Read("shape");
+        var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+
+        var checks = fit.CheckItems(responses, cancellationToken: Token);
+
+        Assert.All(ReferenceFile.Doubles(s_gaps[0].GetProperty("gaps")),
+            (gap, i) => Assert.Equal(gap, checks[$"item {i}"].Gap, MirtTolerance));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void OneThreadAndFourGiveTheSameChecks(ItemModel model)
+    {
+        var fit = Fit(s_responses, model);
+
+        var one = fit.CheckItems(s_responses, cancellationToken: Token);
+        var four = fit.CheckItems(s_responses, maxDegreeOfParallelism: 4, cancellationToken: Token);
+
+        Assert.Equal(one.Select(Describe), four.Select(Describe));
+    }
+
+    [Fact]
+    public void AnItemThatSomePeopleGuessHasTheLargestGap()
+    {
+        const int Guessed = 8;
+        var rows = new AnswerRows();
+        var ordinary = s_bank.Simulate(3_000, seed: 21, cancellationToken: Token);
+        for (var person = 0; person < ordinary.People.Count; person++)
+        {
+            var (items, answers) = ordinary.GetAnswers(person);
+            for (var i = 0; i < items.Length; i++)
+            {
+                // Every fourth person says yes to this item, whatever they know.
+                var isGuess = items.Span[i] == Guessed && person % 4 == 0;
+                rows.Add(ordinary.People[person], ordinary.Items[items.Span[i]], answers.Span[i] || isGuess ? 1 : 0);
+            }
+        }
+
+        var responses = rows.ToResponses();
+        var checks = Fit(responses, ItemModel.TwoParameter).CheckItems(responses, cancellationToken: Token);
+        var guessed = checks[Guessed];
+
+        Assert.InRange(guessed.PValue, 0, 1e-6);
+        Assert.Equal(guessed, checks.MaxBy(check => check.Gap));
+        Assert.Equal(guessed, checks.MinBy(check => check.PValue));
+
+        // People with little ability say yes more often than any curve of the model can allow.
+        Assert.True(guessed.Levels[0].YesShare > guessed.Levels[0].ModelShare + 0.02);
+    }
+
+    [Fact]
+    public void ARaschFitFindsAnItemThatIsSteeperThanTheOthers()
+    {
+        var bank = ItemBank.FromDifficulty(Enumerable.Range(0, 10).Select(i => $"item {i}"),
+            Enumerable.Range(0, 10).Select(i => i == 4 ? 3.0 : 1.2), Enumerable.Range(0, 10).Select(i => -1.5 + i / 3.0));
+        var responses = bank.Simulate(1_500, seed: 22, cancellationToken: Token);
+
+        var rasch = Fit(responses, ItemModel.Rasch).CheckItems(responses, cancellationToken: Token);
+        var both = Fit(responses, ItemModel.TwoParameter).CheckItems(responses, cancellationToken: Token);
+
+        Assert.InRange(rasch["item 4"].PValue, 0, 1e-6);
+        Assert.Equal("item 4", rasch.MaxBy(check => check.Gap)!.Name);
+        Assert.InRange(both["item 4"].PValue, 0.01, 1);
+    }
+
+    [Theory]
+    [InlineData(AbilityShape.Normal)]
+    [InlineData(AbilityShape.Estimated)]
+    public void ASavedFitGivesTheSameChecks(AbilityShape shape)
+    {
+        var responses = s_bank.WithPrior(AbilityPrior.Bent(new BentNormal(-2, 3))).Simulate(1_500, seed: 70, cancellationToken: Token);
+        var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, shape, cancellationToken: Token).GetFitOrThrow();
+        using var file = new MemoryStream();
+        fit.Save(file);
+        file.Position = 0;
+
+        var checks = ItemFit.Load(file).CheckItems(responses, cancellationToken: Token);
+
+        Assert.Equal(fit.CheckItems(responses, cancellationToken: Token).Select(Describe), checks.Select(Describe));
+    }
+
+    [Fact]
+    public void TheOrderOfTheAnswersDoesNotMatter()
+    {
+        const double Tolerance = 1e-9;
+        var backwards = new AnswerRows();
+        for (var person = s_responses.People.Count - 1; person >= 0; person--)
+        {
+            var (items, answers) = s_responses.GetAnswers(person);
+            for (var i = items.Length - 1; i >= 0; i--)
+            {
+                backwards.Add(s_responses.People[person], s_responses.Items[items.Span[i]], answers.Span[i] ? 1 : 0);
+            }
+        }
+
+        var fit = Fit(s_responses, ItemModel.TwoParameter);
+        var expected = fit.CheckItems(s_responses, cancellationToken: Token);
+        var actual = fit.CheckItems(backwards.ToResponses(), cancellationToken: Token);
+
+        Assert.All(expected.Zip(actual), pair =>
+        {
+            Assert.Equal(pair.First.Name, pair.Second.Name);
+            Assert.Equal(pair.First.PValue, pair.Second.PValue, Tolerance);
+            Assert.Equal(pair.First.Gap, pair.Second.Gap, Tolerance);
+        });
+    }
+
+    [Fact]
+    public void AnItemThatWasSetAsideHasNoCheck()
+    {
+        var rows = new AnswerRows().Add(s_responses);
+        for (var person = 0; person < s_responses.People.Count; person++)
+        {
+            rows.Add(s_responses.People[person], "one yes", person == 0 ? 1 : 0);
+        }
+
+        var responses = rows.ToResponses();
+        var fit = Fit(responses, ItemModel.TwoParameter);
+        var checks = fit.CheckItems(responses, cancellationToken: Token);
+
+        Assert.Equal("one yes", Assert.Single(fit.Unresolved).Name);
+        Assert.Equal(fit.Items.Select(item => item.Name), checks.Select(check => check.Name));
+        Assert.Throws<ArgumentException>(() => checks["one yes"]);
+    }
+
+    [Fact]
+    public void OtherAnswersAreRefused()
+    {
+        var fit = Fit(s_responses, ItemModel.TwoParameter);
+        var people = s_responses.People;
+        var items = s_responses.Items;
+
+        // Two people swap their answers to one item, so that the counts stay the same.
+        var (first, second) = (0, Enumerable.Range(0, people.Count).First(person => Get(person) != Get(0)));
+        var swapped = new AnswerRows().Add(s_responses, (person, item) => item > 0 || (person != first && person != second))
+            .Add(people[first], items[0], Get(second) ? 1 : 0).Add(people[second], items[0], Get(first) ? 1 : 0).ToResponses();
+
+        Refuse("The answers are not the ones that were fitted.", swapped);
+        Refuse("The answers to the item word 0 are not the ones that were fitted.",
+            new AnswerRows().Add(s_responses, (person, item) => item > 0 || person > 0).ToResponses());
+        Refuse("There are no answers to the item word 3.",
+            new AnswerRows().Add(s_responses, (_, item) => item != 3).ToResponses());
+        Refuse("The fit has no item another.", new AnswerRows().Add(s_responses).Add(people[0], "another", 1).ToResponses());
+        Assert.Throws<ArgumentNullException>("responses", () => fit.CheckItems(null!, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism",
+            () => fit.CheckItems(s_responses, maxDegreeOfParallelism: 0, cancellationToken: Token));
+
+        void Refuse(string message, ItemResponses responses) => Assert.StartsWith(message,
+            Assert.Throws<ArgumentException>(nameof(responses), () => fit.CheckItems(responses, cancellationToken: Token)).Message,
+            StringComparison.Ordinal);
+
+        bool Get(int person) => s_responses.GetAnswers(person).Answers.Span[0];
+    }
+
+    [Fact]
+    public void TheGroupsMustBeTheOnesThatWereFitted()
+    {
+        var (responses, groups) = Read("groups");
+        var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, groups!, cancellationToken: Token).GetFitOrThrow();
+        var moved = new Dictionary<string, string>(groups!);
+        var older = moved.First(entry => entry.Value == "older").Key;
+        var younger = moved.First(entry => entry.Value == "younger").Key;
+        (moved[older], moved[younger]) = ("younger", "older");
+        var renamed = groups!.ToDictionary(entry => entry.Key, entry => entry.Value + "s");
+
+        Assert.StartsWith("The fit has groups.", Refuse(fit, null, "groups"), StringComparison.Ordinal);
+        Assert.StartsWith("The answers or the groups are not", Refuse(fit, moved, "responses"), StringComparison.Ordinal);
+        Assert.StartsWith("The fit has no group", Refuse(fit, renamed, "groups"), StringComparison.Ordinal);
+        Assert.StartsWith("The fit has no groups.",
+            Refuse(Fit(responses, ItemModel.TwoParameter), groups, "groups"), StringComparison.Ordinal);
+
+        string Refuse(ItemFit checkedFit, IReadOnlyDictionary<string, string>? used, string parameter) =>
+            Assert.Throws<ArgumentException>(parameter, () => checkedFit.CheckItems(responses, used, cancellationToken: Token)).Message;
+    }
+
+    [Fact]
+    public void ACanceledTokenStopsTheCheck()
+    {
+        var fit = Fit(s_responses, ItemModel.TwoParameter);
+
+        Assert.ThrowsAny<OperationCanceledException>(
+            () => fit.CheckItems(s_responses, cancellationToken: new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
+    public void TheOddsAgainstAnAnswerCoverEveryNode()
+    {
+        // The other answers put the person high up, and a steep easy item says that they are low. Without that item, the
+        // nodes that matter are far from the ones that the person's weights hold.
+        double[] slopes = [40, 2, 2, 2, 2, 2, 2];
+        double[] intercepts = [80, 0, 0, 0, 0, 0, 0];
+        var data = FitData.Create(AnswerRows.Read(["0111111", "1010101"]).ToResponses(), [.. Enumerable.Range(0, 7)], Token);
+        var values = new ItemValues(slopes, intercepts);
+        var likelihood = new MarginalLikelihood(data, 480, MarginalLikelihood.Range, workers: 1);
+        likelihood.Evaluate(values, NormalCurves.Create(data), Token);
+        var log = new double[likelihood.NodeCount];
+
+        Assert.Equal(GetOdds(0, 0), likelihood.GetOddsAgainst(0, 0, answer: false, log), 1e-9 * GetOdds(0, 0));
+        Assert.Equal(GetOdds(1, 1), likelihood.GetOddsAgainst(1, 1, answer: false, log), 1e-9 * GetOdds(1, 1));
+        Assert.True(GetOddsFromWeights(0, 0) < 0.5 * GetOdds(0, 0));
+        Assert.Equal(GetOdds(1, 1), GetOddsFromWeights(1, 1), 1e-9 * GetOdds(1, 1));
+
+        // The odds against a no, given the other answers: a sum over abilities 0.001 apart.
+        double GetOdds(int person, int item)
+        {
+            var (yes, no) = (0.0, 0.0);
+            for (var step = -9_000; step <= 9_000; step++)
+            {
+                var ability = step / 1_000.0;
+                var chance = Math.Exp(-ability * ability / 2);
+                for (var i = data.PersonStarts[person]; i < data.PersonStarts[person + 1]; i++)
+                {
+                    if (data.PersonItems[i] != item)
+                    {
+                        chance *= GetChance(data.PersonItems[i], data.PersonAnswers[i], ability);
+                    }
+                }
+
+                yes += chance * GetChance(item, true, ability);
+                no += chance * GetChance(item, false, ability);
+            }
+
+            return yes / no;
+        }
+
+        double GetOddsFromWeights(int person, int item)
+        {
+            var sum = 0.0;
+            var weights = likelihood.GetWeights(person);
+            for (var i = 0; i < weights.Length; i++)
+            {
+                var ability = likelihood.Abilities[likelihood.GetFirstNode(person) + i];
+                sum += weights[i] * Math.Exp(slopes[item] * ability + intercepts[item]);
+            }
+
+            return sum;
+        }
+
+        double GetChance(int item, bool answer, double ability) =>
+            1 / (1 + Math.Exp((answer ? -1 : 1) * (slopes[item] * ability + intercepts[item])));
+    }
+
+    [Fact]
+    public void TheTableShowsTheSmallestPValuesFirst()
+    {
+        var checks = new ItemChecks(
+        [
+            new ItemCheck("a", 90, 0.01, 0.5, []),
+            new ItemCheck("b", 80, 0.02, double.NaN, []),
+            new ItemCheck("c", 70, 0.125, 0.001, []),
+        ]);
+        var frame = checks.ToDataFrame();
+
+        Assert.Equal((3, 2), (checks.Count, checks.TestedCount));
+        Assert.Equal("""
+            Item  Answers    Gap  P-value
+            ----  -------  -----  -------
+            c          70  0.125    0.001
+            a          90   0.01      0.5
+            b          80   0.02
+
+            2 items have a p-value. If the model is right for all of them, about 0.1 fall below 0.05 by chance.
+            A blank p-value means that the answers cannot tell.
+            """.ReplaceLineEndings(), checks.ToString().ReplaceLineEndings().TrimEnd());
+        Assert.Equal(["a", "b", "c"], frame.Column<string>("item"));
+        Assert.Equal([90, 80, 70], frame.Column<int>("answers"));
+        Assert.Equal([0.01, 0.02, 0.125], frame.Column<double>("gap"));
+        Assert.Equal([0.5, double.NaN, 0.001], frame.Column<double>("pValue"));
+        Assert.Equal("c: a gap of 0.125, with a p-value of 0.001", checks[2].ToString());
+        Assert.Throws<ArgumentOutOfRangeException>(() => checks[3]);
+        Assert.Throws<ArgumentException>("item", () => checks["d"]);
+        Assert.DoesNotContain("b  ", TextContentWriter.Render(checks, new ContentOptions { MaxRows = 2 }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARangeOfAbilityDescribesItself()
+    {
+        Assert.Equal("below -1.5: 12 people, 0.25 said yes, and the model expects 0.11",
+            new ItemCheckLevel(double.NegativeInfinity, -1.5, 12.3, 0.25, 0.111).ToString());
+        Assert.Equal("-0.5 to 0.5: 12 people, 0.25 said yes, and the model expects 0.11",
+            new ItemCheckLevel(-0.5, 0.5, 12.3, 0.25, 0.111).ToString());
+        Assert.Equal("above 1.5: 12 people, 0.25 said yes, and the model expects 0.11",
+            new ItemCheckLevel(1.5, double.PositiveInfinity, 12.3, 0.25, 0.111).ToString());
+    }
+
+    private static ItemFit Fit(ItemResponses responses, ItemModel model) =>
+        ItemResponseModel.Fit(responses, model, cancellationToken: Token).GetFitOrThrow();
+
+    private static (string, double, double, string) Describe(ItemCheck check) =>
+        (check.Name, check.Gap, check.PValue, string.Join("; ", check.Levels));
+
+    private static (ItemResponses Responses, Dictionary<string, string>? Groups) Read(string name)
+    {
+        if (name is "groups" or "shape")
+        {
+            var source = name == "groups" ? s_groups : s_shape;
+            var responses = AnswerRows.Read(source.GetProperty("answers").EnumerateArray().Select(row => row.GetString()!)).ToResponses();
+            return (responses, name == "shape" ? null : s_groups.GetProperty("groups").EnumerateArray().Index()
+                .ToDictionary(row => $"person {row.Index}", row => row.Item.GetInt32() == 0 ? "younger" : "older"));
+        }
+
+        var set = ReferenceFile.Find(s_sets, name);
+        var people = set.GetProperty("people").EnumerateArray().Select(count => count.GetInt32());
+        var answers = set.GetProperty("answers").EnumerateArray().Select(row => row.GetString()!);
+        return (AnswerRows.Read(people.Zip(answers).SelectMany(row => Enumerable.Repeat(row.Second, row.First))).ToResponses(), null);
+    }
+}
