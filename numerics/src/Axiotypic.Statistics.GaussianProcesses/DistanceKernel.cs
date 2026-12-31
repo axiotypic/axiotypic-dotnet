@@ -238,6 +238,13 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     // the number of features.
     internal double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
+        if (x.Length == 1)
+        {
+            // A single square needs no summation or correction.
+            var scaled = LengthScaling.Difference(x[0], y[0], lengthScale);
+            return scaled * scaled;
+        }
+
         double sum = 0;
         double lost = 0;
         for (var k = 0; k < x.Length;)
