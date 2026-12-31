@@ -1,6 +1,6 @@
 # Reference values
 
-The Forecasting tests compare their results with four JSON files, which Python scripts write. The .NET build and tests
+The Forecasting tests compare their results with six JSON files, which Python scripts write. The .NET build and tests
 only read the files, so they do not need Python.
 
 To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory.
@@ -13,6 +13,8 @@ uv run --locked simple_forecasts.py
 uv run --locked simulations.py
 uv run --locked extreme_ranges.py
 uv run --locked structural.py
+uv run --locked structural_settings.py
+uv run --locked structural_smooth.py
 ```
 
 `yearly_surplus.py` writes no file. It prints the numbers in `YearlySurplusAgreesWithASeparateCalculation`, a test of the
@@ -59,6 +61,44 @@ by more than 1e-9, or a relative 1e-9 for magnitudes above one. The .NET tests a
 For a damped slope, statsmodels adds minus the log of the damping to the log likelihood for each row before the first
 reading. `damped_season_months` starts with two missing rows. The test subtracts both contributions because
 `Forecasters.Structural` starts at the first reading.
+
+### Long gaps
+
+`StructuralRegressionTests` holds values for a season of 2 and a damped slope. The readings are 10 in the first row, and
+1, 3, 2, 5 and 2 in every second row from the end of a gap. The values come from the same regression in mpmath, with 250
+digits: the log determinants of the covariance of the readings and of the information about the starting values, added,
+and the weighted sum of the squared residuals. With no measurement error the first reading has no variance, so 1e-120
+stands in for it.
+
+### Settings that the history has to show
+
+`structural_settings.json` holds eight series whose variances are unknown. Five come from `structural.json`. The other
+three are simulated: two years, ten years, and six years with a slope that changes twice as fast as the range of
+settings allows. The script takes several minutes. The number of threads that NumPy uses can change the last digits, and
+the best setting a little more where the likelihood is flat.
+
+| Value | Source |
+| --- | --- |
+| Most likely setting and its log likelihood | SciPy's L-BFGS-B from 64 starts, then Nelder and Mead's method from the best |
+| Mean setting, weight near the upper ends, and the ranges for a month and a year | 65,536 settings of a scrambled Sobol sequence over the whole range, weighed by their likelihood |
+
+Each likelihood comes from a regression on the readings themselves, with a QR factorization in NumPy. The library uses
+differences between readings, and chooses its settings with a pilot. The script repeats the average with a second
+scramble and stops if an end moves by more than 0.1% of the width of its range.
+
+The limits were set before the comparison: 0.5% of the width for each end and mean, 1e-6 for the log likelihood, and 2%
+of a setting's range for its mean. `StructuralRegressionTests` checks the calculation of a single setting to 1e-8,
+against `structural.json` and against the exact filter at the corners of the ranges. That comparison uses the fitted
+scale. With the scale fixed at one, on series that it did not suit, the log likelihood was near −1e6 and the error
+reached 2.8e-8.
+
+### Settings of a very smooth history
+
+`structural_smooth.json` holds three simulated series that are so smooth that few even settings fit them. One is a line
+with errors near 5e-11. The other two grow toward 1,000 with errors of 1. `structural_smooth.py` integrates over the
+gain, the slope and the damping with 40, 40 and 32 nodes of Gauss's rule. It places the nodes of the damping around its
+peak for each gain and slope. It repeats that with 28 nodes each, and stops if an end of the range for the year moves by
+more than 0.2% of its width. The test allows 0.5% of the width, as for the other series.
 
 ## Changing level
 

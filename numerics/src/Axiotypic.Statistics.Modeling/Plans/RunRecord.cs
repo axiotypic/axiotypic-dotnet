@@ -10,7 +10,7 @@ namespace Axiotypic.Statistics.Modeling.Plans;
 /// <summary>What was asked of one study and what each method answered. It holds no rows, and it never changes.</summary>
 /// <remarks>
 /// Keep a record as private as the data. It has no rows, but its notes can quote numbers from the study. With few rows,
-/// someone can also try each possible count until a fingerprint matches.
+/// someone can also try each possible count until a fingerprint matches. Use <see cref="PublicReport"/> for others to read.
 /// </remarks>
 public sealed class RunRecord : IContentSource
 {
@@ -75,8 +75,11 @@ public sealed class RunRecord : IContentSource
     public IReadOnlyList<MethodOutcome> Outcomes { get; }
 
     /// <summary>Gets how many methods succeeded.</summary>
-    public RunStatus Status => Outcomes.Count(outcome => outcome.Status == MethodStatus.Succeeded) is var count && count == Outcomes.Count
-        ? RunStatus.Succeeded : count > 0 ? RunStatus.Partial : RunStatus.Unsuccessful;
+    public RunStatus Status => FindStatus(Outcomes);
+
+    internal static RunStatus FindStatus(IReadOnlyList<MethodOutcome> outcomes) =>
+        outcomes.Count(outcome => outcome.Status == MethodStatus.Succeeded) is var count && count == outcomes.Count
+            ? RunStatus.Succeeded : count > 0 ? RunStatus.Partial : RunStatus.Unsuccessful;
 
     /// <summary>Shows the study, outcomes and notes without the fingerprints. The text can quote numbers from the study.</summary>
     /// <remarks><see cref="ContentOptions.MaxRows"/> limits the estimates and the notes separately.</remarks>

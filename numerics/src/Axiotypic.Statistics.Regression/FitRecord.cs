@@ -167,15 +167,10 @@ public sealed class FitRecord
         try
         {
             var fit = content.Required("fit").Value;
+            CheckNames(fit);
             var record = fit.Deserialize(FitRecordJson.Default.FitRecord);
             if (record?.Mixed is { } mixed)
             {
-                // The deserializer skips the name of a property that the writer leaves out, whatever its value.
-                if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.UseSeveralStarts), out _))
-                {
-                    throw new FormatException("A fit record does not store the choice of several starting points.");
-                }
-
                 // Version 1 has no field for the formula, because there was only one.
                 if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.CovarianceMethod), out _) != (version > 1))
                 {
@@ -195,6 +190,23 @@ public sealed class FitRecord
         catch (Exception error) when (error is JsonException or ArgumentException)
         {
             throw new FormatException("Invalid fit record.", error);
+        }
+    }
+
+    // The deserializer rejects an unknown name, but it skips that of a property with JsonIgnore, whatever its value.
+    private static void CheckNames(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var field in element.EnumerateObject())
+            {
+                if (field.Name is nameof(StoppingCriterion) or nameof(EffectiveQuadratureOrder) or nameof(MixedFitOptions.UseSeveralStarts))
+                {
+                    throw new FormatException($"A fit record does not store {field.Name}.");
+                }
+
+                CheckNames(field.Value);
+            }
         }
     }
 

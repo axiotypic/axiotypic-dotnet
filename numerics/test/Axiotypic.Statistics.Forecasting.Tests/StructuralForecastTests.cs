@@ -206,6 +206,7 @@ public sealed class StructuralForecastTests
         var method = Forecasters.Structural(Trend.None, Season, 1, 1);
 
         Assert.Throws<OverflowException>(() => method.Fit(new double[Season]));
+        Assert.Throws<OverflowException>(() => new StructuralEstimation(new double[Season + 3], Trend.None, Season));
     }
 
     [Fact]

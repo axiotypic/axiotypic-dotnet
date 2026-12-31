@@ -35,4 +35,13 @@ internal abstract record PictureCommand
     /// <param name="Clip">A rectangle in the coordinates of that picture. Nothing shows outside it.</param>
     /// <param name="Text">The text that the picture shows as outlines, or <see langword="null"/> for any other.</param>
     internal sealed record Nested(Picture Picture, Affine2D Transform, RectD? Clip, string? Text = null) : PictureCommand;
+
+    /// <summary>Shows a PNG image that already holds the pixels of some marks.</summary>
+    /// <remarks>
+    /// Only the writer of SVG with bitmaps makes this step, in a copy of the picture that no caller sees. The other
+    /// writers never meet it.
+    /// </remarks>
+    /// <param name="Png">The whole PNG file.</param>
+    /// <param name="Area">The rectangle that the image fills.</param>
+    internal sealed record Image(ArraySegment<byte> Png, RectD Area) : PictureCommand;
 }

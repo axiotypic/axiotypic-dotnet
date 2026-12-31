@@ -29,6 +29,8 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 /// at least 2L / ℓ waves (round up). This keeps the absolute covariance error below 0.5% of the variance
 /// in exact arithmetic. For an error below 10⁻⁷ of the variance, use L ≥ r + 3ℓ and at least 4L / ℓ waves.
 /// If ℓ is unknown, choose L for the longest plausible length scale and the count for the shortest.
+/// <see cref="ForLengthScales"/> does this calculation. <see cref="GetLengthScaleRange"/> gives the length scales that
+/// a basis suits, to compare with an estimate.
 /// </para>
 /// <para>
 /// Every sine wave is zero at both ends of the interval, so the curve has too little variance near the
@@ -110,7 +112,7 @@ public sealed class HilbertSpaceBasis
 
         _lower = center - halfWidth;
         _upper = center + halfWidth;
-        if (!(_lower < center && center < _upper) || !double.IsFinite(_lower) || !double.IsFinite(_upper))
+        if (!IsInterval(center, halfWidth))
         {
             throw new ArgumentOutOfRangeException(nameof(halfWidth), halfWidth,
                 "The half-width must be positive, and both ends must be finite and differ from the center.");
@@ -129,6 +131,107 @@ public sealed class HilbertSpaceBasis
     public double HalfWidth { get; }
     /// <summary>Gets the number of waves, also the number of weights and columns in the basis matrix.</summary>
     public int Count { get; }
+
+    /// <summary>Creates a basis that meets an error limit for a range of inputs and a range of length scales.</summary>
+    /// <param name="smallestInput">The smallest input, now or in a later prediction.</param>
+    /// <param name="largestInput">The largest input, now or in a later prediction.</param>
+    /// <param name="shortestLengthScale">The shortest length scale you expect, in input units. It sets the count.</param>
+    /// <param name="longestLengthScale">The longest length scale you expect. It sets the half-width.</param>
+    /// <param name="accuracy">The largest covariance error to allow, relative to the variance.</param>
+    /// <param name="maximumCount">The most waves to accept. Each one adds a parameter to a model and time to a fit.</param>
+    /// <returns>A basis centered halfway between the two inputs. Its <see cref="GetLengthScaleRange"/> for the same
+    /// inputs and accuracy contains both length scales.</returns>
+    /// <remarks>
+    /// Let r be the distance from the center to either input. The half-width L is r plus twice the longest length scale,
+    /// and the count is 2L divided by the shortest, rounded up. <see cref="HilbertSpaceAccuracy.Strict"/> takes three
+    /// times the longest length scale and 4L. Where rounding would leave a length scale just outside the range, L or the
+    /// count is the next larger value. The limits are bounds, so the actual error is usually smaller.
+    /// </remarks>
+    /// <example>
+    /// Inputs run from 0 to 10, and the length scale is probably between 2.5 and 6.5.
+    /// <code>
+    /// var basis = HilbertSpaceBasis.ForLengthScales(smallestInput: 0, largestInput: 10,
+    ///     shortestLengthScale: 2.5, longestLengthScale: 6.5);
+    /// // The center is 5, the half-width 5 + 2 × 6.5 = 18, and the count 2 × 18 / 2.5 = 14.4, rounded up to 15.
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An input is not finite, or the largest is less than the smallest. A length scale is not finite and positive, or the
+    /// longest is less than the shortest. Double precision cannot represent the interval. The accuracy is not defined.
+    /// The maximum count is not positive, or the length scales need more waves than that.
+    /// </exception>
+    public static HilbertSpaceBasis ForLengthScales(double smallestInput, double largestInput, double shortestLengthScale,
+        double longestLengthScale, HilbertSpaceAccuracy accuracy = HilbertSpaceAccuracy.Standard, int maximumCount = 1000)
+    {
+        CheckInputs(smallestInput, largestInput);
+        CheckParameter(shortestLengthScale);
+        CheckParameter(longestLengthScale);
+        if (longestLengthScale < shortestLengthScale)
+        {
+            throw new ArgumentOutOfRangeException(nameof(longestLengthScale), longestLengthScale,
+                "The longest length scale must be at least the shortest.");
+        }
+
+        var (margin, waves) = Factors(accuracy);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumCount);
+
+        // Halve first, because the sum of two large inputs can overflow.
+        var center = (0.5 * smallestInput) + (0.5 * largestInput);
+        var reach = Reach(center, smallestInput, largestInput);
+        var halfWidth = reach + (margin * longestLengthScale);
+        while (Longest(halfWidth, reach, margin) < longestLengthScale)
+        {
+            halfWidth = Math.BitIncrement(halfWidth);
+        }
+
+        if (!IsInterval(center, halfWidth))
+        {
+            throw new ArgumentOutOfRangeException(nameof(longestLengthScale), longestLengthScale,
+                "Double precision cannot represent the interval that these inputs and this length scale need.");
+        }
+
+        var count = Math.Ceiling(waves * (halfWidth / shortestLengthScale));
+        if (Shortest(halfWidth, count, waves) > shortestLengthScale)
+        {
+            count++;
+        }
+
+        return count <= maximumCount ? new HilbertSpaceBasis(center, halfWidth, (int)count)
+            : throw new ArgumentOutOfRangeException(nameof(maximumCount), maximumCount,
+                $"These inputs and length scales need {count:R} waves. Raise the maximum or the shortest length scale.");
+    }
+
+    /// <summary>Gets the length scales that this basis represents within an error limit, for a range of inputs.</summary>
+    /// <param name="smallestInput">The smallest input, now or in a later prediction.</param>
+    /// <param name="largestInput">The largest input, now or in a later prediction.</param>
+    /// <param name="accuracy">The largest covariance error to allow, relative to the variance.</param>
+    /// <returns>The shortest and longest length scale. If the shortest is greater than the longest, the basis is too small
+    /// to meet the limit for these inputs at any length scale.</returns>
+    /// <remarks>
+    /// The shortest is 2L / m, for half-width L and <see cref="Count"/> m. The longest is (L − r) / 2, where r is the
+    /// distance from the center to the farther input. <see cref="HilbertSpaceAccuracy.Strict"/> gives 4L / m and
+    /// (L − r) / 3. After a fit, find how many draws of the length scale lie outside. Those near an end can still have a
+    /// small error, because the limits are bounds.
+    /// </remarks>
+    /// <example>
+    /// Check a basis that was chosen by hand against inputs from 0 to 10.
+    /// <code>
+    /// var basis = new HilbertSpaceBasis(center: 5, halfWidth: 19, count: 16);
+    /// var (shortest, longest) = basis.GetLengthScaleRange(smallestInput: 0, largestInput: 10);
+    /// // The range is from 2 × 19 / 16 = 2.375 to (19 − 5) / 2 = 7.
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">An input is not finite or lies outside the interval, the largest is
+    /// less than the smallest, or the accuracy is not defined.</exception>
+    public (double Shortest, double Longest) GetLengthScaleRange(double smallestInput, double largestInput,
+        HilbertSpaceAccuracy accuracy = HilbertSpaceAccuracy.Standard)
+    {
+        CheckInputs(smallestInput, largestInput);
+        CheckInside(smallestInput, nameof(smallestInput));
+        CheckInside(largestInput, nameof(largestInput));
+        var (margin, waves) = Factors(accuracy);
+        return (Shortest(HalfWidth, Count, waves), Longest(HalfWidth, Reach(Center, smallestInput, largestInput), margin));
+    }
 
     /// <summary>Evaluates the spectral density of the squared exponential kernel for a single real input.</summary>
     /// <param name="angularFrequency">A finite frequency ω in radians per input unit.
@@ -183,11 +286,7 @@ public sealed class HilbertSpaceBasis
         MatrixOutput.Disjoint(new ReadOnlyTensorSpan<double>(inputs, [inputs.Length, 1]), destination);
         foreach (var input in inputs)
         {
-            if (!(input >= _lower && input <= _upper))
-            {
-                throw new ArgumentOutOfRangeException(nameof(inputs), input,
-                    $"Every input must lie between {_lower:R} and {_upper:R}.");
-            }
+            CheckInside(input, nameof(inputs));
         }
 
         for (var i = 0; i < inputs.Length; i++)
@@ -286,6 +385,50 @@ public sealed class HilbertSpaceBasis
             lengthScaleDerivatives[j] =
                 CheckResult(Damp(RootPeriod / 2 * deviation * ((1 - t) * (1 + t)), 1 / root, decay));
             varianceDerivatives[j] = CheckResult(Damp(RootPeriod / 2 * root, 1 / deviation, decay));
+        }
+    }
+
+    // The factors of the length scale and of L / ℓ that keep the bound in the remarks within each limit.
+    private static (double Margin, double Waves) Factors(HilbertSpaceAccuracy accuracy) => accuracy switch
+    {
+        HilbertSpaceAccuracy.Standard => (2, 2),
+        HilbertSpaceAccuracy.Strict => (3, 4),
+        _ => throw new ArgumentOutOfRangeException(nameof(accuracy), accuracy, "The accuracy is not defined."),
+    };
+
+    // A new basis and the range that it reports must share these roundings. The number of waves is two or four, so
+    // the division by it is exact and the length scale rounds once. Two roundings can lose a third of a tiny one.
+    private static double Shortest(double halfWidth, double count, double waves) => halfWidth / (count / waves);
+
+    // An end can round to a value just outside the interval. No length scale is negative.
+    private static double Longest(double halfWidth, double reach, double margin) => Math.Max(0, halfWidth - reach) / margin;
+
+    private static double Reach(double center, double smallestInput, double largestInput) =>
+        Math.Max(Math.Abs(smallestInput - center), Math.Abs(largestInput - center));
+
+    private static bool IsInterval(double center, double halfWidth) =>
+        center - halfWidth < center && center < center + halfWidth &&
+        double.IsFinite(center - halfWidth) && double.IsFinite(center + halfWidth);
+
+    private void CheckInside(double input, string parameter)
+    {
+        if (!(input >= _lower && input <= _upper))
+        {
+            throw new ArgumentOutOfRangeException(parameter, input, $"Every input must lie between {_lower:R} and {_upper:R}.");
+        }
+    }
+
+    private static void CheckInputs(double smallestInput, double largestInput)
+    {
+        if (!double.IsFinite(smallestInput))
+        {
+            throw new ArgumentOutOfRangeException(nameof(smallestInput), smallestInput, "The input must be finite.");
+        }
+
+        if (!double.IsFinite(largestInput) || largestInput < smallestInput)
+        {
+            throw new ArgumentOutOfRangeException(nameof(largestInput), largestInput,
+                "The largest input must be finite and at least the smallest.");
         }
     }
 

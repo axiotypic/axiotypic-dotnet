@@ -214,6 +214,52 @@ changing level above, and it uses the same code.
 Check forecasts, totals and likelihoods within 1e−9, relative above one, against two separate calculations. Check a
 season of three with gaps to 1e−12.
 
+#### Average over the settings of a trend and a season
+
+Keep the gain `a` and the scale `s` of the level, with level variance `s a²` and measurement variance `s(1 − a)`. Add
+slope variance `s b²` and season variance `s c²`. Then `a`, `b` and `c` are each the standard deviation of a monthly
+change as a share of `√s`. Every setting in the ranges below has the same starting weight, and `s` has density
+proportional to `1/s`.
+
+| Setting | Range | Why it ends there |
+| --- | --- | --- |
+| Slope, `b` | 0 to 0.2 | At 0.2 the changes of the slope alone add about 20 `√s` to the error of a yearly total |
+| Season, `c` | 0 to 0.5 | At 0.5 the usual monthly change of the season is half of `√s` |
+| Damping, `φ` | 0.80 to 0.98 | Below, the slope fades within months. Above, it is close to a trend that never fades |
+
+Zero is a valid answer for `b` and `c`. If the best setting is at an upper end, or more than a quarter of the weight is
+in the top tenth of a range, still give the forecast and say that its range can be too narrow. Never widen a range of
+settings silently. With two years of months the weight often stays spread out, so the flag misses many such series.
+
+These weights are cautious. In a trial with 36 months or fewer, the 90% range held 97% to 99% of the yearly totals when
+the slope and the season did not change. More starting weight on small changes gave narrower ranges, but held as few as
+86% when they did change.
+
+- **One regression for each setting.** The starting values are coefficients, and every later change and error is part of
+  one covariance matrix. Use differences between neighboring readings if `a² + 2b` is at least 0.05, and differences from
+  the first reading otherwise. Each kind loses digits where the other is good. The log likelihood at the fitted scale must
+  stay within 1e−8 of the exact filter, for 16 to 480 months and at every corner of the ranges.
+- **Which settings.** A pilot of 1,024 settings places a proposal: 80% normal bumps around the good settings and 20%
+  uniform. Take 512 more, up to eight times, until a tenth of them count. A very smooth history needs that. One bump in
+  eight is three times as wide and one is nine times, because a ridge of good settings has thin tails that few bumps
+  reach. Each round places the proposal again for the next. Divide each weight by the density of its own round.
+- **How to draw them.** Use a scrambled Sobol sequence, with a new scramble for each round, because runs of one sequence
+  almost repeat each other. Take each coordinate from its distribution given the ones before it. If a coordinate chose
+  the bump instead, the average would lose most of the accuracy of evenly spread points.
+- **When the average has settled.** Double from 256 to 4,096 settings, with new ones each time. Two doublings in a row
+  must leave both ends of the 90% range for the year within 0.5% of its width. Keep the limits on the effective count
+  and the largest weight from the level. Then average over the settings of all rounds, which must keep those limits
+  together. If the rounds run out, there is no average.
+- **Best single setting.** Search from the eight best pilot settings. If a hundredth of the range of the damping costs
+  more than 10 in log likelihood, the peak is a thin bent ridge. Then search over the other settings, and fit the
+  damping again at each one. Accept a setting only if a new search from it and moves along each axis find nothing
+  better, and give the exact filter there. Otherwise report that the search did not settle.
+- **Exact fits.** If the starting values alone explain the history at any damping in the range, no setting has a scale.
+  Refuse the history.
+
+Against a separate calculation with 65,536 settings, require both ends of the range within 0.5% of its width and the best
+log likelihood within 1e−6.
+
 #### Estimate the variances
 
 The best single setting maximizes the exact diffuse likelihood. Let `a` be the steady-state gain and `s` the

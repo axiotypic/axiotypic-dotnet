@@ -69,13 +69,16 @@ internal sealed class StructuralForecaster : Forecaster
 
     private int FirstEffect => _hasSlope ? 2 : 1;
 
-    private int StateLength => checked(FirstEffect + (_season > 1 ? _season + 1 : 0));
+    private int StateLength => GetStateLength(_hasSlope, _season);
+
+    private static int GetStateLength(bool hasSlope, int season) =>
+        checked((hasSlope ? 2 : 1) + (season > 1 ? season + 1 : 0));
 
     protected override ForecastModel FitCore(ReadOnlySpan<double> history) => Filter(history);
 
     internal StructuralModel Filter(ReadOnlySpan<double> history)
     {
-        var first = CheckHistory(history);
+        var first = CheckHistory(history, _hasSlope, _season);
 
         // Measure from the first reading, in a unit near the largest standard deviation.
         var units = new LocalLevelUnits(history[first], _variances.Largest == 0 ? 0 : Math.ILogB(_variances.Largest) >> 1);
@@ -141,8 +144,10 @@ internal sealed class StructuralForecaster : Forecaster
         return new StructuralModel(state, logLikelihood, units, variances, _hasSlope, _damping, _season);
     }
 
-    /// <summary>Finds the first reading, after checking that the readings settle every starting value.</summary>
-    private int CheckHistory(ReadOnlySpan<double> history)
+    /// <summary>
+    /// Finds the first reading, after checking that the readings settle every starting value and leave some to spare.
+    /// </summary>
+    internal static int CheckHistory(ReadOnlySpan<double> history, bool hasSlope, int season, int spare = 0)
     {
         var first = -1;
         var known = 0;
@@ -156,20 +161,21 @@ internal sealed class StructuralForecaster : Forecaster
         }
 
         // Look for the parts only if there can be enough, so that a huge season allocates nothing.
-        var needed = (long)_season + (_hasSlope ? 1 : 0);
+        var needed = (long)season + (hasSlope ? 1 : 0) + spare;
         var missing = 0;
-        if (known >= _season)
+        if (known >= season)
         {
             // Every state needs a square covariance, even if the history has only one season.
-            if ((long)StateLength * StateLength > Array.MaxLength)
+            var length = GetStateLength(hasSlope, season);
+            if ((long)length * length > Array.MaxLength)
             {
-                throw new OverflowException($"The state covariance for a season of {_season} is too large for an array.");
+                throw new OverflowException($"The state covariance for a season of {season} is too large for an array.");
             }
 
-            var seen = new bool[_season];
+            var seen = new bool[season];
             for (var row = first; row < history.Length; row++)
             {
-                seen[row % _season] |= !double.IsNaN(history[row]);
+                seen[row % season] |= !double.IsNaN(history[row]);
             }
 
             missing = seen.AsSpan().Count(false);
@@ -180,10 +186,10 @@ internal sealed class StructuralForecaster : Forecaster
             return first;
         }
 
-        var message = _season == 1
-            ? $"A trend needs at least 2 known values, and the history has {known}."
-            : $"A season of {_season}{(_hasSlope ? " with a trend" : "")} needs at least {needed} known values, one in each "
-                + $"part of the season{(_hasSlope ? " and a second in at least one part" : "")}. The history has {known}"
+        var message = season == 1
+            ? $"A trend needs at least {needed} known values, and the history has {known}."
+            : $"A season of {season}{(hasSlope ? " with a trend" : "")} needs at least {needed} known values, one in each "
+                + $"part of the season{(hasSlope ? " and a second in at least one part" : "")}. The history has {known}"
                 + (missing == 0 ? "." : $", and {missing} of the parts {(missing == 1 ? "has" : "have")} none.");
         throw new ArgumentException(message, nameof(history));
     }

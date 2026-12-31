@@ -213,6 +213,26 @@ internal static class DisplayText
     }
 
     /// <summary>
+    /// How many columns the longest part takes that a line break cannot divide. A line can break at a space, and also beside a
+    /// character that takes two columns, because Chinese and Japanese have no spaces.
+    /// </summary>
+    public static int LongestWord(string text)
+    {
+        var (longest, word) = (0, 0);
+        for (var rest = text.AsSpan(); rest.Length > 0;)
+        {
+            var element = rest[..StringInfo.GetNextTextElementLength(rest)];
+            var width = ElementWidth(element);
+            word = element is " " ? 0 : width > 1 ? width : word + width;
+            longest = Math.Max(longest, word);
+            word = width > 1 ? 0 : word;
+            rest = rest[element.Length..];
+        }
+
+        return longest;
+    }
+
+    /// <summary>
     /// Divides text into lines that are no wider than a limit. A new line stands for a space where there is one, and otherwise
     /// comes between two characters.
     /// </summary>

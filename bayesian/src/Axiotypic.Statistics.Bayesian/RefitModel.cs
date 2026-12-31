@@ -9,7 +9,9 @@ public sealed class RefitModel
     private readonly ObservedFactor _heldOut;
 
     internal RefitModel(RefitSplit split, ValidationModel model) =>
-        (Split, Training, _heldOut) = (split, model.Training, model.HeldOut!);
+        (Split, Training, _heldOut, KeepsInputs) = (split, model.Training, model.HeldOut!, model.KeepsInputs);
+
+    internal bool KeepsInputs { get; }
 
     /// <summary>Gets the partition used to build this model.</summary>
     public RefitSplit Split { get; }

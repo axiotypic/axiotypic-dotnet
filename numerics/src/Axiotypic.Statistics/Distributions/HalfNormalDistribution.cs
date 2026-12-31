@@ -9,6 +9,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// The half-normal distribution, for the size of a value that has a normal distribution around zero. It suits a spread
 /// that is probably small and is not many times the scale.
 /// </summary>
+/// <remarks>
+/// For the density, see <see href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.halfnorm.html">
+/// halfnorm in SciPy</see>.
+/// </remarks>
 public sealed class HalfNormalDistribution : ContinuousDistribution
 {
     // 1 - 2 / π.

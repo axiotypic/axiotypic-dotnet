@@ -64,6 +64,18 @@ public static class SvgWriter
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(options);
 
+        Write(picture, picture, stream, options);
+    }
+
+    /// <summary>Writes a picture with the texts of another one in the description.</summary>
+    /// <param name="picture">The picture to write.</param>
+    /// <param name="labels">
+    /// The picture that has the texts. It differs from <paramref name="picture"/> when an image has replaced some labels.
+    /// </param>
+    /// <param name="stream">Where to write it.</param>
+    /// <param name="options">The title, the description and the prefix of the identifiers.</param>
+    internal static void Write(Picture picture, Picture labels, Stream stream, SvgOptions options)
+    {
         var plan = new SvgPlan(picture, options.IdPrefix);
         var settings = new XmlWriterSettings
         {
@@ -82,7 +94,7 @@ public static class SvgWriter
         var buffer = ArrayPool<char>.Shared.Rent(4096);
         try
         {
-            new SvgDocument(xml, plan, buffer).Write(picture, options);
+            new SvgDocument(xml, plan, buffer).Write(picture, labels, options);
         }
         finally
         {
