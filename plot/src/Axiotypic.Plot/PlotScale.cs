@@ -63,9 +63,9 @@ public sealed class PlotScale
     /// </para>
     /// </remarks>
     /// <typeparam name="T">A supported number type, or <see cref="DateTime64"/> on a UTC axis.</typeparam>
-    /// <exception cref="ArgumentException">
-    /// <paramref name="value"/> is missing, infinite, of an unsupported type, nonpositive on a logarithmic axis
-    /// or negative on a square-root axis.
+    /// <exception cref="ArgumentException"><paramref name="value"/> is missing, infinite or of an unsupported type.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="value"/> is nonpositive on a logarithmic axis or negative on a square-root axis.
     /// </exception>
     /// <exception cref="OverflowException">The value is so far outside the limits that no double can hold its position.</exception>
     public double ToPosition<T>(T value)
@@ -87,9 +87,21 @@ public sealed class PlotScale
             throw new ArgumentException("A missing or infinite value has no position.", nameof(value));
         }
 
-        var position = TryToShare(reader.ToShort(value), out var share, out _)
-            ? PositionAt(share)
-            : ToPosition(reader.ToExact(value));
+        double position;
+        if (TryToShare(reader.ToShort(value), out var share, out _))
+        {
+            position = PositionAt(share);
+        }
+        else
+        {
+            var exact = reader.ToExact(value);
+
+            // Only this method still has the number that the caller gave.
+            position = _nonlinear?.Problem(exact) is { } problem
+                ? throw new ArgumentOutOfRangeException(nameof(value), value, problem)
+                : ToPosition(exact);
+        }
+
         return double.IsFinite(position)
             ? position
             : throw new OverflowException("The value is too far outside the limits of the axis to have a position.");
@@ -141,7 +153,7 @@ public sealed class PlotScale
     {
         if (!double.IsFinite(position))
         {
-            throw new ArgumentOutOfRangeException(nameof(position));
+            throw new ArgumentOutOfRangeException(nameof(position), position, "The position must be a finite number.");
         }
 
         var origin = ExactNumber.FromDouble(_start);
@@ -183,7 +195,7 @@ public sealed class PlotScale
 
             if (_start < _end ? position < zero : position > zero)
             {
-                throw new ArgumentOutOfRangeException(nameof(position), "This position would require a negative square root.");
+                throw new ArgumentOutOfRangeException(nameof(position), position, "This position would require a negative square root.");
             }
         }
 

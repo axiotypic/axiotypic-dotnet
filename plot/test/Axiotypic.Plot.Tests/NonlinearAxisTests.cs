@@ -247,6 +247,33 @@ public class NonlinearAxisTests
     }
 
     [Fact]
+    public void AnErrorAboutAPositionReportsTheArgumentOfTheCaller()
+    {
+        var panel = Assert.Single(Figure.Single(Plots.Points([1.0, 100], [0.0, 100])
+            .WithX(Axis.Log10(new Range<double>(1, 100)))
+            .WithY(Axis.SquareRoot(new Range<double>(0, 100)))).Layout(TestContext.Current.CancellationToken).Panels);
+        var (log, root) = (panel.X!, panel.Y!);
+        var offset = Assert.Single(Figure.Single(Plots.Points([4.0, 100], [4.0, 100])
+            .WithX(Axis.SquareRoot(new Range<double>(4, 100)))).Layout(TestContext.Current.CancellationToken).Panels).X!;
+
+        Check("value", -4.0, () => root.ToPosition(-4.0));
+        Check("value", -4.5m, () => root.ToPosition(-4.5m));
+        Check("value", -4, () => offset.ToPosition(-4));
+        Check("value", -4.0, () => log.ToPosition(-4.0));
+        Check("value", 0, () => log.ToPosition(0));
+
+        var outside = panel.PlotArea.Bottom + 1;
+        Check("position", outside, () => root.FromPosition<double>(outside));
+        Check("position", double.PositiveInfinity, () => log.FromPosition<double>(double.PositiveInfinity));
+
+        static void Check(string parameter, object value, Action call)
+        {
+            var error = Assert.Throws<ArgumentOutOfRangeException>(parameter, call);
+            Assert.Equal(value, error.ActualValue);
+        }
+    }
+
+    [Fact]
     public void SingleValuesExpandWithinTheScaleAndZeroRemainsAtTheBaseline()
     {
         var points = Plots.Points([10], [4]).WithX(Axis.Log10()).WithY(Axis.SquareRoot());
