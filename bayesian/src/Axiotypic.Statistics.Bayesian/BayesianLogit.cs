@@ -231,7 +231,8 @@ public static class BayesianLogit
         var tail = (1 - level) / 2;
         var positive = draws.ProbabilityPrecision(value => value > 0, element);
         var weights = estimand.Contrast.RowSpan(0);
-        var details = MethodValues.Empty.With(ProbabilityPositive, draws.Probability(value => value > 0, element));
+        var probability = double.IsFinite(positive.Estimate) ? positive.Estimate : draws.Probability(value => value > 0, element);
+        var details = MethodValues.Empty.With(ProbabilityPositive, probability);
         Add(PosteriorDeviation, summary.StandardDeviation);
         Add("rHat", summary.RankNormalizedRHat);
         Add("bulkEss", summary.BulkEffectiveSampleSize);
@@ -259,9 +260,10 @@ public static class BayesianLogit
     /// <summary>Lists the first problems. A design can have many columns, and each can have several.</summary>
     private static string ListProblems(SamplingCheck check)
     {
-        var problems = check.Findings.Select(finding => finding.ToString()).Concat(check.Unavailable.Select(missing => missing.ToString())).ToArray();
+        var problems = check.Findings.Select(finding => finding.ToString()).Concat(check.Unavailable.Select(missing => missing.ToString()));
         var shown = string.Join(" ", problems.Take(MostProblems));
-        return problems.Length <= MostProblems ? shown : FormattableString.Invariant($"{shown} {problems.Length - MostProblems} more.");
+        var omitted = check.Findings.Count + check.Unavailable.Count - MostProblems;
+        return omitted <= 0 ? shown : FormattableString.Invariant($"{shown} {omitted} more.");
     }
 
     private static string Explain(SamplingRun run)

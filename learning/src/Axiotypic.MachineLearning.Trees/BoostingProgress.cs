@@ -27,9 +27,18 @@ public sealed class BoostingProgress
     }
 
     // Only the thread running the boosting loop publishes, after all work for a round has joined.
-    internal void Publish(int trees, double? score = null, int? bestTreeCount = null, double? bestScore = null)
+    internal void Publish(int trees, double? score = null, int? bestTreeCount = null, double? bestScore = null,
+        string? scoreName = null)
     {
         var phase = trees == 0 ? BoostingPhase.InitialPrediction : BoostingPhase.TreeCompleted;
-        Volatile.Write(ref _latest, new BoostingSnapshot(phase, _latest.TreeLimit, trees, score, bestTreeCount, bestScore));
+        Volatile.Write(ref _latest, new BoostingSnapshot(phase, _latest.TreeLimit, trees, score, bestTreeCount, bestScore,
+            scoreName));
+    }
+
+    internal void Complete(int retainedTreeCount)
+    {
+        var last = _latest;
+        Volatile.Write(ref _latest, new BoostingSnapshot(last.Phase, last.TreeLimit, last.CompletedTrees, last.Score,
+            last.BestTreeCount, last.BestScore, last.ScoreName, retainedTreeCount));
     }
 }

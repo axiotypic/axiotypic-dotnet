@@ -644,7 +644,6 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
     {
         var name = parameter.ElementName(element);
         var (transform, bounds) = parameter.SupportAt(element);
-        double At(double u) => VariableDraws.FromCoordinate(u, transform, bounds);
         var (lower, upper) = transform switch
         {
             ParameterTransform.Log => (0, double.PositiveInfinity),
@@ -657,10 +656,19 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             return new BestFitEstimate(name, rises ? upper : lower, null, RangePosition.AtEdge);
         }
 
-        // The slope of the declared scale along the coordinate.
-        const double H = 1e-5;
-        width *= transform == ParameterTransform.Identity ? 1 : (At(coordinate + H) - At(coordinate - H)) / (2 * H);
-        var value = At(coordinate);
+        // Transform the standard error with the exact slope. Near a bound two neighboring
+        // values can round to the same number even when the slope is appreciable.
+        var value = VariableDraws.FromCoordinate(coordinate, transform, bounds);
+        width *= transform switch
+        {
+            ParameterTransform.Identity => 1,
+            ParameterTransform.Log => value,
+            ParameterTransform.LowerLog => Math.Exp(coordinate),
+            ParameterTransform.UpperLog => Math.Exp(-coordinate),
+            ParameterTransform.Logit => value * VariableDraws.Logistic(-coordinate),
+            ParameterTransform.ScaledLogit => bounds!.Value.Derivative(coordinate),
+            _ => throw new InvalidOperationException("Unknown support."),
+        };
         var near = value - (1.96 * width) < lower || value + (1.96 * width) > upper;
         return new BestFitEstimate(name, value, width, near ? RangePosition.NearEdge : RangePosition.Inside);
     }

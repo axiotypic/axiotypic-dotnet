@@ -135,6 +135,11 @@ public sealed class SamplingRecordTests
         Reject(options, warm with { StepSize = double.Epsilon });
         Reject(options with { Draws = int.MaxValue }, warm);
 
+        // The chain driver starts with unit mass. Short or disabled adaptation cannot change it.
+        Reject(options, warm with { InverseMass = [1, 2] });
+        Reject(options with { Warmup = 20, AdaptMass = false }, warm with { InverseMass = [1, 2], LeapfrogSteps = 22 });
+        Reject(options with { Warmup = 20 }, warm with { LeapfrogSteps = 22 });
+
         // At depth two, one depth hit uses three steps and the other transition uses one to three.
         Reject(options, warm with { LeapfrogSteps = 3 });
         Reject(options, warm with { LeapfrogSteps = 7 });

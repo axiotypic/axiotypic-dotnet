@@ -53,7 +53,7 @@ public class CategoricalWlsFit
 
     /// <summary>Gets the response less its fitted value, times the root of its weight. The unit is one standard error of the
     /// response.</summary>
-    /// <remarks>The variance of a residual is below one, because the fit follows each response to some extent.</remarks>
+    /// <remarks>The variance of a weighted residual is at most one. It falls as the row's leverage increases.</remarks>
     public ReadOnlySpan<double> Residuals => _solution.Residuals;
 
     /// <summary>Gets the sum of the squared residuals. In large samples it has a chi-squared distribution if the model is true.
