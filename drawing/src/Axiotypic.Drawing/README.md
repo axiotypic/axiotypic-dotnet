@@ -143,6 +143,10 @@ let save () =
   line between them.
 - **Nested pictures.** A clip uses the coordinates of the picture it cuts. Without a clip, even marks beyond the nested
   page can show. `DrawPicture` rejects a transform if `TryInvert` returns `false`.
+- **Named parts.** `DrawPart(picture, name)` draws the marks of another picture in place and remembers their name. It
+  leaves the SVG file unchanged. `MixedSvgWriter` in the
+  [Raster package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md)
+  uses the name to turn a dense part into a bitmap.
 - **Ink bounds.** `Picture.InkBounds` allows room for the longest corner a pen can draw. With the default miter limit
   of 4, this is twice the pen width from the corner. The bounds can include blank areas, even a whole path whose
   contours cancel each other out.

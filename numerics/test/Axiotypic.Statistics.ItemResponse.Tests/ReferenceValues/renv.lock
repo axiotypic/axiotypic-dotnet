@@ -1,0 +1,43 @@
+{
+  "R": {
+    "Version": "4.6.2",
+    "Repositories": [
+      {
+        "Name": "CRAN",
+        "URL": "https://packagemanager.posit.co/cran/2026-12-26"
+      }
+    ]
+  },
+  "Packages": {
+    "catR": {
+      "Package": "catR",
+      "Version": "3.17",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "R"
+      ],
+      "Hash": "df4bed654bfd2a9329ad93334d742194"
+    },
+    "jsonlite": {
+      "Package": "jsonlite",
+      "Version": "2.1.0",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "methods"
+      ],
+      "Hash": "a928c57d6eeaaf8d3ff201386ea115af"
+    },
+    "renv": {
+      "Package": "renv",
+      "Version": "1.3.1",
+      "Source": "Repository",
+      "Repository": "CRAN",
+      "Requirements": [
+        "utils"
+      ],
+      "Hash": "b232232de22bf12acfdefaba8931b0cd"
+    }
+  }
+}

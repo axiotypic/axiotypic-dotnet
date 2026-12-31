@@ -28,3 +28,18 @@ let ``A picture renders into owned rows, caller storage and PNG streams`` () =
     use copy = new MemoryStream()
     PngWriter.WriteBitmap(bitmap, copy)
     Assert.Equal(137uy, copy.ToArray()[0])
+
+[<Fact>]
+let ``A named part becomes an image between the vectors around it`` () =
+    let dots = PictureBuilder(SizeD(20., 10.))
+    dots.FillRectangle(RectD(2., 2., 4., 4.), Colors.Navy)
+    let page = PictureBuilder(SizeD(20., 10.))
+    page.FillRectangle(RectD(0., 0., 20., 10.), Colors.White)
+    page.DrawPart(dots.Build(), "dots")
+    page.DrawLine(PointD(0., 5.), PointD(20., 5.), Pen(Colors.Black, 1.))
+    use svg = new MemoryStream()
+    MixedSvgWriter.Write(page.Build(), svg, [ "dots" ], 2., SvgOptions(Title = "Dots"))
+    svg.Position <- 0L
+    let file = System.Xml.Linq.XElement.Load svg
+    let names = [ for element in file.Elements() -> element.Name.LocalName ]
+    Assert.Equal<string list>([ "title"; "path"; "image"; "path" ], names)

@@ -26,6 +26,7 @@ public static class BayesianLogit
 
     internal const string Coefficients = "coefficients";
     internal const string Estimands = "estimands";
+    internal const string Successes = "successes";
     internal const string SamplingStatus = "samplingCheck";
     internal const string SamplingProblems = "samplingProblems";
     internal const string PosteriorDeviation = "posteriorStandardDeviation";
@@ -150,8 +151,9 @@ public static class BayesianLogit
         var estimands = method.EstimandIds.Select(bound.Resolve).ToArray();
         try
         {
-            var run = NutsSampler.SampleRecorded(Build(bound.Specification, estimands, prior).Compile(), options, null, cancellationToken);
-            return run.Succeeded ? Report(bound, methodId, estimands, prior, recipe.Checks, level, run.Record, run.Sample.ToPosterior(cancellationToken))
+            var model = Build(bound, estimands, prior).Compile();
+            var run = NutsSampler.SampleRecorded(model, options, null, cancellationToken);
+            return run.Succeeded ? Report(bound, methodId, estimands, prior, recipe.Checks, level, run.Record, model, run.Sample.ToPosterior(cancellationToken))
                 : new(MethodOutcome.Failed(bound, methodId, Explain(run)), run.Record);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -168,12 +170,19 @@ public static class BayesianLogit
             ? MethodOutcome.Failed(bound, method.Id, "The plan asks for more draws than an array can hold.") : null;
     }
 
-    private static Model Build(RegressionSpec specification, BoundEstimand[] estimands, CoefficientPrior prior)
+    private static Model Build(BoundAnalysis bound, BoundEstimand[] estimands, CoefficientPrior prior)
     {
+        var specification = bound.Specification;
+        var response = bound.Plan.Description.Response;
         var model = new Model();
         var coefficients = model.CoefficientsByColumn(Coefficients, specification.Design.Schema, [],
             new Normal(prior.Mean, prior.StandardDeviation));
-        model.Observe("successes", specification, coefficients);
+        model.Observe(Successes, specification, coefficients);
+
+        // The keys come from the same copy of the rows as the counts, and before any draw. A later list of keys proves nothing.
+        model.IdentifyObservations(new ObservationTarget(Successes, [.. bound.RowKeys],
+            $"{PlanText.Show(response.Successes.Name)} out of {PlanText.Show(response.Trials.Name)}",
+            "the trials and the inputs of the row, and every row of the other units"));
 
         // One vector keeps the name of an estimand apart from the names in the model.
         model.Deterministic(Estimands, Functions.Concat([.. estimands.Select(estimand => estimand.Contrast.Evaluate(coefficients))]),
@@ -182,7 +191,7 @@ public static class BayesianLogit
     }
 
     private static BayesianLogitResult Report(BoundAnalysis bound, string methodId, BoundEstimand[] estimands, CoefficientPrior prior,
-        SamplingCheckOptions limits, double level, SamplingRecord sampling, Posterior posterior)
+        SamplingCheckOptions limits, double level, SamplingRecord sampling, CompiledModel model, Posterior posterior)
     {
         var check = posterior.CheckSampling(limits);
         var details = MethodValues.Empty
@@ -207,7 +216,8 @@ public static class BayesianLogit
             effects[i] = effect;
         }
 
-        return new(MethodOutcome.Succeeded(bound, methodId, effects, details), sampling, posterior, check);
+        return new(MethodOutcome.Succeeded(bound, methodId, effects, details), sampling, posterior, check,
+            token => model.LogLikelihood(posterior, Successes, token).From(ScoredStudy.From(bound, methodId, check)));
     }
 
     private static ReportedEffect? Describe(VariableDraws draws, int element, BoundEstimand estimand, CoefficientPrior prior, double level)

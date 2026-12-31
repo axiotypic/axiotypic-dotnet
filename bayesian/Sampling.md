@@ -1,8 +1,8 @@
 # Control the sampler
 
-Start with the default settings. The first three sections change the target acceptance, keep a record of a run and follow
-its progress. The next four use the parts of the No-U-Turn Sampler (NUTS) directly. The last says which random numbers
-each operation uses.
+Start with the default settings. The first five sections change the target acceptance, explain chains that disagree, keep
+a record of a run, follow its progress and refit a failed model to simulated data. The next four use the parts of the
+No-U-Turn Sampler (NUTS) directly. The last says which random numbers each operation uses.
 
 ## Choose a target acceptance
 
@@ -34,6 +34,90 @@ form helped more than raising the target. Even a fit with zero divergences can m
 
 Set the target yourself in an analysis that you will repeat. Changing it can change the draws for the same seed. Saved
 fits keep their recorded target.
+
+## Find out why chains disagree
+
+A high R-hat says that the chains of a fit disagree. It does not say why, and each reason needs a different repair. Run
+longer first. If R-hat stays high, call `CompareChains` on the model. It reads the draws of the fit and does not sample
+again.
+
+Here the data settle only the product of `a` and `b`. Both can change sign together without any effect on the fit. Some
+chains find two positive values and others find two negative ones.
+
+```csharp
+var model = new Model();
+var a = model.Parameter("a", new Normal(0, 2));
+var b = model.Parameter("b", new Normal(0, 2));
+model.Observe("y", new Normal(a * b, 1), [3.8, 4.4, 4.1, 3.6, 4.2, 4.0, 3.9, 4.3]);
+var fit = model.Sample(new NutsOptions(2));
+var comparison = model.CompareChains(fit);
+Console.WriteLine(comparison.Disagreement); // RowsAgree
+Console.WriteLine(comparison);              // The measures, their limits and the advice
+```
+
+```fsharp
+let model = Model()
+let a = model.Parameter("a", Normal(0., 2.))
+let b = model.Parameter("b", Normal(0., 2.))
+let product = a * b
+model.Observe("y", Normal(product, 1.), ReadOnlySpan [| 3.8; 4.4; 4.1; 3.6; 4.2; 4.0; 3.9; 4.3 |])
+let fit = model.Sample(NutsOptions 2UL)
+let comparison = model.CompareChains fit
+printfn "%O" comparison.Disagreement // RowsAgree
+printfn "%O" comparison              // The measures, their limits and the advice
+```
+
+| `Disagreement` | What the measures show | What to do |
+| --- | --- | --- |
+| `None` | The largest R-hat is at most 1.1 | Read the warnings from `CheckSampling`, whose limit is stricter |
+| `RowsAgree` | The chains stayed apart, and they fit every observed row equally well | Run longer first, then see below |
+| `Stuck` | At least one chain stayed in a region that is far less probable than another | Start from better points, or use a prior that rules the region out |
+| `RowsDiffer` | The chains stayed apart, and their regions explain the rows differently | Report each answer, or add what the model leaves out |
+| `Unknown` | The measures do not show why, or they conflict | Check for slow movement first. Run longer, or write the model in another form |
+
+**When the rows agree, run longer first.** Chains that move slowly can stay apart for a while. The method checks this.
+It compares the two halves of each chain, and gives no reason if more than a quarter of the chains are still moving. The
+check can miss slow movement in a short run.
+
+**If they still stay apart, do not assume that the regions mean the same.** Put parts in order or fix a sign only if you
+know that this does not change what the model means. `ExpectedRHat` can rule it out. It compares the mean that each
+chain expects for each row.
+
+- At 1.05 or above, the chains expect different new data. A fixed sign would discard an answer.
+- Below 1.05, they expect the same means. They can still disagree about other features of new data, such as how two
+  measurements vary together.
+- If it is null, the model gives only log likelihoods, or a row has no finite mean.
+
+**The result holds the numbers behind the name**, so that you can judge a value near a limit.
+
+| Property | Meaning | Limit |
+| --- | --- | --- |
+| `RHat` | The largest R-hat over all quantities. `Quantity` says which one | 1.1 |
+| `LogProbabilities` | The estimated log probability of the region of each chain, relative to the most probable one | -9.2, which is 1/10,000 |
+| `RowRHat` | The largest R-hat over the log likelihoods of the observed rows | 1.05 |
+| `ExpectedRHat` | The largest R-hat over the expected values of those rows | 1.05 |
+
+**A probability needs a height and a width.** A narrow region can have a high density and hold little probability. So
+the method takes the mean log density of a chain, which is the height, and adds how widely its draws spread in all
+directions, which is the width. It treats each region as a normal distribution, so the estimate is rough for other
+shapes. It also needs at least twice as many draws in each chain as the model has parameters. With fewer, the list is
+empty and the result is `Unknown`.
+
+`SeparatedQuantity` is a quantity that keeps the chains apart. Without one the result is `Unknown`. `Rows` gives both
+R-hats for each named observation. A model that has only `AddLogDensity` has no rows, so the only reason it can get is
+`Stuck`. With 4,000 draws, the call took about a second for each 1,000 rows on one computer.
+
+Five cautions apply:
+
+- **Chains that agree can all be wrong.** They can all have missed another answer. No comparison between chains can show
+  this.
+- **The number of chains in a region does not measure its probability.** It depends on where the chains started. Use
+  `LogProbabilities` as a rough guide, and do not add the values of chains in the same region.
+- **The name is a hint, not proof.** It has not passed our [tests on other models][chain-test]. It can be wrong when
+  chains are slow or a region is far from normal.
+- **Look at a chain that was left out.** Its value in `LogProbabilities` is NaN, because its two halves disagree. It can
+  be the only chain that found the most probable region.
+- **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
 
 ## Record starts and tuning
 
@@ -120,6 +204,93 @@ finish. The monitor keeps no draws or starting positions and stays out of the re
 for all workers before reporting `Completed`, `Failed` or `Canceled`. A rejected start or an exception from the target
 returns a failed run. Cancellation throws `OperationCanceledException` with the caller's token. The last counts remain
 readable in either case. Reusing the monitor throws `InvalidOperationException`.
+
+## Refit a failed model to simulated data
+
+When a fit fails `CheckSampling`, either the data do not suit the model, or something else is wrong. Data that the model
+itself simulates suit it by design. If a fit to simulated data fails too, the model has trouble even without a poor
+match.
+
+First run longer. A short run can fail with nothing wrong. The test below shortened the runs of 11 sound models until
+about half of the fits failed. With the default 500 warm-up steps and 1,000 draws, the same models failed 7 of 264 fits.
+
+If the longer fit also fails, take these steps:
+
+1. Fit the same data again with another seed. If this fit passes, chance decided at least one of the two results.
+2. Find the chain with the highest mean log density. A stuck chain gives poor values.
+3. Take three draws from that chain, spread evenly. A draw is one set of values for the parameters.
+4. Simulate one dataset from each draw. Fit the same model to it, with the same settings and the same kind of starts.
+
+Write a function that builds the model from data, because `Observe` stores the data in the model. Here `build` is that
+function, `model` is `build(readings)`, and `original` is the failed fit. The name of the observed variable is `y`. In F#,
+`optionsFor` is the function that made the options of the failed fit from its seed.
+
+```csharp
+var chain = Enumerable.Range(0, original.Chains)
+    .MaxBy(c => original.Statistics(c).ToArray().Average(d => d.LogDensity));
+for (var i = 1; i <= 3; i++)
+{
+    var draw = (i * original.Draws / 3) - 1;
+    var (dataSeed, fitSeed) = (100 + (ulong)i, 200 + (ulong)i);
+    var simulated = model.Simulate(original, dataSeed)["y"];
+    double[] y = [.. Enumerable.Range(0, simulated.Length)
+        .Select(e => simulated.Draws(e)[(chain * original.Draws) + draw])];
+    var check = build(y).Sample(original.Options with { Seed = fitSeed }).CheckSampling();
+    Console.WriteLine($"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}");
+}
+```
+
+```fsharp
+let logDensity chain = original.Statistics(chain).ToArray() |> Array.averageBy _.LogDensity
+let chain = Seq.maxBy logDensity (seq { 0 .. original.Chains - 1 })
+for i in 1..3 do
+    let draw = i * original.Draws / 3 - 1
+    let dataSeed, fitSeed = 100UL + uint64 i, 200UL + uint64 i
+    let simulated = model.Simulate(original, dataSeed)["y"]
+    let y = Array.init simulated.Length (fun e -> simulated.Draws(e)[chain * original.Draws + draw])
+    let check = (build y).Sample(optionsFor fitSeed).CheckSampling()
+    printfn $"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}"
+```
+
+Change only the seed. A longer run than the failed fit can pass for that reason alone. If you gave starting points, give
+new ones in the same way. If you gave `CheckSampling` limits of your own, give the same ones here. Report the draw, the
+seeds and each new check beside the original one. The [C# and F# programs](samples/SimulatedRefits/README.md) do this
+for one failure of each kind.
+
+**What the result tells you.** Say that the failure *did not recur* if at least two of the three new fits pass.
+
+- **It came back.** The model has trouble even with data that suit it. Look at its form, its priors and its starting
+  points. The data may not suit it either.
+- **It did not recur.** This does not show why the first fit failed. Check the fit against the data, for example with
+  [predictive checks](Predictions.md#check-each-observed-response).
+
+Never use a fit to simulated data as an answer about the real data.
+
+**How far to trust it.** A [test on published models][refit-test] used 384 failed fits of models that other people
+wrote. In 12 of them, all from one more model with another fault, the simulation failed and nothing was refitted. The
+table leaves those out.
+
+| Why the original fit failed | Failed fits | Did not recur | And the second fit of the same data also failed |
+| --- | --- | --- | --- |
+| Unknown. The data were made for another model | 96 of 4 models | 32 | 25 |
+| Another fault, in the form, the priors or the starts | 109 of 10 models | 3 | 2 |
+| No fault, mostly with a short run | 167 of 11 models | 63 | 35 |
+
+- **A failure that did not recur was about as common in sound models as with data made for another model.** At
+  least one of those datasets suits the model. So the recipe cannot show that data are unsuitable. A second failure on
+  the same data did not help much.
+- **A failure that came back does not clear the data.** It came back in 64 of the 96 fits in the first row. One model
+  had trouble with the simulated data every time. Those data keep the original predictors, which may be what does not
+  suit it.
+- **The library has no method for this.** The recipe missed two of the three marks that we set before the test.
+
+`Simulate` needs each measurement to come from `Observe`. If the model uses `AddLogDensity` for the likelihood, simulate
+the data yourself from `original.GetDraw(chain, draw)`. Do the same if earlier outcomes predict later ones, as in a time
+series. `Simulate` keeps the real earlier outcomes as predictors. Generate each value from the simulated values before
+it.
+
+`Simulate` also simulates every draw of the fit. It throws if a stuck chain has values that cannot give data, such as a
+rate that is too large.
 
 ## Take a leapfrog step
 
@@ -323,6 +494,7 @@ half-normal or log-normal element takes one normal value. A `Uniform` element ta
 
 A beta element takes one gamma value for α and then one for β. A Student t or half-Student t element takes a normal
 value and then a gamma value of shape ν/2. An exponential element takes a gamma value of shape one.
+An inverse gamma element takes one gamma value of its shape.
 
 Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
 value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
@@ -355,6 +527,8 @@ same tuple replays the words from the start. Reject unknown operations and indic
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
+[chain-test]: ../docs/bayesian-diagnosis/README.md#a-test-on-models-from-other-people
+[refit-test]: ../docs/bayesian-diagnosis/refit-test/README.md
 [leapfrog]: src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogIntegrator.cs
 [log-density]: src/Axiotypic.Statistics.Bayesian/Sampling/ILogDensity.cs
 [trajectory]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsTrajectory.cs

@@ -57,6 +57,16 @@ internal sealed class RangeLikelihood(RealDistribution law, Interval[] rows, boo
         };
     }
 
+    internal RangeLikelihood SelectRows(int[] elements) => new(law, SelectedRows.Take(rows, elements), mean);
+
+    /// <summary>Gets whether a range holds every possible value, so that its probability is 1 for all inputs.</summary>
+    internal bool IsCertain(int row) => rows[row] == SupportOf(law, nameof(law));
+
+    /// <summary>Gets whether a row has the same limits here and in the other term. One range can serve every row.</summary>
+    internal bool HasSameLimits(RangeLikelihood other, int row) => LimitsOf(row) == other.LimitsOf(row);
+
+    private Interval LimitsOf(int row) => rows[rows.Length == 1 ? 0 : row];
+
     internal void Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output,
         ReadOnlySpan<double> upstream = default, Span<double> dx = default, Span<double> dy = default)
     {

@@ -32,10 +32,28 @@ let private fit rule =
 
     inputs.Then(Classifiers.Logistic(1., labelRule = rule)).Fit(visits, Col.Named<float>("returned"))
 
+// The rules that use a median, a range and quartiles.
+let private fitScaled () =
+    let visits =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 1.; 3.; nan; 5.; 7.; 900. |], "hours"),
+            ReadOnlySeries.Create([| 20.; 80.; nan; 40.; 60.; 50. |], "age"),
+            ReadOnlySeries.Create([| 0.; 1.; 1.; 0.; 1.; 0. |], "returned")
+        )
+
+    let inputs =
+        Features.Combine(
+            Col.Named<float>("hours").ImputeMedian().ScaleByInterquartileRange(),
+            Col.Named<float>("age").ImputeMedian().ScaleByRange()
+        )
+
+    inputs.Then(Classifiers.Logistic(1., labelRule = rule)).Fit(visits, Col.Named<float>("returned"))
+
 let private query =
     ReadOnlyDataFrame.Create(
         ReadOnlySeries.Create([| " C "; "A"; " B " |], "site"),
-        ReadOnlySeries.Create([| nan; 0.; 2. |], "hours")
+        ReadOnlySeries.Create([| nan; 0.; 2. |], "hours"),
+        ReadOnlySeries.Create([| 90.; nan; 30. |], "age")
     )
 
 let private outputs (model: FittedFrameLogistic) =
@@ -102,6 +120,31 @@ let Exchange (tieIsPositive: bool) =
         use stream = File.OpenRead(path + name)
         checkTie tieIsPositive stream (File.ReadAllBytes(path + name + ".bits"))
 
+// The second model has the rules that use a median, a range and quartiles.
+[<Fact>]
+let ExchangeScaled () =
+    let name = ".scaled"
+
+    match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_READ" with
+    | null ->
+        let original = fitScaled ()
+        let expected = outputs original
+        use stream = new MemoryStream()
+        original.Save(stream)
+        match Environment.GetEnvironmentVariable "AXIOTYPIC_FRAME_WRITE" with
+        | null -> ()
+        | path ->
+            File.WriteAllBytes(path + name, stream.ToArray())
+            File.WriteAllBytes(path + name + ".bits", expected)
+
+        stream.Position <- 0L
+        Assert.Equal<byte>(expected, outputs (FittedFrameLogistic.Load stream))
+    | path ->
+        use stream = File.OpenRead(path + name)
+        let loaded = FittedFrameLogistic.Load stream
+        Assert.Equal(rule, loaded.LabelRule)
+        Assert.Equal<byte>(File.ReadAllBytes(path + name + ".bits"), outputs loaded)
+
 let private run (project: string) (variable: string) (path: string) =
     task {
         let directory =
@@ -122,7 +165,7 @@ let private run (project: string) (variable: string) (path: string) =
         start.Environment[variable] <- path
         start.ArgumentList.Add(Path.Combine(directory, project + ".dll"))
         start.ArgumentList.Add "--filter-method"
-        start.ArgumentList.Add "*.SavedFrameLogisticTests.Exchange"
+        start.ArgumentList.Add "*.SavedFrameLogisticTests.Exchange*"
         use child = nonNull (Process.Start start)
         let errors = child.StandardError.ReadToEndAsync()
         let! output = child.StandardOutput.ReadToEndAsync()

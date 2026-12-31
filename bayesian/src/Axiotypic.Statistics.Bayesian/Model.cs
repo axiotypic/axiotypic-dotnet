@@ -587,6 +587,7 @@ public sealed partial class Model
             }
         }
 
+        CheckContributions(_target);
         return new CompiledModel(_target, _count, [.. _parameters], [.. _outputs],
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
@@ -596,9 +597,10 @@ public sealed partial class Model
     }
 
     private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
-        Support[]? columnSupports = null)
+        Support[]? columnSupports = null, GroupIndex? proportionGroups = null)
     {
-        var length = support.Transform == ParameterTransform.StickBreaking ? dimension!.Length - 1 : dimension?.Length ?? 1;
+        var length = support.Transform == ParameterTransform.StickBreaking
+            ? dimension!.Length - (proportionGroups?.Count ?? 1) : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
@@ -608,6 +610,7 @@ public sealed partial class Model
         {
             Bounds = support.Bounds,
             ColumnSupports = columnSupports,
+            ProportionGroups = proportionGroups,
         });
         _count = next;
         return node;
@@ -639,4 +642,8 @@ internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dime
 
     /// <summary>Gets whether these are the thresholds between ordered answers. Their names hold the answers.</summary>
     internal bool IsThresholds { get; init; }
+
+    /// <summary>Gets whether these are group effects that add up to zero. The parameter that gives them has no groups, so
+    /// only the effects show the order of the groups in a file.</summary>
+    internal bool IsZeroSum { get; init; }
 }

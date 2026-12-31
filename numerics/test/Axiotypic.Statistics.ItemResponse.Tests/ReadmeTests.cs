@@ -1,0 +1,82 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.DataFrames;
+
+namespace Axiotypic.Statistics.ItemResponse;
+
+/// <summary>Runs the C# examples of the library's README. If a result here changes, change it there too.</summary>
+public sealed class ReadmeTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static readonly ItemBank s_bank = ItemBank.FromDifficulty(
+        ["ball", "dog", "milk", "car", "jump", "tree", "think", "because"],
+        [1.2, 1.5, 1.8, 2.0, 1.6, 1.4, 1.9, 1.3], [-1.6, -1.2, -0.7, -0.3, 0.2, 0.6, 1.1, 1.7]);
+
+    private static readonly ItemResponses s_answers = ItemResponses.Create(
+        Series.Create(["Zoe", "Zoe", "Zoe", "Adam", "Adam", "Adam", "Adam", "Adam"]),
+        Series.Create(["milk", "jump", "think", "ball", "dog", "milk", "car", "jump"]),
+        Series.Create([1, 1, 0, 1, 1, 1, 1, 1]));
+
+    [Fact]
+    public void TheScoresMatch()
+    {
+        var scores = s_bank.Score(s_answers, cancellationToken: Token);
+        var zoe = scores["Zoe"];
+        var (lower, upper) = zoe.GetInterval(level: 0.95);
+
+        Assert.Equal("0.44 with an error of 0.64", zoe.ToString());
+        Assert.Equal((-0.81, 1.69), (Math.Round(lower, 2), Math.Round(upper, 2)));
+        Assert.StartsWith("""
+            Person     Score     Error  Answers
+            ------  --------  --------  -------
+            Zoe     0.441749  0.639172        3
+            Adam    0.974159  0.696586        5
+
+            Score: mean of the posterior. The error treats the item values as exact.
+            """.ReplaceLineEndings(), scores.ToString().ReplaceLineEndings(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheRaschListMatches()
+    {
+        var rasch = ItemBank.FromRasch(["ball", "dog"], difficulty: [-2.1, 0.4], abilityMean: 0.5,
+            abilityStandardDeviation: 1.3);
+
+        Assert.Equal("ball: discrimination 1.3, difficulty -2", rasch.Items[0].ToString());
+    }
+
+    [Fact]
+    public void ThePriorOfOneGroupMatches()
+    {
+        var older = s_bank.WithPrior(AbilityPrior.Normal(mean: 0.8, standardDeviation: 0.6));
+        var both = s_bank.WithPrior(
+            AbilityPrior.Mixture(weights: [300, 200], means: [-0.4, 0.8], standardDeviations: [0.9, 0.6]));
+
+        Assert.Equal("0.78 with an error of 0.49", older.Score(s_answers, cancellationToken: Token)["Zoe"].ToString());
+        Assert.Equal(0.08, both.Prior.Mean, 1e-15);
+    }
+
+    [Fact]
+    public void TheInformationMatches()
+    {
+        var middle = s_bank.Information(ability: 0);
+        var high = s_bank.Information(ability: 2);
+
+        Assert.Equal((3.45, 1.32), (Math.Round(middle, 2), Math.Round(high, 2)));
+        Assert.Equal((0.54, 0.87), (Math.Round(1 / Math.Sqrt(middle), 2), Math.Round(1 / Math.Sqrt(high), 2)));
+    }
+
+    [Fact]
+    public void TheSimulationMatches()
+    {
+        var simulated = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
+        var held = s_bank.Score(simulated, cancellationToken: Token)
+            .Zip(simulated.TrueAbilities!,
+                (score, truth) => score.GetInterval(0.95) is var (low, high) && low <= truth && truth <= high)
+            .Count(isHeld => isHeld);
+
+        Assert.Equal(950, held);
+    }
+}

@@ -80,6 +80,9 @@ internal static partial class MarkdownText
         static bool IsEdge(char? character) => character is null || char.IsWhiteSpace(character.Value);
     }
 
+    /// <summary>The text that a reader sees, without its markup.</summary>
+    public static string Visible(RichText text, Encoding encoding) => string.Concat(Shown(text, encoding).Select(run => run.Text));
+
     /// <summary>The description of an image, which goes between brackets.</summary>
     public static string Description(string text, Encoding encoding)
     {

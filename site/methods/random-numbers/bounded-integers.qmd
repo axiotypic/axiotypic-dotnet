@@ -1,0 +1,88 @@
+---
+title: Bounded integers and shuffles
+description: Turn random words into whole numbers below a limit, or into a random order, without favoring any result.
+apis:
+  - Axiotypic.Numerics.RandomNumbers.RandomSourceExtensions.NextUInt32(Axiotypic.Numerics.RandomNumbers.IRandomSource,System.UInt32)
+  - Axiotypic.Numerics.RandomNumbers.RandomSourceExtensions.NextUInt64(Axiotypic.Numerics.RandomNumbers.IRandomSource,System.UInt64)
+  - Axiotypic.Numerics.RandomNumbers.RandomSourceExtensions.NextInt32(Axiotypic.Numerics.RandomNumbers.IRandomSource,System.Int32,System.Int32)
+  - Axiotypic.Numerics.RandomNumbers.RandomSourceExtensions.NextInt64(Axiotypic.Numerics.RandomNumbers.IRandomSource,System.Int64,System.Int64)
+  - Axiotypic.Numerics.RandomNumbers.RandomSourceExtensions.Shuffle``1(Axiotypic.Numerics.RandomNumbers.IRandomSource,System.Span{``0})
+---
+
+## Definition
+
+A generator gives words $x$ of $L$ bits, and each of the $2^L$ values is equally likely. The task is to turn them into a
+whole number $y$ from 0 to $s - 1$, so that each of the $s$ results is equally likely.
+
+One word cannot do this for every $s$. For example, 256 values cannot be shared equally among 10 results. The simple
+formula $x \bmod s$ gives some results more often than others. An exact method must sometimes discard a word and draw
+again.
+
+A *shuffle* puts $n$ items in a random order, so that each of the $n!$ orders is equally likely.
+
+## Algorithm
+
+### Bounded integers
+
+The code follows @lemire2019 [Algorithm 5]. We read
+[version 4](https://arxiv.org/abs/1805.10941v4) of that paper on arXiv. Multiply the word by $s$ and split the product:
+
+$$ x s = 2^L y + r , \qquad 0 \le r < 2^L . $$ {#eq-bounded-product}
+
+The upper half $y$ is the result, unless $r < 2^L \bmod s$. In that case the code draws a new word and starts again. With
+this rule, each result comes from exactly $\lfloor 2^L / s \rfloor$ words [@lemire2019, lemma 4.1].
+
+The remainder $2^L \bmod s$ needs a slow division. It is always less than $s$, so the code calculates it only if
+$r < s$. For a small $s$ this is rare.
+
+- **Up to $2^{32}$ results,** the code takes words of 32 bits. For more, it takes words of 64 bits.
+- **For exactly $2^{32}$ results,** it returns a word of 32 bits as it is. For one result, it draws nothing.
+- **Signed numbers and other lower limits** add the lower limit to the result.
+
+These choices are those of NumPy 2.6.0, in
+[`distributions.c`](https://github.com/numpy/numpy/blob/v2.6.0/numpy/random/src/distributions/distributions.c).
+
+### Shuffle
+
+The code uses the *Fisher–Yates* shuffle, as @lemire2019 [Algorithm 1] gives it. For $i = n - 1$ down to 1, it draws a
+whole number $j$ from 0 to $i$ and swaps items $i$ and $j$. We did not read the work of Fisher and Yates.
+
+It does not use Lemire's method for $j$. It takes as many low bits of a 32-bit word as $i$ has, and draws again if the
+number is above $i$. This is the rule in NumPy's function `random_interval`, and gives NumPy's order.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| For $s = 1$, the code returns 0 and draws no word. @lemire2019 [Algorithm 5] draws one in its first step. | NumPy's rule, so that the next draw is also the same. |
+| For $s = 2^{32}$, the code returns a word of 32 bits as it is. @lemire2019 [Algorithm 5] needs $s < 2^L$. | NumPy's rule |
+| In the shuffle, the code finds $j$ from the low bits of a word. | NumPy's rule |
+
+: Differences from the source {tbl-colwidths="[65,35]"}
+
+## Accuracy and limits
+
+- **The results are exactly equally likely** if the words are. They are no better than the generator.
+- **The number of words varies.** A word is discarded with a probability below one half. A fixed count of draws therefore
+  does not use a fixed count of words.
+- **Long lists.** A generator with a seed of 128 bits can give at most $2^{128}$ orders for one child index. A list of 35
+  items has more orders than that. No program with such a seed can reach them all.
+
+## Validation
+
+| Check | Difference allowed |
+| --- | --- |
+| Bounded integers of 32 and 64 bits, a shuffle of 39 items and the words after them, from NumPy 2.6.0 with two generators | None |
+| Words on both sides of the limit for 10 values of $s$ | None |
+| A [formal proof](https://github.com/axiotypic/axiotypic-dotnet/blob/main/proofs/Axiotypic/Numerics/BoundedRandom.lean) in Lean that each result comes from equally many words | Exact |
+
+: Tests of bounded integers and shuffles {tbl-colwidths="[75,25]"}
+
+The proof is about a model of the method with 32-bit words. A test compares the model and the code on the same words.
+
+See the
+[tests against NumPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/RandomReferenceTests.cs)
+and the
+[tests at the limits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/RandomSourceTests.cs).
+
+## References {.unnumbered}

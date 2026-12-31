@@ -59,6 +59,7 @@ change. The message gives the index of a finite value.
 | `StudentT` | Any finite value | |
 | `HalfStudentT` | 0 or more | At 0 the density is twice that of the centered Student t |
 | `Gamma` | More than 0 | The density at 0 depends on the shape |
+| `InverseGamma` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
 | `Exponential` | 0 or more | At 0 the density equals the rate |
 | `Weibull` | More than 0 | The shape determines whether the event rate rises, falls or stays constant |
 | `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
@@ -458,6 +459,46 @@ value per row. The sum must be finite. With two categories, the first count foll
 - After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
   total, even if all the observed words fell in one category.
 
+### Estimate a set of proportions for each child
+
+If a child has several visits, use `ProportionsBy` to share the child's proportions across visits. Give the grouping
+one key per row. Here B has two visits, A has one and C has none. The prior supplies C's shares. Use `Map` to put
+known children in a different order for prediction.
+
+```csharp
+var model = new Model();
+var groups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B", "C"]);
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = model.ProportionsBy("p", new Dirichlet(2, 3, 4), groups, mode);
+var counts = Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]);
+model.Observe("words", new Multinomial(p, groups), counts);
+model.Outcome("next", new Multinomial(p, groups.Map(["C", "B"])), [0, 5]);
+```
+
+```fsharp
+let groups = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "child"), [| "A"; "B"; "C" |])
+let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+let rows = [| [| 1; 0; 2 |]; [| 2; 2; 1 |]; [| 3; 1; 0 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+let model =
+    bayes {
+        let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+        let! p = proportionsBy "p" groups mode prior
+        do! observeMultinomial "words" (Multinomial(p, groups)) counts
+        let future = groups.Map(ReadOnlySpan<string>([| "C"; "B" |]))
+        do! outcomeMultinomial "next" (Multinomial(p, future)) [| 0; 5 |]
+    }
+    |> build
+```
+
+`Series` comes from `Axiotypic.DataFrames`. Each shape can be a single value or one per child. The summary lists
+all three shares for A, starting with `p[A, sign]`, then the shares for B and C. In a calculation, `p[0]` gives
+the first share of each child in that order. Use `p[0][groups]` for the share at each visit. For its logarithm,
+`Functions.Log(p[0])[groups]` and `Functions.Log(p[0][groups])` give the same values.
+
+If a group or category name contains a comma or a double quote, the summary puts that name in double quotes and
+doubles each quote inside it. This keeps `p["A, B", C]` distinct from `p[A, "B, C"]`.
+
 ## Fit ordered answers
 
 Ten shift workers say how often they felt tired: never, sometimes or often. Five of them work a new rota. The answers
@@ -535,7 +576,8 @@ settle whether the new rota helps. In a `bayes` program, declare the thresholds 
   The mean of these positions treats the steps as equal, so prefer the probabilities.
 - **Scores.** `LogLikelihood` gives the log probability of each answer. Use it for
   [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) and to compare other models of the same
-  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`.
+  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`, or
+  [keep the inputs](Held-out-data.md#keep-the-inputs-of-a-regression) if that is fair.
 - **Two answers** give the same model as `new Binomial(Functions.Logistic(predictor - threshold))`, where the higher
   answer is a success.
 
