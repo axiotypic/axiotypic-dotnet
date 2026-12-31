@@ -42,7 +42,7 @@ conversion.
 
 ## What works today
 
-No guide or API in the repository names these models. Several can be fitted all the same.
+When this plan was proposed, no guide or API in the repository named these models. Several could be fitted all the same.
 
 | Task | Classical | Bayesian |
 | --- | --- | --- |
@@ -185,6 +185,10 @@ do worse. Each person had one ability. The times are single runs on four cores.
 - **A missing row means that the item was not asked.** Two answers from one person to one item are an error. The guide
   must warn that a skipped item is different. If people skip what they find hard, leaving out the row makes them look
   more able.
+- **A person with no answers gets the prior.** The default score is then the mean of the prior, its error is the standard
+  deviation of the prior, and the count of answers is 0. The scores that use no prior have no finite value.
+- **A discrimination must be positive.** A negative one usually means that an answer was coded the wrong way round, so
+  the bank refuses it and says so.
 - **A person can belong to a group.** If age or expected ability decides who gets which items, the caller gives `Fit` a
   group for each person. Each group then has its own mean and spread. Over everyone, the scale still has a mean of 0 and
   a standard deviation of 1. Without the groups the item values are wrong, and nothing in the result shows it, so the
@@ -533,7 +537,7 @@ checks. The trial did not run it. Real answers must come with a license that all
 
 | Decision | Proposal | Reason and alternative |
 | --- | --- | --- |
-| Whether to build the package | Do steps 1 and 2 now. Start step 3 when a real user has data and can say what the scores are for | Steps 3 to 5 add a package that someone must maintain. The alternative is to stop after step 2 and leave the rest to samples |
+| Whether to build the package | Build it, one task at a time. The maintainer decided this on 30 December 2026 | Someone must maintain the package, and no real use is recorded yet. The use settles choices that are hard to change later, so record it before the package is published. The alternative was to stop after step 2 and leave the rest to samples |
 | Where it goes | A new package | Its data, results and users differ from those of a regression. The alternative is Regression, which already fits the Rasch model |
 | Rasch or 2PL | Both, with no default | The sources disagree. The alternative is a default of 2PL, which both vocabulary papers used |
 | Shape of ability | Normal by default, with a choice to bend it by two numbers | Two numbers removed most of the error with exponential ability, and the fit has one answer or fails. The alternative is a free weight for each node with a fixed rule for stopping. It had smaller errors with exponential ability, but the result depends on the rule |

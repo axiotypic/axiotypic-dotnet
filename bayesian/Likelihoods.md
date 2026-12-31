@@ -574,7 +574,8 @@ settle whether the new rota helps. In a `bayes` program, declare the thresholds 
   The mean of these positions treats the steps as equal, so prefer the probabilities.
 - **Scores.** `LogLikelihood` gives the log probability of each answer. Use it for
   [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) and to compare other models of the same
-  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`.
+  answers. To refit without some rows, pass two `OrderedLogistic` distributions to `Prepare`, or
+  [keep the inputs](Held-out-data.md#keep-the-inputs-of-a-regression) if that is fair.
 - **Two answers** give the same model as `new Binomial(Functions.Logistic(predictor - threshold))`, where the higher
   answer is a success.
 

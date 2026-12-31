@@ -97,6 +97,7 @@ public sealed partial class PredictiveScore
                 throw new InvalidOperationException("Build the refit from the supplied split.");
             }
 
+            attempts[slot].KeepsInputs = model.KeepsInputs;
             return (model.Training, Finish);
 
             void Finish(Posterior fit)
