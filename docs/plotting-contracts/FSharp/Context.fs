@@ -21,6 +21,7 @@ let png: Stream = given
 let face: FontFace = given
 let style: TextStyle = given
 let label: string = given
+let cancellationToken: System.Threading.CancellationToken = given
 let picture: Picture = given
 let figure: Figure = given
 let prepared: PreparedFigure = given
