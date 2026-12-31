@@ -70,11 +70,17 @@ public sealed partial class CompiledModel
                     break;
             }
 
+            RefuseOverflow(x, y, output, 0, output.Length);
+        }
+
+        /// <summary>Checks consecutive rows of this step. Every span holds all rows.</summary>
+        internal void RefuseOverflow(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output, int first, int count)
+        {
             // Only log-sums use a step that allows a log of zero, so check all of it. Anything can use the others. There an
             // element that reaches no log-sum must keep its value.
             if (AllowsLogOfZero || LogSumInputs is not null)
             {
-                RefuseOverflow(Node, x, y, output, AllowsLogOfZero ? default : LogSumInputs);
+                RefuseOverflow(Node, x, y, output, AllowsLogOfZero ? default : LogSumInputs, first, count);
             }
         }
 
@@ -82,19 +88,19 @@ public sealed partial class CompiledModel
         // zero has no value to pass on, and a log-sum must not take what follows from it for a probability of zero. The
         // steps before this one had the same check, so an infinite operand comes from a log of zero. That includes plus
         // infinity, as in −(−ln(0)). NaN goes through every later step that reads it.
-        // Checks the elements that the last argument marks, or all of them if it is empty.
+        // Checks the elements in the range that the fifth argument marks, or all of the range if it is empty.
         internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output,
-            ReadOnlySpan<bool> elements)
+            ReadOnlySpan<bool> elements, int first, int count)
         {
             var isLogBinomial = node.Operation == Operation.BinomialOfLog;
             // A lookup only copies its operand.
             if ((GivesLogOfZero(node) && !isLogBinomial) || node.Operation == Operation.Gather
-                || Numerics.VectorKernels.AllFinite(output))
+                || Numerics.VectorKernels.AllFinite(output.Slice(first, count)))
             {
                 return;
             }
 
-            for (var i = 0; i < output.Length; i++)
+            for (var i = first; i < first + count; i++)
             {
                 if (!double.IsInfinity(output[i]) || (!elements.IsEmpty && !elements[i]))
                 {

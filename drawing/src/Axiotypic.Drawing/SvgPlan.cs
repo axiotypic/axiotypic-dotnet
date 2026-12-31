@@ -13,11 +13,9 @@ internal sealed class SvgPlan
     private readonly Dictionary<Picture, Part> _pictures = [];
     private readonly Dictionary<Path2D, Part> _symbols = [];
     private readonly Dictionary<PictureCommand.Nested, string> _clipIds = new(ReferenceEqualityComparer.Instance);
-    private readonly string? _idPrefix;
 
-    internal SvgPlan(Picture root, string? idPrefix)
+    internal SvgPlan(Picture root)
     {
-        _idPrefix = idPrefix;
         var order = OrderPictures(root);
         _pictures[root].Scale = 1;
         _pictures[root].Focus = new(root.Size.Width / 2, root.Size.Height / 2);
@@ -51,7 +49,7 @@ internal sealed class SvgPlan
             if (part.Uses > 1)
             {
                 Shared.Add(picture);
-                part.Id = $"{idPrefix}picture{Shared.Count}";
+                part.Id = $"picture{Shared.Count}";
             }
 
             foreach (var command in picture.Commands)
@@ -66,7 +64,7 @@ internal sealed class SvgPlan
                 var shape = ClipOf(nested.Picture, clip);
                 if (!ids.TryGetValue(shape, out var id))
                 {
-                    id = $"{idPrefix}clip{Clips.Count + 1}";
+                    id = $"clip{Clips.Count + 1}";
                     ids.Add(shape, id);
                     Clips.Add((shape, id));
                 }
@@ -254,7 +252,7 @@ internal sealed class SvgPlan
         if (!_symbols.TryGetValue(symbols.Symbol, out var part))
         {
             Symbols.Add(symbols.Symbol);
-            part = new Part { Id = $"{_idPrefix}symbol{Symbols.Count}" };
+            part = new Part { Id = $"symbol{Symbols.Count}" };
             _symbols.Add(symbols.Symbol, part);
         }
 
@@ -266,7 +264,8 @@ internal sealed class SvgPlan
     private sealed class Part
     {
         private PointD _origin;
-        private double _distance;
+        private double _distanceX;
+        private double _distanceY;
         private double _stretch = 1;
 
         internal double Scale { get; set; }
@@ -303,16 +302,29 @@ internal sealed class SvgPlan
             Depth = Math.Max(Depth, parent.Depth + 1);
             Uses++;
 
-            // Copies of a picture share one origin. The copy that shows furthest from the old origin needs it most.
             var focus = SvgOrigin.FindFocus(nested, parent.Focus);
             var scaleX = parent.Scale * double.Hypot(transform.M11, transform.M12);
             var scaleY = parent.Scale * double.Hypot(transform.M21, transform.M22);
-            var distance = Math.Max(Math.Abs(focus.X) * scaleX, Math.Abs(focus.Y) * scaleY);
-            if (Uses == 1 || distance > _distance)
+            var distanceX = Math.Abs(focus.X) * scaleX;
+            var distanceY = Math.Abs(focus.Y) * scaleY;
+
+            // Pass one actual copy's focus to children. A rotation can mix the coordinates of that point.
+            if (Uses == 1 || Math.Max(distanceX, distanceY) > Math.Max(_distanceX, _distanceY))
             {
-                _distance = distance;
                 Focus = focus;
-                _origin = new(SvgOrigin.Choose(focus.X, scaleX), SvgOrigin.Choose(focus.Y, scaleY));
+            }
+
+            // Copies share an origin, but the copy that stretches X most can compress Y and vice versa.
+            if (distanceX > _distanceX)
+            {
+                _distanceX = distanceX;
+                _origin = new(SvgOrigin.Choose(focus.X, scaleX), _origin.Y);
+            }
+
+            if (distanceY > _distanceY)
+            {
+                _distanceY = distanceY;
+                _origin = new(_origin.X, SvgOrigin.Choose(focus.Y, scaleY));
             }
         }
     }

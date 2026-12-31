@@ -42,10 +42,10 @@ public sealed class PredictionDraws
         return _values.AsSpan(row * DrawCount, DrawCount);
     }
 
-    /// <summary>Copies the weight of each draw. The weights have a sum of 1, and are usually equal.</summary>
+    /// <summary>Copies the weight of each draw. The weights are usually equal and sum to 1 within rounding error.</summary>
     /// <remarks>
     /// The draws of an updated posterior can have unequal weights. Use them in every summary of a row. For example, the average
-    /// is the sum of each number times the weight of its draw.
+    /// is the sum of each number times the weight of its draw, divided by the sum of the weights.
     /// </remarks>
     public double[] Weights()
     {

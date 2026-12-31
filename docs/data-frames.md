@@ -3,13 +3,14 @@
 [Implementation plan](data-frames-plan.md) · [Missing decimal values](data-frames-decimal.md) ·
 [MachineLearning with named data](machine-learning-api.md#named-data)
 
-**Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
-Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
+Use [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) to read typed columns,
+apply rules and explain which observations an analysis used.
 The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results, and
 presents a frame as a reader that a database driver can save.
 The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
 The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
 The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
+The [Arrow package](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) exchanges record batches, files and streams.
 The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
 
@@ -110,18 +111,17 @@ Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `do
 | `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. `frame.Profile()` scans each column for missing, present and distinct present counts. |
 | `frame.Check(schema)` | Check the destination names and element types, without parsing or reading cells. Report all absent, ambiguous and mistyped fields. An explicit exact match also rejects extras. |
 
-Bind all required names in one pass over the frame. On a duplicate, give both positions, even if only one has the
-requested type. On a type error, report actual and expected types. Keep existing indexers, which select the first
-match. Check column lengths when a frame shares its column list or implements `IReadOnlyDataFrame` outside DataFrames.
-Keep a binding local to the operation because a mutable frame can replace a column.
+`Bind` checks all required names in one pass. It reports both positions for a duplicate, even if only one column
+has the requested type. A type error names the actual and expected types. The name indexer selects the first match.
+A binding keeps the original series, so bind again if you replace a column.
 
 ## Read from .NET sources
 
 The application owns the connection, query, parameters and transaction. Push projections, joins and filters into the
 query when the store can perform them economically. The [ADO.NET reader][reader] already handles the provider.
 Start with its current result set, before the first row. A successful read leaves the reader open after the last row.
-Do not call `NextResult`. After failure, leave the reader open without promising a position. The caller also owns
-a supplied stream. Here `ct` is a cancellation token.
+Import never calls `NextResult`. After a failure the reader stays open, but its position is unspecified.
+The caller also owns a supplied stream. Here `ct` is a cancellation token.
 
 ```csharp
 await using var reader = await command.ExecuteReaderAsync(ct);
