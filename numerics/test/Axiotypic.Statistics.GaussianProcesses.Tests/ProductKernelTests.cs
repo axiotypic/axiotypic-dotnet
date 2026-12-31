@@ -314,6 +314,30 @@ public sealed class ProductKernelTests
     }
 
     [Fact]
+    public void CancellationDoesNotRepeatEveryInnerSum()
+    {
+        // At (1, -1) the offset and slope cancel. Retrying every sum twice would visit
+        // the innermost sum at least 512 times, allocating several MB for one covariance.
+        var offset = Kernels.Constant(1).OnColumns([0]);
+        var slope = Kernels.Linear(1);
+        var kernel = offset + slope;
+        for (var i = 1; i < 10; i++)
+        {
+            kernel = kernel * Kernels.Constant(2) + offset + slope;
+        }
+
+        var result = new double[1];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            kernel.Cross(new([1], [1, 1]), new([-1], [1, 1]), result);
+            return result;
+        });
+
+        Assert.Equal(0, result[0]);
+        Assert.InRange(bytes, 0, 512 * 1024);
+    }
+
+    [Fact]
     public void SharedSubexpressionsCannotGrowWithoutBound()
     {
         var sum = Kernels.Exponential(1, 1);

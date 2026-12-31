@@ -62,14 +62,13 @@ internal sealed class SumKernel : CompositeKernel<SumKernel>
         // with the squared distance. Terms below the normal range keep the bits that they would
         // lose alone, so the number of terms does not add to the error.
         var (affine, others) = _terms.Value;
-        if (affine.TryAccumulate(x, y, out var sum, out var lost) && TryAdd(others, x, y, sum, lost, out var result))
+        if (!affine.TryAccumulate(x, y, out var sum, out var lost))
         {
-            return result;
+            sum = affine.AccumulateExact(x, y, out lost);
         }
 
-        // The affine term may cancel within itself. Its exact form costs far less than the others.
-        sum = affine.AccumulateExact(x, y, out lost);
-        return TryAdd(others, x, y, sum, lost, out result) ? result : RoundedCovariance(x, y);
+        // Retrying all the other terms after cancellation can double the work at every level.
+        return TryAdd(others, x, y, sum, lost, out var result) ? result : RoundedCovariance(x, y);
     }
 
     private static bool TryAdd(Kernel[] terms, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
