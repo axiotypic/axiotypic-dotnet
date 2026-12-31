@@ -19,8 +19,9 @@ public static partial class LbfgsB
     /// It finds the generalized Cauchy point of the quadratic model, minimizes in its free subspace
     /// and searches along a feasible segment.
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. A step that reaches the
-    /// first bound may also be accepted with a negative slope. If the predicted and observed changes
-    /// are within 2⁻⁴⁰ of the loss, halving the projected gradient norm can satisfy the decrease test.
+    /// first bound may also be accepted with a negative slope. If the predicted decrease is
+    /// within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, halving the projected gradient norm
+    /// can satisfy the decrease test.
     /// Non-finite trials cause backtracking.
     /// If a search that uses saved correction pairs fails, the solver drops them and tries once more
     /// from the same point. With no finite bounds, the solver uses <see cref="Lbfgs.Minimize"/>

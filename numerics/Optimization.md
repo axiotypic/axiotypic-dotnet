@@ -201,15 +201,15 @@ recursion costs O(nm) time and storage for n parameters and m saved pairs. Each 
 temporary storage from the array pool. The initial vector is copied. Never retain references to the callback buffers.
 
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
-`0.9`. A summed loss can round up slightly even when the gradient has almost vanished. If the predicted decrease and
-absolute change are both within `2^-40 * abs(previous loss)`, a trial can also pass the decrease test by halving the
-gradient infinity norm. The curvature condition still applies.
+`0.9`. A summed loss can round up slightly even when the gradient has almost vanished. If the predicted decrease is
+within `2^-46 * abs(previous loss)` and the absolute change is within `2^-40 * abs(previous loss)`, a trial can also pass
+the decrease test by halving the gradient infinity norm. The curvature condition still applies.
 
-The rounding error of a plain sum grows with the number of terms. The allowance is about 1e-12 of the loss, which was
-enough for linear regressions on up to 4 million simulated rows. A loss with more rounding error than that can end the
-search with `LineSearchFailed` or `Stagnation` close to the minimum. First look for cancellation in the loss, for example
-between correlated predictors, and remove it. For a longer sum, or one whose terms have both signs, keep what each
-addition loses and add it at the end:
+The rounding error of a plain sum grows with the number of terms. If it hides the decrease of a step that does not meet
+these rules, the search can end with `LineSearchFailed` or `Stagnation` close to the minimum. This happened in some
+simulated regressions with five predictors and 100,000 rows, because a step did not halve the gradient. First look for
+cancellation in the loss, for example between correlated predictors, and remove it. For a long sum, or one whose terms
+have both signs, keep what each addition loses and add it at the end:
 
 ```csharp
 double sum = 0, lost = 0;

@@ -269,6 +269,38 @@ public sealed class StatisticalObjectiveTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALargeConstantDoesNotHideAnUphillStep(bool bounded)
+    {
+        // The first step goes from 0 to a local maximum at 1, where the gradient is zero. It raises the loss by 0.5. The
+        // nearest minimum is at 1 - √0.75.
+        var (status, point) = bounded ? Inside() : Free();
+        Assert.Equal(SolverStatus.Converged, status);
+        Assert.Equal(1 - Math.Sqrt(0.75), point.Span[0], 1e-6);
+
+        static (SolverStatus Status, ReadOnlyMemory<double> Point) Free()
+        {
+            var fit = Lbfgs.Minimize(Loss, [0]);
+            return (fit.Status, fit.Point);
+        }
+
+        static (SolverStatus Status, ReadOnlyMemory<double> Point) Inside()
+        {
+            var fit = LbfgsB.Minimize(Loss, [0], [-10], [10]);
+            return (fit.Status, fit.Point);
+        }
+
+        static double Loss(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            var z = x[0] - 1;
+            var d = z * z - 0.75;
+            gradient[0] = 4 * z * d;
+            return Math.ScaleB(1.0, 40) + d * d;
+        }
+    }
+
     [Fact]
     public void ProfileLikelihoodAndScoreGiveTheSameGaussianScale()
     {

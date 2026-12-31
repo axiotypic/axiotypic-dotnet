@@ -14,9 +14,12 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
     private const double Decrease = 1e-4;
     private const double Curvature = 0.9;
 
-    // The rounding error to allow for in a loss, as a power of two relative to its size. The error of a plain sum grows
-    // with the number of terms. With -46, some linear regressions on 100,000 rows failed. With -40, none did on 4 million.
-    private const int Roundoff = -40;
+    // Limits for a step whose decrease rounding may hide, as powers of two relative to the loss. The rounding
+    // error of a plain sum grows with the number of terms, so the observed change needs a wide limit. The predicted
+    // decrease comes from the gradient, so that error does not affect it. A tighter limit there stops a large
+    // constant in the loss from hiding a real increase.
+    private const int PredictedLimit = -46;
+    private const int ObservedLimit = -40;
 
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
@@ -60,9 +63,9 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
             // Near a minimum the predicted reduction may be smaller than the rounding
             // error in summing a loss. Still require strong curvature and a clear
             // gradient improvement before accepting such a step.
-            var roundoff = Math.ScaleB(Math.Abs(value), Roundoff);
-            if (sufficient || (-slope * Step * divisor <= roundoff &&
-                Math.Abs(trialValue - value) <= roundoff && trialNorm <= 0.5 * norm))
+            var size = Math.Abs(value);
+            if (sufficient || (-slope * Step * divisor <= Math.ScaleB(size, PredictedLimit) &&
+                Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit) && trialNorm <= 0.5 * norm))
             {
                 return SolverStatus.Converged;
             }

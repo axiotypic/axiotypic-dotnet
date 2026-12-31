@@ -17,10 +17,10 @@ public static partial class Lbfgs
     /// <param name="options">Optional work limits and absolute gradient tolerance.</param>
     /// <returns>The last accepted iterate and a termination status. Inspect <see cref="LbfgsResult.Converged"/>.</returns>
     /// <remarks>
-    /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When both the predicted
-    /// and observed changes are within 2⁻⁴⁰ of the loss, the decrease test also accepts a step that
-    /// at least halves the gradient norm and satisfies the curvature test. Non-finite trial values or
-    /// derivatives cause backtracking. If a search along a quasi-Newton direction fails, the solver
+    /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When the predicted
+    /// decrease is within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, the decrease test
+    /// also accepts a step that at least halves the gradient norm and satisfies the curvature test.
+    /// Non-finite trial values or derivatives cause backtracking. If a search along a quasi-Newton direction fails, the solver
     /// drops the saved pairs and tries steepest descent once from the same point. An invalid initial
     /// evaluation stops the search immediately. Exceptions from the objective propagate to the caller.
     /// Storage is linear in the number of parameters times the history size.
