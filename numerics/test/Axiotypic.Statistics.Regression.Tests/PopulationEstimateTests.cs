@@ -34,11 +34,13 @@ public sealed class PopulationEstimateTests
     }
 
     [Theory]
-    [InlineData(40, 1)]
-    [InlineData(-680, 1_000_000_000)]
-    public void TheLessLikelyOutcomeStillDeterminesTheStandardError(int x, int trials)
+    [InlineData(40, 1, PopulationPrediction.ExpectedSuccesses)]
+    [InlineData(-680, 1_000_000_000, PopulationPrediction.ExpectedSuccesses)]
+    [InlineData(680, 1, PopulationPrediction.ExpectedSuccesses)]
+    [InlineData(680, 1_000_000_000, PopulationPrediction.ProbabilityPerTrial)]
+    public void TheLessLikelyOutcomeStillDeterminesTheStandardError(int x, int trials, PopulationPrediction prediction)
     {
-        var target = PopulationTarget.Create("total", "Census 2025", "visit", PopulationPrediction.ExpectedSuccesses,
+        var target = PopulationTarget.Create("visits", "Census 2025", "visit", prediction,
             new PopulationCell(Profile.Empty.With("x", (double)x), trials)).AllowExtrapolation();
         var formula = Formula.Binomial("successes", "trials").On(Formula.Intercept + Formula.Continuous<double>("x"));
         var plan = AnalysisPlan.Create("visits", formula).WithUnit("x", "1")
@@ -57,13 +59,13 @@ public sealed class PopulationEstimateTests
 
         // The two independent log odds are 0 and log(3), with variances 1 and 4/3. At x the log odds
         // are (1-x) times the first plus x times the second. The smaller probability rounds away from the
-        // larger one, or even to zero itself. Apply the trials before the second half of the power.
+        // larger one, or even to zero itself. The derivative with respect to the slope can still be nonzero.
         var half = Math.Pow(3, -Math.Abs(x) / 2.0);
-        var tail = trials * half * half;
-        var expected = x < 0 ? tail : trials;
-        var error = tail * Math.Sqrt((1 - x) * (1 - x) + 4.0 / 3 * x * x);
+        var weight = prediction == PopulationPrediction.ExpectedSuccesses ? trials : 1;
+        var expected = x < 0 ? weight * half * half : weight;
+        var error = weight * half * Math.Sqrt((1 - x) * (1 - x) + 4.0 / 3 * x * x) * half;
         Assert.Equal(1, result.Estimate / expected, 1e-7);
-        Assert.Equal(1, result.StandardError / error, 1e-7);
+        Assert.Equal(error, result.StandardError, Math.Max(2 * double.Epsilon, error * 1e-7));
     }
 
     [Theory]

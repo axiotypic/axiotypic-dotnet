@@ -110,23 +110,23 @@ public sealed class BinomialFit : CountFit
         }
 
         var logOdds = Specification.LinearPredictor(population.Design, Coefficients);
-        var divisor = target.Prediction == PopulationPrediction.ProbabilityPerTrial ? target.TotalTrials : 1;
         var gradient = new double[population.Design.ColumnCount];
         var estimate = 0.0;
         for (var i = 0; i < logOdds.Length; i++)
         {
-            // When p rounds to one, q can still determine the standard error. Apply the trial count
-            // to the smaller probability first, in case that probability alone would round to zero.
+            // Split the logistic derivative p(1 - p) into two equal factors. Even when p rounds to
+            // zero or one, the weight or a large predictor can keep its contribution in range.
             var eta = logOdds[i];
-            var (p, q, _, _) = CountRow.Probabilities(eta);
-            var trials = target.Cells[i].Trials;
-            var successes = RegressionSpec.ExpectedSuccesses(p, eta, trials);
-            estimate += successes / divisor;
-            var slope = (eta > 0 ? RegressionSpec.ExpectedSuccesses(q, -eta, trials) * p : successes * q) / divisor;
+            var half = Math.Exp(-Math.Abs(eta) / 2);
+            var denominator = 1 + half * half;
+            var root = half / denominator;
+            var weight = target.Multiplier(i);
+            var weightedRoot = weight * root;
+            estimate += eta < 0 ? weightedRoot * half : weight / denominator;
             var row = population.Design.RowSpan(i);
             for (var j = 0; j < gradient.Length; j++)
             {
-                gradient[j] += slope * row[j];
+                gradient[j] += weightedRoot * (root * row[j]);
             }
         }
 

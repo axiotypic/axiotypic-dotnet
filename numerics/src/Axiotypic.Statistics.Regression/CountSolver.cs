@@ -80,7 +80,7 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
 
     // Correct log(1 + tail) for rounding in the sum. See theorem 4 of Goldberg (1991),
     // https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html.
-    internal static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)
+    private static (double P, double Q, double LogP, double LogQ) Probabilities(double eta)
     {
         var tail = Math.Exp(-Math.Abs(eta));
         var sum = 1 + tail;
