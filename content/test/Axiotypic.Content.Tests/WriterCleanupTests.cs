@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Content.Tests;
 
 /// <summary>A writer from outside the library can release what it owns, whatever fails at the end of the document.</summary>
@@ -82,6 +84,44 @@ public sealed class WriterCleanupTests
         Assert.Equal(["block", "end", "flush", "release"], log.Steps);
     }
 
+    /// <summary>A step that ends the document again must not start the steps again.</summary>
+    [Theory]
+    [InlineData("block")]
+    [InlineData("end")]
+    [InlineData("flush")]
+    [InlineData("release")]
+    [InlineData("close")]
+    public void DisposingOfAWriterInAnyOfItsStepsDoesNothing(string step)
+    {
+        var log = new Log();
+        var writer = new OwningWriter(log) { CloseOutput = true };
+        log.OnStep = name =>
+        {
+            // One nested call is enough, and a second would never end.
+            if (name == step && log.Steps.Count(done => done == step) is 1)
+            {
+                writer.Dispose();
+            }
+        };
+        writer.WriteLine("pending");
+        writer.Dispose();
+
+        Assert.Equal(["block", "end", "flush", "release", "close"], log.Steps);
+    }
+
+    /// <summary>A footer from <c>WriteEnd</c> is still part of the document.</summary>
+    [Fact]
+    public void AWriterCanStillWriteABlockAtTheEnd()
+    {
+        var log = new Log();
+        OwningWriter? writer = null;
+        writer = new(log) { OnEnd = () => writer!.WriteBlock(new CodeBlock("footer")) };
+        writer.WriteLine("pending");
+        writer.Dispose();
+
+        Assert.Equal(["block", "block", "end", "flush", "release"], log.Steps);
+    }
+
     /// <summary>A writer that was written before the method existed.</summary>
     [Fact]
     public void AWriterThatOwnsNothingNeedsNoMethodForIt()
@@ -93,6 +133,30 @@ public sealed class WriterCleanupTests
         Assert.Equal("block", Assert.Throws<IOException>(writer.Dispose).Message);
         writer.Dispose();
         Assert.Equal(["block", "close"], log.Steps);
+    }
+
+    /// <summary>After an error the finalizer still runs, as the documentation says, so a derived class must allow for both calls.</summary>
+    [Theory]
+    [InlineData("", "True")]
+    [InlineData("block", "True False")]
+    public void AFinalizerRunsOnlyIfTheWriterFailedToEnd(string failure, string calls)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        var made = new List<string>();
+        End(made, failure);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+
+        Assert.Equal(calls, string.Join(' ', made));
+
+        // The writer must be out of reach before the collection, so no variable of the test can hold it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void End(List<string> calls, string failure)
+        {
+            var writer = new FinalizedWriter(calls, new Log(failure));
+            writer.WriteLine("pending");
+            Assert.Equal(failure.Length > 0, Record.Exception(writer.Dispose) is IOException);
+        }
     }
 
     /// <summary>A report never disposes of its live writer, and nor does a section of it.</summary>
@@ -151,9 +215,12 @@ public sealed class WriterCleanupTests
 
         public List<string> Steps { get; } = [];
 
+        public Action<string> OnStep { get; set; } = _ => { };
+
         public void Add(string step)
         {
             Steps.Add(step);
+            OnStep(step);
             if (Failures.Contains(step))
             {
                 throw new IOException(step);
@@ -187,6 +254,17 @@ public sealed class WriterCleanupTests
             Assert.True(disposing);
             OnRelease();
             _resource.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class FinalizedWriter(List<string> calls, Log log) : PlainWriter(log)
+    {
+        ~FinalizedWriter() => Dispose(false);
+
+        protected override void Dispose(bool disposing)
+        {
+            calls.Add(disposing.ToString());
             base.Dispose(disposing);
         }
     }

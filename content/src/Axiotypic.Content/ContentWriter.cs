@@ -34,6 +34,7 @@ public abstract class ContentWriter : IDisposable
     private readonly List<RichText> _paragraph = [];
     private int _level;
     private bool _isInParagraph;
+    private bool _isEnding;
     private bool _isDisposed;
 
     /// <param name="output">Gets the text. Its <see cref="TextWriter.NewLine"/> ends each line.</param>
@@ -213,7 +214,8 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>
     /// Ends the document and flushes the output. It closes the output only if <see cref="CloseOutput"/> is
-    /// <see langword="true"/>, and then also if writing the end fails. A second call does nothing.
+    /// <see langword="true"/>, and then also if writing the end fails. A second call does nothing, also from
+    /// one of the steps.
     /// </summary>
     /// <remarks>
     /// The steps are the open paragraph, <see cref="WriteEnd"/>, the flush, <see cref="Dispose(bool)"/> and the close. If one of the
@@ -222,11 +224,13 @@ public abstract class ContentWriter : IDisposable
     /// </remarks>
     public void Dispose()
     {
-        if (_isDisposed)
+        // A step can call this method again. The writer still takes text then, because WriteEnd can write the end with it.
+        if (_isEnding)
         {
             return;
         }
 
+        _isEnding = true;
         try
         {
             try
@@ -294,6 +298,10 @@ public abstract class ContentWriter : IDisposable
     /// <see langword="true"/>, <see cref="Dispose()"/> closes it afterwards, also if this method fails. So do not close it here.
     /// </para>
     /// <para>An error from this method reaches the caller only if nothing failed before.</para>
+    /// <para>
+    /// If your class has a finalizer, a call with <see langword="false"/> can follow the one with <see langword="true"/>, because
+    /// an error in any step leaves the finalizer active. So allow for a resource that is already released.
+    /// </para>
     /// </remarks>
     /// <example>
     /// This writer owns a file, in C# and then in F#:
