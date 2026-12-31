@@ -7,12 +7,12 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 
 // A sum in which at least one term is not affine. Combine all constant and linear terms
 // into a single affine kernel so that each pair of rows needs only one dot product.
-internal sealed class SumKernel : CompositeKernel<SumKernel>
+internal sealed class SumKernel : CompositeKernel
 {
     private readonly Lazy<(AffineKernel Affine, Kernel[] Others)> _terms;
     private readonly Lazy<double> _maximumCancelable;
 
-    internal SumKernel(Kernel left, Kernel right) : base(left, right)
+    internal SumKernel(Kernel left, Kernel right) : base(left, right, product: false)
     {
         _terms = new(Flatten);
         _maximumCancelable = new(BoundCancelable);

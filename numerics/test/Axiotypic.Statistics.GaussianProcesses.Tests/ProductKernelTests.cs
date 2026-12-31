@@ -338,33 +338,44 @@ public sealed class ProductKernelTests
     }
 
     [Fact]
-    public void SharedSubexpressionsCannotGrowWithoutBound()
+    public void SharedSumsAndProductsCanRepresentMoreTermsThanFitInAnArray()
     {
         var sum = Kernels.Exponential(1, 1);
         var product = sum;
-        for (var i = 0; i < 16; i++)
+        for (var i = 0; i < 40; i++)
         {
             sum += sum;
             product *= product;
         }
 
-        Assert.Throws<ArgumentException>(() => sum + sum);
-        Assert.Throws<ArgumentException>(() => product * product);
+        var count = Math.ScaleB(1, 40);
+        Assert.Equal<double[]>([count, count / Math.E, count / Math.E, count], Symmetric(sum, [0, 1], 1));
+        Assert.Equal<double[]>([1, 0, 0, 1], Symmetric(product, [0, 1], 1));
+        Assert.True(sum.TryGetVariance(out var variance));
+        Assert.Equal(count, variance.GetSum());
+        Assert.True(product.TryGetVariance(out variance));
+        Assert.Equal(1, variance.GetSum());
     }
 
     [Fact]
-    public void AlternatingOperationsHaveABoundedDepth()
+    public void AlternatingKernelsUseAnExplicitStack()
     {
         var unit = Kernels.Constant(1);
         var kernel = Kernels.Exponential(1, 1);
-        for (var i = 0; i < 32; i++)
+        for (var i = 0; i < 10_000; i++)
         {
             kernel = (kernel + unit) * unit;
         }
 
-        Assert.Throws<ArgumentException>(() => kernel + unit);
-        Assert.Throws<ArgumentException>(() => kernel.OnColumns([0]));
-        Assert.Equal(33, Symmetric(kernel, [1], 1)[0]);
+        Assert.Equal(10_001, Symmetric(kernel, [1], 1)[0]);
+        Assert.Equal(10_001, kernel.ExactCovariance([1], [1]).GetSum());
+        Assert.True(kernel.TryGetVariance(out var variance));
+        Assert.Equal(10_001, variance.GetSum());
+        Assert.Equal(10_001, kernel.Maximum);
+        Assert.Equal(0, kernel.MaximumCancelable);
+        Assert.False(kernel.CanBeNegative);
+        Assert.False(kernel.IsZero([1], [1]));
+        Assert.Equal(10_001, kernel.OnColumns([1]).Evaluate([0, 1], [0, 1]));
     }
 
     [Fact]

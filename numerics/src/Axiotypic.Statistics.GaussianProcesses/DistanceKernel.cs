@@ -11,13 +11,13 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 internal sealed class DistanceKernel(double variance, double lengthScale, bool squared) : Kernel
 {
     // Bits for the smallest covariance that a double can hold, with guard bits.
-    private const int BasePrecision = 1074 + 64;
+    internal const int BasePrecision = 1074 + 64;
 
     // Treat a covariance as zero only when nothing can lift it into the range of a double.
     // A joint prediction scales it by a norm below 2^512 and an inverse pivot below 2^535
     // for each of two queries, and allows for neither in the weight power. The bound on the
     // pivot holds because the fit rejects a covariance that is close to singular.
-    private const int LiftPower = 2100;
+    internal const int LiftPower = 2100;
 
     // The number of squares that SquaredDistance adds without compensation.
     private const int BlockSize = 8;
@@ -142,7 +142,30 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         return sum;
     }
 
-    private int Precision(int weightPower) => BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower);
+    internal override KernelInterval LeafValue(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int bits, int precision)
+    {
+        TryGetVariance(out var diagonal);
+        var factor = KernelInterval.From(diagonal);
+        if (x.SequenceEqual(y))
+        {
+            return factor;
+        }
+
+        // The whole graph shares one expansion of this leaf. Unlike ExactCovariance there
+        // is no cutoff based on the other factors, which could themselves have any exponent.
+        var argument = ExactArgument(x, y);
+        precision = Math.Max(precision, 80 - 3 * argument.Power);
+        var working = Math.Min(precision, checked(bits + 64));
+        var (value, exponent) = argument.ExpNegativeParts(working);
+
+        // Include the error of the short expansion until reaching the common precision.
+        // The series loses at most one unit per term before squaring. The 64 extra bits
+        // cover the term count and rounding of the argument and the squarings.
+        var error = working == precision ? 0 : (value >> bits) + 1;
+        return factor.Multiply(new KernelInterval(value - error, value + error, exponent));
+    }
+
+    private int Precision(int weightPower) => checked(BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower));
 
     // Many squares can each be too small to change the sum so far, but matter together. Knuth's two-sum finds
     // what is lost each time a block is added. The relative error then depends on the size of a block, not on

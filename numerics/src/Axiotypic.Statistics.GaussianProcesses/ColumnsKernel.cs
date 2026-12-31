@@ -20,7 +20,7 @@ internal sealed class ColumnsKernel : Kernel
 
     // The columns are distinct, not negative and as many as the kernel needs.
     internal ColumnsKernel(Kernel kernel, int[] columns, string[] featureNames)
-        : base(kernel is ColumnsKernel ? kernel.Depth : kernel.Depth + 1, kernel.TermCount, nameof(columns))
+        : base(kernel is ColumnsKernel ? kernel.Depth : kernel.Depth + 1, kernel.Work)
     {
         FeatureNames = ImmutableCollectionsMarshal.AsImmutableArray(featureNames);
         // The outer selection still requires every column it names, including any the inner one skips.
@@ -36,6 +36,10 @@ internal sealed class ColumnsKernel : Kernel
             _columns = columns;
         }
     }
+
+    internal Kernel Inner => _kernel;
+
+    internal ReadOnlySpan<int> Columns => _columns;
 
     public override IReadOnlyList<string> FeatureNames { get; }
 
@@ -67,6 +71,12 @@ internal sealed class ColumnsKernel : Kernel
     {
         using var pair = new SelectedPair(this, x, y, stackalloc double[2 * StackLimit]);
         return _kernel.Cancels(pair.First, pair.Second, scaledCovariance);
+    }
+
+    internal override KernelInterval LeafValue(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int bits, int precision)
+    {
+        using var pair = new SelectedPair(this, x, y, stackalloc double[2 * StackLimit]);
+        return _kernel.LeafValue(pair.First, pair.Second, bits, precision);
     }
 
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)

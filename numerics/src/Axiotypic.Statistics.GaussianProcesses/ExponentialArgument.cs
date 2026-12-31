@@ -36,9 +36,16 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
 
     internal ExactProductSum ExpNegative(int precision)
     {
+        var (value, exponent) = ExpNegativeParts(precision);
+        return ExactProductSum.FromFixedPoint(value, (int)-exponent);
+    }
+
+    // A later operation may bring even an extremely small exponential back into range.
+    internal (BigInteger Value, BigInteger Exponent) ExpNegativeParts(int precision)
+    {
         if (Numerator.Sign == 0)
         {
-            return ExactProductSum.FromFixedPoint(BigInteger.One, 0);
+            return (BigInteger.One, 0);
         }
 
         // Sum the Taylor series 1 − u + u²/2! − … for u = t / 2^s, then square
@@ -46,8 +53,8 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
         // by about sqrt(precision) bits balances series terms against
         // squarings. Each squaring can double the relative error.
         var squarings = Math.Max(0, Power + 2 + (int)Math.Sqrt(precision));
-        var bits = precision + squarings;
-        var t = Root ? FloorSqrt(Numerator.DivideToFixedPoint(Denominator, 2 * precision))
+        var bits = checked(precision + squarings);
+        var t = Root ? FloorSqrt(Numerator.DivideToFixedPoint(Denominator, checked(2 * precision)))
             : Numerator.DivideToFixedPoint(Denominator, precision);
         var term = BigInteger.One << bits;
         var sum = term;
@@ -59,7 +66,7 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
 
         // Renormalize after each squaring so an exponentially small result
         // still has its full significand when a variance or weight lifts it.
-        var fractionBits = bits;
+        BigInteger fractionBits = bits;
         for (var k = 0; k < squarings; k++)
         {
             sum *= sum;
@@ -68,7 +75,7 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
             fractionBits = 2 * fractionBits - shift;
         }
 
-        return ExactProductSum.FromFixedPoint(sum, fractionBits);
+        return (sum, -fractionBits);
     }
 
     // The largest integer whose square is at most value. Newton's method descends to it from any larger start.

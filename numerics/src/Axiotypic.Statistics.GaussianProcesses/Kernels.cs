@@ -103,18 +103,16 @@ public static class Kernels
     /// <remarks>
     /// If two random functions are independent, the covariance of their sum is the sum of their covariances.
     /// For example, <c>Kernels.Constant(2) + Kernels.Linear(0.5)</c> gives 2 + 0.5 × x × y for scalar inputs x and y.
-    /// Grouping nested sums differently leaves the result unchanged. Constant and linear terms combine first,
-    /// followed by the other terms from left to right with compensation for rounding.
+    /// Grouping nested sums differently leaves the result unchanged.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
-    /// composition limits of <see cref="Kernel"/>.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public static Kernel Sum(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
         return left is AffineKernel first && right is AffineKernel second
-            ? first.Combine(second) : new SumKernel(left, right);
+            ? first.Combine(second) : CompositeKernel.Create(left, right, product: false);
     }
 
     /// <summary>Multiplies two covariance functions on the same features.</summary>
@@ -129,13 +127,12 @@ public static class Kernels
     /// Grouping nested products differently leaves the result unchanged.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
-    /// composition limits of <see cref="Kernel"/>.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public static Kernel Product(Kernel left, Kernel right)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
-        return new ProductKernel(left, right);
+        return CompositeKernel.Create(left, right, product: true);
     }
 
     // The covariance that uncertain coefficients add between two rows. The matrix is symmetric, in row-major order,

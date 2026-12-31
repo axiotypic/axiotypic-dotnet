@@ -42,10 +42,9 @@ internal enum CrossRefinement : byte
 /// The methods check the shape, values and storage before writing and retain no buffers after the call.
 /// </para>
 /// <para>
-/// To bound recursion and storage, a kernel can have at most 64 nested levels and 65,536 terms.
-/// Consecutive sums, products or column selections of the same kind count as one level.
-/// Count each use of a shared term separately. Constant and linear kernels added directly combine into one term.
-/// Exceeding either limit throws <see cref="ArgumentException"/> when you build the kernel.
+/// Regrouping a sum or a product leaves its value unchanged. For large or deeply nested expressions,
+/// the kernel builds an evaluation plan on first use. Within each pass over a pair of rows, the plan
+/// evaluates a shared kernel once for each distinct selection of input columns.
 /// </para>
 /// </remarks>
 /// <example>
@@ -65,29 +64,22 @@ internal enum CrossRefinement : byte
 /// </example>
 public abstract class Kernel
 {
-    private protected Kernel(int depth = 0, int termCount = 1, string? parameter = null)
+    private protected Kernel(int depth = 0, int work = 1)
     {
-        // Bound recursive calls and the expansion of repeated expressions such as k = k + k.
-        if (depth > 64 || termCount > 65_536)
-        {
-            throw new ArgumentException("A kernel can have at most 64 nested levels and 65,536 terms.", parameter);
-        }
-
         Depth = depth;
-        TermCount = termCount;
+        Work = work;
     }
 
-    // Adjacent sums, products or column selections take one level. Count shared terms once per use.
+    // Estimates for selecting an evaluation strategy. Neither can overflow for shared expressions.
     internal int Depth { get; }
-    internal int TermCount { get; }
+    internal int Work { get; }
 
     /// <summary>Combines independent contributions to a random function by adding their kernels.</summary>
     /// <param name="left">The first kernel.</param>
     /// <param name="right">The second kernel, applied to the same features.</param>
     /// <returns>The sum of the two kernels, as given by <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
-    /// composition limits of <see cref="Kernel"/>.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public static Kernel operator +(Kernel left, Kernel right) => Kernels.Sum(left, right);
 
     /// <summary>Multiplies the two covariances for each pair of rows.</summary>
@@ -95,8 +87,7 @@ public abstract class Kernel
     /// <param name="right">The second kernel, applied to the same features.</param>
     /// <returns>The product of the two kernels, as given by <see cref="Kernels.Product"/>.</returns>
     /// <exception cref="ArgumentNullException">A kernel is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
-    /// composition limits of <see cref="Kernel"/>.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public static Kernel operator *(Kernel left, Kernel right) => Kernels.Product(left, right);
 
     /// <summary>Gets the names of the features, in the column order that every matrix must follow. Empty if the kernel
@@ -144,8 +135,10 @@ public abstract class Kernel
             return RowPower(x, y);
         }
 
-        return maximum <= 1 ? 0 : Math.ILogB(maximum) + 1;
+        return BoundPower(maximum);
     }
+
+    internal static int BoundPower(double maximum) => maximum <= 1 ? 0 : Math.ILogB(maximum) + 1;
 
     private protected virtual int RowPower(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         Math.Max(0, EvaluateWide(x, y).Exponent + 1);
@@ -172,8 +165,7 @@ public abstract class Kernel
     /// <returns>A new kernel that adds the two covariances for each pair of rows.
     /// See <see cref="Kernels.Sum"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
-    /// composition limits of <see cref="Kernel"/>.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public Kernel Add(Kernel other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -185,8 +177,7 @@ public abstract class Kernel
     /// <returns>A new kernel that multiplies the two covariances for each pair of rows.
     /// See <see cref="Kernels.Product"/>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
-    /// <exception cref="ArgumentException">The kernels require incompatible features or the result exceeds the
-    /// composition limits of <see cref="Kernel"/>.</exception>
+    /// <exception cref="ArgumentException">The kernels require incompatible features.</exception>
     public Kernel Multiply(Kernel other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -204,7 +195,7 @@ public abstract class Kernel
     /// <exception cref="ArgumentOutOfRangeException">A position is negative or equals <see cref="int.MaxValue"/>,
     /// which would require more columns than a matrix can have.</exception>
     /// <exception cref="ArgumentException">There is no column, a column appears twice, or this kernel needs another
-    /// number of columns, or the result exceeds the nesting limit of <see cref="Kernel"/>.</exception>
+    /// number of columns.</exception>
     public Kernel OnColumns(ReadOnlySpan<int> columns)
     {
         CheckCount(columns.Length);
@@ -232,7 +223,7 @@ public abstract class Kernel
     /// name their features, they must use the same names in the same order.
     /// </remarks>
     /// <exception cref="ArgumentException">There is no column, a name is null, unknown or appears twice, or this kernel
-    /// needs other columns, or the result exceeds the nesting limit of <see cref="Kernel"/>.</exception>
+    /// needs other columns.</exception>
     public Kernel OnColumns(ReadOnlySpan<string> columns, ReadOnlySpan<string> featureNames)
     {
         var names = featureNames.ToArray();
@@ -698,6 +689,11 @@ public abstract class Kernel
         adjustment.Add(ExactCovariance(x.Get(firstRow), y.Get(secondRow)));
         return CheckResult(adjustment.GetSum());
     }
+
+    // A plan calls this only on a leaf, possibly with a column selection. Retain the
+    // significand across the full expression instead of rounding at a shared node.
+    internal virtual KernelInterval LeafValue(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int bits, int precision) =>
+        KernelInterval.From(ExactCovariance(x, y));
 
     // Both rows have the same length and finite elements.
     internal abstract double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y);

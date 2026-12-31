@@ -1,0 +1,257 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Statistics.GaussianProcesses;
+
+// Instructions are in dependency order. A shared operand has one instruction per selection
+// of input columns. Only the instruction list is shared between calls, never the row values.
+internal sealed class KernelPlan
+{
+    private readonly record struct Step(Kernel? Leaf, int Left, int Right, bool Product, int Destination = 0);
+
+    private readonly Step[] _steps;
+    private readonly int _slots;
+    private readonly int _growth;
+
+    internal KernelPlan(CompositeKernel root)
+    {
+        var steps = Compile(root);
+        var bounds = new (double Maximum, int Growth)[steps.Count];
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (step.Leaf is { } leaf)
+            {
+                CanBeNegative |= leaf.CanBeNegative;
+                var inner = leaf is ColumnsKernel columns ? columns.Inner : leaf;
+                // Allow a factor of two per exponential for repeated use in products.
+                bounds[i] = (leaf.Maximum, inner is AffineKernel affine ? affine.Growth : Kernel.BoundPower(leaf.Maximum) + 1);
+            }
+            else
+            {
+                var a = bounds[step.Left];
+                var b = bounds[step.Right];
+                var maximum = step.Product ? ProductMaximum(a.Maximum, b.Maximum) : a.Maximum + b.Maximum;
+                bounds[i] = (maximum, Growth(a.Growth, b.Growth, step.Product));
+            }
+        }
+
+        (Maximum, _growth) = bounds[^1];
+        (_steps, _slots) = AssignStorage(steps);
+    }
+
+    internal bool CanBeNegative { get; }
+    internal double Maximum { get; }
+
+    private static double ProductMaximum(double a, double b) =>
+        a == 0 || b == 0 ? 0 : ProductKernel.MultiplyBound(a, b);
+
+    // Bound the absolute sum with all signs made positive. Adding the exponents
+    // overestimates a sum but gives the same bound for every grouping. Saturation
+    // means no representable precision has reached the bound. Most calls need far less.
+    internal static int Growth(int a, int b, bool product) =>
+        (int)Math.Min(int.MaxValue, (long)a + b + (product ? 0 : 1));
+
+    internal double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int scale)
+    {
+        using var buffer = new PooledBuffer<KernelInterval>(_slots);
+        // Usually two machine words of precision resolve the last bit. Cancellation or a
+        // midpoint may require more. The starting precision affects only the number of passes.
+        for (var bits = 128; ; bits = checked(2 * bits))
+        {
+            var result = Run(buffer.Values, x, y, bits, checked(DistanceKernel.BasePrecision + scale), variance: false);
+            if (result.TryRound(scale, out var value))
+            {
+                return value;
+            }
+        }
+    }
+
+    internal ExactProductSum Expand(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int weightPower)
+    {
+        var fractionalBits = checked(DistanceKernel.BasePrecision + DistanceKernel.LiftPower + Math.Max(0, weightPower));
+        using var buffer = new PooledBuffer<KernelInterval>(_slots);
+        for (var bits = fractionalBits; ; bits = checked(2 * bits))
+        {
+            var result = Run(buffer.Values, x, y, bits, fractionalBits, variance: false);
+            if (result.TryExpand(fractionalBits, out var value))
+            {
+                return value;
+            }
+        }
+    }
+
+    internal bool TryGetVariance(out ExactProductSum variance)
+    {
+        // Only linear leaves have row-dependent variance. If a constant variance would
+        // need rounding, let prediction compute each diagonal instead of caching it.
+        variance = default;
+        if (CanBeNegative)
+        {
+            return false;
+        }
+
+        const int Bits = DistanceKernel.BasePrecision + DistanceKernel.LiftPower;
+        using var buffer = new PooledBuffer<KernelInterval>(_slots);
+        var result = Run(buffer.Values, default, default, Bits, 0, variance: true);
+        if (result.Lower != result.Upper || result.Exponent < -Bits || result.Exponent > 1024)
+        {
+            return false;
+        }
+
+        return result.TryExpand(Bits, out variance);
+    }
+
+    private KernelInterval Run(Span<KernelInterval> values, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        int bits, int fractionalBits, bool variance)
+    {
+        var precision = Growth(_growth, fractionalBits, product: true);
+        foreach (ref readonly var step in _steps.AsSpan())
+        {
+            KernelInterval result;
+            if (step.Leaf is { } leaf)
+            {
+                if (variance)
+                {
+                    leaf.TryGetVariance(out var diagonal);
+                    result = KernelInterval.From(diagonal);
+                }
+                else
+                {
+                    result = leaf.LeafValue(x, y, bits, precision);
+                }
+            }
+            else
+            {
+                ref readonly var a = ref values[step.Left];
+                ref readonly var b = ref values[step.Right];
+                result = step.Product ? a.Multiply(b) : a.Add(b, bits);
+            }
+
+            values[step.Destination] = result.Enclose(bits);
+        }
+
+        return values[_steps[^1].Destination];
+    }
+
+    private readonly record struct Operand(Kernel Kernel, int[]? Columns)
+    {
+        internal Operand Select(Kernel child)
+        {
+            if (child is not ColumnsKernel selection)
+            {
+                return new(child, Columns);
+            }
+
+            var columns = selection.Columns.ToArray();
+            if (Columns is not null)
+            {
+                for (var i = 0; i < columns.Length; i++)
+                {
+                    columns[i] = Columns[columns[i]];
+                }
+            }
+
+            return new(selection.Inner, columns);
+        }
+
+        public bool Equals(Operand other) =>
+            Kernel == other.Kernel && Columns.AsSpan().SequenceEqual(other.Columns);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(Kernel);
+            foreach (var column in Columns.AsSpan())
+            {
+                hash.Add(column);
+            }
+
+            return hash.ToHashCode();
+        }
+    }
+
+    private static List<Step> Compile(Kernel root)
+    {
+        var pending = new Stack<Operand>();
+        var indices = new Dictionary<Operand, int>();
+        var steps = new List<Step>();
+        pending.Push(new(root, null));
+        while (pending.TryPeek(out var operand))
+        {
+            Step step;
+            if (operand.Kernel is CompositeKernel pair)
+            {
+                var left = operand.Select(pair.Left);
+                if (!indices.TryGetValue(left, out var a))
+                {
+                    pending.Push(left);
+                    continue;
+                }
+
+                var right = operand.Select(pair.Right);
+                if (!indices.TryGetValue(right, out var b))
+                {
+                    pending.Push(right);
+                    continue;
+                }
+
+                step = new(null, a, b, pair.IsProduct);
+            }
+            else
+            {
+                var leaf = operand.Columns is null ? operand.Kernel : new ColumnsKernel(operand.Kernel, operand.Columns, []);
+                step = new(leaf, 0, 0, false);
+            }
+
+            indices.Add(pending.Pop(), steps.Count);
+            steps.Add(step);
+        }
+
+        return steps;
+    }
+
+    // Reuse a slot immediately after its last read. A long chain needs only a few live values
+    // even if its intermediate exponents grow by one bit at each multiplication.
+    private static (Step[] Steps, int Slots) AssignStorage(List<Step> steps)
+    {
+        var last = new int[steps.Count];
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (step.Leaf is null)
+            {
+                last[step.Left] = last[step.Right] = i;
+            }
+        }
+
+        var available = new Stack<int>();
+        var slots = 0;
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (step.Leaf is null)
+            {
+                var a = steps[step.Left].Destination;
+                var b = steps[step.Right].Destination;
+                if (last[step.Left] == i)
+                {
+                    available.Push(a);
+                }
+
+                if (step.Right != step.Left && last[step.Right] == i)
+                {
+                    available.Push(b);
+                }
+
+                step = step with { Left = a, Right = b };
+            }
+
+            steps[i] = step with { Destination = available.TryPop(out var slot) ? slot : slots++ };
+        }
+
+        return (steps.ToArray(), slots);
+    }
+}

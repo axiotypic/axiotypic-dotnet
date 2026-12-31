@@ -34,15 +34,24 @@ internal sealed class AffineKernel : Kernel
         _exactLinear.AddProduct(linearVariance, 1);
         _exactConstant.AddProduct(constantVariance, 1);
         (_linear, _constant) = (linearVariance, constantVariance);
+        Growth = linearVariance == 0 ? BoundPower(constantVariance) : LinearGrowth;
     }
 
-    private AffineKernel(in ExactProductSum linear, in ExactProductSum constant, CoefficientPair[] pairs)
+    private AffineKernel(in ExactProductSum linear, in ExactProductSum constant, CoefficientPair[] pairs,
+        int work = 1, int growth = LinearGrowth)
+        : base(work: work)
     {
+        Growth = growth;
         _pairs = pairs;
         (_exactLinear, _exactConstant) = (linear, constant);
         (_linear, _constant) = (linear.GetSum(), constant.GetSum());
         (_linearError, _constantError) = (RoundingError(linear, _linear), RoundingError(constant, _constant));
     }
+
+    // A trend adds at most 2^62 products of three doubles, each smaller than 2^3072.
+    // Carry the original bound through folding so grouping cannot change the precision.
+    private const int LinearGrowth = 3072 + 62;
+    internal int Growth { get; }
 
     internal AffineKernel Combine(AffineKernel other)
     {
@@ -50,7 +59,8 @@ internal sealed class AffineKernel : Kernel
         linear.Add(other._exactLinear);
         var constant = _exactConstant;
         constant.Add(other._exactConstant);
-        return new AffineKernel(linear, constant, [.. _pairs, .. other._pairs]);
+        return new AffineKernel(linear, constant, [.. _pairs, .. other._pairs],
+            CompositeKernel.CombinedWork(this, other), KernelPlan.Growth(Growth, other.Growth, product: false));
     }
 
     // The covariance of a linear trend, from the symmetric covariance matrix of its coefficients. Equal and independent

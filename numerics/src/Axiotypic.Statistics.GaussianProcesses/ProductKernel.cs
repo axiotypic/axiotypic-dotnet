@@ -6,11 +6,11 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Statistics.GaussianProcesses;
 
 // The product of several covariances. Nested products share one list, so their grouping does not affect the result.
-internal sealed class ProductKernel : CompositeKernel<ProductKernel>
+internal sealed class ProductKernel : CompositeKernel
 {
     private Kernel[]? _factors;
 
-    internal ProductKernel(Kernel left, Kernel right) : base(left, right)
+    internal ProductKernel(Kernel left, Kernel right) : base(left, right, product: true)
     {
         // Two factors already form a flat product. Longer chains need a traversal only when used.
         if (left is not ProductKernel && right is not ProductKernel)
@@ -47,7 +47,7 @@ internal sealed class ProductKernel : CompositeKernel<ProductKernel>
     }
 
     // A later factor can amplify a rounded-down bound. An unknown bound requests the more precise check.
-    private static double MultiplyBound(double product, double factor)
+    internal static double MultiplyBound(double product, double factor)
     {
         var next = product * factor;
         return double.IsNormal(next) ? next : double.PositiveInfinity;
