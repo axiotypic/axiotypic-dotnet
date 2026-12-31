@@ -94,6 +94,9 @@ public sealed class TableBlockTests
             new(hidden) { RoundedDigits = 4 },
             new(new TableBlock(hidden) { RoundedDigits = 4 }) { Notes = ["Mine."] },
             new(Rounded(options, 3)) { RoundedDigits = 4 },
+
+            // The caller asks for the note also with the number that the table has already.
+            new(Rounded(options with { MaxDigits = 4 }, 3, 1)) { RoundedDigits = 4 },
         ];
         Assert.All(tables, table => Assert.All(InEachFormat(table, options), text =>
         {
