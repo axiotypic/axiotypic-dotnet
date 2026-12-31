@@ -304,6 +304,9 @@ A pass that counts the rows of every cluster can finish. A canceled fit returns 
 check before they read the features and before each block. If the request comes before the call, the destination of
 `AssignInto` does not change. After a later request, it can hold some results.
 
+After a projection, a `KMeansPipeline` also checks before and after the decomposition that finds the axes, which cannot
+stop on the way. The fit and the assignment of new rows check before they project each row.
+
 ### Differential equation solvers
 
 Both scalar and vector [`Ode.Solve`][ode] calls check after every attempt, including a rejected step.

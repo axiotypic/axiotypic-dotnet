@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
@@ -22,6 +23,9 @@ public sealed class KMeansModel
         SumOfSquaredDistances = sumOfSquaredDistances;
         Iterations = iterations;
     }
+
+    // The centers, one complete row after another.
+    internal double[] State => _centers;
 
     /// <summary>Number of training features.</summary>
     public int FeatureCount { get; }
@@ -43,9 +47,15 @@ public sealed class KMeansModel
     /// <summary>Number of times that the best start assigned the training rows to centers.</summary>
     public int Iterations { get; }
 
+    /// <summary>Gets what a saved file of this model keeps from the training rows.</summary>
+    /// <remarks>It is always <see cref="SavedTrainingData.None"/>. That does not make a file anonymous. If a cluster
+    /// had one training row before the last iteration, its center is that row. The last iteration can move rows, so the
+    /// sizes of the clusters at the end do not rule this out.</remarks>
+    public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
+
     /// <summary>Returns the zero-based number of the closest center for each row.</summary>
-    /// <remarks>It compares squared distances after rounding to double precision. If several are equal, the lowest number
-    /// wins.</remarks>
+    /// <remarks>It calculates the squared distances in double precision and compares the results. If several are equal, the
+    /// lowest number wins. Rounding can decide between centers that are equally close or almost so.</remarks>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
     /// <param name="cancellationToken">Stops the call before it reads the features, or between blocks of rows.</param>
     /// <exception cref="ArgumentException">The number of columns differs from the training data, or a value is not
@@ -59,7 +69,7 @@ public sealed class KMeansModel
         var view = features.AsReadOnlyTensorSpan();
         var output = new int[DenseData.CheckWidth(view, FeatureCount)];
         DenseData.CheckFeatures(view);
-        AssignChecked(view, output, cancellationToken);
+        AssignValidated(view, output, 0, cancellationToken);
         return output;
     }
 
@@ -84,7 +94,7 @@ public sealed class KMeansModel
         }
 
         DenseData.CheckFeatures(features, destination);
-        AssignChecked(features, destination, cancellationToken);
+        AssignValidated(features, destination, 0, cancellationToken);
     }
 
     /// <summary>Returns the zero-based number of the closest center for each row of any number type.</summary>
@@ -100,8 +110,29 @@ public sealed class KMeansModel
             cancellationToken);
     }
 
-    private void AssignChecked(in ReadOnlyTensorSpan<double> features, Span<int> destination,
-        CancellationToken cancellationToken)
+    /// <summary>Writes this model to a stream as one complete file, and leaves the stream open.</summary>
+    /// <remarks>The file holds the centers in the order of the cluster numbers, <see cref="SumOfSquaredDistances"/> and
+    /// <see cref="Iterations"/>. It holds no training rows and no names of columns. Other threads can assign rows meanwhile.
+    /// Read the file with <see cref="Load"/>.</remarks>
+    /// <param name="destination">Receives nothing if the file exceeds a limit.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        ClustersFormat.Save(destination, null, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
+    /// <remarks>The new model assigns every row to the same cluster as the original. It cannot continue training. Use
+    /// <see cref="FittedKMeansPipeline.Load"/> for clusters that were saved with a projection.</remarks>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or holds
+    /// clusters after a projection.</exception>
+    public static KMeansModel Load(Stream source, SavedFileLimits? limits = null) =>
+        ClustersFormat.LoadModel(source, limits ?? SavedFileLimits.Default);
+
+    // The features can be a block of a larger matrix. An error then counts its row from the first row of that matrix.
+    internal void AssignValidated(in ReadOnlyTensorSpan<double> features, Span<int> destination,
+        int firstRow, CancellationToken cancellationToken)
     {
         // Only the smallest distances of one block of rows exist at a time.
         Span<double> squares = stackalloc double[ClosestCenters.BlockRows(FeatureCount)];
@@ -115,7 +146,7 @@ public sealed class KMeansModel
             if (far >= 0)
             {
                 throw new OverflowException(
-                    $"The squared distance from row {start + far} to every center is outside the finite double range.");
+                    $"The squared distance from row {firstRow + start + far} to every center is outside the finite double range.");
             }
         }
     }

@@ -38,9 +38,9 @@ shows the memory that a matrix with every distance would need.
 | 50,000 | 100 | 64 | 4 | 62.2 | 2.7 | 21.9 | 24.4 |
 
 A fit keeps the closest center of each row and its squared distance. They take 12 bytes per row, or 2.3 MiB for 200,000
-rows. The rest of the allocation holds the centers and the sums behind the next ones. Up to 32 parts of the rows each
-have their own sums, so this part grows with the number of clusters and features. The memory for distances grows only
-with the number of workers.
+rows. The rest of the allocation holds the centers and the two sets of sums behind the next ones. Up to 32 parts of the
+rows each have their own sums, so this part grows with the number of clusters and features. The memory for distances
+grows only with the number of workers.
 
 Four workers took 40% to 63% of the time of one. The gain was largest with 512 clusters.
 
