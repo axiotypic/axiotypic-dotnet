@@ -24,6 +24,7 @@ internal enum Operation
     Thresholds, OrderedLogistic,
     LogProportions, Multinomial, MultinomialOfLog,
     ValueRange,
+    ZeroSum,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>

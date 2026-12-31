@@ -25,6 +25,12 @@ Axiotypic.Statistics.Bayesian.CompiledModel.CompareChains(Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.CompiledModel.ToPredictor(Axiotypic.Statistics.Bayesian.ParameterDraws! draws, string! response, Axiotypic.Statistics.Modeling.PredictorOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
 Axiotypic.Statistics.Bayesian.Dirichlet
 Axiotypic.Statistics.Bayesian.Dirichlet.Dirichlet(params Axiotypic.Statistics.Bayesian.DistributionInput[]! shapes) -> void
+Axiotypic.Statistics.Bayesian.EffectTable
+Axiotypic.Statistics.Bayesian.EffectTable.Columns.get -> Axiotypic.Statistics.Bayesian.Dimension!
+Axiotypic.Statistics.Bayesian.EffectTable.Rows.get -> Axiotypic.Statistics.Bayesian.Dimension!
+Axiotypic.Statistics.Bayesian.EffectTable.Values.get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.EffectTable.this[Axiotypic.Statistics.Modeling.GroupIndex! rows, Axiotypic.Statistics.Modeling.GroupIndex! columns].get -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.EffectTable.this[int row, int column].get -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.GroupedProportions
 Axiotypic.Statistics.Bayesian.GroupedProportions.Categories.get -> Axiotypic.Statistics.Bayesian.Dimension!
 Axiotypic.Statistics.Bayesian.GroupedProportions.Groups.get -> Axiotypic.Statistics.Modeling.GroupIndex!
@@ -49,6 +55,7 @@ Axiotypic.Statistics.Bayesian.Model.LeaveOut(Axiotypic.Statistics.Bayesian.Refit
 Axiotypic.Statistics.Bayesian.Model.RefitFlagged(Axiotypic.Statistics.Bayesian.PredictiveScore! score, Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.HeldOutInputs inputs, int workers = 1, Axiotypic.Statistics.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Statistics.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RefitReport!
 Axiotypic.Statistics.Bayesian.Model.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.Model.ZeroSumEffects(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! dimension) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.Model.ZeroSumTable(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! rows, Axiotypic.Statistics.Bayesian.Dimension! columns) -> Axiotypic.Statistics.Bayesian.EffectTable!
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.OrderedLogistic! distribution, Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> void
@@ -58,6 +65,7 @@ Axiotypic.Statistics.Bayesian.ModelScope.Proportions(string! name, Axiotypic.Sta
 Axiotypic.Statistics.Bayesian.ModelScope.ProportionsBy(string! name, Axiotypic.Statistics.Bayesian.Dirichlet! prior, Axiotypic.Statistics.Modeling.GroupIndex! groups, Axiotypic.Statistics.Bayesian.Dimension? dimension = null) -> Axiotypic.Statistics.Bayesian.GroupedProportions!
 Axiotypic.Statistics.Bayesian.ModelScope.Thresholds(string! name, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Bayesian.RealDistribution! first, Axiotypic.Statistics.Bayesian.RealDistribution? gaps = null, Axiotypic.Statistics.Modeling.GroupIndex? groups = null) -> Axiotypic.Statistics.Bayesian.ThresholdsExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.ZeroSumEffects(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! dimension) -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ModelScope.ZeroSumTable(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! rows, Axiotypic.Statistics.Bayesian.Dimension! columns) -> Axiotypic.Statistics.Bayesian.EffectTable!
 Axiotypic.Statistics.Bayesian.Multinomial
 Axiotypic.Statistics.Bayesian.Multinomial.LogProbabilities(Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Multinomial.Multinomial(Axiotypic.Statistics.Bayesian.Expr! probabilities) -> void

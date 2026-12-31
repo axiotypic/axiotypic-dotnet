@@ -76,6 +76,28 @@ public sealed partial class Dimension
         return new Dimension(groups.Name, groups.Count) { Groups = groups };
     }
 
+    // Names each cell of a table after its row and its column. The cells of a row are side by side.
+    internal static Dimension ForCells(Dimension rows, Dimension columns)
+    {
+        var names = new string[checked(rows.Length * columns.Length)];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var (row, column) = Math.DivRem(i, columns.Length);
+            names[i] = $"{Component(rows, row)}, {Component(columns, column)}";
+        }
+
+        return new Dimension($"{rows.Name}, {columns.Name}", names);
+
+        // Quote a component that could be mistaken for part of its neighbor. Double any quotes inside it.
+        static string Component(Dimension dimension, int element)
+        {
+            var text = dimension.ElementLabel(element) ?? $"{element}";
+            return text.AsSpan().ContainsAny(',', '"')
+                ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
+                : text;
+        }
+    }
+
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
 

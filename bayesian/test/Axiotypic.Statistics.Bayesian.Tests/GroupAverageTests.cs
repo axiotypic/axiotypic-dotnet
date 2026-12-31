@@ -527,7 +527,7 @@ public sealed class GroupAverageTests
             var length = operation switch
             {
                 Operation.Concat => 4,
-                Operation.LogProportions => 2,
+                Operation.LogProportions or Operation.ZeroSum => 2,
                 _ => 1,
             };
             // The indices of a multinomial are counts.
@@ -573,6 +573,7 @@ public sealed class GroupAverageTests
             new(Operation.MultinomialOfLog, 2, three, data: [0, 0], indices: [0, 3, 1, 2, 0, 0]),
             new(Operation.MultinomialOfLog, 2, four, data: [0, 0], indices: [0, 3, 2, 0]),
             new(Operation.LogProportions, 3, two), new(Operation.LogProportions, 6, four),
+            new(Operation.ZeroSum, 3, two), new(Operation.ZeroSum, 6, four),
             new(Operation.Gather, 2, three, indices: [2, 0]), new(Operation.CumulativeSum, 3, three), Expr.Join(two, three),
             new(Operation.Thresholds, 6, two, four),
             new(Operation.OrderedLogistic, 2, two, three, indices: [-1, 0, 1, -1, 2, -1]),

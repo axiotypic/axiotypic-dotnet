@@ -553,7 +553,10 @@ internal static class ElementDependencies
             case Operation.Multinomial or Operation.MultinomialOfLog:
                 yield return (node.Left!, Reading.Product, 0);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights:
+            // The first of the two steps for a table reads one row at a time. Each result of the second still depends on all
+            // the values, so the answer for the table is exact.
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                Operation.ZeroSum:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
