@@ -880,7 +880,8 @@ A failure has no fitted counts. `Error` gives the reason.
   contradict one another or force a cell to zero. For a small table, `SupportAnalysis.Find` can
   [distinguish these cases](#find-forced-zeros).
 - The fit requires the smallest count to exceed the largest correction that the remaining errors could require.
-  `Diagnostics` reports both numbers. Rounding can prevent a fit when a count is below about 10⁻¹³ of the largest total.
+  `Diagnostics` reports both numbers. If rounding could hide a forced zero, the fit adds the totals again and includes
+  the lost digits in the bound. Rounding can prevent a fit when a count is below about 10⁻¹³ of the largest total.
   If impossible cells make some totals depend on others, the fit checks those equalities with whole numbers. For
   example, if only the diagonal is possible, each row total must equal its column total, even with a loose tolerance.
   A failed check gives an infinite `LargestCorrection`. The bound can be larger when the possible cells are not
@@ -942,6 +943,7 @@ match MatrixIpf.Fit problem with
   that sweep has infinite error. The next sweep can still use the finite log counts.
 - `NotConverged` keeps the errors but gives no counts. Slow convergence alone cannot tell you whether the targets are
   possible or a zero is forced. `NumericalFailure` means a calculation exceeded the available range or precision.
+  For example, a score times a fitted count can be so small that rounding hides a discrepancy in the total.
 
 ## Find forced zeros
 
@@ -1546,6 +1548,10 @@ The fit needs no design matrix if the possible cells are every combination of so
 or columns are missing. Otherwise, add the larger of the estimates for the design matrix and the exact check of
 dependent totals. The latter uses [SupportWorkspace](SupportWorkspace.cs) with the number of candidate columns as
 the limit on independent equations.
+
+When no design matrix is needed, the fit can subtract large offsets exactly with integers. If the spacing between
+adjacent doubles at any possible cell's offset exceeds 10⁻¹², add L four-byte indices and one integer per possible
+cell. Allow 16 bytes per integer plus space for 2,098 + g bits, rounded up to whole 64-bit words.
 
 For a [fit on the boundary](#fit-on-the-boundary), `MaxWorkspaceBytes` limits the sum of the estimates for the full
 and reduced tables. The search for forced zeros comes first and frees its storage. It must stay within the same

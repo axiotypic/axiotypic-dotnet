@@ -34,7 +34,8 @@ public sealed class SweepDiagnostics
 
     /// <summary>Gets the largest absolute difference divided by the larger of one and the absolute target, after the last
     /// sweep.</summary>
-    /// <remarks>It is NaN if the offsets are too far apart or a nonzero score product rounds to zero.</remarks>
+    /// <remarks>It can be NaN if the offsets are too far apart or a score product is too small to keep its rounding error.
+    /// </remarks>
     public double MaximumScaledMarginError { get; }
 
     /// <summary>Gets the position in <see cref="MarginProblem.Margins"/> or the design column with the largest scaled error.
@@ -49,7 +50,8 @@ public sealed class SweepDiagnostics
 
     /// <summary>Gets a numerical bound on the change to any one count needed to remove the remaining margin errors.</summary>
     /// <remarks>
-    /// For <see cref="Ipf"/>, this is positive infinity if the check of dependent totals fails.
+    /// For <see cref="Ipf"/>, the bound includes an allowance for lost digits when they could hide a forced zero.
+    /// It is positive infinity if the check of dependent totals fails.
     /// The fit requires <see cref="SmallestFittedCount"/> to exceed this bound. In exact arithmetic, the corrected counts
     /// would then all be positive. This is the condition for a finite fit. Rounding can prevent the check from passing
     /// when the smallest count is below about 1e-13 of the largest total.
