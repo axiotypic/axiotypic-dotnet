@@ -28,6 +28,12 @@ if (args is ["tables", var folder])
     return;
 }
 
+if (args is ["calibration"])
+{
+    Array.ForEach([KnownFaults.CalibrationHeader, .. KnownFaults.Calibrate()], Console.WriteLine);
+    return;
+}
+
 // A fourth argument names a copy of the published golf data.
 if (args is [_, _, _, var path])
 {
@@ -37,7 +43,7 @@ if (args is [_, _, _, var path])
 if (args is not [var name, var from, var datasets, ..])
 {
     throw new ArgumentException("Give an experiment (known, unseen, published, pilot, depth, chains, golf, forms, refits, repairs, faults, library or selection), the first dataset and how many. "
-        + "Or give tables and a folder.");
+        + "Or give calibration alone, or tables and a folder.");
 }
 
 int first = int.Parse(from, CultureInfo.InvariantCulture), count = int.Parse(datasets, CultureInfo.InvariantCulture);

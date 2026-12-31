@@ -16,8 +16,8 @@ dotnet run --file docs/bayesian-diagnosis/Trial.cs -c Release -- known 201 8
 ```
 
 Replace `known 201 8` with one of these to write the other files. `tables docs/bayesian-diagnosis` prints the tables on
-this page. Most commands take one to four minutes on four cores. `published`, `chains`, `pilot` and `faults` take
-longer.
+this page. Most commands take one to four minutes on four cores. `published`, `chains`, `pilot`,
+`calibration` and `faults` take longer.
 
 | Arguments | File |
 | --- | --- |
@@ -31,6 +31,7 @@ longer.
 | `refits 101 6` | [refits.csv](refits.csv) |
 | `repairs 201 12` | [repairs.csv](repairs.csv) |
 | `depth 201 8` | [depth.csv](depth.csv) |
+| `calibration` | [calibration.csv](calibration.csv) |
 | `faults 2001 10` | [faults.csv](faults.csv) |
 | `library 1 6` | [library.csv](library.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
@@ -655,9 +656,9 @@ tries, the better the winner looks and the worse it is.
 this page, and the same models with their fix, to many datasets. It asks two questions about each fault:
 
 - **Does the fault show its sign?** For 12 faults the sign is one warning of `CheckSampling` that most of the faulty
-  fits raise. The other 6 models sample well but do not suit the data. For 5 of them the sign is an unusual spread,
-  largest or smallest value, compared with data simulated from the fit. For the prior far from the data it is an unusual
-  mean, compared with data simulated from the prior.
+  fits raise. An undefined value does not count, because it has another cause. The other 6 models sample well but do not
+  suit the data. For 5 of them the sign is an unusual spread, largest or smallest value, compared with data simulated
+  from the fit. For the prior far from the data it is an unusual mean, compared with data simulated from the prior.
 - **Is the fit clean with the fix?** It must pass `CheckSampling` and not show the sign.
 
 The advice of `CheckSampling` rests on both answers. If a later change to the sampler alters them, the test fails and
@@ -666,8 +667,17 @@ the advice needs another look.
 Each platform rounds differently, so a single fit is not a safe test. The test counts fits instead. We set its limits
 before the run that confirmed them:
 
-1. We fitted datasets 1001 to 1200 and counted how often each fault shows its sign and each fit is clean with the fix.
-   For three faults that are slow to sample, we fitted 80 datasets with the fault and 210 with the fix.
+1. We counted how often each fault shows its sign and each fit is clean with the fix. The counts are in
+   [calibration.csv](calibration.csv). No dataset was fitted twice with the same model:
+
+   | Faults | Datasets with the fault | Datasets with the fix |
+   | --- | --- | --- |
+   | The three that reach the depth limit, which are slow | 1001 to 1050 and 1101 to 1130 | 1001 to 1050 and 1101 to 1260 |
+   | All others | 1001 to 1200 | 1001 to 1200 |
+
+   The slow faults got datasets 1001 to 1050 first. We then added the others, to allow a higher limit. We chose how many
+   to add before we fitted them.
+
 2. A count only estimates the true rate. So we took a cautious rate, the lower end of a one-sided 95% exact interval.
    For 200 of 200 it is 98.5%.
 3. Each limit is the highest one that a model with the cautious rate would miss at most once in 3,600 runs.

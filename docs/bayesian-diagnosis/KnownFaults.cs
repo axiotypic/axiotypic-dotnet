@@ -24,6 +24,7 @@ internal readonly record struct FaultCounts(int Shown, int Clean);
 internal static class KnownFaults
 {
     internal const string Header = "fault,firstDataset,shown,faultyFits,clean,fixedFits,withinLimits";
+    internal const string CalibrationHeader = "fault,shown,faultyFits,clean,fixedFits";
     internal const int Fixed = 20;
 
     internal static readonly KnownFault[] All =
@@ -48,18 +49,22 @@ internal static class KnownFaults
         new("prior-conflict", null, 10, 7, 16),
     ];
 
-    /// <summary>Runs the test once for a fault. Each fit uses one thread, so the fits run side by side.</summary>
-    internal static FaultCounts Count(KnownFault fault, int first, CancellationToken token = default)
+    /// <summary>Runs the test once for a fault, on datasets from the first one up.</summary>
+    internal static FaultCounts Count(KnownFault fault, int first, CancellationToken token = default) =>
+        Count(fault, [.. Enumerable.Range(first, fault.Faulty)], [.. Enumerable.Range(first, Fixed)], token);
+
+    // Each fit uses one thread, so the fits run side by side.
+    private static FaultCounts Count(KnownFault fault, int[] faulty, int[] repaired, CancellationToken token = default)
     {
         var variants = ((Case[])[.. Case.All, .. Unseen.All, .. Published.All]).Single(c => c.Name == fault.Name).Variants;
         var original = variants.Single(v => v.Name == "original");
-        var repaired = variants.Single(v => v.Name == "fix");
+        var fix = variants.Single(v => v.Name == "fix");
         int shown = 0, clean = 0;
         var parallel = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = token };
-        Parallel.For(0, fault.Faulty + Fixed, parallel, i =>
+        Parallel.For(0, faulty.Length + repaired.Length, parallel, i =>
         {
-            var changed = i >= fault.Faulty;
-            var (passed, sign) = Fit(changed ? repaired : original, fault, first + (changed ? i - fault.Faulty : i));
+            var changed = i >= faulty.Length;
+            var (passed, sign) = Fit(changed ? fix : original, fault, changed ? repaired[i - faulty.Length] : faulty[i]);
             // A model that does not suit the data must also pass the sampling check, because that is what makes the fault easy to miss.
             if (!changed && sign && (passed || fault.Warning is not null))
             {
@@ -75,12 +80,23 @@ internal static class KnownFaults
 
     private static (bool Passed, bool Sign) Fit(Variant variant, KnownFault fault, int seed)
     {
-        var model = variant.Build(seed);
-        var fit = model.Sample(variant.Options(new NutsOptions((ulong)(1000 + seed)) { MaxDegreeOfParallelism = 1 }));
-        var check = fit.CheckSampling();
-        return (check.Passed, fault.Warning is { } warning ? check.Findings.Any(f => f.Diagnostic == warning)
-            : fault.Name == "prior-conflict" ? MeanIsUnusual(model) : ValuesAreUnusual(model, fit));
+        try
+        {
+            var model = variant.Build(seed);
+            var fit = model.Sample(variant.Options(new NutsOptions((ulong)(1000 + seed)) { MaxDegreeOfParallelism = 1 }));
+            var check = fit.CheckSampling();
+            return (check.Passed, fault.Warning is { } warning ? Shows(check.Findings, warning)
+                : fault.Name == "prior-conflict" ? MeanIsUnusual(model) : ValuesAreUnusual(model, fit));
+        }
+        catch (Exception e)
+        {
+            throw new InvalidOperationException($"{fault.Name}, {variant.Name}, dataset {seed}: {e.Message}", e);
+        }
     }
+
+    /// <summary>Whether a value outside its limit raised the warning. An undefined value has another cause and other advice.</summary>
+    internal static bool Shows(IEnumerable<SamplingFinding> findings, SamplingDiagnostic warning) =>
+        findings.Any(f => f.Diagnostic == warning && !double.IsNaN(f.Value));
 
     // The limits of 0.01 and 0.005 are the ones that the trial set for its rules.
     private static bool ValuesAreUnusual(Model model, Posterior fit)
@@ -105,4 +121,15 @@ internal static class KnownFaults
         let counts = Count(fault, start)
         let within = counts.Shown >= fault.Shown && counts.Clean >= fault.Clean
         select FormattableString.Invariant($"{fault.Name},{start},{counts.Shown},{fault.Faulty},{counts.Clean},{Fixed},{(within ? 1 : 0)}")];
+
+    /// <summary>Counts on the datasets that set the limits. No dataset occurs twice for the same model.</summary>
+    internal static string[] Calibrate() => [.. All.Select(fault =>
+    {
+        // A fault that is slow to sample got 50 datasets first. We then added 30 with the fault and 160 with the fix.
+        var slow = fault.Faulty == 4;
+        int[] start = [.. Enumerable.Range(1001, slow ? 50 : 200)];
+        int[] faulty = slow ? [.. start, .. Enumerable.Range(1101, 30)] : start, repaired = slow ? [.. start, .. Enumerable.Range(1101, 160)] : start;
+        var counts = Count(fault, faulty, repaired);
+        return FormattableString.Invariant($"{fault.Name},{counts.Shown},{faulty.Length},{counts.Clean},{repaired.Length}");
+    })];
 }
