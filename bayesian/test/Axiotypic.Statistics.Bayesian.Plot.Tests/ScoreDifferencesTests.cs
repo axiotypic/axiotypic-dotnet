@@ -122,28 +122,59 @@ public sealed class ScoreDifferencesTests
     [InlineData("warning:C original:A mixed:B refit:A original:C original:C mixed:B")]
     [InlineData("mixed:D refit:C warning:B original:A")]
     [InlineData("warning:B warning:A warning:B")]
+    [InlineData("original:b warning:B original:A warning:a")]
     public void EveryMixtureOfStatusesKeepsTheCategoriesInOrderOfAppearance(string units)
     {
         ArgumentNullException.ThrowIfNull(units);
-        var (score, original) = PartlyRefitted();
-        var baseline = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
-        var pairs = ModelComparison.Compare(baseline, score).ByUnit(Predictors);
-        var mixed = ModelComparison.Compare(score, original).ByUnit(Predictors);
-        (string Key, string Label, PairedScore Pair)[] statuses =
-        [
-            ("original", "Original score", pairs[0].Pair),
-            ("refit", "Exact refit", pairs[2].Pair),
-            ("warning", "Unresolved warning", pairs[1].Pair),
-            ("mixed", "Refit and warning", mixed[2].Pair),
-        ];
+        var (statuses, rows) = Units(units);
         var parts = units.Split(' ').Select(unit => unit.Split(':')).ToArray();
-        var rows = parts.Select(part => (statuses.Single(status => status.Key == part[0]).Pair, part[1])).ToArray();
         var series = statuses
             .Select(status => (status.Key, status.Label, Rows: Enumerable.Range(0, parts.Length).Where(i => parts[i][0] == status.Key).ToArray()))
             .Where(item => item.Rows.Length > 0)
             .ToArray();
 
         CheckCategories(rows, parts.Select(part => part[1]).Distinct(StringComparer.Ordinal).ToArray(), series);
+    }
+
+    // The names are in neither alphabetical order nor its reverse. There are enough of them for the set to grow several times.
+    [Fact]
+    public void ManyCategoriesKeepTheirOrderOfAppearance()
+    {
+        var names = Enumerable.Range(0, 60).Select(i => $"c{i * 37 % 60}").ToArray();
+        var rows = Units(string.Join(' ', names.Select((name, i) => $"{(i % 3 == 0 ? "warning" : "original")}:{name}"))).Rows;
+
+        // Plot takes the order of a plain column from its values, and refuses layers whose orders differ.
+        var plain = Mark.Points(Column.Copy(names), Column.Copy(new double[names.Length])).WithKey("plain");
+        AssertPrepares(Figure.Single(DrawCategories(rows).Panels[0].Add(plain)));
+    }
+
+    [Theory]
+    [InlineData("original:A warning:A warning:B original:B", "original:A original:B")]
+    [InlineData("original:A warning:B refit:C", "original:A original:B original:C")]
+    [InlineData("warning:C original:A mixed:B original:C", "warning:C warning:A warning:B")]
+    public void AFigureWithSeveralStatusesSharesItsAxisWithOneStatus(string units, string others)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        ArgumentNullException.ThrowIfNull(others);
+        var several = DrawCategories(Units(units).Rows).Panels[0];
+        var one = DrawCategories(Units(others).Rows).Panels[0];
+
+        AssertPrepares(Figure.Grid(2, 1, several, one).WithSharedX());
+        AssertPrepares(Figure.Grid(2, 1, one, several).WithSharedX());
+    }
+
+    [Theory]
+    [InlineData("original:A warning:A warning:B original:B")]
+    [InlineData("original:A warning:B refit:C")]
+    [InlineData("warning:C original:A mixed:B original:C")]
+    public void AFigureWithSeveralStatusesTakesAPlainLayerOfItsCategories(string units)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        var rows = Units(units).Rows;
+        var categories = rows.Select(row => row.Predictor).Distinct(StringComparer.Ordinal).ToArray();
+        var plain = Mark.Points(Column.Copy(categories), Column.Copy(new double[categories.Length])).WithKey("plain");
+
+        AssertPrepares(Figure.Single(DrawCategories(rows).Panels[0].Add(plain)));
     }
 
     [Fact]
@@ -193,6 +224,24 @@ public sealed class ScoreDifferencesTests
         Assert.Throws<ArgumentException>(() => BayesPlots.ScoreDifferences(rows, " ", "visit", "first", "second"));
     }
 
+    /// <summary>Makes a row for each status and category, such as "warning:A". Rows with one status have the same scores.</summary>
+    private static ((string Key, string Label, PairedScore Pair)[] Statuses, (PairedScore Pair, string Predictor)[] Rows) Units(string units)
+    {
+        var (score, original) = PartlyRefitted();
+        var baseline = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
+        var pairs = ModelComparison.Compare(baseline, score).ByUnit(Predictors);
+        var mixed = ModelComparison.Compare(score, original).ByUnit(Predictors);
+        (string Key, string Label, PairedScore Pair)[] statuses =
+        [
+            ("original", "Original score", pairs[0].Pair),
+            ("refit", "Exact refit", pairs[2].Pair),
+            ("warning", "Unresolved warning", pairs[1].Pair),
+            ("mixed", "Refit and warning", mixed[2].Pair),
+        ];
+        var rows = units.Split(' ').Select(unit => unit.Split(':')).Select(part => (statuses.Single(status => status.Key == part[0]).Pair, part[1])).ToArray();
+        return (statuses, rows);
+    }
+
     // Units b and c have warnings. The refit of b fails, and the refit of c succeeds.
     private static (PredictiveScore Score, PredictiveScore Original) PartlyRefitted()
     {
@@ -221,8 +270,8 @@ public sealed class ScoreDifferencesTests
     private static void CheckCategories(IReadOnlyList<(PairedScore Pair, string Predictor)> rows, string[] categories,
         params (string Key, string Label, int[] Rows)[] series)
     {
-        var figure = BayesPlots.ScoreDifferencesByCategory(rows, "Process", "batch", "first", "second");
-        Assert.True(figure.TryPrepare(out _, out var diagnostics), string.Join('\n', diagnostics.Select(item => item.Message)));
+        var figure = DrawCategories(rows);
+        AssertPrepares(figure);
         Assert.Equal(["equal", .. series.Select(item => item.Key)], Assert.Single(figure.Panels).Layers.Select(layer => layer.Key));
 
         // The description lists the text of the figure: the axis titles, the categories, the vertical ticks and the legend.
@@ -246,6 +295,7 @@ public sealed class ScoreDifferencesTests
         {
             var points = groups[i].Elements().Select(use => ((double)use.Attribute("x")!, (double)use.Attribute("y")!)).ToArray();
             Assert.Equal(series[i].Rows.Length, points.Length);
+            Assert.Equal(Fill(series[i].Key), (string?)groups[i].Attribute("fill"));
             foreach (var (row, point) in series[i].Rows.Zip(points))
             {
                 drawn[row] = point;
@@ -260,6 +310,14 @@ public sealed class ScoreDifferencesTests
         var scale = (zero - drawn[far].Y) / differences[far];
         Assert.True(scale > 10);
         Assert.All(differences.Zip(drawn), item => Assert.Equal(item.First * scale, zero - item.Second.Y, 0.005));
+
+        static string Fill(string key) => key switch
+        {
+            "original" => "#1e3656",
+            "refit" => "#08797e",
+            "warning" => "#bb4318",
+            _ => "#7a4091",
+        };
 
         static (double X, double Y)[] Points(string path) =>
         [
@@ -277,6 +335,12 @@ public sealed class ScoreDifferencesTests
         return PointwiseLogLikelihood.FromValues(fit, LikelihoodKind.Density, target,
             new ReadOnlyTensorSpan<double>(terms, [1, 2, 4]), [0, 0, 1, 2]);
     }
+
+    private static void AssertPrepares(Figure figure) =>
+        Assert.True(figure.TryPrepare(out _, out var faults), string.Join('\n', faults.Select(item => $"{item.Code}: {item.Message}")));
+
+    private static Figure DrawCategories(IReadOnlyList<(PairedScore Pair, string Predictor)> rows) =>
+        BayesPlots.ScoreDifferencesByCategory(rows, "Process", "batch", "first", "second");
 
     private static Figure Draw(IReadOnlyList<(PairedScore Pair, double Predictor)> rows) =>
         BayesPlots.ScoreDifferences(rows, "Age (years)", "visit", "first", "second");

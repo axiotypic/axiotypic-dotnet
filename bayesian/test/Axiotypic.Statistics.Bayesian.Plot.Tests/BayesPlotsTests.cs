@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
@@ -86,6 +87,7 @@ public sealed class BayesPlotsTests
     [InlineData(0.5, "50%")]
     [InlineData(0.9, "90%")]
     [InlineData(0.95, "95%")]
+    [InlineData(0.12345678, "12.345678%")]
     [InlineData(0.975, "97.5%")]
     [InlineData(0.99999, "99.999%")]
     [InlineData(0.9999999999999999, "99.99999999999999%")]
@@ -131,6 +133,25 @@ public sealed class BayesPlotsTests
         var (_, fit) = Fit();
         var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), level, pointCount: 10, iterations: 500, cancellationToken: Token);
         Assert.Contains($"curves leave the {expected} band", FigureText.Description(BayesPlots.Rank(fit.Quantities, band, 5)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLevelDoesNotFollowTheCurrentCulture()
+    {
+        var (_, fit) = Fit();
+        var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), 0.975, pointCount: 10, iterations: 500, cancellationToken: Token);
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("") { NumberFormat = new NumberFormatInfo { NumberDecimalSeparator = "," } };
+            Assert.Contains("central 97.5% credible", FigureText.Description(BayesPlots.Forest(fit.Quantities, new SummaryOptions(0.975))),
+                StringComparison.Ordinal);
+            Assert.Contains("the 97.5% band", FigureText.Description(BayesPlots.Rank(fit.Quantities, band, 5)), StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
     }
 
     [Fact]
