@@ -614,6 +614,19 @@ module ModelProgram =
     /// </exception>
     val observeSuccesses: name: string -> distribution: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
 
+    /// <summary>Copies one log odds predictor per answer after the reference, in label order.</summary>
+    /// <exception cref="T:System.ArgumentException">There are no predictors or a predictor is null.</exception>
+    val categorical: predictors: Expr array -> Categorical
+
+    /// <summary>Adds one log probability per row, with the first label as the reference.</summary>
+    /// <exception cref="T:System.ArgumentException">The distribution does not fit the labels, rows or model.</exception>
+    val observeAnswers: name: string -> distribution: Categorical -> answers: UnorderedAnswers -> Step<unit>
+
+    /// <summary>Copies the labels, reference first, and adds one joint log probability per row of counts.</summary>
+    /// <exception cref="T:System.ArgumentException">The labels, counts, distribution or model do not agree.</exception>
+    val observeAnswerCounts:
+        name: string -> distribution: Categorical -> labels: string array -> counts: MultinomialResponse -> Step<unit>
+
     /// <summary>
     /// Creates a distribution that divides a row's total among categories with probabilities that vary between rows.
     /// </summary>
@@ -1129,6 +1142,17 @@ module ModelProgram =
     /// The array is empty, a trial count is negative or the distribution does not fit the rows.
     /// </exception>
     val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>
+
+    /// <summary>Copies the labels, reference first, for future unordered answers.</summary>
+    /// <remarks>Expect one probability per label in each row and one simulated position per row.</remarks>
+    /// <exception cref="T:System.ArgumentException">The labels, row count or distribution are invalid.</exception>
+    val outcomeAnswers: name: string -> distribution: Categorical -> labels: string array -> count: int -> Step<unit>
+
+    /// <summary>Copies the labels and trial totals for future rows of unordered answer counts.</summary>
+    /// <remarks>Expected counts and simulated counts follow the supplied label order within each row.</remarks>
+    /// <exception cref="T:System.ArgumentException">The labels, totals or distribution are invalid.</exception>
+    val outcomeAnswerCounts:
+        name: string -> distribution: Categorical -> labels: string array -> trials: int array -> Step<unit>
 
     /// <summary>Declares category counts for future rows without adding observations.</summary>
     /// <remarks>

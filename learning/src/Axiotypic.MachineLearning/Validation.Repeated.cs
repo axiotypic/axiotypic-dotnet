@@ -129,7 +129,8 @@ public static partial class Validation
             FoldFitOf(plan, rule, features, targets, cancellationToken, scoring.FitWeights), cancellationToken, rule);
     }
 
-    /// <summary>Scores the same predictions several ways, learning the words and any scales within each fold.</summary>
+    /// <summary>Scores the same predictions several ways, learning the words and any word weights or scales within
+    /// each fold.</summary>
     /// <remarks>Use <see cref="ValidationScores.KeepModels"/> to inspect each fold's words. Text plans accept
     /// scoring weights only. The default score is root mean squared error.</remarks>
     /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>

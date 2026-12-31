@@ -83,6 +83,14 @@ public closed class ExtendedGlmResult
         // The ordinary solvers and the weighted one report the same failures. The result must not hold a fit.
         internal static Failure From<TFit>(FitResult<TFit> result, GlmSpec specification) where TFit : class
         {
+            // Only CountSolver.FitGeneral gives an empty result.
+            if (result.Value is null)
+            {
+                return new(ExtendedGlmError.ImpossibleMean, specification,
+                    $"The model was not fitted. No coefficients were found that give every row a mean that the {specification.Link} " +
+                    $"link and the {specification.Variance} variance law allow.");
+            }
+
             var reason = result.FailureReason!;
             return result.Value switch
             {

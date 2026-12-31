@@ -339,7 +339,7 @@ public sealed class SubsetSearch
             var origins = design.Schema.Terms[0].Kind == TermKind.Intercept ? new double[design.ColumnCount] : [];
             var moved = origins.Length > 1 ? PredictorOrigins.Move(design, origins) : null;
             var model = GlmSpec.Create(moved ?? design, _response, MeanLink.Identity, VarianceLaw.Constant, weights: _weights);
-            var result = WeightedGlm.Fit(model, _weights, new(), new(cancellationToken));
+            var result = WeightedGlm.Fit(model, new(), new(cancellationToken));
             if (result.Value is not WeightedSolution solution)
             {
                 return new(terms, result.Status);

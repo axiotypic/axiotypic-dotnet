@@ -399,6 +399,40 @@ public sealed class DescriptiveStatisticsTests
     }
 
     [Fact]
+    public void Quantiles_KeepTheRemainderWhenWeightedValuesHaveOppositeSigns()
+    {
+        // The lower quartile is (3a + b) / 4. Each value loses its last digit in double precision.
+        const long unit = 1L << 60;
+        long[] values = [(3 * unit) + 1, 1 - unit];
+        Assert.Equal(1.0, Stats.Quantile<long, double>(values, 0.25));
+        Assert.Equal(1.0, Stats.Describe<long, double>(values).LowerQuartile);
+        Assert.Equal(1f, Stats.Quantile<NaInt<long>, float>([1 - unit, (3 * unit) + 1], 0.25));
+
+        // The same calculation still gives one when both values would convert to infinities.
+        var large = BigInteger.One << 1_100;
+        Assert.Equal(1.0, Stats.Quantile<BigInteger, double>([1 - large, (3 * large) + 1], 0.25));
+
+        // These decimal values cancel exactly at the upper quartile. The sort must keep the
+        // original neighbors even when the caller asks for quantiles out of order.
+        Span<double> cuts = stackalloc double[3];
+        Stats.Quantiles<decimal, double>([0.1m, -0.3m], [0.75, 0.0, 0.5], cuts);
+        Assert.Equal([0.0, -0.3, -0.1], cuts.ToArray());
+    }
+
+    [Fact]
+    public void Quantiles_FindThePairAcrossZeroBeforeConvertingTinyDecimals()
+    {
+        // The midpoint is 3e-324, which rounds to the smallest positive double. Converting the
+        // endpoints first would give zero and that smallest double, whose midpoint rounds to zero.
+        var negative = Decimal128.Parse("-1e-324", CultureInfo.InvariantCulture);
+        var positive = Decimal128.Parse("7e-324", CultureInfo.InvariantCulture);
+        Decimal128[] values = [positive, -1, 1, negative];
+        Assert.Equal(double.Epsilon, Stats.Quantile<Decimal128, double>(values, 0.5));
+        Assert.Equal(double.Epsilon, Stats.Describe<Decimal128, double>(values).Median);
+        Assert.Equal(0, Stats.Quantile<Decimal128, double>([negative, Decimal128.Zero, positive], 0.5));
+    }
+
+    [Fact]
     public void Quantiles_KeepTheMidpointWhenLargeOppositeValuesNearlyCancel()
     {
         long[] values = [long.MaxValue, long.MinValue, long.MaxValue - 1, long.MinValue];

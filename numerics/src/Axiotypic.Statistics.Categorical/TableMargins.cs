@@ -169,13 +169,28 @@ internal static class TableMargins
 
             // Individual counts fit Int32, but their sum can be larger. Above this range
             // the next Stirling term 1/(360 n^3) is below 1e-29. Avoid log(n!) cancellation.
-            var change = (sums[i] - count) / count;
-            var loss = Math.Abs(change) < 1e-5
-                ? change * change * (0.5 - change / 3 + change * change / 4)
-                : change - double.LogP1(change);
-            joint += 0.5 * Math.Log(2 * Math.PI * count) + 1.0 / (12.0 * count) + count * loss;
+            joint += 0.5 * Math.Log(2 * Math.PI * count) + 1.0 / (12.0 * count) + count * Loss((sums[i] - count) / count);
         }
 
         return joint;
+    }
+
+    // A count n with mean n(1 + c) loses n(c - log(1 + c)) of log likelihood against a mean of n.
+    internal static double Loss(double change)
+    {
+        if (Math.Abs(change) > 0.1)
+            return change - double.LogP1(change);
+
+        // The two numbers nearly cancel, and a large count magnifies their rounding. Add the series of the difference instead.
+        // Its terms after the twentieth are too small to change the sum.
+        var term = change * change;
+        var loss = term / 2;
+        for (var k = 3; k <= 20; k++)
+        {
+            term *= -change;
+            loss += term / k;
+        }
+
+        return loss;
     }
 }
