@@ -68,7 +68,9 @@ public closed partial class ParameterDraws : DrawSet
     /// <summary>Checks retained transitions and the rank diagnostics of every quantity. Null selects the default limits.</summary>
     /// <remarks>
     /// Missing records appear in <see cref="SamplingCheck.Unavailable"/>. For weighted or importance-selected draws,
-    /// all checks are unavailable. Check the original fit before updating or resampling it.
+    /// all checks are unavailable. Check the original fit before updating or resampling it, and before
+    /// <see cref="Posterior.Keep"/> drops a parameter. Without the draws of every parameter, the rank diagnostics are
+    /// listed as unavailable, and the check cannot pass.
     /// </remarks>
     public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => new(this, options ?? new SamplingCheckOptions());
 

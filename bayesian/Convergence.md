@@ -45,6 +45,11 @@ but omits energies and the reason each trajectory stopped. Reloading those draws
 Check the original fit before an importance update. Weights change the target, and selection by importance loses the
 time order of the draws. Both make the checks unavailable.
 
+**Check the fit before you call `Keep`.** If you drop a parameter, R-hat and ESS cannot cover it. If that parameter did
+not converge, the draws of the others can be wrong too. `Unavailable` then lists the three measures and names the
+parameter, so `Passed` is false. This also holds for draws that you save after `Keep` and load again. You can drop a
+`Deterministic` output, because the parameters determine it.
+
 ## Choose what to change after a warning
 
 `Advice` depends on the diagnostic and never looks at your model. It names a change that repaired fits with that warning

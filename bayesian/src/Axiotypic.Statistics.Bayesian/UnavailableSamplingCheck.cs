@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A diagnostic that the draws or sampler records could not supply.</summary>
+/// <summary>A diagnostic that the draws or sampler records could not supply for every parameter or chain.</summary>
 public sealed class UnavailableSamplingCheck
 {
     internal UnavailableSamplingCheck(SamplingDiagnostic diagnostic, string reason) => (Diagnostic, Reason) = (diagnostic, reason);

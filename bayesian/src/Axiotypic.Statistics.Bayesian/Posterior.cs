@@ -90,6 +90,11 @@ public sealed partial class Posterior : ParameterDraws
     public double Ebfmi(int chain) => Sampler!.Ebfmi(chain);
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
+    /// <remarks>
+    /// Call <see cref="ParameterDraws.CheckSampling"/> first. It cannot pass after this drops a parameter, because one that
+    /// did not converge can make the draws of the others wrong. You can drop a calculation from
+    /// <see cref="Model.Deterministic(string, Expr, Dimension?)"/> without this effect.
+    /// </remarks>
     public Posterior Keep(params string[] names)
         => new(Sampler!, Select(names), Parameters, DensityId)
         {

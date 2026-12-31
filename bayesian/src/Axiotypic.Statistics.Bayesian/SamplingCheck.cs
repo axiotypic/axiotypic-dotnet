@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Bayesian.SamplingDiagnostic;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -45,6 +46,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </example>
 public sealed class SamplingCheck : IContentSource
 {
+    private const int MostNames = 5;
+
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
 
@@ -206,20 +209,22 @@ public sealed class SamplingCheck : IContentSource
 
     private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction)
     {
-        if (fit.Draws < 4)
+        // Too few draws rule out a diagnostic for every variable, so that reason comes before a dropped parameter.
+        var omission = DescribeOmission(fit);
+        if ((fit.Draws < 4 ? "Rank R-hat needs at least four draws per chain." : omission) is { } noRHat)
         {
-            _unavailable.Add(new(RankNormalizedRHat, "Rank R-hat needs at least four draws per chain."));
+            _unavailable.Add(new(RankNormalizedRHat, noRHat));
         }
 
-        if (fit.Draws < 6)
+        if ((fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : omission) is { } noEss)
         {
-            const string Reason = "Rank ESS needs at least six draws per chain.";
-            _unavailable.Add(new(BulkEffectiveSampleSize, Reason));
-            _unavailable.Add(new(TailEffectiveSampleSize, Reason));
-            if (fit.Draws < 4)
-            {
-                return;
-            }
+            _unavailable.Add(new(BulkEffectiveSampleSize, noEss));
+            _unavailable.Add(new(TailEffectiveSampleSize, noEss));
+        }
+
+        if (fit.Draws < 4)
+        {
+            return;
         }
 
         var minimum = (double)options.MinEssPerChain * fit.Chains;
@@ -249,5 +254,22 @@ public sealed class SamplingCheck : IContentSource
                 }
             }
         }
+    }
+
+    // Keep and a saved file retain the list of parameters, so a parameter without draws is one that the caller dropped. A
+    // calculation does not count, because the parameters determine it. A NetMC file does not say which variables are
+    // parameters, but it also lacks records that a pass needs.
+    private static string? DescribeOmission(ParameterDraws fit)
+    {
+        var omitted = fit.Parameters.Where(parameter => fit.FindVariable(parameter.Name) is null)
+            .Select(parameter => PlanText.Show(parameter.Name)).ToArray();
+        if (omitted.Length == 0)
+        {
+            return null;
+        }
+
+        var names = string.Join(", ", omitted.Take(MostNames));
+        var more = omitted.Length > MostNames ? FormattableString.Invariant($" and {omitted.Length - MostNames} more") : "";
+        return $"The draws omit the {(omitted.Length == 1 ? "parameter" : "parameters")} {names}{more}. Check the fit before calling Keep.";
     }
 }
