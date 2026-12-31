@@ -42,7 +42,8 @@ public sealed class FrameLogisticPlan
     /// <summary>Gets the labels, threshold and decision at a tie.</summary>
     public LabelRule LabelRule => Classifier.LabelRule;
 
-    /// <summary>Learns the feature rules and fits the classifier on the same rows.</summary>
+    /// <summary>Learns the feature rules and fits the classifier on the same rows.
+    /// This fit does not support row weights.</summary>
     /// <param name="train">A nonempty training frame. Extra columns are ignored.</param>
     /// <param name="target">A double column containing both labels from <see cref="LabelRule"/> and no other values.</param>
     /// <param name="options">Settings for this fit, or null for defaults.</param>
