@@ -7,10 +7,20 @@ namespace Axiotypic.Sql.Deployment;
 /// Checks the once-only steps and the refactor log beside a SQL project, and writes step files. Each mistake it looks
 /// for builds without a warning and then does nothing, or the wrong thing, in a publish.
 /// </summary>
-/// <param name="settings">The settings the project is deployed with.</param>
-public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
+public sealed class SqlProjectFiles
 {
-    private readonly StepWrapper _wrapper = new(Validated(settings).Steps, settings.Journal);
+    private readonly SqlDeploymentSettings _settings;
+    private readonly StepWrapper _wrapper;
+
+    /// <summary>Initializes the project checks and step generator.</summary>
+    /// <param name="settings">The settings the project is deployed with. The constructor copies the collections.</param>
+    /// <exception cref="SqlDeploymentException">The settings are invalid.</exception>
+    public SqlProjectFiles(SqlDeploymentSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        _settings = settings.ValidatedCopy();
+        _wrapper = new StepWrapper(_settings.Steps, _settings.Journal);
+    }
 
     /// <summary>
     /// Checks a project's step files and refactor log. Given the DACPAC built from the project, it also checks that
@@ -26,9 +36,16 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <returns>Each problem found. Empty when there is none.</returns>
     /// <exception cref="SqlDeploymentException">The project or the DACPAC is missing or cannot be read.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the check.</exception>
     public async Task<IReadOnlyList<SqlProjectProblem>> CheckAsync(string projectFile, string? dacpacPath = null, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(projectFile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectFile);
+        if (dacpacPath is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(dacpacPath);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
         var full = Path.GetFullPath(projectFile);
         if (!File.Exists(full))
         {
@@ -37,9 +54,12 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
 
         var dacpac = dacpacPath is null ? null : await Dacpac.OpenAsync(Path.GetFullPath(dacpacPath), cancellationToken).ConfigureAwait(false);
         var problems = new List<SqlProjectProblem>();
-        OnceOnlyStepChecks.Run(settings, _wrapper, full, problems);
-        RefactorLogs.CheckProject(full, dacpac, problems);
-        foreach (var problem in dacpac is null ? [] : (string?[])[SqlPackage.VersionVariableProblem(dacpac), OnceOnlySteps.Problem(dacpac, settings.Journal)])
+        cancellationToken.ThrowIfCancellationRequested();
+        OnceOnlyStepChecks.Run(_settings, _wrapper, full, problems, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        RefactorLogs.CheckProject(full, dacpac, problems, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var problem in dacpac is null ? [] : (string?[])[SqlPackage.VersionVariableProblem(dacpac), OnceOnlySteps.Problem(dacpac, _settings.Journal)])
         {
             if (problem is { })
             {
@@ -47,7 +67,8 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
             }
         }
 
-        return problems;
+        cancellationToken.ThrowIfCancellationRequested();
+        return problems.AsReadOnly();
     }
 
     /// <summary>
@@ -116,12 +137,5 @@ public sealed class SqlProjectFiles(SqlDeploymentSettings settings)
         {
             throw new ArgumentException($"'{id}' is not {OnceOnlySteps.IdRule}.", nameof(id));
         }
-    }
-
-    private static SqlDeploymentSettings Validated(SqlDeploymentSettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        settings.Validate();
-        return settings;
     }
 }

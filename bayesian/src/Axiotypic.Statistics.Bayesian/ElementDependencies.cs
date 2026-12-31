@@ -566,7 +566,7 @@ internal static class ElementDependencies
                 yield return (node.Left!, Reading.Product, 0);
                 yield break;
             case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
-                Operation.ZeroSumTable:
+                Operation.Custom or Operation.ZeroSumTable:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {

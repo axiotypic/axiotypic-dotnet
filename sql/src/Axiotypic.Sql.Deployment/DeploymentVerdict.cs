@@ -4,6 +4,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.Sql.Deployment;
 
@@ -18,6 +19,9 @@ public sealed record DeploymentVerdict
     private static readonly string s_libraryVersion =
         typeof(DeploymentVerdict).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
+    /// <summary>The JSON contract for reading and writing a verdict, including the names used in saved reports.</summary>
+    public static JsonTypeInfo<DeploymentVerdict> JsonTypeInfo => DeploymentJsonContext.Default.DeploymentVerdict;
+
     /// <summary>The version of this document's shape.</summary>
     public int SchemaVersion { get; init; } = 1;
 
@@ -30,8 +34,13 @@ public sealed record DeploymentVerdict
     /// <summary>What the run concluded.</summary>
     public required DeploymentOutcome Outcome { get; init; }
 
+    /// <summary>Whether the run was permitted. For a publish this means the release was applied and recorded.</summary>
+    [JsonIgnore]
+    public bool IsPermitted => Outcome is DeploymentOutcome.Permitted;
+
     /// <summary>The database's id, which a release bundle and the throwaway database's name use.</summary>
-    public required string Database { get; init; }
+    [JsonPropertyName("database")]
+    public required string DatabaseId { get; init; }
 
     /// <summary>The environment.</summary>
     public required string Environment { get; init; }
@@ -40,13 +49,21 @@ public sealed record DeploymentVerdict
     public required VerdictTarget Target { get; init; }
 
     /// <summary>sqlpackage's version, or <see langword="null"/> when the run stopped before it was read.</summary>
-    public string? SqlpackageVersion { get; init; }
+    [JsonPropertyName("sqlpackageVersion")]
+    public string? SqlPackageVersion { get; init; }
 
     /// <summary>Each gate reached, in order.</summary>
     public IReadOnlyList<GateResult> Gates { get; init; } = [];
 
     /// <summary>Why the run failed, and how to recover from a publish that stopped part-way.</summary>
     public string? Failure { get; init; }
+
+    /// <summary>
+    /// Why the publisher could not save this verdict, or <see langword="null"/> if no write error occurred.
+    /// This is independent of <see cref="Outcome"/>. A recorded release stays recorded even if the file could not be saved.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? VerdictWriteError { get; init; }
 
     /// <summary>The files the run wrote, by what they are. Paths are relative to the verdict.</summary>
     public IReadOnlyDictionary<string, string> Artifacts { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -70,8 +87,46 @@ public sealed record DeploymentVerdict
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UpgradeCheckSection? UpgradeCheck { get; init; }
 
+    /// <summary>
+    /// Returns each refusing gate's name and message, or the refusing upgrade stage when no gate refused.
+    /// Returns an empty list for other outcomes. See <see cref="Failure"/> for a failed run.
+    /// </summary>
+    public IReadOnlyList<string> GetRefusalReasons()
+    {
+        if (Outcome is not DeploymentOutcome.Refused)
+        {
+            return [];
+        }
+
+        // A refused report stage repeats the gates' messages. Prefer the individual reasons in that case.
+        var reasons = Gates.Where(gate => gate.Outcome is GateOutcome.Refused)
+            .Select(gate => $"{gate.Name}: {gate.Message}").ToList();
+        if (reasons.Count is 0 && UpgradeCheck is { } check)
+        {
+            reasons.AddRange(check.Stages.Where(stage => stage.Outcome is DeploymentOutcome.Refused)
+                .Select(stage => $"{stage.Name}: {stage.Message}"));
+        }
+
+        return reasons.AsReadOnly();
+    }
+
+    /// <summary>Throws if the run was refused or failed. A verdict write error alone does not change the outcome.</summary>
+    /// <exception cref="SqlDeploymentException">
+    /// The run was refused or failed. <see cref="SqlDeploymentException.Verdict"/> holds this verdict.
+    /// </exception>
+    public void EnsurePermitted()
+    {
+        if (!IsPermitted)
+        {
+            var message = Outcome is DeploymentOutcome.Refused
+                ? $"The {Command} was refused. {string.Join(" ", GetRefusalReasons())}"
+                : $"The {Command} failed. {Failure}";
+            throw new SqlDeploymentException(message.TrimEnd()) { Verdict = this };
+        }
+    }
+
     /// <summary>The verdict as JSON, as in <c>verdict.json</c>.</summary>
-    public string ToJson() => JsonSerializer.Serialize(this, DeploymentJsonContext.Default.DeploymentVerdict);
+    public string ToJson() => JsonSerializer.Serialize(this, JsonTypeInfo);
 
     internal Task WriteAsync(string directory)
     {

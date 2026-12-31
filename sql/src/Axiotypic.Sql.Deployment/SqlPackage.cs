@@ -135,7 +135,7 @@ internal sealed partial class SqlPackage(SqlPackageSettings settings, TextWriter
         CancellationToken cancellationToken)
     {
         var targetArguments = await target.SqlPackageArgumentsAsync(cancellationToken).ConfigureAwait(false);
-        await log.WriteLineAsync($"sqlpackage /Action:Publish -> {target.Database}".AsMemory(), cancellationToken).ConfigureAwait(false);
+        await log.WriteLineAsync($"sqlpackage /Action:Publish -> {target.DatabaseName}".AsMemory(), cancellationToken).ConfigureAwait(false);
         string[] arguments =
         [
             "/Action:Publish",

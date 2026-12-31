@@ -128,6 +128,24 @@ public sealed class SelectedRowsTests
         ["proportions of groups"] = v => GroupedProportions(v, out var groups)[1][groups] * v.Row,
         ["multinomial from proportions of groups"] = v => new Multinomial(GroupedProportions(v, out var groups), groups)
             .LogProbabilities(Response.Multinomial([[1, 2, 0], [0, 4, 0], [5, 1, 2], [0, 3, 4]])),
+        // The first input looks up two rows of a product, so its copy needs only those.
+        ["custom function"] = v => Functions.Custom("scaled squares", [(v.Row * 2)[[3, 1]], v.Shared], Rows,
+            (inputs, result, _) =>
+            {
+                for (var i = 0; i < Rows; i++)
+                {
+                    result[i] = s_continuous[i] * inputs[0][i % 2] * inputs[0][i % 2] * inputs[1][0];
+                }
+            },
+            (inputs, _, slopes, derivatives, _) =>
+            {
+                for (var i = 0; i < Rows; i++)
+                {
+                    var value = inputs[0][i % 2];
+                    derivatives[0][i % 2] += slopes[i] * s_continuous[i] * 2 * value * inputs[1][0];
+                    derivatives[1][0] += slopes[i] * s_continuous[i] * value * value;
+                }
+            }) * v.Row,
         // The lookup inside the table keeps only two of its elements, so the table needs a new operand.
         ["zero-sum table"] = v => new Expr(Operation.ZeroSumTable, 6, (v.Row * 2)[[3, 1]], offset: 3)[[5, 0, 1, 3]] * v.Row,
         ["vectors"] = v => MultivariateNormal.FromFactors(Functions.Concat(v.Row, 2 * v.Row), [[v.Shared], [v.Loadings[1]]],
@@ -292,6 +310,24 @@ public sealed class SelectedRowsTests
         {
             Assert.Equal(first[i], second[i], 1e-12);
         }
+    }
+
+    // The root of zero has an infinite derivative. For x < 0, Max passes it to the constant, so the gradient is finite.
+    [Fact]
+    public void ACustomFunctionInASelectionStillRejectsADerivativeThatIsNotFinite()
+    {
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        var roots = Functions.Custom("roots", [(Functions.Max(x, 0) * Expr.Constant([1, 4]))[[1]]], 2,
+            (inputs, result, _) => result.Fill(Math.Sqrt(inputs[0][0])),
+            (_, result, slopes, derivatives, _) => derivatives[0][0] += (slopes[0] + slopes[1]) / (2 * result[0]));
+        model.AddLogDensity(SelectedRows.Take(roots, [1]) - (x * x));
+        var target = model.Compile();
+        var gradient = new double[1];
+        Assert.Equal(-12, target.Evaluate([4], gradient));
+        Assert.Equal(-7.5, gradient[0]);
+        Assert.Equal(double.NegativeInfinity, target.Evaluate([-1], gradient));
+        Assert.True(double.IsNaN(gradient[0]));
     }
 
     [Fact]
