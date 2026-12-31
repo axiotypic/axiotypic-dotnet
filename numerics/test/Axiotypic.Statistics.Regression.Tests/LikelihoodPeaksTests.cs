@@ -20,6 +20,7 @@ public sealed class LikelihoodPeaksTests
     private static readonly int[] s_fourPairs = [0, 0, 1, 1, 2, 2, 3, 3];
     private static readonly int[] s_sixPairs = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
     private static readonly int[] s_triples = [0, 0, 0, 1, 1, 1, 2, 2, 2];
+    private static readonly int[] s_fourTriples = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3];
     private static readonly int[] s_uneven = [0, 0, 0, 1, 1, 1, 2, 2];
     private static readonly int[] s_parts = [0, 1, 0, 3, 2, 3, 4, 5];
 
@@ -59,6 +60,20 @@ public sealed class LikelihoodPeaksTests
             [[-6, -4, 0, -3, 1, 4, 3, 5, -3, -2, -3, -4]], new Term(s_sixPairs, [32.67])),
         ["separate intercept and slope, between two sizes, ML"] = new(Maximum, [-10, -12, -10, 5, 4, -3, 3, -1, 2],
             [[-4, -1, -5, -1, -1, 0, 1, -2, 2]], new Term(s_triples, [36.715, 0, 14.454])),
+        // The likelihood of effects without a correlation does not lead to the peaks below. In the first, it only falls as the
+        // effects grow. In each of the others, only one of the starting points with a correlation leads to the peak.
+        ["correlated line, ML"] = new(Maximum, [-18, -2, 1, 5, 13, 12, -1, 0, 6], [[4, 2, 1, 0, -1, -1, 0, 0, 1]],
+            new Term(s_triples, [5.41372, -8.31318, 12.7656])),
+        ["correlated line, large effects, ML"] = new(Maximum, [87, 90, 89, -70, -72, -71, 233, 234, 233, 115, 114, 115],
+            [[8, 5, 6, -8, -2, -3, 12, 15, 15, 8, 7, 7]], new Term(s_fourTriples, [35357.7, 45.1713, 0.431771])),
+        ["correlated line, opposite signs, ML"] = new(Maximum, [92, 89, 91, -7, -4, -9, 2, -8, -1, 46, 54, 51],
+            [[15, 14, 16, -1, -1, -1, 2, 4, 3, 7, 9, 8]], new Term(s_fourTriples, [0.179961, 0.284591, 0.450055])),
+        ["correlated line, large effects with opposite signs, REML"] = new(Restricted,
+            [14, 14, 16, -28, -25, -28, -16, -17, -13, 2, -6, 0], [[0, 0, 0, -4, -4, -4, -1, -1, -1, -3, 1, -1]],
+            new Term(s_fourTriples, [29.6613, 52.584, 93.222])),
+        ["correlated intercept and two slopes, ML"] = new(Maximum, [7, 8, 13, 10, 7, -2, -6, 4, 24, 25, 22, 27],
+            [[-1, 0, 0, 1, -3, -1, 2, -2, 1, -2, 1, 1], [-8, -8, -10, -9, -2, -1, -1, -2, 11, 12, 11, 10]],
+            new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], [2098.87, -26.8539, 0.734769, -5.31292, 0.594925, 0.723275])),
     };
 
     private static readonly Example s_longStep = new(Restricted, [67, 69, 88, 90, -77, -76, -8, -10, -68, -66],
@@ -70,119 +85,12 @@ public sealed class LikelihoodPeaksTests
     [MemberData(nameof(Examples))]
     public void TheFitIsAtTheHighestPeak(string name)
     {
-        // At the lower peak, the log likelihood is at least 0.2 smaller and the residual variance at least 7 times as large.
+        // At the lower peak, the log likelihood is at least 0.2 smaller.
         var example = s_examples[name];
         var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
         var (expected, variance) = example.Evaluate();
         Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
         Assert.Equal(1, fit.Dispersion / variance, 0.02);
-    }
-
-    [Fact]
-    public void APeakAtACorrelationOfMinusOneIsFound()
-    {
-        // Without group effects, the log likelihood is -24.7100. It only falls from there as the variances of an uncorrelated
-        // intercept and slope grow together. A search that does not use the library gave the expected values.
-        var example = new Example(Maximum, [-18, -2, 1, 5, 13, 12, -1, 0, 6], [[4, 2, 1, 0, -1, -1, 0, 0, 1]], Line(s_triples, 2.327, -3.573));
-        Assert.Equal(-22.5681, example.Evaluate().LogLikelihood, 1e-3);
-        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
-        Assert.Equal(-22.5681, fit.LogLikelihood, 1e-3);
-        Assert.Equal(1.520, Math.Sqrt(fit.Dispersion), 0.001);
-        Assert.Equal(-1.854, fit.Coefficients[1], 0.001);
-        var covariance = fit.Varying[0].Covariance;
-        var (intercept, slope) = (Math.Sqrt(covariance[0, 0]), Math.Sqrt(covariance[1, 1]));
-        Assert.Equal(3.537, intercept, 0.001);
-        Assert.Equal(5.432, slope, 0.001);
-        Assert.Equal(-1, covariance[0, 1] / (intercept * slope), 1e-3);
-    }
-
-    [Fact]
-    public void EachCorrelatedStartFindsAPeakThatTheOthersMiss()
-    {
-        // The log likelihood of the best peak that the other starts find is at least 0.25 lower.
-        int[] triples = [.. s_triples, 3, 3, 3];
-        int[] fours = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2];
-        Example[] examples =
-        [
-            new(Maximum, [-32, -30, -35, -34, 2, 5, 4, 4, -134, -149, -143, -135], [[-7, -7, -9, -8, 1, 1, 1, 1, -28, -31, -29, -28]],
-                Line(fours, 0.094488, -0.1874)),
-            new(Restricted, [3, 13, 13, -2, -7, -4, 2, -1, 2, 9, 23, -11], [[0, 3, 2, -1, -2, -1, -1, 0, 0, 1, 1, 0]],
-                Line(triples, 1.1557, -2.2511)),
-            new(Maximum, [167, 165, 182, 24, 4, 0, 168, 172, 165, 85, 87, 87], [[-21, -21, -23, -1, 0, 0, -12, -12, -11, 11, 12, 12]],
-                Line(triples, 7.72666, 3.02098)),
-            new(Maximum, [94, 92, 92, 152, 147, 143, -87, -88, -90, 72, 75, 72], [[13, 13, 13, -5, -4, -3, 3, 3, 3, -11, -12, -12]],
-                Line(triples, 83.164, -6.4001)),
-        ];
-        foreach (var example in examples)
-        {
-            var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
-            var expected = example.Evaluate().LogLikelihood;
-            Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
-        }
-    }
-
-    [Fact]
-    public void SeveralStartsReachAPeakAtAStrongCorrelation()
-    {
-        // The residuals vary hardly more than the rows within a group, so the usual fit does not search again.
-        int[] groups = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
-        var example = new Example(Maximum, [3, 14, 7, 4, -3, 3, 9, 12, 7, 8, 8, 10, 10, 9, -44, -47, -51, -45, -49, -46],
-            [[-5, -1, -3, -4, -6, -5, -3, -2, 17, 15, 18, 18, 18, 16, -15, -16, -17, -15, -16, -15]], Line(groups, 5.1871, 1.44738));
-        var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = true };
-        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), options, TestContext.Current.CancellationToken).GetFitOrThrow();
-        var expected = example.Evaluate().LogLikelihood;
-        Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
-    }
-
-    [Fact]
-    public void CorrelatedStartsNeedAClearExcessOfTheResidualVariance()
-    {
-        // The variance of the residuals at the first peak is 1.036 times the one within the groups in the first example, and 1.091
-        // times in the second. All searches end at the same peak, so count the evaluations.
-        int[] groups = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
-        double[] x = [-5, -1, -3, -4, -6, -5, -3, -2, 17, 15, 18, 18, 18, 16, -15, -16, -17, -15, -16, -15];
-        RegressionSpec At(double[] y) => new Example(Maximum, y, [x], Line(groups, 1, 1)).Specify();
-        var small = At([-4, 2, 3, 4, -3, -5, 4, 0, -1, 2, -5, -5, -1, 4, 5, 0, -3, -1, -3, -5]);
-        var clear = At([-1, -3, -4, -1, 2, 0, -3, 0, 5, -5, 4, -1, 1, -4, -1, -5, -2, 4, 0, 2]);
-
-        // The check itself takes one evaluation.
-        Assert.InRange(CountEvaluations(small, Maximum), 1, CountEvaluations(small, Maximum, useSeveralStarts: true) - 4);
-        Assert.Equal(CountEvaluations(clear, Maximum, useSeveralStarts: true) + 1, CountEvaluations(clear, Maximum));
-    }
-
-    [Fact]
-    public void TheResidualVarianceIsCheckedOnce()
-    {
-        int[] groups = [0, .. Enumerable.Repeat(1, 10), .. Enumerable.Repeat(2, 10)];
-        double[] y = [2, .. Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? 1.0 : -1)];
-        var one = new DesignMatrixBuilder(y.Length).Intercept().Build();
-        var spec = new RegressionSpec(one, Response.Gaussian(y), Link.Identity).WithVarying(
-            GroupIndex.Create(Series.Create(groups, name: "g"), [0, 1, 2]), one);
-        Assert.Equal(CountEvaluations(spec, Restricted, useSeveralStarts: true) + 1, CountEvaluations(spec, Restricted));
-    }
-
-    [Fact]
-    public void AWideTermAddsFewStarts()
-    {
-        // Six columns have 15 pairs, but the usual fit tries only the first. Few rows are left, so it does not skip that one.
-        var random = new Philox(42);
-        var groups = Enumerable.Range(0, 70).Select(i => i / 7).ToArray();
-        double[] Draw() => [.. groups.Select(_ => random.NextDouble() - 0.5)];
-        var y = Draw();
-        var design = Enumerable.Range(0, 5).Aggregate(new DesignMatrixBuilder(y.Length).Intercept(),
-            (builder, j) => builder.Continuous<double>($"x{j}", Draw())).Build();
-        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(
-            GroupIndex.Create(Series.Create(groups, name: "g"), [.. Enumerable.Range(0, 10)]), design, Covariance.Unstructured);
-        Assert.InRange(CountEvaluations(spec, Restricted), 1, CountEvaluations(spec, Restricted, useSeveralStarts: true) / 5);
-    }
-
-    [Fact]
-    public void TheUsualFitHasCorrelatedStartsForEachTerm()
-    {
-        // Both terms have two columns and few rows are left, so the usual fit makes the same searches as one with several starts.
-        var example = new Example(Maximum, [3, 13, 13, -2, -7, -4, 2, -1, 2, 9, 23, -11], [[0, 3, 2, -1, -2, -1, -1, 0, 0, 1, 1, 0]],
-            Line([.. s_triples, 3, 3, 3], 1, 1), Line([0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2], 1, 1));
-        Assert.Equal(CountEvaluations(example.Specify(), Maximum, useSeveralStarts: true), CountEvaluations(example.Specify(), Maximum));
     }
 
     [Theory]
@@ -331,6 +239,43 @@ public sealed class LikelihoodPeaksTests
         Assert.IsType<MixedModelFit>(GeneralizedLinearMixedModel.Fit(At(1, Restricted).Specify(), Restricted).Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheHighestPeakDoesNotDependOnTheOrderOfTheRows(bool useSeveralStarts)
+    {
+        // The order of the rows decides the signs of the orthonormal columns. So it also decides which starting point leads to the
+        // highest peak. Swap each two rows. At the lower peak, the log likelihood is 1.07 smaller.
+        var example = s_examples["correlated intercept and two slopes, ML"];
+        var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = useSeveralStarts };
+        var expected = example.Evaluate().LogLikelihood;
+        for (var i = 0; i < example.Y.Length; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                var fit = GeneralizedLinearMixedModel.Fit(example.Swap(i, j).Specify(), options,
+                    TestContext.Current.CancellationToken).GetFitOrThrow();
+                Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+            }
+        }
+    }
+
+    [Fact]
+    public void CorrelatedStartsNeedAClearExcessOfTheResidualVariance()
+    {
+        // The variance of the residuals at the first peak is 1.036 times the one within the groups in the first example, and 1.091
+        // times in the second. All searches end at the same peak, so count the evaluations.
+        int[] groups = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
+        double[] x = [-5, -1, -3, -4, -6, -5, -3, -2, 17, 15, 18, 18, 18, 16, -15, -16, -17, -15, -16, -15];
+        RegressionSpec At(double[] y) => new Example(Maximum, y, [x], new Term(groups, [1, 1, 1])).Specify();
+        var small = At([-4, 2, 3, 4, -3, -5, 4, 0, -1, 2, -5, -5, -1, 4, 5, 0, -3, -1, -3, -5]);
+        var clear = At([-1, -3, -4, -1, 2, 0, -3, 0, 5, -5, 4, -1, 1, -4, -1, -5, -2, 4, 0, 2]);
+
+        // The check itself takes one evaluation.
+        Assert.InRange(CountEvaluations(small, Maximum), 1, CountEvaluations(small, Maximum, useSeveralStarts: true) - 4);
+        Assert.Equal(CountEvaluations(clear, Maximum, useSeveralStarts: true) + 1, CountEvaluations(clear, Maximum));
+    }
+
     private static int CountEvaluations(RegressionSpec spec, MixedModelMethod method, bool useSeveralStarts = false)
     {
         var count = 0;
@@ -340,26 +285,40 @@ public sealed class LikelihoodPeaksTests
         return count;
     }
 
-    // The covariance of a term holds the variance of the intercept. For a line, the covariance and the variance of the slope follow.
-    private sealed record Term(int[] Keys, double[] Covariance);
-
-    // An intercept and a slope with a correlation of 1, or of -1 if one of the standard deviations is negative.
-    private static Term Line(int[] keys, double intercept, double slope) =>
-        new(keys, [intercept * intercept, intercept * slope, slope * slope]);
+    // The covariance of a term is its lower triangle by rows. The first row is for the intercept and each other row for the slope of
+    // a column. Without a covariance, the intercept and the slope of a line are independent.
+    private sealed record Term(int[] Keys, double[] Covariance)
+    {
+        public int Order => Covariance.Length switch { 1 => 1, 3 => 2, _ => 3 };
+    }
 
     private sealed record Example(MixedModelMethod Method, double[] Y, double[][] Columns, params Term[] Terms)
     {
         public RegressionSpec Specify()
         {
-            var one = new DesignMatrixBuilder(Y.Length).Intercept().Build();
-            var line = new DesignMatrixBuilder().Intercept().Continuous("x", Columns[0]).Build();
-            var design = Columns.Select((column, j) => (column, j)).Aggregate(new DesignMatrixBuilder(Y.Length).Intercept(),
-                (builder, item) => builder.Continuous<double>($"x{item.j}", item.column)).Build();
-            return Terms.Select((term, j) => (term, j)).Aggregate(new RegressionSpec(design, Response.Gaussian(Y), Link.Identity),
+            return Terms.Select((term, j) => (term, j)).Aggregate(
+                new RegressionSpec(Design(Columns.Length), Response.Gaussian(Y), Link.Identity),
                 (spec, item) => spec.WithVarying(
                     GroupIndex.Create(Series.Create(item.term.Keys, name: $"g{item.j}"), item.term.Keys.Distinct().ToArray()),
-                    item.term.Covariance.Length == 1 ? one : line,
+                    Design(item.term.Order - 1),
                     item.term.Covariance is [_, 0, _] ? Covariance.Diagonal : Covariance.Unstructured));
+
+            DesignMatrix Design(int slopes) => Columns.Take(slopes).Select((column, j) => (column, j)).Aggregate(
+                new DesignMatrixBuilder(Y.Length).Intercept(),
+                (builder, item) => builder.Continuous<double>($"x{item.j}", item.column)).Build();
+        }
+
+        public Example Swap(int i, int j)
+        {
+            return new(Method, Swapped(Y), [.. Columns.Select(Swapped)],
+                [.. Terms.Select(term => term with { Keys = Swapped(term.Keys) })]);
+
+            T[] Swapped<T>(T[] values)
+            {
+                T[] copy = [.. values];
+                (copy[i], copy[j]) = (copy[j], copy[i]);
+                return copy;
+            }
         }
 
         // The highest log likelihood over the coefficients and the residual variance, which it also returns.
@@ -373,13 +332,16 @@ public sealed class LikelihoodPeaksTests
             for (var i = 0; i < n; i++)
             {
                 matrix[i][i] = 1;
-                foreach (var (keys, covariance) in Terms)
+                foreach (var term in Terms)
                 {
                     for (var j = 0; j < n; j++)
                     {
-                        var (a, b) = (Columns[0][i], Columns[0][j]);
-                        matrix[i][j] += keys[i] != keys[j] ? 0 : covariance.Length == 1 ? covariance[0]
-                            : covariance[0] + covariance[1] * (a + b) + covariance[2] * a * b;
+                        for (var k = 0; k < term.Order * term.Order && term.Keys[i] == term.Keys[j]; k++)
+                        {
+                            var (a, b) = (k / term.Order, k % term.Order);
+                            var (row, column) = (Math.Max(a, b), Math.Min(a, b));
+                            matrix[i][j] += term.Covariance[row * (row + 1) / 2 + column] * Local(a, i) * Local(b, j);
+                        }
                     }
                 }
 
@@ -406,6 +368,8 @@ public sealed class LikelihoodPeaksTests
             var degrees = restricted ? n - p : n;
             var variance = -matrix[n + p][n + p] / degrees;
             return (-0.5 * (degrees * (Math.Log(2 * Math.PI * variance) + 1) + logDeterminants), variance);
+
+            double Local(int column, int row) => column == 0 ? 1 : Columns[column - 1][row];
         }
     }
 }

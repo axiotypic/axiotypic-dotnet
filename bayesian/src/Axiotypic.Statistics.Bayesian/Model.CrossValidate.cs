@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -20,7 +21,8 @@ public sealed partial class Model
     /// Automatic deletion requires one independent response with common inputs and fixed priors.
     /// Rebuild learned transforms on training rows. For a new participant use <see cref="ValidationSplit.PrepareJoint"/>
     /// to integrate a fresh effect across visits. Builders and scorers can run concurrently across folds.
-    /// Cancellation returns completed work and identifies interrupted and unstarted folds.
+    /// Cancellation returns completed work and identifies interrupted and unstarted folds. The workers limit is the
+    /// most fits at the same time, and each fit runs its chains on one worker.
     /// </remarks>
     /// <exception cref="ArgumentException">The response, partition, worker count or a fit setting is invalid.</exception>
     /// <exception cref="InvalidOperationException">The response is unsupported or automatic deletion would be unsafe.</exception>
@@ -36,9 +38,9 @@ public sealed partial class Model
     /// <param name="options">The settings of each fit. Its seed is options.Seed plus the zero-based fold position.</param>
     /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
     /// <param name="units">One key per row. Rows with the same key get one joint score. Omit it to score each row.</param>
-    /// <param name="workers">The most fits at the same time.</param>
+    /// <param name="workers">The most fits at the same time. Each one runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
-    /// <param name="progress">Optional synchronous, serialized reports from worker threads. The callback must not throw.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, on the threads that run the attempts. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Stops the remaining work. The report has the completed work.</param>
     /// <returns>The attempts and scores. The report says if the fits kept the priors and inputs.</returns>
     /// <remarks>
@@ -89,8 +91,9 @@ public sealed partial class Model
         }
 
         var assignments = folds.ToArray();
+        var comparer = SeededEqualityComparer<int>.Instance;
         // Store only the exclusions. Materialize the complement inside each active worker.
-        var rows = Enumerable.Range(0, assignments.Length).GroupBy(i => assignments[i]).Select(g => g.ToArray()).ToArray();
+        var rows = Enumerable.Range(0, assignments.Length).GroupBy(i => assignments[i], comparer).Select(g => g.ToArray()).ToArray();
         if (rows.Length < 2)
         {
             throw new ArgumentException("Supply at least two distinct folds.", nameof(folds));
@@ -113,7 +116,7 @@ public sealed partial class Model
             }
         }
 
-        var pointwise = Enumerable.Range(0, assignments.Length).GroupBy(i => units?[i] ?? i).Select(group =>
+        var pointwise = Enumerable.Range(0, assignments.Length).GroupBy(i => units?[i] ?? i, comparer).Select(group =>
         {
             var fold = assignments[group.First()];
             if (group.Any(i => assignments[i] != fold))
@@ -123,7 +126,7 @@ public sealed partial class Model
 
             return new ValidationUnit(group.Key, fold, group.ToArray(), target.Data!, positions, target.Ranges);
         }).ToArray();
-        var byFold = pointwise.ToLookup(unit => unit.Fold);
+        var byFold = pointwise.ToLookup(unit => unit.Fold, comparer);
         var jobs = new RefitJob[rows.Length];
         var attempts = new ValidationFold[rows.Length];
         for (var i = 0; i < rows.Length; i++)
@@ -133,8 +136,11 @@ public sealed partial class Model
             attempts[i] = new ValidationFold(jobs[i], byFold[key].ToArray());
         }
 
-        RefitJob.Run(jobs, workers, checks, progress, RefitStatus.Scoring, Prepare, cancellationToken);
-        return new CrossValidationReport(attempts, pointwise, inputs == HeldOutInputs.KeepAsFitted);
+        var progressFailure = RefitJob.Run(jobs, workers, checks, progress, RefitStatus.Scoring, Prepare, cancellationToken);
+        return new CrossValidationReport(attempts, pointwise, inputs == HeldOutInputs.KeepAsFitted)
+        {
+            ProgressFailure = progressFailure,
+        };
 
         (CompiledModel, Action<Posterior>) Prepare(int slot)
         {

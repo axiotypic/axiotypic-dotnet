@@ -60,12 +60,13 @@ Axiotypic.Statistics.MannWhitneyTestResult.Statistic.get -> double
 Axiotypic.Statistics.MannWhitneyTestResult.Statistic.init -> void
 Axiotypic.Statistics.MultivariateKernelDensity
 Axiotypic.Statistics.MultivariateKernelDensity.BandwidthFactor.get -> double
-Axiotypic.Statistics.MultivariateKernelDensity.Density(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.Density(System.ReadOnlySpan<double> point) -> double
+Axiotypic.Statistics.MultivariateKernelDensity.Density(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.Dimension.get -> int
-Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(System.ReadOnlySpan<double> point) -> double
+Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.ObservationCount.get -> int
+Axiotypic.Statistics.PValueAdjustment
 Axiotypic.Statistics.RankTestMethod
 Axiotypic.Statistics.RankTestMethod.Automatic = 0 -> Axiotypic.Statistics.RankTestMethod
 Axiotypic.Statistics.RankTestMethod.Exact = 1 -> Axiotypic.Statistics.RankTestMethod
@@ -120,6 +121,12 @@ static Axiotypic.Statistics.MannWhitneyTestResult.operator !=(Axiotypic.Statisti
 static Axiotypic.Statistics.MannWhitneyTestResult.operator ==(Axiotypic.Statistics.MannWhitneyTestResult left, Axiotypic.Statistics.MannWhitneyTestResult right) -> bool
 static Axiotypic.Statistics.MultivariateKernelDensity.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations) -> Axiotypic.Statistics.MultivariateKernelDensity!
 static Axiotypic.Statistics.MultivariateKernelDensity.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, double bandwidthFactor) -> Axiotypic.Statistics.MultivariateKernelDensity!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(Axiotypic.DataFrames.IReadOnlySeries<double>! pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(System.Numerics.Tensors.ReadOnlyTensorSpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(System.ReadOnlySpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(Axiotypic.DataFrames.IReadOnlySeries<double>! pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.Numerics.Tensors.ReadOnlyTensorSpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.ReadOnlySpan<double> pValues) -> double[]!
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.Equals(object obj) -> bool

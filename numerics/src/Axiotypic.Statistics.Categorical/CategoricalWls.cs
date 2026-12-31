@@ -147,8 +147,8 @@ public static class CategoricalWls
     /// <param name="functions">The functions and their covariance, for example from <see cref="GskTransform.Proportions"/>.</param>
     /// <param name="design">One row for each function, in the same order. The fit keeps the original schema for contrasts.</param>
     /// <remarks>
-    /// Each function needs a positive variance. Eigenvalues of the correlation matrix within 10⁻¹² of the largest
-    /// in relative magnitude count as zero. Each corresponding combination of functions fixes an equation on the means,
+    /// Each function needs a positive variance. An eigenvalue of the correlation matrix counts as zero if its magnitude is at
+    /// most 10⁻¹² times the largest eigenvalue. Each such combination of functions fixes an equation on the means,
     /// such as the sum of a set of probabilities. Only the remaining directions enter generalized least squares.
     /// Use this approximation only when the constraints are exact and every count behind the functions is large enough.
     /// </remarks>
@@ -321,8 +321,7 @@ public static class CategoricalWls
                 throw new ArgumentException("The larger model does not contain the new one.", nameof(spec));
         }
 
-        // A large rank tolerance can leave out a column that a fixed total needs.
-        if (!LogLinear.KeepsFixedTotals(spec.Sample, basis.Matrix))
+        if (!LogLinear.KeepsFixedTotals(basis))
             return Fail(TableFitError.RankDeficient);
 
         // The offsets are already logs. A table without them has none at all.

@@ -27,9 +27,8 @@ internal sealed partial class MixedDesign
     // Standard deviations of the group effects in a ladder, in units of the residuals.
     private static readonly double[] s_rungs = [0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 1e4];
 
-    // Standard deviations and correlations of the group effects at the points from Correlated.
-    private static readonly double[] s_correlatedSizes = [10, 100];
-    private static readonly double[] s_correlations = [0.95, -0.95];
+    // Standard deviations of correlated group effects at a starting point, in units of the residuals.
+    private static readonly double[] s_correlatedEffects = [10, 100];
 
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
@@ -146,25 +145,30 @@ internal sealed partial class MixedDesign
             .Select(term => Array.ConvertAll(s_rungs, size => Uncorrelated(size, term)));
     }
 
-    // The effects are uncorrelated on every ladder, so a peak at a strong correlation can lie far from all of them. These points have
-    // a strong correlation between two columns of a term. The data decide which sign and which size lead to the highest peak. The
-    // number of pairs grows with the square of the number of columns, so take only the first of each term unless all are wanted.
-    internal IEnumerable<double[]> Correlated(bool allPairs)
+    // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. The order of the rows
+    // decides the signs of the orthonormal columns. So for two or three columns, use every pattern of signs. Then a change of sign
+    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, use only the
+    // pattern with equal signs, and those where one column after the first differs. They still give each two columns both signs.
+    internal IEnumerable<double[]> Correlated()
     {
-        return
-            from block in FactorBlocks
-            from row in Enumerable.Range(0, allPairs ? block.Order : Math.Min(block.Order, 2))
-            from column in Enumerable.Range(0, row)
-            from size in s_correlatedSizes
-            from correlation in s_correlations
-            select WithCorrelation(block.First, row, column, size, correlation);
-
-        double[] WithCorrelation(int first, int row, int column, double size, double correlation)
+        foreach (var (first, order) in FactorBlocks.Where(block => block.Order > 1))
         {
-            var point = Uncorrelated(size);
-            point[first + Packed(row, column)] = size * correlation;
-            point[first + Packed(row, row)] = size * Math.Sqrt(1 - correlation * correlation);
-            return point;
+            // The column whose sign differs from all others, or -1 if none does.
+            var differing = Enumerable.Range(1, order - 1).Prepend(-1);
+            foreach (var column in order == 3 ? differing.Append(0) : differing)
+            {
+                foreach (var size in s_correlatedEffects)
+                {
+                    var point = Uncorrelated(s_rungs[0]);
+                    for (var j = 0; j < order; j++)
+                    {
+                        // A pattern and its opposite are the same point, so the first column always has a positive sign.
+                        point[first + Packed(j, 0)] = j > 0 && (column == j || column == 0) ? -size : size;
+                    }
+
+                    yield return point;
+                }
+            }
         }
     }
 

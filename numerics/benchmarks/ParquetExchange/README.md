@@ -9,8 +9,8 @@ category:
 - **The Arrow route kept all three,** except for a table with no rows. It needs Python, or another tool, to turn the
   Arrow file into Parquet.
 
-The default settings of pandas changed a large integer without an error. [Use its Arrow types](#use-pandas-safely)
-instead.
+**Check whole-number IDs if a file has been through pandas.** Its default settings changed a large integer without an
+error, and `ArrowFrame` then read the wrong number. [Use the Arrow types of pandas](#use-pandas-safely) instead.
 
 ## Choose a route
 
@@ -37,8 +37,11 @@ and wrote the next file. These results are the same for the fixture and for the 
 | .NET | DuckDB | pyarrow | 1.2 became 1.20. Labels, levels and order lost. | The DuckDB table lost the labels. The Parquet file that DuckDB wrote lost the levels and their order. |
 | Python | Arrow | pyarrow | Decimal precision went from 9 to 38 | `ArrowFrame` wrote the decimals with 38 digits |
 | Python | DuckDB | pyarrow | Labels, levels and order lost | DuckDB read the category as text |
-| Either | Either | pandas, defaults | **Rejected in .NET, after a silent change in pandas** | pandas read integers with gaps as `float64` |
+| Either | Arrow | pandas, defaults | **Large integers rounded, with no error.** Integers with gaps became `float64`. Labels lost. | From .NET, the same as with pyarrow. From Python, pandas read integers with gaps as `float64` and dropped the labels. |
+| Either | DuckDB | pandas, defaults | **Rejected in .NET, after a silent change in pandas** | From .NET, the same as with pyarrow. From Python, pandas read integers with gaps as `float64` and dropped the labels. |
 | Either | Either | pandas, with the schema | The same as pyarrow | The same as pyarrow |
+
+From either start, pandas with its defaults is the step that rounds large integers.
 
 Row order, gaps, dates, integers, floating-point numbers, text and the numeric values of the decimals never changed in
 the routes with pyarrow. [results.csv](results.csv) lists each change to a property of a column, with the step, the
@@ -92,32 +95,35 @@ The column with no gaps also survived when it started in .NET.
 
 ## Use pandas safely
 
-By default, pandas turned 9007199254740993 into 9007199254740992 because the column had a gap. pandas 3 also writes text
-as `large_string`, which `ArrowFrame` rejects. [Issue #1729](https://github.com/axiotypic/axiotypic-dotnet/issues/1729)
-covers that. Until it is fixed, keep the Arrow types and pass a schema that uses `string`:
+**Whole numbers can change before the file is written.** By default, pandas stores a column of whole numbers with gaps as
+`float64`. That type cannot hold every whole number above 2^53, which is 9007199254740992. In this study
+9007199254740993 became 9007199254740992, so an ID could point to another record.
+
+**`ArrowFrame` cannot detect this.** The file holds only the rounded number, so the frame opens without an error. If a
+column of IDs arrives as floating-point numbers, go back to the source. The DuckDB route stopped at the first integer
+column with gaps, but only because its import schema declared whole numbers.
+
+To avoid it, keep the Arrow types when you read, and pass the schema when you write. The schema also keeps the value
+labels, which pandas dropped with its defaults:
 
 ```python
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-
-def with_string(kind):
-    if pa.types.is_dictionary(kind):
-        return pa.dictionary(kind.index_type, with_string(kind.value_type), kind.ordered)
-    return pa.string() if pa.types.is_large_string(kind) else kind
-
-
-source = pq.read_schema("visits.parquet")
-schema = pa.schema([field.with_type(with_string(field.type)) for field in source], metadata=source.metadata)
+schema = pq.read_schema("visits.parquet")
 visits = pd.read_parquet("visits.parquet", dtype_backend="pyarrow")
 visits.to_parquet("checked.parquet", schema=schema)
 table = pa.Table.from_pandas(visits, schema=schema)  # to write an Arrow file instead
 ```
 
-The files of this study already use `string`. For them, passing their own schema gave the same results as pyarrow alone.
-We also tried a file that pandas wrote with its defaults. `ArrowFrame` rejected it with its own schema and read it with
-`with_string`. If you add or rename a column, change the schema to match.
+If you add or rename a column, change the schema to match. If you create the column in pandas,
+[set its type](../../src/Axiotypic.DataFrames.Arrow/README.md#type-rules) at that point. This example cannot restore a
+number that pandas has already rounded.
+
+pandas 3 writes text as `large_string` by default. `ArrowFrame` reads it, both in a text column and in the levels of a
+category. We also gave it a file that pandas wrote with its defaults, once with the file's own schema and once with
+`string` in place of `large_string`. Both gave the same text.
 
 ## Would a direct adapter help?
 
@@ -135,9 +141,7 @@ help only with labels and levels, which Arrow files already carry. Neither would
 somewhere else.
 
 Reconsider a reader if someone has to load many files with ordered categories that they cannot describe in advance and
-cannot run Python. A smaller change helps more people:
-[issue #1729](https://github.com/axiotypic/axiotypic-dotnet/issues/1729) asks `ArrowFrame` to accept `large_string`. The
-smallest failing example is an Arrow file of `pa.Table.from_pandas(pd.DataFrame({"site": ["A"]}))`.
+cannot run Python.
 
 ## Run it again
 
@@ -156,7 +160,7 @@ copy here, so a new version of a tool shows what it changed. It also fails if a 
 why. [steps.csv](steps.csv) holds a hash of everything that each step recorded, so a change that the other two files do
 not show still fails the comparison. If the change is right, copy the new files here and correct this page.
 
-To check the comparison itself, run this after the last command. It changes one recorded value at a time, about 18,000
+To check the comparison itself, run this after the last command. It changes one recorded value at a time, about 19,000
 in all, and fails if a hash stays the same. It takes about a minute.
 
 ```shell

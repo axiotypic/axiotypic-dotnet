@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Axiotypic.Content;
 
-/// <summary>A piece of text with one style.</summary>
+/// <summary>A piece of text with one style, or an equation from <see cref="RichText.Equation"/>.</summary>
 /// <param name="Text">The text, as it is. Each writer escapes it for its own format.</param>
 /// <param name="Style">How the text looks.</param>
 /// <param name="Target">Where the text links to, or <see langword="null"/> for no link.</param>
@@ -15,7 +15,10 @@ namespace Axiotypic.Content;
 /// </exception>
 public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null)
 {
-    /// <summary>The text, as it is. Each writer escapes it for its own format.</summary>
+    /// <summary>
+    /// The text, as it is. Each writer escapes it for its own format. For an equation it is the plain text. Other text in its place
+    /// is not an equation.
+    /// </summary>
     public string Text
     {
         get;
@@ -24,8 +27,14 @@ public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? 
             field = NotNull(value);
             // The places are those in the old text.
             Marks = [];
+            Equation = null;
         }
     } = NotNull(Text);
+
+    /// <summary>
+    /// The equation, or <see langword="null"/> for text. <see cref="RichText.Equation"/> makes one. An equation has no style.
+    /// </summary>
+    public Equation? Equation { get; private init; }
 
     /// <summary>
     /// Where the text links to, or <see langword="null"/> for no link. It is an absolute <c>http</c>, <c>https</c> or
@@ -46,8 +55,14 @@ public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? 
             ? new(text) { Marks = [.. Enumerable.Range(0, text.Length).Where(index => DisplayText.DirectionMarks.Contains(text[index]))] }
             : new(text);
 
+    /// <summary>An equation in a line of text.</summary>
+    internal static TextRun Of(Equation equation) => new(equation.ToString()) { Equation = equation };
+
+    /// <summary>Whether the text of two neighbors can become one run. An equation stays on its own.</summary>
+    internal bool CanJoin(TextRun other) => Equation is null && other.Equation is null && HasSameStyleAndLink(other);
+
     // Uri.Equals ignores the fragment, but two links can lead to different sections of the same page.
-    internal bool HasSameStyleAndLink(TextRun other) =>
+    private bool HasSameStyleAndLink(TextRun other) =>
         Style == other.Style && Target?.AbsoluteUri == other.Target?.AbsoluteUri;
 
     /// <summary>Joins two or more runs with the same style and link, keeping each direction mark with its number.</summary>
@@ -77,10 +92,10 @@ public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? 
 
     /// <inheritdoc/>
     public bool Equals(TextRun? other) =>
-        other is not null && Text == other.Text && HasSameStyleAndLink(other);
+        other is not null && Text == other.Text && Equation?.Tex == other.Equation?.Tex && HasSameStyleAndLink(other);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(Text, Style, Target?.AbsoluteUri);
+    public override int GetHashCode() => HashCode.Combine(Text, Style, Target?.AbsoluteUri, Equation?.Tex);
 
     private static string NotNull(string text)
     {

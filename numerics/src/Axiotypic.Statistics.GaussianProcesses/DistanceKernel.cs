@@ -12,13 +12,13 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 internal sealed class DistanceKernel(double variance, double lengthScale, bool squared) : Kernel
 {
     // Bits for the smallest covariance that a double can hold, with guard bits.
-    private const int BasePrecision = 1074 + 64;
+    internal const int BasePrecision = 1074 + 64;
 
     // Treat a covariance as zero only when nothing can lift it into the range of a double.
     // A joint prediction scales it by a norm below 2^512 and an inverse pivot below 2^535
     // for each of two queries, and allows for neither in the weight power. The bound on the
     // pivot holds because the fit rejects a covariance that is close to singular.
-    private const int LiftPower = 2100;
+    internal const int LiftPower = 2100;
 
     // The relative precision of an exact derivative, in bits. Its use in a fit multiplies an error by at most
     // about n² × 2^48, because the fit rejects a covariance that is close to singular.
@@ -122,9 +122,9 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     private double Covariance(double squaredDistance)
     {
         var decay = Decay(squaredDistance);
-        // Split the exponential when it would lose precision or round to zero before
-        // multiplication by a large variance.
-        if (decay > 700 && variance > 1)
+        // Scale before the exponential loses precision. Even a variance below one can
+        // change which way a subnormal result rounds.
+        if (decay > 700)
         {
             var half = Math.Exp(-0.5 * decay);
             return variance * half * half;
@@ -208,19 +208,85 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         return sum;
     }
 
-    private int Precision(int weightPower) => BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower);
+    // For n copies of v exp(-t), a sum is (n v) exp(-t) and a product is v^n exp(-n t).
+    // When n and v are powers of two, the only rounding needed is in the exponential.
+    // Use the shortcut only if the distance in length-scale units is exact too.
+    internal bool TryRepeated(double x, double y, int count, bool product, out double value)
+    {
+        value = 0;
+        if (!double.IsPow2(variance))
+        {
+            return false;
+        }
+
+        var difference = x - y;
+        var d = difference / lengthScale;
+        if (FloatingPointSummation<double>.RoundingError(x, -y, difference) != 0 ||
+            !IsExactProduct(d, lengthScale, difference))
+        {
+            return false;
+        }
+
+        var t = Math.Abs(d);
+        if (squared)
+        {
+            var square = d * d;
+            if (!IsExactProduct(d, d, square))
+            {
+                return false;
+            }
+
+            t = 0.5 * square;
+        }
+
+        var power = Math.ILogB(variance);
+        var scale = product ? (long)power * count : power + int.Log2(count);
+        return ExponentialArgument.TryExpNegative(product ? t * count : t, scale, out value);
+    }
+
+    internal override KernelInterval LeafValue(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int bits, int precision)
+    {
+        TryGetVariance(out var diagonal);
+        var factor = KernelInterval.From(diagonal);
+        if (x.SequenceEqual(y))
+        {
+            return factor;
+        }
+
+        // The whole graph shares one expansion of this leaf. Unlike ExactCovariance there
+        // is no cutoff based on the other factors, which could themselves have any exponent.
+        var argument = ExactArgument(x, y);
+        precision = Math.Max(precision, 80 - 3 * argument.Power);
+        var working = Math.Min(precision, checked(bits + 64));
+        var (value, exponent) = argument.ExpNegativeParts(working);
+
+        // Include the error of the short expansion until reaching the common precision.
+        // The series loses at most one unit per term before squaring. The 64 extra bits
+        // cover the term count and rounding of the argument and the squarings.
+        var error = working == precision ? 0 : (value >> bits) + 1;
+        return factor.Multiply(new KernelInterval(value - error, value + error, exponent));
+    }
+
+    private int Precision(int weightPower) => checked(BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower));
 
     // Many squares can each be too small to change the sum so far, but matter together. Knuth's two-sum finds
     // what is lost each time a block is added. The relative error then depends on the size of a block, not on
     // the number of features.
     internal double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
+        if (x.Length == 1)
+        {
+            // A single square needs no summation or correction.
+            var scaled = LengthScaling.Difference(x[0], y[0], lengthScale);
+            return scaled * scaled;
+        }
+
         double sum = 0;
         double lost = 0;
         for (var k = 0; k < x.Length;)
         {
             double block = 0;
-            for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+            for (var end = k + Math.Min(BlockSize, x.Length - k); k < end; k++)
             {
                 var scaled = LengthScaling.Difference(x[k], y[k], lengthScale);
                 block = Math.FusedMultiplyAdd(scaled, scaled, block);
@@ -251,7 +317,7 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
             for (var k = 0; k < x.Length;)
             {
                 var block = TLanes.Zero;
-                for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+                for (var end = k + Math.Min(BlockSize, x.Length - k); k < end; k++)
                 {
                     var entries = TLanes.Gather(rows, j * x.Length + k, x.Length);
                     var scaled = TLanes.Divide(TLanes.Subtract(TLanes.Create(x[k]), entries), scale);

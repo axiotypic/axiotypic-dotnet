@@ -107,7 +107,8 @@ internal sealed partial class MixedModelSolver
         // The gradient for counts reads each row's solution twice. Keep only its active entries, not all _d of them.
         _rowSolutions = _counts
             ? new double[checked(_n * _design.GroupCoordinates(0).Length)] : [];
-        _quadrature = method == MixedModelMethod.AdaptiveQuadrature ? new(spec.Response, _design, order) : null;
+        // One node gives Laplace exactly. Keep its corrected score from FindMode instead of recomputing it at the rounded mode.
+        _quadrature = order > 1 ? new(spec.Response, _design, order) : null;
         Array.Fill(_weights, 1);
         if (spec.Response is GaussianResponse response)
         {
@@ -252,7 +253,12 @@ internal sealed partial class MixedModelSolver
             // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
             var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
             var highest = peak;
-            foreach (var next in _counts ? _design.Extremes().Select(start => Climb(start)) : ClimbLadders())
+            // The points of a ladder have no correlations. The likelihood along it may not show a peak that has a strong one. The climbs
+            // from correlated points take long with many rows, so make them only if the variance of the residuals is clearly too large.
+            var correlated = excess > ClearExcess ? _design.Correlated() : [];
+            var climbs = _counts ? _design.Extremes().Select(start => Climb(start))
+                : ClimbLadders().Concat(correlated.Select(start => Climb(start)));
+            foreach (var next in climbs)
             {
                 if (!next.Found)
                 {
@@ -283,16 +289,6 @@ internal sealed partial class MixedModelSolver
                 if (Leaves(peak, bracket))
                 {
                     yield return Climb(bracket.Start, bracket);
-                }
-            }
-
-            // The likelihood at these points says little about where a climb ends, so climb from each of them. That takes long with
-            // many rows, so first check that the variance of the residuals is clearly too large.
-            if (excess > ClearExcess)
-            {
-                foreach (var start in _design.Correlated(allPairs: useSeveralStarts))
-                {
-                    yield return Climb(start);
                 }
             }
         }
