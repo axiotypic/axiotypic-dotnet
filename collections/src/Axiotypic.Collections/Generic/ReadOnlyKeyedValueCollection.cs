@@ -79,23 +79,42 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     /// <see cref="JsonKeyedValueCollectionConverter{TCollection,TKey,TValue}"/> use it too, and nothing in this class
     /// then calls <see cref="GetKeyForItem"/>. Give both the same rule, so that derived classes can call either.
     /// The selector can use the arguments of the derived constructor, which has not run yet.
+    /// <para>
+    /// If a class derives from one that passes a selector, overriding <see cref="GetKeyForItem"/> there does not change
+    /// the keys. To let it choose them, give the class between them a constructor that takes a selector.
+    /// </para>
+    /// <para>
+    /// JSON holds only the items. The converter creates the collection with its parameterless constructor and uses the
+    /// selector that this constructor passes, not that of the collection that was written.
+    /// </para>
+    /// <para>
+    /// The collection and its copies keep everything that the selector refers to in memory. To use a value from another
+    /// collection, such as a prefix, copy the value to a parameter first, so that the selector does not hold the
+    /// collection.
+    /// </para>
     /// </remarks>
     /// <param name="items">The items, in order.</param>
     /// <param name="keySelector">Returns the key of an item. It must always return the same key for the same item.</param>
-    /// <exception cref="ArgumentNullException">An argument is null, or the selector returns null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// An argument is null, or the selector returns null. The second case names <paramref name="keySelector"/>.
+    /// </exception>
     /// <exception cref="ArgumentException">Two items have the same key.</exception>
     /// <example>
     /// <code language="csharp">
+    /// using System.Globalization;
     /// using Axiotypic.Collections.Generic;
     ///
     /// public sealed class Codes : ReadOnlyKeyedValueCollection&lt;string, int&gt;
     /// {
     ///     private readonly string prefix;
     ///
-    ///     public Codes(IEnumerable&lt;int&gt; items, string prefix) : base(items, item =&gt; prefix + item)
+    ///     public Codes(IEnumerable&lt;int&gt; items, string prefix) : base(items, item =&gt; Key(prefix, item))
     ///         =&gt; this.prefix = prefix;
     ///
-    ///     protected override string GetKeyForItem(int item) =&gt; prefix + item;
+    ///     protected override string GetKeyForItem(int item) =&gt; Key(prefix, item);
+    ///
+    ///     // The key of an item must not change with the current culture.
+    ///     private static string Key(string prefix, int item) =&gt; prefix + item.ToString(CultureInfo.InvariantCulture);
     /// }
     /// </code>
     /// <code language="fsharp">
@@ -111,7 +130,8 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(keySelector);
         _keySelector = keySelector;
-        _dictionary = items.ToDictionary(keySelector);
+        _dictionary = items.ToDictionary(item => keySelector(item)
+            ?? throw new ArgumentNullException(nameof(keySelector), "The key selector returned null."));
     }
 
     // A derived key selector can depend on fields initialized by its parameterless constructor.

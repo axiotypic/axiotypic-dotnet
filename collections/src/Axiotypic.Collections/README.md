@@ -86,6 +86,7 @@ of your constructor, pass a key selector to the base constructor. The lookups, `
 use that selector.
 
 ```csharp
+using System.Globalization;
 using Axiotypic.Collections.Generic;
 
 var items = new Codes([1], "id-");
@@ -97,12 +98,16 @@ sealed class Codes : ReadOnlyKeyedValueCollection<string, int>
     private readonly string prefix;
 
     // Derives every key again, even if the items are another Codes.
-    public Codes(IEnumerable<int> items, string prefix) : base(items, item => prefix + item) => this.prefix = prefix;
+    public Codes(IEnumerable<int> items, string prefix) : base(items, item => Key(prefix, item))
+        => this.prefix = prefix;
 
     // Keeps the keys and the selector of the source.
     public Codes(Codes source) : base(source) => prefix = source.prefix;
 
-    protected override string GetKeyForItem(int item) => prefix + item;
+    protected override string GetKeyForItem(int item) => Key(prefix, item);
+
+    // The key of an item must not change with the current culture.
+    private static string Key(string prefix, int item) => prefix + item.ToString(CultureInfo.InvariantCulture);
 }
 ```
 
@@ -122,8 +127,17 @@ The base class calls `GetKeyForItem` only for a collection without a selector. Y
 same rule. The constructor that takes only a sequence, `base(items)`, calls it before the body of your constructor runs.
 A field that the body sets is then still null or zero, so the lookups and `Contains` can use different keys.
 
-To correct a subclass that has this fault, add the selector to its call of the base constructor. Its callers need no
-change. Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
+JSON holds only the items. The converter creates the collection with its parameterless constructor and uses the selector
+that this constructor passes. If `Codes()` passes the prefix `"json-"`, a collection written with `"id-"` comes back with
+keys such as `"json-1"`.
+
+A collection and its copies keep everything that the selector refers to in memory. To use a value from another
+collection, such as `source.prefix`, copy the value to a parameter first, so that the selector does not hold the source.
+
+To correct a subclass that has this fault, add the selector to its call of the base constructor. Code that creates the
+collection needs no change. A class that derives from your subclass and overrides `GetKeyForItem` does. Its override no
+longer sets the keys, so add a constructor to your subclass that takes a selector, and pass one from the derived class.
+Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
 
 ## Migrate writes to a mutable collection
 

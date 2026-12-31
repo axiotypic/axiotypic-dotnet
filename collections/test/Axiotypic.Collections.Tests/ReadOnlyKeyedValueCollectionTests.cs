@@ -126,7 +126,7 @@ public class ReadOnlyKeyedValueCollectionTests
     [Fact]
     public void KeySelector_AppliesToItemsReadFromJson()
     {
-        var items = JsonSerializer.Deserialize<PrefixedCollection>("[1,2]")!;
+        var items = JsonSerializer.Deserialize<PrefixedCollection>(JsonSerializer.Serialize(new PrefixedCollection([1, 2], "id-")))!;
         var copy = JsonSerializer.Deserialize<PrefixedCollection>(JsonSerializer.Serialize(items))!;
 
         Assert.All([items, copy], read =>
@@ -168,6 +168,44 @@ public class ReadOnlyKeyedValueCollectionTests
 
         // A search for null must not call a selector that refuses null.
         Assert.False(IsMember(new SelectedCollection(["a"], item => item!.ToUpperInvariant()), null));
+    }
+
+    [Fact]
+    public void KeySelector_ThatReturnsNullIsTheArgumentAtFault()
+    {
+        _ = Assert.Throws<ArgumentNullException>("keySelector", () => new SelectedCollection(["a", null], item => item!));
+    }
+
+    [Fact]
+    public void Contains_ComparesTheItemAndNotOnlyItsKey()
+    {
+        var items = new SelectedCollection(["apple"], item => item![..1]);
+
+        Assert.True(items.ContainsKey("a"));
+        Assert.True(IsMember(items, "apple"));
+        Assert.False(IsMember(items, "avocado"));
+    }
+
+    // The README tells a class that derives from a migrated one to expect this.
+    [Fact]
+    public void KeySelector_TakesPrecedenceOverAFurtherOverride()
+    {
+        var items = new LoudCollection([1]);
+
+        Assert.Equal(["m1"], items.Keys);
+        Assert.True(IsMember(items, 1));
+    }
+
+    private class MarkedCollection(IEnumerable<int> items) : ReadOnlyKeyedValueCollection<string, int>(items, item => Key("m", item))
+    {
+        protected override string GetKeyForItem(int item) => Key("m", item);
+
+        protected static string Key(string prefix, int item) => prefix + item.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private sealed class LoudCollection(IEnumerable<int> items) : MarkedCollection(items)
+    {
+        protected override string GetKeyForItem(int item) => Key("LOUD", item);
     }
 
     // Assert.Contains also searches the enumerated items, which hides a wrong key. Call the method itself.
