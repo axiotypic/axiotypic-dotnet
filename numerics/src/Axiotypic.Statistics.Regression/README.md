@@ -2692,9 +2692,10 @@ again and stays between those sizes until it finds a maximum. It then continues 
 At these sizes, the columns of a term have no correlations. A maximum with a strong correlation may not show there. So
 for each `Covariance.Unstructured` term with two or more columns, the solver also searches from points with correlations
 close to 1 or -1. The group deviations there are 10 or 100 residual standard deviations, and the other terms stay small.
-For each of the two sizes, there is one point where all correlations are positive. There is also one for each column
-after the first, where that column has the opposite sign. An intercept and a slope that vary together therefore add four
-searches.
+A term with two or three columns has a point for each size and each combination of signs. This adds four searches for an
+intercept and a slope, and eight for an intercept and two slopes. More columns have too many combinations. The solver
+then uses only the one with equal signs, and those where one column after the first has the opposite sign. This adds two
+searches for each column, and the result can depend on the order of the rows.
 
 A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
 and `Iterations` counts the steps of the attempt that gave the result. With

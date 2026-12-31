@@ -145,21 +145,25 @@ internal sealed partial class MixedDesign
             .Select(term => Array.ConvertAll(s_rungs, size => Uncorrelated(size, term)));
     }
 
-    // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. All correlations are
-    // positive in the first pair of points for a term. In each other pair, one column has the opposite sign. This gives each two
-    // columns both signs, and the number of points grows only in proportion to the number of columns.
+    // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. The order of the rows
+    // decides the signs of the orthonormal columns. So for two or three columns, use every pattern of signs. Then a change of sign
+    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, use only the
+    // pattern with equal signs, and those where one column after the first differs. They still give each two columns both signs.
     internal IEnumerable<double[]> Correlated()
     {
         foreach (var (first, order) in FactorBlocks.Where(block => block.Order > 1))
         {
-            for (var opposite = 0; opposite < order; opposite++)
+            // The column whose sign differs from all others, or -1 if none does.
+            var differing = Enumerable.Range(1, order - 1).Prepend(-1);
+            foreach (var column in order == 3 ? differing.Append(0) : differing)
             {
                 foreach (var size in s_correlatedEffects)
                 {
                     var point = Uncorrelated(s_rungs[0]);
                     for (var j = 0; j < order; j++)
                     {
-                        point[first + Packed(j, 0)] = j > 0 && j == opposite ? -size : size;
+                        // A pattern and its opposite are the same point, so the first column always has a positive sign.
+                        point[first + Packed(j, 0)] = j > 0 && (column == j || column == 0) ? -size : size;
                     }
 
                     yield return point;

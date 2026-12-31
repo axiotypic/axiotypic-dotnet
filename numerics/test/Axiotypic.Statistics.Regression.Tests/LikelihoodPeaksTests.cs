@@ -239,6 +239,27 @@ public sealed class LikelihoodPeaksTests
         Assert.IsType<MixedModelFit>(GeneralizedLinearMixedModel.Fit(At(1, Restricted).Specify(), Restricted).Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheHighestPeakDoesNotDependOnTheOrderOfTheRows(bool useSeveralStarts)
+    {
+        // The order of the rows decides the signs of the orthonormal columns. So it also decides which starting point leads to the
+        // highest peak. Swap each two rows. At the lower peak, the log likelihood is 1.07 smaller.
+        var example = s_examples["correlated intercept and two slopes, ML"];
+        var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = useSeveralStarts };
+        var expected = example.Evaluate().LogLikelihood;
+        for (var i = 0; i < example.Y.Length; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                var fit = GeneralizedLinearMixedModel.Fit(example.Swap(i, j).Specify(), options,
+                    TestContext.Current.CancellationToken).GetFitOrThrow();
+                Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+            }
+        }
+    }
+
     // The covariance of a term is its lower triangle by rows. The first row is for the intercept and each other row for the slope of
     // a column. Without a covariance, the intercept and the slope of a line are independent.
     private sealed record Term(int[] Keys, double[] Covariance)
@@ -260,6 +281,19 @@ public sealed class LikelihoodPeaksTests
             DesignMatrix Design(int slopes) => Columns.Take(slopes).Select((column, j) => (column, j)).Aggregate(
                 new DesignMatrixBuilder(Y.Length).Intercept(),
                 (builder, item) => builder.Continuous<double>($"x{item.j}", item.column)).Build();
+        }
+
+        public Example Swap(int i, int j)
+        {
+            return new(Method, Swapped(Y), [.. Columns.Select(Swapped)],
+                [.. Terms.Select(term => term with { Keys = Swapped(term.Keys) })]);
+
+            T[] Swapped<T>(T[] values)
+            {
+                T[] copy = [.. values];
+                (copy[i], copy[j]) = (copy[j], copy[i]);
+                return copy;
+            }
         }
 
         // The highest log likelihood over the coefficients and the residual variance, which it also returns.
