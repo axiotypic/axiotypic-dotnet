@@ -66,8 +66,8 @@ internal static class AnswerLabels
     }
 
     /// <summary>
-    /// Returns why the positions of two responses do not mean the same answers, or null. A count or a response from another
-    /// source has no labels, so there is nothing to compare.
+    /// Returns why the positions of two responses do not mean the same answers, or null. When one response lacks labels, only
+    /// the positions can be compared.
     /// </summary>
     internal static string? Mismatch(string[]? first, string[]? second) =>
         first is null || second is null || first.AsSpan().SequenceEqual(second) ? null
