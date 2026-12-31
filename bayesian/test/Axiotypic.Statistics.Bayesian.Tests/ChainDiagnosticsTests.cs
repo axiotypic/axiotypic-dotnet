@@ -184,6 +184,48 @@ public sealed class ChainDiagnosticsTests
     }
 
     [Fact]
+    public void UnequalRowsAreRejectedBeforeTheirSizeIsMultiplied()
+    {
+        // The number of rows times the length of the first one does not fit in an int, but there are few values.
+        var rows = Enumerable.Repeat<double[]>([], 32_768).ToArray();
+        rows[0] = new double[65_536];
+        Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.SplitRHat(rows));
+        Assert.Throws<ArgumentException>("weights", () => ChainDiagnostics.EffectiveSampleSize(Example(), rows));
+        rows[1] = null!;
+        Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.SplitRHat(rows));
+
+        // One array in every row makes a list of equal rows that is truly too large. Without a check, 2^32 wraps to zero.
+        var equal = Enumerable.Repeat(rows[0], 65_536).ToArray();
+        Assert.Throws<OverflowException>(() => ChainDiagnostics.SplitRHat(equal));
+    }
+
+    [Fact]
+    public void AnErrorMessageSuitsBothChainsAndWeights()
+    {
+        IReadOnlyList<double[]>[] invalid = [[], [null!, [1, 2]], [[1, 2], null!], [[1, 2], [1, 2, 3]]];
+        string[] messages = ["Supply values for at least one chain.", "The values of a chain cannot be null.",
+            "The values of a chain cannot be null.", "Supply the same number of values for each chain."];
+        for (var i = 0; i < invalid.Length; i++)
+        {
+            var rows = invalid[i];
+            var chains = Assert.ThrowsAny<ArgumentException>(() => ChainDiagnostics.SplitRHat(rows));
+            var weights = Assert.ThrowsAny<ArgumentException>(() => ChainDiagnostics.EffectiveSampleSize(Example(), rows));
+            Assert.StartsWith(messages[i], chains.Message, StringComparison.Ordinal);
+            Assert.StartsWith(messages[i], weights.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    public void AnInvalidWeightNamesTheWeights(double weight)
+    {
+        var weights = Example();
+        weights[1][2] = weight;
+        Assert.Throws<ArgumentOutOfRangeException>("weights", () => ChainDiagnostics.EffectiveSampleSize(Example(), weights));
+    }
+
+    [Fact]
     public void AnErrorInATensorOfChainsNamesTheChains()
     {
         Check([], [0, 4]);
