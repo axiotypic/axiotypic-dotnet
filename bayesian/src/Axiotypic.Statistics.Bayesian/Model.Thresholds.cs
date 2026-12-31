@@ -54,7 +54,7 @@ public sealed partial class Model
         RealDistribution? gaps = null, GroupIndex? groups = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        var answers = OrderedAnswers.CopyLabels(labels, nameof(labels));
+        var answers = AnswerLabels.Copy(labels, nameof(labels));
         ArgumentNullException.ThrowIfNull(first);
         var firstName = $"{name}.first";
         var gapsName = $"{name}.gaps";

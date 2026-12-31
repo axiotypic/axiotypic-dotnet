@@ -25,7 +25,7 @@ public sealed class PublishTests(SqlProjects projects)
 
         var status = await deployment.StatusAsync();
         var row = Assert.Single(status.Releases);
-        Assert.Equal((Deployment.Repository, "v1.2.0", Deployment.Commit, Deployment.RunUrl), (row.Repository, row.Release, row.Commit, row.RunUrl));
+        Assert.Equal((Deployment.Repository, "v1.2.0", Deployment.Commit, Deployment.RunUrl), (row.Repository, row.Tag, row.Commit, row.RunUrl));
         Assert.Equal(Hash(projects["Additive"]), row.DacpacSha256);
         Assert.InRange(row.AppliedAt, DateTimeOffset.UtcNow.AddMinutes(-10), DateTimeOffset.UtcNow.AddMinutes(1));
     }
@@ -128,7 +128,7 @@ public sealed class PublishTests(SqlProjects projects)
         var verdict = await deployment.PublishAsync(release, reviewed: reviewed);
 
         verdict.AssertRefusedBy("release");
-        Assert.Equal("v1.3.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+        Assert.Equal("v1.3.0", Assert.Single((await deployment.StatusAsync()).Releases).Tag);
     }
 
     [SqlServerFact]
@@ -201,7 +201,7 @@ public sealed class PublishTests(SqlProjects projects)
         // The release creates the journal that then records it.
         (await deployment.ReportAndPublishAsync(await deployment.BundleAsync("JournalWithOptionalColumn", "1.2.0"))).AssertOutcome(DeploymentOutcome.Permitted);
 
-        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Tag);
     }
 
     [SqlServerFact]
@@ -308,7 +308,7 @@ public sealed class PublishTests(SqlProjects projects)
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
         Assert.Equal(PublishPhase.Recorded, verdict.Publish!.Phase);
         Assert.Equal(["/Action:DeployReport"], afterwards);
-        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Tag);
     }
 
     [SqlServerFact]
@@ -339,7 +339,7 @@ public sealed class PublishTests(SqlProjects projects)
 
         dacpac.IsReadOnly = false;
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
-        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Tag);
         Assert.Equal(1, log.Failures);
         Assert.Contains("Successfully published", await File.ReadAllTextAsync(Path.Combine(deployment.Output, "publish.log"), TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
@@ -359,7 +359,9 @@ public sealed class PublishTests(SqlProjects projects)
         Assert.True(log.Reacted);
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
         Assert.Equal(PublishPhase.Recorded, verdict.Publish!.Phase);
-        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Release);
+        Assert.Null(verdict.Failure);
+        Assert.StartsWith("verdict.json could not be written", verdict.VerdictWriteError, StringComparison.Ordinal);
+        Assert.Equal("v1.2.0", Assert.Single((await deployment.StatusAsync()).Releases).Tag);
     }
 
     [SqlServerFact]
@@ -419,7 +421,7 @@ public sealed class PublishTests(SqlProjects projects)
             new SqlPackage(settings.SqlPackage, log, new ProcessRunner()),
             new PublishRequest
             {
-                Database = "shop",
+                DatabaseId = "shop",
                 Environment = "test",
                 Target = new SqlServerTarget("nowhere.invalid", "shop", signIn),
                 Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },
@@ -456,7 +458,7 @@ public sealed class PublishTests(SqlProjects projects)
             new SqlPackage(settings.SqlPackage, TextWriter.Null, new ProcessRunner()),
             new PublishRequest
             {
-                Database = "shop",
+                DatabaseId = "shop",
                 Environment = "test",
                 Target = new SqlServerTarget("nowhere.invalid", "shop", signIn),
                 Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },
@@ -538,7 +540,7 @@ public sealed class PublishTests(SqlProjects projects)
         var status = await deployment.StatusAsync();
         var step = Assert.Single(status.Steps);
         Assert.Equal((SqlProjects.PostStepId, StepSide.Post), (step.Id, step.Side));
-        Assert.Equal(["v1.3.0", "v1.2.0"], status.Releases.Select(row => row.Release));
+        Assert.Equal(["v1.3.0", "v1.2.0"], status.Releases.Select(row => row.Tag));
     }
 
     [SqlServerFact]
@@ -610,7 +612,7 @@ public sealed class PublishTests(SqlProjects projects)
         await using var deployment = await Deployment.CreateAsync(projects);
         var request = new PublishRequest
         {
-            Database = deployment.Database.Id,
+            DatabaseId = deployment.Database.Id,
             Environment = "test",
             Target = deployment.Database.Target,
             Release = await deployment.BundleAsync("Base", "1.0.0"),
@@ -634,14 +636,14 @@ public sealed class PublishTests(SqlProjects projects)
         var releases = new ReleaseJournal(journal);
         var applied = new AppliedRelease(Deployment.Repository, "v1.0.0", Deployment.Commit, new string('b', 64), DateTimeOffset.UtcNow, null);
         await releases.InsertAsync(deployment.Database.Target, applied, TestContext.Current.CancellationToken);
-        await deployment.Database.ExecuteAsync(releases.InsertStatement(applied with { Release = "it's v1.0.1" }));
+        await deployment.Database.ExecuteAsync(releases.InsertStatement(applied with { Tag = "it's v1.0.1" }));
         var step = new SqlProjectFiles(new SqlDeploymentSettings { Journal = journal }).CreateStep("20270104_do_nothing", StepSide.Pre, "print 'nothing';");
         await deployment.Database.ExecuteAsync(step.Replace("$(DacVersion)", "1.0.0.0", StringComparison.Ordinal).Replace("\ngo\n", "\n", StringComparison.Ordinal));
         deployment.Settings = new SqlDeploymentSettings { Journal = journal };
 
         var status = await deployment.StatusAsync();
 
-        Assert.Equal(["it's v1.0.1", "v1.0.0"], status.Releases.Select(row => row.Release));
+        Assert.Equal(["it's v1.0.1", "v1.0.0"], status.Releases.Select(row => row.Tag));
         Assert.Equal(applied, status.Releases[1]);
         Assert.Equal(("20270104_do_nothing", StepSide.Pre, "1.0.0.0"), Assert.Single(status.Steps) is var row ? (row.Id, row.Side, row.DacpacVersion) : default);
         await Assert.ThrowsAsync<SqlException>(() => deployment.Database.ScalarAsync("select 1 from deploy.applied_schema"));

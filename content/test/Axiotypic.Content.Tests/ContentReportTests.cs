@@ -307,6 +307,30 @@ public sealed class ContentReportTests : IDisposable
         Assert.Empty(MarkdownContentWriter.SaveWithImages(path, page => page.WriteLine("No results."), folder));
     }
 
+    [Fact]
+    public void ADocumentThatGivesItsImagesHasTheFormOfCalloutThatTheCallerChose()
+    {
+        var path = Path.Combine(_root, "report.qmd");
+        var folder = new ImageFolder(Images, "images");
+        var a = _report.AddSection("A");
+        a.WriteBlock(new CalloutBlock(CalloutKind.Warning, "Few rows."));
+        a.Write(Figure("Dose"));
+
+        var images = MarkdownContentWriter.SaveWithImages(path, page => page.Write(_report), folder, callouts: CalloutForm.Quarto);
+        Assert.Equal([Path.Combine(Images, "dose.svg")], images);
+        Assert.Equal(
+            "# Study\n\n## A\n\n::: {.callout-warning}\nFew rows.\n:::\n\n**Dose**\n\n![Points rise.](images/dose.svg)\n", File.ReadAllText(path));
+
+        _ = MarkdownContentWriter.SaveWithImages(path, page => page.Write(_report), folder);
+        Assert.Contains("\n> **Warning:** Few rows.\n", File.ReadAllText(path), StringComparison.Ordinal);
+
+        // A form that does not exist fails before the work, and keeps the old files.
+        var old = Contents();
+        Assert.Throws<ArgumentOutOfRangeException>("callouts", () => MarkdownContentWriter.SaveWithImages(
+            path, _ => Assert.Fail("The work started."), folder, callouts: (CalloutForm)3));
+        Assert.Equal(old, Contents());
+    }
+
     /// <summary>A caller compares the paths with those in the directory, and deletes a file if they differ.</summary>
     [Theory]
     [InlineData("")]

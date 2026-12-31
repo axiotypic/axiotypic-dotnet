@@ -6,37 +6,56 @@ namespace Axiotypic.DataFrames;
 // One operation owns this index. A second operation must see replacements and renames in a mutable frame.
 internal sealed class FrameColumnIndex
 {
-    private readonly Dictionary<string, (int First, int? Second)> _positions;
-    private readonly (string? Name, IReadOnlySeries Series)[] _columns;
+    private readonly ColumnNameIndex _positions;
+    private readonly ReadOnlyDataFrame? _readOnly;
+    private readonly (string? Name, IReadOnlySeries Series)[] _columns = [];
 
     internal FrameColumnIndex(IReadOnlyDataFrame frame, string parameterName = "frame")
     {
+        // The frame checked the lengths and owns the column list. Names and types cannot change here.
+        if (frame is ReadOnlyDataFrame { FixedNames: { } names } readOnly)
+        {
+            _readOnly = readOnly;
+            _positions = names;
+            RowCount = readOnly.RowCount;
+            return;
+        }
+
         var count = GetColumnCount(frame, parameterName);
         _columns = new (string?, IReadOnlySeries)[count];
-        _positions = new(count, StringComparer.Ordinal);
+        _positions = new(count);
         int? length = null;
         for (var i = 0; i < count; i++)
         {
             var series = Read(frame, i, ref length, parameterName);
             var name = series.Name;
             _columns[i] = (name, series);
-            if (name is not null && !_positions.TryAdd(name, (i, null)) && _positions[name] is { Second: null } found)
-            {
-                _positions[name] = (found.First, i);
-                HasDuplicateNames = true;
-            }
+            _positions.Add(name, i);
         }
 
         RowCount = length.GetValueOrDefault();
     }
 
-    internal int Count => _columns.Length;
+    internal int Count => _readOnly?.Count ?? _columns.Length;
     internal int RowCount { get; }
     internal int NameCount => _positions.Count;
-    internal IEnumerable<string> Names => _positions.Keys;
-    internal bool HasDuplicateNames { get; }
-    internal (string? Name, IReadOnlySeries Series) this[int index] => _columns[index];
-    internal bool TryFind(string name, out (int First, int? Second) match) => _positions.TryGetValue(name, out match);
+    internal IEnumerable<string> Names => _positions.Names;
+    internal bool HasDuplicateNames => _positions.HasDuplicateNames;
+    internal (string? Name, IReadOnlySeries Series) this[int index]
+    {
+        get
+        {
+            if (_readOnly is null)
+            {
+                return _columns[index];
+            }
+
+            var series = _readOnly[index];
+            return (series.Name, series);
+        }
+    }
+
+    internal bool TryFind(string name, out (int First, int? Second) match) => _positions.TryFind(name, out match);
 
     internal FrameIssue? Find(ColumnRef field, out int position)
     {
@@ -52,7 +71,7 @@ internal sealed class FrameColumnIndex
             return new(FrameIssueCode.Ambiguous, field.Name, field.ItemType, position, match.Second);
         }
 
-        var series = _columns[position].Series;
+        var series = this[position].Series;
         return series.ItemType == field.ItemType && field.Accepts(series)
             ? null
             : new(FrameIssueCode.WrongType, field.Name, field.ItemType, position, actualType: series.ItemType);
@@ -69,7 +88,7 @@ internal sealed class FrameColumnIndex
     }
 
     internal IReadOnlySeries<T> Typed<T>(ColumnRef<T> field, string parameterName = "frame") where T : IEquatable<T> =>
-        (IReadOnlySeries<T>)_columns[Require(field, parameterName)].Series;
+        (IReadOnlySeries<T>)this[Require(field, parameterName)].Series;
 
     internal ReadOnlySpan<T> Values<T>(ColumnRef<T> field, string parameterName = "frame") where T : IEquatable<T> =>
         FrameSeries<T>.Values(Typed(field, parameterName), parameterName);

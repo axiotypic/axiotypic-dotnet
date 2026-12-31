@@ -22,7 +22,6 @@ internal static class ReleaseChecks
         SqlDeploymentSettings settings, SqlServerTarget target, ReleaseRequest request, string database, string environment, string scratch,
         CancellationToken cancellationToken)
     {
-        request.Validate();
         var bundle = Path.GetFullPath(request.BundleDirectory);
         var manifest = await BundleManifest.ReadAsync(bundle, settings.Bundle, cancellationToken).ConfigureAwait(false);
         var entry = manifest.Find(database) ?? throw new SqlDeploymentException(
@@ -45,7 +44,7 @@ internal static class ReleaseChecks
         var section = new ReleaseSection
         {
             Repository = manifest.Repository,
-            Release = manifest.Tag,
+            Tag = manifest.Tag,
             Commit = manifest.Commit,
             BundleFormat = manifest.Format,
             Dacpac = new DacpacSummary(entry.File, sha256, Version: null),

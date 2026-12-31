@@ -18,10 +18,9 @@ namespace Axiotypic.Statistics;
 /// 0.10 is easier to find than one from 0.45 to 0.50, because proportions near a half vary more from sample to sample.
 /// </para>
 /// <para>
-/// The calculation adds up the probability of every pair of counts that the test finds significant. It is therefore exact
-/// for groups of any size, although the test itself is an approximation. The p-value of the test relies on a normal
-/// distribution, so its real rate of false positives can differ from the level. To get that rate, give
-/// <see cref="GetPower"/> two equal proportions.
+/// The calculation uses the binomial probabilities of the pairs of counts that the test finds significant. It omits
+/// extreme counts with a total probability below 10⁻⁵⁹. The test itself uses a normal approximation, so its rate of
+/// false positives can differ from the level. To get that rate, give <see cref="GetPower"/> two equal proportions.
 /// </para>
 /// <para>
 /// Choose the proportions from other evidence or from what would matter in practice. Do not use the estimates of a study to
@@ -107,8 +106,7 @@ public sealed class PlannedProportionTest
     public PlannedProportionTestResult GetResult(int size, double first, double second)
     {
         Validate(size, nameof(size), first, second);
-        var (above, below) = GetTails(size, first, second);
-        var power = GetPowerUnchecked(size, first, second);
+        var (power, above, below) = Evaluate(size, first, second, includeTails: true);
         var isDefined = first != second && power > 0.0;
 
         return new PlannedProportionTestResult
@@ -385,22 +383,33 @@ public sealed class PlannedProportionTest
 
     private double GetPowerUnchecked(int size, double first, double second)
     {
+        return Evaluate(size, first, second, includeTails: false).Power;
+    }
+
+    /// <summary>
+    /// Gets the power and, when requested, the significant results in each direction. Both use the same count probabilities.
+    /// </summary>
+    private (double Power, Tail Above, Tail Below) Evaluate(int size, double first, double second, bool includeTails)
+    {
         using var firstCounts = new Counts(size, first);
         using var secondCounts = new Counts(size, second);
+        var missed = 1.0;
         if (IsUsuallyFound(size, first, second))
         {
             // Close to one, the chance of a miss has digits that a sum of the other results would lose.
-            var missed = first <= second
+            missed = first <= second
                 ? GetMissed(size, firstCounts, secondCounts)
                 : GetMissed(size, secondCounts, firstCounts);
-            if (missed <= 0.5)
+            if (!includeTails && missed <= 0.5)
             {
-                return 1.0 - missed;
+                return (1.0 - missed, default, default);
             }
         }
 
-        var above = GetTail(size, secondCounts, firstCounts).Probability;
-        return Math.Min(above + GetTail(size, firstCounts, secondCounts).Probability, 1.0);
+        var above = GetTail(size, secondCounts, firstCounts);
+        var below = GetTail(size, firstCounts, secondCounts);
+        var power = missed <= 0.5 ? 1.0 - missed : Math.Min(above.Probability + below.Probability, 1.0);
+        return (power, above, below);
     }
 
     /// <summary>Gets whether the statistic would be significant if the estimates were the true proportions.</summary>
@@ -411,17 +420,6 @@ public sealed class PlannedProportionTest
             ? 2.0 * mean * (1.0 - mean)
             : (first * (1.0 - first)) + (second * (1.0 - second));
         return size * (first - second) * (first - second) >= _critical * _critical * variance;
-    }
-
-    /// <summary>
-    /// Gets the chances that the first count is significantly above the second and below it. The excess is the mean of the
-    /// difference between the counts over those results, times their probability.
-    /// </summary>
-    private (Tail Above, Tail Below) GetTails(int size, double first, double second)
-    {
-        using var firstCounts = new Counts(size, first);
-        using var secondCounts = new Counts(size, second);
-        return (GetTail(size, secondCounts, firstCounts), GetTail(size, firstCounts, secondCounts));
     }
 
     /// <summary>Gets the chance that one count is significantly above the other.</summary>
@@ -471,18 +469,20 @@ public sealed class PlannedProportionTest
         // For each first count, the second counts between two limits miss. Neither limit falls as the first count rises.
         // Both sums start from the end that is unlikely when the test misses, so that neither is close to one there.
         var (belowUpper, upToLower, missed) = (0.0, 0.0, 0.0);
-        var (upper, lower) = (second.First, second.First);
-        for (var other = first.First; other <= first.Last; other++)
+        // Each index can reach one past the study size, even if the size is int.MaxValue.
+        var (upper, lower) = ((long)second.First, (long)second.First);
+        for (var index = (long)first.First; index <= first.Last; index++)
         {
-            while (upper <= second.Last && !IsSignificant(size, other, upper))
+            var other = (int)index;
+            while (upper <= second.Last && !IsSignificant(size, other, (int)upper))
             {
-                belowUpper += second[upper];
+                belowUpper += second[(int)upper];
                 upper++;
             }
 
-            while (lower <= second.Last && IsSignificant(size, lower, other))
+            while (lower <= second.Last && IsSignificant(size, (int)lower, other))
             {
-                upToLower += second[lower];
+                upToLower += second[(int)lower];
                 lower++;
             }
 
@@ -529,6 +529,7 @@ public sealed class PlannedProportionTest
         return ProportionDifference.Compare(higher, size - higher, lower, size - lower, IsPooled).PValue <= Level;
     }
 
+    // Excess is the mean difference in counts among significant pairs in this direction, times their probability.
     private readonly record struct Tail(double Probability, double Excess);
 
     /// <summary>The probabilities of the counts in one group, apart from those too small to matter.</summary>

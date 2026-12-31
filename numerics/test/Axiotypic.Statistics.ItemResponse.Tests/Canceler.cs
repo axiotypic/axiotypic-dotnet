@@ -13,8 +13,7 @@ internal static class Canceler
     /// </remarks>
     public static CancellationToken CancelAfter(int milliseconds)
     {
-        // The thread gives the token before it waits. If it shared the source instead, a busy machine could let it dispose of the
-        // source before the caller has the token.
+        // The thread gives the token before it can dispose of the source, however long this method has to wait for a processor.
         var token = new TaskCompletionSource<CancellationToken>();
         new Thread(() =>
         {

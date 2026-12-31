@@ -21,9 +21,11 @@ internal enum Operation
     MultivariateNormal,
     GammaLog, GammaData, InverseGammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
     NormalPrior, NormalData,
+    Custom,
     Thresholds, OrderedLogistic,
     LogProportions, Multinomial, MultinomialOfLog,
     ValueRange,
+    Categorical,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
@@ -71,7 +73,9 @@ public sealed class Expr
         Process = value.Process;
         Multivariate = value.Multivariate;
         Ranges = value.Ranges;
+        Categorical = value.Categorical;
         Weights = value.Weights;
+        Function = value.Function;
         Length = value.Length;
         Left = value.Left;
         Right = value.Right;
@@ -180,8 +184,10 @@ public sealed class Expr
     internal Operation Operation { get; }
     internal RangeLikelihood? Ranges { get; init; }
     internal GaussianProcessNode? Process { get; init; }
+    internal Categorical? Categorical { get; init; }
     internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
+    internal CustomFunctionNode? Function { get; init; }
     // Null where the node has nothing to gain from them. A copy that only adds names is never evaluated and has neither.
     internal RepeatedCounts? Repeated { get; init; }
     internal RowRuns? Runs { get; }

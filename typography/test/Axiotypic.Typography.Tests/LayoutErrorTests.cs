@@ -41,6 +41,8 @@ public class LayoutErrorTests
     [InlineData(4, new[] { 1, 8, 1, 14, 1, 1, 1, 1, 4, 1, 0 }, "has a ligature of no glyphs")]
     [InlineData(5, new[] { 3, 1, 1, 12, 0, 7, 1, 1, 1 }, "runs lookup 7, which the table does not have")]
     [InlineData(5, new[] { 3, 1, 1, 12, 3, 0, 1, 1, 1 }, "changes glyph 3 of a sequence of 1")]
+    [InlineData(5, new[] { 3, 0, 0, 8, 1, 1, 2 }, "has a rule for a sequence of no glyphs")]
+    [InlineData(6, new[] { 3, 0, 0, 8, 1, 1, 2 }, "has a rule for a sequence of no glyphs")]
     public void DataThatBreaksTheFormatIsDamaged(int type, int[] subtable, string reason)
     {
         AssertRejected(
@@ -132,6 +134,25 @@ public class LayoutErrorTests
             [new("latn", null, null, 0)], [new("kern", 0)], new Lookup(1, 1, 6, format, 1, 1, 1));
 
         AssertRejected(TextDiagnosticCode.UnsupportedFont, $"The font is damaged. Lookup 0 in table 'GPOS' {reason}.", file);
+    }
+
+    [Theory]
+    [InlineData(2, 10, 20)]
+    [InlineData(3, 10, 20, 0)]
+    public void AnAnchorMustFitEvenWhenItsExtraFieldsAreIgnored(params int[] anchor)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        // The exit anchor lacks its contour point (format 2) or second device offset (format 3).
+        var file = Create(500, 500);
+        var lookup = new Lookup(3, [1, 10, 1, 0, 16, 1, 1, 1, .. anchor]);
+        file.Tables["GPOS"] = TableOf([new("latn", null, null, 0)], [new("curs", 0)], lookup);
+
+        AssertRejected(TextDiagnosticCode.UnsupportedFont,
+            "The font is damaged. Lookup 0 in table 'GPOS' refers to data outside the table.", file);
+
+        var complete = lookup with { Subtable = [.. lookup.Subtable, 0] };
+        file.Tables["GPOS"] = TableOf([new("latn", null, null, 0)], [new("curs", 0)], complete);
+        Assert.Equal([1], Shape(file));
     }
 
     [Fact]

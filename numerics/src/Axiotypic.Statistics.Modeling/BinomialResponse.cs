@@ -18,14 +18,15 @@ public sealed class BinomialResponse : Response
     private readonly int[] _trials;
     private readonly bool[] _missingTrials;
 
-    internal BinomialResponse(Counts successes, int trials) : base(Family.Binomial, successes.Values.Length, successes.Name)
+    internal BinomialResponse(Counts successes, int trials, string parameter = "successes")
+        : base(Family.Binomial, successes.Values.Length, successes.Name)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trials);
         _successes = successes;
         _trials = new int[Count];
         Array.Fill(_trials, trials);
         _missingTrials = new bool[Count];
-        Validate(nameof(successes));
+        Validate(parameter);
     }
 
     internal BinomialResponse(Counts successes, Counts trials) : base(Family.Binomial, successes.Values.Length, successes.Name)
@@ -70,7 +71,8 @@ public sealed class BinomialResponse : Response
         }
     }
 
-    /// <summary>Log of the binomial coefficient, including zero for either boundary.</summary>
+    /// <summary>Returns the log of the binomial coefficient, or NaN if either count is missing.</summary>
+    /// <remarks>The result is zero for no successes or for as many successes as trials.</remarks>
     public double LogCombinations(int row)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);

@@ -189,6 +189,33 @@ public sealed class LeastSquaresTests
     }
 
     [Fact]
+    public void AnOffsetCanBringAPredictionBackIntoRange()
+    {
+        var predictor = MultipleLinearRegression.FitPredictor(IdentityDesign(2), new[] { 1, 1 }, includeIntercept: false);
+        var max = double.MaxValue;
+        foreach (var sign in new[] { 1, -1 })
+        {
+            double[] row = [sign * max, sign * (max / 2)];
+            var prediction = predictor.Predict(row);
+            Assert.Equal(sign * double.PositiveInfinity, prediction);
+            Assert.Equal(sign * (max / 2), predictor.AddOffset(prediction, row, -sign * max));
+            Assert.Equal(prediction, predictor.AddOffset(prediction, row, sign * max));
+            Assert.True(double.IsNaN(predictor.AddOffset(prediction, row, double.NaN)));
+        }
+    }
+
+    [Fact]
+    public void AnOffsetAndAPredictionRoundTogetherAtTheOverflowBoundary()
+    {
+        var predictor = MultipleLinearRegression.FitPredictor(IdentityDesign(2), new[] { 1, 1 }, includeIntercept: false);
+        var quarterStep = Math.ScaleB(1.0, 969);
+        double[] row = [double.MaxValue, quarterStep];
+        var prediction = predictor.Predict(row);
+        Assert.Equal(double.MaxValue, prediction);
+        Assert.Equal(double.PositiveInfinity, predictor.AddOffset(prediction, row, quarterStep));
+    }
+
+    [Fact]
     public void PredictorKeepsModerateCancellationAndZerosAllocationFree()
     {
         var design = new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]);

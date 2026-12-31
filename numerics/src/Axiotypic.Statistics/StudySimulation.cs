@@ -20,16 +20,17 @@ public static class StudySimulation
     /// <para>
     /// Each study has random numbers of its own. They depend only on the seed, the size and the number of the study. The number
     /// of workers and the other sizes therefore change no result. A second run with the same seed uses the same random numbers,
-    /// even if you change the effect. That makes the difference between two plans more precise. Use another seed for an
-    /// independent run.
+    /// even if you change the effect. This can make the difference between two plans more precise. Use another seed for
+    /// an independent run.
     /// </para>
     /// <para>
     /// Study <c>i</c> draws from <c>PhiloxStreams.Create(seed, RandomStreamOperation.NumericsStudySimulation, size, i)</c>. The
     /// first number is <see cref="StudyReplicate.AnalysisSeed"/>, and <paramref name="generate"/> gets the rest.
     /// </para>
     /// <para>
-    /// If a study throws, the report keeps the exception and the other studies go on. The run never tries a study again with
-    /// other random numbers. If the token is canceled, this method returns the results so far instead of throwing.
+    /// If a study throws, the report keeps the exception and the other studies go on, except that an
+    /// <see cref="OutOfMemoryException"/> ends the run. The run never retries a study with other random numbers.
+    /// If the token is canceled, this method returns the results so far.
     /// </para>
     /// </remarks>
     /// <typeparam name="TData">The type of the data of a study.</typeparam>
@@ -47,7 +48,7 @@ public static class StudySimulation
     /// </param>
     /// <param name="maxDegreeOfParallelism">The most workers at once, or −1 for no limit.</param>
     /// <param name="progress">A fresh monitor to read while the simulation runs, or null.</param>
-    /// <param name="cancellationToken">Stops the run. Studies without a result are then missing from the reports.</param>
+    /// <param name="cancellationToken">Stops the run. The reports count unfinished studies as missing.</param>
     /// <returns>One report for each size, in the order of <paramref name="sizes"/>.</returns>
     /// <exception cref="ArgumentException">There are no sizes, or one appears twice.</exception>
     /// <exception cref="ArgumentOutOfRangeException">

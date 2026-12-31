@@ -111,6 +111,15 @@ public class Affine2DTests
     }
 
     [Fact]
+    public void InversionCanReplaceTheOriginalTransform()
+    {
+        var transform = new Affine2D(2, 0, 0, -4, 10, 8);
+
+        Assert.True(transform.TryInvert(out transform));
+        Assert.Equal(new Affine2D(0.5, 0, 0, -0.25, -5, 2), transform);
+    }
+
+    [Fact]
     public void AThinButUsableTransformHasAnInverse()
     {
         var turn = Affine2D.RotationDegrees(45);

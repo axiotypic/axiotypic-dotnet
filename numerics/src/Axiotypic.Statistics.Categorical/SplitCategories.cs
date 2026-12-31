@@ -5,12 +5,30 @@ using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Recodes nested categories and separates the deviance within groups from that of the pooled counts.</summary>
+/// <summary>Replaces one set of categories by broad groups and the choice within each group.</summary>
+/// <remarks>
+/// For example, "none", "minor" and "severe" injury can become a first question, whether there was an injury, and a second one,
+/// how bad it was. The second question does not arise for "none", so some combinations of the two answers are impossible.
+/// </remarks>
 public static class SplitCategories
 {
-    /// <summary>Replaces one axis in place by two. Each old level identifies a distinct pair of new levels.
-    /// Other pairs are impossible. The table copies the counts and support and retains no map to the source rows.</summary>
-    /// <exception cref="ArgumentException">The axis, pairs, names or resulting size are invalid.</exception>
+    /// <summary>Replaces one axis by two, in the same place.</summary>
+    /// <param name="table">The table that has the categories.</param>
+    /// <param name="category">The axis to replace. Use the object from <see cref="CountTable.Axes"/>.</param>
+    /// <param name="parent">The new axis for the groups. It comes first.</param>
+    /// <param name="child">The new axis for the choice within a group. It comes second.</param>
+    /// <param name="levels">For each level of <paramref name="category"/>, the zero-based levels of the two new axes. Every pair
+    /// must be different.</param>
+    /// <param name="maxCells">The largest table to make.</param>
+    /// <returns>A new table with the same counts. A cell is impossible if its pair is not in <paramref name="levels"/>, or if it
+    /// was impossible in the original.</returns>
+    /// <remarks>
+    /// The other axes stay the same objects, so a sampling plan that fixes their totals also applies to the new table. The new
+    /// table has no map to the original cells or to the rows of a data frame.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The table does not have the category axis, a new axis has the name of another axis, or
+    /// the pairs are too few, too many, repeated or not levels of the new axes.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The new table is larger than the limit.</exception>
     public static CountTable Recode(CountTable table, TableAxis category, TableAxis parent, TableAxis child,
         ReadOnlySpan<(int Parent, int Child)> levels, int maxCells = CountTable.DefaultMaxCells)
     {
@@ -20,73 +38,135 @@ public static class SplitCategories
         ArgumentNullException.ThrowIfNull(child);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCells);
         var axes = table.Axes.ToList();
-        var index = axes.IndexOf(category);
-        if (index < 0)
-            throw new ArgumentException("Use an axis of the source table.", nameof(category));
-        if (levels.Length != category.LevelCount)
-            throw new ArgumentException("Supply one pair per original level.", nameof(levels));
-        axes[index] = parent;
-        axes.Insert(index + 1, child);
+        var position = axes.IndexOf(category);
+        if (position < 0)
+            throw new ArgumentException("Use an axis of the table.", nameof(category));
+        axes.RemoveAt(position);
+        if (axes.Exists(axis => axis.Name == parent.Name))
+            throw new ArgumentException($"The table already has an axis with the name '{parent.Name}'.", nameof(parent));
+        if (child.Name == parent.Name || axes.Exists(axis => axis.Name == child.Name))
+            throw new ArgumentException($"The new table would have two axes with the name '{child.Name}'.", nameof(child));
+
+        axes.InsertRange(position, [parent, child]);
         var pairs = (long)parent.LevelCount * child.LevelCount;
         var profiles = table.Counts.Length / category.LevelCount;
-        if (pairs > Math.Min(maxCells, Array.MaxLength) / profiles)
-            throw new ArgumentOutOfRangeException(nameof(maxCells), $"The split needs {pairs} pairs for each of {profiles} profiles.");
-        var seen = new bool[pairs];
-        foreach (var (p, c) in levels)
+        var limit = Math.Min(maxCells, Array.MaxLength);
+        if (pairs > limit / profiles)
         {
-            if ((uint)p >= (uint)parent.LevelCount || (uint)c >= (uint)child.LevelCount || seen[p * child.LevelCount + c])
-                throw new ArgumentException("Expected distinct pairs of valid level indices.", nameof(levels));
-            seen[p * child.LevelCount + c] = true;
+            throw new ArgumentOutOfRangeException(nameof(maxCells), maxCells,
+                $"The new table has {pairs} cells for each of {profiles} combinations of the other axes. The limit is {limit} in all.");
         }
 
-        var stride = axes.Skip(index + 2).Aggregate(1, (size, axis) => size * axis.LevelCount);
-        var counts = new long[pairs * profiles];
+        var targets = FindTargets(category, parent, child, levels);
+        var width = (int)pairs;
+        var counts = new long[width * profiles];
         var support = new bool[counts.Length];
-        for (var i = 0; i < table.Counts.Length; i++)
+        var stride = axes.Skip(position + 2).Aggregate(1, (product, axis) => product * axis.LevelCount);
+        for (var cell = 0; cell < table.Counts.Length; cell++)
         {
-            var (p, c) = levels[i / stride % levels.Length];
-            var target = (i / stride / levels.Length * (int)pairs + p * child.LevelCount + c) * stride + i % stride;
-            counts[target] = table.Counts[i];
-            support[target] = table.Support[i];
+            var (rest, inner) = Math.DivRem(cell, stride);
+            var (outer, level) = Math.DivRem(rest, targets.Length);
+            var target = (((outer * width) + targets[level]) * stride) + inner;
+            counts[target] = table.Counts[cell];
+            support[target] = table.Support[cell];
         }
 
         return CountTable.Create([.. axes], counts, CellMask.Create(support, maxCells), maxCells);
     }
 
-    /// <summary>Partitions a regular fit's deviance by pooling over a child axis. The pooled means are sums
-    /// of fitted counts. No model is refitted and no reference distribution is assumed.</summary>
-    /// <exception cref="ArgumentException">The child is not an axis of this fit.</exception>
+    /// <summary>Splits the deviance of a fit into a part between groups and a part within them.</summary>
+    /// <param name="fit">A fit to a table that has the child axis.</param>
+    /// <param name="child">The axis to add over. Use the object from the fitted table.</param>
+    /// <returns>The deviance of the group totals from the sums of their fitted counts, and the deviance of the cells given their
+    /// group totals. They add up to the deviance of the fit.</returns>
+    /// <remarks>
+    /// <para>
+    /// The two parts add up for any fit. The first part is the deviance of a model for the group totals only if that model has
+    /// these sums as its fitted counts. This holds, for example, if the model makes the other axes independent of the group and
+    /// the choice within it together.
+    /// </para>
+    /// <para>
+    /// This method fits no model and gives no degrees of freedom. To test a part, fit its model on its own table and use the
+    /// degrees of freedom of that fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The fitted table does not have the child axis.</exception>
     public static (double Pooled, double Within) Partition(TableFit fit, TableAxis child)
     {
         ArgumentNullException.ThrowIfNull(fit);
-        var table = fit.Spec.Table;
+        return Partition(fit.Spec, fit.FittedCounts, child);
+    }
+
+    /// <summary>Splits the deviance of a boundary fit into a part between groups and a part within them.</summary>
+    /// <param name="fit">A fit to a table that has the child axis.</param>
+    /// <param name="child">The axis to add over. Use the object from the fitted table.</param>
+    /// <returns>The two parts. They add up to the deviance of the fit, and a forced zero adds nothing to either.</returns>
+    /// <inheritdoc cref="Partition(TableFit, TableAxis)" path="/exception"/>
+    public static (double Pooled, double Within) Partition(ExtendedTableFit fit, TableAxis child)
+    {
+        ArgumentNullException.ThrowIfNull(fit);
+        return Partition(fit.Spec, fit.FittedCounts, child);
+    }
+
+    private static (double Pooled, double Within) Partition(LogLinearSpec spec, ReadOnlySpan<double> means, TableAxis child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        var table = spec.Table;
         if (!table.Axes.Contains(child))
             throw new ArgumentException("Use an axis of the fitted table.", nameof(child));
-        var axes = table.Axes.Where(axis => axis != child).ToArray();
-        var map = TableModels.MarginMap(table, axes);
-        var counts = table.Margin(axes);
-        var means = new double[counts.Length];
-        foreach (var cell in fit.Spec.Sample.ActiveCells)
-            means[map[cell]] += fit.FittedCounts[cell];
+
+        TableAxis[] kept = [.. table.Axes.Where(axis => axis != child)];
+        var groups = TableModels.MarginMap(table, kept);
+        var totals = table.Margin(kept);
+        var sums = new double[totals.Length];
+        foreach (var cell in spec.Sample.ActiveCells)
+            sums[groups[cell]] += means[cell];
+
         double pooled = 0, within = 0;
-        for (var i = 0; i < counts.Length; i++)
-            pooled += Deviance(counts[i], means[i]);
-        foreach (var cell in fit.Spec.Sample.ActiveCells)
+        for (var i = 0; i < totals.Length; i++)
+            pooled += Deviance(totals[i], sums[i]);
+        foreach (var cell in spec.Sample.ActiveCells)
         {
-            var i = map[cell];
-            within += Deviance(table.Counts[cell], counts[i] * (fit.FittedCounts[cell] / means[i]));
+            // A fitted count of zero has an observed count of zero, so it adds nothing.
+            if (means[cell] > 0)
+                within += Deviance(table.Counts[cell], totals[groups[cell]] * (means[cell] / sums[groups[cell]]));
         }
 
         return (pooled, within);
+    }
 
-        static double Deviance(long count, double mean)
+    private static double Deviance(long count, double mean)
+    {
+        if (count == 0)
+            return 2 * mean;
+
+        // The difference is exact for a mean near the count, and the ratio is better for a much smaller mean.
+        var change = (mean - count) / count;
+        return 2.0 * count * (change < -0.5 ? change - Math.Log(mean / count) : TableMargins.Loss(change));
+    }
+
+    // Gets the position of each original level among the pairs of new levels.
+    private static int[] FindTargets(TableAxis category, TableAxis parent, TableAxis child,
+        ReadOnlySpan<(int Parent, int Child)> levels)
+    {
+        if (levels.Length != category.LevelCount)
         {
-            if (count == 0)
-                return 2 * mean;
-            var relative = (mean - count) / count;
-            var loss = Math.Abs(relative) < 1e-5 ? relative * relative * (0.5 - relative / 3 + relative * relative / 4)
-                : relative - Math.Log(mean / count);
-            return 2.0 * count * loss;
+            throw new ArgumentException($"Expected {category.LevelCount} pairs, one for each level of the category.",
+                nameof(levels));
         }
+
+        var targets = new int[levels.Length];
+        var seen = new HashSet<int>();
+        for (var i = 0; i < targets.Length; i++)
+        {
+            var (first, second) = levels[i];
+            if ((uint)first >= (uint)parent.LevelCount || (uint)second >= (uint)child.LevelCount)
+                throw new ArgumentException($"Pair {i} is not a pair of levels of the new axes.", nameof(levels));
+            targets[i] = (first * child.LevelCount) + second;
+            if (!seen.Add(targets[i]))
+                throw new ArgumentException($"Pair {i} repeats an earlier pair.", nameof(levels));
+        }
+
+        return targets;
     }
 }

@@ -19,8 +19,8 @@ internal sealed partial class PanelPreparation
             runs = [];
         }
 
-        (x ? _x : _y).Add(layer.Key!, column, runs);
-        return new(layer.Key!, data.Kind, layer.Title, [new PreparedColumn<T>(x ? "x" : "y", column)], runs, new RowSource(), null);
+        (x ? _x : _y).Add(layer.Key!, column, runs, static _ => null);
+        return new(layer.Key!, data.Kind, layer.Title, [new PreparedColumn<T>(x ? "x" : "y", column)], runs, new RuleSource(), null);
     }
 
     public PreparedLayer Rectangles<TX, TY>(Layer layer, RectangleData<TX, TY> data)

@@ -5,6 +5,7 @@ using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
+/// <summary>Rebuilds a model for other terms or cells, and finds the groups of cells that share a total.</summary>
 internal static class TableModels
 {
     // CountTable.OriginalCellMap starts at the original table, which may itself have been projected.
@@ -42,9 +43,22 @@ internal static class TableModels
     internal static LogLinearSpec WithTerms(LogLinearSpec spec, IEnumerable<TableTerm> terms) =>
         LogLinearSpec.Create(spec.Table, Generators(terms), Plan(spec.Sample), spec.Offset, spec.MaxTerms, spec.MaxColumns);
 
-    internal static LogLinearSpec WithCells(LogLinearSpec spec, long[] counts, bool[] support)
+    /// <summary>Gets the same model and sampling plan with some more cells made impossible. Their counts must be zero.</summary>
+    internal static LogLinearSpec WithoutCells(LogLinearSpec spec, ReadOnlySpan<int> cells)
     {
-        var table = CountTable.Create([.. spec.Table.Axes], counts, CellMask.Create(support, counts.Length), counts.Length);
+        var table = CountTable.Create([.. spec.Table.Axes], spec.Table.Counts.ToArray(), Exclude(spec.Table.Support, cells),
+            spec.Table.Counts.Length);
         return LogLinearSpec.Create(table, Generators(spec.Terms), Plan(spec.Sample), spec.Offset, spec.MaxTerms, spec.MaxColumns);
+    }
+
+    /// <summary>Gets a mask that also excludes the given cells.</summary>
+    internal static CellMask Exclude(CellMask support, ReadOnlySpan<int> cells)
+    {
+        var mask = new bool[support.Length];
+        for (var cell = 0; cell < mask.Length; cell++)
+            mask[cell] = support[cell];
+        foreach (var cell in cells)
+            mask[cell] = false;
+        return CellMask.Create(mask, mask.Length);
     }
 }

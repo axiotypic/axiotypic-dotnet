@@ -23,9 +23,11 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
 
     private readonly ReadOnlyListCollection<ReadOnlySeries> _columns;
 
-    // Column names are read-only, so the index is built once. Empty frames need no index. A frozen dictionary would
-    // take several times as long to build, which many lookups would have to repay.
-    private readonly Dictionary<string, int>? _nameIndex;
+    private readonly ColumnNameIndex? _nameIndex;
+    private readonly bool _hasCustomSeries;
+
+    // The indexer uses ReadOnlySeries.Name. Typed operations use IReadOnlySeries.Name, which a subclass can change.
+    internal ColumnNameIndex? FixedNames => _hasCustomSeries ? null : _nameIndex;
 
     private ReadOnlyDataFrame() : this([], null)
     {
@@ -50,31 +52,16 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
 
         _columns = columns;
 
-        _nameIndex = BuildNameIndex(columns);
-    }
-
-    private static Dictionary<string, int>? BuildNameIndex(ReadOnlyListCollection<ReadOnlySeries> columns)
-    {
-        if (columns.Count == 0)
+        if (columns.Count > 0)
         {
-            return null;
-        }
-
-        var index = new Dictionary<string, int>(columns.Count, StringComparer.Ordinal);
-
-        for (var i = 0; i < columns.Count; i++)
-        {
-            var columnName = columns[i].Name;
-            if (columnName is null)
+            _nameIndex = new(columns.Count);
+            for (var i = 0; i < columns.Count; i++)
             {
-                continue;
+                var column = columns[i];
+                _hasCustomSeries |= !column.IsBuiltIn;
+                _nameIndex.Add(column.Name, i);
             }
-
-            // Keep the first column when names are duplicated.
-            _ = index.TryAdd(columnName, i);
         }
-
-        return index;
     }
 
     /// <summary>Gets the column at <paramref name="index"/>.</summary>
@@ -92,8 +79,8 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
         get
         {
             ArgumentNullException.ThrowIfNull(name);
-            return _nameIndex is not null && _nameIndex.TryGetValue(name, out var index)
-                ? _columns[index]
+            return _nameIndex is not null && _nameIndex.TryFind(name, out var match)
+                ? _columns[match.First]
                 : null;
         }
     }

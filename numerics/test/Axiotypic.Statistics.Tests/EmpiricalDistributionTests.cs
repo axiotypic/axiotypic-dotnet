@@ -87,6 +87,14 @@ public sealed class EmpiricalDistributionTests
     }
 
     [Fact]
+    public void TinyWeights_CanAddUpToARepresentableShare()
+    {
+        // Each small weight accounts for less than half a step at zero. Together they account for about 3/4 of a step.
+        var distribution = EmpiricalDistribution.Create([1, 1, 1, 2], [double.Epsilon, double.Epsilon, double.Epsilon, 4]);
+        Assert.Equal(double.Epsilon, distribution.CumulativeProbability(1));
+    }
+
+    [Fact]
     public void UnevenWeights_NeverLowerTheShare()
     {
         var random = new Philox(688);

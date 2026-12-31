@@ -114,6 +114,7 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// <param name="write">Writes the document. The writer is of no use after it returns.</param>
     /// <param name="images">Where the images go.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <param name="callouts">The form of each note and warning.</param>
     /// <returns>
     /// The path of each image file, in the order of the document. A path starts with <see cref="ImageFolder.Directory"/> as you gave
     /// it, so it equals the one from <see cref="System.IO.Directory.GetFiles(string)"/> for that directory. It is empty if the
@@ -123,14 +124,23 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// This never deletes a file. The paths do not include a file that only a <see cref="RawBlock"/> links to.
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
     /// <exception cref="IOException">The directory does not exist, or a file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or a file cannot be replaced.</exception>
-    public static ImmutableArray<string> SaveWithImages(string path, Action<MarkdownContentWriter> write, ImageFolder images, ContentOptions? options = null)
+    public static ImmutableArray<string> SaveWithImages(
+        string path,
+        Action<MarkdownContentWriter> write,
+        ImageFolder images,
+        ContentOptions? options = null,
+        CalloutForm callouts = CalloutForm.Quotation)
     {
         ArgumentNullException.ThrowIfNull(images);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)callouts, (uint)CalloutForm.Quarto, nameof(callouts));
         MarkdownContentWriter? document = null;
         SavedDocument.Save(
-            path, write, (output, files) => document = new MarkdownContentWriter(output, options) { Images = images, Files = files });
+            path,
+            write,
+            (output, files) => document = new MarkdownContentWriter(output, options) { Images = images, Callouts = callouts, Files = files });
         return [.. (document?._files?.Names ?? []).Select(name => Path.Combine(images.Directory, name))];
     }
 
