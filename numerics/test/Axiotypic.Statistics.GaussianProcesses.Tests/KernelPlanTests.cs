@@ -140,4 +140,78 @@ public sealed class KernelPlanTests
         Assert.Equal(cross[0], cross[1]);
         Assert.Equal(0.2706705664732254, product[0]);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALongSequenceOfDistinctDistancesKeepsInputOrderAndReusesStorage(bool product)
+    {
+        var terms = Enumerable.Range(1, 2048).Select(i => Kernels.Exponential(1, i)).ToArray();
+        Kernel Combine(Kernel a, Kernel b) => product ? a * b : a + b;
+
+        var left = terms.Aggregate(Combine);
+        var right = terms[^1];
+        for (var i = terms.Length - 2; i >= 0; i--)
+        {
+            right = Combine(terms[i], right);
+        }
+
+        var x = new double[] { 0 };
+        var y = new double[] { 1 };
+        var result = new double[1];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            left.Cross(new(x, [1, 1]), new(y, [1, 1]), result);
+            return result;
+        });
+        Assert.Equal(right.Evaluate(x, y), result[0]);
+        var reference = product ? Math.Exp(-terms.Select((_, i) => 1.0 / (i + 1)).Sum())
+            : terms.Select((_, i) => Math.Exp(-1.0 / (i + 1))).Sum();
+        Assert.Equal(reference, result[0], reference * 1e-13);
+        Assert.Equal(0, bytes);
+    }
+
+    [Fact]
+    public void AlternatingPositiveTermsKeepTheDirectResultWithoutAllocating()
+    {
+        var unit = Kernels.Constant(1);
+        var kernel = Kernels.Exponential(1, 1);
+        var expected = Math.Exp(-1);
+        for (var i = 0; i < 32; i++)
+        {
+            kernel = (kernel + unit) * unit;
+            expected += 1;
+        }
+
+        var x = new double[] { 0 };
+        var y = new double[] { 1 };
+        var result = new double[1];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            kernel.Cross(new(x, [1, 1]), new(y, [1, 1]), result);
+            return result;
+        });
+        Assert.Equal(expected, result[0]);
+        Assert.Equal(0, bytes);
+
+        // Combining two affine terms first must not turn a regroupable sum into
+        // a sequence with only one possible grouping.
+        var small = Kernels.Constant(Math.ScaleB(1, -48));
+        Assert.Equal(((kernel + small) + small).Evaluate(x, y), (kernel + (small + small)).Evaluate(x, y));
+    }
+
+    [Fact]
+    public void ReusingASharedDiagonalDoesNotAllocate()
+    {
+        var kernel = SquareRepeatedly(Kernels.Exponential(1, 1), 40);
+        var diagonal = new double[1];
+        var input = new double[] { 3 };
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            kernel.Diagonal(new(input, [1, 1]), diagonal);
+            return diagonal;
+        });
+        Assert.Equal(1, diagonal[0]);
+        Assert.Equal(0, bytes);
+    }
 }

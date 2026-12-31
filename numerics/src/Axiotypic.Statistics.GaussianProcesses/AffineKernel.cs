@@ -17,7 +17,7 @@ internal sealed class AffineKernel : Kernel
     private readonly record struct CoefficientPair(int First, int Second, double Covariance);
 
     // The error of a rounded product is a double if the product is at least this large: 2^-969.
-    private const double ExactErrorLimit = 2.0041683600089728E-292;
+    internal const double ExactErrorLimit = 2.0041683600089728E-292;
 
     // The sum of several variances can need more bits, or more range, than a double.
     private readonly ExactProductSum _exactLinear;
@@ -92,6 +92,9 @@ internal sealed class AffineKernel : Kernel
         constant.AddProduct(covariance[0], 1);
         return new AffineKernel(default, constant, [.. pairs]);
     }
+
+    // Use the rounded constant in a plan only when it represents the entire covariance.
+    internal double ExactConstant => !CanBeNegative && _constantError == 0 ? _constant : double.NaN;
 
     internal override bool CanTruncate => false;
 

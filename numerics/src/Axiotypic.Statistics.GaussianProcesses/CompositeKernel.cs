@@ -10,7 +10,7 @@ internal abstract class CompositeKernel : Kernel
     // These are crossover points, not restrictions on expressions. Keep the direct path for
     // common models, including products over many columns, but bound its stack and array use.
     private const int DirectDepth = 8;
-    private const int DirectWork = 1024;
+    internal const int DirectWork = 1024;
 
     protected CompositeKernel(Kernel left, Kernel right, bool product)
         : base(Levels(left, right, product), CombinedWork(left, right))

@@ -14,10 +14,18 @@ internal sealed class KernelPlan
     private readonly Step[] _steps;
     private readonly int _slots;
     private readonly int _growth;
+    private readonly Kernel[]? _distances;
+    private readonly bool _product;
+    private readonly bool _alternating;
 
     internal KernelPlan(CompositeKernel root)
     {
         var steps = Compile(root);
+        // When every term is a different distance kernel, the leaves appear in input
+        // order for any grouping. Preserve the direct calculation for that flat sequence.
+        var flat = steps.Count == 2L * root.Work - 1;
+        var alternating = root.Work <= CompositeKernel.DirectWork;
+        var operations = 0;
         var bounds = new (double Maximum, int Growth)[steps.Count];
         for (var i = 0; i < steps.Count; i++)
         {
@@ -26,11 +34,15 @@ internal sealed class KernelPlan
             {
                 CanBeNegative |= leaf.CanBeNegative;
                 var inner = leaf is ColumnsKernel columns ? columns.Inner : leaf;
+                flat &= inner is DistanceKernel;
                 // Allow a factor of two per exponential for repeated use in products.
                 bounds[i] = (leaf.Maximum, inner is AffineKernel affine ? affine.Growth : Kernel.BoundPower(leaf.Maximum) + 1);
             }
             else
             {
+                flat &= step.Product == root.IsProduct;
+                operations++;
+                alternating &= ChangesOperation(steps[step.Left], step) && ChangesOperation(steps[step.Right], step);
                 var a = bounds[step.Left];
                 var b = bounds[step.Right];
                 var maximum = step.Product ? ProductMaximum(a.Maximum, b.Maximum) : a.Maximum + b.Maximum;
@@ -38,12 +50,24 @@ internal sealed class KernelPlan
             }
         }
 
+        if (flat)
+        {
+            _distances = [.. steps.Select(step => step.Leaf).OfType<Kernel>()];
+            _product = root.IsProduct;
+        }
+
+        // With no adjacent like operations, there is only one grouping. Counting
+        // operations rules out shared subexpressions and sums folded into affine leaves.
+        _alternating = alternating && !CanBeNegative && operations == root.Work - 1;
         (Maximum, _growth) = bounds[^1];
         (_steps, _slots) = AssignStorage(steps);
     }
 
     internal bool CanBeNegative { get; }
     internal double Maximum { get; }
+
+    private static bool ChangesOperation(in Step child, in Step parent) =>
+        child.Leaf is not null || child.Product != parent.Product;
 
     private static double ProductMaximum(double a, double b) =>
         a == 0 || b == 0 ? 0 : ProductKernel.MultiplyBound(a, b);
@@ -56,6 +80,22 @@ internal sealed class KernelPlan
 
     internal double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int scale)
     {
+        if (_distances is not null && scale == 0)
+        {
+            double ordinary;
+            if (_product
+                ? ProductKernel.TryMultiply(_distances, x, y, out ordinary) && ordinary < double.MaxValue / 2
+                : SumKernel.TryAdd(_distances, x, y, default, 0, out ordinary))
+            {
+                return ordinary;
+            }
+        }
+
+        if (TryDouble(x, y, _alternating && scale == 0, out var resultInRange))
+        {
+            return scale == 0 ? resultInRange : Math.ScaleB(resultInRange, scale);
+        }
+
         using var buffer = new PooledBuffer<KernelInterval>(_slots);
         // Usually two machine words of precision resolve the last bit. Cancellation or a
         // midpoint may require more. The starting precision affects only the number of passes.
@@ -67,6 +107,78 @@ internal sealed class KernelPlan
                 return value;
             }
         }
+    }
+
+    // A short alternating sequence of positive terms can use ordinary arithmetic
+    // while every intermediate is normal. Otherwise accept only exact operations,
+    // since even a one-bit error can change a later product or sum.
+    private bool TryDouble(ReadOnlySpan<double> x, ReadOnlySpan<double> y, bool allowRounding, out double value)
+    {
+        value = 0;
+        using var buffer = new PooledBuffer<double>(_slots);
+        var values = buffer.Values;
+        var same = false;
+        foreach (ref readonly var step in _steps.AsSpan())
+        {
+            if (allowRounding)
+            {
+                value = step.Leaf is { } term ? term.Evaluate(x, y)
+                    : step.Product ? values[step.Left] * values[step.Right] : values[step.Left] + values[step.Right];
+                if (!double.IsNormal(value) || value >= double.MaxValue / 2)
+                {
+                    return false;
+                }
+            }
+            else if (step.Leaf is { } leaf)
+            {
+                var inner = leaf is ColumnsKernel columns ? columns.Inner : leaf;
+                if (inner is AffineKernel affine)
+                {
+                    value = affine.ExactConstant;
+                }
+                else
+                {
+                    if (!same && !x.SequenceEqual(y))
+                    {
+                        return false;
+                    }
+
+                    same = true;
+                    value = inner.Maximum;
+                }
+            }
+            else
+            {
+                var a = values[step.Left];
+                var b = values[step.Right];
+                if (step.Product)
+                {
+                    value = a * b;
+                    if (a != 0 && b != 0 && (Math.Abs(value) < AffineKernel.ExactErrorLimit ||
+                        Math.FusedMultiplyAdd(a, b, -value) != 0))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    value = a + b;
+                    if (FloatingPointSummation<double>.RoundingError(a, b, value) != 0)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (!double.IsFinite(value))
+            {
+                return false;
+            }
+
+            values[step.Destination] = value;
+        }
+
+        return true;
     }
 
     internal ExactProductSum Expand(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int weightPower)

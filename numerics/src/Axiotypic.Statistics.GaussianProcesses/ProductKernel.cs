@@ -118,34 +118,44 @@ internal sealed class ProductKernel : CompositeKernel
 
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
-        var product = 1.0;
-        foreach (var factor in Factors)
+        if (!TryMultiply(Factors, x, y, out var product))
+        {
+            // A small factor can lose digits, or round to zero, before a large one lifts it.
+            var wide = EvaluateWide(x, y);
+            if (wide.Exponent is >= -1075 and < -1022 &&
+                CompensatedSum.IsSubnormalMidpoint(wide.Significand, wide.Exponent))
+            {
+                return RoundedCovariance(x, y);
+            }
+
+            if (wide.Exponent > 1024)
+            {
+                // Far above the overflow midpoint, no rounding of the factors can bring the result back.
+                return Math.CopySign(double.PositiveInfinity, wide.Significand);
+            }
+
+            product = Scale(wide, 0);
+        }
+
+        // A factor rounded to one can hide an overflow, or make a finite result overflow.
+        return Math.Abs(product) >= double.MaxValue / 2 ? RoundedCovariance(x, y) : product;
+    }
+
+    internal static bool TryMultiply(Kernel[] factors, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        out double product)
+    {
+        product = 1;
+        foreach (var factor in factors)
         {
             var value = factor.Evaluate(x, y);
             product *= value;
             if (!double.IsNormal(value) || !double.IsNormal(product))
             {
-                // A small factor can lose digits, or round to zero, before a large one lifts it.
-                var wide = EvaluateWide(x, y);
-                if (wide.Exponent is >= -1075 and < -1022 &&
-                    CompensatedSum.IsSubnormalMidpoint(wide.Significand, wide.Exponent))
-                {
-                    return RoundedCovariance(x, y);
-                }
-
-                if (wide.Exponent > 1024)
-                {
-                    // Far above the overflow midpoint, no rounding of the factors can bring the result back.
-                    return Math.CopySign(double.PositiveInfinity, wide.Significand);
-                }
-
-                product = Scale(wide, 0);
-                break;
+                return false;
             }
         }
 
-        // A factor rounded to one can hide an overflow, or make a finite result overflow.
-        return Math.Abs(product) >= double.MaxValue / 2 ? RoundedCovariance(x, y) : product;
+        return true;
     }
 
     internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>

@@ -71,7 +71,7 @@ internal sealed class SumKernel : CompositeKernel
         return TryAdd(others, x, y, sum, lost, out var result) ? result : RoundedCovariance(x, y);
     }
 
-    private static bool TryAdd(Kernel[] terms, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+    internal static bool TryAdd(Kernel[] terms, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         CompensatedSum sum, double lost, out double result)
     {
         foreach (var term in terms)
