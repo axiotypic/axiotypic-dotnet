@@ -223,6 +223,8 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
                     public static bool IsValidValue(int value) => true;
 
                     public bool Equals(@event other) => _value == other._value;
+
+                    public override int GetHashCode() => _value;
                 }
 
                 public partial class @class
@@ -625,6 +627,8 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
                                                                        public static bool IsValidValue(long value) => value is >= 0 and <= 2;
 
                                                                        public bool Equals(MyOptions other) => _value == other._value;
+
+                                                                       public override int GetHashCode() => _value.GetHashCode();
                                                                    }
 
                                                                    #nullable disable
@@ -965,6 +969,8 @@ public class EquatableValueTypeGenerationTests : ValueTypeGenerationTests
                 public static bool IsValidValue(int value) => value >= 0;
 
                 public bool Equals(SplitCode other) => _value == other._value;
+
+                public override int GetHashCode() => _value;
 
                 private static string GetString(ReadOnlySpan<char> chars) => new(chars);
             }

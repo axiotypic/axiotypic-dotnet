@@ -127,6 +127,8 @@ static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(System.ReadOnlySp
 static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(Axiotypic.DataFrames.IReadOnlySeries<double>! pValues) -> double[]!
 static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.Numerics.Tensors.ReadOnlyTensorSpan<double> pValues) -> double[]!
 static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.ReadOnlySpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins(this Axiotypic.DataFrames.IReadOnlySeries<Axiotypic.NaValue<decimal>>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins<T>(this Axiotypic.DataFrames.IReadOnlySeries<T>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.Equals(object obj) -> bool

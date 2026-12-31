@@ -43,7 +43,8 @@ ShowResults(report.Score, report.Attempts);
 Pass the token to the refit so the caller can await a partial report even if it cancels before work starts.
 For `Influence`, build the slots in requested key order and use each key's original row position for its seed.
 For an audit log, pass a short callback such as `events.Add` and process the events after the batch returns.
-The callbacks run one at a time. Avoid doing display work inside one.
+The callbacks run one at a time. Avoid doing display work inside one. If a callback throws, it gets no more events and the
+report keeps the exception in `ProgressFailure`.
 
 Use the final report to decide which results to show. A finished attempt can have failed or been canceled.
 Only `Succeeded` supplies a replacement or an omitted estimate. Check the failure on any interrupted attempt.

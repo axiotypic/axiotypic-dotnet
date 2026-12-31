@@ -16,8 +16,8 @@ The names leave out the `Axiotypic.` prefix that every package has. The headings
 | Library | Contents |
 | --- | --- |
 | [DataFrames](../numerics/src/Axiotypic.DataFrames/README.md) | Labeled series and data frames, with [functions for F#](../numerics/src/Axiotypic.DataFrames.FSharp/README.md) |
-| [DataFrames.Import](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Data frames from records and databases |
-| [DataFrames.Csv](../numerics/src/Axiotypic.DataFrames.Csv/README.md), [DataFrames.Arrow](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) and [DataFrames.Spss](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | CSV, Apache Arrow and SPSS files |
+| [DataFrames.Import](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Data frames from records, databases and fixed-width files |
+| [DataFrames.Csv](../numerics/src/Axiotypic.DataFrames.Csv/README.md), [DataFrames.Arrow](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) and [DataFrames.Spss](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Data frames to and from CSV, Apache Arrow and SPSS files |
 | [Statistics](../numerics/src/Axiotypic.Statistics/README.md) | Descriptive statistics, tests, distributions, resampling and study planning, with [functions for F# units of measure](../numerics/src/Axiotypic.Statistics.FSharp/README.md) |
 | [Statistics.Modeling](../numerics/src/Axiotypic.Statistics.Modeling/README.md) | Design matrices and formulas |
 | [Statistics.Regression](../numerics/src/Axiotypic.Statistics.Regression/README.md) | Regression models |

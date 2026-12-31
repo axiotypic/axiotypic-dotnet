@@ -10,6 +10,8 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>A derived class only has to give the log odds. This class turns them into probabilities and labels.</remarks>
 public abstract class BinaryClassificationModel : IBinaryClassificationModel
 {
+    private static readonly object s_nanProbability = new();
+
     /// <summary>Records the positive width of the training inputs and the rule that picks a label.</summary>
     /// <param name="featureCount">Number of training columns, excluding the intercept.</param>
     /// <param name="labelRule">The labels and the rule for converting a probability to a label.</param>
@@ -106,6 +108,9 @@ public abstract class BinaryClassificationModel : IBinaryClassificationModel
         PredictChecked(features, destination, kind);
     }
 
+    // Validation can identify the source row only after the model has finished writing probabilities.
+    internal static bool HasNaNProbability(OverflowException error) => error.Data.Contains(s_nanProbability);
+
     private void PredictChecked(in ReadOnlyTensorSpan<double> features, Span<double> destination, Output kind)
     {
         if (destination.IsEmpty)
@@ -125,7 +130,14 @@ public abstract class BinaryClassificationModel : IBinaryClassificationModel
         // An infinity is a valid log odds, but the difference of two infinities is not a number.
         if (TensorPrimitives.IsNaNAny<double>(destination))
         {
-            throw new OverflowException("A prediction is not a number, because a calculation left the range of a double.");
+            var error = new OverflowException(
+                "A prediction is not a number, because a calculation left the range of a double.");
+            if (kind == Output.Probability)
+            {
+                error.Data[s_nanProbability] = true;
+            }
+
+            throw error;
         }
 
         if (kind == Output.Label)

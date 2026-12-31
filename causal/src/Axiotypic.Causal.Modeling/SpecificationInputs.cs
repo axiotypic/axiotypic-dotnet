@@ -145,12 +145,13 @@ internal sealed partial class SpecificationInputs
 
     public void CheckMissing()
     {
-        foreach (var missing in _spec.Missing)
-        {
-            Add(new(ModelCode.MissingValues, "Resolve the missing value before comparing outcomes.",
-                VariablesFor(missing.Input), sourceName: missing.Input, row: missing.Row));
-        }
+        _diagnostics.AddRange(FindMissing(_spec, _matches));
     }
+
+    public static IEnumerable<ModelDiagnostic> FindMissing(RegressionSpec spec, Dictionary<string, DagVariable> matches) =>
+        spec.Missing.Select(missing => new ModelDiagnostic(ModelCode.MissingValues,
+            "Resolve the missing value before comparing outcomes.",
+            matches.TryGetValue(missing.Input, out var variable) ? [variable] : [], sourceName: missing.Input, row: missing.Row));
 
     public ModelCheck Report(TotalEffectQuestion? question = null, MechanismMode? mode = null,
         IReadOnlyList<DagVariable>? declared = null, AdjustmentFormula? formula = null) =>

@@ -22,6 +22,15 @@ the others. `Findings` and `Unavailable` hold them all. To show them all,
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
 every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
 
+A pass also says nothing about what the check did not compare:
+
+- **Other chains, if you ran only one.** R-hat then compares the two halves of that chain. This can show drift, but not
+  whether a chain from another start would agree.
+- **Variables that you dropped.** After `Keep`, and in a file saved after it, the check reads R-hat and ESS only for the
+  variables that remain. Check the whole fit before you call `Keep`.
+- **The log density.** The check reads the energy of each chain, but not the R-hat or ESS of the log density. You can
+  [calculate them](#check-the-log-density).
+
 | For each | The default check warns when |
 | --- | --- |
 | Chain | Any transition diverges or stops at the depth limit |
@@ -170,7 +179,7 @@ let precise = first.Variable.Summary(first.Element).MeetsMeanTolerance 0.03
 ```
 
 `trace[0, 0]` is the first **retained** value. For a native fit, each row uses the corresponding
-`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts and warm-up](Sampling.md#record-starts-and-tuning)
+`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts](Sampling.md#record-starts-and-tuning)
 separate. A NetMC import has a divergence flag but lacks energy and termination. Those fields are null.
 The missing checks appear in `trace.Check.Unavailable` and prevent a pass.
 
@@ -264,11 +273,14 @@ bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
 lengths. Split R-hat compares pooled and within-chain variation. The
-[ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html) uses paired
-autocorrelations with Geyer's initial monotone sequence. Anticorrelation can give ESS above the draw count. The cap is N
-log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize` estimates precision for a self-normalized
-weighted mean using [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive
-weights give the ordinary split estimate when each chain has at least four draws.
+[ESS calculation](https://mc-stan.org/docs/2_40/reference-manual/analysis.html#estimation-of-effective-sample-size) uses
+paired autocorrelations with Geyer's initial monotone sequence. It stops at the first pair whose sum is zero or negative.
+If the autocorrelation at that pair's even lag is positive, it counts once. `ess_mean` in R's `posterior` also stops a
+few lags before the end of each half chain, so the two can differ when chains are short or mix slowly. Anticorrelation
+can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize`
+estimates precision for a self-normalized weighted mean using
+[Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
+ordinary split estimate when each chain has at least four draws.
 
 Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
 at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
@@ -287,7 +299,8 @@ if the chains stayed separate. The Monte Carlo standard error of the mean uses m
   rank-normalized one is 1.87.
 - `BulkEffectiveSampleSize` uses the normal scores of the split draws.
 - `TailEffectiveSampleSize` takes the smaller ESS for draws at or below the pooled 5th percentile and at or above the
-  95th percentile. If one tail indicator is constant, only the other contributes.
+  95th percentile. If one tail indicator is constant, only the other contributes. R's `posterior` 1.8.1 returns `NA`
+  then.
 
 The median and quantiles use every draw. Ranks use the retained halves, with ties assigned their average rank.
 Both ESS estimates require at least six draws per chain and use the finite-sample autocorrelation truncation of
@@ -296,6 +309,28 @@ R's [posterior](https://mc-stan.org/posterior/reference/ess_bulk.html) package. 
 in this case. It preserves evidence of disagreement for balanced binary outcomes, including infinite R-hat for
 chains stuck at different constants. If all retained draws are identical, R-hat is `NaN`. Check that R-hat is finite
 before using any convergence threshold.
+
+### Check the log density
+
+The Stan manual calls it [a mistake][stan-global] to say that chains converged if their log density did not. `Statistics`
+holds the log density of each retained draw:
+
+```csharp
+var logDensities = Enumerable.Range(0, posterior.Chains)
+    .Select(chain => Array.ConvertAll(posterior.Statistics(chain).ToArray(), draw => draw.LogDensity))
+    .ToArray();
+var logDensityRanks = ChainDiagnostics.EvaluateRanks(logDensities);
+```
+
+```fsharp
+let logDensities =
+    Array.init posterior.Chains (fun chain -> posterior.Statistics(chain).ToArray() |> Array.map _.LogDensity)
+
+let logDensityRanks = ChainDiagnostics.EvaluateRanks logDensities
+```
+
+Compare the R-hat and both sample sizes with the limits for a quantity in the
+[first table](#check-convergence-and-sampling-precision).
 
 ## Check that the chains reach the edges
 
@@ -327,8 +362,8 @@ If a value is low:
   way.
 - **Look for very long tails.** If a prior allows values that make no sense, choose one with shorter tails, such as a
   normal or half-normal prior.
-- **Use more warm-up** if the step size or the mass had too little time to adapt. More draws make every estimate more
-  precise, but they do not remove the cause.
+- **Use more warm-up** if the [step size or the scales][learned] had too little time to adapt. More draws make every
+  estimate more precise, but they do not remove the cause.
 
 After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
 energies. `Sampler` is null for draws that began with the prior. A [saved file](Saved-draws.md) keeps the energies.
@@ -337,7 +372,9 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [trial]: ../docs/bayesian-diagnosis/README.md
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
+[learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
+[stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md
 [precision-sample]: samples/Precision/README.md
