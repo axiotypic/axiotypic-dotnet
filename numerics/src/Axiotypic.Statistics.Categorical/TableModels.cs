@@ -5,9 +5,44 @@ using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Rebuilds a model for other cells, and finds the groups of cells that share a total.</summary>
+/// <summary>Rebuilds a model for other terms or cells, and finds the groups of cells that share a total.</summary>
 internal static class TableModels
 {
+    // CountTable.OriginalCellMap starts at the original table, which may itself have been projected.
+    internal static int[] MarginMap(CountTable table, IReadOnlyList<TableAxis> axes)
+    {
+        var strides = new Dictionary<TableAxis, int>();
+        var stride = 1;
+        for (var i = table.Axes.Count - 1; i >= 0; i--)
+        {
+            strides.Add(table.Axes[i], stride);
+            stride *= table.Axes[i].LevelCount;
+        }
+
+        var map = new int[table.Counts.Length];
+        foreach (var axis in axes)
+        {
+            var step = strides[axis];
+            for (var i = 0; i < map.Length; i++)
+                map[i] = map[i] * axis.LevelCount + i / step % axis.LevelCount;
+        }
+
+        return map;
+    }
+
+    internal static SamplingPlan Plan(TableSample sample) => sample.Kind switch
+    {
+        SamplingKind.Poisson => SamplingPlan.Poisson,
+        SamplingKind.Multinomial => SamplingPlan.FixedTotal,
+        _ => SamplingPlan.FixedBy([.. sample.FixedAxes])
+    };
+
+    internal static GeneratorSet Generators(IEnumerable<TableTerm> terms) =>
+        GeneratorSet.Maximal([.. terms.Where(term => !term.IsIntercept).Select(term => Generator.Of([.. term.Axes]))]);
+
+    internal static LogLinearSpec WithTerms(LogLinearSpec spec, IEnumerable<TableTerm> terms) =>
+        LogLinearSpec.Create(spec.Table, Generators(terms), Plan(spec.Sample), spec.Offset, spec.MaxTerms, spec.MaxColumns);
+
     /// <summary>Gets the same model and sampling plan with some more cells made impossible. Their counts must be zero.</summary>
     internal static LogLinearSpec WithoutCells(LogLinearSpec spec, ReadOnlySpan<int> cells)
     {
@@ -26,31 +61,4 @@ internal static class TableModels
             mask[cell] = false;
         return CellMask.Create(mask, mask.Length);
     }
-
-    /// <summary>Gets the position of each cell's total, in the order of <see cref="CountTable.Margin"/> for the kept axes.
-    /// </summary>
-    internal static int[] MarginMap(CountTable table, IEnumerable<TableAxis> kept)
-    {
-        var map = new int[table.Counts.Length];
-        foreach (var axis in kept)
-        {
-            var stride = 1;
-            for (var i = table.Axes.Count - 1; table.Axes[i] != axis; i--)
-                stride *= table.Axes[i].LevelCount;
-            for (var cell = 0; cell < map.Length; cell++)
-                map[cell] = (map[cell] * axis.LevelCount) + (cell / stride % axis.LevelCount);
-        }
-
-        return map;
-    }
-
-    private static GeneratorSet Generators(IEnumerable<TableTerm> terms) =>
-        GeneratorSet.Maximal([.. terms.Where(term => !term.IsIntercept).Select(term => Generator.Of([.. term.Axes]))]);
-
-    private static SamplingPlan Plan(TableSample sample) => sample.Kind switch
-    {
-        SamplingKind.Poisson => SamplingPlan.Poisson,
-        SamplingKind.Multinomial => SamplingPlan.FixedTotal,
-        _ => SamplingPlan.FixedBy([.. sample.FixedAxes]),
-    };
 }

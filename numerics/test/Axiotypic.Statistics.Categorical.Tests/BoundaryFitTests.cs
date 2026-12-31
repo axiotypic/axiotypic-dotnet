@@ -370,7 +370,52 @@ public sealed class BoundaryFitTests
 
         var users = typeof(ExtendedTableFit).Assembly.GetExportedTypes().SelectMany(type => type.GetMethods())
             .Where(method => method.GetParameters().Any(parameter => parameter.ParameterType == typeof(ExtendedTableFit)));
-        Assert.Equal(typeof(SplitCategories), Assert.Single(users).DeclaringType);
+        Assert.Equal([nameof(TableDiagnostics.FromExtended), nameof(SplitCategories.Partition)], users.Select(method => method.Name).Order());
+
+        // The diagnostics have residuals, but no standard error and no measure of influence for any cell.
+        var table = CountTable.Create(Axes(2, 2, 2), [0, 9, 14, 6, 11, 8, 5, 0]);
+        var diagnostics = TableDiagnostics.FromExtended(Extended(LogLinear.Fit(Model(table, Pairs, SamplingPlan.Poisson), Extend, Token)), Token);
+        foreach (var cell in diagnostics.Series)
+        {
+            Assert.Equal((double.NaN, double.NaN, double.NaN), (cell.StandardError, cell.AdjustedResidual, cell.CookDistance));
+            Assert.NotNull(diagnostics.OneStep(cell.Cell).Ineligibility);
+            Assert.NotNull(diagnostics.DeleteCell(cell.Cell, Token).Ineligibility);
+            Assert.NotNull(diagnostics.CellOutlier(cell.Cell, Token).Ineligibility);
+        }
+    }
+
+    [Theory]
+    [InlineData(10, 3, true)]
+    [InlineData(10, 3, false)]
+    [InlineData(1_000_010, 1_000_003, false)]
+    public void ScoresKeepTheirOwnCoefficients(int x, int y, bool center)
+    {
+        // The first row is empty. The model has as many parameters as the other four cells, so their means are their counts.
+        var table = CountTable.Create(Axes(3, 2), [0, 0, 5, 15, 10, 10]);
+        var association = ScoreTerms.LinearByLinear(table.Axes[0], [x, x + 1, x + 2], table.Axes[1], [y, y + 1], center);
+        var fit = Extended(LogLinear.FitScored(Model(table, "A B", SamplingPlan.FixedTotal), [association], Extend, Token));
+        Assert.Equal([0, 1], fit.Support.ForcedZeros.ToArray());
+        Assert.Equal((5, 4), (fit.NominalBasis.ColumnRank.Rank, fit.FaceBasis.ColumnRank.Rank));
+
+        // The log odds of the second column are log(3) in the second row and 0 in the third, so they fall by log(3) for each
+        // step in the scores. The line continues to 2 log(3) in the first row, where both means are zero.
+        foreach (var basis in new[] { fit.NominalBasis, fit.FaceBasis })
+        {
+            var columns = basis.ColumnRank.Schema.ColumnCount;
+            var coefficients = new double[2 * columns];
+            coefficients[columns - 1] = 1;
+            coefficients[columns + columns - 2] = 1;
+            var values = fit.Estimate(Contrast.Linear(basis.ColumnRank.Schema, coefficients.AsSpan(0, columns)));
+            Near(-Math.Log(3), Assert.Single(values).Value!.Value);
+            values = fit.Estimate(Contrast.Linear(basis.ColumnRank.Schema, coefficients.AsSpan(columns)));
+            Near(Math.Log(3) * (1 + (center ? 1 : x + 1)), Assert.Single(values).Value!.Value);
+        }
+
+        var cells = fit.Estimate(fit.NominalBasis.Contrast([0, 1, 3], [-1, 1, 0, 1, 0, 0, 0, 0, 1]));
+        Assert.Equal([BoundaryEstimateStatus.Finite, BoundaryEstimateStatus.Divergent, BoundaryEstimateStatus.Finite],
+            cells.Select(cell => cell.Status));
+        Near(2 * Math.Log(3), cells[0].Value!.Value);
+        Near(Math.Log(15), cells[2].Value!.Value);
     }
 
     // Fits the table with both solvers and checks what does not depend on the data.

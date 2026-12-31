@@ -229,6 +229,79 @@ explains the decision. These checks say nothing about whether the observed table
   [find the cells that cause it](#find-forced-zeros), or ask for a [fit on the boundary](#fit-on-the-boundary).
   Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
 
+## Fit a factorization and search a hierarchy
+
+Start from the same table, this time fixing only the grand total. The lower model requires all three main effects.
+The upper model allows any interaction. For the chain AC, BC, the fitted mean in each cell is its AC total times
+its BC total divided by its C total.
+
+```csharp
+var main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c));
+var lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
+var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal);
+var family = CandidateSet.Create(lower, upper);
+var chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+var controls = new LogLinearOptions
+{
+    Boundary = BoundaryPolicy.Extend,
+    Support = new SupportOptions { MaxCells = 512 }
+};
+var pairs = Selection.TestOrder(family, 2, options: controls);
+var path = Selection.Stepwise(family, SearchDirection.Forward);
+if (path.Complete)
+{
+    var cells = TableDiagnostics.From(path.Models.Single());
+    Console.WriteLine(cells.Series[0].AdjustedResidual);
+}
+```
+
+```fsharp
+let main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c))
+let lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
+let upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal)
+let family = CandidateSet.Create(lower, upper)
+let chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+let controls = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Support = SupportOptions(MaxCells = 512))
+let pairs = Selection.TestOrder(family, 2, options = controls)
+let path = Selection.Stepwise(family, SearchDirection.Forward)
+
+if path.Complete then
+    let cells = TableDiagnostics.From(path.Models[0])
+    printfn "%g" cells.Series[0].AdjustedResidual
+```
+
+Check `chain.Ineligibility` before reading the counts. Each separator divides the product once per occurrence.
+An empty separator divides by the grand total. The active support and the offset must factor over the cliques.
+For a sequence of conditional models use `RecursiveSpec.Create` with the first block and each larger table in order.
+Each later model fixes all preceding axes and adds a joint response block. Its denominators must match the preceding
+table. `StageFit.Combine` returns each contribution to the deviance and the joint probabilities in final table order.
+Choose reference levels on the final table. Each choice takes effect when its axis first appears.
+
+- `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
+  `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
+  By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
+  the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
+- `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
+  the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
+- `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
+  `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
+- `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions
+  that leave a graphical model with a chordless cycle. Removing an edge removes every term containing that pair.
+- `Moves` records the parent move and each decision. The default limit of 10,000 visits includes rejections and
+  cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
+  Tests after selection are exploratory.
+
+The series keeps structural zeros and empty profiles in place. The fitted count standard error respects conditioning.
+Leverage, Cook distance and `OneStep` describe the working Poisson model. `DeleteCell` omits the observation and
+predicts at the same position. It declines a fixed total. `CellOutlier` keeps the cell and fits an indicator for it.
+Its probability applies to a cell chosen in advance. Unit leverage prevents a deletion comparison.
+
+If some zeros are forced, you can ask for a [fit on the boundary](#fit-on-the-boundary). Use
+`TableDiagnostics.FromExtended` for its residuals. Ordinary tests are unavailable.
+
+With only a design and its observed column totals, [fit from column totals](#fit-from-column-totals).
+`MatrixIpf.Fit` selects the update for each column and checks dependencies before iterating.
+
 ## Covariance under the sampling plan
 
 A Poisson fit lets every total vary. If the design fixed a total, that part of the variance is not real.
@@ -1029,8 +1102,11 @@ means of cells 0, 3, 5 and 6 therefore equals that of cells 1, 2, 4 and 7. That 
 `IpfOptions.Boundary` does the same for a fit from margins. The result is `MarginFitResult.Extended`. Its counts equal
 those of `LogLinear` for any table with these margins. Margins alone do not show which counts were zero, so this always
 starts a search. The search can also prove that three or more margins contradict each other. That gives
-`ContradictoryMargins` instead of `NotConverged`. `MatrixIpf.Fit` refuses the policy, and so does `LogLinear.FitScored`
-if there are scores. The search works only on margins, and scores can force more zeros.
+`ContradictoryMargins` instead of `NotConverged`. `MatrixIpf.Fit` refuses the policy, because it has no margins to search.
+
+`LogLinear.FitScored` accepts the policy. The search uses only the margins, and its forced zeros stay zero for any scores.
+Scores can also force zeros that the margins do not. Then no finite fit to the other cells exists, and the result is a
+failure. `Estimate` gives the coefficients of the scores as you supplied them.
 
 ## Split categories
 

@@ -94,6 +94,9 @@ public closed class TableFitResult
         /// the proof, which stays valid.
         /// </remarks>
         public SupportResult? Support { get; }
+
+        /// <summary>Gets the search that stopped at a limit, or null if there was none or it finished.</summary>
+        public SupportResult.Indeterminate? SupportFailure => Support as SupportResult.Indeterminate;
     }
 #pragma warning restore CA1034
 }

@@ -228,21 +228,25 @@ public sealed class BoundaryFailureTests
     }
 
     [Fact]
-    public void AModelWithScoresHasNoBoundaryPolicy()
+    public void ScoresCanForceZerosThatTheMarginsDoNot()
     {
-        // The margins allow a positive number in every cell, so the search would find no forced zero. The scores also fix the
-        // count of cell 3 at zero, and so there is no finite fit.
+        // The margins allow a positive number in every cell. The scores also fix the count of the last cell at zero.
         var table = CountTable.Create(Axes(2, 2), [1, 2, 3, 0]);
-        var spec = Model(table, "A B", SamplingPlan.Poisson);
         var both = ScoreTerms.LinearByLinear(table.Axes[0], [0, 1], table.Axes[1], [0, 1]);
-        Assert.Empty(Assert.IsType<SupportResult.Found>(SupportAnalysis.Find(spec, new SupportOptions(), Token)).ForcedZeros.ToArray());
-        Assert.Equal(TableFitError.Separated,
-            Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [both], new LogLinearOptions(), Token)).Error);
-        Assert.Equal("options", Assert.Throws<ArgumentException>(() => LogLinear.FitScored(spec, [both], Extend, Token)).ParamName);
+        var failure = Assert.IsType<TableFitResult.Failure>(
+            LogLinear.FitScored(Model(table, "A B", SamplingPlan.Poisson), [both], Extend, Token));
+        Assert.Equal(TableFitError.Separated, failure.Error);
+        Assert.Empty(Assert.IsType<SupportResult.Found>(failure.Support).ForcedZeros.ToArray());
+        Assert.Null(failure.SupportFailure);
 
-        // Without scores the policy applies as usual.
-        Regular(LogLinear.FitScored(spec, [], Extend, Token));
-        Extended(LogLinear.FitScored(Model(Corners(), Pairs, SamplingPlan.Poisson), [], Extend, Token));
+        // Here the margins prove the two zeros of the empty row, and the scores force the last cell as well.
+        table = CountTable.Create(Axes(3, 2), [0, 0, 5, 15, 10, 0]);
+        both = ScoreTerms.LinearByLinear(table.Axes[0], [0, 1, 2], table.Axes[1], [0, 1]);
+        var spec = Model(table, "A B", SamplingPlan.Poisson);
+        failure = Assert.IsType<TableFitResult.Failure>(LogLinear.FitScored(spec, [both], Extend, Token));
+        Assert.Equal(TableFitError.Separated, failure.Error);
+        Assert.Equal([0, 1], Assert.IsType<SupportResult.Found>(failure.Support).ForcedZeros.ToArray());
+        Assert.Same(spec, failure.Spec);
     }
 
     [Fact]

@@ -32,6 +32,8 @@ public sealed class ExtendedTableFit
     internal ExtendedTableFit(TableBasis nominal, SupportResult.Found support, TableFit face) =>
         (NominalBasis, Support, _face) = (nominal, support, face);
 
+    internal TableFit Face => _face;
+
     /// <summary>Gets the original experiment. Its support has only the impossible cells of the request.</summary>
     public LogLinearSpec Spec => NominalBasis.Design.Spec;
 
@@ -114,18 +116,19 @@ public sealed class ExtendedTableFit
         var estimates = new BoundaryEstimate[contrast.RowCount];
         for (var i = 0; i < estimates.Length; i++)
         {
-            var row = contrast.RowSpan(i);
-            if (!face.IsEstimable(Contrast.Linear(face.Schema, row)))
+            var row = FaceBasis.Rebind(NominalBasis, contrast, i);
+            if (!face.IsEstimable(row))
             {
-                var status = nominal.IsEstimable(Contrast.Linear(nominal.Schema, row))
+                var status = nominal.IsEstimable(NominalBasis.Rebind(FaceBasis, contrast, i))
                     ? BoundaryEstimateStatus.Divergent : BoundaryEstimateStatus.NotEstimable;
                 estimates[i] = new BoundaryEstimate(status, null);
                 continue;
             }
 
             // Every solution gives the same value. Take the one in which the repeated columns have a coefficient of zero.
+            var fitted = face.FittedRow(row, 0);
             for (var j = 0; j < weights.Length; j++)
-                weights[j] = row[FaceBasis.BasisToCandidate[j]];
+                weights[j] = fitted[FaceBasis.BasisToCandidate[j]];
             var value = TensorPrimitives.Dot<double>(weights, coefficients);
             if (!double.IsFinite(value))
                 throw new OverflowException($"Estimate {i} is outside the range of a double.");

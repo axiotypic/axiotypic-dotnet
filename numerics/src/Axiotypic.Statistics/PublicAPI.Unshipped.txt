@@ -9,10 +9,34 @@ Axiotypic.Statistics.BinomialTestResult.Proportion.get -> double
 Axiotypic.Statistics.BinomialTestResult.Successes.get -> int
 Axiotypic.Statistics.BinomialTestResult.Tail.get -> Axiotypic.Statistics.ExactTail
 Axiotypic.Statistics.BinomialTestResult.Trials.get -> int
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.NegativeBinomialDistribution(double mean, double precision) -> void
+Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Precision.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution
 Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution.WeibullDistribution(double shape, double scale) -> void
+Axiotypic.Statistics.GrowthRate
+Axiotypic.Statistics.GrowthRateResult
+Axiotypic.Statistics.GrowthRateResult.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.GrowthRateResult.DegreesOfFreedom.init -> void
+Axiotypic.Statistics.GrowthRateResult.Dispersion.get -> double
+Axiotypic.Statistics.GrowthRateResult.Dispersion.init -> void
+Axiotypic.Statistics.GrowthRateResult.Equals(Axiotypic.Statistics.GrowthRateResult other) -> bool
+Axiotypic.Statistics.GrowthRateResult.GetConfidenceInterval(double level = 0.95) -> (double Lower, double Upper)
+Axiotypic.Statistics.GrowthRateResult.GrowthRateResult() -> void
+Axiotypic.Statistics.GrowthRateResult.Rate.get -> double
+Axiotypic.Statistics.GrowthRateResult.Rate.init -> void
+Axiotypic.Statistics.GrowthRateResult.StandardError.get -> double
+Axiotypic.Statistics.GrowthRateResult.StandardError.init -> void
+Axiotypic.Statistics.MultivariateKernelDensity
+Axiotypic.Statistics.MultivariateKernelDensity.BandwidthFactor.get -> double
+Axiotypic.Statistics.MultivariateKernelDensity.Density(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
+Axiotypic.Statistics.MultivariateKernelDensity.Density(System.ReadOnlySpan<double> point) -> double
+Axiotypic.Statistics.MultivariateKernelDensity.Dimension.get -> int
+Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
+Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(System.ReadOnlySpan<double> point) -> double
+Axiotypic.Statistics.MultivariateKernelDensity.ObservationCount.get -> int
 Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.SimulatedMean.Equals(Axiotypic.Statistics.SimulatedMean other) -> bool
 Axiotypic.Statistics.SimulatedMean.Level.get -> double
@@ -29,18 +53,30 @@ Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 override Axiotypic.Statistics.BinomialTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.StandardDeviation.get -> double
+override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Variance.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.StandardDeviation.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Variance.get -> double
+override Axiotypic.Statistics.GrowthRateResult.GetHashCode() -> int
 override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
 static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
 static Axiotypic.Statistics.BinomialTestResult.operator ==(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
+static Axiotypic.Statistics.GrowthRate.Estimate(System.ReadOnlySpan<int> gains, System.ReadOnlySpan<double> times) -> Axiotypic.Statistics.GrowthRateResult
+static Axiotypic.Statistics.GrowthRateResult.operator !=(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
+static Axiotypic.Statistics.GrowthRateResult.operator ==(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
+static Axiotypic.Statistics.MultivariateKernelDensity.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations) -> Axiotypic.Statistics.MultivariateKernelDensity!
+static Axiotypic.Statistics.MultivariateKernelDensity.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, double bandwidthFactor) -> Axiotypic.Statistics.MultivariateKernelDensity!
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.ToString() -> string
+~override Axiotypic.Statistics.GrowthRateResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.GrowthRateResult.ToString() -> string
 ~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.SimulatedMean.ToString() -> string

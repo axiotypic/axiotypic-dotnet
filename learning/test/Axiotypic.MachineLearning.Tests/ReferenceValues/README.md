@@ -65,6 +65,35 @@ from 0.1 to 10⁻¹². It allows 10⁻¹⁴ for rounding in the probabilities. T
 The script also writes how much log(1 + exp(x)) changes when x moves, for moves from 10⁻³⁰ to 1,000. The solver needs
 these changes to more digits than the difference of two rounded values would have.
 
+## Logistic regression for several classes
+
+[`MultinomialLogisticClassifierTests`](../MultinomialLogisticClassifierTests.cs) compares our multinomial logistic
+regression with `multinomial.json`. As for two classes, the script finds each fit by Newton's method in 60-digit
+arithmetic. It then checks the results against scikit-learn's `LogisticRegression`, with the same classes in the same
+order. The two agree to 10⁻⁷ on every probability, and to a relative 10⁻⁵ on the slopes and intercepts, so the penalty
+means the same in both. Our intercepts add up to zero over the classes. The script subtracts the mean from those of
+scikit-learn before it compares them, which changes no probability.
+
+The example data is made up, from a fixed seed. The eight problems have:
+
+- more rows than columns;
+- more columns than rows;
+- four classes and columns on scales from 0.01 to 100;
+- a column of years, which vary little beside their size;
+- a constant column and a column that is a multiple of another;
+- classes that lines separate perfectly, with a small penalty;
+- a class with 4 of the 80 rows;
+- two classes.
+
+The script also runs cross-validation with four folds of neighboring rows, with and without standardized columns, and
+gives the log loss of the held-out rows.
+
+The test of a single fit checks that the error is within the bound that the fit reports, for tolerances from 0.1 to
+10⁻¹². It allows 10⁻¹⁴ for rounding in the probabilities.
+
+The script also writes how much the log loss of a row changes when its scores move, for moves of very different sizes.
+The solver needs these changes to more digits than the difference of two rounded values would have.
+
 ## Yes-or-no predictions
 
 [`ClassificationMetricsTests`](../ClassificationMetricsTests.cs) compares the areas, curves, calibration groups, log
@@ -93,17 +122,46 @@ The example data is made up, from a fixed seed. It has 60 rows and 3 features. S
 
 ## Word counts
 
-[`WordCounterTests`](../WordCounterTests.cs) and [`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts,
-and predictions from them, with `word_counts.json`.
+[`WordCounterTests`](../WordCounterTests.cs), [`WordPairTests`](../WordPairTests.cs) and
+[`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts, and predictions from them, with
+`word_counts.json`.
 
 The script counts words with scikit-learn's
 [`CountVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html).
-It splits each document with its own version of the rule for a word, which uses the Unicode data of Python.
+It splits each document with its own version of the rule for a word, which uses the Unicode data of Python. scikit-learn
+joins adjacent words into pairs, and keeps the words and pairs that at least two documents contain.
 
 The documents are made up, from a fixed seed. They contain accents in both encodings, several scripts, and digits.
 
 The script then fits ridge regression to the counts with five folds. Each fold learns its own words, and keeps those that
 at least four of its documents contain. The tests allow 10⁻⁹ for the predictions, because our fit stops at a tolerance.
+
+## Principal components
+
+[`PrincipalComponentsTests`](../PrincipalComponentsTests.cs) compares our axes, variances and reconstructions with
+`principal_components.json`.
+
+The script forms the covariance matrix with 50 digits and finds its eigenvectors with
+[mpmath](https://mpmath.org/doc/current/matrices.html). Our fit decomposes the centered rows instead, so the two share
+no method. The script then checks its values against scikit-learn's
+[`PCA`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html).
+
+An axis can point either way, and equal variances allow any axes in their plane. So the file holds the matrix that
+projects a centered row onto the kept axes. It is the same for every choice, because the problem with equal variances
+keeps both of those components.
+
+The example data is made up, from a fixed seed. The six problems have:
+
+- more rows than columns;
+- more columns than rows;
+- columns on scales from 0.001 to 100;
+- columns that are far from zero, one of them near 10⁹;
+- a constant column and a column that is a multiple of another;
+- two equal variances.
+
+All but the last also have reconstructions of held-out rows, with the means and axes of each fold's training rows. The
+tests allow a relative 10⁻¹² for variances, 10⁻¹¹ for the projection matrix and, for reconstructions, 10⁻¹¹ of the
+largest distance from a training mean.
 
 ## Update the values
 
@@ -112,9 +170,11 @@ Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directo
 ```shell
 uv run --locked sparse_ridge.py
 uv run --locked logistic.py
+uv run --locked multinomial.py
 uv run --locked classification.py
 uv run --locked weights.py
 uv run --locked word_counts.py
+uv run --locked principal_components.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and

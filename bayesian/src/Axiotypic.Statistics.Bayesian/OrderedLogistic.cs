@@ -179,6 +179,9 @@ public sealed class OrderedLogistic
         return new Expr(Operation.OrderedLogistic, rows, Predictor, Thresholds.Bounds, indices: indices);
     }
 
+    /// <summary>Keeps some rows of the predictor and their thresholds.</summary>
+    internal OrderedLogistic ForRows(int[] rows) => new(SelectedRows.Take(Predictor, rows), Thresholds.ForRows(rows));
+
     // The position of the first threshold of a row.
     private int Start(int row) => Set(row) * (AnswerCount - 1);
 
