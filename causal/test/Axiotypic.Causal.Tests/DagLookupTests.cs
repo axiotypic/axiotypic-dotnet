@@ -50,6 +50,14 @@ public sealed class DagLookupTests
     }
 
     [Fact]
+    public void TheErrorForAMissingIdDoesNotRepeatTheId()
+    {
+        const string id = "missing\nvariable";
+        var error = Assert.Throws<KeyNotFoundException>(() => new DagBuilder().Build().GetVariable(id));
+        Assert.DoesNotContain(id, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ANullIdIsAnArgumentErrorAsInTheBuilder()
     {
         var graph = new DagBuilder().Build();
