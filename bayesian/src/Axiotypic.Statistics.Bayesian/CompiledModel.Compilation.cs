@@ -212,8 +212,9 @@ public sealed partial class CompiledModel
 
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
-                node.Weights?.WorkspaceLength ?? 0));
-            steps.Add(new Step(node, size, left, right, leftActive, rightActive, blocks, isLate,
+                node.Weights?.WorkspaceLength ?? node.Function?.WorkspaceLength ?? 0));
+            var activeInputs = node.Function is { } function ? Array.ConvertAll(function.Inputs, active.Contains) : null;
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive, activeInputs, blocks, isLate,
                 zeros.Contains(node), inputs.GetValueOrDefault(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);

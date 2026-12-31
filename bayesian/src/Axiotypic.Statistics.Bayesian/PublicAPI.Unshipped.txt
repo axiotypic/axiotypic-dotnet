@@ -24,11 +24,33 @@ Axiotypic.Statistics.Bayesian.ChainDisagreement.RowsDiffer = 4 -> Axiotypic.Stat
 Axiotypic.Statistics.Bayesian.ChainDisagreement.Stuck = 3 -> Axiotypic.Statistics.Bayesian.ChainDisagreement
 Axiotypic.Statistics.Bayesian.ChainDisagreement.Unknown = 1 -> Axiotypic.Statistics.Bayesian.ChainDisagreement
 Axiotypic.Statistics.Bayesian.CompiledModel.Calculate(Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! name, Axiotypic.Statistics.Bayesian.Expr! value, Axiotypic.Statistics.Bayesian.Dimension? dimension = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.VariableDraws!
+Axiotypic.Statistics.Bayesian.CompiledModel.CheckDerivatives(int positions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.DerivativeCheck!
 Axiotypic.Statistics.Bayesian.CompiledModel.CompareChains(Axiotypic.Statistics.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ChainComparison!
 Axiotypic.Statistics.Bayesian.CompiledModel.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, System.Collections.Generic.IReadOnlyList<string!>! averageOver, int workers = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Statistics.Bayesian.CompiledModel.ToPredictor(Axiotypic.Statistics.Bayesian.ParameterDraws! draws, string! response, Axiotypic.Statistics.Modeling.PredictorOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
+Axiotypic.Statistics.Bayesian.DerivativeCheck
+Axiotypic.Statistics.Bayesian.DerivativeCheck.Comparisons.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.DerivativeComparison!>!
+Axiotypic.Statistics.Bayesian.DerivativeCheck.Passed.get -> bool
+Axiotypic.Statistics.Bayesian.DerivativeCheck.Positions.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Difference.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Estimated.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Function.get -> string!
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Input.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.InputElement.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.InputValue.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Passed.get -> bool
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Positions.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.ResultElement.get -> int
+Axiotypic.Statistics.Bayesian.DerivativeComparison.Supplied.get -> double
+Axiotypic.Statistics.Bayesian.DerivativeComparison.TermsAddUp.get -> bool
+Axiotypic.Statistics.Bayesian.DerivativeFunction
 Axiotypic.Statistics.Bayesian.Dirichlet
 Axiotypic.Statistics.Bayesian.Dirichlet.Dirichlet(params Axiotypic.Statistics.Bayesian.DistributionInput[]! shapes) -> void
+Axiotypic.Statistics.Bayesian.FunctionInputs
+Axiotypic.Statistics.Bayesian.FunctionInputs.Count.get -> int
+Axiotypic.Statistics.Bayesian.FunctionInputs.FunctionInputs() -> void
+Axiotypic.Statistics.Bayesian.FunctionInputs.this[int index].get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Bayesian.GroupedProportions
 Axiotypic.Statistics.Bayesian.GroupedProportions.Categories.get -> Axiotypic.Statistics.Bayesian.Dimension!
 Axiotypic.Statistics.Bayesian.GroupedProportions.Groups.get -> Axiotypic.Statistics.Modeling.GroupIndex!
@@ -37,8 +59,13 @@ Axiotypic.Statistics.Bayesian.GroupedProportions.this[int category].get -> Axiot
 Axiotypic.Statistics.Bayesian.HeldOutInputs
 Axiotypic.Statistics.Bayesian.HeldOutInputs.KeepAsFitted = 1 -> Axiotypic.Statistics.Bayesian.HeldOutInputs
 Axiotypic.Statistics.Bayesian.HeldOutInputs.Refuse = 0 -> Axiotypic.Statistics.Bayesian.HeldOutInputs
+Axiotypic.Statistics.Bayesian.InputDerivatives
+Axiotypic.Statistics.Bayesian.InputDerivatives.Count.get -> int
+Axiotypic.Statistics.Bayesian.InputDerivatives.InputDerivatives() -> void
+Axiotypic.Statistics.Bayesian.InputDerivatives.this[int index].get -> System.Span<double>
 Axiotypic.Statistics.Bayesian.LikelihoodKind.Censored = 2 -> Axiotypic.Statistics.Bayesian.LikelihoodKind
 Axiotypic.Statistics.Bayesian.Model.Calculate(Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! name, Axiotypic.Statistics.Bayesian.Expr! value, Axiotypic.Statistics.Bayesian.Dimension? dimension = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.VariableDraws!
+Axiotypic.Statistics.Bayesian.Model.CheckDerivatives(int positions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.DerivativeCheck!
 Axiotypic.Statistics.Bayesian.Model.CompareChains(Axiotypic.Statistics.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ChainComparison!
 Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.Categorical! distribution, Axiotypic.Statistics.Bayesian.UnorderedAnswers! answers) -> void
 Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
@@ -114,6 +141,7 @@ Axiotypic.Statistics.Bayesian.UpdateModel.ProportionsBy(string! name, Axiotypic.
 Axiotypic.Statistics.Bayesian.ValidationSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.Categorical! training, Axiotypic.Statistics.Bayesian.Categorical! heldOut) -> Axiotypic.Statistics.Bayesian.ValidationModel!
 Axiotypic.Statistics.Bayesian.ValidationSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.OrderedLogistic! training, Axiotypic.Statistics.Bayesian.OrderedLogistic! heldOut) -> Axiotypic.Statistics.Bayesian.ValidationModel!
 Axiotypic.Statistics.Bayesian.ValidationUnit.ValueRanges.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.ValueRange>?
+Axiotypic.Statistics.Bayesian.ValueFunction
 Axiotypic.Statistics.Bayesian.ValueRange
 Axiotypic.Statistics.Bayesian.ValueRange.Contains(double value) -> bool
 Axiotypic.Statistics.Bayesian.ValueRange.Equals(Axiotypic.Statistics.Bayesian.ValueRange other) -> bool
@@ -129,9 +157,12 @@ const Axiotypic.Statistics.Bayesian.ChainComparison.MaxRowRHat = 1.05 -> double
 const Axiotypic.Statistics.Bayesian.ChainComparison.MaxSettledRHat = 1.05 -> double
 const Axiotypic.Statistics.Bayesian.ChainComparison.MinLogProbability = -9.210340371976182 -> double
 override Axiotypic.Statistics.Bayesian.ChainComparison.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.DerivativeCheck.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.DerivativeComparison.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.ValueRange.GetHashCode() -> int
 static Axiotypic.Statistics.Bayesian.DistributionSupport.Above(double lower) -> Axiotypic.Statistics.Bayesian.DistributionSupport!
 static Axiotypic.Statistics.Bayesian.DistributionSupport.Below(double upper) -> Axiotypic.Statistics.Bayesian.DistributionSupport!
+static Axiotypic.Statistics.Bayesian.Functions.Custom(string! name, Axiotypic.Statistics.Bayesian.Expr![]! inputs, int length, Axiotypic.Statistics.Bayesian.ValueFunction! values, Axiotypic.Statistics.Bayesian.DerivativeFunction! derivatives, int workspaceLength = 0) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.InverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.LogInverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.InducedPrior.Cloglog(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
@@ -142,5 +173,7 @@ static Axiotypic.Statistics.Bayesian.ValueRange.Below(double upper) -> Axiotypic
 static Axiotypic.Statistics.Bayesian.ValueRange.Exactly(double value) -> Axiotypic.Statistics.Bayesian.ValueRange
 static Axiotypic.Statistics.Bayesian.ValueRange.operator !=(Axiotypic.Statistics.Bayesian.ValueRange left, Axiotypic.Statistics.Bayesian.ValueRange right) -> bool
 static Axiotypic.Statistics.Bayesian.ValueRange.operator ==(Axiotypic.Statistics.Bayesian.ValueRange left, Axiotypic.Statistics.Bayesian.ValueRange right) -> bool
+virtual Axiotypic.Statistics.Bayesian.DerivativeFunction.Invoke(Axiotypic.Statistics.Bayesian.FunctionInputs inputs, System.ReadOnlySpan<double> result, System.ReadOnlySpan<double> resultDerivatives, Axiotypic.Statistics.Bayesian.InputDerivatives inputDerivatives, System.Span<double> workspace) -> void
+virtual Axiotypic.Statistics.Bayesian.ValueFunction.Invoke(Axiotypic.Statistics.Bayesian.FunctionInputs inputs, System.Span<double> result, System.Span<double> workspace) -> void
 ~override Axiotypic.Statistics.Bayesian.ValueRange.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Bayesian.ValueRange.ToString() -> string
