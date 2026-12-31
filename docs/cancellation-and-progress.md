@@ -400,6 +400,10 @@ invoking it. A caller that needs every event can collect them in order. A displa
 [refit example][refit-progress] to store the latest event for each scheduled unit and read those slots on a
 timer. In the trial, all four refits finished while the reader was idle. A slow callback held up other workers.
 
+An exception from the callback says nothing about the model, and a batch can take hours. So the refits, cross-validation
+and forecasts keep the first exception in `ProgressFailure` on the report, stop calling the callback and finish the work.
+A caller that wants to stop must [cancel the token][follow-refits].
+
 Keep the original unit keys and seeds. A reader can see slots from different instants. Count finished units
 in that copy, then use the returned report for the final outcomes. A canceled attempt counts as finished.
 An attempt that never started does not. Only a success supplies a replacement score or an omitted estimate.
@@ -496,4 +500,5 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [studies]: ../numerics/src/Axiotypic.Statistics/README.md#simulated-studies
 [refits]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PredictiveScore.Refits.cs
 [refit-progress]: ../bayesian/benchmarks/RefitProgress/README.md#use-from-an-application
+[follow-refits]: ../bayesian/Held-out-data.md#follow-the-refits
 [folds]: ../learning/src/Axiotypic.MachineLearning/Validation.cs

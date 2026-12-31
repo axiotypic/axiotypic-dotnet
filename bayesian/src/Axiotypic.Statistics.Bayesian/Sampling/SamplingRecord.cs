@@ -22,9 +22,21 @@ public sealed class SamplingRecord
 {
     private static readonly SavedFormat s_format = new("axiotypic.sampling-record", 1);
 
+    // Version 2 adds the target. A record without one still gives a file of version 1, which older code can read.
+    private static readonly SavedFormat s_targetFormat = new("axiotypic.sampling-record", 2);
+
     internal SamplingRecord(SamplingData data) => Data = data;
 
     private SamplingData Data { get; }
+
+    /// <summary>Gets the number of coordinates of the recorded target.</summary>
+    internal int CoordinateCount => Data.Coordinates;
+
+    /// <summary>Gets the name of the target from <see cref="LogitTarget"/>, or null if nothing says which target it was.</summary>
+    internal string? Target => Data.Target;
+
+    /// <summary>Copies the record with the name of its target.</summary>
+    internal SamplingRecord WithTarget(string target) => new(Data with { Target = target });
 
     /// <summary>Gets all requested settings including the worker limit.</summary>
     public NutsOptions Options => Data.Options;
@@ -43,12 +55,14 @@ public sealed class SamplingRecord
     /// <remarks>
     /// Only the execution limit can be overridden. Check the target and the cost of the recorded settings before
     /// replay. Loading checks the file structure and limits, but cannot verify the target or bound the work of a fit.
+    /// This method checks only the number of coordinates, and another target can have the same number. The new record does not
+    /// say which target it used. For a run of an analysis plan, <see cref="BayesianLogit.Replay"/> checks the target first.
     /// </remarks>
     public SamplingRun Replay(ILogDensity target, int? maxDegreeOfParallelism = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (target.CoordinateCount != Data.Coordinates)
+        if (target.CoordinateCount != CoordinateCount)
         {
             throw new ArgumentException("The dimension differs from the recorded target.", nameof(target));
         }
@@ -60,15 +74,19 @@ public sealed class SamplingRecord
     }
 
     /// <summary>Writes a private record including all supplied and attempted starts, leaving the stream open.</summary>
-    public void Save(Stream destination, SavedFileLimits? limits = null) =>
-        SavedFile.Write(destination, s_format, SavedTrainingData.None, writer =>
+    public void Save(Stream destination, SavedFileLimits? limits = null)
+    {
+        // The name of the target is a hash of the rows.
+        var (format, trainingData) = Target is null ? (s_format, SavedTrainingData.None) : (s_targetFormat, SavedTrainingData.Derived);
+        SavedFile.Write(destination, format, trainingData, writer =>
         {
             writer.WriteStartObject();
-            s_format.Write(writer);
+            format.Write(writer);
             writer.WritePropertyName("sampling");
             JsonSerializer.Serialize(writer, Data, SamplingJson.Default.SamplingData);
             writer.WriteEndObject();
         }, [], limits ?? SavedFileLimits.Default);
+    }
 
     /// <summary>Reads the complete private record, leaving the stream open.</summary>
     /// <remarks>Checks the order of initialization and each generated position against its stream.
@@ -76,14 +94,18 @@ public sealed class SamplingRecord
     /// <exception cref="FormatException">The file is damaged, unsupported or exceeds a limit.</exception>
     public static SamplingRecord Load(Stream source, SavedFileLimits? limits = null)
     {
-        var content = SavedFile.Read(source, s_format, limits ?? SavedFileLimits.Default).Content;
+        var file = SavedFile.Read(source, s_targetFormat, limits ?? SavedFileLimits.Default);
+        var content = file.Content;
+        var hasTarget = s_targetFormat.Check(content) == s_targetFormat.Version;
         content.CheckObject("format", "version", "sampling");
         try
         {
             var json = content.Required("sampling").Value;
             var data = json.Deserialize(SamplingJson.Default.SamplingData);
             // A missing option must not acquire a new default on reload.
-            if (data is null || !data.IsValid()
+            if (data is null || !data.IsValid() || json.TryGetProperty(nameof(SamplingData.Target), out _) != hasTarget
+                || (data.Target is not null) != hasTarget
+                || file.TrainingData != (hasTarget ? SavedTrainingData.Derived : SavedTrainingData.None)
                 || json.GetProperty(nameof(Options)).GetPropertyCount() != SamplingJson.Default.NutsOptions.Properties.Count)
             {
                 throw new FormatException("Inconsistent sampling record.");
@@ -100,7 +122,8 @@ public sealed class SamplingRecord
 
 internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int Coordinates, string Scheme,
     RandomStreamOperation Operation, long Run, long First, int Count, string Initialization,
-    ImmutableArray<ImmutableArray<double>> SuppliedPositions, ImmutableArray<SamplingChainRecord> Chains, bool Succeeded)
+    ImmutableArray<ImmutableArray<double>> SuppliedPositions, ImmutableArray<SamplingChainRecord> Chains, bool Succeeded,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Target = null)
 {
     internal const string Generated = "uniform-minus2-plus2-v1";
     internal const string Supplied = "supplied-v1";
@@ -112,7 +135,8 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
             || WorkerBudget <= 0 || (Options.MaxDegreeOfParallelism != -1 && WorkerBudget != Options.MaxDegreeOfParallelism)
             || Coordinates <= 0 || (long)Coordinates * Options.Draws > Array.MaxLength
             || Initialization is not (Generated or Supplied) || SuppliedPositions.IsDefault
-            || SuppliedPositions.Length != (Initialization == Supplied ? Count : 0))
+            || SuppliedPositions.Length != (Initialization == Supplied ? Count : 0)
+            || (Target is not null && !LogitTarget.IsValid(Target)))
         {
             return false;
         }
