@@ -8,6 +8,7 @@ open System.Numerics.Tensors
 open Axiotypic.Content
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Explainability
+open Axiotypic.Numerics.RandomNumbers
 open Xunit
 
 [<Fact>]
@@ -140,3 +141,36 @@ let ``the printed ranking keeps the largest input`` () =
     Assert.Equal("4", (table.Rows[0][1]).ToString())
     Assert.Contains("Linear", result.ToString(), StringComparison.Ordinal)
     Assert.Contains("1 row not shown", TextContentWriter.Render(result, options), StringComparison.Ordinal)
+
+[<Fact>]
+let LoopsOverPredictShuffleAColumnAndMoveAnInput () =
+    // The examples in the package guide. GuideExampleTests.cs has the same numbers.
+    let reference = Tensor.Create([| 8.; 1.; 8.; 7.; 12.; 1.; 12.; 7. |], ReadOnlySpan [| 4n; 2n |])
+    let plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty = 1.))
+    let model = plan.Fit(reference, [| 2.; 4.; 5.; 15. |])
+    let values = [| 8.; 3.; 9.; 6.; 10.; 2.; 11.; 7.; 12.; 4.; 9.; 1. |]
+    let outcomes = [| 3.; 7.; 5.; 12.; 10.; 3. |]
+
+    let error (data: double[]) =
+        Metrics.RootMeanSquaredError(outcomes, model.Predict(Tensor.Create(data, ReadOnlySpan [| 6n; 2n |])))
+
+    let rise column =
+        let random = Philox 42UL
+
+        List.average
+            [
+                for _ in 1..5 do
+                    let order = [| 0..5 |]
+                    random.Shuffle(order.AsSpan())
+                    let mixed = Array.copy values
+                    order |> Array.iteri (fun row source -> mixed[2 * row + column] <- values[2 * source + column])
+                    error mixed - error values
+            ]
+
+    Assert.Equal(2.55, rise 0, 5e-3)
+    Assert.Equal(1.85, rise 1, 5e-3)
+
+    let predictAt value =
+        model.Predict(Tensor.Create([| value; 1.; value; 7.; value; 1.; value; 7. |], ReadOnlySpan [| 4n; 2n |]))
+
+    Assert.All(Array.zip (predictAt 8.) (predictAt 12.), (fun (low, high) -> Assert.Equal(5.6, high - low, 1e-12)))
