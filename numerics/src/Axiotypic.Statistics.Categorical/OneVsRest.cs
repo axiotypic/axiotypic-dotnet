@@ -6,7 +6,7 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Independent binary comparisons of one class with all others.</summary>
+/// <summary>Compares each class with all others in a separate binary fit.</summary>
 public static class OneVsRest
 {
     /// <summary>Returns one result per class in axis order. The predicted probabilities need not sum to one.</summary>

@@ -153,7 +153,7 @@ public abstract class ErrorMethod
                 if (correction >= LeverageCorrection.HC2 && leverage > LargestLeverage)
                 {
                     throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                        $"{Name} divides by zero at row {i}, because its leverage is 1. The fit always passes through this row, so its error cannot be estimated. Remove the row and the coefficient that only it determines."));
+                        $"{Name} cannot estimate the error at row {i} because its leverage is 1 or too close to 1. The correction would divide by zero or amplify rounding."));
                 }
 
                 factors[i] = correction switch

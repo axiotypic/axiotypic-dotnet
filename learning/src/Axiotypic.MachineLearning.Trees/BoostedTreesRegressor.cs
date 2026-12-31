@@ -101,17 +101,16 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
     /// <param name="holdout">The rows to hold out. It must have one fold, such as <see cref="Splits.Holdout"/> or
     /// <see cref="Splits.GroupHoldout"/>.</param>
     /// <param name="patience">Stop after this many trees in a row without a better score.</param>
-    /// <param name="metrics">The scores to watch, or null for <see cref="RegressionLoss.Score"/>. Each gets the weights of the
-    /// held-out rows, which are 1 for a fit without weights.</param>
-    /// <param name="higherIsBetter">Whether a higher value of the first metric is better. Leave it false if
-    /// <paramref name="metrics"/> is null, because a lower loss is always better.</param>
+    /// <param name="scores">The plan copies these scores of predicted values. Use null for the score of <see cref="Loss"/>.
+    /// The first score sets the direction. For example, <see cref="ValidationScore.RSquared"/> selects
+    /// the largest value. Each score must support weights for a weighted fit.</param>
     /// <returns>A new early stopping plan. The original plan still fits all requested trees.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="holdout"/> is null.</exception>
-    /// <exception cref="ArgumentException">The split has more than one fold, the list of metrics is empty or has a null, or
-    /// <paramref name="higherIsBetter"/> is true without a list of metrics.</exception>
+    /// <exception cref="ArgumentException">The split has more than one fold, the list of scores is empty, a score
+    /// is null, two have the same name or a score requires a classifier.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The patience is not positive.</exception>
     public EarlyStoppingRegressor StopEarly(ValidationSplit holdout, int patience = 50,
-        IReadOnlyList<WeightedRegressionMetric>? metrics = null, bool higherIsBetter = false)
+        IReadOnlyList<ValidationScore>? scores = null)
     {
         ArgumentNullException.ThrowIfNull(holdout);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(patience);
@@ -120,19 +119,13 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
             throw new ArgumentException("Early stopping needs a split with one fold, such as a holdout.", nameof(holdout));
         }
 
-        if (metrics is null && higherIsBetter)
+        ValidationScore[] watched = scores is null ? [Loss.DefaultScore] : StoppingScores.Copy(scores);
+        if (Array.Exists(watched, score => score.Input != ScoreInput.Values))
         {
-            throw new ArgumentException("A lower loss is always better. Supply the metric for which a higher value is better.",
-                nameof(higherIsBetter));
+            throw new ArgumentException("Each score must accept predicted values from a regressor.", nameof(scores));
         }
 
-        WeightedRegressionMetric[] watched = metrics is null ? [Loss.Score] : [.. metrics];
-        if (watched.Length == 0 || Array.IndexOf(watched, null) >= 0)
-        {
-            throw new ArgumentException("Supply at least one metric, and no null.", nameof(metrics));
-        }
-
-        return new EarlyStoppingRegressor(this, holdout, patience, watched, higherIsBetter);
+        return new EarlyStoppingRegressor(this, holdout, patience, watched);
     }
 
     /// <inheritdoc/>

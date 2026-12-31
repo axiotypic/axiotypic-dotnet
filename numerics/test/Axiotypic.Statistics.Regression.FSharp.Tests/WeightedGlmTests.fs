@@ -118,7 +118,9 @@ let ``named arguments of the ordinary calls still compile`` () =
         GeneralizedLinearModel.FitPoisson(spec = poisson, options = CountFitOptions(), cancellationToken = token)
     let fit = limited.GetFitOrThrow()
     Assert.Equal(fit.Deviance, recorded.GetFitOrThrow().Deviance)
-    Assert.Equal<float array>(fit.FittedValues.ToArray(), fit.PredictMean(rows = design, offset = exposure))
+    let predicted = fit.PredictMean(rows = design, offset = exposure)
+    Assert.Equal<float array>(poisson.PredictMean(fit.Coefficients), predicted)
+    Array.iter2 (fun mean prediction -> Assert.Equal(mean, prediction, 1e-12)) (fit.FittedValues.ToArray()) predicted
 
     let outcomes = Response.Binomial(successes = ReadOnlySpan [| 1; 2; 4; 4 |], trials = 5)
     let binomial = RegressionSpec(design = design, response = outcomes, link = Link.Logit)

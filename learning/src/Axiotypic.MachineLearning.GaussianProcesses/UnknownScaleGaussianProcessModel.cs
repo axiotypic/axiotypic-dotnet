@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
@@ -37,6 +38,7 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
     {
         _models = models;
         _candidates = candidates;
+        Candidates = ImmutableCollectionsMarshal.AsImmutableArray(candidates);
         ScalePrior = estimator.Scale;
         RelativeNoiseVariance = estimator.RelativeNoiseVariance;
         Trend = estimator.Trend;
@@ -45,7 +47,7 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
     }
 
     /// <summary>Each kernel with its probability before and after the training data, in the order supplied.</summary>
-    public IReadOnlyList<KernelCandidate> Candidates => _candidates.AsReadOnly();
+    public IReadOnlyList<KernelCandidate> Candidates { get; }
 
     /// <summary>Degrees of freedom shared by the Student t components, equal to the prior degrees
     /// of freedom plus the number of training rows.</summary>

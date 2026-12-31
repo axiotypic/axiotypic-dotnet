@@ -208,6 +208,17 @@ def test_the_arviz_summary_has_the_labels_that_dotnet_shows(name):
     assert list(summary.index) == [line.replace("/", "_") for line in names]
 
 
+def test_the_cells_of_a_table_keep_the_names_of_both_groups():
+    tree = read_draws(FILES / "table.axiotypic")["posterior"]
+    assert tree["both"].dims == ("chain", "draw", "year, size")
+    assert tree["year, size"].values.tolist() == [
+        "2024, small", "2024, medium", "2024, large", "2025, small", "2025, medium", "2025, large"
+    ]
+    cells = tree["both"].values.reshape(2, 30, 2, 3)
+    assert np.abs(cells.sum(axis=2)).max() < 1e-12
+    assert np.abs(cells.sum(axis=3)).max() < 1e-12
+
+
 def test_three_shares_use_two_coordinates_and_keep_all_three_labels():
     file = SavedFile("shares")
     assert file.arrays["coordinates.0"][1] == [2, 30, 2]
@@ -680,7 +691,8 @@ def test_only_the_numbers_1_to_5_are_versions(path, version):
 @pytest.mark.parametrize("name", ACCEPTED)
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
-    first = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5}.get(name, 1)
+    newer = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5, "table": 5}
+    first = newer.get(name, 1)
     assert file.content["version"] == first
     for version in range(first, 6):
         file.content["version"] = version
@@ -1029,6 +1041,11 @@ def remove_energy(content):
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
         ("prior", set_field("parameters", 0, "lower", value=0), "UnknownField"),
         ("grouped", set_field("parameters", 0, "proportionGroups", value=1), "InvalidReference"),
+        ("table", set_field("version", value=4), "UnknownField"),
+        ("table", set_field("dimensions", 2, "trainingRows", value=True), "InvalidValue"),
+        ("table", lambda content: content["dimensions"][2].pop("elementNames"), "InvalidValue"),
+        ("table", set_field("dimensions", 2, "rowSchema", value=1), "DimensionMismatch"),
+        ("table", set_field("dimensions", 3, "columnSchema", value=9), "InvalidReference"),
         ("grouped", set_field("parameters", 0, "transform", value="identity"), "InvalidReference"),
         ("shares", set_field("version", value=3), "UnknownType"),
         ("shares", set_field("parameters", 0, "length", value=3), "DimensionMismatch"),

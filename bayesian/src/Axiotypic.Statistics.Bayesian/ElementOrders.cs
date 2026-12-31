@@ -32,13 +32,17 @@ internal sealed class ElementOrders
                 _dimensions.Add(dimension);
             }
 
-            foreach (var operand in node.PairedOperands)
+            var (left, right) = node.PairedOperands;
+            Visit(left);
+            Visit(right);
+        }
+
+        void Visit(Expr? operand)
+        {
+            // One value pairs with every element, so its names say nothing about their order.
+            if (operand is not null && operand.Length == expression.Length && seen.Add(operand))
             {
-                // One value pairs with every element, so its names say nothing about their order.
-                if (operand is not null && operand.Length == expression.Length && seen.Add(operand))
-                {
-                    next.Push(operand);
-                }
+                next.Push(operand);
             }
         }
     }
@@ -86,10 +90,15 @@ internal sealed class ElementOrders
             _orders = new Dictionary<string[], string[]?>(NamesComparer.Instance);
             foreach (var dimension in _dimensions)
             {
-                if (Labels(dimension) is { } labels && !_orders.TryAdd(Sort(labels), labels) &&
-                    _orders[Sort(labels)] is { } order && !order.SequenceEqual(labels))
+                if (Labels(dimension) is not { } labels)
                 {
-                    _orders[Sort(labels)] = null;
+                    continue;
+                }
+
+                var key = Sort(labels);
+                if (!_orders.TryAdd(key, labels) && _orders[key] is { } order && !order.SequenceEqual(labels))
+                {
+                    _orders[key] = null;
                 }
             }
         }

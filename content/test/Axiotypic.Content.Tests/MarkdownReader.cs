@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Markdig;
+using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.SmartyPants;
 using Markdig.Extensions.Tables;
 using Markdig.Syntax;
@@ -39,6 +40,9 @@ internal static class MarkdownReader
     public static RichText[][] Cells(Table table) =>
         [.. table.Cast<TableRow>().Select(row => row.Cast<TableCell>().Select(OnlyText).ToArray())];
 
+    /// <summary>What <see cref="Text(Markdig.Syntax.Block)"/> gives for an equation. The two signs around the TeX are for private use.</summary>
+    public static TextRun Equation(string tex, Uri? target = null) => new($"\uE000{tex}\uE001", RunStyle.Plain, target);
+
     /// <summary>The share of the page that each column of the only table gets, in percent.</summary>
     public static float[] Shares(string markdown) =>
         [.. Assert.Single(Markdown.Parse(markdown, s_widths).OfType<Table>()).ColumnDefinitions.Select(column => column.Width)];
@@ -64,6 +68,9 @@ internal static class MarkdownReader
                         break;
                     case SmartyPant { Type: SmartyPantType.Quote or SmartyPantType.RightQuote, OpeningCharacter: '\'' }:
                         Add("'");
+                        break;
+                    case MathInline { DelimiterCount: 1 } math:
+                        runs.Add(Equation(math.Content.ToString(), target));
                         break;
                     case CodeInline code:
                         runs.Add(new(code.Content, RunStyle.Code, target));
