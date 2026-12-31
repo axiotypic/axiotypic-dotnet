@@ -28,21 +28,21 @@ shows the memory that a matrix with every distance would need.
 
 | Rows | Features | Clusters | Workers | Time per iteration (ms) | Allocated (MiB) | Peak growth (MiB) | All distances (MiB) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 200,000 | 10 | 8 | 1 | 25.2 | 2.4 | 7.8 | 12.2 |
-| 200,000 | 10 | 64 | 1 | 63.9 | 2.8 | 9.9 | 97.7 |
-| 200,000 | 10 | 512 | 1 | 364.8 | 5.5 | 12.2 | 781.2 |
-| 200,000 | 10 | 8 | 4 | 16.5 | 2.8 | 12.4 | 12.2 |
-| 200,000 | 10 | 64 | 4 | 31.1 | 3.2 | 14.8 | 97.7 |
-| 200,000 | 10 | 512 | 4 | 122.3 | 8.0 | 20.0 | 781.2 |
-| 50,000 | 10 | 64 | 4 | 14.0 | 1.3 | 13.7 | 24.4 |
-| 50,000 | 100 | 64 | 4 | 56.1 | 2.7 | 12.1 | 24.4 |
+| 200,000 | 10 | 8 | 1 | 31.4 | 2.4 | 15.0 | 12.2 |
+| 200,000 | 10 | 64 | 1 | 65.6 | 2.8 | 18.0 | 97.7 |
+| 200,000 | 10 | 512 | 1 | 392.8 | 5.5 | 20.4 | 781.2 |
+| 200,000 | 10 | 8 | 4 | 19.6 | 2.8 | 24.3 | 12.2 |
+| 200,000 | 10 | 64 | 4 | 41.1 | 3.2 | 24.1 | 97.7 |
+| 200,000 | 10 | 512 | 4 | 156.6 | 8.0 | 28.5 | 781.2 |
+| 50,000 | 10 | 64 | 4 | 17.4 | 1.3 | 21.2 | 24.4 |
+| 50,000 | 100 | 64 | 4 | 62.2 | 2.7 | 21.9 | 24.4 |
 
 A fit keeps the closest center of each row and its squared distance. They take 12 bytes per row, or 2.3 MiB for 200,000
 rows. The rest of the allocation holds the centers and the two sets of sums behind the next ones. Up to 32 parts of the
 rows each have their own sums, so this part grows with the number of clusters and features. The memory for distances
 grows only with the number of workers.
 
-Four workers took 34% to 66% of the time of one. The gain was smallest with 8 clusters.
+Four workers took 40% to 63% of the time of one. The gain was largest with 512 clusters.
 
 ## The default tolerance
 
@@ -73,13 +73,8 @@ dotnet run --file learning/benchmarks/KMeansStudy.cs -c Release -- tolerance
 
 The features are uniform on [0, 1), from Philox seed 1493. The first rows are the first centers. Each process times one
 call and then five more. The tables use the median of those five, and then the median of three runs of the study. The
-peaks are the largest of the three runs.
+peaks are the largest of the three runs. The table of fits comes from three later runs than the table of assignments.
 
 These figures are indicative only. They come from a shared virtual machine (four cores of an Intel Xeon at 2.1 GHz,
 Linux, .NET SDK 11.0.101) on December 30, 2026, with Release JIT and the default runtime settings. Between runs, the
-times with four workers differed by up to 63%, and the times with one worker by up to 35%. The first call in a process
-took 1.1 to 2.8 times as long as a later one.
-
-The solver has since gained the second set of sums, which finds centers that lost digits. The allocations are from after
-that change, and the times and peaks from before it. Both versions had the same times and peaks within the noise of three
-runs, on another machine.
+times differed by up to 63%. The first call in a process took 1.0 to 3.3 times as long as a later one.

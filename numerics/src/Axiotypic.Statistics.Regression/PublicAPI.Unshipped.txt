@@ -95,6 +95,8 @@ Axiotypic.Statistics.Regression.LogitRow.StandardizedDeviance.get -> double?
 Axiotypic.Statistics.Regression.LogitRow.StandardizedDeviance.init -> void
 Axiotypic.Statistics.Regression.LogitRow.StandardizedPearson.get -> double?
 Axiotypic.Statistics.Regression.LogitRow.StandardizedPearson.init -> void
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.get -> bool
+Axiotypic.Statistics.Regression.MixedFitOptions.UseSeveralStarts.init -> void
 Axiotypic.Statistics.Regression.ObservationCovariance
 Axiotypic.Statistics.Regression.ObservationCovariance.Matrix.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Statistics.Regression.ObservationCovariance.ObservationCovariance(System.ReadOnlySpan<int> rowIds, System.Numerics.Tensors.ReadOnlyTensorSpan<double> covariance) -> void

@@ -76,7 +76,8 @@ still take seconds to stop on a difficult input.
 
 ### Gaussian process predictions
 
-In MachineLearning, [fitting][fit] accepts a token. Prediction can spend longer than the fit on a single query.
+In MachineLearning, [fitting][fit] accepts a token. A [search for the length scale][length-scale] checks it before each
+trial and inside each fit. Prediction can spend longer than the fit on a single query.
 When training rows carry nearly the same information, the model can need higher precision to calculate a small
 predictive variance. The first such query can evaluate every pair of training rows. Later queries reuse cached values.
 
@@ -433,6 +434,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [workers]: machine-learning-execution.md#parallel-execution
 [rows]: ../bayesian/benchmarks/Row-blocks-performance.md
 [fit]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/ExactGaussianProcessRegressor.cs
+[length-scale]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/EstimatedLengthScaleGaussianProcessRegressor.cs
 [predict]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/ExactGaussianProcessModel.cs
 [gp-cancel]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#cancel-a-prediction
 [noise]: ../learning/benchmarks/Learning-performance.md#little-noise

@@ -109,7 +109,7 @@ public class GalleryTests
     [Fact]
     public void Residuals()
     {
-        var y = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual").WithTicks([-10, 0, 10], ["−10", "0", "10"]);
+        var y = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual").WithTicks([-10, 0, 10], ["−10", "0", "10"]).WithGridLines();
         var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]).WithY(y);
         var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
 
@@ -136,7 +136,7 @@ public class GalleryTests
         var layer = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings").WithTitle("Readings");
         var panel = Panel.Create(layer)
             .WithX(Axis.Linear(new Range<int>(0, 5)).WithTitle("Value"))
-            .WithY(Axis.Linear().WithTitle("Cumulative probability"));
+            .WithY(Axis.Linear().WithTitle("Cumulative probability").WithTickFormat(TickFormat.Percent(0)));
         var figure = Figure.Single(panel).WithTitle("Observed values");
 
         Compare("ecdf", figure, Gallery.ecdf());
@@ -149,8 +149,8 @@ public class GalleryTests
     {
         var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
         var panel = Panel.Create(limits)
-            .WithX(Axis.Log10().WithTitle("Dose (mg)"))
-            .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count"));
+            .WithX(Axis.Log10().WithTitle("Dose (mg)").WithGridLines())
+            .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count").WithGridLines());
         var figure = Figure.Single(panel);
 
         Compare("nonlinear", figure, Gallery.nonlinear());

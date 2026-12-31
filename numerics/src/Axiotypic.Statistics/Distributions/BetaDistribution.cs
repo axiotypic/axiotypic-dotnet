@@ -16,6 +16,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// The density at 0 is infinite for an
 /// <see cref="Alpha"/> below 1, <see cref="Beta"/> for an <see cref="Alpha"/> of 1, and otherwise 0. At 1 the two shapes
 /// swap.
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda366h.htm">
+/// the beta distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 public sealed class BetaDistribution : ContinuousDistribution
 {

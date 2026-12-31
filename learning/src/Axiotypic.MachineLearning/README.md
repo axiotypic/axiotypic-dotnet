@@ -1,10 +1,11 @@
 # Axiotypic.MachineLearning
 
-Use this .NET 11 package to predict a number (regression) or one of two labels (binary classification). For three or
-more labels it has a [baseline and scores](#predict-one-of-several-classes) so far. You can also
-[divide rows into clusters](#divide-rows-into-clusters) without known labels, or
+Use this .NET 11 package to predict a number (regression) or a label (classification). The label can be
+[one of two](#predict-one-of-two-labels) or [one of several](#predict-one-of-several-classes). You can also
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
+
+It can also [divide rows into clusters](#divide-rows-into-clusters) without known labels.
 
 Each row describes one observation. The **features** are what you know when making a prediction, such as hours of
 practice. The **target** is what you want to predict, such as a test mark. A feature matrix has shape
@@ -18,11 +19,11 @@ intercept themselves.
 | Predict a number from text | [Count words in documents](#turn-documents-into-word-counts) |
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
-| Score predictions of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
-| Find groups of similar rows | [Fit k-means](#divide-rows-into-clusters) |
+| Predict one of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
 | Replace many columns with a few | [Find principal components](#reduce-the-number-of-columns) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
+| Find groups of similar rows | [Fit k-means](#divide-rows-into-clusters) |
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -365,6 +366,9 @@ contain. For the three documents above, that keeps `cat`, `sat` and `the`.
 **New documents.** `Transform` ignores a word that is not in the list. An empty document, or one with only unknown words,
 gives a row of zeros. `Fit` accepts an empty document too, but throws `ArgumentException` if no word is left.
 
+**Order of the words.** The counts do not show which word came first. To keep some of the order,
+[count pairs of adjacent words](#count-pairs-of-adjacent-words) too.
+
 ### Fit a model to documents
 
 A `TextPipeline` learns the vocabulary and counts words in one pass over the training documents. It fits a sparse
@@ -455,6 +459,70 @@ counter counts each training document once and rejects fitting weights.
 
 To choose the penalty and the decision threshold from the training documents, see
 [Choose a text classifier and its threshold](#choose-a-text-classifier-and-its-threshold).
+
+### Count pairs of adjacent words
+
+`cheap, not quiet` and `quiet, not cheap` contain the same words, so a model of word counts gives both the same
+probability. `Transforms.CountWordsAndPairs` also gives a column to each pair of words that follow each other.
+
+```csharp
+string[] rooms = ["cheap, not quiet", "quiet, not cheap", "Cheap! Not quiet.", "Quiet! Not cheap."];
+double[] isCheap = [1, 0, 1, 0];
+
+var pairCounter = Transforms.CountWordsAndPairs(minDocuments: 2);
+Console.WriteLine(string.Join(", ", pairCounter.Fit(rooms).Words));
+// cheap, cheap not, not, not cheap, not quiet, quiet, quiet not
+
+string[] newRooms = ["cheap not quiet", "quiet not cheap"];
+var fromWords = TextPipeline.Start(Transforms.CountWords(minDocuments: 2)).Then(Classifiers.Logistic(1));
+var fromPairs = TextPipeline.Start(pairCounter).Then(Classifiers.Logistic(1));
+double[] wordChances = fromWords.Fit(rooms, isCheap).PredictProbabilities(newRooms);
+double[] pairChances = fromPairs.Fit(rooms, isCheap).PredictProbabilities(newRooms);
+Console.WriteLine($"{wordChances[0]:F2} {wordChances[1]:F2}"); // 0.50 0.50
+Console.WriteLine($"{pairChances[0]:F2} {pairChances[1]:F2}"); // 0.74 0.26
+```
+
+```fsharp
+open System
+
+let rooms = [ "cheap, not quiet"; "quiet, not cheap"; "Cheap! Not quiet."; "Quiet! Not cheap." ]
+let isCheap = [| 1.; 0.; 1.; 0. |]
+
+let pairCounter = Transforms.CountWordsAndPairs(minDocuments = 2)
+printfn "%s" (String.concat ", " (pairCounter.Fit rooms).Words)
+
+let chances (counter: WordCounter) =
+    let plan = TextPipeline.Start(counter).Then(Classifiers.Logistic 1.)
+    plan.Fit(rooms, ReadOnlySpan isCheap).PredictProbabilities [ "cheap not quiet"; "quiet not cheap" ]
+
+let wordChances = chances (Transforms.CountWords(minDocuments = 2))
+let pairChances = chances pairCounter
+printfn $"{wordChances[0]:F2} {wordChances[1]:F2}" // 0.50 0.50
+printfn $"{pairChances[0]:F2} {pairChances[1]:F2}" // 0.74 0.26
+```
+
+**What makes a pair.** The words follow the rule above. A pair is two words in a row, even with punctuation or a line
+break between them, so `red. Blue` contains `red blue`. No pair joins two documents. In a new document, an unknown word
+still separates its neighbors. `red green blue` does not contain `red blue`.
+
+**Rare pairs.** `minDocuments` applies to words and to pairs. Most pairs are rare, so a minimum of 1 can give many times
+more columns than there are words. Start with 2.
+
+**Pairs do not always help.** Compare both plans on the same folds. This table is for
+`Classifiers.Logistic(10, tolerance: 1e-4)`, fitted to 7,989 movie reviews and scored on 19,827 others:
+
+| Word counter | Columns | Log loss | Peak memory |
+| --- | --- | --- | --- |
+| `CountWords()` | 47,084 | 0.326 | 261 MiB |
+| `CountWords(2)` | 27,373 | 0.327 | 262 MiB |
+| `CountWordsAndPairs(2)` | 177,384 | 0.308 | 401 MiB |
+
+Leaving out rare words did not lower the log loss, so the gain came from the pairs. The fit with pairs took three to four
+times as long. On newsgroup messages, with a penalty of 1, pairs did not help. The log loss was 0.097 with `CountWords()`
+and 0.103 with `CountWordsAndPairs(2)`. [The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496)
+describes the data and how it chose the penalties.
+
+**Saving.** A pipeline that counts pairs cannot be saved yet. `Save` throws `NotSupportedException` and writes nothing.
 
 ## Fit and predict with other number types
 
@@ -713,8 +781,9 @@ would need 8 GB.
 Some outcomes have more than two labels, such as a reading level below, at or above what is expected. Declare every
 class first with `ClassLabels`. The order in which you list them is the order of the probability columns.
 
-So far there is one classifier for this, a baseline. It gives every row the share of training rows in each class,
-whatever the features are. A classifier that learns from the features should score better. You can already
+Two classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
+each class, whatever the features are. `Classifiers.MultinomialLogistic`
+[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better. You can also
 [write your own](#write-a-classifier-for-several-classes).
 
 ```csharp
@@ -751,7 +820,8 @@ let missed = decisions.GetCount(actual = "above", predicted = "expected") // 1
 
 `PredictProbabilities` returns a matrix with one row per observation and one column per class. `PredictLabels` returns
 the class with the largest probability in each row. The labels are strings, and they must match exactly, including
-upper and lower case. A target that is not a declared class is an error, and the message names its row.
+upper and lower case. A target that is not a declared class is an error. The message names its row but does not repeat
+the label, because a label can hold data about a person.
 
 **Ties.** If two classes share the largest probability, the prediction is the one declared first. Two probabilities tie
 only if they are exactly equal. Apart from ties, another order of the classes only moves the columns.
@@ -761,6 +831,68 @@ names the class. A row with weight 0 does not count. The model could only guess 
 
 **Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
 class is then its part of the total weight. The score methods below accept weights as their last argument.
+
+### Fit logistic regression for several classes
+
+`Classifiers.MultinomialLogistic` learns how the odds between the classes change with each feature. As in
+[logistic regression for two labels](#fit-logistic-regression), a penalty on the squared slopes keeps them small.
+
+```csharp
+// Nine children, the hours each one reads in a week, and their reading levels.
+var hours = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, [9, 1]);
+string[] grades = ["below", "below", "expected", "below", "expected", "expected", "above", "expected", "above"];
+
+var readingPlan = Classifiers.MultinomialLogistic(levels, penalty: 1.0);
+var reading = readingPlan.Fit(hours, grades);
+var readers = Tensor.Create(new double[] { 2, 8 }, [2, 1]);
+var levelChances = reading.PredictProbabilities(readers); // 0.774, 0.222, 0.005 and 0.012, 0.448, 0.540
+string[] likeliest = reading.PredictLabels(readers); // "below" and "above"
+double expectedSlope = reading.Slopes[1, 0]; // 0.045
+double aboveSlope = reading.Slopes[2, 0]; // 0.721
+```
+
+```fsharp
+// Nine children, the hours each one reads in a week, and their reading levels.
+let hours = column [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |]
+let grades = [| "below"; "below"; "expected"; "below"; "expected"; "expected"; "above"; "expected"; "above" |]
+
+let readingPlan = Classifiers.MultinomialLogistic(levels, penalty = 1.0)
+let reading = readingPlan.Fit(hours, grades)
+let readers = column [| 2.; 8. |]
+let levelChances = reading.PredictProbabilities readers // 0.774, 0.222, 0.005 and 0.012, 0.448, 0.540
+let likeliest = reading.PredictLabels readers // "below" and "above"
+let expectedSlope = reading.Slopes[ReadOnlySpan<nativeint> [| 1n; 0n |]] // 0.045
+let aboveSlope = reading.Slopes[ReadOnlySpan<nativeint> [| 2n; 0n |]] // 0.721
+```
+
+**From scores to probabilities.** Each class has a score, which is its intercept plus the sum of each feature times its
+slope. Take the exponential of each score and divide by their sum. The results are positive and add up to 1.
+
+**Read a pair of slopes.** Compare two classes, because a single slope says little. Holding the other features fixed, one
+more hour multiplies the odds of "above" against "expected" by exp(0.721 − 0.045), about 1.97. If the two are equally
+likely at some number of hours, then one hour more makes "above" about twice as likely as "expected".
+
+**No class is the reference.** Adding the same number to every score of a row does not change its probabilities. So the
+scores need a rule. Here the slopes of each feature add up to 0 over the classes, and so do the intercepts. Another
+order of the classes only moves the columns, apart from small numerical differences.
+
+**What the fit minimizes.** It is the summed log loss plus `penalty / 2` times the sum of the squared slopes of every
+class. The log loss of a row is −ln(p), where p is the probability that the model gives to the class of that row. It is
+a sum and not a mean, so the penalty matters less as you add rows. The intercepts have no penalty.
+
+**Two classes.** The probabilities are those of `Classifiers.Logistic` with half the penalty. That model has one slope
+where this one has two that are opposite, so the sum of squares differs.
+
+**Standardize the features.** The effect of a penalty depends on their units, and a fit can fail if their scales differ
+by a factor of 1,000 or more. A pipeline does not accept a classifier for several classes yet. Fit the scales with
+`Transforms.Standardize().Fit(x)`, and give the plan the transformed features. If you then cross-validate, the scales
+have already seen the held-out rows, so the score can be a little too good.
+
+**Accuracy and failure.** `ErrorBound` limits the error in the probabilities of the training rows, compared with the
+exact fit. If the fit cannot bring it below the `tolerance`, 10⁻⁸ by default, it throws `InvalidOperationException`.
+Then standardize the features, or try a larger penalty.
+
+This classifier does not accept row weights yet.
 
 ### Score predictions of several classes
 
@@ -833,7 +965,8 @@ Choosing between plans, saved files, sparse features and documents do not suppor
 
 Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `MulticlassClassificationModel`. The base
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
-probabilities row by row, in class order.
+probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
+probabilities of a row must not depend on the other rows.
 
 ## Divide rows into clusters
 

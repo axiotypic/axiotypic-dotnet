@@ -47,8 +47,7 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
         // squarings. Each squaring can double the relative error.
         var squarings = Math.Max(0, Power + 2 + (int)Math.Sqrt(precision));
         var bits = precision + squarings;
-        var t = Root ? FloorSqrt(Numerator.DivideToFixedPoint(Denominator, 2 * precision))
-            : Numerator.DivideToFixedPoint(Denominator, precision);
+        var t = ToFixedPoint(precision);
         var term = BigInteger.One << bits;
         var sum = term;
         for (var k = 1; !term.IsZero; k++)
@@ -70,6 +69,11 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
 
         return ExactProductSum.FromFixedPoint(sum, fractionBits);
     }
+
+    // The largest multiple of 2^-fractionalBits that is at most t, in units of that power.
+    internal BigInteger ToFixedPoint(int fractionalBits) =>
+        Root ? FloorSqrt(Numerator.DivideToFixedPoint(Denominator, 2 * fractionalBits))
+            : Numerator.DivideToFixedPoint(Denominator, fractionalBits);
 
     // The largest integer whose square is at most value. Newton's method descends to it from any larger start.
     private static BigInteger FloorSqrt(BigInteger value)

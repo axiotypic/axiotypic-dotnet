@@ -118,6 +118,9 @@ module ModelProgram =
 
     let proportions name dimension prior = Step(fun context -> context.Proportions(name, prior, dimension))
 
+    let proportionsBy name groups dimension prior =
+        Step(fun context -> context.ProportionsBy(name, prior, groups, dimension))
+
     let observeMultinomial name (distribution: Multinomial) (counts: MultinomialResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 
@@ -133,6 +136,10 @@ module ModelProgram =
 
     let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
+
+    let observeValueRanges name (distribution: RealDistribution) (observed: ValueRange array) =
+        let data = Arguments.copy "observed" observed
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<ValueRange>(data)))
 
     let observeCountRanges name (distribution: CountDistribution) (counts: CountRange array) =
         let data = Arguments.copy "counts" counts

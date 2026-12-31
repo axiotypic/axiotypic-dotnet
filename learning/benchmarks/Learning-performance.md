@@ -209,7 +209,7 @@ A dense tensor would need 8 GB.
 [GaussianProcessBenchmarks](Axiotypic.MachineLearning.Benchmarks/GaussianProcessBenchmarks.cs) fits a sine curve on a
 one-dimensional grid with squared exponential variance 1, length scale 0.2 and noise variance 0.01. Fitting uses scaled
 diagonal pivoting. Prediction reuses the training factor and evaluates 64 queries. PredictInto computes only the mean.
-PredictLatent also solves for the marginal variances.
+PredictLatent also solves for the marginal variances. [Another trial](LengthScale.md) times a search for the length scale.
 
 | Method | Training rows | Mean (µs) | Median (µs) | StdDev (µs) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |

@@ -145,7 +145,7 @@ public static class RegressionExpressions
     public static Expr LinearPredictor(this RegressionSpec spec, CoefficientExpr coefficients)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, null, [], training: true);
+        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, null, [], training: true).Total;
     }
 
     /// <summary>Builds the training linear predictor with the original offsets and additional deviations.</summary>
@@ -160,7 +160,7 @@ public static class RegressionExpressions
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(additionalPredictor);
-        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, [], training: true);
+        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, [], training: true).Total;
     }
 
     /// <summary>Builds the training linear predictor with the original offsets and group deviations.</summary>
@@ -174,7 +174,7 @@ public static class RegressionExpressions
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(varying);
-        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true);
+        return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, null, [.. varying], training: true).Total;
     }
 
     /// <summary>Builds the training linear predictor with offsets, group effects and additional deviations.</summary>
@@ -193,7 +193,7 @@ public static class RegressionExpressions
         ArgumentNullException.ThrowIfNull(additionalPredictor);
         ArgumentNullException.ThrowIfNull(varying);
         return spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, [.. varying],
-            training: true);
+            training: true).Total;
     }
 
     /// <summary>Builds the linear predictor for new rows using only the supplied prediction offsets.</summary>
@@ -212,7 +212,7 @@ public static class RegressionExpressions
     /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public static Expr LinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset = null, Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
-        spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, [.. varying ?? []], training: false);
+        spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, [.. varying ?? []], training: false).Total;
 
     /// <summary>Applies the inverse link to a complete linear predictor, element by element.</summary>
     /// <param name="spec">The specification that supplies the link.</param>
@@ -290,10 +290,10 @@ public static class RegressionExpressions
         spec.InverseLink(spec.LinearPredictor(rows, coefficients, offset, additionalPredictor, varying));
 
     internal static Expr Mean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying, bool training = false) =>
-        spec.InverseLink(spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, varying, training));
+        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying) =>
+        spec.InverseLink(spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, varying, training: false).Total);
 
-    private static Expr BuildLinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+    internal static LinearPredictorExpr BuildLinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying, bool training)
     {
         ArgumentNullException.ThrowIfNull(spec);
@@ -310,7 +310,8 @@ public static class RegressionExpressions
             effects = GroupEffect.Combine(spec, rows, coefficients, varying, training);
         }
 
-        var linear = Functions.Dot(rows, coefficients);
+        var population = Functions.Dot(rows, coefficients);
+        var linear = population;
         if (effects is not null)
         {
             linear += effects;
@@ -334,7 +335,7 @@ public static class RegressionExpressions
 
         if (offset is null)
         {
-            return linear;
+            return new LinearPredictorExpr(linear, population);
         }
 
         var index = offset.Values.IndexOf(double.NaN);
@@ -343,6 +344,6 @@ public static class RegressionExpressions
             throw new ArgumentException($"Missing '{offset.Name}' at row {index}.", nameof(offset));
         }
 
-        return linear + Expr.Constant(offset.Values);
+        return new LinearPredictorExpr(linear + Expr.Constant(offset.Values), population);
     }
 }

@@ -169,6 +169,25 @@ using (var file = new MemoryStream())
     Console.WriteLine("text classifier: the saved selection keeps its decisions");
 }
 
+// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
+var classes = new ClassLabels("A", "B", "C");
+string[] observed = ["A", "A", "B", "C"];
+var classRows = Matrix([1d, 2, 3, 4], 1);
+var shares = Classifiers.ClassShares(classes);
+var fittedShares = shares.Fit(classRows, observed);
+var classChances = fittedShares.PredictProbabilities(classRows);
+Near("class share", 0.25, classChances[3, 2]);
+Near("class log loss", 1.5 * Math.Log(2), Metrics.MulticlassLogLoss(observed, classChances, classes));
+var decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels(classRows), classes);
+Near("class accuracy", 0.5, decisions.Accuracy);
+Near("B predicted as A", 1, decisions.GetCount("B", "A"));
+
+// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
+var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), shares, Matrix([1d, 2, 3, 4, 5], 1),
+    ["A", "B", "A", "C", "B"], Splits.FromAssignments([0, 1, -1, -1, -1]));
+Near("held-out class share", 0.25, folds.Probabilities[1, 1]);
+Near("held-out class log loss", 2 * Math.Log(2), folds.PooledScore);
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);

@@ -58,7 +58,9 @@ internal static class NormalKernels
         for (var i = 0; i < output.Length; i++)
         {
             var row = x[isCommon ? 0 : i];
-            output[i] = constants[i] + CountTerm(hits[i], row, success) + CountTerm(failures[i], -row, failure);
+            // A row without trials adds nothing, but still needs a probability.
+            output[i] = double.IsNaN(row) ? double.NaN
+                : constants[i] + CountTerm(hits[i], row, success) + CountTerm(failures[i], -row, failure);
         }
     }
 
@@ -97,12 +99,12 @@ internal static class NormalKernels
 
     // Below zero, take exp(-x² / 2) out of the tail before the logarithm. The tail alone rounds to zero near -38.5.
     // Halve x before multiplying, because its square can overflow when half of it does not.
-    private static double LogProbability(double x) => x < 0
+    internal static double LogProbability(double x) => x < 0
         ? Math.Log(NormalFunctions.ScaledTail(-x)) - (0.5 * x * x)
         : VectorFunctions.LogOnePlus(-NormalFunctions.Tail(x));
 
     // The density divided by the probability. Below zero both have the factor exp(-x² / 2), which cancels.
-    private static double WeightedLogSlope(double x, double weight) => x < 0
+    internal static double WeightedLogSlope(double x, double weight) => x < 0
         ? weight / (NormalFunctions.SqrtTwoPi * NormalFunctions.ScaledTail(-x))
         : WeightedDensity(x, weight, 1 - NormalFunctions.Tail(x));
 
