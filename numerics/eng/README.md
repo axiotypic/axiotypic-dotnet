@@ -49,8 +49,8 @@ The third publishes the consumers listed under `browserConsumers` as ordinary pr
 It runs the browser builds in Node.js. All forms must print the same lines. They print calculated values to at most six
 decimals because the last bits can differ in the browser.
 
-The contract leaves out Numerics.AutomaticDifferentiation, Statistics.Categorical and Statistics.Forecasting. They are in
-development.
+The contract leaves out Numerics.AutomaticDifferentiation, Statistics.Categorical, Statistics.Forecasting and
+Statistics.ItemResponse. They are in development.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 
