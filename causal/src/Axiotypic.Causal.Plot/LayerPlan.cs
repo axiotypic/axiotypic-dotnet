@@ -204,7 +204,7 @@ internal sealed class LayerPlan
                 continue;
             }
 
-            _layers[i].MoveTo(_layers[i].Pinned.Min(item => item.Pin!.Value.Y));
+            _layers[i].Place(bottom + height + (i - first + 1) * gap);
             double space = (_layers[i].Top - bottom - height) / (i - first + 1);
             if (space < gap - LayeredLayout.FitTolerance(_em))
             {
@@ -228,7 +228,7 @@ internal sealed class LayerPlan
             double top = bottom;
             foreach (var layer in _layers[first..end])
             {
-                layer.MoveTo(top + space + layer.FreeHeight / 2);
+                layer.Place(top + space);
                 top = layer.Bottom;
             }
         }

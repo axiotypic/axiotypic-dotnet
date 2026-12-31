@@ -671,6 +671,10 @@ Add the changes to `BaseValue` to recover `Predictions[row]` up to rounding. The
 prediction and the reference mean once. It cancels in the changes. You can use the result with
 [`ShapPlot.FromDense`](../Axiotypic.MachineLearning.Explainability.Plot/README.md#read-the-numbers).
 
+Large leaf values that cancel do not hide a small contribution, whichever input splits first. With three or more
+inputs, the average uses weights such as 1/3, which a `double` cannot hold exactly. This can leave an error of up to
+about 1e-16 times the largest leaf in each tree.
+
 ### Choose a method and a budget
 
 - Use [`Shap.Exact`](../Axiotypic.MachineLearning.Explainability/README.md) for a few inputs. With just one, the

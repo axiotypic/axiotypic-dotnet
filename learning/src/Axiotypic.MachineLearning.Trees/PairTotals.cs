@@ -153,18 +153,11 @@ internal sealed class PairTotals
     private void AddPairs(int position, int queries, int references, in Means query, in Means reference,
         double probability, int exponent)
     {
-        if (exponent != 0)
-        {
-            // The walk scales a tiny probability up, so it can exceed one. Bring it back below one before multiplying.
-            probability = Math.ScaleB(probability, -32);
-            exponent += 32;
-        }
-
         // A change that needs one column from each row lowers the interaction.
         var above = queries > 0
-            ? new Change(query.Queries, reference.Mixed, probability / queries, exponent) : default;
+            ? new TreeShapWalk.Change(query.Queries, reference.Mixed, probability / queries, exponent) : default;
         var below = references > 0
-            ? new Change(reference.References, query.Mixed, probability / references, exponent) : default;
+            ? new TreeShapWalk.Change(reference.References, query.Mixed, probability / references, exponent) : default;
         foreach (var entry in _path.AsSpan(0, _count))
         {
             // A complement marks a column that takes its value from the reference.
@@ -192,38 +185,4 @@ internal sealed class PairTotals
     // Branch means given that the two columns of a pair both come from the query, one from each row, or both from the
     // reference.
     private readonly record struct Means(TreeShapWalk.Mean Queries, TreeShapWalk.Mean Mixed, TreeShapWalk.Mean References);
-
-    // A weighted gain minus a weighted loss. The subtraction waits for the running total, which keeps what each addition
-    // rounds away. For example, 1e16 - 1 rounds to 1e16, and another branch can then cancel all but that 1. The total
-    // also has room for the difference between opposite extremes.
-    private readonly struct Change
-    {
-        private readonly double _gain;
-        private readonly double _loss;
-        private readonly double _rest;
-
-        internal Change(TreeShapWalk.Mean gain, TreeShapWalk.Mean loss, double weight, int exponent)
-        {
-            _gain = gain.Value * weight;
-            _loss = loss.Value * weight;
-            _rest = Math.FusedMultiplyAdd(gain.Value, weight, -_gain) - Math.FusedMultiplyAdd(loss.Value, weight, -_loss)
-                + (gain.Remainder - loss.Remainder) * weight;
-            if (exponent != 0)
-            {
-                _gain = Math.ScaleB(_gain, exponent);
-                _loss = Math.ScaleB(_loss, exponent);
-                _rest = Math.ScaleB(_rest, exponent);
-            }
-        }
-
-        internal void AddTo(ref CompensatedTotal total)
-        {
-            total.Add(_gain);
-            total.Add(-_loss);
-            if (_rest != 0)
-            {
-                total.Add(_rest);
-            }
-        }
-    }
 }
