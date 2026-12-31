@@ -1,0 +1,78 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace StudyDesigner.Core.Pages;
+
+public class PlanPageTests
+{
+    [Fact]
+    public void Tiles_HaveTheResults()
+    {
+        var page = Create(Examples.Plan);
+
+        Assert.Null(page.Notice);
+        Assert.Equal(
+            [
+                ("Power", "80.1%", "if the gain is exactly 5 points"),
+                ("Probability of success", "66.7%", "averaged over the plausible gains"),
+                ("Size for 80% success", "148", "per group; 64 for 80% power"),
+                ("Exaggeration", "1.12×", "average of significant results"),
+            ],
+            page.Tiles.Select(tile => (tile.Label, tile.Value, tile.Caption)));
+    }
+
+    [Fact]
+    public void TargetOutOfReach_IsExplained()
+    {
+        var page = Create(Examples.Plan with { TargetPercent = 98 });
+
+        Assert.Equal(
+            new(true, "No size reaches 98%",
+                "The highest possible is 95.2%, because 4.8% of the plausible gains are below zero."), page.Notice);
+        Assert.Equal(("None", "The highest possible is 95.2%."), (page.Tiles[2].Value, page.Tiles[2].Caption));
+        Assert.Equal(
+            "If the gain is exactly 5, 130 per group is enough for 98%. Allowing for the uncertainty in the gain, no size is enough.",
+            page.Charts[1].Subtitle);
+    }
+
+    [Fact]
+    public void GainThatIsTooSmall_IsExplained()
+    {
+        var page = Create(Examples.Plan with { Gain = 0.001, GainIsUncertain = false });
+
+        Assert.Equal("No size up to 1,000,000 reaches 80%", page.Notice?.Title);
+        Assert.Equal("Over 1,000,000", page.Tiles[2].Value);
+    }
+
+    [Fact]
+    public void CertainGain_ShowsTheSmallestGainInstead()
+    {
+        var tile = Create(Examples.Plan with { GainIsUncertain = false }).Tiles[1];
+
+        Assert.Equal(("Smallest gain it finds", "4.99", "points, with 80% power"), (tile.Label, tile.Value, tile.Caption));
+    }
+
+    [Fact]
+    public void Table_HasThePlannedSize()
+    {
+        var table = Create(Examples.Plan).Table!;
+
+        Assert.Equal(["People per group", "Power", "Probability of success"], table.Headings);
+        Assert.Contains(table.Rows, row => row.SequenceEqual(["64", "80.1%", "66.7%"]));
+        Assert.InRange(table.Rows.Length, 8, 15);
+    }
+
+    [Fact]
+    public void InputsWithProblems_SayWhatIsMissing()
+    {
+        Assert.Equal(new(false, "Start with the gain", "Enter the gain you expect. The results appear here."),
+            StudyPage.ForProblems(new()).Notice);
+        Assert.Equal(new(true, "One input needs a change", "Enter a number from 0.001 to 100,000."),
+            StudyPage.ForProblems(Examples.Plan with { StandardDeviation = 0 }).Notice);
+        Assert.Equal("Some inputs need a change",
+            StudyPage.ForProblems(Examples.Plan with { StandardDeviation = 0, Size = 0 }).Notice?.Title);
+    }
+
+    private static StudyPage Create(StudyInputs inputs) =>
+        PlanPage.Create(new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken));
+}

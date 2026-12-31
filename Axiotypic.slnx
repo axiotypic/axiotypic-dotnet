@@ -199,6 +199,10 @@
     <Project Path="plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj" />
     <Project Path="plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />
   </Folder>
+  <Folder Name="/Samples/">
+    <Project Path="samples/StudyDesigner/src/StudyDesigner.Core/StudyDesigner.Core.csproj" />
+    <Project Path="samples/StudyDesigner/test/StudyDesigner.Core.Tests/StudyDesigner.Core.Tests.csproj" />
+  </Folder>
   <Folder Name="/Sql/">
     <Project Path="sql/src/Axiotypic.Sql.Deployment/Axiotypic.Sql.Deployment.csproj" />
     <Project Path="sql/src/Axiotypic.Sql.Deployment.Tool/Axiotypic.Sql.Deployment.Tool.csproj" />
