@@ -51,7 +51,8 @@ module UnitBindings =
     /// quantity, ArithmeticException for a result that needs rounding and OverflowException for one out of range.
     val inExact: target: UnitBinding<'u> -> input: DecimalQuantity -> decimal<'u>
 
-    /// Convert exactly or return the reason the runtime quantity cannot be expressed in this unit.
+    /// Convert exactly or return the reason the runtime quantity cannot be expressed in this unit. Inexact means that the
+    /// result does not end or needs too many digits for a decimal. In the second case, inRounded can throw too.
     val tryInExact: target: UnitBinding<'u> -> input: DecimalQuantity -> Result<decimal<'u>, ConversionError>
 
     /// Convert, round once to the given number of decimal places, then attach the target measure. The amount is that of

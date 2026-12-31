@@ -114,6 +114,28 @@ let ``a rounded conversion gives the amount of the shared converter`` () =
                     // The bits hold the scale too, which equality ignores.
                     Assert.Equal<int[]>(Decimal.GetBits expected, Decimal.GetBits actual)
 
+// One second is a sixtieth of a minute, or 0.01666..., so the last digit rounds up.
+[<Fact>]
+let ``a rounded conversion keeps up to 28 decimal places`` () =
+    let round places =
+        UnitBindings.ofDecimal UnitBindings.seconds 1M<s>
+        |> UnitBindings.inRounded UnitBindings.minutes places MidpointRounding.ToEven
+
+    Assert.Equal<decimal<minute>>(0.0167M<minute>, round 4)
+    Assert.Equal<decimal<minute>>(0.0166666667M<minute>, round 10)
+    Assert.Equal<decimal<minute>>(0.0166666666666666666666666667M<minute>, round 28)
+
+// The exact result ends in .25. With its 28 digits before the point, a decimal has room for only one after it.
+[<Fact>]
+let ``an inexact result can have too many digits to round`` () =
+    let large = DecimalQuantity(Decimal.MaxValue, KnownUnits.Second)
+    Assert.Equal(Error ConversionError.Inexact, UnitBindings.tryInExact UnitBindings.minutes large)
+
+    let round places = UnitBindings.inRounded UnitBindings.minutes places MidpointRounding.ToEven large
+
+    Assert.Throws<ArithmeticException>(fun () -> round 2 |> ignore) |> ignore
+    Assert.Equal<decimal<minute>>(1320469375237738959892399172.2M<minute>, round 1)
+
 [<Fact>]
 let ``a rounded conversion throws the errors of the shared converter`` () =
     let round places mode input = UnitBindings.inRounded UnitBindings.seconds places mode input |> ignore

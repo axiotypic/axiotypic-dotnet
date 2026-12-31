@@ -25,6 +25,8 @@ let shown: Result<decimal<minute>, ConversionError> =
 
 `inRounded` takes the target, the number of decimal places, the rounding mode and then the input. The input comes last,
 so you can pipe a quantity into it. It rounds once and throws the same exceptions as `UnitConverter.ConvertRounded`.
+`Inexact` can also mean that the value needs too many digits for a `decimal`, so `inRounded` can still throw
+`ArithmeticException` after it. Fewer decimal places can then succeed.
 
 | Binding | Measure |
 | --- | --- |
