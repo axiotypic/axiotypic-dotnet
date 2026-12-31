@@ -17,6 +17,7 @@ public class PictureTests
         PointD[] points = [new(0, 0), new(1, 1)];
         var hidden = new Pen(Colors.Transparent, 1);
         var hairline = new Pen(Colors.Red, 0);
+        Pen[] invisible = [hidden, hairline];
         var shape = Disc(2);
         Draw();
 
@@ -34,6 +35,14 @@ public class PictureTests
             builder.DrawPolyline(points, hairline);
             builder.FillPath(shape, Colors.Transparent);
             builder.DrawPath(shape, hidden);
+            builder.FillEllipse(rectangles[1], Colors.Transparent);
+            builder.FillCircle(points[1], 2, Colors.Transparent);
+            foreach (var pen in invisible)
+            {
+                builder.DrawRectangle(rectangles[1], pen);
+                builder.DrawEllipse(rectangles[1], pen);
+                builder.DrawCircle(points[1], 2, pen);
+            }
         }
     }
 
@@ -47,6 +56,72 @@ public class PictureTests
         builder.DrawSymbols(Disc(2), [], Colors.Red, pen);
 
         Assert.Empty(builder.Build().Commands);
+    }
+
+    [Fact]
+    public void APartRecordsTheSameStepsAsDrawingItsMarksHere()
+    {
+        var marks = new PictureBuilder(new(1, 1));
+        marks.FillRectangle(new(10, 10, 5, 5), Colors.Blue);
+        marks.DrawSymbols(Disc(2), [new(1, 1)], Colors.Red);
+        var direct = new PictureBuilder(s_page);
+        var named = new PictureBuilder(s_page);
+        foreach (var builder in new[] { direct, named })
+        {
+            builder.DrawSymbols(Disc(3), [new(50, 50)], Colors.Red);
+        }
+
+        var part = marks.Build();
+        direct.FillRectangle(new(10, 10, 5, 5), Colors.Blue);
+        direct.DrawSymbols(((PictureCommand.Symbols)part.Commands[1]).Symbol, [new(1, 1)], Colors.Red);
+        named.DrawPart(part, "marks");
+
+        var (expected, actual) = (direct.Build(), named.Build());
+        Assert.Equal(expected.InkBounds, actual.InkBounds);
+        Assert.Equal(expected.Size, actual.Size);
+        Assert.Equal(part.Commands, actual.Commands[1..]);
+        Assert.Equal(Svg(expected), Svg(actual));
+
+        static string Svg(Picture picture)
+        {
+            using var stream = new MemoryStream();
+            SvgWriter.Write(picture, stream);
+            return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        }
+    }
+
+    [Fact]
+    public void PartsKeepTheNamesInsideThem()
+    {
+        var inner = new PictureBuilder(s_page);
+        inner.FillRectangle(new(0, 0, 10, 10), Colors.Red);
+        inner.DrawPart(inner.Build(), "square");
+        inner.DrawPart(new PictureBuilder(s_page).Build(), "nothing");
+        var outer = new PictureBuilder(s_page);
+        outer.FillRectangle(new(50, 50, 10, 10), Colors.Blue);
+        outer.DrawPart(inner.Build(), "all");
+
+        var ink = new RectD(0, 0, 10, 10);
+        Assert.Equal(
+            [new("all", 1, 2, ink), new("square", 2, 1, ink), new("nothing", 3, 0, null)],
+            outer.Build().Parts);
+    }
+
+    [Fact]
+    public void ARejectedPartLeavesTheBuilderAsItWas()
+    {
+        var far = new PictureBuilder(s_page);
+        far.FillRectangle(new(1e308, 0, 1e307, 1), Colors.Red);
+        var builder = new PictureBuilder(s_page);
+        builder.FillRectangle(new(-1e308, 0, 1e307, 1), Colors.Red);
+
+        Assert.Throws<OverflowException>(() => builder.DrawPart(far.Build(), "far"));
+        Assert.Throws<ArgumentNullException>(() => builder.DrawPart(null!, "none"));
+        Assert.Throws<ArgumentNullException>(() => builder.DrawPart(far.Build(), null!));
+        Assert.Throws<ArgumentException>(() => builder.DrawPart(far.Build(), " "));
+
+        Assert.Single(builder.Build().Commands);
+        Assert.Empty(builder.Build().Parts);
     }
 
     [Fact]
@@ -190,6 +265,21 @@ public class PictureTests
         {
             return corners.Select((p, i) => (p, q: corners[(i + 1) % 4])).Sum(e => (e.p.X * e.q.Y) - (e.q.X * e.p.Y)) / 2;
         }
+    }
+
+    [Fact]
+    public void RectanglesWhoseEdgesRoundTogetherDoNotEnlargeABatch()
+    {
+        // One unit is too small to move either edge at this distance.
+        const double Far = 1e20;
+        var visible = new RectD(1, 2, 3, 4);
+        var builder = new PictureBuilder(s_page);
+        builder.FillRectangles([new(Far, 0, 1, 1), visible, new(0, -Far, 1, 1)], Colors.Red);
+
+        var picture = builder.Build();
+        Assert.Equal(visible, picture.InkBounds);
+        var fill = Assert.IsType<PictureCommand.Fill>(Assert.Single(picture.Commands));
+        Assert.Equal(4, fill.Path.Points.Length);
     }
 
     [Fact]

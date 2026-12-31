@@ -23,8 +23,8 @@ public sealed class NegativeBinomial : CountDistribution
     /// <summary>Specifies the mean and precision, each common to all rows or one per row.</summary>
     /// <remarks>
     /// As with <see cref="Poisson"/>, the likelihood and predictions use the argument of <see cref="Functions.Exp"/>,
-    /// <see cref="Functions.Logistic"/> or <see cref="Functions.Phi"/>, even through <see cref="Functions.Gather"/>.
-    /// The same holds for the complement of either probability.
+    /// <see cref="Functions.Logistic"/>, <see cref="Functions.Phi"/> or <see cref="Functions.InverseCloglog"/>, even
+    /// through <see cref="Functions.Gather"/>. The last three also work through a complement such as <c>1 - p</c>.
     /// Other calculations on the result use the rounded mean.
     /// </remarks>
     /// <param name="mean">The expected count, zero or more.</param>
@@ -55,11 +55,23 @@ public sealed class NegativeBinomial : CountDistribution
             data[counts.Count + i] = NegativeBinomialKernels.FactorialTerm(k);
         }
 
-        return new Expr(_log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog,
-            counts.Count, _log ?? Mean, Inputs[1], data, indices: upper)
+        return LogTerms(_log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog, _log ?? Mean, Inputs[1],
+            data, upper);
+    }
+
+    /// <summary>Returns the terms of some rows, with the calculation that suits their counts.</summary>
+    /// <param name="operation">Whether the mean is on the log scale.</param>
+    /// <param name="mean">The mean or its logarithm.</param>
+    /// <param name="precision">The precision.</param>
+    /// <param name="data">The count of each row, or its lower limit, and then the factorial terms.</param>
+    /// <param name="upper">The upper limits, or null if every count is exact.</param>
+    internal static Expr LogTerms(Operation operation, Expr mean, Expr precision, double[] data, int[]? upper)
+    {
+        var rows = data.Length / 2;
+        return new Expr(operation, rows, mean, precision, data, indices: upper)
         {
-            Repeated = _log?.Length == counts.Count && Inputs[1].Length == 1 && upper is null
-                ? RepeatedCounts.Find(counts.Counts) : null,
+            Repeated = operation == Operation.NegativeBinomialLog && mean.Length == rows && precision.Length == 1 && upper is null
+                ? RepeatedCounts.Find(Array.ConvertAll(data[..rows], count => (int)count)) : null,
         };
     }
 

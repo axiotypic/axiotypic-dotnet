@@ -34,7 +34,8 @@ public sealed class SweepDiagnostics
 
     /// <summary>Gets the largest absolute difference divided by the larger of one and the absolute target, after the last
     /// sweep.</summary>
-    /// <remarks>It is NaN if the offsets are too far apart for the calculation.</remarks>
+    /// <remarks>It can be NaN if the offsets are too far apart or a score product is too small to keep its rounding error.
+    /// </remarks>
     public double MaximumScaledMarginError { get; }
 
     /// <summary>Gets the position in <see cref="MarginProblem.Margins"/> or the design column with the largest scaled error.
@@ -47,12 +48,14 @@ public sealed class SweepDiagnostics
     /// <summary>Gets the smallest fitted count of a possible cell after the last sweep.</summary>
     public double SmallestFittedCount { get; }
 
-    /// <summary>Gets a limit on how much any one count would have to change to remove the margin errors that are left.</summary>
+    /// <summary>Gets a numerical bound on the change to any one count needed to remove the remaining margin errors.</summary>
     /// <remarks>
-    /// A fit is accepted only if <see cref="SmallestFittedCount"/> is larger than this. Every count then stays positive after
-    /// that change, so a table of positive numbers has the given totals. That is the condition for a finite fit. Otherwise the
-    /// smallest count could be on its way to zero. Rounding alone can prevent this if the smallest count is below about 1e-13 of
-    /// the largest total.
+    /// For <see cref="Ipf"/>, the bound includes an allowance for lost digits when they could hide a forced zero.
+    /// It is positive infinity if the check of dependent totals fails.
+    /// The fit requires <see cref="SmallestFittedCount"/> to exceed this bound. In exact arithmetic, the corrected counts
+    /// would then all be positive. This is the condition for a finite fit. Rounding can prevent the check from passing
+    /// when the smallest count is below about 1e-13 of the largest total.
+    /// The bound can be larger if the possible cells are not every combination of some levels.
     /// </remarks>
     public double LargestCorrection { get; }
 }

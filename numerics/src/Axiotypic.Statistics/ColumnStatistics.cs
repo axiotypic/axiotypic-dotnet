@@ -12,8 +12,6 @@ namespace Axiotypic.Statistics;
 
 /// <summary>Measures how the columns of a table vary together or agree.</summary>
 /// <remarks>
-/// A row holds one observation and a column holds one variable. In a covariance or correlation matrix, entry [i,
-/// j] compares columns i and j. Swapping the two column indices gives the same value.
 /// <para>
 /// Each row is one observation and each column one variable. Pass the table as a rank-two tensor, or as one series
 /// for each column. All results are in double precision. An intraclass correlation is one number for the whole table.
@@ -218,8 +216,9 @@ public static partial class ColumnStatistics
                 var product = result[(i * count) + j];
                 var exponent = table.Exponents[i] + table.Exponents[j];
 
-                // Even an exact dot product cannot recover an offset that rounded to zero during scaling.
-                if (Math.Abs(product) < NegligibleRounding
+                // When the products nearly cancel, a small mean lost in centering or an offset lost in
+                // scaling can determine the covariance. Center the saved values in the exact sum.
+                if (Math.Abs(product) < Stats.SmallOffset
                     && (table.Unscaled[i] is not null || table.Unscaled[j] is not null))
                 {
                     result[(i * count) + j] = result[(j * count) + i] = GetUnscaledCovariance(table, i, j);
@@ -412,6 +411,23 @@ public static partial class ColumnStatistics
             }
         }
 
+        /// <summary>
+        /// Fills the table from observations that were converted to <see cref="double"/>, one column after the other.
+        /// The rounding of a column is that of its original type or of a <see cref="double"/>, whichever is larger.
+        /// </summary>
+        public void FillConverted<T>(in ReadOnlyTensorSpan<T> observations, ReadOnlySpan<double> columns)
+            where T : struct, INumber<T>
+        {
+            using var scratch = new PooledBuffer<T>(length);
+            var step = Math.Max(GetStep<T>(), Epsilon);
+
+            for (var i = 0; i < count; i++)
+            {
+                Center(i, columns.Slice(i * length, length));
+                Roundings[i] = GetRounding(i, TensorViews.ReadLane(observations, [0, i], 0, scratch.Values), step);
+            }
+        }
+
         private void Fill<T>(int column, ReadOnlySpan<T> source, CorrelationMethod method)
             where T : struct, INumber<T>
         {
@@ -421,7 +437,7 @@ public static partial class ColumnStatistics
 
                 if (measureRoundings)
                 {
-                    Roundings[column] = GetRounding(column, source);
+                    Roundings[column] = GetRounding(column, source, GetStep<T>());
                 }
 
                 return;
@@ -446,15 +462,27 @@ public static partial class ColumnStatistics
             var destination = this[column];
             Exponents[column] = center.Exponent;
 
-            var underflows = false;
+            // Scaling can lose digits only below the smallest normal number. Centering can lose a small
+            // offset beside the mean. One comparison rules out both for most values. At the origin the
+            // offset is exactly zero, even if another value in the column rounds to zero.
+            var saveOffsets = keepSmallOffsets && Stats.HasSmallSum(center.MeanOffset, length);
+            var checkBelow = keepSmallOffsets
+                ? double.MaxNumber(DoubleConstants.SmallestNormal, Stats.SmallOffsetLimit(center.MeanOffset))
+                : 0.0;
+
             for (var i = 0; i < destination.Length; i++)
             {
                 var offset = center.GetValue(source[i]);
                 destination[i] = offset - center.MeanOffset;
-                underflows |= keepSmallOffsets && center.Underflows(source[i], offset);
+                if (Math.Abs(offset) < checkBelow && source[i] != center.Origin
+                    && (center.Underflows(source[i], offset)
+                        || Stats.LostSmallOffset(offset, center.MeanOffset, destination[i])))
+                {
+                    saveOffsets = true;
+                }
             }
 
-            if (underflows)
+            if (saveOffsets)
             {
                 var offsets = new double[length];
                 if (ExactOffsets.TryRead(source, center.Origin, offsets))
@@ -464,11 +492,9 @@ public static partial class ColumnStatistics
             }
         }
 
-        private double GetRounding<T>(int column, ReadOnlySpan<T> source)
+        private double GetRounding<T>(int column, ReadOnlySpan<T> source, double step)
             where T : struct, INumber<T>
         {
-            var step = GetStep<T>();
-
             if (step == 0.0)
             {
                 return 0.0;
@@ -487,8 +513,11 @@ public static partial class ColumnStatistics
                 isWhole &= T.IsInteger(value);
             }
 
-            // Whole numbers are exact up to the size where they get further apart than one.
-            if (isWhole && largest * step <= 2.0)
+            // Whole numbers are exact up to the size where they get further apart than one. If the source has more
+            // digits than the step, the next whole number can round to that size, so a number of that size may not be
+            // exact.
+            var distance = largest * step;
+            if (isWhole && (distance < 2.0 || (distance == 2.0 && step <= GetStep<T>())))
             {
                 return 0.0;
             }

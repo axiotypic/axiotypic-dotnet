@@ -23,6 +23,6 @@ public class JsonDoubleValueConverter<TValue> : JsonConverter<TValue>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue((double)value);
+        writer.WriteNumberValue(JsonNumberValue.GetNumber<TValue, double>(value));
     }
 }

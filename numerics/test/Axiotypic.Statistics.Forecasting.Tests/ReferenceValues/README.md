@@ -1,16 +1,20 @@
 # Reference values
 
-The Forecasting tests compare their results with four JSON files, which Python scripts write. The .NET build and tests
+The Forecasting tests compare their results with six JSON files, which Python scripts write. The .NET build and tests
 only read the files, so they do not need Python.
 
-To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory. With nothing
-changed, each script should leave its file as it was.
+To check or update the values, install [uv](https://docs.astral.sh/uv/) and run these from this directory.
+Each script overwrites its JSON file. Use a separate checkout to compare the two sets of results.
+Even with the same package versions and seeds, the last digits can differ between machines. Check the generated
+inputs as well as the results and run the .NET tests against both sets before replacing a reference.
 
 ```shell
 uv run --locked simple_forecasts.py
 uv run --locked simulations.py
 uv run --locked extreme_ranges.py
 uv run --locked structural.py
+uv run --locked structural_settings.py
+uv run --locked structural_smooth.py
 ```
 
 `yearly_surplus.py` writes no file. It prints the numbers in `YearlySurplusAgreesWithASeparateCalculation`, a test of the
@@ -38,9 +42,9 @@ license.
 ## Trend and season
 
 `structural.json` holds seven simulated series with a level, and with a trend, a damped trend or a season of 3, 4 or 12.
-One season never changes. Every series has missing months. Some start with a gap, and one never shows a tenth month
-until the third year. `StructuralForecastTests` compares `Forecasters.Structural` with them. `TrendAndSeasonTests`
-compares the state-space filter alone, from the state after the last diffuse reading.
+One season never changes. Every series has gaps. In all three monthly series, the first reading for the tenth month
+comes in year three. `StructuralForecastTests` compares `Forecasters.Structural` with these series.
+`TrendAndSeasonTests` checks the state-space filter from the state after the last diffuse reading.
 
 | Value | Source |
 | --- | --- |
@@ -50,11 +54,51 @@ compares the state-space filter alone, from the state after the last diffuse rea
 
 The state holds the level, the slope and the latest seasonal effects. The slope moves the level before it is damped, and
 the newest seasonal effect is minus the sum of the others plus a change. The script stops if the two calculations differ
-by more than 1e-9, or a relative 1e-9 for values above one. The .NET tests allow the same error, and 1e-12 for the
-series `small_season`. All three limits were set before the comparison. `KFAS` has not checked these values.
+by more than 1e-9, or a relative 1e-9 for magnitudes above one. The .NET tests allow the same error.
+`StructuralForecastTests` tightens the limit to 1e-12 for `small_season`. The limits were set before the comparison.
+`KFAS` has not checked these values.
 
-With a damped slope, each row before the first reading adds minus the log of the damping to the log likelihood. The
-damped series starts with a gap for this reason, and a filter that starts at the first reading differs by that amount.
+For a damped slope, statsmodels adds minus the log of the damping to the log likelihood for each row before the first
+reading. `damped_season_months` starts with two missing rows. The test subtracts both contributions because
+`Forecasters.Structural` starts at the first reading.
+
+### Long gaps
+
+`StructuralRegressionTests` holds values for a season of 2 and a damped slope. The readings are 10 in the first row, and
+1, 3, 2, 5 and 2 in every second row from the end of a gap. The values come from the same regression in mpmath, with 250
+digits: the log determinants of the covariance of the readings and of the information about the starting values, added,
+and the weighted sum of the squared residuals. With no measurement error the first reading has no variance, so 1e-120
+stands in for it.
+
+### Settings that the history has to show
+
+`structural_settings.json` holds eight series whose variances are unknown. Five come from `structural.json`. The other
+three are simulated: two years, ten years, and six years with a slope that changes twice as fast as the range of
+settings allows. The script takes several minutes. The number of threads that NumPy uses can change the last digits, and
+the best setting a little more where the likelihood is flat.
+
+| Value | Source |
+| --- | --- |
+| Most likely setting and its log likelihood | SciPy's L-BFGS-B from 64 starts, then Nelder and Mead's method from the best |
+| Mean setting, weight near the upper ends, and the ranges for a month and a year | 65,536 settings of a scrambled Sobol sequence over the whole range, weighed by their likelihood |
+
+Each likelihood comes from a regression on the readings themselves, with a QR factorization in NumPy. The library uses
+differences between readings, and chooses its settings with a pilot. The script repeats the average with a second
+scramble and stops if an end moves by more than 0.1% of the width of its range.
+
+The limits were set before the comparison: 0.5% of the width for each end and mean, 1e-6 for the log likelihood, and 2%
+of a setting's range for its mean. `StructuralRegressionTests` checks the calculation of a single setting to 1e-8,
+against `structural.json` and against the exact filter at the corners of the ranges. That comparison uses the fitted
+scale. With the scale fixed at one, on series that it did not suit, the log likelihood was near −1e6 and the error
+reached 2.8e-8.
+
+### Settings of a very smooth history
+
+`structural_smooth.json` holds three simulated series that are so smooth that few even settings fit them. One is a line
+with errors near 5e-11. The other two grow toward 1,000 with errors of 1. `structural_smooth.py` integrates over the
+gain, the slope and the damping with 40, 40 and 32 nodes of Gauss's rule. It places the nodes of the damping around its
+peak for each gain and slope. It repeats that with 28 nodes each, and stops if an end of the range for the year moves by
+more than 0.2% of its width. The test allows 0.5% of the width, as for the other series.
 
 ## Changing level
 
@@ -86,7 +130,7 @@ On December 28, 2026, the reference was −633.4645636488787. The test checks th
 that value, then checks the .NET likelihood against the generated reference, both to 1e−9 absolute. It checks
 the .NET result separately against −633.4646 to 0.00005.
 
-The second explicit test estimates both variances. The same command uses SciPy 1.16.3 to solve the two statsmodels
+The second explicit test estimates both variances. The same command uses SciPy 1.18.1 to solve the two statsmodels
 score equations in log variances with complex-step derivatives. Start at the published pair, at (10000, 1000)
 and at (20000, 3000), with measurement variance first. Check convergence and a maximum absolute reference score
 of 1e−8 for each run. The default optimizer can stop early even when the rounded likelihood looks right.
@@ -153,7 +197,7 @@ likelihood alone cannot resolve such small changes in a variance.
 ### Integrate over the level variances
 
 `LocalLevelWeightingTests` uses synthetic histories. Its short and long series use the same integer recurrence
-with seed 17 and gain 0.3. The independent calculation uses SciPy 1.16.3 in the locked LocalLevel environment.
+with seed 17 and gain 0.3. To repeat the independent calculation, use SciPy in the locked LocalLevel environment.
 It works with differences between observed readings. This removes the flat starting level without a filter.
 
 1. Form the difference vector `d`, the diagonal matrix `G` of elapsed months and the tridiagonal matrix `C` with

@@ -76,8 +76,50 @@ public sealed partial class Dimension
         return new Dimension(groups.Name, groups.Count) { Groups = groups };
     }
 
+    // Names each cell of a table after its row and its column. The cells of a row are side by side.
+    internal static Dimension ForCells(Dimension rows, Dimension columns)
+    {
+        var names = new string[checked(rows.Length * columns.Length)];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var (row, column) = Math.DivRem(i, columns.Length);
+            names[i] = $"{Component(rows, row)}, {Component(columns, column)}";
+        }
+
+        return new Dimension($"{rows.Name}, {columns.Name}", names);
+
+        // Quote a component that could be mistaken for part of its neighbor. Double any quotes inside it.
+        static string Component(Dimension dimension, int element)
+        {
+            var text = dimension.ElementLabel(element) ?? $"{element}";
+            return text.AsSpan().ContainsAny(',', '"')
+                ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
+                : text;
+        }
+    }
+
+    // The names of the cells do not show the type of a key or how two keys compare, so a table keeps its groups as well.
+    internal static Dimension ForTable(Dimension rows, Dimension columns)
+    {
+        var cells = ForCells(rows, columns);
+        return new Dimension(cells.Name, cells.ElementNames!) { RowGroups = rows.Groups, ColumnGroups = columns.Groups };
+    }
+
+    // Reads back a table. The length is the number of cells, so each set of groups must divide it.
+    internal Dimension? WithTableGroups(GroupIndex? rows, GroupIndex? columns)
+    {
+        var fits = (rows, columns) is ({ }, { }) ? (long)rows.Count * columns.Count == Length
+            : Length % (rows ?? columns)!.Count == 0;
+        return fits ? new Dimension(Name, ElementNames!) { RowGroups = rows, ColumnGroups = columns } : null;
+    }
+
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
+
+    // The groups of the rows and the columns of a table, if groupings declared them.
+    internal GroupIndex? RowGroups { get; private init; }
+
+    internal GroupIndex? ColumnGroups { get; private init; }
 
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }

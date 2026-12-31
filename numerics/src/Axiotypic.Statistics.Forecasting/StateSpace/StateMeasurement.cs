@@ -27,13 +27,13 @@ public sealed class StateMeasurement
     /// The d by d covariance of e. It can be singular, and zero for exact readings.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// An input is empty, has the wrong shape or has an entry that is not finite, or the covariance is not symmetric and,
-    /// within rounding, positive semidefinite.
+    /// An input is empty, has the wrong shape or has an entry that is not finite. A covariance is too large for an
+    /// array, lacks symmetry or is not positive semidefinite within rounding.
     /// </exception>
     public StateMeasurement(in ReadOnlyTensorSpan<double> design, ReadOnlySpan<double> offset,
         in ReadOnlyTensorSpan<double> errorCovariance)
     {
-        (ObservationLength, StateLength) = DenseMatrix.Shape(design);
+        (ObservationLength, StateLength) = FilterInput.Shape(design);
         _design = DenseMatrix.Copy(design, ObservationLength, StateLength);
         _offset = FilterInput.CopyVector(offset, ObservationLength);
         _errorCovariance = FilterInput.CopyCovariance(errorCovariance, ObservationLength);

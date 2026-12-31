@@ -278,7 +278,7 @@ public sealed partial class CompiledModel
                     Step.ForwardRows(step.Node, first, left, right, output);
                     if (step.AllowsLogOfZero)
                     {
-                        Step.RefuseOverflow(step.Node, left, right, output);
+                        Step.RefuseOverflow(step.Node, left, right, output, default, 0, count);
                     }
 
                     if (!IsAccepted(output, step.AllowsLogOfZero))
@@ -328,7 +328,7 @@ public sealed partial class CompiledModel
 
         // Whether each row of the node needs only the same row of the operand. A design matrix can have as many
         // columns as rows, and a group index can have as many groups, so the lengths alone do not say.
-        private static bool ReadsRows(Expr node, Expr operand, bool isRight) =>
+        internal static bool ReadsRows(Expr node, Expr operand, bool isRight) =>
             node.Operation is not (Operation.Dot or Operation.Gather)
             // The thresholds and gaps stay whole, even if there happen to be as many of them as rows.
             && !(isRight && node.Operation == Operation.OrderedLogistic) && operand.Length == node.Length;
@@ -337,7 +337,7 @@ public sealed partial class CompiledModel
             && CanSplit(node.Left);
 
         // Add an operation here only if ForwardRows and ReverseRows give the right result for any range of its rows.
-        private static bool CanSplit(Expr node) => node.Operation switch
+        internal static bool CanSplit(Expr node) => node.Operation switch
         {
             Operation.Add or Operation.Subtract or Operation.Multiply or Operation.Divide or Operation.Negate => true,
             Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp => true,
@@ -351,7 +351,8 @@ public sealed partial class CompiledModel
             Operation.NormalPrior or Operation.NormalData => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand joins the distribution inputs. They must all be common to every row.
-            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => node.Right!.Length == 2,
+            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData =>
+                node.Right!.Length == 2,
             Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
             // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
             _ => false,
@@ -373,8 +374,9 @@ public sealed partial class CompiledModel
             Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
+                or Operation.BetaProbit or Operation.BetaCloglog
                 or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
-                or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
+                or Operation.InverseGammaData or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
                 or Operation.NegativeBinomialLog or Operation.PoissonRange or Operation.Phi or Operation.LogPhi
                 or Operation.BinomialOfProbit or Operation.OrderedLogistic => 64,
             _ => 1,

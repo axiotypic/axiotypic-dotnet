@@ -80,7 +80,7 @@ public sealed class SavedPosteriorTests
               "trainingData": "none",
               "content": {
                 "format": "axiotypic.posterior",
-                "version": 4,
+                "version": 5,
                 "kind": "posterior",
                 "chains": 2,
                 "draws": 3,
@@ -139,31 +139,49 @@ public sealed class SavedPosteriorTests
                   "depth": { "array": "sampler.depth" },
                   "leapfrogSteps": { "array": "sampler.leapfrogSteps" },
                   "termination": { "array": "sampler.termination" },
-                  "terminations": ["turning", "divergence", "maximumDepth"]
+                  "terminations": ["turning", "divergence", "maximumDepth"],
+                  "tuning": { "parameters": 4, "chains": "two", "inverseMass": { "array": "sampler.inverseMass" } }
                 }
               }
             }
             """;
+
+        // Rounding on another processor can change these numbers, so check only their names.
+        var tuning = manifest["content"]!["sampler"]!["tuning"]!;
+        Assert.Equal(2, tuning["chains"]!.AsArray().Count);
+        Assert.All(tuning["chains"]!.AsArray(), chain => Assert.Equal(["initialStepSize", "stepSize", "massUpdates",
+            "meanAcceptance", "divergences", "maximumDepthHits", "leapfrogSteps"], chain!.AsObject().Select(field => field.Key)));
+        tuning["chains"] = "two";
         Assert.Equal(JsonNode.Parse(expected)!.ToJsonString(), manifest.ToJsonString());
         Assert.Equal([2, 3, 2], arrays["values.0"].Shape);
         Assert.Equal("F64", arrays["values.0"].Type);
         Assert.Equal([2, 3], arrays["sampler.termination"].Shape);
         Assert.Equal("U8", arrays["sampler.termination"].Type);
+        Assert.Equal([2, 7], arrays["sampler.inverseMass"].Shape);
         // The last index changes fastest.
         Assert.Equal(fit["beta"].ChainValues(1)[0, 1],
             BinaryPrimitives.ReadDoubleLittleEndian(arrays["values.0"].Bytes.AsSpan(((1 * 3 + 0) * 2 + 1) * 8)));
     }
 
-    // Version 3 only adds the likelihood of each response. Version 2 only adds bounds, blocks with several transforms and
-    // curves, so any other file has the same fields in both.
+    // Version 5 adds the results of warm-up, and version 3 the likelihood of each response. Version 2 only adds bounds,
+    // blocks with several transforms and curves, so any other file has the same fields in versions 1 and 2.
     [Theory]
     [MemberData(nameof(Examples))]
     public void AnOlderFileLoadsAndIsSavedAsTheNewestVersion(string name)
     {
         var newest = Save(ExampleDraws[name]());
+        if (name == "table")
+        {
+            // Only version 5 can keep the groups of the rows and the columns.
+            Assert.All([1, 2, 3, 4], version => Assert.Throws<FormatException>(AsVersion(version, newest)));
+            return;
+        }
+
         var expected = Save(AsVersion(3, newest)());
         var (first, second) = (Parts(newest), Parts(expected));
         first.Manifest["content"]!.AsObject().Remove("responses");
+        RemoveTuning(first.Manifest["content"]!.AsObject(), first.Arrays);
+        Assert.Equal(first.Arrays.Keys, second.Arrays.Keys);
         Assert.True(JsonNode.DeepEquals(first.Manifest, second.Manifest));
         Assert.Equal(expected, Save(AsVersion(2, newest)()));
         if (name is "bounded" or "columns" or "curve")
@@ -236,14 +254,16 @@ public sealed class SavedPosteriorTests
         }));
 
     [Theory]
-    [InlineData(1, "posterior-v1.axiotypic")]
-    [InlineData(2, "posterior-v2.axiotypic")]
-    [InlineData(3, "posterior-v3.axiotypic")]
-    public void TheStartOfAFileSaysWhatItHolds(int version, string name)
+    [InlineData(1, "posterior-v1.axiotypic", SavedTrainingData.None)]
+    [InlineData(2, "posterior-v2.axiotypic", SavedTrainingData.None)]
+    [InlineData(3, "posterior-v3.axiotypic", SavedTrainingData.None)]
+    [InlineData(4, "posterior-v4.axiotypic", SavedTrainingData.None)]
+    [InlineData(5, "posterior-v5.axiotypic", SavedTrainingData.Derived)]
+    public void TheStartOfAFileSaysWhatItHolds(int version, string name, SavedTrainingData trainingData)
     {
         using var file = File.OpenRead(Path.Combine("Fixtures", name));
         var info = SavedFileInfo.Read(file);
-        Assert.Equal(("axiotypic.posterior", version, SavedTrainingData.None, file.Length),
+        Assert.Equal(("axiotypic.posterior", version, trainingData, file.Length),
             (info.Format, info.Version, info.TrainingData, info.Length));
     }
 
@@ -253,6 +273,8 @@ public sealed class SavedPosteriorTests
     [InlineData(2, "posterior-v2.axiotypic", "beta", "noise")]
     [InlineData(2, "posterior-v2-curve.axiotypic", "length", "grid")]
     [InlineData(3, "posterior-v3.axiotypic", "beta", "share")]
+    [InlineData(4, "posterior-v4.axiotypic", "p", "p")]
+    [InlineData(5, "posterior-v5.axiotypic", "location", "noise")]
     public void AFileOfEachVersionStillLoads(int version, string name, string first, string last)
     {
         var bytes = File.ReadAllBytes(Path.Combine("Fixtures", name));
@@ -263,7 +285,7 @@ public sealed class SavedPosteriorTests
 
         // Saving again changes nothing else.
         var (newManifest, newArrays) = Parts(Save(loaded));
-        manifest["content"]!["version"] = 4;
+        manifest["content"]!["version"] = 5;
         Assert.True(JsonNode.DeepEquals(manifest, newManifest));
         Assert.Equal(arrays.Keys, newArrays.Keys);
         Assert.All(arrays, array => Assert.Equal(array.Value.Bytes, newArrays[array.Key].Bytes));

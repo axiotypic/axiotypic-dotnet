@@ -34,9 +34,9 @@ public static partial class Stats
     /// interpolating between neighboring values when needed. Probabilities 0 and 1 select the minimum and maximum.
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a value
     /// is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or
-    /// <see cref="Decimal32"/> result is computed in <see cref="double"/> and converted. At a midpoint between
-    /// an integer or decimal below zero and one above, this preserves the sum as
-    /// <see cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/> does.
+    /// <see cref="Decimal32"/> result is computed in <see cref="double"/> and converted. When interpolation in
+    /// <see cref="double"/> crosses zero between two integers or decimals, the calculation keeps the original
+    /// values so that rounding them first cannot hide a small result.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
@@ -59,9 +59,10 @@ public static partial class Stats
     {
         EmptySequenceException.ThrowIfEmpty(span);
         ValidateProbability(probability, nameof(probability));
+        ValidateQuantileMethod(method);
 
         var result = default(TResult);
-        Quantiles(span, new ReadOnlySpan<double>(in probability), new Span<TResult>(ref result), method);
+        WriteQuantiles(span, new ReadOnlySpan<double>(in probability), new Span<TResult>(ref result), method);
         return result;
     }
 
@@ -253,7 +254,7 @@ public static partial class Stats
         using var buffer = new PooledBuffer<TWork>(span.Length);
         var values = buffer.Values;
 
-        if (!TryConvert(span, values, out var midpoint))
+        if (!TryConvert(span, values, out var pair))
         {
             destination.Fill(TResult.NaN);
             return;
@@ -287,7 +288,7 @@ public static partial class Stats
                 placed = PlaceNeighbors(values, placed, index);
             }
 
-            destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index, midpoint));
+            destination[i] = TResult.CreateChecked(InterpolateAt<T, TWork>(values, index, pair));
         }
     }
 
@@ -325,14 +326,16 @@ public static partial class Stats
     /// Writes the values in the result type, or returns <see langword="false"/> as soon as a missing value rules out
     /// every quantile.
     /// </summary>
-    internal static bool TryConvert<T, TResult>(ReadOnlySpan<T> span, Span<TResult> destination, out TResult midpoint)
+    internal static bool TryConvert<T, TResult>(
+        ReadOnlySpan<T> span, Span<TResult> destination, out (int Upper, T Negative, T Positive) pair)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         // Only one neighboring pair can straddle zero. Keep that pair before conversion rounds the values
         // and before a destination that overlaps the sample can overwrite them.
-        var trackMidpoint = typeof(TResult) == typeof(double) && NeedsOriginalMidpoint<T>();
-        midpoint = TResult.NaN;
+        var trackPair = typeof(TResult) == typeof(double) && NeedsOriginalPair<T>();
+        pair = default;
+        var negatives = 0;
         var negative = T.Zero;
         var positive = T.Zero;
         for (var i = 0; i < span.Length; i++)
@@ -344,22 +347,34 @@ public static partial class Stats
             }
 
             destination[i] = value;
-            if (trackMidpoint)
+            if (trackPair)
             {
-                if (value < TResult.Zero)
+                // A nonzero decimal can convert to zero. Count negative inputs to locate the pair after sorting.
+                if (T.IsZero(span[i]))
                 {
-                    negative = T.IsZero(negative) ? span[i] : T.MinMagnitude(negative, span[i]);
+                    trackPair = false;
                 }
-                else if (value > TResult.Zero)
+                else if (T.IsNegative(span[i]))
                 {
-                    positive = T.IsZero(positive) ? span[i] : T.MinMagnitude(positive, span[i]);
+                    negative = negatives == 0 ? span[i] : T.MinMagnitude(negative, span[i]);
+                    negatives++;
+                }
+                else
+                {
+                    positive = i == negatives ? span[i] : T.MinMagnitude(positive, span[i]);
                 }
             }
         }
 
-        if (trackMidpoint && !T.IsZero(negative) && !T.IsZero(positive))
+        if (trackPair && negatives > 0 && negatives < span.Length && T.IsFinite(negative) && T.IsFinite(positive))
         {
-            midpoint = TResult.CreateChecked(MidpointAsDouble(negative, positive));
+            // Small integers convert without rounding. A larger integer can round back to exactly 2^53.
+            const double limit = 1L << 53;
+            if (!ExactUnits<T>.IsIntegerType
+                || double.CreateChecked(negative) <= -limit || double.CreateChecked(positive) >= limit)
+            {
+                pair = (negatives, negative, positive);
+            }
         }
 
         return true;
@@ -370,7 +385,7 @@ public static partial class Stats
     /// Between two whole numbers, the fraction is the weight of the upper value. A position can be outside the
     /// sample.
     /// </summary>
-    private static double QuantileIndex(double length, double numerator, double denominator, QuantileMethod method)
+    internal static double QuantileIndex(double length, double numerator, double denominator, QuantileMethod method)
     {
         // The position is found in double, whatever the type of the interpolation.
         var share = numerator * length / denominator;
@@ -417,8 +432,10 @@ public static partial class Stats
     }
 
     /// <summary>Gets the quantile at a position whose neighbors are where a sort puts them.</summary>
-    private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index, T midpoint)
-        where T : struct, IFloatingPointIeee754<T>
+    private static TWork InterpolateAt<T, TWork>(
+        ReadOnlySpan<TWork> sorted, double index, (int Upper, T Negative, T Positive) pair)
+        where T : struct, INumberBase<T>
+        where TWork : struct, IFloatingPointIeee754<TWork>
     {
         if (index <= 0)
         {
@@ -432,9 +449,29 @@ public static partial class Stats
 
         var lower = (int)index;
         var fraction = index - lower;
-        return fraction == 0.5 && !T.IsNaN(midpoint) && sorted[lower] < T.Zero && sorted[lower + 1] > T.Zero
-            ? midpoint
-            : Reduction.WeightedMean(sorted[lower], sorted[lower + 1], fraction);
+        if (NeedsOriginalPair<T>() && fraction > 0 && lower + 1 == pair.Upper)
+        {
+            return TWork.CreateChecked(InterpolateAcrossZero(pair.Negative, pair.Positive, fraction));
+        }
+
+        return Reduction.WeightedMean(sorted[lower], sorted[lower + 1], fraction);
+    }
+
+    private static double InterpolateAcrossZero<T>(T a, T b, double fraction)
+        where T : struct, INumberBase<T>
+    {
+        if (fraction == 0.5)
+        {
+            return MidpointAsDouble(a, b);
+        }
+
+        // Keep the interpolation weight as an exact fraction of two integers. Rounding either value
+        // before weighting it can lose the entire remainder when the products nearly cancel.
+        var values = new ExactUnits<T>([a, b]);
+        var weights = new ExactUnits<double>([fraction]);
+        var weight = weights.Count(fraction);
+        var sum = (values.Count(a) * (weights.PerOne - weight)) + (values.Count(b) * weight);
+        return ExactUnits.Divide(sum, values.PerOne * weights.PerOne);
     }
 
     internal static void ValidateProbability(double probability, string parameterName)

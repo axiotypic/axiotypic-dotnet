@@ -30,11 +30,8 @@ module Column =
                 if present.Length = 0 then present <- Array.create values.Length true
                 present[row] <- false
 
-        // Only absent options need a mask. The column itself checks for missing values such as NaN.
-        if present.Length = 0 then
-            Column.Share(ImmutableCollectionsMarshal.AsImmutableArray copy)
-        else
-            Column.Copy(copy, present)
+        // The column owns the new array and combines the optional mask with missing values such as NaN.
+        Column<'T>(ImmutableCollectionsMarshal.AsImmutableArray copy, present = ReadOnlySpan present)
 
     let ofOptions (values: 'T option array) : Column<'T> = copyOptions ValueOption.ofOption values
 

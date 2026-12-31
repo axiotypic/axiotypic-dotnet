@@ -14,6 +14,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// <see cref="LogStandardDeviation"/> σ, the median of the amount is exp(μ), its mean is exp(μ + σ² / 2) and its
 /// variance is (exp(σ²) - 1) exp(2μ + σ²). To start from the mean and standard deviation of the amount, use
 /// <see cref="FromMeanAndStandardDeviation"/>.
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3669.htm">
+/// the log-normal distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 public sealed class LogNormalDistribution : ContinuousDistribution
 {

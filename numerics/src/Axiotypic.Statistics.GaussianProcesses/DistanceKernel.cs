@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Runtime.Intrinsics;
 using Axiotypic.Numerics;
 
@@ -11,18 +12,27 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 internal sealed class DistanceKernel(double variance, double lengthScale, bool squared) : Kernel
 {
     // Bits for the smallest covariance that a double can hold, with guard bits.
-    private const int BasePrecision = 1074 + 64;
+    internal const int BasePrecision = 1074 + 64;
 
     // Treat a covariance as zero only when nothing can lift it into the range of a double.
     // A joint prediction scales it by a norm below 2^512 and an inverse pivot below 2^535
     // for each of two queries, and allows for neither in the weight power. The bound on the
     // pivot holds because the fit rejects a covariance that is close to singular.
-    private const int LiftPower = 2100;
+    internal const int LiftPower = 2100;
+
+    // The relative precision of an exact derivative, in bits. Its use in a fit multiplies an error by at most
+    // about n² × 2^48, because the fit rejects a covariance that is close to singular.
+    private const int DerivativePrecision = 200;
 
     // The number of squares that SquaredDistance adds without compensation.
     private const int BlockSize = 8;
 
     internal override double Maximum => variance;
+
+    internal double LengthScale => lengthScale;
+
+    // The same family and variance at another length scale.
+    internal DistanceKernel WithLengthScale(double value) => new(variance, value, squared);
 
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         Covariance(SquaredDistance(x, y));
@@ -30,23 +40,79 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     // No covariance exceeds the variance, so each one is finite.
     internal override bool TryFill(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> row)
     {
+        SquaredDistances(x, y, row);
+        for (var j = 0; j < row.Length; j++)
+        {
+            row[j] = Covariance(row[j]);
+        }
+
+        return true;
+    }
+
+    // Writes the derivative of each covariance with respect to log(lengthScale) below the diagonal of an n × n matrix
+    // in row-major order. The derivatives on the diagonal are zero, and the rest of the matrix is left as it was. The
+    // caller has checked the features.
+    internal void LogLengthScaleDerivatives(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+    {
+        using var x = new MatrixLanes<double>(features, reread: false);
+        using var y = new MatrixLanes<double>(features, reread: true);
+        for (var i = 1; i < x.Count; i++)
+        {
+            var row = destination.Slice(i * x.Count, i);
+            SquaredDistances(x.Get(i), y, row);
+            for (var j = 0; j < i; j++)
+            {
+                row[j] = LogLengthScaleDerivative(row[j]);
+            }
+        }
+    }
+
+    // For s = (d/ℓ)², ds/d(log ℓ) = −2s. Then exp(−½s) has the derivative s exp(−½s), and exp(−√s) has √s exp(−√s).
+    // The first is at most 2/e and the second 1/e, times the variance. An infinite distance has the covariance zero, so
+    // leave it out of the product.
+    private double LogLengthScaleDerivative(double squaredDistance)
+    {
+        var covariance = Covariance(squaredDistance);
+        return covariance == 0 ? 0 : (squared ? squaredDistance : Math.Sqrt(squaredDistance)) * covariance;
+    }
+
+    // The same derivative for one pair of rows, for a fit that needs more precision than a double has. It is 2t or t
+    // times the covariance. Zero stands for a derivative below 2^-DerivativePrecision times the variance.
+    internal ExactProductSum ExactLogLengthScaleDerivative(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    {
+        var argument = ExactArgument(x, y);
+        if (argument.Numerator.Sign == 0 || argument.IsNegligible(DerivativePrecision + 10))
+        {
+            return default;
+        }
+
+        var bits = DerivativePrecision + Math.Max(0, 1 - argument.Power);
+        var sum = argument.ExpNegative(DerivativePrecision);
+        sum.Multiply(ExactProductSum.FromFixedPoint(argument.ToFixedPoint(bits), bits));
+        sum.Multiply(variance, squared ? 1 : 0);
+        return sum;
+    }
+
+    // Writes the squared distances from x to the leading rows of y, with the bits of SquaredDistance.
+    private void SquaredDistances(ReadOnlySpan<double> x, in MatrixLanes<double> y, Span<double> distances)
+    {
         var measured = 0;
         if (CompensatedLanes.IsHardwareAccelerated && !y.Rows.IsEmpty)
         {
             // A 512-bit division usually takes as long as two of 256 bits.
             measured = Vector256.IsHardwareAccelerated
-                ? SquaredDistances<Vector256<double>, Lanes256>(x, y.Rows, row)
-                : SquaredDistances<Vector128<double>, Lanes128>(x, y.Rows, row);
+                ? SquaredDistances<Vector256<double>, Lanes256>(x, y.Rows, distances)
+                : SquaredDistances<Vector128<double>, Lanes128>(x, y.Rows, distances);
         }
 
-        for (var j = 0; j < row.Length; j++)
+        for (var j = 0; j < distances.Length; j++)
         {
             // The difference of opposite extremes can overflow in a lane. SquaredDistance allows for that.
-            var squaredDistance = j < measured && double.IsFinite(row[j]) ? row[j] : SquaredDistance(x, y.Get(j));
-            row[j] = Covariance(squaredDistance);
+            if (j >= measured || !double.IsFinite(distances[j]))
+            {
+                distances[j] = SquaredDistance(x, y.Get(j));
+            }
         }
-
-        return true;
     }
 
     // The t in exp(−t). The square of a small distance can round to zero, but the correlation is then 1 to more digits
@@ -56,9 +122,9 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     private double Covariance(double squaredDistance)
     {
         var decay = Decay(squaredDistance);
-        // Split the exponential when it would lose precision or round to zero before
-        // multiplication by a large variance.
-        if (decay > 700 && variance > 1)
+        // Scale before the exponential loses precision. Even a variance below one can
+        // change which way a subnormal result rounds.
+        if (decay > 700)
         {
             var half = Math.Exp(-0.5 * decay);
             return variance * half * half;
@@ -142,19 +208,85 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         return sum;
     }
 
-    private int Precision(int weightPower) => BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower);
+    // For n copies of v exp(-t), a sum is (n v) exp(-t) and a product is v^n exp(-n t).
+    // When n and v are powers of two, the only rounding needed is in the exponential.
+    // Use the shortcut only if the distance in length-scale units is exact too.
+    internal bool TryRepeated(double x, double y, int count, bool product, out double value)
+    {
+        value = 0;
+        if (!double.IsPow2(variance))
+        {
+            return false;
+        }
+
+        var difference = x - y;
+        var d = difference / lengthScale;
+        if (FloatingPointSummation<double>.RoundingError(x, -y, difference) != 0 ||
+            !IsExactProduct(d, lengthScale, difference))
+        {
+            return false;
+        }
+
+        var t = Math.Abs(d);
+        if (squared)
+        {
+            var square = d * d;
+            if (!IsExactProduct(d, d, square))
+            {
+                return false;
+            }
+
+            t = 0.5 * square;
+        }
+
+        var power = Math.ILogB(variance);
+        var scale = product ? (long)power * count : power + int.Log2(count);
+        return ExponentialArgument.TryExpNegative(product ? t * count : t, scale, out value);
+    }
+
+    internal override KernelInterval LeafValue(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int bits, int precision)
+    {
+        TryGetVariance(out var diagonal);
+        var factor = KernelInterval.From(diagonal);
+        if (x.SequenceEqual(y))
+        {
+            return factor;
+        }
+
+        // The whole graph shares one expansion of this leaf. Unlike ExactCovariance there
+        // is no cutoff based on the other factors, which could themselves have any exponent.
+        var argument = ExactArgument(x, y);
+        precision = Math.Max(precision, 80 - 3 * argument.Power);
+        var working = Math.Min(precision, checked(bits + 64));
+        var (value, exponent) = argument.ExpNegativeParts(working);
+
+        // Include the error of the short expansion until reaching the common precision.
+        // The series loses at most one unit per term before squaring. The 64 extra bits
+        // cover the term count and rounding of the argument and the squarings.
+        var error = working == precision ? 0 : (value >> bits) + 1;
+        return factor.Multiply(new KernelInterval(value - error, value + error, exponent));
+    }
+
+    private int Precision(int weightPower) => checked(BasePrecision + Math.Max(0, Math.ILogB(variance) + weightPower));
 
     // Many squares can each be too small to change the sum so far, but matter together. Knuth's two-sum finds
     // what is lost each time a block is added. The relative error then depends on the size of a block, not on
     // the number of features.
     internal double SquaredDistance(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
+        if (x.Length == 1)
+        {
+            // A single square needs no summation or correction.
+            var scaled = LengthScaling.Difference(x[0], y[0], lengthScale);
+            return scaled * scaled;
+        }
+
         double sum = 0;
         double lost = 0;
         for (var k = 0; k < x.Length;)
         {
             double block = 0;
-            for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+            for (var end = k + Math.Min(BlockSize, x.Length - k); k < end; k++)
             {
                 var scaled = LengthScaling.Difference(x[k], y[k], lengthScale);
                 block = Math.FusedMultiplyAdd(scaled, scaled, block);
@@ -185,7 +317,7 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
             for (var k = 0; k < x.Length;)
             {
                 var block = TLanes.Zero;
-                for (var end = Math.Min(k + BlockSize, x.Length); k < end; k++)
+                for (var end = k + Math.Min(BlockSize, x.Length - k); k < end; k++)
                 {
                     var entries = TLanes.Gather(rows, j * x.Length + k, x.Length);
                     var scaled = TLanes.Divide(TLanes.Subtract(TLanes.Create(x[k]), entries), scale);

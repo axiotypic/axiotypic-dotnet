@@ -53,8 +53,8 @@ by 0.3 of each month's surprise, fitted simple exponential smoothing and forecas
   weights would give other figures, most of all with short histories.
 
 With settings of 0.1 and 0.6 as well, the third method held the total in 88% to 98% of cases and the second in 62% to 88%.
-The first two columns use 20,000 series for each row and the last uses 5,000, so chance moves each figure by about
-one point at most. The data came from the model that was fitted. Real data will not, so expect less coverage in use.
+The first two methods used 20,000 series per row and the last used 5,000. Each percentage has a standard error below
+one percentage point. The trial simulated data from the fitted model. On other data, coverage could be higher or lower.
 
 ## Design choices
 
@@ -91,8 +91,10 @@ observe 10, 12, 11, 13.
 
 ### What a caller might write
 
-These calls show the intended shape. `Backtest.Run` asks for the season, because the comparison with last year needs it
-and a default of 12 would be wrong for quarters.
+These examples show a proposed overload for a damped trend with estimated settings and simulated paths.
+For code you can run with supplied variances, see
+[Add a trend and a season](../numerics/src/Axiotypic.Statistics.Forecasting/README.md#add-a-trend-and-a-season).
+`Backtest.Run` asks for the season because a default of 12 would be wrong for quarters.
 
 ```csharp
 var method = Forecasters.Structural(Trend.Damped, season: 12);
@@ -212,6 +214,52 @@ changing level above, and it uses the same code.
 Check forecasts, totals and likelihoods within 1e−9, relative above one, against two separate calculations. Check a
 season of three with gaps to 1e−12.
 
+#### Average over the settings of a trend and a season
+
+Keep the gain `a` and the scale `s` of the level, with level variance `s a²` and measurement variance `s(1 − a)`. Add
+slope variance `s b²` and season variance `s c²`. Then `a`, `b` and `c` are each the standard deviation of a monthly
+change as a share of `√s`. Every setting in the ranges below has the same starting weight, and `s` has density
+proportional to `1/s`.
+
+| Setting | Range | Why it ends there |
+| --- | --- | --- |
+| Slope, `b` | 0 to 0.2 | At 0.2 the changes of the slope alone add about 20 `√s` to the error of a yearly total |
+| Season, `c` | 0 to 0.5 | At 0.5 the usual monthly change of the season is half of `√s` |
+| Damping, `φ` | 0.80 to 0.98 | Below, the slope fades within months. Above, it is close to a trend that never fades |
+
+Zero is a valid answer for `b` and `c`. If the best setting is at an upper end, or more than a quarter of the weight is
+in the top tenth of a range, still give the forecast and say that its range can be too narrow. Never widen a range of
+settings silently. With two years of months the weight often stays spread out, so the flag misses many such series.
+
+These weights are cautious. In a trial with 36 months or fewer, the 90% range held 97% to 99% of the yearly totals when
+the slope and the season did not change. More starting weight on small changes gave narrower ranges, but held as few as
+86% when they did change.
+
+- **One regression for each setting.** The starting values are coefficients, and every later change and error is part of
+  one covariance matrix. Use differences between neighboring readings if `a² + 2b` is at least 0.05, and differences from
+  the first reading otherwise. Each kind loses digits where the other is good. The log likelihood at the fitted scale must
+  stay within 1e−8 of the exact filter, for 16 to 480 months and at every corner of the ranges.
+- **Which settings.** A pilot of 1,024 settings places a proposal: 80% normal bumps around the good settings and 20%
+  uniform. Take 512 more, up to eight times, until a tenth of them count. A very smooth history needs that. One bump in
+  eight is three times as wide and one is nine times, because a ridge of good settings has thin tails that few bumps
+  reach. Each round places the proposal again for the next. Divide each weight by the density of its own round.
+- **How to draw them.** Use a scrambled Sobol sequence, with a new scramble for each round, because runs of one sequence
+  almost repeat each other. Take each coordinate from its distribution given the ones before it. If a coordinate chose
+  the bump instead, the average would lose most of the accuracy of evenly spread points.
+- **When the average has settled.** Double from 256 to 4,096 settings, with new ones each time. Two doublings in a row
+  must leave both ends of the 90% range for the year within 0.5% of its width. Keep the limits on the effective count
+  and the largest weight from the level. Then average over the settings of all rounds, which must keep those limits
+  together. If the rounds run out, there is no average.
+- **Best single setting.** Search from the eight best pilot settings. If a hundredth of the range of the damping costs
+  more than 10 in log likelihood, the peak is a thin bent ridge. Then search over the other settings, and fit the
+  damping again at each one. Accept a setting only if a new search from it and moves along each axis find nothing
+  better, and give the exact filter there. Otherwise report that the search did not settle.
+- **Exact fits.** If the starting values alone explain the history at any damping in the range, no setting has a scale.
+  Refuse the history.
+
+Against a separate calculation with 65,536 settings, require both ends of the range within 0.5% of its width and the best
+log likelihood within 1e−6.
+
 #### Estimate the variances
 
 The best single setting maximizes the exact diffuse likelihood. Let `a` be the steady-state gain and `s` the
@@ -226,7 +274,9 @@ profile on 65 points clustered at the endpoints and check against a doubled scan
 check one-sided scores at both boundaries. Report unresolved ties or exhaustion of 1,024 distinct evaluations.
 
 Keep the hand example exact and small batch comparisons within 1e−12 absolute. For the 100 Nile readings use
-statsmodels 0.14.6, exact diffuse initialization and zero burn-in. The two checks answer different questions.
+statsmodels with exact diffuse initialization and zero burn-in. The
+[reference environment](../numerics/test/Axiotypic.Statistics.Forecasting.Tests/ReferenceValues/LocalLevel/pyproject.toml)
+pins the version. The two checks answer different questions.
 
 | Check | Target | Limit |
 | --- | --- | --- |
@@ -335,9 +385,9 @@ decimals.
 
 | Reference | Use |
 | --- | --- |
-| Annual flow of the Nile, 100 values, which statsmodels describes as public domain | With a changing level, the published variances are 15,099 and 1,469.1. The log likelihood there is −633.4646 in statsmodels 0.14.6 with an exact diffuse start |
+| [Annual flow of the Nile](../numerics/test/Axiotypic.Statistics.Forecasting.Tests/ReferenceValues/README.md#check-the-nile-likelihood), 100 values | At the published variances of 15,099 and 1,469.1, statsmodels gives a log likelihood of −633.4646 with an exact diffuse start |
 | [Exact error variances](https://ideas.repec.org/a/jof/jforec/v24y2005i1p17-37.html) for exponential smoothing | Check the monthly ranges at known settings |
-| statsmodels, and `KFAS` in R | Two separate engines for models with a trend, a season and missing months |
+| statsmodels and a 60-digit regression in mpmath | [Check trends, seasons and missing months](../numerics/test/Axiotypic.Statistics.Forecasting.Tests/ReferenceValues/README.md#trend-and-season). A further check could use `KFAS` in R. |
 | Simulated series with known settings | Check how often the ranges hold the outcome, for months and for totals |
 
 Follow the [rules for every reference](numerical-validation.md#rules-for-every-reference). A monthly series with a season

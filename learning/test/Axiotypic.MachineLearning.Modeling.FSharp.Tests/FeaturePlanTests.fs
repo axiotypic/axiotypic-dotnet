@@ -92,3 +92,42 @@ let UnseenKeysMissingTrainingValuesAndReusedTargetsFail () =
     Assert.Throws<ArgumentException>(fun () -> plan.Fit(train, target = hours) |> ignore) |> ignore
 
     Assert.Throws<InvalidOperationException>(fun () -> branch.Standardize() |> ignore) |> ignore
+
+let private durations (values: float array) = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "hours"))
+
+let private prepare (branch: NumericFeature) train query =
+    let encoder = Features.Combine(branch).Fit(durations train)
+    let matrix = encoder.Transform(durations query)
+    let numeric = Assert.IsType<FittedNumericFeature>(encoder.Features[0])
+    numeric, [| for row in 0 .. query.Length - 1 -> matrix[row, 0] |]
+
+[<Fact>]
+let AMedianRangeAndQuartilesMatchTheHandCalculation () =
+    let train = [| 1.; 3.; 5.; 7.; 9. |]
+    let query = [| nan; 1.; 9.; 11. |]
+
+    // The minimum is 1 and the range is 8.
+    let range, values = prepare (hours.ImputeMedian().ScaleByRange()) train query
+    Assert.Equal(struct (5., 1., 8.), struct (range.FillValue, range.Center, range.Scale))
+    Assert.Equal(NumericScaling.Range, range.Scaling)
+    Assert.Null(range.Standardizer)
+    Assert.Equal<float>([| 0.5; 0.; 1.; 1.25 |], values)
+
+    // The quartiles are 3 and 7, so the interquartile range is 4.
+    let quartiles, values = prepare (hours.ImputeMedian().ScaleByInterquartileRange()) train query
+    Assert.Equal(struct (5., 5., 4.), struct (quartiles.FillValue, quartiles.Center, quartiles.Scale))
+    Assert.Equal(NumericScaling.InterquartileRange, quartiles.Scaling)
+    Assert.Equal<float>([| 0.; -1.; 1.; 1.5 |], values)
+
+[<Fact>]
+let ConstantColumnsHaveScaleOneAndEqualQuartilesFail () =
+    let branch = hours.ImputeMedian().ScaleByInterquartileRange()
+    let constant, values = prepare branch [| 3.; 3.; nan |] [| nan; 5. |]
+    Assert.Equal(1., constant.Scale)
+    Assert.Equal<float>([| 0.; 2. |], values)
+
+    let fit values = Features.Combine(branch).Fit(durations values) |> ignore
+    let error = Assert.Throws<ArgumentException>(fun () -> fit [| 0.; 0.; 0.; 0.; 100. |])
+    Assert.Contains("hours", error.Message, StringComparison.Ordinal)
+    Assert.Throws<ArgumentException>(fun () -> fit [| nan; nan |]) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> branch.ScaleByRange() |> ignore) |> ignore

@@ -1,7 +1,7 @@
 # Axiotypic.DataFrames.Spss
 
-Read SPSS data files (`.sav`) into typed data frames, with the questions, the labels and the reasons for missing answers.
-The package works with trimming, with Native AOT and in a browser. It does not write files.
+Read SPSS data files (`.sav`) into typed data frames, and write frames to such files. The questions, the labels and the
+reasons for missing answers stay with the data. The package works with trimming, with Native AOT and in a browser.
 
 ```shell
 dotnet add package Axiotypic.DataFrames.Spss
@@ -122,7 +122,8 @@ to use another name.
 
 `SpssVariable.Codes` lists labeled codes and individual missing codes. `MissingRange` holds a range of missing codes,
 such as 900 to 999. Only labeled members of the range appear in `Codes` unless the file also lists them individually.
-An end that the file leaves open is infinity.
+The reader uses the file's markers for open ends. It reports an open lower end as negative infinity and an open upper end
+as positive infinity.
 
 The column in the frame has the labels too, in `ValueLabels`, with these limits.
 
@@ -134,7 +135,106 @@ The column in the frame has the labels too, in `ValueLabels`, with these limits.
 - **Two codes that convert to one value.** For example, two timestamps can round to the same .NET tick.
   The column keeps the first label.
 
+## Write a file
+
+`SpssFrames.Write(stream, data)` writes a compressed `.sav` file in UTF-8, and `WriteAsync(stream, data, ct)` does so
+asynchronously. Both take an `SpssDataset`, which holds the frame and what a frame has no place for. That is the question,
+the codes, the missing codes, the measurement level and the display format of each column.
+
+Both examples write a question with one missing answer. The file holds 5, 98 and 2.
+
+### Write in C#
+
+```csharp
+using System.IO;
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Spss;
+
+var frame = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([5, double.NaN, 2], "satisfaction"),
+    ReadOnlySeries.Create([NaValue<string>.Na, "Don't know", NaValue<string>.Na], "satisfaction_reason"));
+
+var data = new SpssDataset(frame,
+[
+    new("satisfaction")
+    {
+        Label = "How satisfied were you with your visit?",
+        Level = SpssMeasurementLevel.Ordinal,
+        Codes = [new(1, "Very poor"), new(5, "Very good"), new(98, "Don't know", isMissing: true)],
+        ReasonColumn = "satisfaction_reason",
+    },
+]);
+
+using var file = File.Create("survey.sav");
+SpssFrames.Write(file, data);
+```
+
+### Write in F\#
+
+```fsharp
+open System.IO
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.Spss
+
+let none = NaValue<string>.Na
+let frame =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 5.; nan; 2. |], "satisfaction"),
+        ReadOnlySeries.Create([| none; NaValue<string>.op_Implicit "Don't know"; none |], "satisfaction_reason")
+    )
+
+let satisfaction =
+    SpssVariable(
+        "satisfaction",
+        Label = "How satisfied were you with your visit?",
+        Level = SpssMeasurementLevel.Ordinal,
+        Codes = [ SpssCode(1, "Very poor"); SpssCode(5, "Very good"); SpssCode(98, "Don't know", isMissing = true) ],
+        ReasonColumn = "satisfaction_reason"
+    )
+
+let write () =
+    use file = File.Create "survey.sav"
+    SpssFrames.Write(file, SpssDataset(frame, [ satisfaction ]))
+```
+
+**Reasons.** A column of reasons does not become a variable of its own. The writer finds the code for each reason and
+stores that code in place of the missing answer. A reason is the label of a missing code, or the code if it has no label.
+
+**Change a survey.** `data.WithFrame(frame)` gives a new frame the descriptions of the columns that it still has. To
+change a description, copy it, as in `new SpssVariable(variable) { Label = "Visits" }`. A renamed column needs a copy with
+the new `Name`.
+
+**Columns without a description.** The writer keeps their names, values and the value labels of the frame. Dates get the
+format DATE11, dates with a time DATETIME20, and numbers F8.2 or a format without decimals for whole numbers. A column of
+categories becomes text. Its level is Ordinal if the categories have an order and Nominal if not, but the file does not
+hold the list of categories or their order.
+
+### What a file cannot hold
+
+The writer checks the whole dataset before the first byte. If the file would lose or change something, it throws an
+`ArgumentException` that names the column, and the row if there is one. Rows count from 0.
+
+| Part | Allowed |
+| --- | --- |
+| Name | Up to 64 bytes in UTF-8. Starts with a letter or `@`, then has letters, digits and `. _ @ # $`. Not a keyword such as `ALL` or `WITH`. Two names cannot differ only in capital letters. |
+| Number | Any that a `double` holds exactly. A `decimal` must have no more digits than its nearest `double` gives back. No infinity. |
+| Date | From 15 October 1582, the first day of the SPSS calendar |
+| Text | Up to 32,767 bytes, without a space at the end |
+| Label | Up to 64 bytes for the file, 256 for a question and 120 for a code |
+| Missing codes | Three, or a range and one more. For a text, three codes of up to 8 bytes and no range. |
+| Other types | None. Convert a `Guid`, a `DateTimeOffset` or a 128-bit integer to a text or a number first. |
+
+- **Empty and missing texts.** SPSS stores both as spaces, so a column cannot have both. A column can have one of them,
+  and the reader returns empty texts.
+- **Times.** SPSS counts seconds in a `double`, so a time can change by about a microsecond.
+- **Two codes with one label.** A reason that fits both is an error. Read the file with `SpssMissingCodes.Keep` to keep
+  the codes themselves.
+
 ## Errors and limits
+
+These apply to reading.
 
 - A file that is damaged or cut short throws `InvalidDataException`. If a file gives neither its number of rows nor an end
   mark, the reader cannot tell whether rows are lost, so it refuses the file. Set `AllowUnknownRowCount` to read it.
@@ -147,6 +247,6 @@ The column in the frame has the labels too, in `ValueLabels`, with these limits.
 - **Half a letter.** Some programs cut a long text to fit its field, even in the middle of a letter. If the text fills its
   field, the reader leaves out the half letter at the end. Anywhere else it is an error. The question for a column has no
   fixed field, so there this applies only to 120 bytes, and to 255 or more, where programs cut it.
-- **Memory.** The reader holds the whole file in memory, and then the columns. `MaxBytes` defaults to 1 GiB. `Limits`
-  holds the limits on rows, columns and the length of a text. Columns of reasons do not count towards the limit on
-  columns.
+- **Memory.** The reader holds the file and the columns in memory. `MaxBytes` defaults to 1 GiB. In `Limits`, `MaxRows`
+  and `MaxColumns` apply to the input. The reader excludes columns of reasons from the count. `MaxFieldLength` counts
+  UTF-16 code units in each decoded text answer. It does not limit names or labels.

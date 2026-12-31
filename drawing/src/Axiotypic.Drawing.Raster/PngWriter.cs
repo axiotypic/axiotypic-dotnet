@@ -14,12 +14,16 @@ public static class PngWriter
     /// <param name="background">The initial page color, transparent by default.</param>
     /// <param name="cancellationToken">Stops rendering or writing.</param>
     /// <exception cref="ArgumentNullException">The picture or stream is null.</exception>
-    /// <exception cref="ArgumentException">The stream is not writable.</exception>
+    /// <exception cref="ArgumentException">
+    /// The stream is not writable, for example because it is read-only or closed. Nothing is written.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale or scaled dimensions are invalid.</exception>
     /// <exception cref="InvalidOperationException">The picture exceeds a geometry or replay limit.</exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
-    /// <exception cref="IOException">The stream failed to accept the data.</exception>
+    /// <exception cref="IOException">
+    /// The stream failed to accept the data. It can hold part of the file, which the caller should discard.
+    /// </exception>
     public static void Write(
         Picture picture,
         Stream stream,
@@ -27,18 +31,34 @@ public static class PngWriter
         Rgba32 background = default,
         CancellationToken cancellationToken = default)
     {
-        var size = ImageSize.Measure(picture, scale);
+        var size = RasterSize.Measure(picture, scale);
         Validate(stream);
-        var plan = new RenderPlan(picture, size, scale, background, cancellationToken);
+        Write(picture, stream, size, Affine2D.Scaling(scale), background, cancellationToken);
+    }
+
+    /// <summary>Writes the part of a picture that a transform puts inside an image of the given size.</summary>
+    internal static void Write(
+        Picture picture,
+        Stream stream,
+        RasterSize size,
+        Affine2D transform,
+        Rgba32 background,
+        CancellationToken cancellationToken)
+    {
+        var plan = new RenderPlan(picture, size, transform, background, cancellationToken);
         PngEncoder.Write(stream, size, row => plan.Render(new byte[size.RowBytes], 0, row), cancellationToken);
     }
 
     /// <summary>Writes an existing bitmap without taking ownership of it or the stream.</summary>
     /// <exception cref="ArgumentNullException">The bitmap or stream is null.</exception>
-    /// <exception cref="ArgumentException">The stream is not writable.</exception>
+    /// <exception cref="ArgumentException">
+    /// The stream is not writable, for example because it is read-only or closed. Nothing is written.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The bitmap has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
-    /// <exception cref="IOException">The stream failed to accept the data.</exception>
+    /// <exception cref="IOException">
+    /// The stream failed to accept the data. It can hold part of the file, which the caller should discard.
+    /// </exception>
     public static void WriteBitmap(RasterBitmap bitmap, Stream stream, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(bitmap);

@@ -172,7 +172,7 @@ public sealed class SavedTextPipelineTests
             SparsePipeline.Load<ISparseRegressionModel>(new MemoryStream(Raw(manifest.ToJsonString(), [.. arrays.Values]))));
 
         manifest["content"]!["format"] = "axiotypic.text-pipeline";
-        manifest["content"]!["version"] = 2;
+        manifest["content"]!["version"] = 4;
         AssertWord("UnknownVersion", () => Load<ISparseRegressionModel>(Raw(manifest.ToJsonString(), [.. arrays.Values])));
     }
 

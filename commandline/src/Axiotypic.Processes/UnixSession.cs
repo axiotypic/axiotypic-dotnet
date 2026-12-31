@@ -36,8 +36,9 @@ internal sealed partial class UnixSession
     /// <summary>Asks each process in the session to end, once.</summary>
     /// <param name="hasProgramEnded">As in <see cref="Kill(bool)"/>.</param>
     /// <param name="isLinux">As in <see cref="KillMembers"/>.</param>
+    /// <param name="except">The process groups that this does not ask, if any.</param>
     /// <returns>Whether there was anything to ask.</returns>
-    public bool Ask(bool hasProgramEnded, bool isLinux)
+    public bool Ask(bool hasProgramEnded, bool isLinux, IReadOnlySet<int>? except = null)
     {
         // As in Kill, the number is then that of another program.
         if (hasProgramEnded && IsNumberInUse())
@@ -45,7 +46,7 @@ internal sealed partial class UnixSession
             return false;
         }
 
-        var hasAny = UnixSignal.IsThere(-_id, UnixSignal.Terminate);
+        var hasAny = except?.Contains(_id) is not true && UnixSignal.IsThere(-_id, UnixSignal.Terminate);
         if (!CanList)
         {
             return hasAny;
@@ -53,7 +54,7 @@ internal sealed partial class UnixSession
 
         try
         {
-            foreach (var id in ProcessIds(isLinux).Where(id => GetGroup(id) != _id))
+            foreach (var id in ProcessIds(isLinux).Where(id => GetGroup(id) is var group && group != _id && except?.Contains(group) is not true))
             {
                 hasAny |= Signal(id, UnixSignal.Terminate, hasProgramEnded, isLinux);
             }
@@ -219,11 +220,13 @@ internal sealed partial class UnixSession
         return LinuxProcess.Find(id) is { IsRunning: true } process && process.Session == _id;
     }
 
+    /// <summary>The session of a process, or of this one for 0. It is negative if there is no such process.</summary>
     [LibraryImport("libc", EntryPoint = "getsid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static safe partial int GetSession(int id);
+    internal static safe partial int GetSession(int id);
 
+    /// <summary>The process group of a process. It is negative if there is no such process.</summary>
     [LibraryImport("libc", EntryPoint = "getpgid", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static safe partial int GetGroup(int id);
+    internal static safe partial int GetGroup(int id);
 }

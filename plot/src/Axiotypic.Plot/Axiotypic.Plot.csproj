@@ -5,7 +5,7 @@
     <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <!-- MeasuredPlot changes limits without dropping the axis's immutable tick request. -->
+    <!-- F# builds a column from unpacked options and keeps tick requests when measured limits change. -->
     <InternalsVisibleTo Include="Axiotypic.Plot.FSharp" />
     <!-- What a column holds is not public. The tests check it. -->
     <InternalsVisibleTo Include="Axiotypic.Plot.Tests" />

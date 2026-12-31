@@ -15,6 +15,19 @@ public sealed class RetrospectiveFitTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void AnEmptyProfileHasZeroMassEvenIfItsLogitOverflows()
+    {
+        var spec = Example([[2, 1], [1, 2], [0, 0]], [0, 1, double.MaxValue]);
+        var fit = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        // Each class has three observations. The two observed profiles fit exactly.
+        var probabilities = fit.ProfileProbabilities();
+        AllNear([2.0 / 3, 1.0 / 3, 1.0 / 3, 2.0 / 3], probabilities.AsSpan(0, 4));
+        Assert.Equal(0, probabilities[4]);
+        Assert.Equal(0, probabilities[5]);
+        Assert.Throws<OverflowException>(() => fit.Partial.Predict(spec.Design));
+    }
+
+    [Fact]
     public void C18FixedDensityRatiosHaveExactlyZeroJointCovariance()
     {
         foreach (var spec in new[] { Example([[2, 2, 3], [2, 2, 3]]), Example([[2, 3], [2, 4]]) })

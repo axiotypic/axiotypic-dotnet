@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 namespace Axiotypic.Plot;
 
 /// <summary>Builds a table with one row per complete observation, in the same order as the drawing.</summary>
+/// <remarks>A complete row has a position. Another number of the row, such as the one for its color, can still be missing.</remarks>
 internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
 {
     private int Count { get; } = runs.Sum(run => run.Length);
@@ -13,18 +14,50 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
     public PreparedColumn<T> Keep<T>(string name, Column<T> column)
         where T : notnull
     {
+        // A missing value can be stored as an ordinary number such as zero, which only its flag tells apart.
+        return new(name, Count == length ? column : column.WithValues(Keep(column.Values), Present(column)));
+    }
+
+    public ImmutableArray<T> Keep<T>(ImmutableArray<T> values)
+    {
         if (Count == length)
         {
-            return new(name, column);
+            return values;
         }
 
         var kept = ImmutableArray.CreateBuilder<T>(Count);
         foreach (var run in runs)
         {
-            kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
+            kept.AddRange(values.AsSpan(run.Start, run.Length));
         }
 
-        return new(name, column.WithValues(kept.MoveToImmutable()));
+        return kept.MoveToImmutable();
+    }
+
+    // Returns no flags when every kept row has a value.
+    private bool[] Present<T>(Column<T> column)
+        where T : notnull
+    {
+        bool[] present = [];
+        var next = 0;
+        foreach (var run in runs)
+        {
+            for (var row = run.Start; row < run.Start + run.Length; row++, next++)
+            {
+                if (!column.IsValid(row))
+                {
+                    if (present.Length == 0)
+                    {
+                        present = new bool[Count];
+                        present.AsSpan().Fill(true);
+                    }
+
+                    present[next] = false;
+                }
+            }
+        }
+
+        return present;
     }
 
     public ImmutableArray<int> Omitted()

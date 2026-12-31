@@ -53,7 +53,7 @@ public sealed partial class PredictiveScore
     /// </param>
     /// <param name="workers">Maximum simultaneous refits. Each fit runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
-    /// <param name="progress">Optional synchronous, serialized reports from worker threads. The callback must not throw.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, on the threads that run the attempts. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Stops scheduling and interrupts fitting and scoring. Returns the partial report.</param>
     /// <exception cref="ArgumentException">The worker count or a fit setting is invalid, or a seed repeats the original fit.</exception>
     /// <exception cref="InvalidOperationException">The score lacks scalar LOO rows or training data.</exception>
@@ -63,12 +63,13 @@ public sealed partial class PredictiveScore
     {
         RequireRows();
         var indices = Enumerable.Range(0, Pointwise.Count).Where(i => Pointwise[i].HasWarning).ToArray();
-        return new RefitReport(this, RunRefits(indices, options, rebuild, workers, checks, progress, cancellationToken));
+        var (attempts, progressFailure) = RunRefits(indices, options, rebuild, workers, checks, progress, cancellationToken);
+        return new RefitReport(this, attempts) { ProgressFailure = progressFailure };
     }
 
-    private RefitAttempt[] RunRefits(int[] indices, NutsOptions options, Func<RefitSplit, RefitModel> rebuild, int workers,
-        SamplingCheckOptions? checks, Action<RefitProgress>? progress, CancellationToken cancellationToken,
-        Func<Posterior, ElementSummary>? estimate = null)
+    private (RefitAttempt[] Attempts, Exception? ProgressFailure) RunRefits(int[] indices, NutsOptions options,
+        Func<RefitSplit, RefitModel> rebuild, int workers, SamplingCheckOptions? checks, Action<RefitProgress>? progress,
+        CancellationToken cancellationToken, Func<Posterior, ElementSummary>? estimate = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(rebuild);
@@ -84,9 +85,9 @@ public sealed partial class PredictiveScore
             attempts[slot] = new RefitAttempt(original, jobs[slot]);
         }
 
-        RefitJob.Run(jobs, workers, checks, progress,
+        var progressFailure = RefitJob.Run(jobs, workers, checks, progress,
             estimate is null ? RefitStatus.Scoring : RefitStatus.Estimating, Prepare, cancellationToken);
-        return attempts;
+        return (attempts, progressFailure);
 
         (CompiledModel, Action<Posterior>) Prepare(int slot)
         {
@@ -97,6 +98,7 @@ public sealed partial class PredictiveScore
                 throw new InvalidOperationException("Build the refit from the supplied split.");
             }
 
+            attempts[slot].KeepsInputs = model.KeepsInputs;
             return (model.Training, Finish);
 
             void Finish(Posterior fit)

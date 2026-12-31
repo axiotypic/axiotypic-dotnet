@@ -70,7 +70,7 @@ def test_every_value_has_the_bits_that_dotnet_saved(name):
     assert draws.attrs["seed"] == expected["seed"]
 
 
-@pytest.mark.parametrize("name", ["scored", "pooled"])
+@pytest.mark.parametrize("name", ["scored", "pooled", "limited"])
 def test_log_likelihoods_keep_each_bit_and_unit_in_order(name):
     tree = read_draws(FILES / f"{name}.axiotypic")
     group = tree["log_likelihood"]
@@ -84,6 +84,8 @@ def test_log_likelihoods_keep_each_bit_and_unit_in_order(name):
         assert terms[unit].values.tolist() == scores["units"]
         assert terms.dtype == np.float64
         assert bits(terms.values) == scores["sha256"]
+        if name == "limited":
+            assert terms.attrs["kind"] == "censored"
 
 
 def test_a_posterior_predictive_plot_and_netcdf_use_the_supplied_rows(tmp_path):
@@ -206,6 +208,17 @@ def test_the_arviz_summary_has_the_labels_that_dotnet_shows(name):
     assert list(summary.index) == [line.replace("/", "_") for line in names]
 
 
+def test_the_cells_of_a_table_keep_the_names_of_both_groups():
+    tree = read_draws(FILES / "table.axiotypic")["posterior"]
+    assert tree["both"].dims == ("chain", "draw", "year, size")
+    assert tree["year, size"].values.tolist() == [
+        "2024, small", "2024, medium", "2024, large", "2025, small", "2025, medium", "2025, large"
+    ]
+    cells = tree["both"].values.reshape(2, 30, 2, 3)
+    assert np.abs(cells.sum(axis=2)).max() < 1e-12
+    assert np.abs(cells.sum(axis=3)).max() < 1e-12
+
+
 def test_three_shares_use_two_coordinates_and_keep_all_three_labels():
     file = SavedFile("shares")
     assert file.arrays["coordinates.0"][1] == [2, 30, 2]
@@ -213,6 +226,22 @@ def test_three_shares_use_two_coordinates_and_keep_all_three_labels():
     assert shares.dims == ("chain", "draw", "mode")
     assert shares["mode"].values.tolist() == ["sign", "speech", "both"]
     np.testing.assert_allclose(shares.sum("mode"), 1, rtol=0, atol=1e-12)
+
+
+def test_grouped_shares_need_one_total_per_child(path):
+    file = SavedFile("grouped")
+    assert file.arrays["coordinates.0"][1] == [2, 30, 4]
+    shares = read_draws(FILES / "grouped.axiotypic")["posterior/p"]
+    assert shares.shape == (2, 30, 6)
+    assert shares["child, mode"].values.tolist() == [
+        "A, sign", "A, speech", "A, both", "B, sign", "B, speech", "B, both"
+    ]
+    np.testing.assert_allclose(shares.values.reshape(2, 30, 2, 3).sum(axis=-1), 1, rtol=0, atol=1e-12)
+    # Keep the total across children but change both children's totals.
+    values = file.values("values.0")
+    values[:6] = [0.25, 0.25, 0.25, 0.5, 0.5, 0.25]
+    file.arrays["values.0"][2] = values.tobytes()
+    assert_refused(file.write(path), "InvalidValue")
 
 
 def test_three_shares_need_a_valid_total_and_the_right_number_of_coordinates(path):
@@ -639,10 +668,10 @@ def test_the_checksum_comes_before_everything_else(path):
 
 def test_the_versions_come_before_the_other_fields(path):
     file = SavedFile("weighted")
-    file.content["version"] = 5
+    file.content["version"] = 6
     del file.content["draws"]
     file.content["unknown"] = 1
-    assert "has 5" in assert_refused(file.write(path), "UnknownVersion")
+    assert "has 6" in assert_refused(file.write(path), "UnknownVersion")
     file.content["format"] = "axiotypic.regression-fit"
     assert "axiotypic.regression-fit" in assert_refused(file.write(path), "UnknownFormat")
     file.metadata = {"axiotypic": "2"}
@@ -651,8 +680,8 @@ def test_the_versions_come_before_the_other_fields(path):
     assert_refused(file.write(path), "UnknownFormat")
 
 
-@pytest.mark.parametrize("version", [True, 1.0, 4.0, "1", 0, 5, [1]])
-def test_only_the_numbers_1_to_4_are_versions(path, version):
+@pytest.mark.parametrize("version", [True, 1.0, 5.0, "1", 0, 6, [1]])
+def test_only_the_numbers_1_to_5_are_versions(path, version):
     file = SavedFile("prior")
     file.content["version"] = version
     assert_refused(file.write(path), "UnknownVersion")
@@ -662,9 +691,10 @@ def test_only_the_numbers_1_to_4_are_versions(path, version):
 @pytest.mark.parametrize("name", ACCEPTED)
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
-    first = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4}.get(name, 1)
+    newer = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5, "table": 5}
+    first = newer.get(name, 1)
     assert file.content["version"] == first
-    for version in range(first, 5):
+    for version in range(first, 6):
         file.content["version"] = version
         assert_same_bits(read_draws(FILES / f"{name}.axiotypic"), read_draws(file.write(path)))
 
@@ -676,7 +706,7 @@ def test_the_likelihood_of_a_response_does_not_change_the_tree(path):
         {"name": "returns", "distribution": "Binomial"},
         {"name": "first"},
     ]
-    for version in (1, 2, 3, 4):
+    for version in (1, 2, 3, 4, 5):
         file.content["version"] = version
         assert_same_bits(read_draws(FILES / "counts.axiotypic"), read_draws(file.write(path)))
 
@@ -685,10 +715,13 @@ def test_the_likelihood_of_a_response_does_not_change_the_tree(path):
     ("counts", 1, "UnknownField"),
     ("counts", 2, "UnknownField"),
     ("prior", 3, "UnknownField"),
+    ("prior", 4, "UnknownField"),
+    ("prior", 5, "UnknownField"),
     ("resampled", 2, "UnknownField"),
     ("resampled", 3, None),
     ("normal", 4, "UnknownField"),
     ("resampled", 4, None),
+    ("resampled", 5, None),
 ])  # fmt: skip
 def test_responses_start_in_version_3_and_never_apply_to_the_prior(path, name, version, word):
     file = SavedFile(name)
@@ -701,6 +734,18 @@ def test_responses_start_in_version_3_and_never_apply_to_the_prior(path, name, v
         assert_refused(path, word)
 
 
+def test_what_warm_up_learned_starts_in_version_5_and_stays_out_of_the_tree(path):
+    file = SavedFile("scored")
+    file.content["version"] = 4
+    file.content["sampler"]["tuning"] = {}
+    assert "tuning" in assert_refused(file.write(path), "UnknownField")
+
+    # A file of older draws that a newer library wrote again has version 5 and no such part.
+    file = SavedFile("limited")
+    del file.content["sampler"]["tuning"], file.arrays["sampler.inverseMass"]
+    assert_same_bits(read_draws(FILES / "limited.axiotypic"), read_draws(file.write(path)))
+
+
 def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
     file = SavedFile("bounded")
     file.content["version"] = 1
@@ -709,6 +754,58 @@ def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
     assert_refused(file.write(path), "UnknownField")
     del file.content["parameters"][1]["lower"], file.content["parameters"][1]["upper"]
     assert_refused(file.write(path), "UnknownType")
+
+
+@pytest.mark.parametrize("version", [3, 4])
+def test_older_versions_reject_censoring_and_one_sided_bounds(path, version):
+    file = SavedFile("scored")
+    file.content["version"] = version
+    file.content["logLikelihoods"][0]["kind"] = "censored"
+    assert_refused(file.write(path), "UnknownType")
+
+    file = SavedFile("limited")
+    file.content["version"] = version
+    assert_refused(file.write(path), "InvalidValue")  # Mixed block without a design.
+    file.content["parameters"][0]["transform"] = "log"
+    assert_refused(file.write(path), "UnknownType")
+
+
+def test_a_single_element_cannot_use_the_transform_for_a_vector_of_proportions(path):
+    file = SavedFile("limited")
+    file.content["parameters"][0]["transform"][1] = "stickBreaking"
+    assert_refused(file.write(path), "UnknownType")
+
+
+@pytest.mark.parametrize(
+    ("element", "key", "limit", "outside"),
+    [(0, "lower", 1, 0.9), (1, "upper", -1, -0.9)],
+)
+def test_each_one_sided_limit_allows_rounding_but_excludes_values_beyond_it(path, element, key, limit, outside):
+    file = SavedFile("limited")
+    values = file.values("values.0")
+    values[element] = limit
+    file.arrays["values.0"][2] = values.tobytes()
+    read_draws(file.write(path))
+    values[element] = outside
+    file.arrays["values.0"][2] = values.tobytes()
+    assert_refused(file.write(path), "InvalidValue")
+
+    file = SavedFile("limited")
+    entry = file.content["parameters"][0]["transform"][element]
+    entry.pop(key)
+    assert_refused(file.write(path), "MissingField")
+    entry[key] = "bad"
+    assert_refused(file.write(path), "InvalidValue")
+    entry.update(lower=-2, upper=2)
+    assert_refused(file.write(path), "InvalidValue")
+
+
+def test_a_common_one_sided_limit_applies_to_every_draw(path):
+    file = SavedFile("limited")
+    values = file.values("values.1")
+    values[-1] = 0.24
+    file.arrays["values.1"][2] = values.tobytes()
+    assert_refused(file.write(path), "InvalidValue")
 
 
 def test_the_attributes_and_the_coefficients_give_the_curve(tmp_path):
@@ -955,6 +1052,13 @@ def remove_energy(content):
         ("prior", set_field("parameters", 0, "transform", value="exp"), "UnknownType"),
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
         ("prior", set_field("parameters", 0, "lower", value=0), "UnknownField"),
+        ("grouped", set_field("parameters", 0, "proportionGroups", value=1), "InvalidReference"),
+        ("table", set_field("version", value=4), "UnknownField"),
+        ("table", set_field("dimensions", 2, "trainingRows", value=True), "InvalidValue"),
+        ("table", lambda content: content["dimensions"][2].pop("elementNames"), "InvalidValue"),
+        ("table", set_field("dimensions", 2, "rowSchema", value=1), "DimensionMismatch"),
+        ("table", set_field("dimensions", 3, "columnSchema", value=9), "InvalidReference"),
+        ("grouped", set_field("parameters", 0, "transform", value="identity"), "InvalidReference"),
         ("shares", set_field("version", value=3), "UnknownType"),
         ("shares", set_field("parameters", 0, "length", value=3), "DimensionMismatch"),
         ("shares", set_field("parameters", 0, "lower", value=0), "InvalidValue"),

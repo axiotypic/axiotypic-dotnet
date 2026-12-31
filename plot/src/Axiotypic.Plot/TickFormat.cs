@@ -1,0 +1,130 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+
+namespace Axiotypic.Plot;
+
+/// <summary>Says how an axis writes the numbers beside its ticks. A format never changes, and threads can share one.</summary>
+/// <remarks>
+/// <para>
+/// Give one to <see cref="Axis.WithTickFormat"/>. The layout culture supplies the signs, the decimal separator and the place of
+/// the percent sign. Tables, summaries and positions keep the original numbers.
+/// </para>
+/// <para>Two formats are equal when they are of the same kind and have the same number of decimal places.</para>
+/// </remarks>
+public sealed class TickFormat
+{
+    // Where the culture puts the sign and the percent symbol, in the order that NumberFormatInfo numbers them.
+    private static readonly string[] _positivePercent = ["n %", "n%", "%n", "% n"];
+
+    private static readonly string[] _negativePercent =
+        ["-n %", "-n%", "-%n", "%-n", "%n-", "n-%", "n%-", "-% n", "n %-", "% n-", "% -n", "n- %"];
+
+    private readonly bool _percent;
+    private readonly int _decimals;
+
+    private TickFormat(bool percent, int decimals)
+    {
+        _percent = percent;
+        _decimals = decimals;
+    }
+
+    /// <summary>Gets the format of an axis that has no other. It writes as many digits as the ticks need.</summary>
+    public static TickFormat Automatic { get; } = new(percent: false, -1);
+
+    /// <summary>Makes a format with this number of decimal places. With two, 0.5 reads 0.50.</summary>
+    /// <remarks>It has no exponent and no separator between thousands.</remarks>
+    /// <param name="decimals">The number of decimal places, from 0 to 28.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> is negative or above 28.</exception>
+    public static TickFormat Fixed(int decimals) => new(percent: false, Check(decimals));
+
+    /// <summary>Makes a format that writes a share as a percentage. With no decimal places, 0.25 reads 25% or 25 %.</summary>
+    /// <remarks>
+    /// The culture decides whether a space comes before the sign. The invariant culture, which is the default, has one.
+    /// There is no separator between thousands.
+    /// </remarks>
+    /// <param name="decimals">The number of decimal places of the percentage, from 0 to 28.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="decimals"/> is negative or above 28.</exception>
+    public static TickFormat Percent(int decimals) => new(percent: true, Check(decimals));
+
+    /// <summary>Says whether another format is of the same kind and has the same number of decimal places.</summary>
+    public override bool Equals(object? obj) =>
+        obj is TickFormat other && _percent == other._percent && _decimals == other._decimals;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(_percent, _decimals);
+
+    /// <summary>Says whether the format can write a number without rounding it.</summary>
+    internal bool IsExact(ExactNumber value) => Round(value).Exact;
+
+    /// <summary>Writes the numbers of one axis. If the culture could mislead a reader, all of them are invariant.</summary>
+    internal string[] Write(IReadOnlyList<ExactNumber> values, CultureInfo culture)
+    {
+        var invariant = WriteAll(NumberFormatInfo.InvariantInfo);
+        var numbers = culture.NumberFormat;
+
+        // Without its sign, a negative number or a percentage reads as another number.
+        if (string.IsNullOrWhiteSpace(numbers.NegativeSign) || (_percent && string.IsNullOrWhiteSpace(numbers.PercentSymbol)))
+        {
+            return invariant;
+        }
+
+        // The signs of a culture can make two values read alike. Rounding can too, and then the invariant text is no better.
+        var localized = WriteAll(numbers);
+        return Count(localized) < Count(invariant) ? invariant : localized;
+
+        string[] WriteAll(NumberFormatInfo format) => [.. values.Select(value => Write(value, format))];
+
+        static int Count(string[] labels) => labels.Distinct(StringComparer.Ordinal).Count();
+    }
+
+    private string Write(ExactNumber value, NumberFormatInfo format)
+    {
+        var (number, _) = Round(value);
+        var digits = number.ToString(CultureInfo.InvariantCulture).PadLeft(_decimals + 1, '0');
+        if (_decimals > 0)
+        {
+            digits = digits[..^_decimals]
+                + (_percent ? format.PercentDecimalSeparator : format.NumberDecimalSeparator)
+                + digits[^_decimals..];
+        }
+
+        // A negative number that rounds to zero has no sign, so that it reads the same as zero.
+        var negative = value.Sign < 0 && !number.IsZero;
+        var pattern = !_percent ? (negative ? "-n" : "n")
+            : negative ? _negativePercent[format.PercentNegativePattern]
+            : _positivePercent[format.PercentPositivePattern];
+        var result = new StringBuilder();
+        foreach (var c in pattern)
+        {
+            result.Append(c switch
+            {
+                'n' => digits,
+                '-' => format.NegativeSign,
+                '%' => format.PercentSymbol,
+                _ => " ",
+            });
+        }
+
+        return result.ToString();
+    }
+
+    /// <summary>Finds the distance from zero in units of the last decimal place, with halves away from zero.</summary>
+    private (BigInteger Number, bool Exact) Round(ExactNumber value)
+    {
+        var scaled = value * ExactNumber.PowerOfTen(_decimals + (_percent ? 2 : 0));
+        var distance = scaled.Sign < 0 ? ExactNumber.FromInteger(0) - scaled : scaled;
+        var number = (distance + ExactNumber.FromDecimal(0.5m)).Floor();
+        return (number, ExactNumber.FromInteger(number) == distance);
+    }
+
+    private static int Check(int decimals)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(decimals);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(decimals, 28);
+        return decimals;
+    }
+}

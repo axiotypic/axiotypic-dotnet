@@ -15,8 +15,9 @@ namespace Axiotypic.Statistics.Forecasting.StateSpace;
 /// as it was, so earlier states never depend on later readings. Keep the states that you want for a history.
 /// </para>
 /// <para>
-/// A step can fail for reasons that depend on the values. <see cref="Status"/> then gives the reason, and every other
-/// member except <see cref="Succeeded"/> throws. No step adjusts an input to make the calculation succeed.
+/// A step can fail for reasons that depend on the values. Check <see cref="Succeeded"/> before using the state.
+/// If the step failed, <see cref="Status"/> gives the reason and <see cref="FilterUpdate.Prediction"/> remains available
+/// on an update. No step adjusts an input to make the calculation succeed.
 /// </para>
 /// </remarks>
 public class FilterState
@@ -46,8 +47,8 @@ public class FilterState
     /// description here.
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// An input is empty, has the wrong shape or has an entry that is not finite, or the covariance is not symmetric and,
-    /// within rounding, positive semidefinite.
+    /// An input is empty, has the wrong shape or has an entry that is not finite. A covariance is too large for an
+    /// array, lacks symmetry or is not positive semidefinite within rounding.
     /// </exception>
     public static FilterState Create(ReadOnlySpan<double> mean, in ReadOnlyTensorSpan<double> covariance)
     {
@@ -56,6 +57,7 @@ public class FilterState
             throw new ArgumentException("The state needs at least one entry.", nameof(mean));
         }
 
+        GaussianConditioning.CheckOrder(mean.Length, nameof(covariance));
         return new FilterState(FilterInput.CopyVector(mean, mean.Length),
             FilterInput.CopyCovariance(covariance, mean.Length), default);
     }
@@ -145,8 +147,9 @@ public class FilterState
     /// </returns>
     /// <remarks>
     /// If groups of readings in one period have independent errors, you can call this once for each group without a
-    /// prediction between them. The result is the same apart from rounding. It takes less time if there are many
-    /// readings, because the cost rises steeply with the number used together.
+    /// prediction between them. The final mean, covariance and log likelihood agree apart from rounding. Each update
+    /// gives residuals and a log density for its own group, given the groups before it. This can save time because the
+    /// cost rises steeply with the number of readings used together.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The measurement is for a state of another length, the observation has another length than the measurement, or a
@@ -160,32 +163,40 @@ public class FilterState
         CheckLength(measurement.StateLength, nameof(measurement));
         FilterInput.CheckObservation(measurement, observation);
 
-        var residual = new double[observation.Length];
-        var rows = new List<int>(observation.Length);
-        for (var i = 0; i < residual.Length; i++)
+        var count = observation.Length - observation.Count(double.NaN);
+        if (count == 0)
         {
-            residual[i] = double.NaN;
+            return SkipObservation(observation.ToArray());
+        }
+
+        if (count == observation.Length)
+        {
+            var complete = GaussianConditioning.Linear(_mean, Covariance, measurement.Design, measurement.Offset,
+                measurement.ErrorCovariance, observation);
+            return Update(complete, observation.Length, []);
+        }
+
+        var rows = new int[count];
+        var values = new double[count];
+        var next = 0;
+        for (var i = 0; i < observation.Length; i++)
+        {
             if (!double.IsNaN(observation[i]))
             {
-                rows.Add(i);
+                rows[next] = i;
+                values[next++] = observation[i];
             }
         }
 
-        if (rows.Count == 0)
-        {
-            return SkipObservation(residual);
-        }
-
-        var values = new double[rows.Count];
-        for (var i = 0; i < values.Length; i++)
-        {
-            values[i] = observation[rows[i]];
-        }
-
-        var (design, offset, errorCovariance) = measurement.Select([.. rows]);
+        var (design, offset, errorCovariance) = measurement.Select(rows);
         var result = GaussianConditioning.Linear(_mean, Covariance,
-            new ReadOnlyTensorSpan<double>(design, [values.Length, _mean.Length]), offset,
-            new ReadOnlyTensorSpan<double>(errorCovariance, [values.Length, values.Length]), values);
+            new ReadOnlyTensorSpan<double>(design, [count, _mean.Length]), offset,
+            new ReadOnlyTensorSpan<double>(errorCovariance, [count, count]), values);
+        return Update(result, observation.Length, rows);
+    }
+
+    private FilterUpdate Update(GaussianConditioningResult result, int length, ReadOnlySpan<int> rows)
+    {
         if (!result.Succeeded)
         {
             return new FilterUpdate(AsPrediction(), result.Status);
@@ -198,9 +209,18 @@ public class FilterState
             return new FilterUpdate(AsPrediction(), GaussianConditioningStatus.LossOfPrecision);
         }
 
-        for (var i = 0; i < values.Length; i++)
+        var residual = new double[length];
+        if (rows.IsEmpty)
         {
-            residual[rows[i]] = result.Residual[i];
+            result.Residual.CopyTo(residual);
+        }
+        else
+        {
+            Array.Fill(residual, double.NaN);
+            for (var i = 0; i < rows.Length; i++)
+            {
+                residual[rows[i]] = result.Residual[i];
+            }
         }
 
         var covariance = new double[_covariance.Length];

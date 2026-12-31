@@ -64,7 +64,7 @@ internal sealed class PublishOperation(
         Outcome = failure is null ? DeploymentVerdict.OutcomeOf(_gates) : DeploymentOutcome.Failed,
         Gates = _gates,
         Failure = failure is null ? null : failure + _unrecorded + Recovery(),
-        Artifacts = _artifacts,
+        Artifacts = _artifacts.Where(artifact => File.Exists(Path.Combine(output, artifact.Value))).ToDictionary(StringComparer.Ordinal),
         Release = _release,
         Report = _report,
         Publish = _publish,
@@ -76,7 +76,7 @@ internal sealed class PublishOperation(
 
         // The report made these checks before the review. A review can take hours, and another release may have been
         // published in that time.
-        var check = await ReleaseChecks.RunAsync(settings, target, request.Release, request.Database, request.Environment, scratch, cancellationToken).ConfigureAwait(false);
+        var check = await ReleaseChecks.RunAsync(settings, target, request.Release, request.DatabaseId, request.Environment, scratch, cancellationToken).ConfigureAwait(false);
         _gates.AddRange(check.Gates);
         _release = check.Section;
         if (check.Dacpac is not { } dacpac || check.Refused)
@@ -127,7 +127,7 @@ internal sealed class PublishOperation(
         }
 
         var journal = new ReleaseJournal(settings.Journal);
-        var applied = new AppliedRelease(check.Section.Repository, check.Section.Release, check.Section.Commit, dacpac.Sha256, DateTimeOffset.UtcNow, request.RunUrl);
+        var applied = new AppliedRelease(check.Section.Repository, check.Section.Tag, check.Section.Commit, dacpac.Sha256, DateTimeOffset.UtcNow, request.RunUrl);
         Advance(PublishPhase.Recording);
         await File.WriteAllTextAsync(Path.Combine(output, JournalFile), journal.InsertStatement(applied) + skipped.InsertStatements(), CancellationToken.None).ConfigureAwait(false);
         _artifacts["journalRow"] = JournalFile;

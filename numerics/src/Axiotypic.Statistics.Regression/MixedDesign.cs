@@ -21,8 +21,14 @@ internal sealed partial class MixedDesign
     // A smaller diagonal of L contributes almost nothing to the linear predictor, in units of the residuals.
     internal const double SingularFactor = 1e-4;
 
+    // Standard deviations of group effects that few counts need, on the scale of a log or logit link.
+    private static readonly double[] s_largeEffects = [10, 30];
+
     // Standard deviations of the group effects in a ladder, in units of the residuals.
     private static readonly double[] s_rungs = [0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 1e4];
+
+    // Standard deviations of correlated group effects at a starting point, in units of the residuals.
+    private static readonly double[] s_correlatedEffects = [10, 100];
 
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
@@ -137,6 +143,52 @@ internal sealed partial class MixedDesign
         int[] alone = terms.Length > 1 ? terms : [];
         return alone.Select(term => (int?)term).Prepend(null)
             .Select(term => Array.ConvertAll(s_rungs, size => Uncorrelated(size, term)));
+    }
+
+    // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. The order of the rows
+    // decides the signs of the orthonormal columns. So for two or three columns, use every pattern of signs. Then a change of sign
+    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, use only the
+    // pattern with equal signs, and those where one column after the first differs. They still give each two columns both signs.
+    internal IEnumerable<double[]> Correlated()
+    {
+        foreach (var (first, order) in FactorBlocks.Where(block => block.Order > 1))
+        {
+            // The column whose sign differs from all others, or -1 if none does.
+            var differing = Enumerable.Range(1, order - 1).Prepend(-1);
+            foreach (var column in order == 3 ? differing.Append(0) : differing)
+            {
+                foreach (var size in s_correlatedEffects)
+                {
+                    var point = Uncorrelated(s_rungs[0]);
+                    for (var j = 0; j < order; j++)
+                    {
+                        // A pattern and its opposite are the same point, so the first column always has a positive sign.
+                        point[first + Packed(j, 0)] = j > 0 && (column == j || column == 0) ? -size : size;
+                    }
+
+                    yield return point;
+                }
+            }
+        }
+    }
+
+    // For counts, a likelihood at the usual coefficients says little about a size of the group effects. So search from a few extreme
+    // points: one with small effects, and two for each varying column with large effects of that column alone.
+    internal IEnumerable<double[]> Extremes()
+    {
+        yield return Uncorrelated(s_rungs[0]);
+        for (var j = 0; j < ParameterCount; j++)
+        {
+            if (Diagonal(j) == j)
+            {
+                foreach (var size in s_largeEffects)
+                {
+                    var point = Uncorrelated(s_rungs[0]);
+                    point[j] = size;
+                    yield return point;
+                }
+            }
+        }
     }
 
     // A point whose group effects all have this size, or only those of one term. The others are then small.

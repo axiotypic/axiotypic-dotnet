@@ -156,9 +156,9 @@ same figure independently.
 
 By default the panels have separate axes and legends. Choose `WithSharedX` and `WithSharedY` independently to
 [compare panels](../plot/src/Axiotypic.Plot/README.md#compare-panels-on-common-axes) by row, column or grid.
-`WithSharedLegend` matches titled layers across the page by explicit key, falling back to the title for layers
-with generated keys. A series needs one title and one set of style overrides. Compare a marker, dashes or a pattern only
-between layers that can use it.
+`WithSharedLegend` matches titled layers across the page by explicit key, falling back to the title for layers with
+generated keys. A series needs one title and one set of style overrides. Compare a line width, a marker, dashes or a
+pattern only between layers that can use it.
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
 Let callers provide keys across refreshes. Validate uniqueness within the parent. A layer with no key gets one from
@@ -458,6 +458,23 @@ Check order, missing and nonfinite values, and label counts and uniqueness when 
 Check the scale kind and domain during preparation. A shared group uses the same request on every panel.
 Keep the position type's precision through projection. In F#, `MeasuredPlot.withXTicks` and
 `MeasuredPlot.withYTicks` check the units against the corresponding axis.
+
+## Tick formats
+
+Use `Axis.WithTickFormat(TickFormat.Percent(0))` or `Axis.withTickFormat (TickFormat.Percent 0)` for percentages, and
+`TickFormat.Fixed` for a fixed number of decimal places. `TickFormat.Automatic` restores the default. The
+[example](../plot/src/Axiotypic.Plot/README.md#format-tick-labels) shows both languages.
+
+A format is a value of its own, so that panels can compare formats and other guides can take one later. It never
+changes data, limits or summaries. Check the scale kind, literal labels and shared formats during preparation. Check
+the text during layout, because it depends on the culture and the visible ticks.
+
+## Grid lines
+
+Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of an axis across the plot area.
+Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
+shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
+difference is no conflict.
 
 ## UTC axes
 

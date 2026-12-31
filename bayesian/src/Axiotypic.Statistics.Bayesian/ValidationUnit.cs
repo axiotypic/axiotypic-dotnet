@@ -11,13 +11,22 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed class ValidationUnit
 {
-    internal ValidationUnit(int unit, int fold, int[] rows, double[] data, int[] positions)
+    private readonly IReadOnlyList<double>? _observations;
+
+    internal ValidationUnit(int unit, int fold, int[] rows, double[] data, int[] positions, ValueRange[]? ranges = null)
     {
         Unit = unit;
         Fold = fold;
         Rows = Array.AsReadOnly(rows);
-        var values = Array.ConvertAll(rows, row => data[row]);
-        Observations = Array.AsReadOnly(values);
+        if (ranges is not null && Array.Exists(rows, i => ranges[i].Lower != ranges[i].Upper))
+        {
+            ValueRanges = Array.AsReadOnly(Array.ConvertAll(rows, i => ranges[i]));
+        }
+        else
+        {
+            _observations = Array.AsReadOnly(Array.ConvertAll(rows, i => data[i]));
+        }
+
         Positions = Array.ConvertAll(rows, row => positions[row]);
     }
 
@@ -30,7 +39,11 @@ public sealed class ValidationUnit
     /// <summary>Gets the original zero-based row indices in observation order.</summary>
     public IReadOnlyList<int> Rows { get; }
     /// <summary>Gets the held-out responses in the same order as the rows.</summary>
-    public IReadOnlyList<double> Observations { get; }
+    /// <exception cref="InvalidOperationException">A value is censored. Use <see cref="ValueRanges"/> instead.</exception>
+    public IReadOnlyList<double> Observations => _observations
+        ?? throw new InvalidOperationException("This unit contains censored values. Use ValueRanges for the reports.");
+    /// <summary>Gets every report in row order if any value in this unit is censored, otherwise null.</summary>
+    public IReadOnlyList<ValueRange>? ValueRanges { get; }
     /// <summary>Gets the joint log predictive density only after the whole fold succeeds.</summary>
     public double? Elpd { get; internal set; }
 
@@ -40,6 +53,7 @@ public sealed class ValidationUnit
     /// Conditional on it, observations are independent normals with the supplied residual standard deviation.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A parameter is non-finite or a scale is invalid.</exception>
+    /// <exception cref="InvalidOperationException">A value in this unit is censored.</exception>
     public double NormalLogDensity(double mean, double standardDeviation, double groupStandardDeviation)
     {
         if (!double.IsFinite(mean))
@@ -58,6 +72,7 @@ public sealed class ValidationUnit
     /// </remarks>
     /// <exception cref="ArgumentException">There is not one mean per visit.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A mean is non-finite or a scale is invalid.</exception>
+    /// <exception cref="InvalidOperationException">A value in this unit is censored.</exception>
     public double NormalLogDensity(ReadOnlySpan<double> means, double standardDeviation, double groupStandardDeviation)
     {
         if (means.Length != Rows.Count)

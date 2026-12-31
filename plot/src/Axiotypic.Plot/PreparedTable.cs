@@ -20,6 +20,9 @@ namespace Axiotypic.Plot;
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
+/// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
+/// width of a shape, as a fraction of a category. The density column holds the DensityCurve behind each outline. A
+/// category drawn as points has NaN for its bandwidth and width, and a curve without points.
 /// </remarks>
 public sealed class PreparedTable
 {
@@ -39,6 +42,15 @@ public sealed class PreparedTable
     {
         _observations = new(rows.Sources);
         OmittedRows = rows.Omitted();
+    }
+
+    // Adding the bounds of a stack keeps either the deferred row numbers of bars or the groups of a count table.
+    internal PreparedTable(PreparedTable bars, FractionColumn start, FractionColumn end)
+        : this([.. bars.Columns, start, end])
+    {
+        _observations = bars._observations;
+        SourceRows = _observations is null ? bars.SourceRows : [];
+        OmittedRows = bars.OmittedRows;
     }
 
     /// <summary>Gets the column names in table order.</summary>
@@ -100,8 +112,15 @@ public sealed class PreparedTable
             throw new ArgumentException("Choose a numeric column.", nameof(name));
         }
 
-        return [.. Enumerable.Range(0, column.Length).Select(row =>
-            column is PreparedColumn<double> samples && !samples.Values.IsValid(row) ? "NaN" : column.ReadExact(row).ToString())];
+        return [.. Enumerable.Range(0, column.Length).Select(row => column.IsPresent(row) ? column.ReadExact(row).ToString() : "NaN")];
+    }
+
+    /// <summary>Says for each row whether a column has a value. The value of a row without one is a placeholder.</summary>
+    /// <exception cref="ArgumentException">The table has no such column.</exception>
+    internal ImmutableArray<bool> Present(string name)
+    {
+        var column = Find(name);
+        return [.. Enumerable.Range(0, column.Length).Select(column.IsPresent)];
     }
 
     private PreparedColumn Find(string name)

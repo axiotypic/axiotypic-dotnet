@@ -55,6 +55,9 @@ internal static partial class PosteriorFormat
 
         private ParticleLineage? _lineage;
 
+        // How many parameters warm-up tuned, or null if the file does not say.
+        private int? _tunedParameters;
+
         private int[] Rows => [_chains, _draws];
 
         public ParameterDraws Read()
@@ -84,25 +87,25 @@ internal static partial class PosteriorFormat
             var update = _content.Optional("update") is { } field ? ReadUpdate(field, kind, import) : null;
             var original = update?.OriginalDraws ?? import?.SourceDraws(_draws) ?? _draws;
             var seed = _content.Required("seed").Integer<ulong>();
-            var sampler = _content.Optional("sampler") is { } settings ? ReadSampler(settings, seed, original) : null;
-
-            var responses = ReadResponses(sampled: sampler is not null);
+            var settings = _content.Optional("sampler");
+            var responses = ReadResponses(sampled: settings is not null);
 
             // Read the weights first, because they say which draws can hold a value that is not finite.
             var importance = _content.Optional("weights") is { } weights
                 ? ReadWeights(weights, update?.WeightCheck ?? ReadImportCheck(_chains * original), original,
-                    independent: sampler is null && import is null)
+                    independent: settings is null && import is null)
                 : null;
             var schemas = ReadItems(_content.Optional("schemas"), ReadSchema);
             var dimensions = ReadItems(_content.Optional("dimensions"), item => ReadDimension(item, schemas));
             var parameters = import is null || _content.Optional("parameters") is not null
                 ? ReadParameters(schemas, dimensions) : [];
+            var sampler = settings is { } run ? ReadSampler(run, seed, original, parameters, updated: update is not null) : null;
             var variables = ReadVariables(parameters, schemas, dimensions);
             CheckUsed("schemas", schemas);
             CheckUsed("dimensions", dimensions);
             var moves = _content.Optional("moves") is { } sweeps ? ReadMoves(sweeps, parameters) : null;
             var saved = new SavedDraws(seed, variables, parameters, ReadMoveCount(update, moves, import), sampler,
-                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import), responses);
+                importance, _lineage, ReadRowIds(original), import, ReadSeparateChains(import), responses, _tunedParameters);
             return kind switch
             {
                 PriorKind => new PriorDraws(saved),
@@ -342,19 +345,25 @@ internal static partial class PosteriorFormat
             field.CheckObject("rawLogWeights", "normalized");
             var raw = Values<double>(field.Required("rawLogWeights"), Rows).ToArray();
             var normalized = Values<double>(field.Required("normalized"), Rows).ToArray();
-            var excluded = Array.ConvertAll(raw, double.IsNegativeInfinity);
-            if (Array.Exists(raw, value => double.IsNaN(value) || double.IsPositiveInfinity(value)) ||
-                Array.TrueForAll(excluded, value => value))
-            {
-                throw field.Required("rawLogWeights").Invalid("log weights below infinity, with at least one finite");
-            }
-
             var sum = 0.0;
             for (var i = 0; i < normalized.Length; i++)
             {
-                if (!(normalized[i] >= 0) || (excluded[i] && normalized[i] != 0))
+                if (!(raw[i] < double.PositiveInfinity))
                 {
-                    throw field.Required("normalized").Invalid("weights of zero or more, and zero for an excluded draw");
+                    throw field.Required("rawLogWeights").Invalid("log weights below infinity");
+                }
+
+                // A finite log weight can round to zero after normalization and recover in a later update.
+                var excluded = double.IsNegativeInfinity(raw[i]);
+                if (excluded)
+                {
+                    _excluded ??= new bool[raw.Length];
+                    _excluded[i] = true;
+                }
+
+                if (normalized[i] is not (>= 0 and <= 1) || (excluded && normalized[i] != 0))
+                {
+                    throw field.Required("normalized").Invalid("weights from 0 to 1, and zero for an excluded draw");
                 }
 
                 sum += normalized[i];
@@ -365,15 +374,15 @@ internal static partial class PosteriorFormat
                 throw field.Required("normalized").Invalid("weights with a sum of 1");
             }
 
-            _excluded = Array.Exists(excluded, value => value) ? excluded : null;
             return new ImportanceWeights(raw, normalized, check, original, independent);
         }
 
-        private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws)
+        private SamplerDiagnostics ReadSampler(SavedField field, ulong seed, int draws, ModelParameter[] parameters, bool updated)
         {
-            field.CheckObject("method", "warmup", "adaptMass", "targetAcceptance", "initialStepSize", "maxDepth", "maxEnergyIncrease",
+            string[] added = version >= 5 ? ["tuning"] : [];
+            field.CheckObject(["method", "warmup", "adaptMass", "targetAcceptance", "initialStepSize", "maxDepth", "maxEnergyIncrease",
                 "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth",
-                "leapfrogSteps", "termination", "terminations");
+                "leapfrogSteps", "termination", "terminations", .. added]);
             var method = field.Required("method");
             if (method.Text() != Nuts)
             {
@@ -389,8 +398,8 @@ internal static partial class PosteriorFormat
                 AdaptMass = field.Required("adaptMass").Boolean(),
                 TargetAcceptance = target.FiniteNumber() is > 0 and < 1 and var acceptance
                     ? acceptance : throw target.Invalid("a number between 0 and 1"),
-                InitialStepSize = field.Optional("initialStepSize") is { } size ? Positive(size) : null,
-                MaxDepth = Whole(field.Required("maxDepth"), 1, 30),
+                InitialStepSize = field.Optional("initialStepSize") is { } size ? ReadStepSize(size) : null,
+                MaxDepth = Whole(field.Required("maxDepth"), 1, NutsTrajectory.DepthLimit),
                 MaxEnergyIncrease = Positive(field.Required("maxEnergyIncrease")),
             };
 
@@ -415,6 +424,11 @@ internal static partial class PosteriorFormat
                 if ((terminations[codes[i]] == NutsTermination.Divergence) != (increase[i] > options.MaxEnergyIncrease))
                 {
                     throw field.Required("termination").Invalid("a divergence exactly where the energy increase is above the maximum");
+                }
+
+                if (!NutsTrajectory.IsValidWork(depth[i], steps[i], terminations[codes[i]], options.MaxDepth))
+                {
+                    throw field.Required("leapfrogSteps").Invalid("a step count consistent with the depth and termination");
                 }
             }
 
@@ -441,7 +455,47 @@ internal static partial class PosteriorFormat
                 chains[chain] = records;
             }
 
-            return new SamplerDiagnostics(options, chains);
+            // An older file does not have this part, and neither does its copy in the newest version.
+            return new SamplerDiagnostics(options, chains,
+                field.Optional("tuning") is { } tuning ? ReadTuning(tuning, options, parameters, updated) : null);
+        }
+
+        private WarmupRecord[] ReadTuning(SavedField field, NutsOptions options, ModelParameter[] parameters, bool updated)
+        {
+            field.CheckObject("parameters", "chains", "inverseMass");
+
+            // Only an update can add parameters, and it adds them after those that warm-up tuned.
+            var count = Whole(field.Required("parameters"), updated ? 1 : parameters.Length, parameters.Length);
+            _tunedParameters = count;
+            var last = parameters[count - 1];
+            var coordinates = last.Offset + last.Length;
+            var inverseMass = Values<double>(field.Required("inverseMass"), [_chains, coordinates],
+                value => double.IsFinite(value) && value > 0, "positive numbers");
+            var list = field.Required("chains");
+            var records = ReadItems(list, item =>
+            {
+                item.CheckObject("initialStepSize", "stepSize", "massUpdates", "meanAcceptance", "divergences", "maximumDepthHits",
+                    "leapfrogSteps");
+                return new WarmupRecord(ReadStepSize(item.Required("initialStepSize")), ReadStepSize(item.Required("stepSize")), [],
+                    Whole(item.Required("massUpdates"), 0), Fraction(item.Required("meanAcceptance")),
+                    Whole(item.Required("divergences"), 0), Whole(item.Required("maximumDepthHits"), 0),
+                    Whole(item.Required("leapfrogSteps"), 1, long.MaxValue));
+            });
+            if (records.Length != _chains)
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"There must be one item for each chain at {list.Path}.");
+            }
+
+            for (var chain = 0; chain < records.Length; chain++)
+            {
+                records[chain] = records[chain] with { InverseMass = [.. inverseMass.Slice(chain * coordinates, coordinates)] };
+                if (!records[chain].IsValid(options, coordinates))
+                {
+                    throw field.Invalid("results that warm-up can give with the settings of the sampler");
+                }
+            }
+
+            return records;
         }
 
         private static NutsTermination[] ReadTerminations(SavedField field)
@@ -466,7 +520,7 @@ internal static partial class PosteriorFormat
         private Dimension ReadDimension(SavedField field, ModelSchema[] schemas)
         {
             // Version 1 has no approximate curves.
-            string[] added = version >= 2 ? ["curve"] : [];
+            string[] added = version >= 5 ? ["curve", "rowSchema", "columnSchema"] : version >= 2 ? ["curve"] : [];
             field.CheckObject(["name", "length", "elementNames", "schema", "trainingRows", .. added]);
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
@@ -482,9 +536,18 @@ internal static partial class PosteriorFormat
                 throw settings.Invalid("no groups and no training rows for the functions of a curve");
             }
 
+            var (rows, columns) = (field.Optional("rowSchema"), field.Optional("columnSchema"));
+            if ((rows ?? columns) is { } side && (field.Optional("elementNames") is null || trainingRows is not null || curve is not null))
+            {
+                throw side.Invalid("groups only for a table that names its cells");
+            }
+
             if (field.Optional("elementNames") is { } names)
             {
-                return WithCurve(ReadElementNames(field, names, name, length));
+                var named = ReadElementNames(field, names, name, length);
+                return rows is null && columns is null ? WithCurve(named)
+                    : named.WithTableGroups(ReadGroups(rows), ReadGroups(columns))
+                        ?? throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the cells at {field.Path}.");
             }
 
             if (field.Optional("schema") is not { } reference)
@@ -492,14 +555,14 @@ internal static partial class PosteriorFormat
                 return WithCurve(new Dimension(name, length) { HasTrainingRows = trainingRows is not null });
             }
 
-            if (Position(reference, schemas) is not { Population: null } schema)
-            {
-                throw reference.Invalid("the position of a set of groups");
-            }
-
-            var dimension = Dimension.ForGroups(schema.Groups[0]);
+            var dimension = Dimension.ForGroups(ReadGroups(reference)!);
             return dimension.Name == name && dimension.Length == length ? dimension
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the dimension at {field.Path}.");
+
+            GroupIndex? ReadGroups(SavedField? position) =>
+                position is not { } item ? null
+                    : Position(item, schemas) is { Population: null } schema ? schema.Groups[0]
+                    : throw item.Invalid("the position of a set of groups");
 
             Dimension WithCurve(Dimension plain) =>
                 curve is { } item ? Dimension.ForRecord(plain, ReadCurve(item, length))! : plain;
@@ -534,36 +597,47 @@ internal static partial class PosteriorFormat
                 : throw list.Invalid("a different name for each element");
         }
 
-        private static ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
+        private ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
         {
             Identity => ParameterTransform.Identity,
             Log => ParameterTransform.Log,
             Logit => ParameterTransform.Logit,
             ScaledLogit => ParameterTransform.ScaledLogit,
+            LowerLog when version >= 5 => ParameterTransform.LowerLog,
+            UpperLog when version >= 5 => ParameterTransform.UpperLog,
             _ => throw Unknown(transform, "transform"),
         };
 
-        private static Interval ReadBounds(SavedField item)
+        private static bool HasBounds(ParameterTransform transform) =>
+            transform is ParameterTransform.ScaledLogit or ParameterTransform.LowerLog or ParameterTransform.UpperLog;
+
+        private static Interval ReadBounds(SavedField item, ParameterTransform transform)
         {
-            var lower = item.Required("lower").FiniteNumber();
-            var upper = item.Required("upper").FiniteNumber();
+            if ((transform == ParameterTransform.UpperLog && item.Optional("lower") is not null) ||
+                (transform == ParameterTransform.LowerLog && item.Optional("upper") is not null))
+            {
+                throw item.Invalid("a single bound for a one-sided transform");
+            }
+
+            var lower = transform == ParameterTransform.UpperLog ? double.NegativeInfinity : item.Required("lower").FiniteNumber();
+            var upper = transform == ParameterTransform.LowerLog ? double.PositiveInfinity : item.Required("upper").FiniteNumber();
             return lower < upper ? new Interval(lower, upper)
                 : throw item.Invalid("an upper bound greater than the lower bound");
         }
 
-        private static Support ReadColumnSupport(SavedField column)
+        private Support ReadColumnSupport(SavedField column)
         {
             if (column.Value.ValueKind == JsonValueKind.Object)
             {
                 column.CheckObject("transform", "lower", "upper");
                 var transform = ReadTransform(column.Required("transform"));
-                return transform == ParameterTransform.ScaledLogit ? new Support(transform, ReadBounds(column))
-                    : throw column.Invalid("bounds only for the transform 'scaledLogit'");
+                return HasBounds(transform) ? new Support(transform, ReadBounds(column, transform))
+                    : throw column.Invalid("bounds only for a transform with explicit limits");
             }
 
             var name = ReadTransform(column);
-            return name != ParameterTransform.ScaledLogit ? new Support(name)
-                : throw column.Invalid("bounds for the transform 'scaledLogit'");
+            return !HasBounds(name) ? new Support(name)
+                : throw column.Invalid("bounds for a transform with explicit limits");
         }
 
         private ModelParameter[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
@@ -573,31 +647,42 @@ internal static partial class PosteriorFormat
             var blocks = ReadItems(field, item =>
             {
                 // Version 1 has no bounds, and one transform for each parameter.
-                string[] added = version >= 2 ? ["lower", "upper"] : [];
+                string[] added = version >= 4 ? ["lower", "upper", "proportionGroups"] : version >= 2 ? ["lower", "upper"] : [];
                 item.CheckObject(["name", "length", "dimension", "schema", "transform", .. added]);
                 var transform = item.Required("transform");
                 var mixed = version >= 2 && transform.Value.ValueKind == JsonValueKind.Array;
                 var kind = mixed ? ParameterTransform.Mixed
                     : version >= 4 && transform.Text() == StickBreaking ? ParameterTransform.StickBreaking
                     : ReadTransform(transform);
-                var block = ReadShape(item, dimensions, kind);
+                GroupIndex? groups = null;
+                if (item.Optional("proportionGroups") is { } groupReference)
+                {
+                    if (kind != ParameterTransform.StickBreaking || Position(groupReference, schemas) is not { Population: null } schema)
+                    {
+                        throw groupReference.Invalid("a group schema for proportions");
+                    }
+
+                    groups = schema.Groups[0];
+                }
+
+                var block = ReadShape(item, dimensions, kind, groups);
                 if (kind == ParameterTransform.StickBreaking && item.Optional("schema") is not null)
                 {
                     throw item.Invalid("a vector of proportions without a design");
                 }
 
-                if (version < 2 && block.Transform == ParameterTransform.ScaledLogit)
+                if (version < 2 && HasBounds(block.Transform))
                 {
                     throw Unknown(transform, "transform");
                 }
 
-                if (block.Transform == ParameterTransform.ScaledLogit)
+                if (HasBounds(block.Transform))
                 {
-                    block = block with { Bounds = ReadBounds(item) };
+                    block = block with { Bounds = ReadBounds(item, block.Transform) };
                 }
                 else if (item.Optional("lower") is not null || item.Optional("upper") is not null)
                 {
-                    throw item.Invalid("bounds only for the transform 'scaledLogit'");
+                    throw item.Invalid("bounds only for a transform with explicit limits");
                 }
 
                 // A model calculates the coefficients of a curve, and never samples them.
@@ -615,9 +700,9 @@ internal static partial class PosteriorFormat
 
                 if (mixed)
                 {
-                    if (block.Schema is null || transform.Value.GetArrayLength() != block.Length)
+                    if ((version < 5 && block.Schema is null) || transform.Value.GetArrayLength() != block.Length)
                     {
-                        throw transform.Invalid("one transform per design column");
+                        throw transform.Invalid("one transform per element");
                     }
 
                     var columns = transform.Items(ReadColumnSupport);
@@ -777,6 +862,7 @@ internal static partial class PosteriorFormat
                 {
                     Probability => LikelihoodKind.Probability,
                     Density => LikelihoodKind.Density,
+                    Censored when version >= 5 => LikelihoodKind.Censored,
                     _ => throw Unknown(kindField, "kind of likelihood"),
                 };
                 var length = Whole(item.Required("length"), 1);
@@ -834,9 +920,10 @@ internal static partial class PosteriorFormat
             var length = values.Length / _chains / _draws;
             if (block?.Transform == ParameterTransform.StickBreaking)
             {
-                for (var i = 0; i < values.Length; i += length)
+                var width = length / (block.ProportionGroups?.Count ?? 1);
+                for (var i = 0; i < values.Length; i += width)
                 {
-                    var row = values.Slice(i, length);
+                    var row = values.Slice(i, width);
                     if (_excluded?[i / length] == true ? row.ContainsAny(double.PositiveInfinity, double.NegativeInfinity)
                         : !Multinomial.Valid(row, false))
                     {
@@ -893,7 +980,8 @@ internal static partial class PosteriorFormat
             // A transition that diverged cannot also have stopped at the depth limit.
             var divergences = Whole(field.Required("divergences"), 0, transitions);
             var depthHits = Whole(field.Required("maximumDepthHits"), 0, transitions - divergences);
-            return new MoveDiagnostics(sweeps, Positive(field.Required("stepSize")), Whole(field.Required("maxDepth"), 1, 30),
+            return new MoveDiagnostics(sweeps, ReadStepSize(field.Required("stepSize")),
+                Whole(field.Required("maxDepth"), 1, NutsTrajectory.DepthLimit),
                 transitions, divergences, depthHits, Fraction(field.Required("meanAcceptance")),
                 Fraction(field.Required("parentAcceptanceRate")), Whole(field.Required("distinctParents"), 1, (int)particles))
             {
@@ -909,7 +997,13 @@ internal static partial class PosteriorFormat
                 "scales");
 
             // An update adds its new parameters after all the others.
-            var added = parameters[^Whole(field.Required("newParameters"), 1, parameters.Length)..];
+            var count = Whole(field.Required("newParameters"), 1, parameters.Length);
+            if (count > parameters.Length - _tunedParameters)
+            {
+                throw field.Required("newParameters").Invalid("a number that leaves out the parameters of the original fit");
+            }
+
+            var added = parameters[^count..];
             var values = Values<double>(field.Required("scales"), [added.Sum(parameter => parameter.Length)],
                 value => double.IsFinite(value) && value > 0, "positive numbers");
             var scales = new MoveScale[values.Length];
@@ -1044,16 +1138,18 @@ internal static partial class PosteriorFormat
             return new ResampledPosterior(saved, update, resampling, moves, ancestors);
         }
 
-        private ModelParameter ReadShape(SavedField field, Dimension[] dimensions, ParameterTransform transform)
+        private ModelParameter ReadShape(SavedField field, Dimension[] dimensions, ParameterTransform transform,
+            GroupIndex? groups = null)
         {
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
             var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
+            var sets = groups?.Count ?? 1;
             var valid = transform == ParameterTransform.StickBreaking
-                ? dimension is not null && dimension.Length - 1 == length
+                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0
                 : dimension is null || dimension.Length == length;
             return valid
-                ? new ModelParameter(name, 0, length, dimension, transform, null)
+                ? new ModelParameter(name, 0, length, dimension, transform, null) { ProportionGroups = groups }
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The dimension does not match the length at {field.Path}.");
         }
 
@@ -1128,6 +1224,12 @@ internal static partial class PosteriorFormat
 
         private static double Positive(SavedField field) =>
             field.FiniteNumber() is > 0 and var value ? value : throw field.Invalid("a positive number");
+
+        private static double ReadStepSize(SavedField field)
+        {
+            var step = field.FiniteNumber();
+            return NutsTrajectory.IsValidStepSize(step) ? step : throw field.Invalid("a step size with a positive half step");
+        }
 
         private static double Fraction(SavedField field) =>
             field.FiniteNumber() is >= 0 and <= 1 and var value ? value : throw field.Invalid("a number from 0 to 1");

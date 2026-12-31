@@ -4,11 +4,14 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="BoundaryFitTests.fs" />
     <Compile Include="CategoricalResponseSpecTests.fs" />
     <Compile Include="ResponseFitTests.fs" />
     <Compile Include="CategoricalWlsTests.fs" />
     <Compile Include="CorrespondenceAnalysisTests.fs" />
     <Compile Include="CountTableTests.fs" />
+    <Compile Include="ExactConditionalTests.fs" />
+    <Compile Include="GraphFitTests.fs" />
     <Compile Include="IpfTests.fs" />
     <Compile Include="LogLinearSpecTests.fs" />
     <Compile Include="ModelGraphTests.fs" />

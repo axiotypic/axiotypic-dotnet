@@ -320,7 +320,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
                 continue;
             }
 
-            var width = block.Length / (block.ValueCount - block.Length);
+            var width = block.Length / (block.ProportionGroups?.Count ?? 1);
             for (var start = block.Offset; start < block.Offset + block.Length; start += width)
             {
                 var end = start + width;
@@ -580,16 +580,27 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
 
     private static void EstimateProportions(ModelParameter block, Peak peak, Parabola? shape, Span<BestFitEstimate> estimates)
     {
-        var logits = peak.Point.AsSpan(block.Offset, block.Length).ToArray();
+        var groups = block.ProportionGroups?.Count ?? 1;
+        var width = estimates.Length / groups;
+        for (var g = 0; g < groups; g++)
+        {
+            EstimateGroup(block, peak, shape, estimates.Slice(g * width, width), g);
+        }
+    }
+
+    private static void EstimateGroup(ModelParameter block, Peak peak, Parabola? shape, Span<BestFitEstimate> estimates, int group)
+    {
+        var offset = block.Offset + group * (estimates.Length - 1);
+        var logits = peak.Point.AsSpan(offset, estimates.Length - 1).ToArray();
         for (var j = 0; j < logits.Length; j++)
         {
-            if (peak.Errors[block.Offset + j] is null)
+            if (peak.Errors[offset + j] is null)
             {
-                logits[j] = peak.Rises[block.Offset + j] ? double.PositiveInfinity : double.NegativeInfinity;
+                logits[j] = peak.Rises[offset + j] ? double.PositiveInfinity : double.NegativeInfinity;
             }
         }
 
-        var gradient = new double[block.Length];
+        var gradient = new double[logits.Length];
         var remaining = 1.0;
         var whole = true;
         var empty = false;
@@ -600,7 +611,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             var fraction = VariableDraws.Logistic(logit);
             var complement = VariableDraws.Logistic(-logit);
             var p = remaining * fraction;
-            var name = block.ElementName(i);
+            var name = block.ElementName((group * estimates.Length) + i);
             if (empty || double.IsNegativeInfinity(logit) || (whole && double.IsPositiveInfinity(logit)))
             {
                 estimates[i] = new BestFitEstimate(name, p, null, RangePosition.AtEdge);
@@ -618,7 +629,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
                     gradient[i] = p * complement;
                 }
 
-                var error = shape!.StandardError(block.Offset, gradient);
+                var error = shape!.StandardError(offset, gradient);
                 var near = Math.Min(p, 1 - p) < 1.96 * error;
                 estimates[i] = new BestFitEstimate(name, p, error, near ? RangePosition.NearEdge : RangePosition.Inside);
             }
@@ -633,12 +644,11 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
     {
         var name = parameter.ElementName(element);
         var (transform, bounds) = parameter.SupportAt(element);
-        double At(double u) => VariableDraws.FromCoordinate(u, transform, bounds);
         var (lower, upper) = transform switch
         {
             ParameterTransform.Log => (0, double.PositiveInfinity),
             ParameterTransform.Logit => (0, 1),
-            ParameterTransform.ScaledLogit => (bounds!.Value.Lower, bounds.Value.Upper),
+            ParameterTransform.ScaledLogit or ParameterTransform.LowerLog or ParameterTransform.UpperLog => (bounds!.Value.Lower, bounds.Value.Upper),
             _ => (double.NegativeInfinity, double.PositiveInfinity),
         };
         if (error is not { } width)
@@ -646,10 +656,19 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             return new BestFitEstimate(name, rises ? upper : lower, null, RangePosition.AtEdge);
         }
 
-        // The slope of the declared scale along the coordinate.
-        const double H = 1e-5;
-        width *= transform == ParameterTransform.Identity ? 1 : (At(coordinate + H) - At(coordinate - H)) / (2 * H);
-        var value = At(coordinate);
+        // Transform the standard error with the exact slope. Near a bound two neighboring
+        // values can round to the same number even when the slope is appreciable.
+        var value = VariableDraws.FromCoordinate(coordinate, transform, bounds);
+        width *= transform switch
+        {
+            ParameterTransform.Identity => 1,
+            ParameterTransform.Log => value,
+            ParameterTransform.LowerLog => Math.Exp(coordinate),
+            ParameterTransform.UpperLog => Math.Exp(-coordinate),
+            ParameterTransform.Logit => value * VariableDraws.Logistic(-coordinate),
+            ParameterTransform.ScaledLogit => bounds!.Value.Derivative(coordinate),
+            _ => throw new InvalidOperationException("Unknown support."),
+        };
         var near = value - (1.96 * width) < lower || value + (1.96 * width) > upper;
         return new BestFitEstimate(name, value, width, near ? RangePosition.NearEdge : RangePosition.Inside);
     }

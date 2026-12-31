@@ -24,7 +24,7 @@ var medians = Bootstrap.Replicates(
 Each replicate draws as many observations as the original nonempty sample, independently and
 uniformly with replacement. Use independent observations as the units of resampling. For paired
 data, a single observation can be a pair. `Bootstrap.Mean` returns just the means.
-`Replicates` returns a new array in draw order. Zero iterations return an empty array.
+`Replicates` returns the estimates in draw order. Zero iterations return an empty array.
 
 `ConfidenceInterval` requires at least two replicates. It reports the original statistic, the sample standard deviation
 of the replicates, limits, confidence level, alternative, method and iteration count. The level must be strictly between
@@ -68,6 +68,25 @@ observation, at least two in total. Input order is preserved. A nonfinite estima
 NaN limits and standard error. A nonfinite delete-one estimate invalidates only the BCa limits.
 [Pairs bootstrap intervals](src/Axiotypic.Statistics.Regression/README.md#pairs-bootstrap-intervals)
 use this API for each coefficient or contrast.
+
+### Resample neighboring observations
+
+When observations close in time tend to move together, drawing them one at a time can give intervals that are too
+narrow. Use `BlockReplicates` or `BlockConfidenceInterval` to draw consecutive observations together. Pass a
+`PeriodSequence` with one period per observation, in the same order. For example, take blocks of three months.
+
+```csharp
+double[] monthly = [3, 5, 4, 8, 9, 7, 2, 1, 4, 6, 8, 5];
+DateTime[] dates = [.. Enumerable.Range(0, monthly.Length).Select(i => new DateTime(2024, 1, 1).AddMonths(i))];
+var periods = PeriodSequence.Create(dates, ResamplingFrequency.Monthly);
+var blocks = Bootstrap.BlockConfidenceInterval<double>(
+    monthly, Stats.Mean, periods, blockLength: 3, iterations: 1_999, rng: new Philox(236));
+```
+
+Each block starts at a uniformly chosen observation and wraps from the last observation to the first if needed.
+The last block stops when the resample reaches the original length. Choose a positive block length that lets at
+least two full blocks fit. A block of one gives the ordinary bootstrap draws. Use percentile or basic intervals.
+BCa is unavailable because its jackknife omits individual observations.
 
 ## Jackknife estimates
 
@@ -385,9 +404,9 @@ its stream. The [measurements](benchmarks/Statistical-resampling-performance.md#
 
 ### Track progress and cancel
 
-Pass a fresh `ResamplingProgress` to a seeded call. A display timer can call `Read()` while the worker runs.
-It gets the latest counts across all workers, even if it misses earlier updates. The monitor keeps no samples or
-history. Here `sample` is the array above and `token` is the caller's cancellation token.
+Pass a fresh `ResamplingProgress` to a seeded call, except for the block methods. A display timer can call `Read()`
+while the worker runs. It gets the latest counts across all workers, even if it misses earlier updates. The monitor
+keeps no samples or history. Here `sample` is the array above and `token` is the caller's cancellation token.
 
 ```csharp
 var progress = new ResamplingProgress();
@@ -451,11 +470,12 @@ bootstrap limits and standard error, jackknife bias and standard error, or the p
 applicable. Randomized calls still consume the full set of draws. Exceptions thrown by the callback propagate.
 
 Reuse an `IRandomSource` to continue a stream. Recreate it with the same algorithm, seed and stream and repeat the calls
-to replay a run. All interval methods draw the same bootstrap indices as `Bootstrap.Mean` for the same stream and sample
-length. A randomized independent test shuffles a fresh copy of the pooled data per assignment. A randomized paired
-test uses one 32-bit word per pair, swapping on a zero low bit. A randomized association test shuffles a fresh copy of
-the second sample. Jackknife estimates are deterministic. Use a separate child stream per independent run for parallel
-simulations, for example `new Philox(seed: 292, stream: 37)`. A child index of zero differs from the root stream. The
+to replay a run. Each method of `Bootstrap.ConfidenceInterval` draws the same indices as `Bootstrap.Mean` for the same
+stream and sample length. Block methods draw one starting index per block. A randomized independent test shuffles a
+fresh copy of the pooled data per assignment. A randomized paired test uses one 32-bit word per pair, swapping on a
+zero low bit. A randomized association test shuffles a fresh copy of the second sample. Jackknife estimates are
+deterministic. Use a separate child stream per independent run for parallel simulations, for example
+`new Philox(seed: 292, stream: 37)`. A child index of zero differs from the root stream. The
 [forms that take a seed](#use-several-processor-cores) do this for each replicate.
 
 ## Choosing a budget

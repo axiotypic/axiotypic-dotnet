@@ -42,7 +42,7 @@ conversion.
 
 ## What works today
 
-No guide or API in the repository names these models. Several can be fitted all the same.
+When this plan was proposed, no guide or API in the repository named these models. Several could be fitted all the same.
 
 | Task | Classical | Bayesian |
 | --- | --- | --- |
@@ -185,6 +185,10 @@ do worse. Each person had one ability. The times are single runs on four cores.
 - **A missing row means that the item was not asked.** Two answers from one person to one item are an error. The guide
   must warn that a skipped item is different. If people skip what they find hard, leaving out the row makes them look
   more able.
+- **A person with no answers gets the prior.** The default score is then the mean of the prior, its error is the standard
+  deviation of the prior, and the count of answers is 0. The scores that use no prior have no finite value.
+- **A discrimination must be positive.** A negative one usually means that an answer was coded the wrong way round, so
+  the bank refuses it and says so.
 - **A person can belong to a group.** If age or expected ability decides who gets which items, the caller gives `Fit` a
   group for each person. Each group then has its own mean and spread. Over everyone, the scale still has a mean of 0 and
   a standard deviation of 1. Without the groups the item values are wrong, and nothing in the result shows it, so the
@@ -199,7 +203,8 @@ do worse. Each person had one ability. The times are single runs on four cores.
   and tries again, because a bad item can drag good items with it. `Unresolved` lists what was removed. Those items are
   not in the bank, so they cannot affect a score. In the trial the first two rules found each bad item with few or
   one-sided answers, left the other items as they were without it, and removed none of 1,600 ordinary items. They missed
-  the item that 100 people answered alone. The check for flatness is new and needs its own trial.
+  the item that 100 people answered alone. The check for flatness finds it, and [step 3](#3-items-and-scores) gives the
+  trial that set its limit.
 - **Every group must stay linked.** Setting an item aside can remove the only item that two groups share. After each
   removal, the fit checks that every group still shares an item with the others, directly or through a third group. If
   one does not, the fit fails and names it, and there is no bank. A mean of 0 and a standard deviation of 1 over
@@ -412,17 +417,26 @@ The prototype stopped on the likelihood and missed one value below by 0.0015.
 
 A Newton step divides by the second derivatives of the likelihood, so it fails where the likelihood is flat. Free
 weights for the nodes would always cause that in a short test. The two numbers of an estimated shape join the Newton
-steps instead. Before these steps, and again at the end, scale the second derivatives so that each parameter has a value
-of 1, and find the smallest eigenvalue. It measures the flattest direction. The trial called a fit flat below 10⁻⁴. Fits
-with a normal curve and 10 to 40 items stayed above 0.04, and two groups with one shared item gave 0.0016. One of three
-fits with two numbers and 20 items fell below the limit although ability was normal, so set the limit in a larger trial.
-If the flat direction belongs to one item, set the item aside. If it belongs to a group or to the shape, the fit fails
-and says which.
+steps instead. Before these steps, and again at the end, find the direction in which the answers say the least compared
+with what they would say if each person's ability were known. That share is 1 if nothing is missing and 0 if the
+likelihood is flat. If the flat direction belongs to one item, set the item aside. If it belongs to a group or to the
+shape, the fit fails and says which.
 
-Take standard errors from the second derivatives of the likelihood, without the unresolved items. The trial did not test
-this method. It also gave no errors for an estimated shape or for groups of people. Give none for those until a
-simulation shows that their intervals hold. Save a bank with its prior, and a fit, under the [rules for saved
-files](saved-files.md).
+The first plan was to scale the second derivatives so that each parameter has a value of 1, and to call a smallest
+eigenvalue below 10⁻⁴ flat. A larger trial showed that this does not separate the cases. It fitted the 2PL to 684 sets
+of 3 to 150 items with a normal curve, and changed how many people linked one item to the others. An item that 100
+people answered alone gave values up to 0.15, because at a difficulty of 0 the second derivative of its discrimination
+is itself zero. Ordinary sets gave values down to 1.8 × 10⁻⁶. The share of the complete information was at most 3.6 ×
+10⁻⁸ for the items answered alone, and at least 2.4 × 10⁻⁵ for every other set. The limit is 10⁻⁶.
+
+The same limit works for groups. In 40 sets of two groups that shared one item, the share was at least 0.0028. If they
+shared no item it was at most about 10⁻⁷. Fits with an estimated shape need their own trial.
+
+Take standard errors from the second derivatives of the likelihood, without the unresolved items. In 1,000 sets of 500
+people and 10 items, their 95% intervals held the true values of a 2PL in 95.2% of cases for discrimination and 95.6%
+for difficulty. Errors from the products of each person's first derivatives gave 95.6% and 95.8%. Give no errors for
+an estimated shape or for groups of people until a simulation shows that their intervals hold. Save a bank with its
+prior, and a fit, under the [rules for saved files](saved-files.md).
 
 **Tests.** Match the [reference values](#reference-values). Match a Rasch fit with the mixed model, for the likelihood
 and the items after the conversion. Give a short form to half the people at random, then to the younger half, and then
@@ -533,7 +547,7 @@ checks. The trial did not run it. Real answers must come with a license that all
 
 | Decision | Proposal | Reason and alternative |
 | --- | --- | --- |
-| Whether to build the package | Do steps 1 and 2 now. Start step 3 when a real user has data and can say what the scores are for | Steps 3 to 5 add a package that someone must maintain. The alternative is to stop after step 2 and leave the rest to samples |
+| Whether to build the package | Build it, one task at a time. The maintainer decided this on 30 December 2026 | Someone must maintain the package, and no real use is recorded yet. The use settles choices that are hard to change later, so record it before the package is published. The alternative was to stop after step 2 and leave the rest to samples |
 | Where it goes | A new package | Its data, results and users differ from those of a regression. The alternative is Regression, which already fits the Rasch model |
 | Rasch or 2PL | Both, with no default | The sources disagree. The alternative is a default of 2PL, which both vocabulary papers used |
 | Shape of ability | Normal by default, with a choice to bend it by two numbers | Two numbers removed most of the error with exponential ability, and the fit has one answer or fails. The alternative is a free weight for each node with a fixed rule for stopping. It had smaller errors with exponential ability, but the result depends on the rule |

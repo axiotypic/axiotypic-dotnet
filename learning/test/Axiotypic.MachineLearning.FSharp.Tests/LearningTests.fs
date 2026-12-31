@@ -5,10 +5,12 @@ module Axiotypic.MachineLearning.FSharp.Tests.LearningTests
 
 open System
 open System.Numerics.Tensors
+open System.Threading
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.GaussianProcesses
 open Axiotypic.Statistics.GaussianProcesses
 open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Numerics.Optimization
 open Axiotypic.Numerics.RandomNumbers
 open Xunit
 
@@ -509,6 +511,16 @@ let ``every split accepts F# lists and arrays of labels`` () =
     Assert.Equal<(int * int) list>([ -1, 1; 0, 2; 1, 3 ], validate (Splits.FromAssignments [ 0; 1; -1; 1; 0; 1 ]))
 
 [<Fact>]
+let ``the kernel and candidate views stay with the plan and model`` () =
+    let kernels = [| Kernels.Constant 4.; Kernels.Linear 1. |]
+    let plan =
+        GaussianProcessRegressors.UnknownScale(kernels, ReadOnlySpan [| 1.; 1. |], 0., VarianceScalePrior(1., 1.))
+    let model = plan.Fit(column [| 1. |], [| 2. |])
+    Assert.Same(plan.Kernels, plan.Kernels)
+    Assert.Same(model.Candidates, model.Candidates)
+    Assert.Equal(26. / 9., model.Predict(column [| 2. |])[0], 1e-14)
+
+[<Fact>]
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)
     let y = Array.create 95 1.
@@ -567,6 +579,58 @@ let ``a Gaussian process writes means and variances into arrays`` () =
     Assert.Equal(4.25, mean[0], 12)
     Assert.Equal(31. / 12., variance[0], 12)
     Assert.Equal(5. / 4., variance[1], 12)
+
+// scikit-learn 1.10.0 gave the length scale, at a root of the derivative of its log marginal likelihood.
+[<Fact>]
+let ``a Gaussian process estimates its length scale on request`` () =
+    let hours = [| 0. .. 7. |]
+    let y = Array.map sin hours
+    let start = Kernels.SquaredExponential(variance = 1., lengthScale = 1.)
+    let model = GaussianProcessRegressors.EstimatedLengthScale(start, noiseVariance = 0.01).Fit(column hours, y)
+    let estimate = nonNull model.LengthScaleEstimate
+    Assert.True(estimate.Converged)
+    Assert.Equal(1., estimate.InitialLengthScale)
+    Assert.Equal(1.7986119959747415, estimate.LengthScale, 4e-7)
+
+    let kernel = Kernels.SquaredExponential(variance = 1., lengthScale = estimate.LengthScale)
+    let fixedModel = GaussianProcessRegressors.Exact(kernel, noiseVariance = 0.01).Fit(column hours, y)
+    Assert.Null(fixedModel.LengthScaleEstimate)
+    let query = column [| 2.5; 9. |]
+    Assert.Equal<float>(fixedModel.Predict query, model.Predict query)
+    Assert.Equal<float>(
+        fixedModel.PredictLatent(query).Variance.ToArray(),
+        model.PredictLatent(query).Variance.ToArray()
+    )
+
+[<Fact>]
+let ``a length scale search reports its limits and rejects a bad start`` () =
+    let x = column [| 0. .. 7. |]
+    let y = Array.map sin [| 0. .. 7. |]
+    let start = Kernels.Exponential(variance = 1., lengthScale = 1.)
+    let trend = LinearTrend.Independent(ReadOnlySpan [| 0.; 0. |], ReadOnlySpan [| 1.; 0. |])
+    let plan =
+        GaussianProcessRegressors.EstimatedLengthScale(
+            start,
+            noiseVariance = 0.01,
+            trend = trend,
+            options = LbfgsOptions(MaxIterations = 1)
+        )
+    let estimate = nonNull (plan.Fit(x, y).LengthScaleEstimate)
+    Assert.False(estimate.Converged)
+    Assert.Equal(SolverStatus.IterationLimit, estimate.Status)
+    Assert.True(estimate.LogMarginalLikelihood > estimate.InitialLogMarginalLikelihood)
+
+    for length in [ 0.; -1.; nan ] do
+        Assert.Throws<ArgumentOutOfRangeException>(fun () -> Kernels.Exponential(1., length) |> ignore) |> ignore
+
+    let sum = start + Kernels.Constant(1.)
+    Assert.Throws<ArgumentException>(fun () ->
+        GaussianProcessRegressors.EstimatedLengthScale(sum, noiseVariance = 0.01) |> ignore)
+    |> ignore
+    use source = new CancellationTokenSource()
+    source.Cancel()
+    Assert.Throws<OperationCanceledException>(fun () -> plan.Fit(x, y, cancellationToken = source.Token) |> ignore)
+    |> ignore
 
 [<Fact>]
 let ``predictions accept floats and other numbers`` () =

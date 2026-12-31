@@ -115,11 +115,30 @@ public sealed class SparseClassificationPipelineTests
         Assert.Throws<ArgumentException>("destination", () => model.PredictLabelsInto(large, output));
     }
 
+    [Fact]
+    public void ACancellationThatTheClassifierIgnoresStopsThePipeline()
+    {
+        Action<Recorder, CancellationToken>[] fits =
+        [
+            (classifier, token) => SparsePipeline.Start(Transforms.ScaleSparse()).Then(classifier)
+                .Fit(Column([1, 2]), [0, 1], cancellationToken: token),
+            (classifier, token) => TextPipeline.Start(Transforms.CountWords()).Then(classifier)
+                .Fit(["a", "a a"], [0, 1], cancellationToken: token),
+        ];
+        foreach (var fit in fits)
+        {
+            using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            var classifier = new Recorder(new LabelRule(), source.Cancel);
+            Assert.Throws<OperationCanceledException>(() => fit(classifier, source.Token));
+            Assert.NotNull(classifier.Fitted);
+        }
+    }
+
     private static SparseMatrix<double> Column(double[] values) =>
         SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(values, [values.Length, 1]));
 
     // Keeps what it gets.
-    private sealed class Recorder(LabelRule rule) : ISparseBinaryClassifier<Recorder.Model>
+    private sealed class Recorder(LabelRule rule, Action? afterFit = null) : ISparseBinaryClassifier<Recorder.Model>
     {
         public SparseMatrix<double>? Features { get; private set; }
 
@@ -137,7 +156,9 @@ public sealed class SparseClassificationPipelineTests
             CancellationToken cancellationToken = default)
         {
             (Features, Targets, Options, Token) = (features, targets.ToArray(), options, cancellationToken);
-            return Fitted = new Model(rule);
+            Fitted = new Model(rule);
+            afterFit?.Invoke();
+            return Fitted;
         }
 
         internal sealed class Model(LabelRule rule) : ISparseBinaryClassificationModel

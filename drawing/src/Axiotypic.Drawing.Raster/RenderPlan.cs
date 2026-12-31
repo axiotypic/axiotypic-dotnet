@@ -17,7 +17,7 @@ internal sealed class RenderPlan
     private readonly int _height;
     private readonly Vector4 _background;
 
-    internal RenderPlan(Picture picture, ImageSize size, double scale, Rgba32 background, CancellationToken cancellationToken)
+    internal RenderPlan(Picture picture, RasterSize size, Affine2D transform, Rgba32 background, CancellationToken cancellationToken)
     {
         _limit = new(cancellationToken);
         _cancellationToken = cancellationToken;
@@ -26,7 +26,7 @@ internal sealed class RenderPlan
         _background = Scanlines.Color(background);
         // At most 4 MiB of premultiplied colors. Keep narrow images in one band when possible.
         _rows = Math.Min(_height, 262_144 / _width);
-        Record(picture, Affine2D.Scaling(scale), null, 0);
+        Record(picture, transform, null, 0);
     }
 
     internal void Render(Span<byte> destination, int stride, Action<ReadOnlySpan<byte>>? writeRow = null)

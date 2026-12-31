@@ -395,7 +395,7 @@ public sealed class WeightedGlmTests
             using var source = new CancellationTokenSource();
             var glm = GlmSpec.From(Example(family), weights);
             var trials = 0;
-            Assert.Throws<OperationCanceledException>(() => WeightedGlm.Fit(glm, weights, new(), new(source.Token, _ =>
+            Assert.Throws<OperationCanceledException>(() => WeightedGlm.Fit(glm, new(), new(source.Token, _ =>
             {
                 trials++;
                 source.Cancel();

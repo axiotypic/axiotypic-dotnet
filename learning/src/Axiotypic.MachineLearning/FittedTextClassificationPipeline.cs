@@ -7,15 +7,18 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>A binary classifier that accepts documents and uses only the words learned in training.</summary>
-/// <remarks>Unknown words contribute no counts. An empty document and a document with no known words
+/// <remarks>Unknown words contribute no counts. If <see cref="WordCounter"/> includes pairs, an unknown word still
+/// separates its neighbors, so it can change the prediction. An empty document and a document with no known words
 /// give the same prediction. Prediction borrows the document list for the duration of the call.</remarks>
 /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
 public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRule
     where TModel : ISparseBinaryClassificationModel
 {
-    internal FittedTextClassificationPipeline(FittedWordCounter wordCounter, FittedSparseScaler? scaler, TModel model)
+    internal FittedTextClassificationPipeline(FittedWordCounter wordCounter, FittedSparseScaler? scaler, TModel model,
+        FittedWordWeighter? weighter = null)
     {
         WordCounter = wordCounter;
+        Weighter = weighter;
         Scaler = scaler;
         Model = model;
     }
@@ -23,10 +26,13 @@ public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRul
     /// <summary>Training vocabulary in the order of the model's features.</summary>
     public FittedWordCounter WordCounter { get; }
 
-    /// <summary>Scales learned from the training counts, or null if the model uses raw counts.</summary>
+    /// <summary>Word weights learned from the training counts, or null if the pipeline does not weight the words.</summary>
+    public FittedWordWeighter? Weighter { get; }
+
+    /// <summary>Scales learned from the training counts, or null if the pipeline does not scale the counts.</summary>
     public FittedSparseScaler? Scaler { get; }
 
-    /// <summary>The classifier fitted to the counts after any scaling.</summary>
+    /// <summary>The classifier fitted to the counts after any weights or scales.</summary>
     public TModel Model { get; }
 
     /// <summary>The two labels and the rule for turning a probability into a decision.</summary>
@@ -39,19 +45,19 @@ public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRul
     public SavedTrainingData TrainingData => BinaryClassifierFormat.TrainingDataOf(Model);
 
     /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
-    /// <remarks>The file holds every word of the list as readable text, and the two labels with their threshold. Other
-    /// threads can predict meanwhile. Read the file with <see cref="TextPipeline.LoadClassifier{TModel}"/>.</remarks>
+    /// <remarks>The file holds every word and pair of the list as readable text, and the two labels with their threshold.
+    /// Other threads can predict meanwhile. Read the file with <see cref="TextPipeline.LoadClassifier{TModel}"/>.</remarks>
     /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
     /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
     /// <exception cref="ArgumentNullException">The destination is null.</exception>
-    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the
-    /// steps have different numbers of features, or the file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the steps have
+    /// different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
-        BinaryClassifierFormat.Save(destination, WordCounter, Scaler, Model, limits ?? SavedFileLimits.Default);
+        BinaryClassifierFormat.Save(destination, WordCounter, Weighter, Scaler, Model, limits ?? SavedFileLimits.Default);
 
     void ISaveWithLabelRule.Save(Stream destination, SavedFileLimits limits, LabelRule rule) =>
-        BinaryClassifierFormat.Save(destination, WordCounter, Scaler, Model, limits, rule);
+        BinaryClassifierFormat.Save(destination, WordCounter, Weighter, Scaler, Model, limits, rule);
 
     /// <summary>Returns the probability of the positive label for each document.</summary>
     /// <param name="documents">Documents in prediction order.</param>
@@ -104,9 +110,6 @@ public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRul
             : throw new ArgumentException("Supply one destination element per document.", nameof(destination));
     }
 
-    private SparseMatrix<double> Count(IReadOnlyList<string> documents)
-    {
-        var counts = WordCounter.Transform(documents);
-        return Scaler is null ? counts : Scaler.TransformValidated(counts);
-    }
+    private SparseMatrix<double> Count(IReadOnlyList<string> documents) =>
+        TextPipeline.Change(WordCounter.Transform(documents), Weighter, Scaler);
 }

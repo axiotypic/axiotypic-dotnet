@@ -1,8 +1,8 @@
 # Reference values
 
 The Numerics, DataFrames and Statistics tests compare their results with the JSON files in this directory. Python
-scripts write all of them except `nist.json` and the two [from R](#values-from-r), `intervals.json` and `spread.json`.
-The .NET build and tests only read the files, so they do not need Python or R.
+scripts write all of them except `nist.json` and the three [from R](#values-from-r), `intervals.json`, `spread.json` and
+`growth_rate.json`. The .NET build and tests only read the files, so they do not need Python or R.
 
 The [finite count checks](FiniteCounts.md) use analytic references and small enumerations in the tests themselves.
 
@@ -32,19 +32,26 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
 | `columns.py` | `columns.json` | Covariance and correlation matrices from pandas, and partial correlations from the correlation of regression residuals with SciPy. |
 | `agreement.py` | `agreement.json` | Lin's concordance correlation from NumPy's covariances, and intraclass correlations from the mean squares of NumPy least-squares fits, checked against SciPy's analysis of variance and Cronbach's alpha. |
+| `bins.py` | `bins.json` | pandas intervals between given edges and between quantiles, closed on either side. NumPy checks the positions, and exact fractions give the quantiles. |
 | `uniformity.py` | `uniformity.json` | The [POT-C test](https://arxiv.org/abs/2603.02928) of an even spread, which mpmath calculates from the definitions in the paper, and the p-values and contributions of ArviZ Stats 1.4.0. It stops if SciPy disagrees, or if the contributions of a short sample differ from their definition. |
 | `contingency_tables.py` | `contingency_tables.json` | Cramér's V from SciPy, and mutual information, polychoric correlations and probabilities of two correlated normal variables from mpmath with 90 digits. It stops if two integrals for a probability disagree. |
-| `exact_tests.py` | `exact_tests.json` | P-values of [Fisher's and McNemar's exact tests](../../../src/Axiotypic.Statistics/README.md#exact-tests-for-small-tables), from every table with the same totals and whole-number fractions. It stops if SciPy disagrees. |
+| `exact_tests.py` | `exact_tests.json` | P-values of [Fisher's and McNemar's exact tests](../../../src/Axiotypic.Statistics/README.md#exact-tests-for-small-tables), from every table with the same totals and whole-number fractions, and of the [exact binomial test](../../../src/Axiotypic.Statistics/README.md#exact-test-of-one-proportion), from every count. It stops if SciPy disagrees. |
+| `false_discovery.py` | `false_discovery.json` | [P-values adjusted](../../../src/Axiotypic.Statistics/README.md#adjust-p-values-for-several-tests) with the methods of Benjamini and Hochberg and of Benjamini and Yekutieli, which fractions calculate from the definitions. It stops if SciPy disagrees. |
+| `kruskal_wallis.py` | `kruskal_wallis.json` | The [Kruskal-Wallis test](../../../src/Axiotypic.Statistics/README.md#compare-several-samples-by-rank), with the statistic from fractions and the p-value from mpmath with 50 digits. It stops if SciPy disagrees. |
+| `rank_tests.py` | `rank_tests.json` | P-values of the [Mann-Whitney U test](../../../src/Axiotypic.Statistics/README.md#compare-two-samples-by-rank), from whole-number counts of the label assignments, and normal approximations that mpmath calculates with 50 digits. It lists every assignment for small samples, and stops if a second way of counting or SciPy disagrees. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values and log densities that mpmath calculates to at least 50 digits, and the gamma and beta parameters that suit a range with a known probability. It stops if SciPy disagrees. |
 | `triangular_log_normal.py` | `triangular_log_normal.json` | Probabilities, densities, quantiles and moments of the triangular and log-normal distributions, and log-normal parameters from a mean and a spread, which mpmath calculates to 700 digits. It stops if SciPy disagrees, and it prints how many values SciPy could check. |
 | `noncentral_f.py` | `noncentral_f.json` | Tails, densities, means and variances of the noncentral F distribution, which mpmath calculates from every term of a series or, for a large noncentrality or many degrees of freedom, from an integral. It stops if the two disagree on six points where both work, or if SciPy disagrees. |
 | `noncentral_t.py` | `noncentral_t.json` | Tails, densities, means and variances of the noncentral t distribution, which mpmath calculates from a published series or, for a large noncentrality or many degrees of freedom, from an integral. It stops if the two disagree on five points where both work, or if SciPy disagrees. |
-| `discrete_distributions.py` | `discrete_distributions.json` | Probabilities, their logarithms, tails and quantiles of the Poisson, binomial and hypergeometric distributions, which mpmath calculates to at least 50 digits. It sums the two tails separately, and stops if they do not add up to one or if SciPy disagrees. |
+| `studentized_range.py` | `studentized_range.json` | Tails, densities, means and variances of the [studentized range](../../../src/Axiotypic.Statistics/README.md#largest-difference-between-means), which mpmath calculates with 32 digits from other integrals than the library. It takes about 15 minutes on four cores. It stops if the tails do not add up to one, if two ways to calculate them disagree on five points, or if SciPy disagrees. |
+| `discrete_distributions.py` | `discrete_distributions.json` | Probabilities, their logarithms, tails and quantiles of the Poisson, binomial, hypergeometric and negative binomial distributions, which mpmath calculates to at least 50 digits. It sums the two tails separately, and stops if they do not add up to one or if SciPy disagrees. Some negative binomial counts spread too widely for that. A power series gives their lower tail, and the script stops if the series disagrees with the sums for a case where both work. |
+| `distribution_fits.py` | `distribution_fits.json` | Normal, exponential and Poisson distributions [fitted to samples by maximum likelihood](../../../src/Axiotypic.Statistics/README.md#fit-a-sample), from exact fractions, with log likelihoods that mpmath adds up with 80 digits. It stops if parameters nearby are more likely, or if a search by SciPy's `stats.fit` ends elsewhere. `fixed` records that the search keeps the start of the exponential and Poisson distributions at zero. SciPy cannot search 5 of the 23 samples, which have extreme values. |
 | `lkj.py` | `lkj.json` | Factors, correlations and log densities of the [LKJ prior](../../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior), which mpmath derives from the published density with at least 80 digits. It stops if the closed forms or SciPy disagree. |
 | `random_vectors.py` | `random_sequences.json` | NumPy's seeded words, jumps, uniform draws, bounded integers, shuffles and bootstrap means, and SciPy quantiles of the uniform draws. |
 | `statistical_resampling.py` | `statistical_resampling.json` | SciPy's [bootstrap intervals and permutation tests](../../../Statistical-resampling.md), checked against separate NumPy draws, NumPy's jackknife estimates, and NumPy resampling with a child stream per replicate. |
 | `kernel_density.py` | `kernel_density.json` | SciPy's [density curves](../../../src/Axiotypic.Statistics/README.md#density-curves) at a fixed bandwidth, with and without limits, checked against direct NumPy sums, and the bandwidths that three rules choose. |
+| `multivariate_kernel_density.py` | `multivariate_kernel_density.json` | Logarithms of the [density of several variables](../../../src/Axiotypic.Statistics/README.md#density-of-several-variables), which mpmath adds up from the definition with 60 digits. It stops if SciPy disagrees. |
 | `clustering.py` | `clustering.json` | NumPy distances checked against SciPy, NumPy means and variances, and SciPy linkages, leaf orders and flat clusters. |
 | `tensor_reductions.py` | `tensor_reductions.json` | NumPy and SciPy [statistics along each dimension](../../../Tensor-reductions.md) of a tensor. |
 | `linear_algebra.py` | `linear_algebra.json` | NumPy and SciPy factors and solutions for [QR, LU, Cholesky and triangular systems](../../../Linear-algebra.md). |
@@ -86,15 +93,27 @@ and a paired t test from `t.test` on the sleep data of [Student (1908)](https://
 `1 / qnorm(0.75)`, and interquartile ranges from `IQR` with each of its nine types. The samples are the same sleep data,
 one with ties and one with a single value.
 
+`growth_rate.R` writes `growth_rate.json`. It holds [growth rates](../../../src/Axiotypic.Statistics/README.md#growth-of-a-running-total)
+from `glm` with the `quasipoisson` family and an offset for time. It stops if a fit with the identity link disagrees.
+Libraries in other languages can copy the file to check that they give the same results:
+
+- **`glmDispersion`** is what R gives. `dispersion` is the same value held at 1 or more, and `standardError`, `lower` and
+  `upper` use it. The script also raises a `lower` below zero to zero.
+- **A field that is missing** is not defined. This is NaN in .NET. `glm` cannot fit gains that are all zero, so the script
+  states the result of that case.
+- **`rejected`** gives the reason why a case has no result. The .NET method throws an exception.
+
 The [Regression guide](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how
 to install R and the locked packages. Its commands work in this directory too. To check the files, run:
 
 ```shell
 Rscript intervals.R --check
 Rscript spread.R --check
+Rscript growth_rate.R --check
 ```
 
-The check allows a difference of 5e-14. To lock newer packages, name `jsonlite` and `renv` in `renv::snapshot`.
+The check allows a difference of 5e-14, or 5e-13 for `growth_rate.json`. To lock newer packages, name `jsonlite` and
+`renv` in `renv::snapshot`.
 
 `reference_file.R` holds the functions that every R script here and in the Regression and Bayesian tests uses to load
 its packages, write its file and check it.

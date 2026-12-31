@@ -56,7 +56,9 @@ public sealed partial class ParametricBootstrapTest : IContentSource
     public BootstrapRefits? ReducedRefits { get; private init; }
     /// <summary>Gets the full model's refits if capture was requested.</summary>
     public BootstrapRefits? FullRefits { get; private init; }
-    /// <summary>Whether the Gaussian simulation omitted large fitted means and offsets.</summary>
+    /// <summary>Whether a fixed-effects Gaussian simulation used only the noise, omitting fitted means and offsets.</summary>
+    /// <remarks>A mixed simulation always draws group deviations. For a recorded mixed comparison, see
+    /// <see cref="BootstrapRefits.CenteredFit"/> for any preliminary refit after subtracting population means.</remarks>
     public bool NoiseOnly { get; private init; }
     /// <summary>Gets the streams of the refits in replicate order.</summary>
     public PhiloxStreamRange Streams => new(Seed, Operation, Replicates.Count);

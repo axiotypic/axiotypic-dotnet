@@ -61,7 +61,7 @@ public static class TextDrawing
         // A glyph stays in font units, and the picture around it is scaled. One shape then serves every size.
         foreach (var runs in line.Runs.GroupBy(ScaleOf))
         {
-            // Each face and glyph ID has one shared path. Keep first-use order for the SVG definitions.
+            // Within a scale, keep each shared path in order of first use. All glyphs have the same color.
             var copies = new OrderedDictionary<Path2D, List<PointD>>();
             foreach (var run in runs)
             {

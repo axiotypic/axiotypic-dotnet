@@ -94,9 +94,49 @@ page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)
 let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 ```
 
+### Outline and fill simple shapes
+
+Rectangles, ellipses and circles need no path of their own. Give the geometry first and the pen or color last.
+
+```csharp
+var shapes = new PictureBuilder(new SizeD(120, 50));
+shapes.DrawRectangle(new RectD(5, 5, 30, 40), new Pen(Colors.Black, 1) { Dashes = [4, 2] });
+shapes.FillEllipse(new RectD(45, 10, 30, 30), Colors.SteelBlue);
+shapes.DrawEllipse(new RectD(45, 10, 30, 30), new Pen(Colors.Black, 1));
+shapes.FillCircle(new PointD(100, 25), 15, Colors.Silver);
+shapes.DrawCircle(new PointD(100, 25), 15, new Pen(Colors.Black, 1));
+
+// A square with a round hole.
+var plate = new PathBuilder(FillRule.EvenOdd);
+plate.AddRectangle(new RectD(0, 0, 20, 20));
+plate.AddCircle(new PointD(10, 10), 5);
+```
+
+```fsharp
+open System.Collections.Immutable
+
+let shapes = PictureBuilder(SizeD(120., 50.))
+shapes.DrawRectangle(RectD(5., 5., 30., 40.), Pen(Colors.Black, 1., Dashes = ImmutableArray.Create(4., 2.)))
+shapes.FillEllipse(RectD(45., 10., 30., 30.), Colors.SteelBlue)
+shapes.DrawEllipse(RectD(45., 10., 30., 30.), Pen(Colors.Black, 1.))
+shapes.FillCircle(PointD(100., 25.), 15., Colors.Silver)
+shapes.DrawCircle(PointD(100., 25.), 15., Pen(Colors.Black, 1.))
+
+// A square with a round hole.
+let plate = PathBuilder FillRule.EvenOdd
+plate.AddRectangle(RectD(0., 0., 20., 20.))
+plate.AddCircle(PointD(10., 10.), 5.)
+```
+
+- **Start and direction.** A rectangle starts at its top left, and an ellipse or circle at its right. Dashes start there
+  too. All run clockwise on the page, as in SVG. Under the nonzero rule, nested shapes add to each other. Under the
+  even-odd rule, the inner one is a hole.
+- **Shapes with no area.** They fill nothing. An outline with no width or no height shows as a line. One with neither
+  shows only as the cap of the pen, so the default pen leaves it out.
+
 ## Write it as SVG
 
-Save the page from the last example. The title and description are for people who cannot see the picture.
+Save the page with the three bars. The title and description are for people who cannot see the picture.
 
 ```csharp
 var options = new SvgOptions
@@ -122,9 +162,9 @@ let save () =
 
 ## What to know
 
-- **Coordinates.** X grows to the right and Y grows downward. Every number must be finite. Arithmetic on points,
-  vectors and transforms throws an `OverflowException` if a coordinate or component is too large for a double.
-  `VectorD.Length` returns infinity instead.
+- **Coordinates.** X grows to the right and Y grows downward. Inputs must be finite. Arithmetic on points, vectors
+  and transforms throws `OverflowException` if a calculation overflows, even in an intermediate step.
+  `VectorD.Length` can return infinity.
 - **Points and vectors.** A `PointD` is a position and a `VectorD` is a distance to move. Subtracting two points gives a
   vector. A translation moves a point and leaves a vector unchanged.
 - **Rectangles.** `RectD` takes x, y, width and height, and rejects negative lengths. `RectD.FromCorners` takes two
@@ -139,10 +179,14 @@ let save () =
   solid lines. A transform that enlarges a picture widens its strokes too.
 - **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later
   marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in line.
-- **Rectangles that touch.** Fill them in one `FillRectangles` call. Filled one at a time, a viewer can show a faint
-  line between them.
+- **Rectangles that touch.** Fill them in one `FillRectangles` call to avoid faint seams. Overlaps receive the color
+  once. A rectangle contributes nothing if its opposite edges round to the same coordinate.
 - **Nested pictures.** A clip uses the coordinates of the picture it cuts. Without a clip, even marks beyond the nested
   page can show. `DrawPicture` rejects a transform if `TryInvert` returns `false`.
+- **Named parts.** `DrawPart(picture, name)` draws the marks of another picture in place and remembers their name. It
+  leaves the SVG file unchanged. `MixedSvgWriter` in the
+  [Raster package](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md)
+  uses the name to turn a dense part into a bitmap.
 - **Ink bounds.** `Picture.InkBounds` allows room for the longest corner a pen can draw. With the default miter limit
   of 4, this is twice the pen width from the corner. The bounds can include blank areas, even a whole path whose
   contours cancel each other out.
@@ -163,10 +207,9 @@ let save () =
 
 ### Put several files inline in one page
 
-Every file uses names such as `symbol1` and `clip1` for the shapes and clips that it repeats. If you paste two into one
-HTML page, a browser looks up each name in the whole page. The second file then shows shapes from the first, so its labels
-can have the wrong letters. Separate `img` elements avoid this. To put the files inline instead, write each with a
-different `IdPrefix`.
+By default, the writer names shapes and clips `symbol1`, `clip1` and so on. A browser looks up each name in the whole
+HTML page. If two inline files use the same name, the second can show shapes from the first, even the wrong letters
+in a label. Use separate `img` elements or give each inline file its own `IdPrefix`.
 
 ```csharp
 using var html = File.Create("report.html");

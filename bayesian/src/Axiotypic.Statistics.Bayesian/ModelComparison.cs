@@ -15,8 +15,17 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
     internal object? FitId { get; init; }
     internal ulong FitSeed { get; init; }
 
-    /// <summary>Gets the labels of ordered answers, whose data are positions in this list, or null for other data.</summary>
+    // Null if only the caller says which study the rows are from.
+    internal ScoredStudy? Study { get; init; }
+
+    /// <summary>Gets the labels for answer positions or columns of counts, or null if the response has no labels.</summary>
     internal string[]? Answers { get; init; }
+
+    /// <summary>Gets the original reports if any continuous measurement was censored.</summary>
+    internal ValueRange[]? Ranges { get; init; }
+
+    /// <summary>Gets the entry limits for a truncated sample, before intersection with the distribution's support.</summary>
+    internal Interval[]? Selection { get; init; }
 
     /// <summary>Describes a response of a model, so that every score of it holds the same information.</summary>
     internal static ScoringTarget For(ObservedFactor observed, int[]? groups = null) =>
@@ -24,13 +33,30 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
             observed.Terms.Multivariate?.Columns ?? 1, observed.Target)
         {
             Answers = observed.Answers,
+            Ranges = observed.Ranges,
+            Selection = observed.Selection,
         };
 
     internal string? Mismatch(ScoringTarget other)
     {
+        if (ScoredStudy.FindMismatch(Study, other.Study) is { } difference)
+        {
+            return difference;
+        }
+
         if (Name != other.Name)
         {
             return "The response names differ.";
+        }
+
+        if (!Selection.AsSpan().SequenceEqual(other.Selection))
+        {
+            return "The truncation limits differ.";
+        }
+
+        if (!Ranges.AsSpan().SequenceEqual(other.Ranges))
+        {
+            return "The observed value ranges differ.";
         }
 
         // The distributions can differ. A probability and a density have different units, so their ratio means nothing.
@@ -49,7 +75,7 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
             return "The observed values or their order differ.";
         }
 
-        if (OrderedLogistic.LabelMismatch(Answers, other.Answers) is { } labels)
+        if (AnswerLabels.Mismatch(Answers, other.Answers) is { } labels)
         {
             return labels;
         }
@@ -203,11 +229,19 @@ public sealed class ModelComparison : IContentSource
     /// <summary>Compares like criteria on the same named response, observed values or ranges, trial counts and grouping.</summary>
     /// <remarks>
     /// The distributions can differ, such as binomial and beta-binomial models of the same counts. Both models must
-    /// give probabilities or both must give densities.
+    /// use the same kind of term at each row, with identical limits for censored values.
     /// With observation keys, both scores must have the same ordered keys, scale, conditioning rule and horizon.
     /// Otherwise the caller must ensure that rows identify the same units, including where observed values tie.
     /// Group labels can differ when they assign the same rows to each unit.
+    /// <para>
+    /// A score from <see cref="BayesianLogitResult.LogLikelihood"/> also has the study that its plan was bound to. Compare it only
+    /// with another such score. Both must have the same study and version, and the same columns of row keys, successes and trials.
+    /// Both sets of draws must have passed the check in their plan. A value from <see cref="PredictiveScore.WithExactRefits"/>
+    /// has no study, so a score with one is refused.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentException">The scores differ in something that must be the same, or one of them is not reliable
+    /// enough to compare. The message says which.</exception>
     /// <exception cref="InvalidOperationException">
     /// A score comes from a file. The file does not hold the observed values, so they cannot be compared.
     /// </exception>

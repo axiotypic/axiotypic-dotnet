@@ -54,11 +54,13 @@ public static partial class Validation
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
             acceptsMissingFeatures: Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
+        var classifiers = Array.ConvertAll(candidates, plan => (Plan: plan, Rule: plan.LabelRule));
+        var rule = SharedLabels(classifiers, candidate => candidate.Rule, scoring);
         return new(scoring, scoring.EncodeTraining(rule, targets), rule,
-            Array.ConvertAll(candidates, plan => FoldFitOf(plan, features, targets, cancellationToken,
-                fitWeights: scoring.FitWeights)),
-            (i, run) => FitPlan(candidates[i], features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            Array.ConvertAll(classifiers, candidate => FoldFitOf(candidate.Plan, candidate.Rule, features, targets,
+                cancellationToken, scoring.FitWeights)),
+            (i, run) => FitPlan(classifiers[i].Plan, classifiers[i].Rule, features, targets,
+                scoring.FitWeights?.ToArray(), run, cancellationToken),
             cancellationToken);
     }
 
@@ -73,11 +75,13 @@ public static partial class Validation
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
+        var classifiers = Array.ConvertAll(candidates, plan => (Plan: plan, Rule: plan.LabelRule));
+        var rule = SharedLabels(classifiers, candidate => candidate.Rule, scoring);
         return new(scoring, scoring.EncodeTraining(rule, targets), rule,
-            Array.ConvertAll(candidates, plan => FoldFitOf(plan, features, targets, cancellationToken,
-                fitWeights: scoring.FitWeights)),
-            (i, run) => FitPlan(candidates[i], features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            Array.ConvertAll(classifiers, candidate => FoldFitOf(candidate.Plan, candidate.Rule, features, targets,
+                cancellationToken, scoring.FitWeights)),
+            (i, run) => FitPlan(classifiers[i].Plan, classifiers[i].Rule, features, targets,
+                scoring.FitWeights?.ToArray(), run, cancellationToken),
             cancellationToken);
     }
 
@@ -122,15 +126,33 @@ public static partial class Validation
     {
         internal PlanSelection<TModel> Select(ValidationSplit split, FitOptions? options)
         {
+            var (model, index, report, scores) = SelectAndRefit(split, options,
+                assignments => CheckFolds(rule, targets, assignments, split, scoring.FitWeights));
+            return new PlanSelection<TModel>(model, index, report, scores, scoring.Compared, scoring.Scores?.Primary.Name);
+        }
+
+        // For plans with several classes. The targets are then the positions of the classes.
+        internal MulticlassPlanSelection<TModel> SelectClasses(ValidationSplit split, FitOptions? options)
+        {
+            var classes = scoring.Classes!;
+            var observed = Array.ConvertAll(targets, position => (int)position);
+            var (model, index, report, scores) = SelectAndRefit(split, options,
+                assignments => CheckFoldClasses(classes, observed, assignments, split, scoring.FitWeights));
+            return new MulticlassPlanSelection<TModel>(model, index, new MulticlassValidationResult<TModel>(classes,
+                observed, scoring.ScoreWeights, (CrossValidationResult<TModel>)report), scores);
+        }
+
+        private (TModel Model, int BestIndex, CrossValidationResult BestReport, PlanScores[] Scores) SelectAndRefit(
+            ValidationSplit split, FitOptions? options, Action<int[]> checkFolds)
+        {
             ArgumentNullException.ThrowIfNull(split);
             var run = FitOptions.Resolve(options);
             var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-            CheckFolds(rule, targets, assignments, split, scoring.FitWeights);
+            checkFolds(assignments);
             scoring.Scores?.Progress?.Begin(split.Folds, fits.Length);
             var (index, report, scores) = Compare(fits, assignments, split.Folds, targets, scoring, run,
                 scoring.KeepModels, search: 0);
-            return new PlanSelection<TModel>(Refit(index, run, "on all rows, after it had the best score"), index,
-                report, scores, scoring.Compared, scoring.Scores?.Primary.Name);
+            return (Refit(index, run, "on all rows, after it had the best score"), index, report, scores);
         }
 
         internal NestedValidationResult Evaluate(ValidationSplit outerSplit,

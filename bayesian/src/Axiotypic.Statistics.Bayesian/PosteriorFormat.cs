@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Text.Json;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.GaussianProcesses;
 using Axiotypic.Statistics.Modeling;
 
@@ -26,6 +27,8 @@ internal static partial class PosteriorFormat
     private const string Log = "log";
     private const string Logit = "logit";
     private const string StickBreaking = "stickBreaking";
+    private const string LowerLog = "lowerLog";
+    private const string UpperLog = "upperLog";
     private const string ScaledLogit = "scaledLogit";
 
     private const string SquaredExponential = "squaredExponential";
@@ -36,6 +39,7 @@ internal static partial class PosteriorFormat
 
     private const string Probability = "probability";
     private const string Density = "density";
+    private const string Censored = "censored";
 
     private const string FixedOffset = "fixed";
     private const string LogExposure = "logExposure";
@@ -43,7 +47,7 @@ internal static partial class PosteriorFormat
     // The position of a word is its code in the array, which is also the order of NutsTermination.
     private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
 
-    private static readonly SavedFormat s_format = new("axiotypic.posterior", 4,
+    private static readonly SavedFormat s_format = new("axiotypic.posterior", 5,
         SavedElementType.Float64, SavedElementType.Int32, SavedElementType.UInt8);
 
     public static void Save(Stream destination, ParameterDraws draws, SavedFileLimits limits)
@@ -137,6 +141,7 @@ internal static partial class PosteriorFormat
             foreach (var block in draws.Parameters)
             {
                 Add(block.Schema, block.Dimension);
+                Add(block.ProportionGroups);
             }
 
             foreach (var variable in draws.Variables)
@@ -155,6 +160,14 @@ internal static partial class PosteriorFormat
 
         public int PositionOf(GroupIndex groups) => _positions[groups.LevelsIdentity];
 
+        private void Add(GroupIndex? groups)
+        {
+            if (groups is not null && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
+            {
+                Schemas.Add(new ModelSchema(null, [groups]));
+            }
+        }
+
         private void Add(DesignSchema? schema, Dimension? dimension)
         {
             if (schema is not null && _positions.TryAdd(schema, Schemas.Count))
@@ -168,10 +181,9 @@ internal static partial class PosteriorFormat
             }
 
             Dimensions.Add(dimension);
-            if (dimension.Groups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
-            {
-                Schemas.Add(new ModelSchema(null, [groups]));
-            }
+            Add(dimension.Groups);
+            Add(dimension.RowGroups);
+            Add(dimension.ColumnGroups);
         }
     }
 
@@ -280,6 +292,16 @@ internal static partial class PosteriorFormat
                         json.WriteNumber("schema", labels.PositionOf(groups));
                     }
 
+                    if (dimension.RowGroups is { } rows)
+                    {
+                        json.WriteNumber("rowSchema", labels.PositionOf(rows));
+                    }
+
+                    if (dimension.ColumnGroups is { } columns)
+                    {
+                        json.WriteNumber("columnSchema", labels.PositionOf(columns));
+                    }
+
                     if (dimension.HasTrainingRows)
                     {
                         json.WriteBoolean("trainingRows", true);
@@ -379,6 +401,11 @@ internal static partial class PosteriorFormat
                     json.WriteNumber("schema", labels.PositionOf(schema));
                 }
 
+                if (block.ProportionGroups is { } groups)
+                {
+                    json.WriteNumber("proportionGroups", labels.PositionOf(groups));
+                }
+
                 json.WritePropertyName("transform");
                 if (block.ColumnSupports is { } columns)
                 {
@@ -388,7 +415,8 @@ internal static partial class PosteriorFormat
                         if (column.Bounds is { } interval)
                         {
                             json.WriteStartObject();
-                            json.WriteString("transform", ScaledLogit);
+                            json.WritePropertyName("transform");
+                            WriteTransform(column.Transform);
                             WriteBounds(interval);
                             json.WriteEndObject();
                         }
@@ -422,13 +450,22 @@ internal static partial class PosteriorFormat
             ParameterTransform.Logit => Logit,
             ParameterTransform.ScaledLogit => ScaledLogit,
             ParameterTransform.StickBreaking => StickBreaking,
+            ParameterTransform.LowerLog => LowerLog,
+            ParameterTransform.UpperLog => UpperLog,
             _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
         });
 
         private void WriteBounds(Interval bounds)
         {
-            json.WriteNumber("lower", bounds.Lower);
-            json.WriteNumber("upper", bounds.Upper);
+            if (double.IsFinite(bounds.Lower))
+            {
+                json.WriteNumber("lower", bounds.Lower);
+            }
+
+            if (double.IsFinite(bounds.Upper))
+            {
+                json.WriteNumber("upper", bounds.Upper);
+            }
         }
 
         private void WriteResponses()
@@ -490,6 +527,7 @@ internal static partial class PosteriorFormat
                 {
                     LikelihoodKind.Probability => Probability,
                     LikelihoodKind.Density => Density,
+                    LikelihoodKind.Censored => Censored,
                     _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A kind of likelihood cannot be saved."),
                 });
                 json.WriteNumber("length", item.Units.Count);
@@ -567,6 +605,35 @@ internal static partial class PosteriorFormat
             }
 
             json.WriteEndArray();
+            if (sampler.Warmup(0) is not null)
+            {
+                WriteTuning([.. Enumerable.Range(0, options.Chains).Select(chain => sampler.Warmup(chain)!)]);
+            }
+
+            json.WriteEndObject();
+        }
+
+        private void WriteTuning(WarmupRecord[] chains)
+        {
+            json.WriteStartObject("tuning");
+            json.WriteNumber("parameters", draws.KnownParameterCount);
+            json.WriteStartArray("chains");
+            foreach (var chain in chains)
+            {
+                json.WriteStartObject();
+                SavedJson.WriteFiniteNumber(json, "initialStepSize", chain.InitialStepSize);
+                SavedJson.WriteFiniteNumber(json, "stepSize", chain.StepSize);
+                json.WriteNumber("massUpdates", chain.MassUpdates);
+                SavedJson.WriteFiniteNumber(json, "meanAcceptance", chain.MeanAcceptance);
+                json.WriteNumber("divergences", chain.Divergences);
+                json.WriteNumber("maximumDepthHits", chain.MaximumDepthHits);
+                json.WriteNumber("leapfrogSteps", chain.LeapfrogSteps);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            WriteArray<double>("inverseMass", "sampler.inverseMass", [.. chains.SelectMany(chain => chain.InverseMass)],
+                [chains.Length, chains[0].InverseMass.Length]);
             json.WriteEndObject();
         }
 

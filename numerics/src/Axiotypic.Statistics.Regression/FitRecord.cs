@@ -141,6 +141,7 @@ public sealed class FitRecord
     }
 
     /// <summary>Writes the private record, leaving the stream open.</summary>
+    /// <remarks>The file omits <see cref="MixedFitOptions.UseSeveralStarts"/>. A loaded record uses its default, false.</remarks>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         SavedFile.Write(destination, s_format, SavedTrainingData.None, writer =>
         {
@@ -167,6 +168,7 @@ public sealed class FitRecord
         try
         {
             var fit = content.Required("fit").Value;
+            CheckNames(fit);
             var record = fit.Deserialize(FitRecordJson.Default.FitRecord);
             if (record?.Mixed is { } mixed)
             {
@@ -189,6 +191,23 @@ public sealed class FitRecord
         catch (Exception error) when (error is JsonException or ArgumentException)
         {
             throw new FormatException("Invalid fit record.", error);
+        }
+    }
+
+    // The deserializer rejects an unknown name, but it skips that of a property with JsonIgnore, whatever its value.
+    private static void CheckNames(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var field in element.EnumerateObject())
+            {
+                if (field.Name is nameof(StoppingCriterion) or nameof(EffectiveQuadratureOrder) or nameof(MixedFitOptions.UseSeveralStarts))
+                {
+                    throw new FormatException($"A fit record does not store {field.Name}.");
+                }
+
+                CheckNames(field.Value);
+            }
         }
     }
 
@@ -238,7 +257,7 @@ public sealed class FitRecord
             && (Status != FitStatus.Success ||
                 (Factorization.HasValue && ProjectedGradientNorm >= 0 && ProjectedGradientNorm <= EffectiveTolerance))
             && (Preliminary is null ? Status == FitStatus.MissingData
-                : Preliminary.Mixed is null && Preliminary.Link == Link && Preliminary.Count == population
+                : Preliminary.Mixed is null && Preliminary.Link == Link && Preliminary.Count == population && Preliminary.Policy == Policy
                 && Preliminary.IsValid() && Preliminary.Columns.SequenceEqual(Columns)
                 && (Preliminary.Status == FitStatus.Success || Status == Preliminary.Status));
     }

@@ -33,10 +33,10 @@ Fork paths start in `Internal/SharpAstro/SharpAstro.Fonts.Shaping/`.
 
 ## Read a failure
 
-Under [the tests](test/Axiotypic.Typography.Tests), start with `RunShaperTests.cs`. The raw comparison deliberately
-preserves the prototype's 23 differences across its 56 cases. Of those 56, the mapped comparison differs only
-on vocalized Arabic, which public layout declines. A separate comparison checks 50 feature and language requests.
-Narrow a failure with
+Under [the tests](test/Axiotypic.Typography.Tests), start with `RunShaperTests.cs`. Of the 64 runs in
+`shaping-cases.json`, the prototype comparison uses 56. Before mapping, 12 differ from HarfBuzz on combining marks,
+10 on invisible characters and one on vocalized Arabic. After mapping, only vocalized Arabic differs. Public layout
+declines Arabic. A separate comparison checks 50 feature and language requests. Narrow a failure with
 
 ```shell
 dotnet test --project typography/test/Axiotypic.Typography.Tests --filter-class Axiotypic.Typography.Tests.RunShaperTests
@@ -94,20 +94,20 @@ fork locally. Assess a replacement against the same cases and cost before changi
 
 ## Source review
 
-Reviewed December 27, 2026. Review again by June 27, 2027, before any earlier release and on relevant fixes.
+The source review took place on December 27, 2026, with a Unicode update on December 29. Review again by June 27,
+2027, before any earlier release and on relevant fixes.
 
 - [SharpAstro 3.2.1951](https://github.com/SharpAstro/Fonts.Lib/compare/65775137a7d716babd806a7e3e2272225644741b...c92076b36eac9e275f97aa0edf76e6340724d872)
-  was pinned at the December 19 revision, eight days old. The ten later commits cover color rendering, tint,
+  was pinned at the December 19 revision. The ten later commits cover color rendering, tint,
   distance field measurements, tests and documentation. None changes a copied file. Keep the MIT notice with the fork.
 - [Meziantou.Framework.Unicode 2.0.21](https://github.com/meziantou/Meziantou.Framework/tree/10d1514a62e375d7ce0c259085506734648cf18c/src/Meziantou.Framework.Unicode)
   was published on December 27 and reviewed on December 29. Its
   [generator](https://github.com/meziantou/Meziantou.Framework/commit/2b4f02da73cae9a6faf5067a08fc719de654f323)
   now writes text tables as UTF-8 literals. The bytes of the tables are unchanged.
-  This preview uses Unicode 18 properties and supplies no dictionary
-  or hyphenation service. The dependency carries its own [Unicode notice](https://www.unicode.org/license.txt).
+  Typography uses Unicode 18 properties. The dependency carries its own [Unicode notice](https://www.unicode.org/license.txt).
 - The unchanged DejaVu Sans 2.35 file comes from
   [Matplotlib 3.10.7](https://github.com/matplotlib/matplotlib/tree/v3.10.7/lib/matplotlib/mpl-data/fonts/ttf),
-  dated October 8, 2025, about 14 months earlier. Verify its hash against the font inventory and keep the
+  dated October 8, 2025. Verify its hash against the font inventory and keep the
   [font license](src/Axiotypic.Typography.Fonts.DejaVuSans/LICENSE.txt) in the font package.
 - The unchanged Noto Sans Math 3.000 file, without hints, comes from the
   [Noto font repository](https://github.com/notofonts/notofonts.github.io/tree/08a5a5754f1c3f50860e46818dcc46c8f0878099/fonts/NotoSansMath/unhinted/ttf).

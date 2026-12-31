@@ -369,7 +369,8 @@ shared rules](cancellation-and-progress.md) for cancellation and progress.
 - Say in the documentation how precise the rate is. At a true rate of 80%, the 95% margin is about 2.5 points with 1,000
   studies and 0.8 with 10,000. [Morris and others (2019)][morris] give the wider guidance for simulation studies.
 
-Issue 726 has a batch model and a tutoring model. Use both to decide which parts of the scheduling to make public.
+Issue 726 has a batch model and a tutoring model. Run both through `StudySimulation` before making any other part of the
+scheduling public. The [decision](#decisions) is to add nothing.
 
 **Tests.** Match the exact power of the t test with equal variances within four standard errors. With 100,000 studies of
 5 people in each group and an effect of 0.2, that allows 0.30 points. Welch's test is 0.66 points away, so the wrong
@@ -450,7 +451,8 @@ and 0.6446. The probability of success adds up the same chance only over true ef
 | --- | --- | --- |
 | Order | Exact calculations first | They are fast, have published answers and give simulation something to match. If users mainly plan studies of pupils in classes, or with more than two measurements of each person, start with step 2, because no formula here covers those |
 | Public runner | Yes, in `Axiotypic.Statistics` | Issue 726 waits until a second model needs a runner, and names Modeling and Bayesian as its home. In the trial, t tests and Bayesian fits used the same one. The alternative is to keep it inside a sample |
-| Issue 726 | Its known-answer experiment becomes the test in step 3 | It also asks for reloading and for the batch and tutoring models, which this plan leaves there |
+| Other parts of the scheduling | Keep them in the [Simulations sample][simulations] | The [tutoring models][tutoring-test] and the [batch models][batch-test] need only `StudySimulation`. For the same data and seed, a tutoring fit gives the same numbers with it as with the scheduler of the sample. Two models of the same data get one run each with the same seed, so a failure of one cannot hide a result of the other. To repeat one study, a caller makes its data again from its random stream. The sample also plans second attempts, marks data that cannot be analyzed, and refuses seeds that two fits share. A caller can use another seed for the first and throw an exception for the second. The third matters when someone reads saved runs again. Within one simulation, each study has a seed of its own. Two models of one study share it, which does no harm because each rate comes from the fits of one model |
+| Issue 726 | Its known-answer experiment becomes the test in step 3 | It also asks for saving and reading runs again, which this plan leaves there |
 | Two-sided tests with a planning distribution | Refuse them | A caller can use one side at half the level. The alternative is to accept them and count only the direction that the caller names |
 | A failed study | The rate becomes `NaN`, with bounds | The alternative is a rate over completed studies, which can mislead if hard datasets fail more often |
 
@@ -462,4 +464,7 @@ and 0.6446. The probability of success adds up the same chance only over true ef
 [kruschke]: https://doi.org/10.3758/s13423-016-1221-4
 [kunzmann]: https://doi.org/10.1080/00031305.2021.1901782
 [morris]: https://doi.org/10.1002/sim.8086
+[simulations]: ../bayesian/samples/Simulations/README.md
+[tutoring-test]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Samples/TutoringStudiesTests.cs
+[batch-test]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/BatchStudiesTests.cs
 [vankelecom]: https://doi.org/10.5334/pb.1318

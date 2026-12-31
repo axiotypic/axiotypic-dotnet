@@ -729,13 +729,13 @@ public sealed class SupportAnalysisTests
         Assert.Throws<ArgumentOutOfRangeException>("MaxCells", () => SupportAnalysis.Find(problem, Options with { MaxCells = 0 }, Token));
     }
 
-    private static TableAxis[] Axes(params int[] levels) =>
+    internal static TableAxis[] Axes(params int[] levels) =>
         [.. levels.Select((count, i) => TableAxis.Create<int>(((char)('A' + i)).ToString(), [.. Enumerable.Range(0, count)]))];
 
     private static Generator[] Generators(CountTable table, string model) =>
         [.. model.Split(' ').Select(term => Generator.Of([.. term.Select(letter => table.Axes[letter - 'A'])]))];
 
-    private static CountTable[] Margins(CountTable table, string model) =>
+    internal static CountTable[] Margins(CountTable table, string model) =>
         [.. Generators(table, model).Select(generator => table.Project([.. generator.Axes]))];
 
     private static SupportResult Search(TableAxis[] axes, CountTable[] margins, CellMask? support = null, SupportOptions? options = null)
@@ -744,7 +744,7 @@ public sealed class SupportAnalysisTests
         return options is null ? SupportAnalysis.Find(problem) : SupportAnalysis.Find(problem, options, Token);
     }
 
-    private static LogLinearSpec Model(CountTable table, string model, SamplingPlan plan) =>
+    internal static LogLinearSpec Model(CountTable table, string model, SamplingPlan plan) =>
         LogLinearSpec.Create(table, GeneratorSet.Maximal(Generators(table, model)), plan);
 
     // Search, then repeat the proof from the margins of the model alone.
