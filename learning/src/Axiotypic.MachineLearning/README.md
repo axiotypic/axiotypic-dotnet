@@ -5,6 +5,8 @@ Use this .NET 11 package to predict a number (regression) or a label (classifica
 [score predictions](#score-yes-or-no-predictions) from another model. The package runs on the CPU and works in trimmed
 programs and with Native AOT.
 
+It can also [divide rows into clusters](#divide-rows-into-clusters) without known labels.
+
 Each row describes one observation. The **features** are what you know when making a prediction, such as hours of
 practice. The **target** is what you want to predict, such as a test mark. A feature matrix has shape
 `[observations, features]`. Supply one target per row. The built-in models require finite values and handle the
@@ -18,8 +20,10 @@ intercept themselves.
 | Predict a label from text | [Classify documents](#classify-documents) |
 | Predict an event or its probability | [Fit a classifier](#predict-one-of-two-labels) |
 | Predict one of three or more labels | [Declare the classes](#predict-one-of-several-classes) |
+| Replace many columns with a few | [Find principal components](#reduce-the-number-of-columns) |
 | Estimate performance on new rows | [Validate the entire plan](#validate-a-plan) |
 | Choose settings such as the ridge penalty | [Compare plans](#compare-plans-and-keep-the-best) |
+| Find groups of similar rows | [Fit k-means](#divide-rows-into-clusters) |
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -130,6 +134,85 @@ twice, only the sum of its two slopes is determined. Ridge can handle such a pai
 the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
 rank deficient. Use `Predict` or `PredictInto` to score new rows. Recomputing a prediction from the displayed intercept
 and slopes can lose precision or overflow at extreme scales.
+
+## Reduce the number of columns
+
+Columns often repeat each other. People who do well in one test tend to do well in the next, so one overall mark can
+stand in for both. `Transforms.PrincipalComponents(count)` finds such combinations from the training rows. This is
+principal component analysis (PCA).
+
+The fit subtracts the mean of each column. It then finds the direction in which the rows vary most, which is the first
+**axis**. Each later axis is the direction of largest variance at right angles to the ones before it. `Transform` gives
+the position of a row along each axis, so the result has one column per component.
+
+This example has the marks of four people in two tests.
+
+```csharp
+var marks = Tensor.Create(new double[] { 0, 0, 1, 2, 2, 1, 3, 3 }, [4, 2]);
+var components = Transforms.PrincipalComponents(count: 1).Fit(marks);
+double share = components.ExplainedVariances[0] / components.TotalVariance; // 0.9
+
+var newMarks = Tensor.Create(new double[] { 4, 2 }, [1, 2]);
+Tensor<double> overall = components.Transform(newMarks);
+Tensor<double> restored = components.Reconstruct(overall);
+Console.WriteLine($"{overall[0, 0]:F3} stands for {restored[0, 0]:F3} and {restored[0, 1]:F3}");
+// 2.121 stands for 3.000 and 3.000
+```
+
+```fsharp
+let marks =
+    Tensor.Create([| 0.; 0.; 1.; 2.; 2.; 1.; 3.; 3. |], ReadOnlySpan<nativeint>([| 4n; 2n |]))
+
+let components = Transforms.PrincipalComponents(count = 1).Fit marks
+let share = components.ExplainedVariances[0] / components.TotalVariance // 0.9
+
+let newMarks = Tensor.Create([| 4.; 2. |], ReadOnlySpan<nativeint>([| 1n; 2n |]))
+let overall = components.Transform newMarks
+let restored = components.Reconstruct overall
+let at row column (data: Tensor<float>) = data[ReadOnlySpan<nativeint> [| row; column |]]
+printfn $"{at 0n 0n overall:F3} stands for {at 0n 0n restored:F3} and {at 0n 1n restored:F3}"
+// 2.121 stands for 3.000 and 3.000
+```
+
+**Why 2.121?** Both tests have a mean of 1.5. The axis gives both the same weight, 1/√2. The new marks are 2.5 and 0.5
+above the means, so the component is (2.5 + 0.5)/√2, or about 2.121. `Reconstruct` goes back along the axis by that
+distance and returns 3 for both tests. The difference between 4 and 2 is what the projection lost.
+
+**How much it keeps.** `ExplainedVariances` gives the variance along each axis. It is 2.25 here, and the total is 2.5, so
+the component keeps 90% of the variance. The variance divides by the number of rows n, as `Standardize` does.
+scikit-learn and the R function `prcomp` divide by n − 1, so their variances are larger by the factor n/(n − 1). The
+shares are the same.
+
+**Units matter.** A weight in grams has a million times the variance of the same weight in kilograms, and would take
+over the first axis. If your columns have different units, call `Transforms.Standardize().Fit(x)` first. Fit the
+components to the result of its `Transform`, and use both fitted transforms on new rows.
+
+**How many to keep.** `count` can be at most the number of columns, and at most one less than the number of rows.
+The rows must also vary in that many independent directions. `Rank` reports how many there are. If you ask for more,
+`Fit` throws `InvalidOperationException`, because the rows would not determine the last axis. A constant column adds no
+direction. Neither does a column that is a multiple of another. A component with a small variance can still matter for
+the target, so compare [held-out predictions](#validate-a-plan) with and without the reduction.
+
+**Signs and ties.** An axis and its opposite are equally good. The fit makes the largest entry of each axis positive.
+If two components have equal variances, any pair of axes in their plane is equally good, and the order of the training
+rows can change the choice. If both fits keep every component with that variance, compare their reconstructions, not
+their axes. If `count` keeps only some of them, the reconstructions can differ too. So keep all of the tied components
+or none. To check, fit one more component. If its variance equals the last one you keep, up to rounding, `count` splits
+a tie.
+
+**Large values that cancel.** A new row can be far from the training rows and still have a small component, because large
+terms cancel. The model then adds the terms again with more digits. The axes are themselves rounded to about 16 digits,
+so such a component is still uncertain by about 10⁻¹⁶ of the row's distance from the means.
+
+**Clusters.** To group rows by their components, [fit both steps together](#find-clusters-after-a-projection).
+
+**Validation.** The means and axes depend on the rows, so each fold must learn its own. `Pipeline` does not accept
+principal components yet. Until it does, fit them inside a regressor of your own that derives from `Regressor<TModel>`.
+The [tests][component-regressor] have a short one that fits ridge regression to the components.
+
+**Time and memory.** The fit copies the matrix twice and decomposes it directly, without forming covariances. The
+[measurements][component-benchmark] give times and peak memory for several sizes. The cancellation token takes effect
+before and after the decomposition, but not during it.
 
 ## Fit features that are mostly zero
 
@@ -926,6 +1009,113 @@ Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `M
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
 probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
 probabilities of a row must not depend on the other rows.
+
+## Divide rows into clusters
+
+`Clusterers.KMeans` divides rows into the number of **clusters** that you ask for, without targets. Each cluster has a
+**center**, the mean of its rows. The fit looks for centers that make the sum of the squared distances from the rows to
+their centers small. The model then gives each new row the number of the closest center.
+
+```csharp
+var visits = Tensor.Create(new double[] { 0, 2, 8, 10 }, [4, 1]);
+KMeansModel clusters = Clusterers.KMeans(clusters: 2).Fit(visits, new FitOptions { Seed = 42 });
+double sum = clusters.SumOfSquaredDistances; // 4: every row is 1 away from its center, 1 or 9.
+
+var newVisits = Tensor.Create(new double[] { 3, 7, -5 }, [3, 1]);
+int[] assigned = clusters.Assign(newVisits); // The first and last rows get the same number.
+```
+
+```fsharp
+let visits = column [| 0.; 2.; 8.; 10. |]
+let clusters = Clusterers.KMeans(clusters = 2).Fit(visits, FitOptions(Seed = 42UL))
+let sum = clusters.SumOfSquaredDistances // 4: every row is 1 away from its center, 1 or 9.
+
+let newVisits = column [| 3.; 7.; -5. |]
+let assigned = clusters.Assign newVisits // The first and last rows get the same number.
+```
+
+The numbers run from 0 and have no order or meaning. Another seed can number the same clusters differently. Read the
+centers from `clusters.Centers`, which has one row per cluster.
+
+Before you rely on the clusters:
+
+* **Put the features on one scale.** A feature with large numbers counts for more in a distance. Fit
+  `Transforms.Standardize()` on the training rows, and apply the same fitted scaler to new rows.
+* **Choose the number of clusters yourself.** The sum falls as you add clusters, down to 0 when every different row has
+  its own. The smallest sum therefore cannot tell you how many there are. The fit finds clusters even in rows without
+  groups.
+* **Use several starts.** A fit can stop at clusters that other first centers would improve. It starts 10 times by
+  default and keeps the smallest sum. More starts take longer and find a smaller sum more often, but cannot promise the
+  smallest one.
+
+To supply the first centers yourself, use `KMeansFrom`. Cluster `i` starts from row `i`, and the fit makes no random
+choices.
+
+```csharp
+var first = Tensor.Create(new double[] { 0, 10 }, [2, 1]);
+KMeansModel fromZeroAndTen = Clusterers.KMeansFrom(first).Fit(visits);
+int[] middle = fromZeroAndTen.Assign(Tensor.Create(new double[] { 5 }, [1, 1])); // 0
+```
+
+```fsharp
+let first = column [| 0.; 10. |]
+let fromZeroAndTen = Clusterers.KMeansFrom(first).Fit visits
+let middle = fromZeroAndTen.Assign(column [| 5. |]) // [| 0 |]
+```
+
+The centers are 1 and 9, and 5 lies halfway between them. If several centers are equally close, the lowest number wins.
+Rounding of the distances can also decide between centers that are this close.
+
+The same seed, rows and settings give the same clusters with any number of workers. A fit needs at least as many
+different rows as clusters. If a center loses all its rows, it moves to the row that is farthest from its own center, so
+no cluster of a fitted model is empty.
+
+A start ends when no row changes its cluster, or when an iteration lowers the sum by no more than the share `tolerance`,
+by default 0.001%. A start that needs more than `maxIterations` does not count. If none is left, the fit throws an
+`InvalidOperationException` rather than return centers that are still moving.
+
+The fit compares rows with centers in blocks, so the distances take at most 512 KiB for each worker. See
+[time and memory](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/KMeans.md) for
+measurements. [Save the model](#save-clusters) to assign rows in another program.
+
+### Find clusters after a projection
+
+With many columns, small random differences in each of them add up and can hide the groups. You can [reduce the number
+of columns](#reduce-the-number-of-columns) first and compare the components instead. `ProjectionPipeline` fits both
+steps to the same training rows. The fitted pipeline then projects each new row and gives it the number of the closest
+center.
+
+```csharp
+var scores = Tensor.Create(new double[] { 0, 0, 2, 2, 8, 8, 10, 10 }, [4, 2]);
+var reduced = ProjectionPipeline.Start(Transforms.PrincipalComponents(count: 1))
+                                .Then(Clusterers.KMeans(clusters: 2));
+FittedKMeansPipeline groups = reduced.Fit(scores, new FitOptions { Seed = 42 });
+
+var newScores = Tensor.Create(new double[] { 1, 3, 9, 7, 3, 1 }, [3, 2]);
+int[] numbers = groups.Assign(newScores); // The first and last rows get the same number.
+```
+
+```fsharp
+let scores =
+    Tensor.Create([| 0.; 0.; 2.; 2.; 8.; 8.; 10.; 10. |], ReadOnlySpan<nativeint>([| 4n; 2n |]))
+
+let reduced =
+    ProjectionPipeline.Start(Transforms.PrincipalComponents(count = 1)).Then(Clusterers.KMeans(clusters = 2))
+
+let groups = reduced.Fit(scores, FitOptions(Seed = 42UL))
+
+let newScores = Tensor.Create([| 1.; 3.; 9.; 7.; 3.; 1. |], ReadOnlySpan<nativeint>([| 3n; 2n |]))
+let numbers = groups.Assign newScores // The first and last rows get the same number.
+```
+
+`groups.Components` gives the means and axes, and `groups.Model` the clusters. A center has one value per component. First
+centers for `KMeansFrom` therefore also need one column per component.
+
+* **Put the features on one scale yourself.** The pipeline does not do so. If your columns have different units, call
+  `Transforms.Standardize().Fit(x)`, and use its `Transform` on the training rows and on every new row. The saved file
+  does not hold that step.
+* **What the projection drops is gone.** Two groups that differ only in a dropped direction end up in one cluster. A
+  component with a small variance can still separate groups, so look at the clusters for more than one `count`.
 
 ## Validate a plan
 
@@ -2341,6 +2531,51 @@ do not know which classifier a pipeline holds, put `IBinaryClassificationModel` 
 [a sparse model](#save-a-sparse-model). The errors, limits and advice on files from other people are the same as for a
 pipeline that ends in a regressor.
 
+### Save clusters
+
+A [k-means model](#divide-rows-into-clusters) and a [pipeline that projects first](#find-clusters-after-a-projection)
+have the same `Save` method. Each has its own `Load`. This continues the example with a projection.
+
+```csharp
+using (var file = File.Create("groups.pipeline"))
+{
+    groups.Save(file);
+}
+
+using var savedGroups = File.OpenRead("groups.pipeline");
+FittedKMeansPipeline loadedGroups = FittedKMeansPipeline.Load(savedGroups);
+int[] laterNumbers = loadedGroups.Assign(newScores); // The same numbers as groups.Assign(newScores)
+```
+
+```fsharp
+open System.IO
+
+let saveGroups (pipeline: FittedKMeansPipeline) path =
+    use file = File.Create path
+    pipeline.Save file
+
+let loadGroups path =
+    use file = File.OpenRead path
+    FittedKMeansPipeline.Load file
+```
+
+For clusters without a projection, call `clusters.Save(file)` and then `KMeansModel.Load(file)`. If you use the wrong
+`Load`, the error names the right one.
+
+The file holds the means, axes and centers. The clusters keep their numbers, and a row that is equally close to several
+centers still gets the lowest one. Columns have no names, so pass new rows with the same columns in the same order as in
+training. A loaded model cannot continue training.
+
+After a projection, the last digits of a component can depend on the processor and the version of .NET, as they do
+without a file. A row that is almost equally close to two centers can then get the other cluster. Clusters without a
+projection do not have this difference.
+
+**Privacy.** `TrainingData` is `None`, because the file holds no list of training rows. A center can still show one.
+Each center is the mean of the rows that its cluster had before the last iteration. If that was one row, or several
+equal rows, the center is that row, or its components. The last iteration can then move rows. A center can therefore
+show a training row even if its cluster has several rows at the end. The errors, limits and advice on files from other
+people are the same as for [a pipeline that ends in a regressor](#save-and-load-a-pipeline).
+
 ### Save a classifier for documents
 
 A classifier fitted to documents saves its words, any scales, its coefficients and its decision rule in one file.
@@ -2400,6 +2635,8 @@ For predictions with a variance, use the exact Gaussian process regressor in
 [Axiotypic.MachineLearning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md).
 It is a separate package and fits into the same pipelines.
 
+[component-regressor]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.MachineLearning.Tests/PrincipalComponentsTests.cs
+[component-benchmark]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/PrincipalComponents.md
 [search-space]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md

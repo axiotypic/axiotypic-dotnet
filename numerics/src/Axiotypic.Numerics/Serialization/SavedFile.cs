@@ -128,13 +128,13 @@ internal sealed class SavedFile
         Span<byte> start = stackalloc byte[SavedFileHeader.Alignment];
         BinaryPrimitives.WriteUInt64LittleEndian(start, headerLength);
 
-        // An analysis plan is JSON with no header. Its text has no zero bytes, but the last byte of a header length that is
-        // within any limit is zero.
+        // An analysis plan or a public report is JSON with no header. Its text has no zero bytes, but the last byte of a
+        // header length that is within any limit is zero.
         if (start[0] == '{' && start[^1] != 0)
         {
             var text = input.ReadText(start, (int)Math.Min(limits.MaxManifestBytes, limits.MaxFileBytes));
-            var (planFormat, planVersion) = SavedFormat.Read(SavedField.Parse(text, limits.MaxDepth, "$", "the file"));
-            return new SavedFileInfo(planFormat, planVersion, trainingData: null, text.Length);
+            var (textFormat, textVersion) = SavedFormat.Read(SavedField.Parse(text, limits.MaxDepth, "$", "the file"));
+            return new SavedFileInfo(textFormat, textVersion, trainingData: null, text.Length);
         }
 
         var header = ReadHeader(input, headerLength, limits);

@@ -15,6 +15,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// fewer the degrees of freedom, the more likely are values that are many scales away. The standard deviation is finite
 /// only above two degrees of freedom and then exceeds the scale. With many degrees of freedom the distribution is close
 /// to a normal one.
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3664.htm">
+/// Student's t distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 public sealed class StudentTDistribution : ContinuousDistribution
 {

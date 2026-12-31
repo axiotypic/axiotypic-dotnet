@@ -316,6 +316,54 @@ let ``A replication with a changed plan says what changed and why`` () =
         Assert.Equal((PlanPart.Method, Some "score"), (difference.Part, Option.ofObj difference.Name))
         Assert.True((Option.ofObj difference.Earlier).IsNone)
 
+/// What the authors say about both studies. The C# half makes the same choices.
+let private createReport (record: RunRecord) =
+    let disclosure =
+        Disclosure
+            .Create(AnalysisKind.Planned, "https://example.org/analysis, commit 4f2a", "Ask the data committee.")
+            .WithRemark("The counts are made up.")
+            .WithSignificantDigits(2)
+            .ReleaseDetails("wald", "standardError")
+
+    match Option.ofObj record.Request.Parent with
+    | None -> PublicReport.Create(record, disclosure.ReleaseReason "nuts")
+    | Some _ -> PublicReport.Create(record, disclosure)
+
+let private saveReport (report: PublicReport) =
+    use stream = new MemoryStream()
+    report.Save stream
+    stream.ToArray()
+
+[<Fact>]
+let ``A public report has only what its authors release`` () =
+    let record = createRecord (createPlan ())
+    let report = createReport record
+    let effect = Assert.Single report.Outcomes[0].Effects
+    Assert.Equal((1.2, -0.45, 2.9, 0.95), (effect.Estimate, effect.Lower, effect.Upper, effect.Level))
+    Assert.Equal((true, 0.86), effect.Details.TryGetNumber "standardError")
+    Assert.Equal(Some "No start had a finite density.", Option.ofObj report.Outcomes[1].Reason)
+
+    let withheld = [ for item in report.Withheld -> item.Part, Option.ofObj item.MethodId ]
+
+    Assert.Equal<(WithheldPart * string option) list>(
+        [
+            WithheldPart.Rows, None
+            WithheldPart.Fingerprints, None
+            WithheldPart.Digits, None
+            WithheldPart.ExpectedGrid, None
+        ],
+        withheld
+    )
+
+    let text = Text.Encoding.UTF8.GetString(saveReport report)
+    Assert.DoesNotContain(record.RowFingerprint, text)
+    Assert.DoesNotContain(record.RowFingerprint, string report)
+    Assert.Contains("Ask the data committee.", string report)
+
+    // The authors of this record did not say that the plan came first.
+    let exploratory = Disclosure.Create(AnalysisKind.Exploratory, "commit 4f2a", "Nobody can get the rows.")
+    Assert.Contains("The analysis is exploratory.", string (PublicReport.Create(record, exploratory)))
+
 [<Fact>]
 let ``A setting is found by its name and type`` () =
     let settings = createPlan().Methods[0].Settings
@@ -343,6 +391,12 @@ let private saveAll folder =
     File.WriteAllBytes(Path.Combine(folder, "study.bits"), bits plan)
     File.WriteAllBytes(Path.Combine(folder, "original.run"), saveRecord (createRecord plan))
     File.WriteAllBytes(Path.Combine(folder, "replication.run"), saveRecord (createReplication (createRecord plan)))
+    File.WriteAllBytes(Path.Combine(folder, "original.report.json"), saveReport (createReport (createRecord plan)))
+
+    File.WriteAllBytes(
+        Path.Combine(folder, "replication.report.json"),
+        saveReport (createReport (createReplication (createRecord plan)))
+    )
 
 [<Fact>]
 let Save () = inFolder (fun folder _ -> saveAll folder)
@@ -368,7 +422,26 @@ let Load () =
         // The replication starts from the record in the file, which the other language can have made.
         use stream = new MemoryStream(bytes)
         let bytes = File.ReadAllBytes(Path.Combine(folder, "replication.run"))
-        Assert.Equal<byte>(bytes, saveRecord (createReplication (RunRecord.Load stream))))
+        Assert.Equal<byte>(bytes, saveRecord (createReplication (RunRecord.Load stream)))
+
+        // Each report says what this language says about the record, and can be made again from its own file.
+        for name, earlier, reason, estimates in
+            [
+                "original", None, Some "No start had a finite density.", [ 1.2 ]
+                "replication", Some "original", None, []
+            ] do
+            use stream = File.OpenRead(Path.Combine(folder, $"{name}.run"))
+            let record = RunRecord.Load stream
+            let bytes = File.ReadAllBytes(Path.Combine(folder, $"{name}.report.json"))
+            Assert.Equal<byte>(bytes, saveReport (createReport record))
+            use stream = new MemoryStream(bytes)
+            let report = PublicReport.Load stream
+            Assert.Equal<byte>(bytes, saveReport (PublicReport.Create(record, report.Disclosure)))
+            Assert.Equal((name, "v1", 9, 4101UL), (report.StudyId, report.Revision, report.RowCount, report.Seed))
+            Assert.Equal(AnalysisKind.Planned, report.Disclosure.Kind)
+            Assert.Equal(earlier, Option.ofObj report.Parent |> Option.map _.StudyId)
+            Assert.Equal(reason, Option.ofObj report.Outcomes[1].Reason)
+            Assert.Equal<float list>(estimates, [ for effect in report.Outcomes[0].Effects -> effect.Estimate ]))
 
 [<Theory>]
 [<Trait("Tier", "Functional")>]
@@ -386,7 +459,7 @@ let ``a plan saved in one language binds in a new process of the other`` writer 
 
         try
             do! ExchangeProcess.run writer (writerClass + ".Save") FolderVariable folder.FullName
-            Assert.Equal(4, folder.GetFiles().Length)
+            Assert.Equal(6, folder.GetFiles().Length)
             do! ExchangeProcess.run reader (readerClass + ".Load") FolderVariable folder.FullName
         finally
             folder.Delete true
