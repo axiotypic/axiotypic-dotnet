@@ -651,9 +651,11 @@ to its directory.
 
 For each point, the file holds these values:
 
-- **`positions`** are unconstrained coordinates in the order of `coordinates`. The first five are near the posterior:
-  each parameter lies within one standard deviation of the reference mean. The references leave out `theta_trans` and
-  `f_tilde`, which have standard normal priors, so the script keeps those within 1 of zero. The other five are random.
+- **`positions`** are unconstrained coordinates in the order of `coordinates`. The first five are near the posterior,
+  and the other five are random. Near the posterior, each parameter that the model samples and the reference summarizes
+  lies within one posterior standard deviation of its reference mean. The references do not summarize `theta_trans` and
+  `f_tilde`, which have standard normal priors, so the script draws those within 1 of zero. The parameters `theta` and
+  `f` are calculated from them, and can lie far from their own means.
 - **`logDensities`** and **`gradients`** include every constant in Stan's density and the change of variables for each
   bounded parameter.
 - **`values`** are the parameters in the order of `parameters`. The tests use them to check that a coordinate means the
@@ -665,9 +667,16 @@ Run the check from this directory:
 uv run --locked --group stan stan_gradients.py --check
 ```
 
-This compares the file with new results and writes nothing. The versions of BridgeStan and Stan must match. The numbers
+This compares the file with new results and writes nothing. The versions of BridgeStan and Stan must match, and so must
+the posteriordb commit, the seed and the number of points near the posterior. Every number must be finite. The numbers
 can differ by 1e-9 of the largest one at the same point, or of 1 if that is larger, because another compiler or processor
 can round differently.
+
+After you change the comparison, run its own tests. They need neither a compiler nor a download:
+
+```shell
+uv run --locked --group stan python -m unittest
+```
 
 ## NIST posteriors
 

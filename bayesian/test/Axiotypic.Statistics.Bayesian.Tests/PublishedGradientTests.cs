@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Axiotypic.Numerics;
+using Xunit.Sdk;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -26,6 +27,8 @@ public sealed class PublishedGradientTests
     {
         Assert.Equal(PublishedPosteriorTests.Names.Select(row => row.Data), Names.Select(row => row.Data));
         Assert.Equal(s_published.GetProperty("commit").GetString(), s_reference.GetProperty("commit").GetString());
+        // With fewer points near the posterior, the deliberate errors would have less to fail at.
+        Assert.Equal(5, s_reference.GetProperty("near").GetInt32());
         Assert.All(s_cases.EnumerateArray(), test =>
         {
             Assert.Equal(10, test.GetProperty("positions").GetArrayLength());
@@ -98,6 +101,18 @@ public sealed class PublishedGradientTests
         };
         var near = Evaluate(name, model).Take(s_reference.GetProperty("near").GetInt32());
         Assert.All(near, point => Assert.True(Gap(point.Expected, point.Gradient) > Limit));
+    }
+
+    // LINQ's Max ignores a NaN beside a number, so a broken derivative or parameter could pass.
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void AGapNeedsFiniteValues(double value)
+    {
+        Assert.Equal(0.25, Gap([1, 2], [1, 2.5]));
+        Assert.ThrowsAny<XunitException>(() => Gap([1, 2], [1, value]));
+        Assert.ThrowsAny<XunitException>(() => Gap([1, value], [1, 2]));
+        Assert.ThrowsAny<XunitException>(() => Gap([1, value], [1, value]));
     }
 
     private static JsonElement Data(string name) =>
@@ -184,6 +199,7 @@ public sealed class PublishedGradientTests
     private static double Gap(double[] expected, double[] actual)
     {
         Assert.Equal(expected.Length, actual.Length);
+        Assert.All(expected.Concat(actual), value => Assert.True(double.IsFinite(value)));
         return expected.Zip(actual, (x, y) => Math.Abs(x - y)).Max() / Math.Max(1, expected.Max(Math.Abs));
     }
 

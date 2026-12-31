@@ -35,7 +35,10 @@ CHECK_LIMIT = 1e-9
 
 
 def near(name, summaries, rng):
-    """Choose a value within one posterior standard deviation of the reference mean."""
+    """Choose a value for a parameter that the model samples.
+
+    It lies within one posterior standard deviation of the reference mean, or within 1 of zero without a reference.
+    """
     parameter, *index = name.split(".")
     if parameter in STANDARD_NORMAL:
         return rng.uniform(-1, 1)
@@ -90,12 +93,20 @@ def build_tools():
 
 
 def gap(old, new):
-    """Return the largest difference, relative to the largest number in the old list or to 1."""
+    """Return the largest difference, relative to the largest number in the old list or to 1.
+
+    The gap is infinite if any number is not finite. max() can drop a NaN, depending on its place.
+    """
+    if not all(map(math.isfinite, (*old, *new))):
+        return math.inf
     return max(abs(a - b) for a, b in zip(old, new, strict=True)) / max(1, *map(abs, old))
 
 
-def differences(saved, cases):
-    for old, new in zip(saved, cases, strict=True):
+def differences(saved, result):
+    for key in ("commit", "versions", "seed", "near"):
+        if saved[key] != result[key]:
+            yield f"{key}: the file has {saved[key]}, and this run used {result[key]}"
+    for old, new in zip(saved["cases"], result["cases"], strict=True):
         for key in ("name", "coordinates", "parameters"):
             if old[key] != new[key]:
                 yield f"{new['name']}: {key} differ"
@@ -103,8 +114,8 @@ def differences(saved, cases):
             for point, pair in enumerate(zip(old[key], new[key], strict=True)):
                 if not gap(*pair) <= CHECK_LIMIT:
                     yield f"{new['name']}: {key} differ by {gap(*pair):.1e} at point {point}"
-        for point, pair in enumerate(zip(old["logDensities"], new["logDensities"], strict=True)):
-            if not math.isclose(*pair, rel_tol=CHECK_LIMIT, abs_tol=CHECK_LIMIT):
+        for point, (a, b) in enumerate(zip(old["logDensities"], new["logDensities"], strict=True)):
+            if not gap([a], [b]) <= CHECK_LIMIT:
                 yield f"{new['name']}: the log densities differ at point {point}"
 
 
@@ -132,9 +143,8 @@ def main():
     versions = {"bridgestan": version("bridgestan"), "stan": stan_version}
     if check:
         saved = json.loads(Path(__file__).with_name(FILENAME).read_text(encoding="utf-8"))
-        found = [] if saved["versions"] == versions else [f"The versions differ. This run used {versions}."]
-        found += differences(saved["cases"], cases)
-        if found:
+        result = {"commit": COMMIT, "versions": versions, "seed": SEED, "near": NEAR, "cases": cases}
+        if found := list(differences(saved, result)):
             sys.exit("\n".join([f"{FILENAME} differs in {len(found)} places.", *found]))
         print(f"{FILENAME} matches.")
     else:

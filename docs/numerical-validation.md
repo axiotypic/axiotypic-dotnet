@@ -226,8 +226,13 @@ random noise, and it runs on every build. The [guide to the reference
 values](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#gradients-from-stan) says how to
 run Stan again.
 
-- **Points.** Each model has five points within one posterior standard deviation of the reference mean, and five random
-  ones within 2 of zero in unconstrained coordinates.
+- **Points.** Each model has five points near the posterior, and five random ones within 2 of zero in unconstrained
+  coordinates. Near the posterior, each parameter that the model samples and the reference summarizes lies within one
+  posterior standard deviation of its reference mean.
+- **Standard normal parameters.** Eight Schools and the Gaussian process with Poisson data also sample values with
+  standard normal priors, `theta_trans` and `f_tilde`. The references do not summarize them, so they lie within 1 of
+  zero. The parameters calculated from them, `theta` and `f`, can lie far from their own means. For the Gaussian
+  process, 54 of the 55 values of `f` at the first five points are more than one standard deviation away.
 - **Limit.** At each point, the largest difference in any derivative may be 1e-8 of the largest derivative, or of 1 if
   that is larger. The [comparison with PyMC](../bayesian/benchmarks/PyMCComparison/README.md) uses the same limit. It was
   fixed before the first comparison.
