@@ -1898,6 +1898,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
@@ -2036,6 +2037,64 @@ the counts.
 A missing value gives NaN for both U and the p-value. An infinite value counts as the largest or the smallest. If all the
 values are equal, only one U is possible and the p-value is 1, where SciPy's approximation can give NaN. Values tie only
 if they are exactly equal, so round calculated values first if tiny differences should not count.
+
+### Compare several samples by rank
+
+`KruskalWallisTest.IndependentSamples` ranks the values of two or more independent samples together and compares the mean
+ranks. It uses only the order of the values. If one value is already larger than all the others, increasing it leaves the
+result unchanged.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [27, 31, 29, 35, 30];
+double[] second = [33, 38, 36, 40, 35, 41];
+double[] third = [25, 28, 24, 30, 26];
+
+var ranks = KruskalWallisTest.IndependentSamples([first, second, third]);
+var h = ranks.Statistic;                 // 11.27
+var degrees = ranks.DegreesOfFreedom;    // 2
+var chance = ranks.PValue;               // 0.0036
+var smallest = ranks.SmallestSampleSize; // 5
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let first = [| 27.; 31.; 29.; 35.; 30. |]
+let second = [| 33.; 38.; 36.; 40.; 35.; 41. |]
+let third = [| 25.; 28.; 24.; 30.; 26. |]
+
+let ranks = KruskalWallisTest.IndependentSamples [| first; second; third |]
+let h = ranks.Statistic   // 11.27
+let chance = ranks.PValue // 0.0036
+
+// A list of series needs its type.
+let columns: IReadOnlySeries<float> list = [ Series.Create first; Series.Create second; Series.Create third ]
+let same = KruskalWallisTest.IndependentSamples columns
+```
+
+- **What a small p-value means.** It is evidence that the samples do not all come from one distribution. The test does not
+  say which samples differ, so it does not replace a comparison of each pair.
+- **Different spreads.** A small p-value points to larger values in one population only if the distributions have similar
+  shapes and spreads. Take 10 values with a standard deviation of 10 and 100 values with one of 1, from normal
+  distributions with the same mean. The p-value was below 0.05 in 24% of 20,000 simulated data sets. With 55 values in
+  each sample, it was in 9%.
+- **Medians.** The test compares medians only if the distributions have the same shape and spread. If one is wider or
+  leans to one side, the test can reject although the medians are equal.
+- **Ties.** Equal values get their mean rank, and the statistic allows for them. If all values are equal, the statistic
+  and the p-value are NaN.
+- **Small samples.** The p-value comes from a chi-squared approximation, so check `SmallestSampleSize`. A common rule is
+  that every sample should have at least five values. For the samples [1, 2], [3, 4] and [5, 6], the approximation gives
+  0.102. Only 6 of the 90 ways to share out the six ranks give a statistic as large, so the exact p-value is 0.067.
+- **Many ties.** The approximation can also be poor for larger samples if most values are equal. Take nine zeros and a one
+  in the first sample, and 90 zeros in the second. The approximation gives 0.0027. The one is in the smaller sample in 10
+  of its 100 possible places, so the exact p-value is 0.10.
+- **Input.** Pass a list of arrays or of series, which can differ in length. An empty sample, or a missing or infinite
+  value, throws `NumericsArgumentException`.
+
+Do not use it for repeated measurements of the same subjects, because it treats every value as independent.
 
 ### Adjust p-values for several tests
 
