@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -143,7 +144,7 @@ internal sealed class MarginalLikelihood
             {
                 var person = _data.ItemPeople[i];
                 var part = counts.Slice(_first[person], _counts[person]);
-                TensorPrimitives.Add(part, GetWeights(person), part);
+                PinnedPrimitives.Add(part, GetWeights(person), part);
                 if (_data.ItemAnswers[i])
                 {
                     abilitySum += Means[person];
@@ -247,7 +248,7 @@ internal sealed class MarginalLikelihood
         for (var i = _data.PersonStarts[person]; i < _data.PersonStarts[person + 1]; i++)
         {
             var table = _data.PersonAnswers[i] ? _logYes : _logNo;
-            TensorPrimitives.Add(part, table.AsSpan(_data.PersonItems[i] * NodeCount + from, part.Length), part);
+            PinnedPrimitives.Add(part, table.AsSpan(_data.PersonItems[i] * NodeCount + from, part.Length), part);
         }
     }
 
