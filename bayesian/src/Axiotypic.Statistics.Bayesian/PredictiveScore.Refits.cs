@@ -53,7 +53,7 @@ public sealed partial class PredictiveScore
     /// </param>
     /// <param name="workers">Maximum simultaneous refits. Each fit runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
-    /// <param name="progress">Optional synchronous reports, one at a time, from worker threads. See <see cref="RefitProgress"/>.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, on the threads that run the attempts. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Stops scheduling and interrupts fitting and scoring. Returns the partial report.</param>
     /// <exception cref="ArgumentException">The worker count or a fit setting is invalid, or a seed repeats the original fit.</exception>
     /// <exception cref="InvalidOperationException">The score lacks scalar LOO rows or training data.</exception>

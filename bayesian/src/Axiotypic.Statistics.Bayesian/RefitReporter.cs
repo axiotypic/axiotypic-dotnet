@@ -37,9 +37,11 @@ internal sealed class RefitReporter(Action<RefitProgress>? callback, int schedul
             {
                 callback(new RefitProgress(job, status, _completed, scheduled));
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested
+                && error.CancellationToken == cancellationToken)
             {
-                // The callback checked the caller's token. The refit checks it too.
+                // The callback checked the caller's token. The refit checks it too. Another token, such as that of a
+                // display, says nothing about the refits.
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {

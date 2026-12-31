@@ -269,16 +269,19 @@ match followed.ProgressFailure with
 
 - **When it runs.** Each attempt reports `Running` before it builds its model. If the sampling checks pass, it reports
   `Scoring`, or `Estimating` for `Influence`. It then reports its outcome. An attempt that never starts reports nothing.
-- **Where it runs.** A refit calls the callback on its own worker thread and waits for it to return. Calls never
-  overlap, so a slow callback holds up the other workers. Forecasts run one at a time on the calling thread.
+- **Where it runs.** The callback runs on the thread that runs the attempt, and the attempt waits for it to return. That
+  can be the thread that made the call, even with several workers. Forecasts always run there, one at a time. Do not wait
+  in the callback for that thread, for example to update a user interface. It can be blocked until the refits end, and
+  the program would then hang. Calls never overlap, so a slow callback holds up the other workers.
 - **How many fits run at once.** `workers` sets the limit. Each fit runs its chains on one worker, so the refits ignore
   `MaxDegreeOfParallelism` in the options. Forecasts have no `workers` argument.
 - **If it throws.** The report keeps the first exception in `ProgressFailure`, and the callback gets no more reports. The
   refits continue, and their results, statuses and counts do not change. An exception from your model goes to `Failure`
   on its attempt instead. An `OutOfMemoryException` still ends the whole call.
 - **How to stop the work.** Cancel the token that you pass as `cancellationToken`. The call returns a partial report with
-  the finished attempts, and the others are `Canceled` or `NotStarted`. The callback can cancel the token or check it. An
-  `OperationCanceledException` from the callback is not a failure once the token is canceled.
+  the finished attempts, and the others are `Canceled` or `NotStarted`. The callback can cancel the token or check it.
+  Once the token is canceled, an `OperationCanceledException` with that same token is not a failure. One with another
+  token is, for example if the display has its own.
 
 ## Keep the inputs of a regression
 

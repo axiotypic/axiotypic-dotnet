@@ -17,7 +17,7 @@ public sealed partial class PredictiveScore
     /// <param name="rebuild">A fresh model per split. Use Model.LeaveOut for fixed, common inputs.</param>
     /// <param name="workers">Maximum concurrent builders and fits. Each sampler runs its chains on one worker.</param>
     /// <param name="checks">Sampling checks for both the full and omitted fits, or null for defaults.</param>
-    /// <param name="progress">Optional synchronous reports, one at a time, from worker threads. See <see cref="RefitProgress"/>.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, on the threads that run the attempts. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Interrupts refits and returns completed work and all unfinished keys.</param>
     /// <exception cref="ArgumentException">The posterior, target, keys, scalar or schedule is incompatible.</exception>
     /// <exception cref="InvalidOperationException">The score does not support row influence or the full fit failed its check.</exception>

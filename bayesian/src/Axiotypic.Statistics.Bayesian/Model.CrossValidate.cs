@@ -39,7 +39,7 @@ public sealed partial class Model
     /// <param name="units">One key per row. Rows with the same key get one joint score. Omit it to score each row.</param>
     /// <param name="workers">The most fits at the same time. Each one runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
-    /// <param name="progress">Optional synchronous reports, one at a time, from worker threads. See <see cref="RefitProgress"/>.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, on the threads that run the attempts. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Stops the remaining work. The report has the completed work.</param>
     /// <returns>The attempts and scores. The report says if the fits kept the priors and inputs.</returns>
     /// <remarks>

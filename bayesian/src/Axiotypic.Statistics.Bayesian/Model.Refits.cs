@@ -182,7 +182,7 @@ public sealed partial class Model
     /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
     /// <param name="workers">The most refits at the same time. Each one runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
-    /// <param name="progress">Optional synchronous reports, one at a time, from worker threads. See <see cref="RefitProgress"/>.</param>
+    /// <param name="progress">Optional synchronous reports, one at a time, on the threads that run the attempts. See <see cref="RefitProgress"/>.</param>
     /// <param name="cancellationToken">Stops the remaining work. The report has the completed work.</param>
     /// <remarks>
     /// A fit fails if only its held-out rows use a parameter without a prior. The report keeps the error and the other fits.

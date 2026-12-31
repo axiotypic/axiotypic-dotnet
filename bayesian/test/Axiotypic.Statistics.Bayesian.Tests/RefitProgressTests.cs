@@ -166,6 +166,34 @@ public sealed class RefitProgressTests
         Assert.NotSame(error, result.Failures[2]);
     }
 
+    [Theory]
+    [InlineData(nameof(Model.RefitFlagged))]
+    [InlineData(nameof(PredictiveScore.Influence))]
+    [InlineData(nameof(Model.CrossValidate))]
+    [InlineData(nameof(Model.ValidateForecasts))]
+    public void ACanceledDisplayHasFailedEvenAfterTheBatchIsCanceled(string operation)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var display = new CancellationTokenSource();
+        display.Cancel();
+        var events = new List<(int Slot, RefitStatus Status)>();
+        var result = Run(operation, 1, _ => { }, (slot, item) =>
+        {
+            events.Add((slot, item.Status));
+            if (slot == 1)
+            {
+                stop.Cancel();
+                display.Token.ThrowIfCancellationRequested();
+            }
+        }, stop.Token);
+        var error = Assert.IsType<OperationCanceledException>(result.ProgressFailure);
+        Assert.Equal(display.Token, error.CancellationToken);
+        Assert.Equal([RefitStatus.Succeeded, RefitStatus.Canceled, RefitStatus.NotStarted, RefitStatus.NotStarted], result.Statuses);
+        Assert.NotSame(error, result.Failures[1]);
+        Assert.Equal((1, RefitStatus.Running), events[^1]);
+        Assert.Equal(4, events.Count);
+    }
+
     private static RefitStatus PhaseOf(RefitStatus status) => status == RefitStatus.Estimating ? RefitStatus.Scoring : status;
 
     // Each operation schedules four attempts. The builder and the callback get the position of the attempt.
