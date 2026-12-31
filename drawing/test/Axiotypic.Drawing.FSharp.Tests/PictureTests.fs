@@ -48,6 +48,16 @@ let ``A pen can be copied with one option changed`` () =
     Assert.NotEqual(dashed, Pen dashed)
 
 [<Fact>]
+let ``The constructor of a pen can be used as a function`` () =
+    // Without the type, F# would choose the constructor that copies a pen.
+    let makePen: Rgba32 * float -> Pen = Pen
+    let thin = makePen (Colors.Navy, 1.)
+    Assert.Equal((Colors.Navy, 1.), (thin.Color, thin.Width))
+
+    let pens = [ Colors.Red, 1.; Colors.Blue, 2. ] |> List.map Pen
+    Assert.Equal<float list>([ 1.; 2. ], pens |> List.map _.Width)
+
+[<Fact>]
 let ``A picture stays the same after its builder changes`` () =
     let builder = PictureBuilder(SizeD(100., 100.))
     let empty = builder.Build()

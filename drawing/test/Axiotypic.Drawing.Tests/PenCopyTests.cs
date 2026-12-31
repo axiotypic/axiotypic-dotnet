@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Json;
 using System.Xml.Linq;
 using Axiotypic.Drawing.Raster;
 
@@ -98,6 +99,37 @@ public class PenCopyTests
         Assert.False(s_custom.Equals(copy));
         Assert.False(s_custom == copy);
         Assert.Equal(2, new HashSet<Pen> { s_custom, copy, s_custom }.Count);
+    }
+
+    [Fact]
+    public void APenSurvivesARoundTripThroughJson()
+    {
+        Pen[] pens = [s_custom, new(s_custom), new(Colors.Black, 1.5), new(s_custom) { Dashes = [] }];
+        Assert.All(pens, pen =>
+        {
+            var read = JsonSerializer.Deserialize<Pen>(JsonSerializer.Serialize(pen));
+
+            Assert.NotNull(read);
+            Assert.Equal((pen.Color, pen.Width, pen.Join, pen.Cap), (read.Color, read.Width, read.Join, read.Cap));
+            Assert.Equal((pen.MiterLimit, pen.DashPhase), (read.MiterLimit, read.DashPhase));
+            Assert.Equal(pen.Dashes, read.Dashes);
+            Assert.Equal(pen.DashCycle, read.DashCycle);
+        });
+    }
+
+    [Fact]
+    public void JsonFromTheLastReleaseStillReads()
+    {
+        // Version 0.27.0 wrote this.
+        var pen = JsonSerializer.Deserialize<Pen>(
+            """
+            {"Color":{"R":0,"G":0,"B":128,"A":255},"Width":2,"Join":2,"Cap":2,"MiterLimit":7,"Dashes":[3,1,2],"DashPhase":-1.5}
+            """);
+
+        Assert.NotNull(pen);
+        Assert.Equal((Colors.Navy, 2, LineJoin.Bevel, LineCap.Square), (pen.Color, pen.Width, pen.Join, pen.Cap));
+        Assert.Equal((7, -1.5, 12), (pen.MiterLimit, pen.DashPhase, pen.DashCycle));
+        Assert.Equal([3, 1, 2], pen.Dashes);
     }
 
     [Theory]

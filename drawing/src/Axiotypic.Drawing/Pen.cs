@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Drawing;
 
@@ -16,6 +17,7 @@ public sealed class Pen
     /// <param name="color">The color of the stroke.</param>
     /// <param name="width">The width in logical units. A pen with no width draws nothing.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not finite.</exception>
+    [JsonConstructor] // With two public constructors, System.Text.Json has to be told which one reads a pen.
     public Pen(Rgba32 color, double width)
     {
         Color = color;
