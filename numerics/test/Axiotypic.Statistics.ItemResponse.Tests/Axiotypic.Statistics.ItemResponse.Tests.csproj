@@ -7,5 +7,7 @@
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.ItemResponse/Axiotypic.Statistics.ItemResponse.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
   </ItemGroup>
 </Project>

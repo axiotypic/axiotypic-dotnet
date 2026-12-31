@@ -79,4 +79,18 @@ public sealed class ReadmeTests
 
         Assert.Equal(950, held);
     }
+
+    [Fact]
+    public void TheFitMatches()
+    {
+        var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
+        var fit = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+
+        var milk = fit.Items[2];
+        var (easiest, hardest) = milk.GetDifficultyInterval(level: 0.95);
+
+        Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", milk.ToString());
+        Assert.Equal((-0.76, -0.51), (Math.Round(easiest, 2), Math.Round(hardest, 2)));
+        Assert.Equal("0.50 with an error of 0.66", fit.Bank.Score(s_answers, cancellationToken: Token)["Zoe"].ToString());
+    }
 }

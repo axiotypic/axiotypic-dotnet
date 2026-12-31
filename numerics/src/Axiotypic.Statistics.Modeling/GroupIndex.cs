@@ -30,8 +30,8 @@ public abstract class GroupIndex
     public ReadOnlySpan<int> Codes => _codes;
 
     /// <summary>Copies the row keys and assigns codes using the series' equality rules and resolved level order.</summary>
-    /// <remarks>Supply explicit levels for a series without categories. With category metadata, an explicit
-    /// order takes precedence. Otherwise the same ordering rules apply as for a categorical predictor.</remarks>
+    /// <remarks>Supply levels for a series without categories. For an unordered category set you can choose the
+    /// key order. For an ordered set any supplied levels must match its order.</remarks>
     public static GroupIndex<T> Create<T>(IReadOnlySeries<T> series, T[]? levels = null)
         where T : notnull, IEquatable<T> => Create(DesignMatrixBuilder.SeriesName(series), series, levels);
 
@@ -39,7 +39,8 @@ public abstract class GroupIndex
         where T : notnull, IEquatable<T>
     {
         var lookup = DesignMatrixBuilder.Levels(name, series, levels);
-        return new GroupIndex<T>(name, lookup, Encode(name, lookup, series.AsReadOnlySpan(), nameof(series)));
+        var values = FrameSeries<T>.Values(series, nameof(series));
+        return new GroupIndex<T>(name, lookup, Encode(name, lookup, values, nameof(series)));
     }
 
     private protected static int[] Encode<T>(string name, CategoryLookup<T> lookup, ReadOnlySpan<T> values,
@@ -86,14 +87,15 @@ public abstract class GroupIndex
                 nameof(design));
         }
 
-        if (design.Schema.Inputs.FirstOrDefault(input => input.Name == Name) is not { } shared)
+        if (design.Schema.FindMainEffect(Name) is not { } term)
         {
             return;
         }
 
         // The factor may use a different key order, reference or contrast coding.
         // Compare the fitted encoding of each key, never the raw group codes.
-        var first = design.Schema.Term(Name).ColumnIndices[0];
+        var shared = term.Inputs[0];
+        var first = term.ColumnIndices[0];
         var expected = new double[shared.ColumnCount];
         for (var row = 0; row < RowCount; row++)
         {

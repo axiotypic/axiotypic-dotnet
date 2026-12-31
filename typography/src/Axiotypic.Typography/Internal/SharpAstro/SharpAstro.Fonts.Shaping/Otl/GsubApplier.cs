@@ -22,26 +22,22 @@ namespace Axiotypic.Typography.Internal.SharpAstro.Otl;
 /// </summary>
 internal static class GsubApplier
 {
-    // Ligatures with more components than this are not supported (real ligatures are 2–4;
-    // the cap bounds the stack buffer for matched component indices).
+    // Bound the stack buffers for matched component indices and output glyphs and classes.
     private const int MaxComponents = 16;
-
-    // Multiple-substitution sequences longer than this are not supported (real decompositions
-    // are 2–4 glyphs; the cap bounds the stack buffers for the output glyphs/classes).
     private const int MaxSequence = 32;
 
     public static bool Apply(LookupRunner runner, Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapeBuffer buffer, ref int i, int depth)
+        ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         var font = runner.Font;
         return lookup.Type switch
         {
             1 => ApplySingle(subtable, font, buffer, ref i),
-            2 => ApplyMultiple(subtable, font, buffer, ref i),
+            2 => ApplyMultiple(subtable, font, buffer, ref i, stack),
             3 => ApplyAlternate(subtable, font, buffer, ref i),
-            4 => ApplyLigature(lookup, subtable, font, buffer, ref i),
-            5 => SequenceContext.ApplyContext(runner, lookup, subtable, buffer, ref i, depth),
-            6 => SequenceContext.ApplyChainedContext(runner, lookup, subtable, buffer, ref i, depth),
+            4 => ApplyLigature(lookup, subtable, font, buffer, ref i, stack),
+            5 => SequenceContext.ApplyContext(runner, lookup, subtable, buffer, ref i, stack),
+            6 => SequenceContext.ApplyChainedContext(runner, lookup, subtable, buffer, ref i, stack),
             // The runner applies 8 (reverse chaining) back-to-front via ApplyReverseChain. It gets here only from
             // inside another lookup, where the format does not allow it.
             _ => throw LayoutException.Unsupported($"has type {lookup.Type} inside another lookup"),
@@ -143,10 +139,11 @@ internal static class GsubApplier
     /// <summary>
     /// Type 2 — one glyph expands to a sequence (e.g. a <c>ccmp</c> decomposition). The
     /// output glyphs share the input's cluster; <c>i</c> advances past them all. A
-    /// zero-length sequence deletes the glyph (<c>i</c> stays, now pointing at the glyph
-    /// that shifted into place — HarfBuzz's behavior).
+    /// zero-length sequence deletes the glyph and leaves <c>i</c> in place. OpenType
+    /// forbids empty sequences, but some fonts use them and HarfBuzz accepts them.
     /// </summary>
-    private static bool ApplyMultiple(ReadOnlySpan<byte> subtable, ShapingFont font, ShapeBuffer buffer, ref int i)
+    private static bool ApplyMultiple(ReadOnlySpan<byte> subtable, ShapingFont font, ShapeBuffer buffer, ref int i,
+        LookupStack stack)
     {
         var r = new BigEndianReader(subtable);
         var format = r.ReadUInt16();
@@ -200,6 +197,11 @@ internal static class GsubApplier
         }
 
         buffer.ReplaceWithSequence(i, outGlyphs, outClasses);
+        if (glyphCount != 1)
+        {
+            stack.Replace(i, glyphCount);
+        }
+
         i += glyphCount; // deletion (glyphCount 0) leaves i on the shifted-in glyph
         return true;
     }
@@ -253,7 +255,7 @@ internal static class GsubApplier
     }
 
     private static bool ApplyLigature(Lookup lookup, ReadOnlySpan<byte> subtable,
-        ShapingFont font, ShapeBuffer buffer, ref int i)
+        ShapingFont font, ShapeBuffer buffer, ref int i, LookupStack stack)
     {
         var r = new BigEndianReader(subtable);
         var format = r.ReadUInt16();
@@ -311,6 +313,12 @@ internal static class GsubApplier
             {
                 CheckGlyph(font, ligatureGlyph);
                 buffer.Ligate(components[..matchedCount], ligatureGlyph, font.Gdef.FindGlyphClass(ligatureGlyph));
+                // Work backward so the remaining component positions are still valid.
+                for (var c = matchedCount - 1; c > 0; c--)
+                {
+                    stack.Replace(components[c], 0);
+                }
+
                 i++; // one glyph now sits where the first component was
                 return true;
             }

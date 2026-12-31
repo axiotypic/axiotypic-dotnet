@@ -169,6 +169,11 @@ module ModelProgram =
     let groupEffectsWith name block prior (coefficients: CoefficientExpr) (coordinates: GroupCoordinates) =
         Step(fun context -> context.GroupEffects(name, block, prior, coefficients, coordinates))
 
+    // The compiler copies this into the caller, which cannot see the constructor of Step.
+    let inline zeroSumEffects name dimension (scale: ^Scale) =
+        let input = ((^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput) scale)
+        Step.ofFunc (Func<ModelScope, Expr>(fun context -> context.ZeroSumEffects(name, input, dimension)))
+
     let observe name (spec: RegressionSpec) beta = Step(fun context -> context.Observe(name, spec, beta))
 
     let observeWithEffects name spec beta delta =

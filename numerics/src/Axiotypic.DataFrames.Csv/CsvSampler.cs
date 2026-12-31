@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using Axiotypic.DataFrames.Import;
 
 namespace Axiotypic.DataFrames.Csv;
@@ -9,6 +10,7 @@ internal sealed class CsvSampler
 {
     private readonly int _maxRecords;
     private CsvColumnPreview[] _columns = [];
+    private ImmutableArray<string>[] _tokens = [];
     private int _count;
 
     internal CsvSampler(int maxRecords, CsvOptions options)
@@ -22,8 +24,17 @@ internal sealed class CsvSampler
     internal CsvOptions Options { get; }
     internal bool NeedsRecord => _count < _maxRecords;
 
-    internal void Header(CsvRecords records) =>
-        _columns = records.Header().Select(name => new CsvColumnPreview(name)).ToArray();
+    internal void Header(CsvRecords records)
+    {
+        var names = records.Header();
+        _columns = new CsvColumnPreview[names.Count];
+        _tokens = new ImmutableArray<string>[names.Count];
+        for (int i = 0; i < names.Count; i++)
+        {
+            _columns[i] = new CsvColumnPreview(names[i]);
+            _tokens[i] = Options.Tokens(names[i]);
+        }
+    }
 
     internal void Add(CsvRecords records)
     {
@@ -41,7 +52,7 @@ internal sealed class CsvSampler
             }
 
             var value = records.Field(i);
-            if (TextColumn.IsMissing(value, Options.Tokens(column.Name)))
+            if (TextColumn.IsMissing(value, _tokens[i]))
             {
                 column.MissingCount++;
                 continue;

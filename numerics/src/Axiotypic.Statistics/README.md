@@ -1549,6 +1549,81 @@ hypergeometric tail or draw takes grows with the standard deviation, which is at
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
 
+### Fit a sample
+
+`Fit` finds the parameters that make the sample most likely, which is called maximum likelihood. The normal, exponential
+and Poisson distributions have it. It assumes that the values are independent and come from one distribution of the family
+that you name.
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+
+double[] waits = [1, 2, 3];                          // Minutes between calls.
+var fit = ExponentialDistribution.Fit(waits);
+if (fit.Succeeded)
+{
+    var rate = fit.Distribution.Rate;                // 0.5 a minute.
+    var late = fit.Distribution.UpperProbability(5); // 0.082, so 8% of waits last more than 5 minutes.
+    var logLikelihood = fit.LogLikelihood;           // -5.08
+}
+
+var normal = NormalDistribution.Fit(waits);          // Mean 2 and variance 2/3.
+var calls = PoissonDistribution.Fit([1, 2, 3]);      // Mean 2.
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Distributions
+
+let waits = [| 1.; 2.; 3. |]                                    // Minutes between calls.
+let fit = ExponentialDistribution.Fit waits
+if fit.Succeeded then
+    let rate = fit.Distribution.Rate                            // 0.5 a minute.
+    let late = fit.Distribution.UpperProbability 5.             // 0.082, so 8% of waits last more than 5 minutes.
+    printfn $"{rate} {late} {fit.LogLikelihood}"                // The log likelihood is -5.08.
+
+let normal = NormalDistribution.Fit waits                       // Mean 2 and variance 2/3.
+let calls = PoissonDistribution.Fit(ReadOnlySpan [| 1; 2; 3 |]) // Mean 2.
+```
+
+| Distribution | Estimates | Fixed | SciPy fit with the same convention |
+| --- | --- | --- | --- |
+| Normal | The mean, and the variance as the average squared distance from it | Nothing | `norm.fit(x)` |
+| Exponential | The rate, which is one over the mean | The start, at zero | `expon.fit(x, floc=0)`, whose scale is one over the rate |
+| Poisson | The mean | The start, at zero | `stats.fit(poisson, x, bounds)`, which keeps `loc` at zero unless you give it bounds |
+
+- **The normal variance divides by n.** On average it is (n − 1)/n times the variance that the values came from.
+  `Stats.Variance` divides by n − 1 to correct for that.
+- **SciPy can also move the start.** `expon.fit(x)` without `floc=0` starts the distribution at the smallest value, so
+  its scale and log likelihood differ.
+- **Counts can be `int` or `double`.** A `double` count is never rounded.
+
+`Status` says whether there is a distribution, and if not, why:
+
+| `Status` | `Succeeded` | Meaning | Examples |
+| --- | --- | --- | --- |
+| `Success` | Yes | The maximum is inside the range of the parameters | |
+| `Boundary` | Yes | The maximum is at the end of the range | Counts that are all zero give a Poisson mean of zero |
+| `OutsideSupport` | No | The family cannot give one of the values | A negative wait, or a count of 2.5 |
+| `NoMaximum` | No | The likelihood always rises as a parameter approaches a limit | Normal values that are all the same, or waits that are all zero |
+| `OutOfRange` | No | A value or an estimate does not fit its type | A count above `int.MaxValue` |
+| `NotConverged` | No | A search stopped before it found the maximum | None yet, because these three fits have a formula |
+
+If `Succeeded` is false, `Distribution` and `LogLikelihood` throw `InvalidOperationException` with the reason. A family
+that needs a search reports `NotConverged` in the same way and does not give the point where the search stopped. An empty
+sample throws `EmptySequenceException`, and a value that is NaN or infinite throws `NumericsArgumentException`.
+
+A fitted Poisson mean of zero says that an event can never happen. The sample shows only that events are rare.
+
+`LogLikelihood` is the sum of the [log densities](#log-densities) or log probabilities of the values. A higher sum is a
+closer fit to the same values, but it does not show that the family suits them. If one family includes the other, as the
+gamma family includes the exponential, its best log likelihood is at least as high. A small gain may only reflect the
+extra freedom to fit this sample. Do not compare a sum of log densities with one of log probabilities, or with one for
+values in other units.
+
+Small differences between large values keep their digits, so the spread of values near 1e15 is still right. Their mean is
+rounded to a `double`, which there is a multiple of 0.125.
+
 ### Fixed totals and groups
 
 `MultinomialDistribution` divides a fixed number of trials among mutually exclusive categories. The constructor

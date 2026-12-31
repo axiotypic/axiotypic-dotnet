@@ -129,15 +129,13 @@ let private saveAll folder =
     let smallSparse = plan.Fit(sparse uneven, ReadOnlySpan small)
     saveSparse "smallSparse" smallSparse.Save smallSparse
 
-    let text =
-        TextPipeline
-            .Start(Transforms.CountWords())
-            .Then(Transforms.ScaleSparse())
-            .Then(plan)
-            .Fit(documents, ReadOnlySpan targets)
+    let words = TextPipeline.Start(Transforms.CountWords())
+    let pairs = TextPipeline.Start(Transforms.CountWordsAndPairs(minDocuments = 1))
 
-    using (File.Create(Path.Combine(folder, "text.pipeline"))) text.Save
-    File.WriteAllBytes(Path.Combine(folder, "text.bits"), bits (text.Predict newDocuments))
+    for name, start in [ "text", words; "textPairs", pairs ] do
+        let text = start.Then(Transforms.ScaleSparse()).Then(plan).Fit(documents, ReadOnlySpan targets)
+        using (File.Create(Path.Combine(folder, name + ".pipeline"))) text.Save
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (text.Predict newDocuments))
 
     let saveOutputs name (write: Stream -> unit) predictions =
         using (File.Create(Path.Combine(folder, name + ".pipeline"))) write
@@ -155,13 +153,14 @@ let private saveAll folder =
     let alone = logistic.Fit(sparse uneven, ReadOnlySpan labels)
     saveOutputs "classifierAlone" alone.Save (Array.append (outputs alone) (sparseOutputs alone))
 
-    let words = TextPipeline.Start(Transforms.CountWords())
     let textClassifier = words.Then(logistic).Fit(documents, ReadOnlySpan labels)
     saveOutputs "textClassifier" textClassifier.Save (textOutputs textClassifier)
 
     let scaledTextClassifier = words.Then(Transforms.ScaleSparse()).Then(logistic).Fit(documents, ReadOnlySpan labels)
 
     saveOutputs "scaledTextClassifier" scaledTextClassifier.Save (textOutputs scaledTextClassifier)
+    let pairClassifier = pairs.Then(logistic).Fit(documents, ReadOnlySpan labels)
+    saveOutputs "pairClassifier" pairClassifier.Save (textOutputs pairClassifier)
 
     let plan = start.Then(Classifiers.PositiveShare(LabelRule(3., -2., 0.5, false)))
     let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(3., -2.), 1., 4.))
@@ -209,10 +208,11 @@ let private checkSparse folder name (load: Stream -> #ISparseRegressionModel) =
     let wide = sparse (matrix 3 [| 1.; 2.; 3. |])
     Assert.Throws<ArgumentException>(fun () -> model.Predict wide |> ignore) |> ignore
 
-let private checkText folder =
-    use file = File.OpenRead(Path.Combine(folder, "text.pipeline"))
+let private checkText folder name =
+    use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let model = TextPipeline.Load<SparseRidgeRegressionModel> file
-    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "text.bits")), bits (model.Predict newDocuments))
+    Assert.Equal((name = "textPairs"), model.WordCounter.IncludesPairs)
+    Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (model.Predict newDocuments))
 
 let private checkClassifiers folder =
     let check name (load: Stream -> 'Model) (labelRule: 'Model -> LabelRule) predict =
@@ -230,6 +230,7 @@ let private checkClassifiers folder =
 
     check "textClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
     check "scaledTextClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
+    check "pairClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
 
     // Every probability lies on the threshold, so the tie rule alone decides each label.
     let checkTie
@@ -285,7 +286,7 @@ let private checkClusters folder =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(36, Directory.GetFiles(folder).Length))
+        Assert.Equal(40, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -299,7 +300,8 @@ let Load () =
         check<MeanRegressionModel> folder "mean"
         checkSparse folder "sparse" SparsePipeline.Load<SparseRidgeRegressionModel>
         checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load
-        checkText folder
+        checkText folder "text"
+        checkText folder "textPairs"
         checkClassifiers folder
         checkClusters folder)
 

@@ -89,7 +89,9 @@ var revised = loo.WithExactRefits(new Dictionary<int, double> { [0] = exact });
 
 Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recalculates totals and standard errors,
 and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
-on the score and `HasExactRefits` on a comparison.
+on the score and `HasExactRefits` on a comparison. If the score is from [an analysis
+plan](Analysis-plans.md#compare-two-models-of-one-study), no comparison accepts the new score, because nothing shows which
+rows your values are for. `RefitFlagged` in the next section has no such limit.
 
 ## Refit warned LOO units
 
@@ -247,6 +249,9 @@ The full fit must pass `CheckSampling`. Results follow request order, and seeds 
 As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, canceled or unstarted row has no
 omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
 `row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
+
+A mean can stay the same while the rest of the posterior changes. The [LaunchRisk sample](samples/LaunchRisk/README.md)
+refits without each row and measures the change in the whole posterior and in the predictions.
 
 ## Predict new participants with grouped cross-validation
 

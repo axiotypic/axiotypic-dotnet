@@ -282,6 +282,10 @@ public sealed partial class CompiledModel
                     var split = node.Right!.Left!.Length;
                     BetaKernels.LogDensity(x, y[..split], y[split..], output);
                     return;
+                case Operation.BetaProbit:
+                case Operation.BetaCloglog:
+                    BetaPredictorKernels.LogDensity(node.Operation, x, y[..x.Length], y[x.Length..], output);
+                    return;
                 case Operation.BetaData:
                     BetaKernels.LogDataDensity(Rows(node, 0, first, output.Length), Rows(node, 1, first, output.Length),
                         x, y, output);
@@ -542,6 +546,11 @@ public sealed partial class CompiledModel
                     var split = node.Right!.Left!.Length;
                     BetaKernels.AccumulateDensityDerivatives(upstream, x, y[..split], y[split..], dx,
                         rightActive ? dy[..split] : default, rightActive ? dy[split..] : default);
+                    return;
+                case Operation.BetaProbit:
+                case Operation.BetaCloglog:
+                    // The shapes are constants.
+                    BetaPredictorKernels.AccumulateDerivatives(node.Operation, upstream, x, y[..x.Length], y[x.Length..], dx);
                     return;
                 case Operation.BetaData:
                     BetaKernels.AccumulateDataDerivatives(upstream, Rows(node, 0, first, upstream.Length), x, y, dx, dy);

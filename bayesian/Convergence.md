@@ -45,6 +45,46 @@ but omits energies and the reason each trajectory stopped. Reloading those draws
 Check the original fit before an importance update. Weights change the target, and selection by importance loses the
 time order of the draws. Both make the checks unavailable.
 
+## Choose what to change after a warning
+
+`Advice` depends on the diagnostic and never looks at your model. It names a change that repaired fits with that warning
+in our [trial][trial], and then the next one to try.
+
+| Warning | Try first | If that does not apply or help |
+| --- | --- | --- |
+| Divergences | Group effects in noncentered form, or lighter tails for a prior such as the Cauchy | Raise the [target acceptance](Sampling.md#choose-a-target-acceptance) |
+| Low E-BFMI | The same two changes | [See what else can cause it](#check-that-the-chains-reach-the-edges) |
+| Depth limit hits | Center a predictor that is far from zero, or merge parameters that the data cannot tell apart | Raise `MaxDepth` |
+| High R-hat | Run longer | Compare the chains and their starting points |
+| Low ESS | Run longer | The other form of group effects |
+
+Change one thing at a time. For divergences and depth limit hits, look at the model before you raise a setting. Running
+longer comes first for R-hat and ESS because it needs no change to the model. It repaired all 8 runs that were too short,
+but none of 22 with another fault.
+
+**The warning shows which form of group effects to try.** The *centered* form samples the mean of each group. The
+*noncentered* form samples standard normal values, and a scale turns them into deviations. Both have the same posterior.
+[`GroupEffects`](Groups.md#choose-what-the-sampler-moves) offers both, and uses the noncentered form by default. We
+[fitted both forms][repairs] to simulated groups, and tried five changes on each fit that failed. The table counts the
+fits that then passed.
+
+| Fit that failed | Fits | Another seed | Target 0.95 | Target 0.99 | Four times longer | Other form |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Centered, with divergences | 72 | 3 | 7 | 8 | 4 | 71 |
+| Noncentered, with only R-hat or ESS warnings | 61 | 5 | 5 | 6 | 43 | 61 |
+| Noncentered, with only divergences | 4 | 4 | 4 | 4 | 3 | 0 |
+
+These are all normal models with one level of groups, so treat the table as a guide. The last row is too small to rank
+the changes. Another seed can hide a few divergences without solving their cause, so raise the target acceptance instead.
+
+**Centering a predictor changes the intercept.** Take the predictor minus its mean. The intercept is then the expected
+response at the mean, so give it a prior for that value. With the year as a predictor, this repaired 8 of 8 fits.
+[Raising the depth limit][depth-limit] from 10 to 12 repaired 6 of the 8. It took 1,030 steps for each draw, against 6
+after centering.
+
+**Merging parameters changes the model.** If the data fix only the sum of two parameters, use one parameter for the sum.
+If two predictors are nearly equal, keep one. Decide this from what the parameters mean, and not from the warning alone.
+
 ## How often good chains raise a warning
 
 Rank R-hat compares variation between half chains with variation within them. It checks the ranks of both the draws
@@ -53,8 +93,8 @@ calls for investigation. It does not say how far your estimate is from the truth
 
 If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
 and tail probabilities before and after. If disagreement persists, call [CompareChains][compare-chains], which can help
-to say why. Then check the starts, scales and parameterization. Investigate divergences, depth hits and low E-BFMI
-separately. Even chains that agree can miss the same mode.
+to say why. Then check the starts, scales and parameterization. Divergences, depth hits and low E-BFMI
+[need other changes](#choose-what-to-change-after-a-warning). Even chains that agree can miss the same mode.
 Use bulk and tail ESS and Monte Carlo error to assess precision. With more chains the minimum ESS also rises.
 
 Each additional quantity gives another chance to warn. In a [simulation with 1,000 normal quantities][rhat-study],
@@ -293,6 +333,9 @@ If a value is low:
 After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
 energies. `Sampler` is null for draws that began with the prior. A [saved file](Saved-draws.md) keeps the energies.
 
+[depth-limit]: ../docs/bayesian-diagnosis/README.md#a-higher-depth-limit
+[trial]: ../docs/bayesian-diagnosis/README.md
+[repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [rhat-study]: ../docs/bayesian-rhat/README.md
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949

@@ -334,7 +334,12 @@ public sealed class AnalysisPlan
         PlanFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
     /// <summary>Reads one plan to the end of a stream, checks all of it, and leaves the stream open.</summary>
-    /// <remarks>A plan is data. Loading one runs no code from the file and opens no other file.</remarks>
+    /// <remarks>
+    /// Loading a plan runs no code from the file and opens no other file. Before calling <see cref="Check"/> or
+    /// <see cref="Bind"/>, consider the number of columns, study rows, population cells and estimands. The designs and
+    /// contrasts can need much more memory than the file. Use a lower <see cref="SavedFileLimits.MaxColumns"/> when
+    /// loading a plan from someone else.
+    /// </remarks>
     /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="FormatException">The file is damaged, has an unknown format, version or field, does not describe a valid

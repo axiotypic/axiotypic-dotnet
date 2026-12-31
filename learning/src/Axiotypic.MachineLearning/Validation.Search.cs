@@ -291,20 +291,26 @@ public static partial class Validation
         bool classifier, Func<TPlan[], Scoring, FitOptions, TResult> compare, CancellationToken cancellationToken)
         where TSettings : notnull
         where TPlan : class
+        => Search(new Scoring(scores, classifier), space, plan, options, compare, cancellationToken);
+
+    private static SearchResult<TSettings, TResult> Search<TSettings, TPlan, TResult>(Scoring request,
+        SearchSpace<TSettings> space, Func<TSettings, TPlan> plan, FitOptions? options,
+        Func<TPlan[], Scoring, FitOptions, TResult> compare, CancellationToken cancellationToken)
+        where TSettings : notnull
+        where TPlan : class
     {
-        var (settings, plans, scoring, run) = PreparePlans(scores, space, plan, options, classifier, cancellationToken);
+        var (settings, plans, scoring, run) = PreparePlans(request, space, plan, options, cancellationToken);
         return new SearchResult<TSettings, TResult>(run.Seed!.Value, settings, compare(plans, scoring, run));
     }
 
     private static (IReadOnlyList<TSettings> Settings, TPlan[] Plans, Scoring Scoring, FitOptions Run)
-        PreparePlans<TSettings, TPlan>(ValidationScores scores, SearchSpace<TSettings> space, Func<TSettings, TPlan> plan,
-            FitOptions? options, bool classifier, CancellationToken cancellationToken)
+        PreparePlans<TSettings, TPlan>(Scoring scoring, SearchSpace<TSettings> space, Func<TSettings, TPlan> plan,
+            FitOptions? options, CancellationToken cancellationToken)
         where TSettings : notnull
         where TPlan : class
     {
         ArgumentNullException.ThrowIfNull(space);
         ArgumentNullException.ThrowIfNull(plan);
-        var scoring = new Scoring(scores, classifier);
         var run = FitOptions.Resolve(options);
         var seed = run.Seed!.Value;
         var settings = space.Draw(seed, cancellationToken);

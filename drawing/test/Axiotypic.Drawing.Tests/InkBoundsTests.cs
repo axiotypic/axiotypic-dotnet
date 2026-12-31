@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Drawing.Tests;
 
@@ -10,6 +11,33 @@ public class InkBoundsTests
     private const double Tolerance = 1e-9;
 
     private static readonly SizeD s_page = new(100, 100);
+
+    [Fact]
+    public void CheckingAStraightDiagonalAllocatesNothingForExactSteps()
+    {
+        var line = Line(default, new(1, 3), new(2, 6), new(5, 15));
+        _ = Ink.OfFill(line, Colors.Red);
+
+        var before = AllocationCounter.Start();
+        var ink = Ink.OfFill(line, Colors.Red);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Null(ink);
+        Assert.Equal(0, allocated);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-590)]
+    public void EqualRoundedProductsDoNotHideAThinTriangle(int exponent)
+    {
+        // (1 - step)(1 + step) differs from 1 by step². The two products round to 1, or to zero after scaling down.
+        var step = Math.ScaleB(1, -52);
+        var scale = Math.ScaleB(1, exponent);
+        var triangle = Line(default, new((1 - step) * scale, scale), new(scale, (1 + step) * scale));
+
+        Assert.Equal(triangle.Bounds, Ink.OfFill(triangle, Colors.Red));
+    }
 
     [Theory]
     [InlineData(1, 1)]

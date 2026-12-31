@@ -66,7 +66,22 @@ internal sealed class CharacterMap
         // that no later lookup can fail.
         var rest = table.From(selected);
         var map = rest.Take(_isFull ? rest.UInt32(4) : rest.UInt16(2));
-        map.Require(_isFull ? 16 + (12L * map.UInt32(12)) : 16 + (4L * map.UInt16(6)));
+        if (_isFull)
+        {
+            map.Require(16 + (12L * map.UInt32(12)));
+        }
+        else
+        {
+            // Format 4 gives twice the segment count. Even an empty map needs the final segment for U+FFFF.
+            var size = map.UInt16(6);
+            if (size == 0 || (size & 1) != 0)
+            {
+                throw map.Damaged("has an invalid segment count");
+            }
+
+            map.Require(GlyphListStart(size));
+        }
+
         _map = _table.Slice((int)selected, map.Length);
     }
 
@@ -181,7 +196,7 @@ internal sealed class CharacterMap
             return 0;
         }
 
-        var size = map.UInt16(6) & ~1;
+        var size = map.UInt16(6);
         var low = 0;
         var high = size / 2;
         while (low < high)
@@ -217,10 +232,11 @@ internal sealed class CharacterMap
             return (scalar + delta) & 0xFFFF;
         }
 
-        // The distance counts from its own place in the array. The last segment of some fonts, for U+FFFF, has the
-        // distance 0xFFFF or another one past the end of the map. Both mean no glyph.
-        var glyphAt = distanceAt + distance + (2 * (int)(scalar - first));
-        if (glyphAt > map.Length - 2)
+        // The distance counts from its own word to a word after all four arrays. Treat a bad offset as missing,
+        // including the distance 0xFFFF that some fonts use for the final segment.
+        var listAt = distanceAt + distance;
+        var glyphAt = listAt + (2 * (int)(scalar - first));
+        if ((distance & 1) != 0 || listAt < GlyphListStart(size) || glyphAt > map.Length - 2)
         {
             return 0;
         }
@@ -228,4 +244,6 @@ internal sealed class CharacterMap
         uint glyph = map.UInt16(glyphAt);
         return glyph == 0 ? 0 : (glyph + delta) & 0xFFFF;
     }
+
+    private static int GlyphListStart(int arraySize) => 16 + (4 * arraySize);
 }

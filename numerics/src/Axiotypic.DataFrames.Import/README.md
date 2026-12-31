@@ -61,7 +61,8 @@ let times = visits.Column(hours) // 0 and NaN
 ```
 
 For an `IAsyncEnumerable<Attendance>`, pass the sequence and a cancellation token to `mapping.ReadAsync`.
-The importer disposes the enumerator after the read, including on cancellation or failure.
+The importer disposes the enumerator even on cancellation or failure. If the read and disposal both fail, you receive
+the error from the read. If only disposal fails, you receive that error.
 
 ## Read a query result
 

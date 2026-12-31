@@ -9,6 +9,19 @@ Axiotypic.Statistics.BinomialTestResult.Proportion.get -> double
 Axiotypic.Statistics.BinomialTestResult.Successes.get -> int
 Axiotypic.Statistics.BinomialTestResult.Tail.get -> Axiotypic.Statistics.ExactTail
 Axiotypic.Statistics.BinomialTestResult.Trials.get -> int
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Count.get -> int
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Distribution.get -> TDistribution!
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.LogLikelihood.get -> double
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Status.get -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Succeeded.get -> bool
+Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.Boundary = 1 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.NoMaximum = 3 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.NotConverged = 5 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.OutOfRange = 4 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.OutsideSupport = 2 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.Success = 0 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.NegativeBinomialDistribution(double mean, double precision) -> void
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Precision.get -> double
@@ -85,6 +98,10 @@ override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
 static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
 static Axiotypic.Statistics.BinomialTestResult.operator ==(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
+static Axiotypic.Statistics.Distributions.ExponentialDistribution.Fit(System.ReadOnlySpan<double> values) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.ExponentialDistribution!>!
+static Axiotypic.Statistics.Distributions.NormalDistribution.Fit(System.ReadOnlySpan<double> values) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.NormalDistribution!>!
+static Axiotypic.Statistics.Distributions.PoissonDistribution.Fit(System.ReadOnlySpan<double> counts) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.PoissonDistribution!>!
+static Axiotypic.Statistics.Distributions.PoissonDistribution.Fit(System.ReadOnlySpan<int> counts) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.PoissonDistribution!>!
 static Axiotypic.Statistics.GrowthRate.Estimate(System.ReadOnlySpan<int> gains, System.ReadOnlySpan<double> times) -> Axiotypic.Statistics.GrowthRateResult
 static Axiotypic.Statistics.GrowthRateResult.operator !=(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
 static Axiotypic.Statistics.GrowthRateResult.operator ==(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool

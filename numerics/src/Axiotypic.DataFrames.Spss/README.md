@@ -122,7 +122,8 @@ to use another name.
 
 `SpssVariable.Codes` lists labeled codes and individual missing codes. `MissingRange` holds a range of missing codes,
 such as 900 to 999. Only labeled members of the range appear in `Codes` unless the file also lists them individually.
-An end that the file leaves open is infinity.
+The reader uses the file's markers for open ends. It reports an open lower end as negative infinity and an open upper end
+as positive infinity.
 
 The column in the frame has the labels too, in `ValueLabels`, with these limits.
 
@@ -246,6 +247,6 @@ These apply to reading.
 - **Half a letter.** Some programs cut a long text to fit its field, even in the middle of a letter. If the text fills its
   field, the reader leaves out the half letter at the end. Anywhere else it is an error. The question for a column has no
   fixed field, so there this applies only to 120 bytes, and to 255 or more, where programs cut it.
-- **Memory.** The reader holds the whole file in memory, and then the columns. `MaxBytes` defaults to 1 GiB. `Limits`
-  holds the limits on rows, columns and the length of a text. Columns of reasons do not count towards the limit on
-  columns.
+- **Memory.** The reader holds the file and the columns in memory. `MaxBytes` defaults to 1 GiB. In `Limits`, `MaxRows`
+  and `MaxColumns` apply to the input. The reader excludes columns of reasons from the count. `MaxFieldLength` counts
+  UTF-16 code units in each decoded text answer. It does not limit names or labels.

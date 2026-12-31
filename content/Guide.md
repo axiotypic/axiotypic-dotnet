@@ -17,6 +17,8 @@ In this guide:
 - [Write a report](#write-a-report)
 - [Save a page to a file](#save-a-page-to-a-file)
 - [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
+- [Write a document for Quarto](#write-a-document-for-quarto)
+- [Write figures as PNG images](#write-figures-as-png-images)
 - [Open a figure from a terminal](#open-a-figure-from-a-terminal)
 - [Show a report while the program runs](#show-a-report-while-the-program-runs)
 - [Describe your own type](#describe-your-own-type)
@@ -280,6 +282,119 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
   the same names. Two images with one title in the same document get two files.
 - **Without `Images`,** the document has only the title and the description of each image.
 - **In a GitHub comment,** text such as `#12` can still become a link to an issue.
+
+## Write a document for Quarto
+
+[Quarto](https://quarto.org/) turns Markdown into a web page, a PDF or a Word file. It shows a callout, which is a note
+or a warning, in a box of its own. Set `Callouts` to write each `CalloutBlock` in the form that Quarto reads:
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out) { Callouts = CalloutForm.Quarto };
+page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out, Callouts = CalloutForm.Quarto)
+    page.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+```
+
+```markdown
+::: {.callout-warning}
+The sample is small.
+:::
+```
+
+GitHub has another form, so choose the one for the place where people read the document:
+
+| `Callouts` | Start of a note | On GitHub | In Quarto |
+| --- | --- | --- | --- |
+| `Quotation`, the default | `> **Note:**` | A quotation | A quotation |
+| `GitHub` | `> [!NOTE]` | An alert | A quotation that starts with `[!NOTE]` |
+| `Quarto` | `::: {.callout-note}` | Text, with the marks | A callout |
+
+**Wide columns need no setting.** If a line of a table is longer than 72 characters, Quarto gives each column a share of
+the page. The share comes from the number of dashes under the heading. For such a table, the writer sets that number from
+the text in the column, so that a column of long text gets more room. GitHub ignores the number.
+
+## Write figures as PNG images
+
+A figure from `Axiotypic.Plot` becomes an SVG image, and some tools need PNG. A formatter is a function that
+[changes how a type looks](#describe-a-type-that-you-do-not-own). This one uses `Axiotypic.Drawing.Raster` to make a PNG
+image of each figure:
+
+```csharp
+using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot;
+
+var options = new ContentOptions
+{
+    Formatters = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+    {
+        var image = (ImageBlock)figure.ToContent(inner).Blocks[0];
+        var png = ImageSource.Png(stream => PngWriter.Write(figure.Layout().Picture, stream, scale: 2));
+        return RichContent.Create(new ImageBlock(image.Description, png) { Title = image.Title, Data = image.Data });
+    }),
+};
+
+var panel = Plots.Points([5, 10, 20], [9.5, 23.7, 41.25]);
+var chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription("The response rises with the dose.");
+
+MarkdownContentWriter.Save(
+    "report.qmd",
+    page =>
+    {
+        page.Write(chart);
+        page.WriteBlock(new CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."));
+    },
+    new ImageFolder("images", "images"),
+    options,
+    CalloutForm.Quarto);
+```
+
+```fsharp
+open Axiotypic.Drawing.Raster
+open Axiotypic.Plot
+
+let options =
+    ContentOptions(
+        Formatters =
+            ContentFormatters.Empty.With<Figure>(fun figure inner ->
+                let image = figure.ToContent(inner).Blocks[0] :?> ImageBlock
+                let png =
+                    ImageSource.Png(fun stream -> PngWriter.Write(figure.Layout().Picture, stream, scale = 2.0))
+                RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+    )
+
+let panel = Plots.Points([| 5; 10; 20 |], [| 9.5; 23.7; 41.25 |])
+let chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription "The response rises with the dose."
+
+MarkdownContentWriter.Save(
+    "report.qmd",
+    (fun page ->
+        page.Write chart
+        page.WriteBlock(CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."))),
+    ImageFolder("images", "images"),
+    options,
+    CalloutForm.Quarto
+)
+```
+
+The file `report.qmd` then has this text, and the image is in `images/response-by-dose.png`:
+
+```markdown
+**Response by dose**
+
+![The response rises with the dose.](images/response-by-dose.png)
+
+::: {.callout-note}
+Each dose is in milligrams.
+:::
+```
+
+- **The scale** is the number of pixels for each unit of the figure. The figure here is 640 units wide, so the image is
+  1280 pixels wide. A larger scale gives a sharper image and a larger file.
+- **The last argument of `Save`** is the form of the callouts.
 
 ## Open a figure from a terminal
 

@@ -3,8 +3,8 @@
 **Implementation status.** Four projects are packages. Version 0.22.0 and earlier do not include Bayesian or its F#
 companion. Versions up to 0.24.0 use the [old names](../README.md#packages-with-new-names).
 
-- [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/README.md) provides the design builder, formulas over series
-  and frames, Gaussian, binomial and Poisson responses, offsets and contrasts.
+- [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/README.md) provides designs, formulas over series and frames,
+  responses, count tables, offsets, contrasts, analysis plans and saved regression predictors.
 - [Regression](../numerics/src/Axiotypic.Statistics.Regression/README.md) provides Gaussian, logistic and Poisson
   fits, mixed-effects fits, tests of nested models, prediction and bootstrap intervals.
 - [Bayesian](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) provides the differentiable graph, hierarchical models,
@@ -222,7 +222,7 @@ var predictors = Intercept
 
 | Information already on the series | How the formula uses it |
 | --- | --- |
-| `Name`, `Length` | Identify each input and check positional alignment. Use `WithName` for an alias. |
+| `Name`, `Length` | Identify each input and check the row count. Use `WithName` for an alias. |
 | `IReadOnlySeries<T>` | Infer each element type independently for mutable and read-only series. |
 | `IsCategorical`, `Categories` | Keep all declared levels, including absent ones. Numeric codes stay categorical. |
 | `IsNumeric` without categories | Use a continuous term in the original units. |
@@ -419,9 +419,9 @@ The [implementation plan](statistical-modelling-plan.md#first-class-f-support) c
    For series inputs, allow `builder.Interaction(age, group)` to refer to the same two series instances
    already registered as main effects. Reuse the registered transforms without reading the values again.
    Reject unregistered or ambiguous inputs. Use the model names to disambiguate multiple registrations.
-2. **Learn.** `Build()` resolves centering, scaling, levels, coding and column order from the training data.
-   It returns an immutable design owning the encoded values. Its schema contains everything needed to repeat
-   the transformation without keeping the training observations.
+2. **Learn.** `Continuous` learns any requested center and divisor when you add the predictor. `Categorical` fixes
+   the levels and coding then too. `Build()` checks the complete set of terms and encodes the rows in column order.
+   The immutable design owns those values. Its schema can repeat the transformation without the training observations.
 3. **Transform.** `schema.Transform(data)` produces a new design with the same schema. Match inputs by ordinal
    name and declared type. Check for missing or duplicate inputs and inconsistent lengths. Ignore unrelated
    columns. New rows may be in any order. Preserve the supplied row order and the original column order.
@@ -546,19 +546,19 @@ coefficient even if the source data uses numeric group keys and the display labe
   Term IDs and column indices are scoped to a schema. A term records its constituent inputs. Each column records the
   contributing input and coding column for every component. Never parse `DisplayName` to recover identity.
   Treat a name such as `age:group` literally. Look up a product by its operands.
-- **Order.** Put the intercept first, followed by terms in declaration order. Column and row indices start
-  at zero. Build the Cartesian product of two terms' columns in declaration order, with the right operand
-  varying fastest. Reject duplicate terms, including the reverse of an existing interaction.
+- **Order.** The intercept comes first, followed by terms in declaration order. Row and column indices start at zero.
+  In an interaction the right operand's columns vary fastest. The builder rejects duplicate terms. A formula keeps
+  the first occurrence of each term, including the first ordering of a repeated interaction.
 - **Continuous inputs.** Default to the original units. Support `Center.Mean` and a supplied center.
   Scaling follows centering. A supplied divisor must be finite and positive. If scaling by the training sample
   standard deviation, reject a zero or undefined divisor. Store the actual center and divisor in the schema.
-- **Interactions.** Initially accept two previously declared main effects. Include both lower-order terms.
-  Multiply the encoded columns element by element. Reject an attempt to remove a main effect used by a retained
-  interaction. Requiring an explicit reduction makes the hypothesis clear.
+- **Interactions.** The builder needs both main effects before their interaction. A formula can put the interaction
+  first if both main effects appear elsewhere. Each product multiplies two encoded columns row by row. Remove the
+  interaction before removing either main effect.
 - **Compatibility.** Bind coefficients, prediction matrices and contrasts to the originating schema. Reject
   a different schema even when the width matches. A persisted design needs a versioned description of the
-  ordered inputs, transforms, level keys, comparers, coding matrices and term-to-column map. On load, validate
-  those fields before rebinding IDs. Reject unsupported custom comparers during export.
+  ordered inputs, transforms, level keys, comparers, coding rules and terms. A
+  [saved schema](saved-files.md) reconstructs the columns on load. Export rejects unsupported comparers.
 
 ### Coding categorical inputs
 

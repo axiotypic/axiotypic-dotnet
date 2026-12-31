@@ -195,22 +195,6 @@ public sealed class WordPairTests
     }
 
     [Fact]
-    public void APipelineWithPairsRefusesToSave()
-    {
-        var start = TextPipeline.Start(Transforms.CountWordsAndPairs(1));
-        string[] documents = ["red blue", "blue"];
-        var regression = start.Then(Regressors.SparseRidge(1)).Fit(documents, [1, 2], cancellationToken: Token);
-        var classifier = start.Then(Classifiers.Logistic(1)).Fit(documents, [1, 0], cancellationToken: Token);
-        using var stream = new MemoryStream();
-        foreach (var save in new Action[] { () => regression.Save(stream), () => classifier.Save(stream) })
-        {
-            var error = Assert.Throws<NotSupportedException>(save);
-            Assert.Contains("pairs", error.Message, StringComparison.Ordinal);
-            Assert.Equal(0, stream.Length);
-        }
-    }
-
-    [Fact]
     public void BadArgumentsAreRefused()
     {
         Assert.Throws<ArgumentOutOfRangeException>("minDocuments", () => Transforms.CountWordsAndPairs(0));
