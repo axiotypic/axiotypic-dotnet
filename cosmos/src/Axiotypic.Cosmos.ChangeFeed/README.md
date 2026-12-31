@@ -150,6 +150,36 @@ Records contain the source data and the messages of the exceptions that your cod
 as you would the source. To expire them, set `QuarantineTimeToLive` and give the container a `DefaultTimeToLive`,
 where `-1` leaves other items in place.
 
+To create a record yourself, for example to quarantine an item by hand, give `CosmosChangeFeedQuarantineStore` the
+document, or leave it out and give its hash. The store computes a missing hash if the record has the document. It throws
+an `ArgumentException` for a record that it could not recognize if it arrived again, and writes nothing.
+
+```csharp
+var record = new QuarantinedChangeFeedItem
+{
+    Id = QuarantinedChangeFeedItem.CreateId("orders-search", source),
+    Partition = source.Partition,
+    Processor = "orders-search",
+    ProcessorVersion = "1",
+    Source = source,
+    Reason = "The customer asked us to stop.",
+    FirstFailure = now,
+    LastFailure = now,
+    Quarantined = now,
+    Attempts = [],
+    DocumentTruncated = true,
+    DocumentHash = QuarantinedChangeFeedItem.ComputeDocumentHash(document),
+};
+```
+
+```fsharp
+let hash = QuarantinedChangeFeedItem.ComputeDocumentHash document
+```
+
+Hash the document as the feed delivered it, because white space and escapes change the hash. If you change the document
+of a record, for example to remove personal data, or copy a record that was read from a container, set `DocumentHash` to
+null. The store then computes the hash of the new text.
+
 To store records elsewhere, register an `IChangeFeedQuarantineStore` as a keyed singleton whose key is
 the processor name. The processor then needs no quarantine container.
 

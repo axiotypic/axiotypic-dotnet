@@ -289,9 +289,135 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
     public async Task RefusesAMatchingHashBesideADifferentDocument(bool leaveOutDocument)
     {
         var candidate = Record("plain", day: 2, leaseToken: "0", leaveOutDocument: leaveOutDocument);
-        await QuarantineAsync(Record("different", day: 1, leaseToken: "0", hash: candidate.DocumentHash));
+        await QuarantineAsync(Record("different", day: 1, leaseToken: "0"));
+
+        // The store refuses such a record, so change the one that it wrote.
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        stored["document_sha256"] = candidate.DocumentHash;
+        _gateway.Write("quarantine", stored.ToJsonString());
 
         await AssertRefusesAsync(candidate);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"a","partition":"p"}""")]
+    [InlineData("""{ "id": "a", "partition": "p" }""")]
+    [InlineData("""{"id":"a","partition":"p","note":"caf\u00e9"}""")]
+    [InlineData("""{ "id": "a", "note": "\u003c", "_lsn": 7, "partition": "p" }""")]
+    [InlineData("[1, 2]")]
+    public async Task ACallersRecordCanArriveAgain(string json)
+    {
+        var document = JsonElement.Parse(json);
+        var hash = QuarantinedChangeFeedItem.ComputeDocumentHash(document);
+
+        foreach (var record in new[]
+        {
+            CallersRecord(document, hash: null),
+            CallersRecord(document, hash: string.Empty),
+            CallersRecord(document, hash),
+            CallersRecord(document: null, hash),
+        })
+        {
+            using var gateway = new InMemoryCosmosGateway();
+            _ = gateway.AddContainer("quarantine", "/partition");
+            using var client = gateway.CreateClient();
+            var store = new CosmosChangeFeedQuarantineStore(client.GetContainer("shop", "quarantine"));
+
+            await store.QuarantineAsync(record, TestContext.Current.CancellationToken);
+            var stored = Assert.Single(gateway.Read("quarantine")).ToJsonString();
+            await store.QuarantineAsync(record, TestContext.Current.CancellationToken);
+
+            Assert.Equal(stored, Assert.Single(gateway.Read("quarantine")).ToJsonString());
+            Assert.Equal(hash, (string?)JsonNode.Parse(stored)!["document_sha256"]);
+        }
+    }
+
+    [Fact]
+    public async Task ComputingTheHashDoesNotChangeTheCallersRecord()
+    {
+        var record = CallersRecord(JsonElement.Parse("""{ "id": "a" }"""), hash: null);
+
+        await QuarantineAsync(record);
+
+        Assert.Null(record.DocumentHash);
+    }
+
+    [Theory]
+    [InlineData("neither", "either Document or DocumentTruncated")]
+    [InlineData("both", "either Document or DocumentTruncated")]
+    [InlineData("null document", "document is null")]
+    [InlineData("undefined document", "document is null")]
+    [InlineData("no hash", "ComputeDocumentHash")]
+    [InlineData("short hash", "ComputeDocumentHash")]
+    [InlineData("uppercase hash", "ComputeDocumentHash")]
+    [InlineData("hash of another document", "ComputeDocumentHash")]
+    [InlineData("invalid text in the source", "written as JSON")]
+    [InlineData("invalid text in the document", "written as JSON")]
+    [InlineData("no source", "written as JSON")]
+    public async Task RefusesANewRecordThatItCouldNotRecognize(string fault, string expected)
+    {
+        var document = JsonElement.Parse("""{"id":"a","partition":"p"}""");
+        var hash = QuarantinedChangeFeedItem.ComputeDocumentHash(document);
+
+        var record = fault switch
+        {
+            "neither" => CallersRecord(document: null, hash, truncated: false),
+            "both" => CallersRecord(document, hash, truncated: true),
+            "null document" => CallersRecord(JsonElement.Parse("null"), hash: null),
+            "undefined document" => CallersRecord(default(JsonElement), hash: null),
+            "no hash" => CallersRecord(document: null, hash: null),
+            "short hash" => CallersRecord(document: null, hash[1..]),
+            "uppercase hash" => CallersRecord(document, hash.ToUpperInvariant()),
+            "hash of another document" => CallersRecord(document, Hash("{}")),
+            "invalid text in the source" => CallersRecord(document, hash, sourceId: "a\uD800"),
+            "invalid text in the document" => CallersRecord(JsonElement.Parse("""{"id":"\uD800"}"""), hash: null),
+            _ => CallersRecord(document, hash, hasSource: false),
+        };
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>("item", () => QuarantineAsync(record));
+
+        Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
+        Assert.Empty(_gateway.Read("quarantine"));
+        Assert.DoesNotContain(_gateway.Requests, request => request.Contains("/dbs/", StringComparison.Ordinal));
+    }
+
+    // Version 0.27.0 stored these without a hash, so the feed could never store the record again.
+    [Theory]
+    [InlineData("""{ "id": "a", "partition": "p" }""", true)]
+    [InlineData("""{"id":"a","partition":"p"}""", true)]
+    [InlineData("""{"id":"a","partition":"another"}""", false)]
+    public async Task ComparesTheBodyOfAnOlderRecordWithoutAHash(string json, bool isSame)
+    {
+        await QuarantineAsync(CallersRecord(JsonElement.Parse("""{ "id": "a", "partition": "p" }"""), hash: null));
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        _ = stored.Remove("document_sha256");
+        _gateway.Write("quarantine", stored.ToJsonString());
+        var before = Assert.Single(_gateway.Read("quarantine")).ToJsonString();
+
+        var candidate = CallersRecord(JsonElement.Parse(json), hash: null);
+
+        if (isSame)
+        {
+            await QuarantineAsync(candidate);
+        }
+        else
+        {
+            await AssertRefusesAsync(candidate);
+        }
+
+        Assert.Equal(before, Assert.Single(_gateway.Read("quarantine")).ToJsonString());
+    }
+
+    // Nothing in the older record says which document it is about.
+    [Fact]
+    public async Task RefusesAnOlderRecordWithNeitherADocumentNorAHash()
+    {
+        await QuarantineAsync(Record("plain", day: 1, leaseToken: "0", leaveOutDocument: true));
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        _ = stored.Remove("document_sha256");
+        _gateway.Write("quarantine", stored.ToJsonString());
+
+        await AssertRefusesAsync(Record("plain", day: 2, leaseToken: "0"));
     }
 
     [Fact]
@@ -362,14 +488,49 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
             .ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Creates a record with public members only, as an application does.
+    /// </summary>
+    private static QuarantinedChangeFeedItem CallersRecord(
+        JsonElement? document,
+        string? hash,
+        bool? truncated = null,
+        string sourceId = "a",
+        bool hasSource = true)
+    {
+        var source = new ChangeFeedItemProvenance
+        {
+            DatabaseName = "shop",
+            ContainerName = "orders",
+            Partition = "p",
+            Id = sourceId,
+        };
+
+        return new QuarantinedChangeFeedItem
+        {
+            Id = QuarantinedChangeFeedItem.CreateId("orders-search", source with { Id = "a" }),
+            Partition = source.Partition,
+            Processor = "orders-search",
+            ProcessorVersion = "1",
+            Source = hasSource ? source : null!,
+            Reason = "By hand.",
+            FirstFailure = DateTimeOffset.UnixEpoch,
+            LastFailure = DateTimeOffset.UnixEpoch,
+            Quarantined = DateTimeOffset.UnixEpoch,
+            Attempts = [],
+            Document = document,
+            DocumentTruncated = truncated ?? document is null,
+            DocumentHash = hash,
+        };
+    }
+
     private static QuarantinedChangeFeedItem Record(
         string note,
         int day,
         string leaseToken,
         string processorVersion = "2026.1",
         string reason = "It can't be processed.",
-        bool leaveOutDocument = false,
-        string? hash = null)
+        bool leaveOutDocument = false)
     {
         var at = new DateTimeOffset(2026, 8, day, 12, 0, 0, TimeSpan.Zero);
         var document = JsonElement.Parse(
@@ -411,7 +572,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
             ],
             Document = leaveOutDocument ? null : document,
             DocumentTruncated = leaveOutDocument,
-            DocumentHash = hash ?? QuarantinedChangeFeedItem.ComputeDocumentHash(document),
+            DocumentHash = QuarantinedChangeFeedItem.ComputeDocumentHash(document),
             DeliveredDocument = document,
         };
     }

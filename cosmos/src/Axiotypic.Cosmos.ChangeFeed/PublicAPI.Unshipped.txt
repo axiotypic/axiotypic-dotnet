@@ -1,1 +1,2 @@
 #nullable enable
+static Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.ComputeDocumentHash(System.Text.Json.JsonElement document) -> string!

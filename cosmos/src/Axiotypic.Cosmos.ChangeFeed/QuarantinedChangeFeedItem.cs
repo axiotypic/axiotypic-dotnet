@@ -45,6 +45,8 @@ public sealed class QuarantinedChangeFeedItem
 
     private static readonly char[] s_forbiddenIdCharacters = ['/', '\\', '?', '#', '"'];
 
+    private string? _documentHash;
+
     /// <summary>
     /// Gets the record's id, as <see cref="CreateId"/> builds it.
     /// </summary>
@@ -138,10 +140,15 @@ public sealed class QuarantinedChangeFeedItem
     /// </summary>
     /// <remarks>
     /// It shows whether a record with the same id holds the same source document. It leaves out <c>_lsn</c>, which
-    /// the change feed adds to the document.
+    /// the change feed adds to the document. Use <see cref="ComputeDocumentHash"/> to set it. If it is
+    /// <see langword="null"/> and the record has a document, <see cref="CosmosChangeFeedQuarantineStore"/> computes it.
     /// </remarks>
     [JsonPropertyName("document_sha256")]
-    public string? DocumentHash { get; init; }
+    public string? DocumentHash
+    {
+        get => _documentHash;
+        init => _documentHash = value;
+    }
 
     /// <summary>
     /// Gets the source document as the feed delivered it, even when <see cref="Document"/> leaves it out.
@@ -187,9 +194,18 @@ public sealed class QuarantinedChangeFeedItem
     }
 
     /// <summary>
-    /// Hashes the text of <paramref name="document"/> as it would be without its <c>_lsn</c> property.
+    /// Computes the <see cref="DocumentHash"/> of a source document.
     /// </summary>
-    internal static string ComputeDocumentHash(JsonElement document)
+    /// <remarks>
+    /// It hashes the text of the document as it would be without its <c>_lsn</c> property. White space, escapes and
+    /// the order of the properties change the hash, so use the document as the feed delivered it.
+    /// </remarks>
+    /// <param name="document">The source document as the feed delivered it. One with no value has the hash of an
+    /// empty text.</param>
+    /// <returns>The SHA-256 hash in lowercase hexadecimal.</returns>
+    /// <exception cref="ObjectDisposedException">The <see cref="JsonDocument"/> of <paramref name="document"/> was
+    /// disposed.</exception>
+    public static string ComputeDocumentHash(JsonElement document)
     {
         var json = document.ValueKind == JsonValueKind.Undefined ? [] : JsonMarshal.GetRawUtf8Value(document);
 
@@ -242,6 +258,16 @@ public sealed class QuarantinedChangeFeedItem
         hash.AppendData(json[next..]);
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// Copies the record with another hash.
+    /// </summary>
+    internal QuarantinedChangeFeedItem WithDocumentHash(string documentHash)
+    {
+        var copy = (QuarantinedChangeFeedItem)MemberwiseClone();
+        copy._documentHash = documentHash;
+        return copy;
     }
 
     /// <summary>
