@@ -7,8 +7,11 @@
     <Compile Include="BoostedTreesTests.fs" />
     <Compile Include="ClassifierTests.fs" />
     <Compile Include="LearningTests.fs" />
+    <Compile Include="KMeansTests.fs" />
+    <Compile Include="KMeansPipelineTests.fs" />
     <Compile Include="MulticlassClassifierTests.fs" />
     <Compile Include="MultinomialLogisticTests.fs" />
+    <Compile Include="MulticlassSelectionTests.fs" />
     <Compile Include="OutcomePermutationTests.fs" />
     <Compile Include="PipelineExchangeTests.fs" />
     <Compile Include="PlanSelectionTests.fs" />

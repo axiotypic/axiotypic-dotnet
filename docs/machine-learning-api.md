@@ -281,7 +281,10 @@ public interface IMulticlassClassificationModel
   the classes. `ValidationScore.LogLoss` serves both kinds of classifier, because its meaning is the same.
   `ValidationScore.MulticlassAccuracy` has no rule or threshold.
 * **Result type.** `CrossValidationResult` holds one prediction per row, so `CrossValidate` returns a
-  `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions.
+  `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions. `SelectBest`
+  returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
+* **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
+  classifier. The training rows of each fold decide the means and scales.
 
 ### Numerical choices that change the answer
 
@@ -416,6 +419,13 @@ variances below about 10⁻¹⁶ of the largest.
 The fit has no row weights and does not scale the new columns to equal variance. The decomposition takes no cancellation
 token, so a fit checks its token before and after it.
 
+`ProjectionPipeline.Start(transform).Then(clusterer)` fits the components and then [k-means](#k-means) to the projected
+rows. It is a type of its own, because `Pipeline` takes a `Standardizer` and ends in a model that predicts a number. A
+second overload of `Pipeline.Start` would also stop F# from finding the type of an argument that has none declared. The
+training rows go through the same transform as new rows, so a training row keeps its cluster when it returns as a new
+one. The plan does not scale the columns first. Until it can, a caller with columns in different units standardizes both
+the training rows and the new ones.
+
 ## Named data
 
 The [data frame design](data-frames.md#fit-a-recipe-on-training-rows) shows how to combine these rules in C# and F#.
@@ -498,7 +508,7 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | Compared score | A delegate defaults to the pooled score. A named measure specifies its own rule. Both allow the mean of the fold scores. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
 | Equal scores | The first plan in the list wins. | The caller can put the simplest plan first. |
 | Failures | Stop at the first plan that fails or has a primary test score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
-| Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
+| Labels | Every classifier must have the same positive and negative label. With several classes, every plan must declare the same classes in the same order. | The metric gets 1 for the positive label, or a matrix with a column per class. Other labels or another order would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
 
 ### Search a grid or sample settings
@@ -1183,7 +1193,7 @@ Each addition needs something that ridge does not.
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |
-| PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). Next, add a pipeline step that each fold fits and a saved pipeline keeps. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
+| PCA | `Transforms.PrincipalComponents` [centers the training rows and takes a thin SVD](#principal-components). A `ProjectionPipeline` fits them before k-means, and [one file](saved-files.md#the-fields-of-clusters) keeps both. Next, add a scaler before them and a step before a regressor that each fold fits. | Compare reconstruction and projection matrices to tolerate sign changes and rotations in repeated singular subspaces |
 | Sparse text | [Word counts](../learning/src/Axiotypic.MachineLearning/README.md#turn-documents-into-word-counts) learn their words, and any adjacent pairs, from the training documents of each fold. Next, add factors from the document frequency in each fold. A fixed number of hashed columns waits for a caller whose pairs need too much memory. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496), hashing used as much memory to fit as pairs did, with a higher log loss. Scale sparse rows without implicit centering. | Unknown words, repeated tokens, empty documents and equality with a small dense reference |
 
 ### Regression trees
@@ -1218,6 +1228,39 @@ is 0, the log odds of one half. The same split must then give these results:
 | ---: | ---: | ---: | ---: | ---: |
 | None | -2 | 2 | 0.119203 | 0.880797 |
 | 1 | -0.666667 | 0.666667 | 0.339244 | 0.660756 |
+
+### K-means
+
+[`Clusterers.KMeans`](../learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters) is not an
+`IRegressor` or a classifier, because it has no targets. `Fit(rows)` returns a `KMeansModel`, and `Assign(rows)` gives
+zero-based cluster numbers as `int[]`. These rules decide each result:
+
+* **Ties.** Calculate the squared distances in double precision and compare the results. If several are equal, the lowest
+  center number wins. Rounding can therefore decide between centers that are equally close. The [saved
+  file](saved-files.md#the-fields-of-clusters) fixes the order of the additions.
+* **Iterations.** One iteration assigns every row and then checks whether to stop. It stops if no row changed its
+  cluster, or if the sum fell by no more than `tolerance` times the previous sum. Otherwise each center moves to the mean
+  of its rows. The reported sum therefore always belongs to the reported centers.
+* **Starts.** Each start draws its first centers from its own [random stream](machine-learning-execution.md#random-streams).
+  Leave out a start that reaches `maxIterations`. The smallest sum wins, then the earliest start. If every start reaches
+  the limit, throw.
+* **Empty clusters.** Move the center to the training row that is farthest from its own center, and take the first of
+  several. Rows that are closer to the new center move with it, and the rule for ties applies. Repeat until every cluster
+  has a row. An iteration that moves a center this way is never the last. If all rows already sit on centers, there are
+  fewer different rows than clusters, so reject the features.
+* **Workers.** The numbers of rows, columns and clusters alone fix the blocks and the order of every sum. The worker
+  limit cannot change a bit of the result.
+
+For example, start `[0, 2, 8, 10]` from the centers 0 and 10. The centers must become 1 and 9 with a sum of 4, and a new
+row at 5 must get cluster 0. Start again from 0, 10 and 100. No row is closest to 100. The rows 2 and 8 are equally far
+from their centers, so 100 moves to 2, and the fit ends with the centers 0, 9 and 2 and a sum of 2.
+
+[One file](saved-files.md#the-fields-of-clusters) holds the centers in order, alone or after
+[principal components](#principal-components). A loaded model uses the same rule for ties.
+
+The default tolerance is 10⁻⁵. On rows without groups, five starts took 165 to 467 iterations without a tolerance and 60
+to 128 with this one, for sums 0.01% to 0.2% larger. The [measurements](../learning/benchmarks/KMeans.md) also show that
+the memory for distances does not grow with the rows or the clusters.
 
 ## F# as a release criterion
 

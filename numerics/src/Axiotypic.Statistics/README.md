@@ -1728,14 +1728,15 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 
 ## Hypothesis tests
 
-`TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.
-`Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or rank-two tensor span.
+`TTest`, `ChiSquaredTest` and `MannWhitneyTest` accept spans, tensor spans and series of numbers and report results as
+`double`. `Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or rank-two tensor span.
 
 | Method | SciPy name | Question |
 | --- | --- | --- |
 | `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
+| [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
@@ -1777,6 +1778,102 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+### Compare two samples by rank
+
+`MannWhitneyTest.TwoSample` compares two independent samples by the order of their values. The size of an outlier has no
+effect, because it only counts as the largest or the smallest value. To get the statistic U, compare each value of the
+first sample with each value of the second. U is the number of pairs in which the first sample has the larger value. A
+pair of equal values counts as half, which is the same as giving equal values their average rank.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] treated = [10.2, 11.5, 9.8, 12.1, 10.9];
+double[] control = [8.9, 9.4, 10.1, 9.0];
+
+var ranks = MannWhitneyTest.TwoSample(treated, control);
+var u = ranks.Statistic;                                   // 19 of the 20 pairs
+var share = u / ((double)treated.Length * control.Length); // 0.95
+var either = ranks.PValue;                                 // 2/63, about 0.032
+var calculation = ranks.Method;                            // Exact
+
+var higher = MannWhitneyTest.TwoSample(treated, control, AlternativeHypothesis.Greater).PValue; // 1/63
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let treated = [| 10.2; 11.5; 9.8; 12.1; 10.9 |]
+let control = [| 8.9; 9.4; 10.1; 9.0 |]
+
+let ranks = MannWhitneyTest.TwoSample(ReadOnlySpan treated, ReadOnlySpan control)
+let u = ranks.Statistic                                       // 19 of the 20 pairs
+let share = u / (float treated.Length * float control.Length) // 0.95
+let either = ranks.PValue                                     // 2/63, about 0.032
+let calculation = ranks.Method                                // Exact
+
+let higher =
+    MannWhitneyTest.TwoSample(ReadOnlySpan treated, ReadOnlySpan control, AlternativeHypothesis.Greater).PValue // 1/63
+```
+
+If both samples come from the same distribution, the group labels are interchangeable. There are 126 ways to give the
+label "treated" to five of these nine values, and two of them give a U of 19 or more. The one-sided p-value is therefore
+2/126. A two-sided test doubles the smaller one-sided p-value, up to 1. `Greater` looks for larger values in the first
+sample, and `Less` for smaller ones. If you exchange the samples, `Greater` and `Less` change places, and the two values
+of U add up to the number of pairs.
+
+**When a small p-value means a shift.** A small p-value is evidence that the two distributions differ. It does not say
+how. If you can assume that one distribution is the other moved up or down, with the same shape and spread, then the
+difference is a shift in location. The means, the medians and every quantile differ by that same amount. If the shape or
+the spread also differs, the test is not a test of medians
+([Hart, 2001](https://doi.org/10.1136/bmj.323.7309.391)). Suppose two clinics record these waiting times in minutes:
+
+```csharp
+double[] north = [19, 19, 19, 19, 19, 19, 19, 20, 60, 60, 60, 60, 60, 60, 60];
+double[] south = [5, 5, 5, 5, 5, 5, 5, 20, 21, 21, 21, 21, 21, 21, 21];
+var waits = MannWhitneyTest.TwoSample(north, south); // Both medians are 20, but p is 0.035.
+```
+
+The wait at the first clinic is longer in 161 of the 225 pairs, and one pair ties. U is therefore 161.5, and its share
+of the pairs is about 0.72. You can always report this share. It estimates the probability that a value from the first
+population is larger, plus half the probability that the two values are equal. If all values are equal, the share is
+0.5, although no value is larger than another.
+
+**How the p-value is calculated.** Pass a `RankTestMethod` to choose. `Method` on the result gives the one that was used.
+
+| `RankTestMethod` | P-value |
+| --- | --- |
+| `Automatic`, the default | `Exact` for up to 10,000 pairs, such as 100 values against 100. Otherwise `NormalWithContinuityCorrection`. |
+| `Exact` | One-sided: the share of all label assignments with a U at least as far in that direction. Two-sided: twice the smaller of those two shares, up to 1. With more than 10,000 pairs it throws a `NumericsArgumentException`. |
+| `NormalWithContinuityCorrection` | From a normal distribution, with the tail starting half a unit earlier. That is half a step of U if no values tie. |
+| `NormalWithoutContinuityCorrection` | From a normal distribution, with the tail starting at U |
+
+The exact calculation keeps repeated values as separate observations, so ties need no approximation. With ties, the
+distribution of U can be asymmetric. The two-sided p-value can then differ from the share of assignments with a U at
+least as far from its mean. For `[1]` against `[0, 0, 0]` it is 0.5, although only one of the four assignments is that
+far.
+
+SciPy's `mannwhitneyu` ignores ties if you ask for its exact method. By default it uses the approximation if there are
+ties, or if both samples have more than eight values. Its p-values can therefore differ from these. Both normal
+approximations reduce the variance to allow for ties, and they match SciPy's with `use_continuity` set to `True` or
+`False`.
+
+The approximation is good if both samples are large and few values tie. For 101 values against 101 without ties, its
+two-sided p-value is within 0.001 of the exact one. It is worse for very small p-values, where 0.000001 becomes
+0.0000015. It is poor if either sample has only a few values, however many the other has. For 3 values against 3,334 it
+can be wrong by 0.02. For 1 against 10,001 it is never below 0.083, although the smallest exact p-value is 0.0002.
+
+The approximation can also be poor for two large samples if nearly all the values are equal. For four ones and 996 zeros
+against 1,000 zeros, the default gives a two-sided p-value of 0.045. The exact one is 0.125, because U is this far from
+its mean only if all four ones are in the same sample. If the data have only two different values,
+[`FisherExact.Test`](#exact-tests-for-small-tables) with `ExactTail.Doubled` gives this exact p-value from a table of
+the counts.
+
+A missing value gives NaN for both U and the p-value. An infinite value counts as the largest or the smallest. If all the
+values are equal, only one U is possible and the p-value is 1, where SciPy's approximation can give NaN. Values tie only
+if they are exactly equal, so round calculated values first if tiny differences should not count.
 
 ## Power and sample size
 

@@ -109,6 +109,19 @@ only the first case has groups. The tests check the rule for equal scores by try
 
 The tests allow 10⁻¹⁴ for rounding.
 
+## K-means
+
+[`KMeansTests`](../KMeansTests.cs) compares our clusters, centers, sums and numbers of iterations with `kmeans.json`.
+
+The script repeats the two steps of Lloyd's algorithm with fractions, from first centers that it chooses from the rows.
+It compares every row with every center. It then checks the clusters and the sum against scikit-learn's
+[`KMeans`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html) from the same first centers.
+No problem has an empty cluster, because scikit-learn handles those in another way. The tests work out such cases by
+hand.
+
+The example data is made up, from a fixed seed. The tests allow 10⁻¹⁵ times the largest value for the centers, and 10⁻⁹
+times the sum for the sum.
+
 ## Row weights
 
 [`RowWeightTests`](../RowWeightTests.cs) compares weighted fits with `weights.json`, and
@@ -172,6 +185,7 @@ uv run --locked sparse_ridge.py
 uv run --locked logistic.py
 uv run --locked multinomial.py
 uv run --locked classification.py
+uv run --locked kmeans.py
 uv run --locked weights.py
 uv run --locked word_counts.py
 uv run --locked principal_components.py
