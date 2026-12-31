@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
+using System.Threading;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning;
 using Axiotypic.Numerics.LinearAlgebra;
@@ -32,6 +33,13 @@ var factorial = Matrix([-1d, -1, -1, 1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, 1]
 var large = Math.ScaleB(1, 100);
 Check("ridge with cancellation", start.Then(Regressors.Ridge(penalty: 4)).Fit(factorial, [-3, -1, 3, 5, -3, -1, 3, 5]),
     Matrix([large, -3 * large], 2), 1, SavedTrainingData.Derived);
+
+// Both columns have Σx² = 4 and mean 0, and Σxy is 12 and 4. So the lasso slopes are (12 − 6) / 4 and 0. With a ratio of
+// 0.5, they are (12 − 6) / (4 + 6) and 0. The mean of the targets is 5.
+var factors = Matrix([-1d, -1, -1, 1, 1, -1, 1, 1], 2);
+var corner = Matrix([1d, 1], 2);
+Near("lasso", 6.5, Regressors.Lasso(penalty: 6).Fit(factors, [1, 3, 7, 9]).Predict(corner)[0]);
+Near("elastic net", 5.6, Regressors.ElasticNet(penalty: 12, l1Ratio: 0.5).Fit(factors, [1, 3, 7, 9]).Predict(corner)[0]);
 
 // Rows wide enough to use vector instructions. The targets are 1 + Σ(j + 1)xⱼ with no noise, so least squares finds that
 // rule. A new row of ones gives 1 + 45.
@@ -117,10 +125,120 @@ CheckClassifier("sparse classifier", classifierAlone.PredictProbabilities(sparse
     return (loaded.PredictProbabilities(sparseAges), loaded.PredictLabels(sparseAges));
 });
 
+// A classifier for documents. Three customers sent the same four messages, which hold one word 2, 0, 1 and 1 times. The
+// last two have both labels, so their probability is 1/2. After training on one customer the slope is ln 3, which gives
+// the first two 3/4 and 1/4. After two customers, the first probability p solves 4(1 - p) = ln(p / (1 - p)) / (2 ln 3).
+string[] fromEach = ["Late, late!", "", "late", "LATE"];
+double[] answers = [7, 2, 2, 7];
+string[] messages = [.. fromEach, .. fromEach, .. fromEach];
+double[] urgent = [.. answers, .. answers, .. answers];
+int[] customers = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2];
+var strict = new LabelRule(positiveLabel: 7, negativeLabel: 2, threshold: 0.9);
+var words = TextPipeline.Start(Transforms.CountWords());
+var plans = Array.ConvertAll([0.5 / Math.Log(3), 1], penalty =>
+    words.Then(Classifiers.Logistic(penalty, strict, tolerance: 1e-13)));
+var unseen = Validation.CrossValidate(plans[0], new ValidationScores(ValidationScore.LogLoss), messages, urgent,
+    Splits.FromAssignments([-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0]));
+Near("held-out message, known word twice", 0.75, unseen.Predictions[4]);
+Near("held-out message, empty", 0.25, unseen.Predictions[5]);
+Near("held-out message, known word once", 0.5, unseen.Predictions[6]);
+
+// A false alarm costs 4 and a miss costs 1, so it is best to flag only the first message of each customer and miss the
+// last one. Both penalties cost the same, so the first one wins.
+var cost = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(7, 2), falsePositiveCost: 4, falseNegativeCost: 1));
+var byCustomer = Splits.GroupKFold(3, customers, shuffle: false);
+var nested = Validation.EvaluateThreshold(plans, messages, urgent, byCustomer,
+    rows => Splits.GroupKFold(2, [.. rows.Select(row => customers[row])], shuffle: false), cost);
+Near("threshold chosen without the first customer", 0.75, nested.Selections[0].LabelRule!.Threshold);
+Near("cost on held-out customers", 3, nested.Outer.PooledScore);
+var chosen = Validation.SelectThreshold(plans, messages, urgent, byCustomer, cost);
+var cutoff = chosen.LabelRule.Threshold;
+Near("chosen threshold", 1 - (Math.Log(cutoff / (1 - cutoff)) / (8 * Math.Log(3))), cutoff);
+
+// The saved selection holds the chosen rule. The plan's own threshold of 0.9 would flag nothing.
+string[] nextMessages = ["late LATE", "unknown words", ""];
+double[] flags = [7, 2, 2];
+var chances = chosen.ProbabilityModel.PredictProbabilities(nextMessages);
+using (var file = new MemoryStream())
+{
+    chosen.Save(file);
+    file.Position = 0;
+    var loaded = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
+    if (chosen.BestIndex != 0 || loaded.LabelRule != chosen.LabelRule ||
+        !loaded.PredictProbabilities(nextMessages).AsSpan().SequenceEqual(chances) ||
+        !loaded.PredictLabels(nextMessages).AsSpan().SequenceEqual(flags) ||
+        !chosen.PredictLabels(nextMessages).AsSpan().SequenceEqual(flags) ||
+        !chosen.ProbabilityModel.PredictLabels(nextMessages).AsSpan().SequenceEqual([2, 2, 2]))
+    {
+        throw new InvalidOperationException("text classifier: the loaded selection differs from the saved one.");
+    }
+
+    Console.WriteLine("text classifier: the saved selection keeps its decisions");
+}
+
+// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
+var classes = new ClassLabels("A", "B", "C");
+string[] observed = ["A", "A", "B", "C"];
+var classRows = Matrix([1d, 2, 3, 4], 1);
+var shares = Classifiers.ClassShares(classes);
+var fittedShares = shares.Fit(classRows, observed);
+var classChances = fittedShares.PredictProbabilities(classRows);
+Near("class share", 0.25, classChances[3, 2]);
+Near("class log loss", 1.5 * Math.Log(2), Metrics.MulticlassLogLoss(observed, classChances, classes));
+var decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels(classRows), classes);
+Near("class accuracy", 0.5, decisions.Accuracy);
+Near("B predicted as A", 1, decisions.GetCount("B", "A"));
+
+// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
+var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), shares, Matrix([1d, 2, 3, 4, 5], 1),
+    ["A", "B", "A", "C", "B"], Splits.FromAssignments([0, 1, -1, -1, -1]));
+Near("held-out class share", 0.25, folds.Probabilities[1, 1]);
+Near("held-out class log loss", 2 * Math.Log(2), folds.PooledScore);
+
+// A classifier for three classes, where each class has its own column. By symmetry the slopes on the standardized columns
+// are a(1 - 1/3) for the class of the column and -a/3 for the others. The loss and the penalty add up to
+// 3 ln(1 + 2 exp(-3a/sqrt 2)) + penalty a^2. With this penalty the minimum is at a = sqrt 2 ln 2 / 3, which gives the class
+// of a row the probability 1/2 and each of the others 1/4.
+var declared = new ClassLabels("C", "A", "B");
+string[] rowClasses = ["B", "C", "A"];
+var indicators = Matrix([0d, 0, 1, 1, 0, 0, 0, 1, 0], 3);
+var classPlans = new[] { 1000, 27 / (8 * Math.Log(2)) }.Select(penalty =>
+    start.Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance: 1e-13))).ToArray();
+var multiclass = classPlans[1].Fit(indicators, rowClasses);
+CheckMulticlass("three classes", multiclass, multiclass.Save,
+    file => Pipeline.LoadMulticlassClassifier<IMulticlassClassificationModel>(file));
+CheckMulticlass("three classes, model alone", multiclass.Model, multiclass.Model.Save,
+    file => MultinomialLogisticClassificationModel.Load(file));
+
+// Twice the rows, so that each fold can train on every class. The weaker penalty wins.
+var twice = Matrix([.. indicators, .. indicators], 3);
+var search = Validation.SelectBest(new ValidationScores(ValidationScore.LogLoss), classPlans, twice, [.. rowClasses, .. rowClasses],
+    Splits.KFold(2, shuffle: false));
+Near("best of two penalties", 1, search.BestIndex);
+Near("held-out log loss", Math.Log(2), search.Best.PooledScore);
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
 Near("decimal query", 4.5, numeric.Predict(Matrix([2m], 1))[0]);
+
+// Two clusters with the means 1 and 9, from a seed and from given centers. The row 5 is halfway, so the first center wins.
+var visits = Matrix([0d, 2, 8, 10], 1);
+var clusters = Clusterers.KMeans(clusters: 2).Fit(visits, new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 });
+Near("k-means sum", 4, clusters.SumOfSquaredDistances);
+Near("k-means centers", 9, Math.Max(clusters.Centers[0, 0], clusters.Centers[1, 0]));
+var given = Clusterers.KMeansFrom(Matrix([0d, 10], 1)).Fit(visits);
+Near("first given center", 1, given.Centers[0, 0]);
+Near("cluster of a tie", 0, given.Assign(Matrix([5d], 1))[0]);
+Near("cluster of a float query", 1, given.AssignNumeric(Matrix([6f], 1))[0]);
+CheckClusters("k-means", Matrix([4d, 5, 6], 1), given.Assign, given.Save, file => KMeansModel.Load(file).Assign);
+
+// The rows lie on a line, so one component keeps everything. The new row (5, 5) is their mean, which is halfway.
+var projected = ProjectionPipeline.Start(Transforms.PrincipalComponents(count: 1)).Then(Clusterers.KMeansFrom(Matrix([-6d, 6], 1)))
+    .Fit(Matrix([0d, 0, 2, 2, 8, 8, 10, 10], 2));
+Near("projected center", Math.Sqrt(32), projected.Model.Centers[1, 0]);
+CheckClusters("clusters after a projection", Matrix([4d, 4, 5, 5, 6, 6], 2), projected.Assign, projected.Save,
+    file => FittedKMeansPipeline.Load(file).Assign);
 
 // Leave one row out. The other two targets have means 4, 2.5 and 2.5.
 var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
@@ -177,6 +295,43 @@ static void CheckClassifier(string label, double[] probabilities, double[] label
     {
         throw new InvalidOperationException($"{label}: the loaded classifier differs from the saved one.");
     }
+}
+
+void CheckMulticlass(string label, IMulticlassClassificationModel model, Action<Stream, SavedFileLimits?> save,
+    Func<Stream, IMulticlassClassificationModel> load)
+{
+    // The scales of a pipeline make these rows, and the model alone takes them as they are.
+    var rows = model is MultinomialLogisticClassificationModel ? Transforms.Standardize().Fit(indicators).Transform(indicators)
+        : indicators;
+    var probabilities = model.PredictProbabilities(rows);
+    Near(label, 0.5, probabilities[0, 2]);
+    Near(label + ", another class", 0.25, probabilities[0, 0]);
+    using var file = new MemoryStream();
+    save(file, null);
+    file.Position = 0;
+    var loaded = load(file);
+    if (!loaded.Classes.Equals(declared) || !loaded.PredictProbabilities(rows).SequenceEqual(probabilities) ||
+        !loaded.PredictLabels(rows).SequenceEqual(rowClasses))
+    {
+        throw new InvalidOperationException($"{label}: the loaded classifier differs from the saved one.");
+    }
+}
+
+// The new rows must get the clusters 0, 0 and 1.
+static void CheckClusters(string label, Tensor<double> rows, Func<Tensor<double>, CancellationToken, int[]> assign,
+    Action<Stream, SavedFileLimits?> save, Func<Stream, Func<Tensor<double>, CancellationToken, int[]>> load)
+{
+    using var file = new MemoryStream();
+    save(file, null);
+    file.Position = 0;
+    var loaded = load(file);
+    if (!assign(rows, CancellationToken.None).AsSpan().SequenceEqual([0, 0, 1]) ||
+        !loaded(rows, CancellationToken.None).AsSpan().SequenceEqual([0, 0, 1]))
+    {
+        throw new InvalidOperationException($"{label}: a row has the wrong cluster.");
+    }
+
+    Console.WriteLine($"{label}: 0 0 1");
 }
 
 static void Check<TModel>(string label, FittedPipeline<TModel> model, Tensor<double> rows, double expected,

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.Modeling;
@@ -9,19 +10,19 @@ namespace Axiotypic.Statistics.Modeling;
 /// <summary>Writes and reads the <c>axiotypic.regression-predictor</c> format. See <c>docs/saved-files.md</c> for its fields.</summary>
 internal static class PredictorFormat
 {
-    private const string Estimate = "estimate";
-
-    // Version 1 also describes a posterior, which this version of the library refuses by name.
-    private const string Posterior = "posterior";
-
-    private const string Float64 = "float64";
+    private const string Coefficients = "coefficients";
+    private const string ResidualScale = "residualScale";
 
     // The round-trip form of a date, a time and its offset from UTC.
     private const string TimeFormat = "O";
 
-    // Only a posterior uses float32. Without it here, the reader would report the type of an array and not the source.
+    // Only a posterior uses float32.
     private static readonly SavedFormat s_format = new("axiotypic.regression-predictor", 1,
         SavedElementType.Float64, SavedElementType.Float32, SavedElementType.Int32);
+
+    private static readonly (bool IsPosterior, string Name)[] s_sources = [(false, "estimate"), (true, "posterior")];
+
+    private static readonly (bool UseDoublePrecision, string Name)[] s_elementTypes = [(true, "float64"), (false, "float32")];
 
     private static readonly string[] s_fields =
         ["format", "version", "source", "family", "link", "response", "offset", "elementType", "coefficients", "libraryVersion",
@@ -41,7 +42,8 @@ internal static class PredictorFormat
         SavedModelWriter.Save(destination, s_format, SavedTrainingData.None, limits, writer =>
         {
             var json = writer.Json;
-            json.WriteString("source", Estimate);
+            var posterior = state.Posterior;
+            json.WriteString("source", s_sources.Single(source => source.IsPosterior == posterior is not null).Name);
             SavedRegression.WriteLink(json, state.Link);
             if (state.ResponseName is { } response)
             {
@@ -63,8 +65,17 @@ internal static class PredictorFormat
                 json.WriteEndObject();
             }
 
-            json.WriteString("elementType", Float64);
-            WriteEstimates(writer, state);
+            var useDoublePrecision = posterior?.UseDoublePrecision ?? true;
+            json.WriteString("elementType", s_elementTypes.Single(type => type.UseDoublePrecision == useDoublePrecision).Name);
+            if (posterior is null)
+            {
+                WriteEstimates(writer, state);
+            }
+            else
+            {
+                WritePosterior(writer, state.Schema, posterior);
+            }
+
             json.WriteString("libraryVersion", state.LibraryVersion);
             if (state.Label is { } label)
             {
@@ -113,18 +124,7 @@ internal static class PredictorFormat
                 "A predictor holds no training data, but this file says that it does.");
         }
 
-        var sourceField = content.Required("source");
-        switch (sourceField.Text())
-        {
-            case Estimate:
-                break;
-            case Posterior:
-                throw SavedFileError.Load(SavedFileError.UnsupportedContent,
-                    "The file holds the draws of a posterior. This version of the library reads only predictors from an estimate.");
-            default:
-                throw SavedFileError.Load(SavedFileError.UnknownType, $"The word at {sourceField.Path} is unknown.");
-        }
-
+        var isPosterior = SavedRegression.ReadWord(content.Required("source"), s_sources, source => source.Name).IsPosterior;
         var link = SavedRegression.ReadLink(content);
         var schema = SchemaFormat.Read(content.Required("schema"), limits.MaxColumns);
         if (schema.Population is not { } population)
@@ -138,19 +138,18 @@ internal static class PredictorFormat
         }
 
         var isMixed = schema.Varying.Count != 0;
-        content.CheckObject([.. s_fields, .. ListFields(link, isMixed)]);
+        content.CheckObject([.. s_fields, .. isPosterior ? ListPosteriorFields(link, isMixed) : ListFields(link, isMixed)]);
         var elementType = content.Required("elementType");
-        if (elementType.Text() != Float64)
+        var useDoublePrecision = SavedRegression.ReadWord(elementType, s_elementTypes, type => type.Name).UseDoublePrecision;
+        if (!isPosterior && !useDoublePrecision)
         {
-            throw elementType.Invalid($"'{Float64}' for an estimate");
+            throw elementType.Invalid("'float64' for an estimate");
         }
 
-        var p = population.ColumnCount;
         var state = new PredictorState
         {
             Schema = schema,
             Link = link,
-            Coefficients = SavedRegression.Finite(file, content.Required("coefficients"), p),
             ResponseName = content.Optional("response")?.NonblankText(),
             Trials = content.Optional("trials") is { } trials ? ReadColumn(trials, "name", "type") : null,
             LibraryVersion = content.Required("libraryVersion").NonblankText(),
@@ -170,6 +169,13 @@ internal static class PredictorFormat
             throw content.Invalid("a different name for each column");
         }
 
+        if (isPosterior)
+        {
+            return state with { Posterior = ReadPosterior(file, content, state, useDoublePrecision) };
+        }
+
+        var p = population.ColumnCount;
+        state = state with { Coefficients = SavedRegression.Finite(file, content.Required(Coefficients), p) };
         return isMixed ? ReadMixed(file, content, state)
             : link == Link.Identity ? ReadGaussian(file, content, state)
             : content.Optional("covarianceFactor") is { } factor
@@ -181,7 +187,7 @@ internal static class PredictorFormat
     {
         if (link == Link.Identity)
         {
-            yield return "residualScale";
+            yield return ResidualScale;
         }
 
         if (link == Link.Logit)
@@ -196,14 +202,35 @@ internal static class PredictorFormat
         }
     }
 
+    private static IEnumerable<string> ListPosteriorFields(Link link, bool isMixed)
+    {
+        yield return "draws";
+        yield return "weights";
+        yield return "checks";
+        if (link == Link.Identity)
+        {
+            yield return ResidualScale;
+        }
+
+        if (link == Link.Logit)
+        {
+            yield return "trials";
+        }
+
+        if (isMixed)
+        {
+            yield return "varying";
+        }
+    }
+
     private static void WriteEstimates(SavedModelWriter writer, PredictorState state)
     {
         var json = writer.Json;
         var p = state.Coefficients.Length;
-        writer.WriteFiniteArray("coefficients", "coefficients", state.Coefficients, p);
+        writer.WriteFiniteArray(Coefficients, Coefficients, state.Coefficients, p);
         if (state.ResidualScale is { } scale)
         {
-            SavedJson.WriteNumber(json, "residualScale", scale);
+            SavedJson.WriteNumber(json, ResidualScale, scale);
         }
 
         var covariance = state.Covariance;
@@ -235,8 +262,7 @@ internal static class PredictorFormat
         {
             var (groups, design, _) = state.Schema.Varying[i];
             json.WriteStartObject();
-            writer.WriteFiniteArray("effects", string.Create(CultureInfo.InvariantCulture, $"varying.{i}.effects"), state.Effects[i],
-                groups.Count, design.ColumnCount);
+            writer.WriteFiniteArray("effects", NameBlockArray(i, "effects"), state.Effects[i], groups.Count, design.ColumnCount);
             json.WriteEndObject();
         }
 
@@ -252,6 +278,208 @@ internal static class PredictorFormat
                 writer.WriteFiniteArray("covarianceFactor", "covarianceFactor", factor, p, p);
             }
         }
+    }
+
+    private static string NameBlockArray(int block, string field) =>
+        string.Create(CultureInfo.InvariantCulture, $"varying.{block}.{field}");
+
+    private static void WritePosterior(SavedModelWriter writer, ModelSchema schema, PredictorPosterior posterior)
+    {
+        var json = writer.Json;
+        var draws = posterior.DrawCount;
+        json.WriteNumber("draws", draws);
+        posterior.Coefficients.Write(writer, Coefficients, Coefficients, draws, schema.Population!.ColumnCount);
+        posterior.ResidualScales?.Write(writer, ResidualScale, ResidualScale, draws);
+        if (posterior.Effects.Count != 0)
+        {
+            json.WriteStartArray("varying");
+            for (var i = 0; i < posterior.Effects.Count; i++)
+            {
+                var (groups, design, _) = schema.Varying[i];
+                var q = design.ColumnCount;
+                json.WriteStartObject();
+                posterior.Effects[i].Write(writer, "effects", NameBlockArray(i, "effects"), draws, groups.Count, q);
+                posterior.Factors[i].Write(writer, "factor", NameBlockArray(i, "factor"), draws, PredictorPosterior.TriangleLength(q));
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
+        if (posterior.Weights is { } weights)
+        {
+            writer.WriteFiniteArray("weights", "weights", weights, draws);
+        }
+
+        var checks = posterior.Checks;
+        json.WriteStartObject("checks");
+        json.WriteNumber("divergences", checks.Divergences);
+        WriteCheck("rHat", checks.RankNormalizedRHat);
+        WriteCheck("bulkEffectiveSampleSize", checks.BulkEffectiveSampleSize);
+        WriteCheck("tailEffectiveSampleSize", checks.TailEffectiveSampleSize);
+        json.WriteBoolean("modelProved", checks.IsModelProved);
+        json.WriteEndObject();
+
+        void WriteCheck(string name, double? value)
+        {
+            if (value is { } number)
+            {
+                SavedJson.WriteNumber(json, name, number);
+            }
+        }
+    }
+
+    private static PredictorPosterior ReadPosterior(SavedFile file, SavedField content, PredictorState state, bool useDoublePrecision)
+    {
+        var drawsField = content.Required("draws");
+        var draws = drawsField.Integer<int>();
+        if (draws < 1)
+        {
+            throw drawsField.Invalid("a positive number");
+        }
+
+        // The shapes of the arrays fix every other count, and the header has checked their lengths.
+        var posterior = new PredictorPosterior
+        {
+            DrawCount = draws,
+            UseDoublePrecision = useDoublePrecision,
+            Coefficients = Read(content.Required(Coefficients), state.Schema.Population!.ColumnCount),
+            Weights = ReadWeights(file, content.Optional("weights"), draws),
+            Checks = ReadChecks(content.Required("checks")),
+        };
+        if (state.Link == Link.Identity)
+        {
+            var field = content.Required(ResidualScale);
+            var scales = PredictorNumbers.Read(file, field, useDoublePrecision, draws);
+            CheckNotNegative(field, scales, start: 0, stride: 1);
+            posterior = posterior with { ResidualScales = scales };
+        }
+
+        if (state.Schema.Varying.Count == 0)
+        {
+            return posterior;
+        }
+
+        var blocks = ReadBlocks(content, state.Schema, (item, block) =>
+        {
+            item.CheckObject("effects", "factor");
+            var effects = PredictorNumbers.Read(file, item.Required("effects"), useDoublePrecision, draws, block.Groups.Count,
+                block.Design.ColumnCount);
+            return (Effects: effects, Factor: ReadFactor(item.Required("factor"), block));
+        });
+        return posterior with
+        {
+            Effects = [.. blocks.Select(block => block.Effects)],
+            Factors = [.. blocks.Select(block => block.Factor)],
+        };
+
+        PredictorNumbers Read(SavedField field, int columns) =>
+            PredictorNumbers.Read(file, field, useDoublePrecision, draws, columns);
+
+        PredictorNumbers ReadFactor(SavedField field, VaryingSchema block)
+        {
+            var q = block.Design.ColumnCount;
+            int length;
+            try
+            {
+                length = PredictorPosterior.TriangleLength(q);
+            }
+            catch (OverflowException)
+            {
+                throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The factor at {field.Path} cannot fit in one array.");
+            }
+
+            var factor = Read(field, length);
+            for (var i = 0; i < q; i++)
+            {
+                var diagonal = PredictorPosterior.TriangleLength(i + 1) - 1;
+                CheckNotNegative(field, factor, diagonal, length);
+                for (var j = diagonal - i; j < diagonal && block.Covariance == Covariance.Diagonal; j++)
+                {
+                    for (var draw = 0; draw < draws; draw++)
+                    {
+                        if (factor[(draw * length) + j] != 0)
+                        {
+                            throw field.Invalid("zeros off the diagonal of a diagonal covariance");
+                        }
+                    }
+                }
+            }
+
+            return factor;
+        }
+    }
+
+    /// <summary>Checks one number of each draw, which is a standard deviation or a part of one.</summary>
+    private static void CheckNotNegative(SavedField field, PredictorNumbers numbers, int start, int stride)
+    {
+        // The step past the last draw can be wider than the array.
+        for (long i = start; i < numbers.Count; i += stride)
+        {
+            if (numbers[(int)i] < 0)
+            {
+                throw field.Invalid("standard deviations that are not negative");
+            }
+        }
+    }
+
+    private static ReadOnlyMemory<double>? ReadWeights(SavedFile file, SavedField? optional, int draws)
+    {
+        if (optional is not { } field)
+        {
+            return null;
+        }
+
+        const double Tolerance = 1e-9;
+        var weights = SavedRegression.Finite(file, field, draws);
+        var values = weights.Span;
+        var sum = new NeumaierSum<double>();
+        var areEqual = true;
+        foreach (var weight in values)
+        {
+            if (!(weight > 0))
+            {
+                throw field.Invalid("positive weights");
+            }
+
+            sum.Add(weight);
+            areEqual &= weight == values[0];
+        }
+
+        sum.Add(-1);
+        return !(Math.Abs(sum.GetSum()) <= Tolerance) ? throw field.Invalid("weights with a sum of 1")
+            : areEqual ? throw field.Invalid("unequal weights, or no field for equal ones")
+            : weights;
+    }
+
+    private static PosteriorChecks ReadChecks(SavedField field)
+    {
+        field.CheckObject("divergences", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "modelProved");
+        var divergences = field.Required("divergences");
+        var count = divergences.Integer<int>();
+        return new PosteriorChecks(count >= 0 ? count : throw divergences.Invalid("a number that is not negative"),
+            field.Optional("rHat") is { } rHat ? NotNegative(rHat, rHat.Number()) : null,
+            ReadSize("bulkEffectiveSampleSize"), ReadSize("tailEffectiveSampleSize"), field.Required("modelProved").Boolean());
+
+        double? ReadSize(string name) => field.Optional(name) is { } size ? NotNegative(size, size.FiniteNumber()) : null;
+
+        // This also refuses NaN.
+        static double NotNegative(SavedField field, double number) =>
+            number >= 0 ? number : throw field.Invalid("a number that is not negative");
+    }
+
+    /// <summary>Reads one item for each varying block of the schema.</summary>
+    private static T[] ReadBlocks<T>(SavedField content, ModelSchema schema, Func<SavedField, VaryingSchema, T> read)
+    {
+        var varying = content.Required("varying");
+        if (varying.Count() != schema.Varying.Count)
+        {
+            throw SavedFileError.Load(SavedFileError.DimensionMismatch,
+                $"The schema has another number of varying blocks than {varying.Path}.");
+        }
+
+        var position = 0;
+        return varying.Items(item => read(item, schema.Varying[position++]));
     }
 
     private static PredictorState ReadGaussian(SavedFile file, SavedField content, PredictorState state)
@@ -279,11 +507,11 @@ internal static class PredictorFormat
         {
             var solver = content.Required("solver");
             solver.CheckObject(hasCovariance ? [.. SavedRegression.SolverFields, "covarianceFactor"] : SavedRegression.SolverFields);
-            predictor = SavedRegression.ReadSolver(file, content.Required("coefficients"), solver, hasIntercept, p);
+            predictor = SavedRegression.ReadSolver(file, content.Required(Coefficients), solver, hasIntercept, p);
             factor = hasCovariance ? SavedRegression.Finite(file, solver.Required("covarianceFactor"), p, p) : null;
         }
 
-        state = state with { Solver = predictor, ResidualScale = ReadScale(content.Optional("residualScale")) };
+        state = state with { Solver = predictor, ResidualScale = ReadScale(content.Optional(ResidualScale)) };
         if (!hasCovariance)
         {
             return state;
@@ -298,34 +526,25 @@ internal static class PredictorFormat
 
         // The scale is for other programs. Basic arithmetic gives the same bits on every machine.
         var norm = SavedRegression.ReadResidualNorm(content);
-        return content.Required("residualScale").Number().Equals(SavedRegression.GetResidualScale(norm, freedom))
+        return content.Required(ResidualScale).Number().Equals(SavedRegression.GetResidualScale(norm, freedom))
             ? state with { Covariance = new PredictorCovariance(factor, freedom, norm) }
-            : throw content.Required("residualScale").Invalid("the value that the residual norm gives");
+            : throw content.Required(ResidualScale).Invalid("the value that the residual norm gives");
     }
 
     private static PredictorState ReadMixed(SavedFile file, SavedField content, PredictorState state)
     {
-        var varying = content.Required("varying");
-        var blocks = state.Schema.Varying;
-        if (varying.Count() != blocks.Count)
+        var effects = ReadBlocks(content, state.Schema, (item, block) =>
         {
-            throw SavedFileError.Load(SavedFileError.DimensionMismatch,
-                $"The schema has another number of varying blocks than {varying.Path}.");
-        }
-
+            item.CheckObject("effects");
+            return SavedRegression.Finite(file, item.Required("effects"), block.Groups.Count, block.Design.ColumnCount);
+        });
         var checks = content.Required("checks");
         checks.CheckObject("singular");
-        var position = 0;
         return state with
         {
-            Effects = varying.Items(item =>
-            {
-                item.CheckObject("effects");
-                var block = blocks[position++];
-                return SavedRegression.Finite(file, item.Required("effects"), block.Groups.Count, block.Design.ColumnCount);
-            }),
+            Effects = effects,
             IsSingular = checks.Required("singular").Boolean(),
-            ResidualScale = state.Link == Link.Identity ? ReadScale(content.Required("residualScale")) : null,
+            ResidualScale = state.Link == Link.Identity ? ReadScale(content.Required(ResidualScale)) : null,
         };
     }
 

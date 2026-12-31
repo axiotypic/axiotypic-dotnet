@@ -59,8 +59,8 @@ public static class GeneralizedLinearMixedModel
     /// </remarks>
     /// <param name="spec">The response, the population design and the varying blocks.</param>
     /// <param name="method">The criterion to optimize.</param>
-    /// <param name="maxIterations">The most iterations to use, over all searches from one starting point. A Gaussian fit
-    /// can use several.</param>
+    /// <param name="maxIterations">The most iterations to use in one attempt, over all its searches. A Gaussian fit can make
+    /// several attempts.</param>
     /// <param name="tolerance">The largest projected gradient at convergence.</param>
     /// <param name="factorization">How to store and factor the penalized system.</param>
     /// <param name="quadratureOrder">The number of nodes for each group, from 1 through 256. Only
@@ -128,7 +128,7 @@ public static class GeneralizedLinearMixedModel
         cancellationToken.ThrowIfCancellationRequested();
         var record = new FitRecord(spec, mixed: options);
         return new(FitCore(spec, options.Method, options.MaxIterations, options.Tolerance, options.Factorization,
-            options.QuadratureOrder, record, new(cancellationToken), covarianceMethod), record);
+            options.QuadratureOrder, record, new(cancellationToken), covarianceMethod, options.UseSeveralStarts), record);
     }
 
     internal static MixedModelMethod ResolveMethod(bool gaussian, MixedModelMethod method)
@@ -173,7 +173,8 @@ public static class GeneralizedLinearMixedModel
 
     internal static FitResult<MixedModelFit> FitCore(RegressionSpec spec, MixedModelMethod method, int maxIterations,
         double tolerance, MixedModelFactorization factorization, int quadratureOrder, FitRecord? record,
-        FitCancellation cancellation, MixedCovarianceMethod covarianceMethod = MixedCovarianceMethod.Automatic)
+        FitCancellation cancellation, MixedCovarianceMethod covarianceMethod = MixedCovarianceMethod.Automatic,
+        bool useSeveralStarts = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
         cancellation.Check();
@@ -234,7 +235,7 @@ public static class GeneralizedLinearMixedModel
         cancellation.Check();
         record?.Preliminary?.Complete(initial);
         var result = initial.Then(population =>
-            Fit(spec, population, method, order, maxIterations, tolerance, factorization, covarianceMethod, record,
+            Fit(spec, population, method, order, maxIterations, tolerance, factorization, covarianceMethod, useSeveralStarts, record,
                 cancellation));
         cancellation.Check();
         return result;
@@ -257,7 +258,7 @@ public static class GeneralizedLinearMixedModel
 
     private static FitResult<MixedModelFit> Fit(RegressionSpec spec, RegressionFit population, MixedModelMethod method,
         int order, int maxIterations, double tolerance, MixedModelFactorization factorization,
-        MixedCovarianceMethod covarianceMethod, FitRecord? record, FitCancellation cancellation)
+        MixedCovarianceMethod covarianceMethod, bool useSeveralStarts, FitRecord? record, FitCancellation cancellation)
     {
         foreach (var block in spec.Varying)
         {
@@ -340,7 +341,7 @@ public static class GeneralizedLinearMixedModel
 
             var solver = new MixedModelSolver(spec, method, order, factorization, cancellation, start);
             return (solver.Fit(population.Coefficients, maxIterations, tolerance, record,
-                curvature: covarianceMethod == MixedCovarianceMethod.Curvature, used), solver);
+                curvature: covarianceMethod == MixedCovarianceMethod.Curvature, used, useSeveralStarts), solver);
         }
     }
 

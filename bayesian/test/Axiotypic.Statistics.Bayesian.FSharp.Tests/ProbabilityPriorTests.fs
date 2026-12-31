@@ -51,6 +51,32 @@ let ``coefficientsFromProbabilities gives the same model as C#`` () =
     Assert.NotEqual(density, fst (evaluate flat position))
 
 [<Fact>]
+let ``each link turns the same chances into its own prior`` () =
+    // The two groups start from Beta(4, 4) and Beta(4, 1). With 7 and 9 successes in 12 trials, each chance has the posterior
+    // Beta(4 + 7, 4 + 5) or Beta(4 + 9, 1 + 3) for any link. The model then differs from that prior by a constant.
+    let groups = DesignMatrixBuilder().Intercept().Continuous<float>("group", [| 0.; 1. |]).Build()
+    let state (shapes: BetaDistribution array) = ProfileProbabilityPrior.Create(groups, ReadOnlySpan shapes)
+    let before = state [| BetaDistribution(4., 4.); BetaDistribution(4., 1.) |]
+    let after = state [| BetaDistribution(11., 9.); BetaDistribution(13., 4.) |]
+    let links: ((ProfileProbabilityPrior -> InducedPrior) * (Expr -> Expr)) list =
+        [ InducedPrior.Probit, Functions.Phi; InducedPrior.Cloglog, Functions.InverseCloglog ]
+    for induce, inverse in links do
+        let model =
+            bayes {
+                let! beta = coefficientsFromProbabilities "beta" (induce before)
+                let chance = inverse (Functions.Dot(groups.AsTensorSpan(), beta.Values))
+                do! observeSuccesses "y" (binomial chance) (Response.Binomial(ReadOnlySpan<int> [| 7; 9 |], 12))
+            }
+            |> build
+        let difference point = fst (evaluate model point) - (induce after).LogDensity(ReadOnlySpan point)
+        Assert.Equal(difference [| 0.; 0. |], difference [| 0.4; -0.7 |], 1e-11)
+        Assert.NotEqual(
+            (induce after).LogDensity(ReadOnlySpan [| 0.4; -0.7 |]),
+            InducedPrior.Logit(after).LogDensity(ReadOnlySpan [| 0.4; -0.7 |]),
+            0.01
+        )
+
+[<Fact>]
 let ``coefficientsFromProbabilities takes a name inside a scope`` () =
     let model =
         bayes {

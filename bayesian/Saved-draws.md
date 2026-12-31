@@ -19,9 +19,16 @@ can [report an error][saved-errors].
 Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
-The library writes version 3 of the posterior format and reads versions 1 to 3. Package version 0.23.0 reads only
-version 1, and versions 0.24.0 and 0.25.0 read versions 1 and 2. Newer releases can read files from every earlier stable
-release.
+The library writes version 5 of the posterior format and reads versions 1 to 5. Version 4 keeps all K proportions
+and the K − 1 log odds that produced them. This preserves the logarithms even when a share rounds to zero.
+For grouped proportions, the file keeps a separate set of shares and log odds for each group, in group order.
+
+Version 5 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
+Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined
+which observations entered the sample with your data. The file omits both, so you need them to rebuild the fit.
+
+Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and
+0.27.0 read versions 1 to 3. Newer releases can read files from every earlier stable release.
 
 **Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
 rows get the same columns and each school keeps its own effect:
@@ -54,9 +61,10 @@ model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
-If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect`, every
-latent curve and the coefficients of every approximate curve, such as `trend.coefficients`. Draws in memory need only
-the parameters. After a reload the model also needs the others, to check that it matches the file.
+If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
+effects from `ZeroSumEffects`, every latent curve and the coefficients of every approximate curve, such as
+`trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others, to check
+that it matches the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
@@ -64,14 +72,18 @@ the model with the file. A mismatch in any of the following causes an `ArgumentE
 - the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
 - the keys of a group, or their order
-- the element names of a parameter, or their order, if both the model and the file have names
+- the element names of a parameter or of the effects from `ZeroSumEffects`, or their order, if both the model and the
+  file have names
 - the [distribution of a response](#the-likelihood-of-a-response), or the link or kind of offset of a regression
 - the interval or the number of functions of an approximate curve
 - the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
   draw except those permanently excluded by a log weight of minus infinity
+- the values of a calculation that uses [a function of yours](Custom-models.md#call-a-function-that-supplies-its-own-derivative),
+  which the model also calculates again, if the file and the model have a calculation with that name and length
 
-These methods do not compare the element names of a calculation, because the model calculates its values again. If a
-calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
+These methods do not compare the element names of your own calculations, because the model calculates their values
+again. If a calculation has the same elements as a parameter, use one named dimension for both. Another order then gives
+an error.
 
 If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
 parameters the update added.
@@ -81,7 +93,7 @@ means that the priors, the likelihood or the training data are not the same. Thi
 `Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
 processes share all their parameters, the check cannot show that their names were swapped.
 
-Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
+The calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
 covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
 a process in a model with thousands of other rows, because the allowance follows the total log density.
 These methods throw `ArithmeticException` if rounding makes the covariance impossible to factor, or if it can explain a
@@ -92,8 +104,9 @@ again with a larger `jitter`.
 to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
 change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
 
-The other methods do not compare priors, data or formulas, except those of the curves above. Any other changed formula
-gives other predictions without an error. Keep the code that declares the model with the file.
+The other methods do not compare priors, data or formulas, except those of the curves and functions above. Any other
+changed formula gives other predictions without an error. A file cannot show that the model had a function of yours, so
+record its result with `Deterministic` and keep it in the file. Keep the code that declares the model with the file.
 
 **What a file does not hold:**
 
@@ -121,6 +134,169 @@ out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calcul
 with its dimension, even one that you did not keep. It also holds the name of each response of the original fit, and the
 name that you gave to its `CustomDistribution` or `CustomCountDistribution`. `Keep` does not remove these either. If the
 names must stay private, use codes in the model.
+
+## Make a small file for predictions
+
+A program that only predicts does not need the sampler, the code of the model or the training rows. `ToPredictor` on a
+compiled model takes what a regression needs from the draws and makes a `RegressionPredictor`. A program that references
+only the package `Axiotypic.Statistics.Modeling` can load its file.
+
+Here three schools each had three groups of ten students. The groups differ in their hours of study, measured from the
+usual number. This program fits the model and saves the predictor:
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+
+var hours = Series.Create([-2d, 0, 2, -2, 0, 2, -2, 0, 2], name: "hours");
+var school = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], name: "school",
+    categories: new CategorySet<string>(["A", "B", "C"]));
+var passed = Series.Create([4, 5, 8, 6, 9, 9, 2, 5, 6], name: "passed");
+var spec = Binomial(passed, 10).On(Intercept + hours + (Intercept | school));
+
+var model = new Model();
+var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+var schools = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+model.Observe("passed", spec, beta, varying: [schools]);
+var fit = model.Sample(new NutsOptions(42));
+
+using (var file = File.Create("schools.predictor"))
+{
+    model.Compile().ToPredictor(fit, "passed").Save(file);
+}
+```
+
+```fsharp
+open System.IO
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+
+let hours = Series.Create([| -2.; 0.; 2.; -2.; 0.; 2.; -2.; 0.; 2. |], name = "hours")
+
+let school =
+    Series.Create(
+        [| "A"; "A"; "A"; "B"; "B"; "B"; "C"; "C"; "C" |],
+        name = "school",
+        categories = CategorySet<string>([ "A"; "B"; "C" ])
+    )
+
+let passed = Series.Create([| 4; 5; 8; 6; 9; 9; 2; 5; 6 |], name = "passed")
+let spec = Binomial(passed, 10).On(Intercept + Effect hours + Varying(Intercept, school))
+
+let model = Model()
+let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0., 1.))
+let schools = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(HalfNormal 1.))
+model.Observe("passed", spec, beta, varying = [| schools |])
+let fit = model.Sample(NutsOptions 42UL)
+
+let savePredictor () =
+    use file = File.Create "schools.predictor"
+    model.Compile().ToPredictor(fit, "passed").Save file
+
+savePredictor ()
+```
+
+Another program predicts for a student in school B and one in school C, who both studied an hour more than usual:
+
+```csharp
+using var saved = File.OpenRead("schools.predictor");
+var predictor = RegressionPredictor.Load(saved);
+ReadOnlyDataFrame students =
+[
+    ReadOnlySeries.Create([1d, 1], name: "hours"),
+    ReadOnlySeries.Create(["B", "C"], name: "school"),
+];
+double[] chances = predictor.Predict(students);  // About 0.83 and 0.58
+var draws = predictor.PredictDraws(students);
+double inFirstDraw = draws.Row(0)[0];            // The chance in school B in the first draw
+```
+
+```fsharp
+let predict () =
+    use saved = File.OpenRead "schools.predictor"
+    let predictor = RegressionPredictor.Load saved
+
+    let students =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| 1.; 1. |], name = "hours"),
+            ReadOnlySeries.Create([| "B"; "C" |], name = "school")
+        )
+
+    let draws = predictor.PredictDraws students
+    predictor.Predict students, draws.Row(0).ToArray()
+
+let chances, inDraws = predict () // About 0.83 and 0.58, then the chance in school B in every draw
+```
+
+`Predict` gives the average of the mean over the draws. `PredictDraws` gives the mean in every draw, so you can see how
+uncertain it is. If the draws have weights, `Predict` uses them and `draws.Weights()` lists them. The mean is not a new
+observation: the spread of its draws leaves out the chance in each student's result.
+
+The weights have a sum of 1. This function uses them to find the probability that the mean of a row is above a limit:
+
+```csharp
+static double ChanceAbove(RegressionPredictor predictor, IReadOnlyDataFrame oneRow, double limit)
+{
+    var draws = predictor.PredictDraws(oneRow);
+    var weights = draws.Weights();
+    var chance = 0.0;
+    for (var draw = 0; draw < draws.DrawCount; draw++)
+    {
+        chance += draws.Row(0)[draw] > limit ? weights[draw] : 0;
+    }
+
+    return chance;
+}
+```
+
+```fsharp
+let chanceAbove (predictor: RegressionPredictor) (oneRow: IReadOnlyDataFrame) limit =
+    let draws = predictor.PredictDraws oneRow
+
+    Array.map2 (fun mean weight -> if mean > limit then weight else 0.) (draws.Row(0).ToArray()) (draws.Weights())
+    |> Array.sum
+```
+
+**What a predictor can hold.** The response must come from `Observe` with a `RegressionSpec`. The rest of the model can
+hold anything, and the predictor leaves it out. The draws must come from a fit, or from an update or a resample of one.
+`ToPredictor` throws `NotSupportedException`, with the part in the message, for:
+
+- a Gaussian standard deviation that can differ between rows
+- a response with an `additionalPredictor`
+- draws from the prior, and updates of them
+- draws imported from another program
+
+A group must be one of the groups in the fit. The file already holds the numbers that new groups need, but the library
+does not predict for them yet.
+
+**Size and precision.** A number takes 4 bytes. Each draw has the coefficients, the group effects and, for each varying
+block, the spread of its groups. The file above has 4,000 draws of 2 + 3 + 1 numbers, or 97 kB. Before it returns,
+`ToPredictor` predicts up to 1,000 training rows with the model and with the predictor. For each row it takes the
+posterior standard deviation of the linear predictor, and throws `InvalidOperationException` if any draw differs by more
+than a thousandth of that. If a row has the same linear predictor in every draw, the limit is a millionth of the largest
+linear predictor. A difference can be too large if a column of numbers has a large average and a small spread, such as a
+year. Center the column, or use 8 bytes for each number:
+
+```csharp
+var precise = model.Compile().ToPredictor(fit, "passed", new PredictorOptions { UseDoublePrecision = true });
+```
+
+```fsharp
+let precise = model.Compile().ToPredictor(fit, "passed", PredictorOptions(UseDoublePrecision = true))
+```
+
+**After a reload.** Declare the same model again, compile it and pass it the reloaded draws. The library checks what it
+[can check about them](#save-and-reload-draws), which leaves out the priors and the data. The file therefore records
+that nothing proved the model to be the fitted one, and `predictor.PosteriorChecks.IsModelProved` is false.
+`PosteriorChecks` also has the divergences of the fit, and R-hat and the effective sample sizes of the numbers in the
+file.
+
+**Privacy.** The file has no training rows, but it is not anonymous. The keys of the groups stay in it, and they can be
+names. The effect of a group with one row describes that row. If the names must stay private, use codes in the model.
 
 ## The likelihood of a response
 
@@ -201,6 +377,10 @@ var score = ParameterDraws.Load<Posterior>(saved).LogLikelihood("y").Loo();
 The scores are the same as before the save. Add one log likelihood for each response that you need. `ByGroup` also works
 after a reload. The draws need no other change, so you can leave variables out with `Keep` first. `Keep` leaves the log
 likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave them out.
+
+For a [censored response](Likelihoods.md#fit-censored-and-truncated-values), the saved score keeps
+`LikelihoodKind.Censored`. Each exact measurement contributes a log density. Each wider range contributes a log
+probability. Compare fits only when they used the same reports and entry limits in the same row order.
 
 **The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
 response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,

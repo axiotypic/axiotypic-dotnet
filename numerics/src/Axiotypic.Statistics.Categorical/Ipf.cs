@@ -17,7 +17,8 @@ namespace Axiotypic.Statistics.Categorical;
 /// A finite fit exists only if a table of positive numbers has the given margins. See
 /// <see href="https://doi.org/10.1214/12-AOS986">Fienberg and Rinaldo (2012)</see>. If there is no such table, the steps can
 /// still bring the margins close to the given ones, while a count goes slowly to zero. <see cref="Fit(MarginProblem)"/> does not
-/// accept that as a fit.
+/// accept that as a fit. With <see cref="BoundaryPolicy.Extend"/> the fit first proves which cells must be zero, leaves them
+/// out, and fits the others.
 /// </para>
 /// </remarks>
 public static class Ipf
@@ -29,13 +30,14 @@ public static class Ipf
 
     /// <summary>Fits the model, and checks every margin after each complete sweep.</summary>
     /// <param name="problem">The margins, with the support and offset of the full table.</param>
-    /// <param name="options">The limits on the sweeps, the error and the memory.</param>
+    /// <param name="options">The limits on the sweeps, the error and the memory, and what to do with a forced zero.</param>
     /// <param name="cancellationToken">A token that can stop the fit.</param>
     /// <returns>The fitted counts, or the reason why there are none. A fit that reaches its last sweep keeps the errors of all
     /// sweeps, but no counts.</returns>
     /// <remarks>
     /// This proves that margins are incompatible if two of them disagree or a positive total has no cell to go to. Three or more
-    /// margins can also contradict each other when every pair agrees. The fit then does not converge.
+    /// margins can also contradict each other when every pair agrees. The fit then does not converge. With
+    /// <see cref="BoundaryPolicy.Extend"/>, a search that finishes within its limits proves this instead.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the request. No partial result is returned.</exception>
@@ -61,11 +63,78 @@ public static class Ipf
         }
 
         var slices = new int[problem.Margins.Count][];
-        if (FindUnusableTotal(problem, cells, slices, cancellationToken) is { } total)
+        var extend = options.Boundary == BoundaryPolicy.Extend;
+        if (FindUnusableTotal(problem, cells, slices, cancellationToken) is { } total
+            && !(extend && total.Error == MarginFitError.EmptySlice))
+        {
             return new MarginFitResult.Failure(total.Error, problem, options, bytes, margin: total.Margin, cell: total.Cell);
+        }
+
         if (cells.Length == 0)
             return new MarginFitResult.Failure(MarginFitError.EmptySupport, problem, options, bytes);
 
+        SupportResult.Found? found = null;
+        if (extend)
+        {
+            var support = SupportAnalysis.Find(problem, options.Support.Within(options.MaxWorkspaceBytes), cancellationToken);
+            found = support as SupportResult.Found;
+            if (found is null)
+            {
+                var error = support is SupportResult.Infeasible ? MarginFitError.ContradictoryMargins
+                    : MarginFitError.SupportIndeterminate;
+                return new MarginFitResult.Failure(error, problem, options, bytes, support: support);
+            }
+
+            if (!found.ForcedZeros.IsEmpty)
+                return FitFace(problem, model, options, found, bytes.Value, cancellationToken);
+        }
+
+        var (means, rank, diagnostics) = Iterate(problem, model, cells, slices, options, cancellationToken);
+        if (means is null)
+        {
+            return new MarginFitResult.Failure(MarginFitError.NotConverged, problem, options, bytes, diagnostics: diagnostics,
+                support: found);
+        }
+
+        return new MarginFitResult.Regular(new MarginFit(problem, options, bytes.Value, rank, means, diagnostics));
+    }
+
+    // Leaves out the forced zeros. A table of positive numbers in the other cells has the given margins, so their fit is
+    // finite.
+    private static MarginFitResult FitFace(MarginProblem problem, MarginModel model, IpfOptions options,
+        SupportResult.Found support, long bytes, CancellationToken cancellationToken)
+    {
+        int[] cells = [.. Enumerable.Range(0, support.Cells.Length).Where(cell => support.Cells[cell] == CellSupport.Supported)];
+        if (cells.Length == 0)
+            return new MarginFitResult.Failure(MarginFitError.EmptySupport, problem, options, bytes, support: support);
+
+        var face = MarginProblem.Create([.. problem.Axes], [.. problem.Margins],
+            TableModels.Exclude(problem.Support, support.ForcedZeros), problem.Offset, problem.Support.Length);
+        var faceModel = new MarginModel(face);
+        var total = bytes + faceModel.EstimateBytes();
+        if (total is null || total > options.MaxWorkspaceBytes)
+            return new MarginFitResult.Failure(MarginFitError.WorkspaceLimit, problem, options, total, support: support);
+
+        var slices = new int[face.Margins.Count][];
+        if (FindUnusableTotal(face, cells, slices, cancellationToken) is not null)
+            throw new InvalidOperationException("The supported cells do not have the given margins.");
+
+        var nominalRank = model.FindRank(cancellationToken);
+        var (means, rank, diagnostics) = Iterate(face, faceModel, cells, slices, options, cancellationToken);
+        if (means is null)
+        {
+            return new MarginFitResult.Failure(MarginFitError.NotConverged, problem, options, total, diagnostics: diagnostics,
+                support: support);
+        }
+
+        return new MarginFitResult.Extended(new ExtendedMarginFit(problem, options, support, total.Value, nominalRank, rank,
+            means, diagnostics));
+    }
+
+    // Sweeps until every margin is close and no cell is close to zero. The means are null if that did not happen in time.
+    private static (double[]? Means, int Rank, SweepDiagnostics Diagnostics) Iterate(MarginProblem problem, MarginModel model,
+        int[] cells, int[][] slices, IpfOptions options, CancellationToken cancellationToken)
+    {
         var (rank, correction) = model.Solve(cancellationToken);
         var cycle = new MarginCycle(problem, cells, slices);
         var history = new List<double>();
@@ -82,15 +151,12 @@ public static class Ipf
             var diagnostics = new SweepDiagnostics([.. history], check, change);
             cancellationToken.ThrowIfCancellationRequested();
             if (!converged)
-            {
-                return new MarginFitResult.Failure(MarginFitError.NotConverged, problem, options, bytes,
-                    diagnostics: diagnostics);
-            }
+                return (null, rank, diagnostics);
 
             var means = new double[problem.Support.Length];
             for (var i = 0; i < cells.Length; i++)
                 means[cells[i]] = cycle.Means[i];
-            return new MarginFitResult.Regular(new MarginFit(problem, options, bytes.Value, rank, means, diagnostics));
+            return (means, rank, diagnostics);
         }
     }
 

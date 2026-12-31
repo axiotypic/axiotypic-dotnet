@@ -80,7 +80,7 @@ internal static class RefactorLogs
         List<RefactorLogOperation> logged;
         try
         {
-            logged = Parse(log, Shape.Built);
+            logged = Parse(log, Shape.Built, cancellationToken);
         }
         catch (FormatException exception)
         {
@@ -91,7 +91,7 @@ internal static class RefactorLogs
             .SelectMany(operation => operation.Items)
             .Select(item => (item.Type, item.Value))
             .ToHashSet();
-        var doubtful = Resolve(logged, dacpac.NamedElements())
+        var doubtful = Resolve(logged, dacpac.NamedElements(), cancellationToken)
             .Where(item => !item.Resolved || !renamed.Contains((item.Operation.ElementType, item.FinalName)))
             .ToList();
         if (doubtful.Count is 0)
@@ -323,10 +323,11 @@ internal static class RefactorLogs
     /// How a project's refactor log is wired into it, whether it parses, and whether it reached
     /// <paramref name="dacpac"/> intact when one is given.
     /// </summary>
-    public static void CheckProject(string projectFile, Dacpac? dacpac, List<SqlProjectProblem> problems)
+    public static void CheckProject(string projectFile, Dacpac? dacpac, List<SqlProjectProblem> problems, CancellationToken cancellationToken)
     {
         var projectDirectory = Path.GetDirectoryName(projectFile)!;
         var files = FindFiles(projectDirectory);
+        cancellationToken.ThrowIfCancellationRequested();
         var project = Path.GetFileName(projectFile);
         if (MsBuildProject.ReadItems(projectFile, "RefactorLog") is not { } includes)
         {
@@ -358,9 +359,10 @@ internal static class RefactorLogs
         List<RefactorLogOperation>? committed = null;
         foreach (var file in files)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                committed = Parse(File.ReadAllText(Path.Combine(projectDirectory, file)), Shape.Source);
+                committed = Parse(File.ReadAllText(Path.Combine(projectDirectory, file)), Shape.Source, cancellationToken);
             }
             catch (FormatException exception)
             {
@@ -377,7 +379,7 @@ internal static class RefactorLogs
         List<RefactorLogOperation> built;
         try
         {
-            built = dacpac.RefactorLog is { } log ? Parse(log, Shape.Built) : [];
+            built = dacpac.RefactorLog is { } log ? Parse(log, Shape.Built, cancellationToken) : [];
         }
         catch (FormatException exception)
         {
@@ -404,7 +406,7 @@ internal static class RefactorLogs
             return;
         }
 
-        foreach (var (operation, finalName, _) in Resolve(built, dacpac.NamedElements()).Where(item => !item.Resolved))
+        foreach (var (operation, finalName, _) in Resolve(built, dacpac.NamedElements(), cancellationToken).Where(item => !item.Resolved))
         {
             problems.Add(new SqlProjectProblem(dacpac.FileName,
                 $"has no {operation.ElementType} called {finalName}, so a publish ignores the {operation.Name} of {operation.ElementName} (key {operation.Key}). " +
@@ -433,7 +435,7 @@ internal static class RefactorLogs
     /// The operations a refactor log records, in order. Anything that sqlpackage would accept without applying fails
     /// with a <see cref="FormatException"/>, whose message completes a sentence that starts with the file's name.
     /// </summary>
-    private static List<RefactorLogOperation> Parse(string xml, Shape shape)
+    private static List<RefactorLogOperation> Parse(string xml, Shape shape, CancellationToken cancellationToken = default)
     {
         XDocument document;
         try
@@ -464,6 +466,7 @@ internal static class RefactorLogs
         var position = 0;
         foreach (var node in root.Elements())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             position++;
             if (node.Name.LocalName != "Operation" || node.Name.NamespaceName != DacNamespace)
             {
@@ -578,10 +581,11 @@ internal static class RefactorLogs
     /// what is left after all of them. So each is carried through any later operation on the element or its parent.
     /// </summary>
     private static IEnumerable<(RefactorLogOperation Operation, string FinalName, bool Resolved)> Resolve(
-        List<RefactorLogOperation> operations, HashSet<(string Type, string Name)> elements)
+        List<RefactorLogOperation> operations, HashSet<(string Type, string Name)> elements, CancellationToken cancellationToken)
     {
         for (var index = 0; index < operations.Count; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var operation = operations[index];
             string[] parts = [.. operation.After];
             foreach (var later in operations.Skip(index + 1))

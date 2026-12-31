@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
@@ -97,6 +98,9 @@ internal static partial class PanelPainter
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
 
+    // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
+    private const byte GridAlpha = 42;
+
     // The number of ways to draw a series that do not depend on its color.
     private const int StyleCount = 6;
 
@@ -122,6 +126,7 @@ internal static partial class PanelPainter
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
+        PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
         builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
 
         foreach (var layer in panel.Layers)
@@ -277,6 +282,38 @@ internal static partial class PanelPainter
 
     public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
 
+    /// <summary>Draws a vertical line at each of <paramref name="xTicks"/> and a horizontal one at each of <paramref name="yTicks"/>.</summary>
+    private static void PaintGrid(
+        PictureBuilder builder, SizeD size, RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks,
+        ImmutableArray<Tick> yTicks, PlotTheme theme)
+    {
+        if (xTicks.IsEmpty && yTicks.IsEmpty)
+        {
+            return;
+        }
+
+        // One path keeps the lines equally faint where they cross.
+        var path = new PathBuilder();
+        foreach (var tick in xTicks)
+        {
+            var position = x!.PositionAt(tick.Fraction);
+            path.MoveTo(new(position, area.Y));
+            path.LineTo(new(position, area.Bottom));
+        }
+
+        foreach (var tick in yTicks)
+        {
+            var position = y!.PositionAt(tick.Fraction);
+            path.MoveTo(new(area.X, position));
+            path.LineTo(new(area.Right, position));
+        }
+
+        // Without the clip, half the width of a line at a limit would be in the margin.
+        var lines = new PictureBuilder(size);
+        lines.DrawPath(path.Build(), new(Ink(theme) with { A = GridAlpha }, AxisWidth));
+        builder.DrawPicture(lines.Build(), Affine2D.Identity, area);
+    }
+
     private static Path2D MakeAxes(
         RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
     {
@@ -337,29 +374,29 @@ internal static partial class PanelPainter
             case MarkKind.BoxPlot:
                 PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), theme, cancellationToken);
                 break;
+            case MarkKind.Violin:
+                PaintViolins(builder, layer, x, y, color, theme, cancellationToken);
+                break;
             case MarkKind.Band:
                 builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                var separators = layer.IsHistogram ? new SeparatorPath() : null;
-                var boxes = FindRectangles(layer, x, y, separators, cancellationToken);
-                builder.FillPath(MakeRectangles(boxes, cancellationToken), color);
-                PaintPattern(
-                    builder, layer, area, [.. boxes.Select(box => RectD.FromCorners(box.First, box.Last))], theme, color, cancellationToken);
-                separators?.Paint(builder, color, theme);
+                PaintRectangles(builder, layer, area, x, y, color, theme, cancellationToken);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
         }
     }
 
-    /// <summary>Finds the top-left and the bottom-right corner of each rectangle that has an area on the page.</summary>
-    /// <remarks>It gives every rectangle to <paramref name="separators"/>, even one without an area.</remarks>
-    private static List<(PointD First, PointD Last)> FindRectangles(
-        PreparedLayer layer, PlotScale x, PlotScale y, SeparatorPath? separators, CancellationToken cancellationToken)
+    private static void PaintRectangles(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        CancellationToken cancellationToken)
     {
-        var boxes = new List<(PointD First, PointD Last)>();
+        var path = new PathBuilder();
+        // Only a pattern needs the individual clip rectangles after the fill.
+        List<RectD>? boxes = Pattern(layer) == FillPattern.Plain ? null : [];
+        var separators = layer.IsHistogram ? new SeparatorPath() : null;
         var halfWidth = ExactNumber.FromDecimal(0.4m);
         var offset = ExactNumber.FromInteger(0);
         if (layer.Group is { Count: > 1 } group)
@@ -395,6 +432,7 @@ internal static partial class PanelPainter
                 var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));
                 var c = y.Clamped(lower?.ReadExact(row) ?? ExactNumber.FromInteger(0));
                 var d = y.Clamped(upper.ReadExact(row));
+                // An empty bin still has a boundary with its neighbor.
                 separators?.Add(a, b, c, d);
                 if (a == b || c == d)
                 {
@@ -403,28 +441,23 @@ internal static partial class PanelPainter
 
                 var (left, right) = (Math.Min(a, b), Math.Max(a, b));
                 var (top, bottom) = (Math.Min(c, d), Math.Max(c, d));
-                boxes.Add((new(left, top), new(right, bottom)));
+                // Use the same winding and one fill to avoid seams between adjacent bins.
+                path.MoveTo(new(left, bottom));
+                path.LineTo(new(left, top));
+                path.LineTo(new(right, top));
+                path.LineTo(new(right, bottom));
+                path.Close();
+                boxes?.Add(RectD.FromCorners(new(left, top), new(right, bottom)));
             }
         }
 
-        return boxes;
-    }
-
-    // All contours have the same winding. One fill avoids seams between adjacent bins.
-    private static Path2D MakeRectangles(List<(PointD First, PointD Last)> boxes, CancellationToken cancellationToken)
-    {
-        var path = new PathBuilder();
-        foreach (var (first, last) in boxes)
+        builder.FillPath(path.Build(), color);
+        if (boxes is { Count: > 0 })
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            path.MoveTo(new(first.X, last.Y));
-            path.LineTo(first);
-            path.LineTo(new(last.X, first.Y));
-            path.LineTo(last);
-            path.Close();
+            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), theme, color, cancellationToken);
         }
 
-        return path.Build();
+        separators?.Paint(builder, color, theme);
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.

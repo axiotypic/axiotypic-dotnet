@@ -283,6 +283,35 @@ public class ShaperTests
     }
 
     [Fact]
+    public void MovingTheGapChargesEachSlotItCopies()
+    {
+        var buffer = new ShapeBuffer();
+        buffer.AddText("ABCD");
+        buffer.StartLimits();
+        buffer.ReplaceWithSequence(0, [], []);
+
+        // The next deletion has to move B, C and D across the gap left by A.
+        buffer.Spend(ShapeBuffer.MinimumWork - 2);
+        var error = Assert.Throws<TypographyException>(() => buffer.ReplaceWithSequence(2, [], []));
+        Assert.Equal(TextDiagnosticCode.LimitExceeded, Assert.Single(error.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void MergingTheLastLigatureClusterChargesItsTrailingMarks()
+    {
+        var buffer = new ShapeBuffer();
+        buffer.AddText("AB");
+        buffer.Add(0x301, 1);
+        buffer.Add(0x301, 1);
+        buffer.StartLimits();
+
+        // The ligature takes both letters and extends the first cluster over both accents.
+        buffer.Spend(ShapeBuffer.MinimumWork - 1);
+        var error = Assert.Throws<TypographyException>(() => buffer.Ligate([0, 1], 3, null));
+        Assert.Equal(TextDiagnosticCode.LimitExceeded, Assert.Single(error.Diagnostics).Code);
+    }
+
+    [Fact]
     public void AFontThatMultipliesGlyphsWithoutEndIsRejected()
     {
         // Each lookup turns glyph 1 into 16 of itself, so the fourth would make 65,536 from one letter.

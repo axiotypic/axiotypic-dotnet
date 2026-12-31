@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using Microsoft.Win32.SafeHandles;
 
 namespace Axiotypic.Processes.Tests;
 
@@ -75,6 +76,70 @@ public sealed class GracePeriodTests
         Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
         Assert.Equal(exitCode, exception.Result.ExitCode);
         Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // Newer C libraries hold back all signals while they start a process. One that was stopped just before that used to start
+    // it after the request, and end only then, so nothing showed where the new one came from. This shell holds them back all
+    // the time, so it does not matter when it is stopped.
+    [Fact]
+    public async Task What_holds_back_the_request_starts_nothing_more()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var directory = new TestDirectory();
+        var (go, late) = (Path.Combine(directory.FullName, "go"), Path.Combine(directory.FullName, "late"));
+        const string Script = "until [ -e \"$0\" ]; do :; done; setsid sleep 30 & echo $! > \"$1\"";
+        using var program = StartTool("start-holding-signals", "/bin/sh", "-c", Script, go, late);
+        var shell = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _));
+        await File.Create(go).DisposeAsync();
+
+        await TestProgram.AssertEndedAsync(program.Id, shell);
+        Assert.False(File.Exists(late), "It started a program after the request.");
+    }
+
+    // One that has a function for the request can clean up, so it is not killed at once. It is first let go on, and what it
+    // starts before it lets signals through is found.
+    [Fact]
+    public async Task What_is_started_while_signals_are_held_back_is_asked_to_end_too()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var program = StartTool("start-once-resumed");
+        Assert.Equal("ready", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, holdLimit: s_long, out var wasRunning));
+
+        var started = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        Assert.True(wasRunning);
+        Assert.Equal([started], below.Ids);
+        await TestProgram.AssertEndedAsync(started);
+        await program.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(s_long, TestContext.Current.CancellationToken);
+        Assert.Equal(0, program.ExitCode);
+    }
+
+    // Some programs that look after others never let signals through, and wait for them in another way. One in a session of its
+    // own still runs when this first looks, which shows that it sleeps. Another has stopped with the program, and has to go on
+    // for a moment to show it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_sleeps_while_it_holds_back_signals_is_only_asked(bool hasOwnSession)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what a process holds back.");
+        using var program = hasOwnSession ? StartTool("start-holding-signals", "setsid", "sleep", "30") : StartTool("start-holding-signals", "sleep", "30");
+        var sleeper = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        Assert.True(SpinWait.SpinUntil(
+            () => LinuxProcess.Find(sleeper) is { IsAsleepHoldingSignals: true } process && process.Session == sleeper == hasOwnSession, s_long));
+
+        var holdLimit = hasOwnSession ? TimeSpan.Zero : s_long;
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, holdLimit, out _));
+
+        // The program ends at the request, and a kill would have come before that.
+        await TestProgram.AssertEndedAsync(program.Id);
+        Assert.Equal([sleeper], below.Ids);
+        Assert.True(TestProgram.IsRunning(sleeper));
+        _ = LinuxProcessTree.Kill(program, below.Processes);
+        await TestProgram.AssertEndedAsync(sleeper);
     }
 
     // The shell ends at once, and each job is then in a process group without a parent in the session. If a job is still paused
@@ -187,7 +252,9 @@ public sealed class GracePeriodTests
     [Fact]
     public async Task Ctrl_C_lets_a_program_in_the_terminal_clean_up_and_asks_it_once()
     {
-        using var tool = StartTool("stop-in-terminal:20000", "press-and-clean-up:300");
+        // The tool must notice the Ctrl+C before the program has cleaned up and ended with 0. Otherwise the run succeeds, and is
+        // not canceled. On a busy computer that can take a second.
+        using var tool = StartTool("stop-in-terminal:20000", "press-and-clean-up:3000");
 
         Assert.Equal(["ready", "asked by SIGINT", "clean", "canceled, exit code 0, complete"], await ReadToEndAsync(tool));
     }
@@ -275,5 +342,15 @@ public sealed class GracePeriodTests
             // Does nothing if it has ended.
             tool.Kill(entireProcessTree: true);
         }
+    }
+
+    /// <summary>What a request found below a program.</summary>
+    private sealed class Below(List<(int Id, SafeFileHandle Handle)>? found) : IDisposable
+    {
+        public List<(int Id, SafeFileHandle Handle)> Processes { get; } = found ?? throw new ArgumentException("Not all of it was found.", nameof(found));
+
+        public IEnumerable<int> Ids => Processes.Select(process => process.Id);
+
+        public void Dispose() => Processes.ForEach(process => process.Handle.Dispose());
     }
 }

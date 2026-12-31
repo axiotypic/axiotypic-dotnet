@@ -23,7 +23,10 @@ public sealed class DesignSchema
     private readonly bool _intercept;
     private readonly int[] _starts;
     private readonly List<(int Start, Range Left, Range Right)> _products = [];
-    private Dictionary<string, int>? _positions;
+    private volatile Dictionary<string, int>? _positions;
+
+    private Dictionary<string, int> Positions =>
+        _positions ??= Enumerable.Range(0, _inputs.Length).ToDictionary(i => _inputs[i].Name, StringComparer.Ordinal);
 
     // Building a label from a key can depend on the culture, so a schema that is loaded or reduced supplies its names.
     internal DesignSchema(DesignInput[] inputs, bool intercept, List<(int Left, int Right)> terms, string[]? names = null)
@@ -152,6 +155,8 @@ public sealed class DesignSchema
 
         var removed = term.Inputs.Count == 1 ? term.Inputs[0] : null;
         var inputs = Inputs.Where(input => input != removed).ToArray();
+        var positions = Positions;
+        var gap = removed is null ? inputs.Length : positions[removed.Name];
         var terms = new List<(int Left, int Right)>();
         var intercept = false;
         foreach (var current in Terms)
@@ -172,21 +177,31 @@ public sealed class DesignSchema
                 throw new ArgumentException("Remove the dependent interaction first.", nameof(term));
             }
 
-            var left = Array.IndexOf(inputs, current.Inputs[0]);
-            var right = current.Inputs.Count == 2 ? Array.IndexOf(inputs, current.Inputs[1]) : -1;
+            var left = Position(current.Inputs[0]);
+            var right = current.Inputs.Count == 2 ? Position(current.Inputs[1]) : -1;
             terms.Add((left, right));
         }
 
         retained = Columns.Where(column => column.TermId != term.Id).Select(column => column.Index).ToArray();
         return new DesignSchema(inputs, intercept, terms, Array.ConvertAll(retained, i => Columns[i].DisplayName));
+
+        int Position(DesignInput input)
+        {
+            var index = positions[input.Name];
+            return index > gap ? index - 1 : index;
+        }
     }
 
     /// <summary>Looks up a main effect by its literal input name.</summary>
     /// <remarks>Use <see cref="Interaction"/> for a product. An input name can itself contain a colon.</remarks>
     /// <exception cref="ArgumentException">There is no main effect with that name.</exception>
     public Term Term(string name) =>
-        Terms.FirstOrDefault(term => term.Inputs.Count == 1 && term.Name == name)
+        FindMainEffect(name)
             ?? throw new ArgumentException($"Unknown main effect '{MessageText.Describe(name)}'.", nameof(name));
+
+    // Interactions can precede their main effects, so an input's position need not be its term ID.
+    internal Term? FindMainEffect(string name) =>
+        name is not null && Positions.TryGetValue(name, out var i) ? Terms[Columns[_starts[i]].TermId] : null;
 
     /// <summary>Looks up a product by its operands in either order.</summary>
     public Term Interaction(string left, string right) =>
@@ -315,12 +330,12 @@ public sealed class DesignSchema
         }
 
         // Find every input in one pass over the frame. A search for each input is slow if there are many.
-        _positions ??= Enumerable.Range(0, _inputs.Length).ToDictionary(i => _inputs[i].Name, StringComparer.Ordinal);
+        var positions = Positions;
         var series = new IReadOnlySeries?[_inputs.Length];
         for (var i = 0; i < data.Count; i++)
         {
             var candidate = data[i];
-            if (candidate.Name is { } name && _positions.TryGetValue(name, out var position))
+            if (candidate.Name is { } name && positions.TryGetValue(name, out var position))
             {
                 series[position] = series[position] is null ? candidate : throw FrameExtensions.Ambiguous(name, nameof(data));
             }

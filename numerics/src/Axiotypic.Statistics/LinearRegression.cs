@@ -75,6 +75,7 @@ public static class LinearRegression
         var squaresY = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var products = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var lostPrecision = false;
+        var lostCentering = Stats.HasSmallSum(centerX.MeanOffset, x.Length) || Stats.HasSmallSum(centerY.MeanOffset, y.Length);
         for (var i = 0; i < x.Length; i++)
         {
             var xi = centerX.GetValue(x[i]);
@@ -82,6 +83,8 @@ public static class LinearRegression
             lostPrecision |= centerX.Underflows(x[i], xi) || centerY.Underflows(y[i], yi);
             var dx = xi - centerX.MeanOffset;
             var dy = yi - centerY.MeanOffset;
+            lostCentering |= Stats.LostSmallOffset(xi, centerX.MeanOffset, dx)
+                || Stats.LostSmallOffset(yi, centerY.MeanOffset, dy);
             var product = dx * dy;
             // A small value that survives the scaling can still have a product that does not.
             lostPrecision |= !double.IsNormal(product) && dx != 0.0 && dy != 0.0;
@@ -111,6 +114,8 @@ public static class LinearRegression
         // each case use the original observations.
         var originX = GetOrigin(centerX);
         var originY = GetOrigin(centerY);
+        // If large products cancel, the part lost when subtracting the mean can decide the slope.
+        lostPrecision |= lostCentering && Math.Abs(correlation) < Stats.SmallOffset;
         var needsExact = centerX.ExceedsResult || centerY.ExceedsResult
             ? double.IsFinite(slope)
             : double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14);

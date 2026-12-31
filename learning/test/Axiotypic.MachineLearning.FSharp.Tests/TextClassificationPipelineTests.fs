@@ -35,6 +35,34 @@ let ``the held-out word and the empty document give the same probability`` () =
         Assert.Equal(report.Predictions[p.Row], p.Value)
 
 [<Fact>]
+let ``pairs tell documents with the same words apart`` () =
+    // Two training documents have each pair. The last two documents have the same words in another order.
+    let training = [ "cheap not quiet"; "quiet not cheap"; "cheap not quiet"; "quiet not cheap" ]
+    let probabilities counter =
+        let plan = TextPipeline.Start(counter).Then(Classifiers.Logistic 1.)
+        let model = plan.Fit(training, ReadOnlySpan [| 1.; 0.; 1.; 0. |])
+        model.PredictProbabilities [ "Cheap, not quiet."; "Quiet, not cheap." ]
+    let words = probabilities (Transforms.CountWords 2)
+    let pairs = probabilities (Transforms.CountWordsAndPairs 2)
+    Assert.Equal<float>([| 0.5; 0.5 |], words)
+    Assert.True(pairs[0] > 0.6 && pairs[1] < 0.4)
+
+[<Fact>]
+let ``a classifier of weighted words ignores how often the only known word occurs`` () =
+    let plan = start.Then(Transforms.WeightWords()).Then(Classifiers.Logistic 0.1)
+    let scores = ValidationScores(ValidationScore.LogLoss, KeepModels = true)
+    let report = Validation.CrossValidate(plan, scores, documents, labels, split)
+    let model = report.FoldModels[0]
+
+    // Two of the four training documents have each word.
+    Assert.Equal(1. + log (5. / 3.), (nonNull model.Weighter).Weights[0], 15)
+    Assert.Equal(1. + log (5. / 3.), (nonNull model.Weighter).Weights[1], 15)
+    let probabilities = model.PredictProbabilities [ "red"; "red red red"; "blue"; "green" ]
+    Assert.Equal(probabilities[0], probabilities[1], 15)
+    Assert.True(probabilities[0] > 0.6 && probabilities[2] < 0.4)
+    Assert.Equal(report.Predictions[4], probabilities[3])
+
+[<Fact>]
 let ``a scaled classifier keeps the original label rule`` () =
     let rule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
     let plan = start.Then(Transforms.ScaleSparse()).Then(Classifiers.Logistic(1., rule))

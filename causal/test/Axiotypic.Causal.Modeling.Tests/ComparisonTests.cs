@@ -322,6 +322,61 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void AnOverflowingSubtotalKeepsTheMiddleStratumInAGaussianMean()
+    {
+        const long Large = 1L << 61;
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1, 0, 1], name: "t"),
+            Series.Create([Large, Large, 1, 1, -Large, -Large], name: "s"),
+            Series.Create([0, 1, 1, 0, 1, 0], name: "y")
+        ];
+        var terms = Formula.Continuous<int>("t") + Formula.Continuous<long>("s");
+        var plan = Question().BindOutcome(Formula.Gaussian<int>("y").On(Formula.Intercept + terms), frame).RequirePlan();
+        double slope = Math.ScaleB(1, 962);
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, 0, slope]);
+        // The first two predictions sum to 2^1024. The last two cancel them exactly.
+        var rows = plan.Compare(1, 0).Predict(beta);
+        Assert.Equal([slope / 3, slope / 3, 0], rows.Select(row => row.Value));
+    }
+
+    [Fact]
+    public void AnOverflowingPairCanHaveAFiniteGaussianContrast()
+    {
+        double level = Math.ScaleB(1, 1022);
+        DataFrame frame = [
+            Series.Create([-level, level, -level, level, -level, level], name: "t"),
+            Series.Create([2, 2, 1, 1, -2, -2], name: "s"),
+            Series.Create([0, 1, 1, 0, 1, 0], name: "y")
+        ];
+        var terms = Formula.Continuous<double>("t") * Formula.Continuous<int>("s");
+        var plan = Question().BindOutcome(Formula.Gaussian<int>("y").On(Formula.Intercept + terms), frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, 0, 0, Math.ScaleB(1, -1023)]);
+
+        // The outer strata give design differences of +/- 2^1024. They cancel, leaving the
+        // middle stratum's difference of 2^1023 with weight 1/3. The slope is subnormal.
+        var forward = plan.Compare(level, -level);
+        var reverse = plan.Compare(-level, level);
+        Assert.Equal(2 * level / 3, forward.MeanDifferenceContrast!.RowSpan(0)[3]);
+        Assert.Equal(-2 * level / 3, reverse.MeanDifferenceContrast!.RowSpan(0)[3]);
+        Assert.Equal([-1d / 6, 1d / 6, 1d / 3], forward.Predict(beta).Select(row => row.Value));
+        Assert.Equal([1d / 6, -1d / 6, -1d / 3], reverse.Predict(beta).Select(row => row.Value));
+    }
+
+    [Fact]
+    public void ASubnormalGaussianContrastKeepsItsSignInBothDirections()
+    {
+        DataFrame frame = [
+            Series.Create([0d, double.Epsilon], name: "t"),
+            Series.Create([0, 0], name: "s"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var terms = Formula.Continuous<double>("t") + Formula.Continuous<int>("s");
+        var plan = Question().BindOutcome(Formula.Gaussian<int>("y").On(Formula.Intercept + terms), frame).RequirePlan();
+        Assert.Equal(double.Epsilon, plan.Compare(double.Epsilon, 0d).MeanDifferenceContrast!.RowSpan(0)[1]);
+        Assert.Equal(-double.Epsilon, plan.Compare(0d, double.Epsilon).MeanDifferenceContrast!.RowSpan(0)[1]);
+    }
+
+    [Fact]
     public void ExtremeTreatmentLevelsCanGiveFiniteLogits()
     {
         DataFrame frame = [

@@ -147,7 +147,7 @@ public sealed class DesignMatrixBuilder
     {
         Validate(name, series.Length, nameof(series), nameParameter);
         var input = new CategoricalInput<T>(name, Levels(name, series, levels), coding ?? Coding.Default);
-        return Add(input, input.Snapshot(series.AsReadOnlySpan(), nameof(series)), series);
+        return Add(input, input.Snapshot(FrameSeries<T>.Values(series, nameof(series)), nameof(series)), series);
     }
 
     // The feature plan transfers ownership of a private, finite column. Its fitted scaler owns any standardization.

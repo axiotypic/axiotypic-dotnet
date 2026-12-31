@@ -85,7 +85,9 @@ the comparison cannot detect swapped units with identical responses and denomina
 Declare an `ObservationTarget` on each model after `Observe` and before fitting. Use one distinct nonblank key per
 original row in observation order, even for several measurements on a row. Include the scale, what is known at
 prediction time and, for a forecast, the horizon with units. Use the same descriptions on both sides. Comparisons
-use ordinal equality. These declarations cannot prove that two fits came from the same study.
+use ordinal equality. These declarations cannot prove that two fits came from the same study. For two models of a study
+that was bound to an analysis plan, [`BayesianLogitResult.LogLikelihood`](Analysis-plans.md#compare-two-models-of-one-study)
+takes the keys from the binding, and the comparison checks the study too.
 
 In C#, for a response named `y` with three visits, declare the target before sampling either model.
 
@@ -252,6 +254,12 @@ The predictive variances are 10 and 25. At equal prior odds the exact probabilit
 0.5641803271417954. The programs estimate it using independent prior samples. Inspect `LogEvidence` and
 `LogEvidenceStandardError` on each result. They use natural logarithms. For a small likelihood a log estimate
 can remain finite even when the likelihood rounds to zero.
+
+The evidence depends on the prior, so give each model priors that state the same belief. The library compares the
+observations of two models and cannot compare their beliefs. For regressions with different links, the same prior for a
+slope states different beliefs. Put the prior on [chances at a few profiles](Priors.md) instead. The
+[LaunchRisk sample](samples/LaunchRisk/README.md) compares three links this way, and shows how one observation changes
+the answer.
 
 ### Add a batch without counting earlier observations twice
 

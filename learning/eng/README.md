@@ -20,11 +20,11 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
-| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression in C# |
+| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression for two and for three classes, choose a threshold for documents, score and validate the shares of three classes, and find, save and load k-means clusters, in C#. Train and predict with the lasso and the elastic net |
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
-| FramePredictors.Tests | Fit a feature plan, exchange the saved predictor with F#, validate, reject bad inputs and explain a formula in C# |
+| FramePredictors.Tests | Fit a feature plan, exchange the saved predictor with F#, validate, reject bad inputs, fit and save a classifier, choose its threshold and explain a formula in C# |
 | FramePredictors.FSharp.Tests | The same checks and expected values in F# |
 | GaussianProcesses.Tests | Fit an exact Gaussian process, predict and read the variances in C# |
 | GaussianProcesses.FSharp.Tests | The same models and expected values in F# |
@@ -35,8 +35,18 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 Both Pipelines consumers count words with accents, and predict from documents before and after a save. This checks that
 no form of the program changes the words. They also predict from other number types, cross-validate with two workers and
-reject a damaged file. One ridge query makes the model solve again from exact sums. A loaded pipeline must predict the
-same bits as the one that was saved. Other values may differ from the expected value by at most 1e-12.
+reject a damaged file. They find k-means clusters from a seed with two workers, from given centers and after a
+projection to one component. One ridge query makes the model solve again from exact sums. A loaded pipeline must predict
+the same bits as the one that was saved. Other values may differ from the expected value by at most 1e-12.
+
+Both also classify messages from three customers. The messages mirror each other, so the held-out probabilities after
+training on one customer are 1/4, 1/2 and 3/4. A search over two penalties chooses a threshold without the test customer.
+The programs then save the selection and load it. The loaded classifier must make the decisions of the chosen threshold,
+which differ from those of the plan's own threshold.
+
+In one example with three classes, each class has its own column. That makes the best slopes easy to work out by hand. With
+the penalty in the program, the class of a row gets the probability 1/2 and each of the others 1/4. The programs also
+choose between two penalties, and check that a loaded classifier keeps the order of its classes.
 
 Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against
@@ -47,18 +57,29 @@ Neither program needs Python, Trees, Plot, Modeling, Regression or Bayesian.
 Both FramePredictors consumers fit the [attendance plan](../../docs/data-frames.md#fit-a-recipe-on-training-rows) on five
 visits held in memory. They compare the encoded values and the predictions with a calculation by hand, within 1e-12. The
 formula explanation must match the probabilities that [R fitted](../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json).
-A held-out extreme must leave the fill, the mean, the scale and every coefficient unchanged. The contract shows that
-neither program needs the import, CSV, Plot or Bayesian packages.
+A held-out extreme must leave the fill, the mean, the scale and every coefficient unchanged. Durations of 1, 3, 5, 7 and
+9 hours check the rules that use a median, a range or quartiles, before and after a save. The contract shows that neither
+program needs the import, CSV, Plot or Bayesian packages.
 
-The two programs exchange a predictor through [attendance-v1.frame](../test/Fixtures/attendance-v1.frame). Each one fits
+They also fit a logistic classifier to two visits and compare three probabilities with a calculation by hand. One visit
+has no hours and an unknown site. The programs then choose a penalty and a threshold for twelve visits by three people,
+with the same checks as for messages. A saved classifier must load, predict the same bits without the outcome column, and
+reject visits without a site.
+
+The two programs exchange a predictor through [attendance-v2.frame](../test/Fixtures/attendance-v2.frame). Each one fits
 the plan, and its saved bytes must equal that file. It then loads the file, which holds no target or training row, and
 must predict the same bits as its own fit. So C# reads what F# writes, and F# reads what C# writes. If a new version of
-the format gives other bytes, save `fitted` from either program to a second file with that version in its name. Keep the
-first file and check that it still loads, because a stable release may have written that version.
+the format gives other bytes, save `fitted` from either program to a second file with that version in its name.
+
+Keep each earlier file and check that it still loads, because a stable release may have written that version. Both
+programs load [attendance-v1.frame](../test/Fixtures/attendance-v1.frame), which version 0.26.0 wrote. The checks run
+them once with the version 1 file in this checkout and once with the one in the baseline release. The baseline has no
+version 2 file, so the projects always read that one from this checkout. When you set `baseline` to a release that has
+it, read it from `FixtureDirectory` too.
 
 Both GaussianProcesses consumers reproduce one of the [scikit-learn cases][reference], within the tolerances of that
-case. One variance needs the higher-precision arithmetic. They also predict through a pipeline, and check that `Save`
-refuses the model and writes nothing.
+case. One variance needs the higher-precision arithmetic. They estimate a length scale and compare it with
+scikit-learn's. They also predict through a pipeline, and check that `Save` refuses the model and writes nothing.
 
 Both PosteriorShap consumers explain the [age and group example](../../docs/shap-plan.md#formulas-and-posterior-draws) at
 six joint draws with unequal weights. They do so for probabilities, log odds and expected successes. The expected values

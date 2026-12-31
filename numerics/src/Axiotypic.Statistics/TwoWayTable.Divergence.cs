@@ -129,6 +129,7 @@ public sealed partial class TwoWayTable
             remainder = (Math.Exp(z) - 1 - z) / power;
         }
 
-        return 2 * observed * (deviance + remainder) / (power + 1);
+        // Divide before multiplying by a large exponential so that only the final result can overflow.
+        return (2 * observed / (power + 1)) * (deviance + remainder);
     }
 }

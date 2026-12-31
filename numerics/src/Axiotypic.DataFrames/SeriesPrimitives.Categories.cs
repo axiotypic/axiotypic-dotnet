@@ -43,6 +43,8 @@ public static partial class SeriesPrimitives
     /// <remarks>
     /// The categories need no order. A missing element is not counted, unless an unordered set lists
     /// the missing value as a category.
+    /// If an unordered set hides its comparer, each new value or string instance can require repeated
+    /// scans of the set. Supply the comparer when wrapping the set to avoid them.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">The series has no categories, or an element is
@@ -143,8 +145,8 @@ public static partial class SeriesPrimitives
             var key = new CategoryKey<T>(category);
             if (hiddenComparer && positions is Dictionary<CategoryKey<T>, int> dictionary)
             {
-                // The set may distinguish values that its table merges, such as two strings with the
-                // same text. No single position can be cached for such a key.
+                // A caller's own element type can still have details hidden by its equality.
+                // No single position can be cached for such a key.
                 if (!dictionary.TryAdd(key, position))
                 {
                     dictionary[key] = -1;

@@ -242,6 +242,34 @@ public sealed class IndependenceTests
     }
 
     [Fact]
+    public void PathsWithOnlyLatentNoncollidersNeedNoFlowNetwork()
+    {
+        var builder = new DagBuilder();
+        var root = builder.Observed("root");
+        var cause = builder.Latent("cause");
+        builder.Arrow(root, cause);
+        for (var i = 0; i < 100; i++)
+        {
+            var middle = builder.Latent($"U{i}");
+            builder.Arrow(cause, middle).Arrow(middle, builder.Observed($"X{i}"));
+        }
+
+        // Every pair has a directed path or a fork that no observed set can block.
+        var report = builder.Build().ImpliedIndependencies(0, _ => Assert.Fail("A latent path needs no flow search."), Token);
+
+        Assert.True(report.IsComplete);
+        Assert.Empty(report.Statements);
+    }
+
+    [Fact]
+    public void APathThroughAnObservedVariableCanStillBeBlocked()
+    {
+        var graph = Dagitty.Read("dag { X Y U [latent] V [latent] X <- U -> M -> V -> Y }").Graph;
+
+        Assert.Equal("X, Y: M", Line(Assert.Single(graph.ImpliedIndependencies(1, Token).Statements)));
+    }
+
+    [Fact]
     public void PairsSeparatedByCollidersNeedNoFlowNetwork()
     {
         var builder = new DagBuilder();

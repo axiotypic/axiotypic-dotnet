@@ -26,7 +26,7 @@ public static class CategoricalWls
     /// <summary>Fits a log-linear model to the logs of the observed counts.</summary>
     /// <param name="spec">The table, the model and the sampling plan.</param>
     /// <param name="options">The coding, the workspace limit and the rank tolerance. There is no iteration for the other
-    /// controls to govern.</param>
+    /// controls to govern, and no count of zero that could force a fitted count to zero.</param>
     /// <param name="cancellationToken">A token that can stop the fit.</param>
     /// <remarks>
     /// The variance of the log of a count is close to the reciprocal of its mean, so the observed count is the weight. The sum
@@ -317,7 +317,7 @@ public static class CategoricalWls
                 throw new ArgumentException("The new model does not have fewer parameters than the larger one.", nameof(spec));
 
             // A restriction with a target other than zero moves the larger model away from every model of a specification.
-            if (!larger.FixedPart.IsEmpty || !ColumnSpace.Contains(ColumnSpace.Orthonormal(larger.Columns), basis.Matrix))
+            if (!larger.FixedPart.IsEmpty || !ColumnSpace.Contains(ColumnSpace.Orthonormal(larger), basis.Matrix))
                 throw new ArgumentException("The larger model does not contain the new one.", nameof(spec));
         }
 

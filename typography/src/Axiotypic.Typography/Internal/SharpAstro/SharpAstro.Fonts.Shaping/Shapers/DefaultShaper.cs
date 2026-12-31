@@ -9,15 +9,10 @@ namespace Axiotypic.Typography.Internal.SharpAstro;
 // Copyright (c) 2026 Sebastian Godelet / SharpAstro contributors. Licensed under the MIT License. See THIRD-PARTY-NOTICES.txt.
 
 /// <summary>
-/// The default shaper for non-cursive scripts — Latin, Greek, Cyrillic, CJK, and Hebrew. It
-/// runs the script-independent feature set and relies on <see cref="ShaperBase"/> for RTL
-/// mirroring + reversal, so Hebrew (RTL, non-joining) needs nothing beyond the base. No
-/// per-glyph masks: every feature applies to the whole run.
+/// Default features for scripts without a dedicated shaper. Each applies to the whole run.
 /// </summary>
 internal sealed class DefaultShaper : ShaperBase
 {
-    // rlig is only meaningful once a shaper assigns joining masks but is harmless to enable
-    // generally (HarfBuzz enables it by default too).
     internal override Tag[] GsubFeatures { get; } =
         [new("locl"), new("ccmp"), new("liga"), new("clig"), new("calt"), new("rclt"), new("rlig")];
 

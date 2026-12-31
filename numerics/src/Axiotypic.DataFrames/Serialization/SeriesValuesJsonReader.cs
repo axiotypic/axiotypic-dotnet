@@ -207,6 +207,7 @@ public static class SeriesValuesJsonReader
             throw new JsonException("Invalid series length");
         }
 
+        Series.ThrowIfNotSupported<T>();
         const int MaxUnverifiedInitialCapacity = 4096;
 
         using var builder = length switch
@@ -263,6 +264,10 @@ public static class SeriesValuesJsonReader
     /// <param name="reader">The reader, on the start of the array of values.</param>
     /// <param name="length">The number of values that the array must have, or -1 if it is not known.</param>
     /// <param name="format">The only format, <see cref="SeriesJsonFormat.Default"/>.</param>
+    /// <remarks>
+    /// If a series cannot hold the element type, this method throws <see cref="ArgumentException"/>
+    /// before reading the first value.
+    /// </remarks>
     /// <exception cref="JsonException">
     /// The JSON is not an array of valid values, or <paramref name="length"/> is wrong, below -1 or above the limit.
     /// </exception>
@@ -277,6 +282,7 @@ public static class SeriesValuesJsonReader
     }
 
     /// <summary>Reads an NA-aware numeric series of <typeparamref name="TSelf"/> over <typeparamref name="T"/> from <paramref name="reader"/>.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/remarks"/>
     /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
     /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
     public static Series<TSelf> ReadNaNumberValues<TSelf, T>(

@@ -112,6 +112,30 @@ public sealed class BoostedTreesClassifierTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-20)]
+    public void ASplitThatOnlyRoundingFavorsIsNotMade(double l2Penalty)
+    {
+        // Every value of the column holds the same share of positive rows, so no split can lower the loss.
+        var tree = TreeRegressors.RegressionTree(l2Penalty: l2Penalty);
+        for (var positives = 1; positives < 8; positives++)
+        {
+            for (var negatives = 1; negatives < 8; negatives++)
+            {
+                var size = positives + negatives;
+                double[] x = [.. Enumerable.Range(0, size * 3).Select(row => (double)(row / size))];
+                double[] y = [.. Enumerable.Range(0, size * 3).Select(row => row % size < positives ? 1.0 : 0)];
+                foreach (var positiveWeight in new[] { 1, 1.1 })
+                {
+                    var model = TreeClassifiers.BoostedTrees(1, positiveWeight: positiveWeight, tree: tree)
+                        .Fit(Column(x), y, cancellationToken: Token);
+                    Assert.Equal(0, model.SplitCounts[0]);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void RowWeightsActAsCopiesUnderEveryLimit()
     {

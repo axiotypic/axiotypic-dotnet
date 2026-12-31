@@ -25,6 +25,9 @@ internal static partial class PosteriorFormat
     private const string Identity = "identity";
     private const string Log = "log";
     private const string Logit = "logit";
+    private const string StickBreaking = "stickBreaking";
+    private const string LowerLog = "lowerLog";
+    private const string UpperLog = "upperLog";
     private const string ScaledLogit = "scaledLogit";
 
     private const string SquaredExponential = "squaredExponential";
@@ -35,6 +38,7 @@ internal static partial class PosteriorFormat
 
     private const string Probability = "probability";
     private const string Density = "density";
+    private const string Censored = "censored";
 
     private const string FixedOffset = "fixed";
     private const string LogExposure = "logExposure";
@@ -42,7 +46,7 @@ internal static partial class PosteriorFormat
     // The position of a word is its code in the array, which is also the order of NutsTermination.
     private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
 
-    private static readonly SavedFormat s_format = new("axiotypic.posterior", 3,
+    private static readonly SavedFormat s_format = new("axiotypic.posterior", 5,
         SavedElementType.Float64, SavedElementType.Int32, SavedElementType.UInt8);
 
     public static void Save(Stream destination, ParameterDraws draws, SavedFileLimits limits)
@@ -136,6 +140,10 @@ internal static partial class PosteriorFormat
             foreach (var block in draws.Parameters)
             {
                 Add(block.Schema, block.Dimension);
+                if (block.ProportionGroups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
+                {
+                    Schemas.Add(new ModelSchema(null, [groups]));
+                }
             }
 
             foreach (var variable in draws.Variables)
@@ -356,7 +364,8 @@ internal static partial class PosteriorFormat
                 if (positions.TryGetValue(variable.Name, out var position) &&
                     draws.Parameters[position].Transform != ParameterTransform.Identity)
                 {
-                    WriteArray<double>("coordinates", "coordinates" + suffix, variable.PackCoordinates(), shape);
+                    WriteArray<double>("coordinates", "coordinates" + suffix, variable.PackCoordinates(),
+                        [draws.Chains, draws.Draws, variable.CoordinateCount]);
                 }
 
                 json.WriteEndObject();
@@ -377,6 +386,11 @@ internal static partial class PosteriorFormat
                     json.WriteNumber("schema", labels.PositionOf(schema));
                 }
 
+                if (block.ProportionGroups is { } groups)
+                {
+                    json.WriteNumber("proportionGroups", labels.PositionOf(groups));
+                }
+
                 json.WritePropertyName("transform");
                 if (block.ColumnSupports is { } columns)
                 {
@@ -386,7 +400,8 @@ internal static partial class PosteriorFormat
                         if (column.Bounds is { } interval)
                         {
                             json.WriteStartObject();
-                            json.WriteString("transform", ScaledLogit);
+                            json.WritePropertyName("transform");
+                            WriteTransform(column.Transform);
                             WriteBounds(interval);
                             json.WriteEndObject();
                         }
@@ -419,13 +434,23 @@ internal static partial class PosteriorFormat
             ParameterTransform.Log => Log,
             ParameterTransform.Logit => Logit,
             ParameterTransform.ScaledLogit => ScaledLogit,
+            ParameterTransform.StickBreaking => StickBreaking,
+            ParameterTransform.LowerLog => LowerLog,
+            ParameterTransform.UpperLog => UpperLog,
             _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
         });
 
         private void WriteBounds(Interval bounds)
         {
-            json.WriteNumber("lower", bounds.Lower);
-            json.WriteNumber("upper", bounds.Upper);
+            if (double.IsFinite(bounds.Lower))
+            {
+                json.WriteNumber("lower", bounds.Lower);
+            }
+
+            if (double.IsFinite(bounds.Upper))
+            {
+                json.WriteNumber("upper", bounds.Upper);
+            }
         }
 
         private void WriteResponses()
@@ -487,6 +512,7 @@ internal static partial class PosteriorFormat
                 {
                     LikelihoodKind.Probability => Probability,
                     LikelihoodKind.Density => Density,
+                    LikelihoodKind.Censored => Censored,
                     _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A kind of likelihood cannot be saved."),
                 });
                 json.WriteNumber("length", item.Units.Count);

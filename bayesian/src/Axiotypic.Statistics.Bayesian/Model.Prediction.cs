@@ -7,29 +7,53 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>How to draw the rows of a response.</summary>
 /// <remarks>
-/// Category counts use one output per cell and get their means directly from the shapes. Ordered answers have one simulated
-/// value per row, and one probability per answer in place of a mean.
+/// Category counts use one output per cell and get their means directly from the probabilities or shapes.
+/// Named answers have one simulated value per row, and one probability per answer in place of a mean.
 /// </remarks>
 internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
     CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null,
-    bool ScoresOnly = false, Offset? Offset = null, OrderedLogistic? Answers = null)
+    bool ScoresOnly = false, Offset? Offset = null, Multinomial? Multinomial = null, OrderedLogistic? Answers = null,
+    Categorical? Categorical = null, string[]? Labels = null)
 {
-    internal Expr[] Inputs { get; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs ?? Categories?.Inputs
-        ?? Answers?.Inputs ?? [];
+    /// <summary>Gets the inputs of the distribution, in its own order, for the rows of this response.</summary>
+    internal Expr[] Inputs { get; private init; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs
+        ?? Categories?.Inputs ?? Answers?.Inputs ?? Categorical?.Inputs ?? [];
+
+    internal string[]? AnswerLabels => Answers?.Thresholds.LabelArray ?? Labels;
 
     // An observation with several values has one cell for each.
-    private int Columns => Categories?.Inputs.Length ?? Multivariate?.Columns ?? 1;
+    private int Columns => Categories?.Inputs.Length ?? Multinomial?.Categories ?? Multivariate?.Columns ?? 1;
 
     internal Dimension Dimension => Columns == 1 ? new("observation", Length)
         : new("cell", Length) { RowLength = Columns };
 
-    /// <summary>Gets the dimension of simulated values or, if not simulated, of expected responses.</summary>
-    internal Dimension DimensionOf(bool simulated) => simulated || Answers is not { } answers ? Dimension
-        : new("cell", checked(Length * answers.AnswerCount))
+    /// <summary>
+    /// Keeps some rows of a response that has one value per row. The distribution itself still has the inputs of every row,
+    /// except for ordered answers. A truncated distribution has the limits of the rows that stay.
+    /// </summary>
+    internal OutcomeSpec ForRows(int[] rows)
+    {
+        // The thresholds between ordered answers are an input too, but they have no values of their own for each row.
+        var answers = Answers?.ForRows(rows);
+        return this with
         {
-            RowLength = answers.AnswerCount,
-            CellNames = answers.Thresholds.LabelArray,
+            Length = rows.Length,
+            Mean = Mean is null ? null : SelectedRows.Take(Mean, rows),
+            Distribution = Distribution is Truncated truncated ? truncated.Select(rows) : Distribution,
+            Inputs = answers?.Inputs ?? Array.ConvertAll(Inputs, input => SelectedRows.Take(input, rows)),
+            Trials = Trials is null ? null : SelectedRows.Take(Trials, rows),
+            Offset = Offset?.SelectRows(rows),
+            Answers = answers,
+        };
+    }
+
+    /// <summary>Gets the dimension of simulated values or, if not simulated, of expected responses.</summary>
+    internal Dimension DimensionOf(bool simulated) => simulated || AnswerLabels is not { } labels ? Dimension
+        : new("cell", checked(Length * labels.Length))
+        {
+            RowLength = labels.Length,
+            CellNames = labels,
         };
 }
 
@@ -119,6 +143,27 @@ public sealed partial class Model
         CheckTrials(trials);
         distribution.Validate(_owner, trials.Length, nameof(distribution));
         SuccessOutcome(name, distribution, trials, useDrawStream: false);
+    }
+
+    /// <summary>Declares future multinomial counts and copies the trial total for each row.</summary>
+    /// <remarks>Predictions list all categories of the first row in order, then those of the next row.</remarks>
+    /// <exception cref="ArgumentNullException">The distribution is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, no totals were supplied, a total is negative or the probabilities refer to another model.
+    /// </exception>
+    public void Outcome(string name, Multinomial distribution, ReadOnlySpan<int> trials)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        CheckTrials(trials);
+        distribution.Validate(_owner, trials.Length, nameof(distribution));
+        MultinomialOutcome(name, distribution, trials.ToArray());
+    }
+
+    private void MultinomialOutcome(string name, Multinomial distribution, int[] trials)
+    {
+        var length = checked(trials.Length * distribution.Categories);
+        Reserve(name);
+        _outcomes.Add(new(name, length, null, Trials: trials, Multinomial: distribution));
     }
 
     /// <summary>Declares future counts divided among categories, without adding evidence.</summary>

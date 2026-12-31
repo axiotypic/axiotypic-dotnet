@@ -16,7 +16,8 @@ public sealed record MixedFitOptions
     [JsonRequired]
     public MixedModelMethod Method { get; init; }
     /// <summary>Gets the outer iteration budget, shared by restarts.</summary>
-    /// <remarks>A Gaussian fit can search from several points. Each of them has this budget.</remarks>
+    /// <remarks>A Gaussian fit can make several attempts, and so can any fit with <see cref="UseSeveralStarts"/>. Each of them
+    /// has this budget.</remarks>
     [JsonRequired]
     public int MaxIterations { get; init; } = 300;
     /// <summary>Gets the positive finite search tolerance. It defaults to 1e-6 and is capped at 0.2.</summary>
@@ -34,6 +35,24 @@ public sealed record MixedFitOptions
     /// refit needs no covariance, so it does not use this setting. <see cref="FitRecord.Load"/> checks that a record has it.
     /// </remarks>
     public MixedCovarianceMethod CovarianceMethod { get; init; }
+    /// <summary>Gets whether to search from several starting points in every fit. The default is false.</summary>
+    /// <remarks>
+    /// <para>
+    /// A likelihood can have several maxima, and one search can stop at a lower one. For counts, this happens most often if a
+    /// slope varies between groups. With this setting, the solver also starts from other sizes of the group deviations. It keeps
+    /// the result of the usual start unless the log likelihood of another is more than 0.01 higher. A fit then takes several times
+    /// as long. Without this setting, only a Gaussian fit searches again, and only if its residuals suggest a higher maximum.
+    /// </para>
+    /// <para>
+    /// If a group has only zeros or only successes, the approximations for counts can be too high where the group deviations are
+    /// very large. A higher likelihood is then no proof of a better fit. This is common with yes/no data.
+    /// </para>
+    /// <para>
+    /// <see cref="FitRecord.Save"/> does not write this setting, so it is false in a record from <see cref="FitRecord.Load"/>.
+    /// </para>
+    /// </remarks>
+    [JsonIgnore]
+    public bool UseSeveralStarts { get; init; }
     /// <summary>Gets the initial count fit settings, or null for defaults. Leave this null for Gaussian fits.</summary>
     [JsonRequired]
     public CountFitOptions? Preliminary { get; init; }
