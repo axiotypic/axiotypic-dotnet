@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -100,13 +100,13 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
 
             var share = 1.0;
             var next = Go(best.Curve.Move(change, share));
-            for (var halving = 0; halving < MostHalvings && !IsBetter(next, best); halving++)
+            for (var halving = 0; halving < MostHalvings && IsWorse(next, best); halving++)
             {
                 share /= 2;
                 next = Go(best.Curve.Move(change, share));
             }
 
-            if (!IsBetter(next, best))
+            if (IsWorse(next, best))
             {
                 Go(best.Curve);
                 return true;
@@ -117,9 +117,10 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
 
         return true;
 
-        // Close to the best curve, the likelihood changes by less than its rounding.
-        static bool IsBetter(Pass next, Pass best) =>
-            next.LogLikelihood >= best.LogLikelihood - 1e-13 * Math.Abs(best.LogLikelihood);
+        // Close to the best curve, the likelihood changes by less than its rounding, and only the derivatives can guide the
+        // search. Each person adds a rounded logarithm. The rounding of the sum also grows with its size, which can be close to 0.
+        bool IsWorse(Pass next, Pass best) => !(next.LogLikelihood >=
+            best.LogLikelihood - 1e-15 * _needsEveryNode.Length * (1 + Math.Abs(best.LogLikelihood)));
     }
 
     /// <summary>Counts the expected people at each node on the curve of the last pass.</summary>
@@ -136,8 +137,8 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
             if (_needsEveryNode[i - start])
             {
                 likelihood.WriteWeightsWithout(person, _item, answer, _all);
-                TensorPrimitives.Multiply(_all, answer ? _yesChances : _noChances, _all);
-                TensorPrimitives.MultiplyAdd(_all, 1 / TensorPrimitives.Sum(_all), counts, counts);
+                PinnedPrimitives.Multiply(_all, answer ? _yesChances : _noChances, _all);
+                PinnedPrimitives.MultiplyAdd(_all, 1 / PinnedPrimitives.Sum(_all), counts, counts);
                 continue;
             }
 
@@ -145,9 +146,9 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
             var from = likelihood.GetFirstNode(person);
             var ratios = (answer ? _yes : _no).Ratios.AsSpan(from, weights.Length);
             var room = _all.AsSpan(0, weights.Length);
-            TensorPrimitives.Multiply(weights, ratios, room);
+            PinnedPrimitives.Multiply(weights, ratios, room);
             var some = counts.AsSpan(from, weights.Length);
-            TensorPrimitives.MultiplyAdd(room, 1 / TensorPrimitives.Sum(room), some, some);
+            PinnedPrimitives.MultiplyAdd(room, 1 / PinnedPrimitives.Sum(room), some, some);
         }
     }
 
@@ -269,13 +270,13 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
         var weights = answers.Likelihood.GetWeights(person);
         var from = answers.Likelihood.GetFirstNode(person);
         var others = side.Others.AsSpan(from, weights.Length);
-        var other = TensorPrimitives.Dot(weights, others);
+        var other = PinnedPrimitives.Dot(weights, others);
         var low = from > 0 ? weights[0] * others[0] : 0;
         var high = from + weights.Length < _nodeCount ? weights[^1] * others[^1] : 0;
-        return new Sums(TensorPrimitives.Dot(weights, side.Ratios.AsSpan(from, weights.Length)), other,
-            TensorPrimitives.Dot(weights, side.Parts[0].AsSpan(from, weights.Length)),
-            TensorPrimitives.Dot(weights, side.Parts[1].AsSpan(from, weights.Length)),
-            TensorPrimitives.Dot(weights, side.Parts[2].AsSpan(from, weights.Length)),
+        return new Sums(PinnedPrimitives.Dot(weights, side.Ratios.AsSpan(from, weights.Length)), other,
+            PinnedPrimitives.Dot(weights, side.Parts[0].AsSpan(from, weights.Length)),
+            PinnedPrimitives.Dot(weights, side.Parts[1].AsSpan(from, weights.Length)),
+            PinnedPrimitives.Dot(weights, side.Parts[2].AsSpan(from, weights.Length)),
             Math.Max(low, high) <= largestEnd * other);
     }
 

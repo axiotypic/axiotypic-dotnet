@@ -2,8 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -61,7 +61,7 @@ internal static class ItemCurveCheck
         var isSettled = search.Improve(model);
         search.CountPeople();
         var counts = new double[search.YesCounts.Length];
-        TensorPrimitives.Add(search.YesCounts, search.NoCounts, counts);
+        PinnedPrimitives.Add(search.YesCounts, search.NoCounts, counts);
         var gap = isSettled ? GetGap(counts, search) : double.NaN;
 
         // Take out what the intercept explains.
@@ -116,18 +116,18 @@ internal static class ItemCurveCheck
     private static ImmutableArray<ItemCheckLevel> GetLevels(AbilityRanges ranges, ReadOnlySpan<double> counts, ItemCurveSearch search)
     {
         var expected = new double[counts.Length];
-        TensorPrimitives.Multiply(counts, search.ModelChances, expected);
+        PinnedPrimitives.Multiply(counts, search.ModelChances, expected);
         var levels = ImmutableArray.CreateBuilder<ItemCheckLevel>(AbilityRanges.Count);
         for (var range = 0; range < AbilityRanges.Count; range++)
         {
             var (lower, upper) = AbilityRanges.GetBounds(range);
             var weights = ranges.GetWeights(range);
-            var people = TensorPrimitives.Dot(weights, counts);
+            var people = PinnedPrimitives.Dot(weights, counts);
             var hasPeople = people >= FewestPeople;
             levels.Add(new ItemCheckLevel(lower, upper, hasPeople ? people : 0, GetShare(search.YesCounts), GetShare(expected)));
 
             double GetShare(ReadOnlySpan<double> yes) =>
-                hasPeople ? Math.Clamp(TensorPrimitives.Dot(ranges.GetWeights(range), yes) / people, 0, 1) : double.NaN;
+                hasPeople ? Math.Clamp(PinnedPrimitives.Dot(ranges.GetWeights(range), yes) / people, 0, 1) : double.NaN;
         }
 
         return levels.MoveToImmutable();

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -84,7 +85,7 @@ internal sealed class ObservedInformation
             var part = target.AsSpan(row * order, order);
             foreach (var spread in spreads)
             {
-                TensorPrimitives.Subtract(part, spread.AsSpan(row * order, order), part);
+                PinnedPrimitives.Subtract(part, spread.AsSpan(row * order, order), part);
             }
         }, finish: null, progress: null, cancellationToken);
         var information = new ObservedInformation(matrix, itemSums, curveSums, layout);
@@ -131,7 +132,7 @@ internal sealed class ObservedInformation
         {
             matrix = new double[_matrix.Length];
             AddComplete(matrix);
-            TensorPrimitives.MultiplyAdd(matrix, damping, _matrix, matrix);
+            PinnedPrimitives.MultiplyAdd(matrix, damping, _matrix, matrix);
         }
 
         return CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(matrix, [Order, Order], []), Triangle.Lower,
@@ -182,9 +183,9 @@ internal sealed class ObservedInformation
         var solution = new double[Order];
         for (var round = 0; round < MaximumRounds; round++)
         {
-            TensorPrimitives.Divide(direction, TensorPrimitives.Norm(direction), direction);
+            PinnedPrimitives.Divide(direction, PinnedPrimitives.Norm(direction), direction);
             factor.Solve(direction, solution);
-            var latest = 1 / TensorPrimitives.Dot(direction, solution);
+            var latest = 1 / PinnedPrimitives.Dot(direction, solution);
             (direction, solution) = (solution, direction);
             var isSettled = Math.Abs(latest - value) <= Settled * Math.Abs(latest);
             value = latest;
@@ -194,8 +195,8 @@ internal sealed class ObservedInformation
             }
         }
 
-        TensorPrimitives.Multiply(direction, direction, direction);
-        TensorPrimitives.Divide(direction, TensorPrimitives.Sum(direction), direction);
+        PinnedPrimitives.Multiply(direction, direction, direction);
+        PinnedPrimitives.Divide(direction, PinnedPrimitives.Sum(direction), direction);
         var items = new double[_items.Length];
         for (var item = 0; item < items.Length; item++)
         {
@@ -399,11 +400,11 @@ internal sealed class ObservedInformation
             for (var i = 0; i < weights.Length; i++)
             {
                 next[i] /= size;
-                TensorPrimitives.MultiplyAdd(buffers.Derivatives.AsSpan(i * columns, columns), weights[i] * next[i], row, row);
+                PinnedPrimitives.MultiplyAdd(buffers.Derivatives.AsSpan(i * columns, columns), weights[i] * next[i], row, row);
             }
 
             // One coefficient can be small by symmetry, so wait for two.
-            var part = TensorPrimitives.SumOfSquares((ReadOnlySpan<double>)row);
+            var part = PinnedPrimitives.SumOfSquares((ReadOnlySpan<double>)row);
             spread += part;
             if (part <= NegligibleSpread * spread)
             {
@@ -436,14 +437,14 @@ internal sealed class ObservedInformation
         means.Clear();
         for (var i = 0; i < weights.Length; i++)
         {
-            TensorPrimitives.MultiplyAdd(buffers.Derivatives.AsSpan(i * columns, columns), weights[i], means, means);
+            PinnedPrimitives.MultiplyAdd(buffers.Derivatives.AsSpan(i * columns, columns), weights[i], means, means);
         }
 
         for (var i = 0; i < weights.Length; i++)
         {
             var row = rows.Slice(i * columns, columns);
-            TensorPrimitives.Subtract(buffers.Derivatives.AsSpan(i * columns, columns), means, row);
-            TensorPrimitives.Multiply(row, Math.Sqrt(weights[i]), row);
+            PinnedPrimitives.Subtract(buffers.Derivatives.AsSpan(i * columns, columns), means, row);
+            PinnedPrimitives.Multiply(row, Math.Sqrt(weights[i]), row);
         }
 
         return weights.Length;
@@ -600,12 +601,12 @@ internal sealed class ObservedInformation
             var intercept = GetRow(_layout.GetIntercept(item));
             var root = Math.Sqrt(_items[item].InterceptInformation);
             var cross = _items[item].CrossInformation / root;
-            TensorPrimitives.Divide(intercept, root, intercept);
-            TensorPrimitives.MultiplyAdd(intercept, -cross, last, last);
+            PinnedPrimitives.Divide(intercept, root, intercept);
+            PinnedPrimitives.MultiplyAdd(intercept, -cross, last, last);
             used += cross * cross;
         }
 
-        TensorPrimitives.Divide(last, GetRoot(left, Math.Sqrt(used)), last);
+        PinnedPrimitives.Divide(last, GetRoot(left, Math.Sqrt(used)), last);
 
         void SolvePair(int first, int second, double firstInformation, double crossInformation, double secondInformation)
         {
@@ -613,9 +614,9 @@ internal sealed class ObservedInformation
             var secondRow = GetRow(second);
             var root = Math.Sqrt(firstInformation);
             var cross = crossInformation / root;
-            TensorPrimitives.Divide(firstRow, root, firstRow);
-            TensorPrimitives.MultiplyAdd(firstRow, -cross, secondRow, secondRow);
-            TensorPrimitives.Divide(secondRow, GetRoot(secondInformation, cross), secondRow);
+            PinnedPrimitives.Divide(firstRow, root, firstRow);
+            PinnedPrimitives.MultiplyAdd(firstRow, -cross, secondRow, secondRow);
+            PinnedPrimitives.Divide(secondRow, GetRoot(secondInformation, cross), secondRow);
         }
 
         Span<double> GetRow(int row) => matrix.AsSpan(row * Order, Order);

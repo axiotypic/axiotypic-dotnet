@@ -156,27 +156,35 @@ public sealed class ItemCheckTests
     [Fact]
     public void TheOrderOfTheAnswersDoesNotMatter()
     {
+        // Another order rounds the sums in another way. Use several sets, because that rarely shows in one.
+        const int Sets = 10;
         const double Tolerance = 1e-9;
-        var backwards = new AnswerRows();
-        for (var person = s_responses.People.Count - 1; person >= 0; person--)
+        var bank = ItemBank.FromDifficulty(Enumerable.Range(0, 12).Select(item => $"word {item}"),
+            Enumerable.Range(0, 12).Select(item => 0.8 + item % 4 * 0.4), Enumerable.Range(0, 12).Select(item => -2 + item / 3.0));
+        for (var set = 0; set < Sets; set++)
         {
-            var (items, answers) = s_responses.GetAnswers(person);
-            for (var i = items.Length - 1; i >= 0; i--)
+            var responses = bank.Simulate(500, (ulong)set, cancellationToken: Token);
+            var backwards = new AnswerRows();
+            for (var person = responses.People.Count - 1; person >= 0; person--)
             {
-                backwards.Add(s_responses.People[person], s_responses.Items[items.Span[i]], answers.Span[i] ? 1 : 0);
+                var (items, answers) = responses.GetAnswers(person);
+                for (var i = items.Length - 1; i >= 0; i--)
+                {
+                    backwards.Add(responses.People[person], responses.Items[items.Span[i]], answers.Span[i] ? 1 : 0);
+                }
             }
+
+            var fit = Fit(responses, ItemModel.TwoParameter);
+            var expected = fit.CheckItems(responses, cancellationToken: Token);
+            var actual = fit.CheckItems(backwards.ToResponses(), cancellationToken: Token);
+
+            Assert.All(expected.Zip(actual), pair =>
+            {
+                Assert.Equal(pair.First.Name, pair.Second.Name);
+                Assert.Equal(pair.First.PValue, pair.Second.PValue, Tolerance);
+                Assert.Equal(pair.First.Gap, pair.Second.Gap, Tolerance);
+            });
         }
-
-        var fit = Fit(s_responses, ItemModel.TwoParameter);
-        var expected = fit.CheckItems(s_responses, cancellationToken: Token);
-        var actual = fit.CheckItems(backwards.ToResponses(), cancellationToken: Token);
-
-        Assert.All(expected.Zip(actual), pair =>
-        {
-            Assert.Equal(pair.First.Name, pair.Second.Name);
-            Assert.Equal(pair.First.PValue, pair.Second.PValue, Tolerance);
-            Assert.Equal(pair.First.Gap, pair.Second.Gap, Tolerance);
-        });
     }
 
     [Fact]
@@ -329,9 +337,9 @@ public sealed class ItemCheckTests
 
             for (var node = 0; node < answers.Likelihood.NodeCount; node++)
             {
-                Assert.Equal(all.YesChances[node], some.YesChances[node], 1e-7);
-                Assert.Equal(all.YesCounts[node], some.YesCounts[node], 1e-7);
-                Assert.Equal(all.NoCounts[node], some.NoCounts[node], 1e-7);
+                Assert.Equal(all.YesChances[node], some.YesChances[node], Tolerance);
+                Assert.Equal(all.YesCounts[node], some.YesCounts[node], Tolerance);
+                Assert.Equal(all.NoCounts[node], some.NoCounts[node], Tolerance);
                 Assert.Equal(all.ModelChances[node], some.ModelChances[node], Tolerance);
             }
         }
