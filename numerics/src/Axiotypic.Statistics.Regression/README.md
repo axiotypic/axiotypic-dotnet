@@ -2234,12 +2234,15 @@ let isTooLarge = quick.IsVariationOverestimated = Nullable true // true
   Poisson counts it happened in 9% of fits with a value below 3, in about half between 4 and 5, and in nearly all above
   6.
 - **What to do.** Fit the model again with [adaptive quadrature](#counts-with-few-observations-per-group). Large standard
-  deviations need many nodes, so check that twice as many give a similar result.
+  deviations need many nodes, so check that twice as many give a similar result. Compare the coefficients too. They can
+  be wrong in either direction.
 - **Several deviations in a row.** The check needs one varying block with one column. It is null for other models, such
   as those with slopes or two groupings, and there is no warning. The approximation can overestimate there too. In 42 simulated
   yes/no fits with varying intercepts and slopes, the deviations had a standard deviation above 10. In 37 of them, a
   better likelihood came from deviations at most 0.8 times as large.
-- **Time.** The first use takes about as long as the fit. Printing the fit uses the check.
+- **Time.** The first use takes about as long as the fit. Printing the fit uses the check. If the integrals need too much
+  work, the property is null and there is no warning. This can happen if a deviation changes the log odds of some rows by
+  thousands.
 - **Fits from a file.** The check needs the training rows, so it is null for a loaded Laplace fit. A note in the printed
   text says so.
 

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Integration;
 using Axiotypic.Numerics.LinearAlgebra;
@@ -32,23 +33,34 @@ internal sealed class LaplaceCheck
 
     private const int NodesPerInterval = 12;
 
+    // The number of nodes grows with the change of the linear predictor over the range. The check gives no answer if a group needs
+    // more nodes than this, or if all rows together need more evaluations than the larger of the two other limits.
+    private const int MostNodes = 100_000;
+    private const long MostEvaluations = 10_000_000;
+    private const long MostEvaluationsPerRow = 1000;
+
+    // A node with a smaller share of the integral cannot change the derivatives.
+    private const double SmallestShare = 1e-20;
+
     private static readonly GaussLegendreRule s_rule = GaussLegendreRule.Create(NodesPerInterval);
 
     private readonly RegressionSpec _spec;
     private readonly int[][] _groups;
     private readonly double[] _loadings;
+    private readonly double[] _columns;
     private readonly double[] _peaks;
     private readonly double[] _eta;
     private readonly double[] _gradient;
     private readonly double[] _information;
-    private readonly double[] _groupScore;
     private readonly double[] _groupMean;
-    private readonly double[] _groupProducts;
     private readonly List<(double Step, double Weight)> _nodes = [];
     private double[] _logs = [];
-    private double[] _scores = [];
+    private double[] _rowScores = [];
+    private double[] _groupScores = [];
+    private long _evaluations;
 
-    private LaplaceCheck(RegressionSpec spec, FittedGroupEffects effects, double deviation)
+    // The population design has orthonormal columns, so the units and the location of a predictor do not matter.
+    private LaplaceCheck(RegressionSpec spec, PopulationColumns population, FittedGroupEffects effects, double deviation)
     {
         var block = effects.Block;
         _spec = spec;
@@ -60,23 +72,35 @@ internal sealed class LaplaceCheck
         _eta = new double[n];
         _gradient = new double[p];
         _information = new double[p * p];
-        _groupScore = new double[p];
+        _columns = new double[n * p];
+        for (var j = 0; j < p; j++)
+        {
+            var column = population[j];
+            for (var i = 0; i < n; i++)
+            {
+                _columns[i * p + j] = column[i];
+            }
+        }
+
         _groupMean = new double[p];
-        _groupProducts = new double[p * p];
     }
 
-    /// <summary>Whether a smaller standard deviation is more likely, or null if the search for the coefficients fails.</summary>
+    /// <summary>Whether a smaller standard deviation is more likely, or null if the search for the coefficients fails or needs too much
+    /// work.</summary>
     internal static bool? PrefersSmallerDeviation(MixedModelFit fit)
     {
         var effects = fit.Varying[0];
-        var deviation = Math.Sqrt(effects.Covariance[0, 0]);
+
+        // The variance can underflow where the standard deviation does not.
+        var deviation = Math.Abs(fit.Factors[0]);
         if (deviation == 0)
         {
             return false;
         }
 
-        var check = new LaplaceCheck(fit.Specification, effects, deviation);
-        var coefficients = fit.Coefficients.AsReadOnlySpan().ToArray();
+        var population = new PopulationColumns(fit.Specification.Design, dimension: 0);
+        var check = new LaplaceCheck(fit.Specification, population, effects, deviation);
+        var coefficients = population.Rotate(fit.Coefficients.AsReadOnlySpan());
         return check.Maximize(coefficients, deviation) is { } here && check.Maximize(coefficients, deviation / Factor) is { } smaller
             ? smaller - here > 1e-6 : null;
     }
@@ -89,7 +113,8 @@ internal sealed class LaplaceCheck
         var value = Evaluate(coefficients, deviation);
         for (var iteration = 0; iteration < 100 && double.IsFinite(value); iteration++)
         {
-            if (!CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(_information, [p, p]), out var factor))
+            if (_information.AsSpan().ContainsAnyExceptInRange(double.MinValue, double.MaxValue)
+                || !CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(_information, [p, p]), out var factor))
             {
                 return null;
             }
@@ -131,11 +156,12 @@ internal sealed class LaplaceCheck
         var p = coefficients.Length;
         for (var i = 0; i < _eta.Length; i++)
         {
-            _eta[i] = _spec.OffsetAt(i) + PinnedPrimitives.Dot(_spec.Design.RowSpan(i), coefficients);
+            _eta[i] = _spec.OffsetAt(i) + PinnedPrimitives.Dot(Columns(i), coefficients);
         }
 
         Array.Clear(_gradient);
         Array.Clear(_information);
+        _evaluations = 0;
         var total = 0.0;
         for (var g = 0; g < _groups.Length; g++)
         {
@@ -167,34 +193,35 @@ internal sealed class LaplaceCheck
         }
 
         _peaks[group] = peak;
-        PlaceNodes(width, LongestInterval / (deviation * rows.Max(i => Math.Abs(_loadings[i]))));
-        var (p, count) = (_gradient.Length, _nodes.Count);
-        if (_logs.Length < count || _scores.Length < count * rows.Length)
+        var p = _gradient.Length;
+        if (!PlaceNodes(width, LongestInterval / (deviation * rows.Max(i => Math.Abs(_loadings[i]))))
+            || (_evaluations += (long)_nodes.Count * rows.Length) > Math.Max(MostEvaluations, MostEvaluationsPerRow * _eta.Length))
         {
-            _logs = new double[count];
-            _scores = new double[count * rows.Length];
+            return double.NaN;
         }
 
-        // Every value is relative to the one at the peak, which avoids rounding in large counts.
+        var count = _nodes.Count;
+        if (_logs.Length < count)
+        {
+            _logs = new double[count];
+            _rowScores = new double[count];
+            _groupScores = new double[count * p];
+        }
+
+        // Every value is relative to the one at the peak, and the peak is relative to a model with a parameter for each row. So
+        // large counts leave no large constant, which could hide the difference between two likelihoods.
         var top = -0.5 * peak * peak;
         for (var k = 0; k < count; k++)
         {
             _logs[k] = -_nodes[k].Step * (peak + 0.5 * _nodes[k].Step);
         }
 
-        for (var r = 0; r < rows.Length; r++)
+        foreach (var i in rows)
         {
-            var i = rows[r];
             var loading = deviation * _loadings[i];
             var center = _eta[i] + loading * peak;
-            var atPeak = CountRow.Compare(_spec.Response, i, center).LogLikelihood;
-            top += atPeak;
-            for (var k = 0; k < count; k++)
-            {
-                var (score, value) = CountRow.Compare(_spec.Response, i, center + loading * _nodes[k].Step);
-                _logs[k] += value - atPeak;
-                _scores[r * count + k] = score;
-            }
+            top -= 0.5 * CountRow.Evaluate(_spec.Response, i, center).Deviance;
+            AddLogLikelihoods(i, center, loading, count);
         }
 
         var sum = 0.0;
@@ -204,45 +231,25 @@ internal sealed class LaplaceCheck
             sum += _logs[k];
         }
 
-        // The second derivatives are the variance of the score of the group, less the mean information of its rows.
-        Array.Clear(_groupMean);
-        Array.Clear(_groupProducts);
+        // Keep the share of each node that matters. A Poisson mean can overflow at the others.
+        var kept = 0;
         for (var k = 0; k < count; k++)
         {
             var share = _logs[k] / sum;
-            if (share == 0)
+            if (share > SmallestShare)
             {
-                // A Poisson mean can overflow at a node that adds nothing to the integral.
-                _logs[k] = 0;
-                continue;
-            }
-
-            _logs[k] = share;
-            Array.Clear(_groupScore);
-            for (var r = 0; r < rows.Length; r++)
-            {
-                PinnedPrimitives.MultiplyAdd(_spec.Design.RowSpan(rows[r]), _scores[r * count + k], _groupScore, _groupScore);
-            }
-
-            for (var j = 0; j < p; j++)
-            {
-                _groupMean[j] += share * _groupScore[j];
-                for (var l = 0; l <= j; l++)
-                {
-                    _groupProducts[j * p + l] += share * _groupScore[j] * _groupScore[l];
-                }
+                (_logs[kept], _nodes[kept]) = (share, _nodes[k]);
+                kept++;
             }
         }
 
-        for (var r = 0; r < rows.Length; r++)
+        // The second derivatives are the variance of the score of the group, less the mean information of its rows.
+        Array.Clear(_groupScores, 0, kept * p);
+        foreach (var i in rows)
         {
-            var mean = 0.0;
-            for (var k = 0; k < count; k++)
-            {
-                mean += _logs[k] == 0 ? 0 : _logs[k] * Information(rows[r], _scores[r * count + k]);
-            }
-
-            var x = _spec.Design.RowSpan(rows[r]);
+            var x = Columns(i);
+            var loading = deviation * _loadings[i];
+            var mean = AddScores(i, _eta[i] + loading * peak, loading, kept);
             for (var j = 0; j < p; j++)
             {
                 for (var l = 0; l <= j; l++)
@@ -254,15 +261,57 @@ internal sealed class LaplaceCheck
 
         for (var j = 0; j < p; j++)
         {
+            var scores = _groupScores.AsSpan(j * kept, kept);
+            var weighted = _rowScores.AsSpan(0, kept);
+            PinnedPrimitives.Multiply<double>(scores, _logs.AsSpan(0, kept), weighted);
+            _groupMean[j] = PinnedPrimitives.Sum<double>(weighted);
             _gradient[j] += _groupMean[j];
             for (var l = 0; l <= j; l++)
             {
-                _information[j * p + l] -= _groupProducts[j * p + l] - _groupMean[j] * _groupMean[l];
+                _information[j * p + l] -= PinnedPrimitives.Dot<double>(weighted, _groupScores.AsSpan(l * kept, kept)) - _groupMean[j] * _groupMean[l];
             }
         }
 
         return top + Math.Log(sum);
     }
+
+    private void AddLogLikelihoods(int row, double center, double loading, int count)
+    {
+        var response = _spec.Response;
+        var nodes = CollectionsMarshal.AsSpan(_nodes)[..count];
+        var logs = _logs.AsSpan(0, count);
+        var atPeak = CountRow.Compare(response, row, center).LogLikelihood;
+        for (var k = 0; k < nodes.Length; k++)
+        {
+            logs[k] += CountRow.Compare(response, row, center + loading * nodes[k].Step).LogLikelihood - atPeak;
+        }
+    }
+
+    // Adds the scores of the row at each node to those of the group. Returns the mean information of the row.
+    private double AddScores(int row, double center, double loading, int count)
+    {
+        var response = _spec.Response;
+        var nodes = CollectionsMarshal.AsSpan(_nodes)[..count];
+        var shares = _logs.AsSpan(0, count);
+        var scores = _rowScores.AsSpan(0, count);
+        var mean = 0.0;
+        for (var k = 0; k < nodes.Length; k++)
+        {
+            scores[k] = CountRow.Compare(response, row, center + loading * nodes[k].Step).Score;
+            mean += shares[k] * Information(row, scores[k]);
+        }
+
+        var x = Columns(row);
+        for (var j = 0; j < x.Length; j++)
+        {
+            var sum = _groupScores.AsSpan(j * count, count);
+            PinnedPrimitives.MultiplyAdd<double>(scores, x[j], sum, sum);
+        }
+
+        return mean;
+    }
+
+    private ReadOnlySpan<double> Columns(int row) => _columns.AsSpan(row * _gradient.Length, _gradient.Length);
 
     // The information of a row about its linear predictor, from its score.
     private double Information(int i, double score)
@@ -277,10 +326,16 @@ internal sealed class LaplaceCheck
         return mean * (1 - mean / binomial.Trials[i]);
     }
 
-    // The intervals start at the peak, where the integrand is largest, and double in length up to the longest one.
-    private void PlaceNodes(double width, double longest)
+    // The intervals start at the peak, where the integrand is largest, and double in length up to the longest one. Returns false if
+    // they need too many nodes.
+    private bool PlaceNodes(double width, double longest)
     {
         _nodes.Clear();
+        if (2 * NodesPerInterval * Range / longest > MostNodes)
+        {
+            return false;
+        }
+
         var length = Math.Min(width, longest);
         for (var start = 0.0; start < Range; start += length, length = Math.Min(2 * length, longest))
         {
@@ -292,6 +347,8 @@ internal sealed class LaplaceCheck
                 _nodes.Add((-step, half * s_rule.Weights[k]));
             }
         }
+
+        return true;
     }
 
     // The slope falls by at least one for each unit of u, so the peak is between a point and that point plus its slope.

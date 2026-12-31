@@ -73,6 +73,63 @@ public sealed class LaplaceCheckTests
         Assert.NotNull(Fit(Specify([0, 1, 0, 2, 1, 1_000_000], 0)).IsVariationOverestimated);
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1e7)]
+    [InlineData(1e170, 0)]
+    [InlineData(1e-100, 0)]
+    public void TheUnitsOfAPredictorDoNotMatter(double scale, double shift)
+    {
+        var ones = new DesignMatrixBuilder(12).Intercept().Build();
+        double[] x = [.. Enumerable.Range(0, 12).Select(i => i % 2 * scale + shift)];
+        var fit = Fit(new RegressionSpec(new DesignMatrixBuilder().Intercept().Continuous("x", x).Build(), Response.Binomial(s_scores, 4), Link.Logit)
+            .WithVarying(Group([.. Enumerable.Range(0, 12)]), ones));
+        Assert.True(fit.IsVariationOverestimated);
+    }
+
+    [Theory]
+    [InlineData(1e164)]
+    [InlineData(1e-100)]
+    public void TheUnitsOfTheVaryingColumnDoNotMatter(double scale)
+    {
+        // The square of the standard deviation is outside the range of a double.
+        var ones = new DesignMatrixBuilder(12).Intercept().Build();
+        var column = new DesignMatrixBuilder().Continuous("scale", Enumerable.Repeat(scale, 12).ToArray()).Build();
+        var fit = Fit(new RegressionSpec(ones, Response.Binomial(s_scores, 4), Link.Logit).WithVarying(Group([.. Enumerable.Range(0, 12)]), column));
+        Assert.True(fit.IsVariationOverestimated);
+    }
+
+    [Fact]
+    public void RowsThatDoNotDependOnTheParametersDoNotMatter()
+    {
+        // The log likelihood of the last 4,000 rows is so large that a double could not hold the difference that the check needs.
+        int[] counts = [0, 0, 0, 0, 0, 0, 5, 10, 2];
+        Assert.True(Fit(Specify(counts, 0)).IsVariationOverestimated);
+        double[] column = [.. Enumerable.Repeat(1.0, 9), .. new double[4000]];
+        double[] known = [.. new double[9], .. Enumerable.Repeat(Math.Log(2e9), 4000)];
+        var design = new DesignMatrixBuilder().Continuous("one", column).Build();
+        var fit = Fit(new RegressionSpec(design, Response.Poisson([.. counts, .. Enumerable.Repeat(2_000_000_000, 4000)]), Link.Log, Offset.Fixed(known))
+            .WithVarying(Group([.. Enumerable.Range(0, 9), .. Enumerable.Repeat(9, 4000)]), design));
+        Assert.True(fit.IsVariationOverestimated);
+    }
+
+    [Fact]
+    public void AnIntegralThatNeedsTooMuchWorkGivesNoAnswer()
+    {
+        // The first row changes 1,000 times as fast with the deviation of its group as the others.
+        const int Rows = 16_000;
+        double[] column = [1000, .. new double[Rows], .. Enumerable.Repeat(1.0, 12)];
+        int[] successes = [4, .. Enumerable.Repeat(2, Rows), .. s_scores];
+        int[] groups = [.. new int[Rows + 1], .. Enumerable.Range(0, 12)];
+        var ones = new DesignMatrixBuilder(groups.Length).Intercept().Build();
+        var fit = Fit(new RegressionSpec(ones, Response.Binomial(successes, 4), Link.Logit)
+            .WithVarying(Group(groups), new DesignMatrixBuilder().Continuous("column", column).Build()));
+        Assert.Null(fit.IsVariationOverestimated);
+        Assert.False(fit.IsSeparated);
+        Assert.Empty(Warnings(fit));
+        Assert.Contains("fitted by the Laplace approximation", fit.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void OnlyALaplaceFitWithOneDeviationHasTheCheck()
     {

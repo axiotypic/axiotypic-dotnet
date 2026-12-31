@@ -230,12 +230,12 @@ public sealed partial class MixedModelFit : IContentSource
     /// <para>
     /// This compares two likelihoods, both without the approximation. One is for the estimated standard deviation, and one is for a
     /// value 1.25 times smaller. Each has the coefficients that are best for it. This is true if the smaller value is more likely.
-    /// The variances, and for binomial data also the coefficients, are then too large.
-    /// <see cref="MixedModelMethod.AdaptiveQuadrature"/> with enough nodes gives better ones.
+    /// The estimated standard deviation is then too large. The coefficients can be wrong too, in either direction.
+    /// <see cref="MixedModelMethod.AdaptiveQuadrature"/> with enough nodes gives better estimates of both.
     /// </para>
     /// <para>
     /// This is null for a Laplace fit in three cases: it has several deviations for each row, <see cref="HasTrainingRows"/> is
-    /// false, or the calculation fails. It is false for a Gaussian fit and for a fit with several quadrature nodes, because they do
+    /// false, or the calculation fails or needs too much work. It is false for a Gaussian fit and for a fit with several quadrature nodes, because they do
     /// not use the approximation. The first use takes about as long as the fit did.
     /// </para>
     /// </remarks>
