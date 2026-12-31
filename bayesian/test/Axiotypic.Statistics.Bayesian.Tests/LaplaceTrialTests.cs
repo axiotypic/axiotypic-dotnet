@@ -414,15 +414,19 @@ public sealed class LaplaceTrialTests
         Assert.Equal(new BetaDistribution(1, 10).Quantile(0.95), weights.Quantiles(p)(0.95), 0.01);
     }
 
-    [Fact]
-    public void WeightsCannotFindAPeakThatNoDrawReached()
+    // The main peak has 90% of the mass and the draws never reach the rest. The weights differ only by rounding errors.
+    [Theory]
+    [InlineData(12)]
+    [InlineData(20)]
+    public void WeightsCannotFindAPeakThatNoDrawReached(double distance)
     {
-        // The exact mean of these equal peaks is zero. Every draw comes from the one at ten, twenty deviations from the other.
-        var fit = LaplaceFit.TryFit(Mixture(1, (0.5, -10, 1), (0.5, 10, 1)), new LaplaceOptions { Starts = [[9]] }).RequireFit();
+        var fit = LaplaceFit.TryFit(Mixture(1, (0.9, 0, 1), (0.1, distance, 1))).RequireFit();
         var draws = fit.Draw(2000, 7);
         var weights = fit.Weigh(draws);
         Assert.False(weights.Check.Warns);
-        Assert.Equal(10, weights.Mean(draws.Positions), 0.1);
+        Assert.Equal(double.NegativeInfinity, weights.Check.Value);
+        // The exact mean is a tenth of the distance.
+        Assert.Equal(0, weights.Mean(draws.Positions), 0.1);
     }
 
     [Fact]

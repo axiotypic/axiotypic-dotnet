@@ -7,6 +7,7 @@ using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Distributions;
 using LaplaceTrial;
 
@@ -21,10 +22,13 @@ namespace LogisticComparison;
 //      methods may use four workers.
 internal sealed partial class Logistic
 {
-    // The timed runs of both methods keep 2,000 draws. The larger number separates the method from the noise of its draws. At
-    // 2,000 independent draws, the standard error of a 1% tail is 0.22 points and its limit is 0.2.
+    // The timed runs of both methods keep 2,000 draws. At that number the standard error of a 1% tail is 0.22 points and its
+    // limit is 0.2, so the rule on accuracy uses more. The first comparison showed that 64,000 are still too few for a 1% tail
+    // where the weights differ widely. The follow-up in "more" was added after that, and no rule depends on it.
     private const int FewDraws = 2000;
     private const int ManyDraws = 64_000;
+    private const int MostDraws = 1_024_000;
+    private static readonly int[] s_drawCounts = [FewDraws, ManyDraws, MostDraws];
     private const int WeightSeed = 20261231;
     private const double QuietShare = 0.95;
     private const double SpeedTarget = 3;
@@ -40,10 +44,16 @@ internal sealed partial class Logistic
                 ReweightSizes();
                 break;
             case ["accuracy"]:
-                ReweightAccuracy(Settings());
+                ReweightAccuracy(Settings(), [FewDraws, ManyDraws], warmup: 500, FewDraws);
                 break;
             case ["accuracy", var scenario, var prior, var rows]:
-                ReweightAccuracy([(scenario, prior, int.Parse(rows, CultureInfo.InvariantCulture))]);
+                ReweightAccuracy([(scenario, prior, int.Parse(rows, CultureInfo.InvariantCulture))], [FewDraws, ManyDraws],
+                    warmup: 500, FewDraws);
+                break;
+            case ["more"]:
+                // An independent NUTS run as long as the reference shows whether the limits are within reach.
+                string[] hard = ["uncommon", "rare", "overlap", "near"];
+                ReweightAccuracy(hard.Select(name => (name, "base", TestRows)), [ManyDraws, MostDraws], warmup: 1000, ManyDraws);
                 break;
             case ["times", .. var cases]:
                 ReweightTimes(cases.Length == 0 ? ["large", .. s_trialCases, "groups"] : cases);
@@ -52,7 +62,8 @@ internal sealed partial class Logistic
                 AuditWeights();
                 break;
             default:
-                throw new ArgumentException("Use exact, sizes, accuracy [<case> <prior> <rows>], times [cases] or audit.", nameof(args));
+                throw new ArgumentException("Use exact, sizes, accuracy [<case> <prior> <rows>], more, times [cases] or audit.",
+                    nameof(args));
         }
     }
 
@@ -121,7 +132,8 @@ internal sealed partial class Logistic
         }
     }
 
-    private static void ReweightAccuracy(IEnumerable<(string Case, string Prior, int Rows)> settings)
+    private static void ReweightAccuracy(IEnumerable<(string Case, string Prior, int Rows)> settings, int[] counts, int warmup,
+        int nutsDraws)
     {
         Header("case", "prior", "rows", "data_seed", "population", "method", "mean_absolute_gap", "maximum_absolute_gap",
             "p95_endpoint_gap", "p95_tail_gap_5", "p95_tail_gap_1", "pareto_k", "effective_draws", "warning");
@@ -129,34 +141,44 @@ internal sealed partial class Logistic
         {
             foreach (var (model, seed) in Datasets(name, prior, rows))
             {
-                model.ScoreWeights(name, prior, rows, seed);
+                model.ScoreWeights(name, prior, rows, seed, counts, warmup, nutsDraws);
             }
         }
     }
 
-    private void ScoreWeights(string scenario, string prior, int rows, int seed)
+    private void ScoreWeights(string scenario, string prior, int rows, int seed, int[] counts, int warmup, int nutsDraws)
     {
         var fit = LaplaceFit.TryFit(_target).RequireFit();
-        var reference = Draws(TrialReference().Sample, 4 * ReferenceDraws);
-        // A NUTS run of the length that the trial timed, to show what 2,000 draws can achieve.
-        var nuts = Draws(Measure(false, 4, 500, 500, seed).Sample!, FewDraws);
-        var few = fit.Draw(FewDraws, WeightSeed);
-        var many = fit.Draw(ManyDraws, WeightSeed + 1);
-        var fewWeights = fit.Weigh(few, workers: 4);
-        var manyWeights = fit.Weigh(many, workers: 4);
+        var reference = new double[4 * ReferenceDraws * _columns];
+        TrialReference().Sample.CopyDrawsTo(new TensorSpan<double>(reference, [4, ReferenceDraws, _columns]));
+        // A second NUTS run, to show what a number of draws can achieve.
+        var nuts = new double[nutsDraws * _columns];
+        NutsSampler.Sample(_target, new NutsOptions((ulong)seed)
+        {
+            Chains = 4,
+            Warmup = warmup,
+            Draws = nutsDraws / 4,
+            MaxDegreeOfParallelism = 4,
+            TargetAcceptance = _groups ? 0.99 : 0.8,
+        }).CopyDrawsTo(new TensorSpan<double>(nuts, [4, nutsDraws / 4, _columns]));
+        var weighted = Array.ConvertAll(counts, count =>
+        {
+            var draws = fit.Draw(count, WeightSeed + Array.IndexOf(s_drawCounts, count));
+            return (Draws: draws, Weights: fit.Weigh(draws, workers: 4));
+        });
+        string[] methods = ["laplace", .. counts.Select(count => $"weighted {count}"), $"nuts {nutsDraws}"];
+        string[] checks = [",,", .. weighted.Select(w => Checked(w.Weights)), ",,"];
         foreach (var (population, design) in _groups ? [("same", [])] : Populations(scenario))
         {
-            var count = _groups ? s_trials.Length : TestRows;
-            var (result, _, gaps) = Compare(count, 4 * ReferenceDraws, (row, i) => LogOdds(design, row, Position(reference, i)),
-                _groups ? Unweighted(fit.Draw(262_144, 20261228).Positions.ToArray()) : row =>
-                {
-                    var (center, sd) = fit.Project(design.AsSpan(row * _columns, _columns));
-                    return (LogisticPredictions.Mean(center, sd), p => center + (sd * NormalDistribution.Standard.Quantile(p)));
-                },
-                Weighted(few, fewWeights), Weighted(many, manyWeights), Unweighted(nuts));
+            Answer gaussian = _groups ? Unweighted(fit.Draw(262_144, 20261228).Positions.ToArray()) : row =>
+            {
+                var (center, sd) = fit.Project(design.AsSpan(row * _columns, _columns));
+                return (LogisticPredictions.Mean(center, sd), p => center + (sd * NormalDistribution.Standard.Quantile(p)));
+            };
+            var (result, _, gaps) = Compare(_groups ? s_trials.Length : TestRows, 4 * ReferenceDraws,
+                (row, i) => LogOdds(design, row, Position(reference, i)),
+                [gaussian, .. weighted.Select(w => Weighted(w.Draws, w.Weights)), Unweighted(nuts)]);
             SaveReference(result, scenario, prior, rows, seed, population);
-            string[] methods = ["laplace", $"weighted {FewDraws}", $"weighted {ManyDraws}", $"nuts {FewDraws}"];
-            string[] checks = [",,", Checked(fewWeights), Checked(manyWeights), ",,"];
             for (var i = 0; i < methods.Length; i++)
             {
                 Console.WriteLine($"{scenario},{prior},{rows},{seed},{population},{methods[i]},{gaps[i]},{checks[i]}");
@@ -175,13 +197,6 @@ internal sealed partial class Logistic
                 Array.Sort(values);
                 return (values.Average(Sigmoid), p => Quantile(values, p));
             };
-        }
-
-        double[] Draws(Axiotypic.Statistics.Bayesian.Sampling.NutsSample sample, int count)
-        {
-            var positions = new double[count * _columns];
-            sample.CopyDrawsTo(new TensorSpan<double>(positions, [4, count / 4, _columns]));
-            return positions;
         }
     }
 
@@ -294,7 +309,7 @@ internal sealed partial class Logistic
 
         var scores = Read("reweight-scores.csv");
 
-        // The unweighted results must repeat those of the trial.
+        // The Laplace answers are the same as in the trial, but the library has changed how NUTS samples the references.
         var trial = Read("trial-scores.csv").ToDictionary(r => (r[0], r[1], r[2], r[3], r[5]));
         var laplace = scores.Where(r => r[5] == "laplace").ToArray();
         Console.WriteLine($"Laplace against the trial: {laplace.Length} of {trial.Count} sets, largest difference in any gap " +
@@ -318,7 +333,8 @@ internal sealed partial class Logistic
         Console.WriteLine($"Rule 1: {quiet.Count(Met)} of {quiet.Length} quiet sets meet all four, needed {QuietShare:P0}: " +
             $"{(quiet.Count(Met) >= QuietShare * quiet.Length ? "met" : "not met")}");
 
-        foreach (var group in scores.GroupBy(r => (r[0], r[2], r[4], r[5])))
+        foreach (var group in scores.Concat(Read("reweight-more.csv").Select(r => (string[])[$"more {r[0]}", .. r[1..]]))
+            .GroupBy(r => (r[0], r[2], r[4], r[5])))
         {
             var k = group.First()[11].Length == 0 ? "" : $"; k {group.Min(r => Value(r[11])):F2} to {group.Max(r => Value(r[11])):F2}, " +
                 $"effective {group.Min(r => Value(r[12]))} to {group.Max(r => Value(r[12]))}, warned {group.Count(r => r[13] == "1")}";

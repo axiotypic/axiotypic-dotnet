@@ -7,7 +7,8 @@ independent normal priors and well scaled predictors. The [stress tests](stress.
 and predictor correlation and check predictions for a hierarchical model. A [diagnostic comparison](screen.md) tests
 whether a Laplace fit can warn about inaccurate predictions before running NUTS. The [tail checks](tails.md) test
 symmetric posteriors and mixtures with several peaks. The [opt-in trial](trial.md) puts both warnings into one method
-and tests it with other priors and with predictors beyond the training data.
+and tests it with other priors and with predictors beyond the training data. A [later comparison](reweight.md) tests
+whether weights repair the draws.
 
 ## What counted as useful
 

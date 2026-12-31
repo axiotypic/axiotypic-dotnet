@@ -15,6 +15,7 @@ namespace LaplaceTrial;
 /// </remarks>
 internal sealed class LaplaceWeights
 {
+    private const double RoundingError = 1e-9;
     private readonly double[] _weights;
 
     private LaplaceWeights(double[] weights, double k)
@@ -59,7 +60,8 @@ internal sealed class LaplaceWeights
             weights[order[i]] = Math.Exp(sorted[i]);
         }
 
-        if (sorted[0] == sorted[^1])
+        // Smaller differences are the rounding errors of the two log densities. A tail fitted to them would mean nothing.
+        if (sorted[^1] > -RoundingError)
         {
             return new LaplaceWeights(weights, double.NegativeInfinity);
         }
