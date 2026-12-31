@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.SignalProcessing;
 
@@ -22,6 +23,12 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>. SplitRHat and EffectiveSampleSize use the
 /// original scale. <see href="https://doi.org/10.1214/ss/1177011136">Gelman and Rubin (1992)</see> introduced R-hat, and
 /// <see href="https://doi.org/10.1201/b16018">Gelman et al. (2013)</see>, section 11.4, split the chains.
+/// <para>
+/// A method that takes a list of arrays throws <see cref="ArgumentNullException"/> for a null list,
+/// <see cref="ArgumentOutOfRangeException"/> for an empty one and <see cref="ArgumentException"/> if an array is null or
+/// the arrays have unequal lengths. A method that takes a tensor throws <see cref="ArgumentException"/> unless it is a
+/// matrix with at least one chain. Each exception names the argument at fault.
+/// </para>
 /// </remarks>
 public static partial class ChainDiagnostics
 {
@@ -61,17 +68,19 @@ public static partial class ChainDiagnostics
     /// <summary>Computes the effective sample size for equally long chains.</summary>
     public static double EffectiveSampleSize(IReadOnlyList<double[]> chains) => EffectiveSampleSize(Pack(chains));
 
-    private static ReadOnlyTensorSpan<double> Pack(IReadOnlyList<double[]> chains)
+    // The compiler fills in the name, so an error names the public method's own argument: its chains or its weights.
+    private static ReadOnlyTensorSpan<double> Pack(IReadOnlyList<double[]> chains,
+        [CallerArgumentExpression(nameof(chains))] string? name = null)
     {
-        ArgumentNullException.ThrowIfNull(chains);
-        ArgumentOutOfRangeException.ThrowIfZero(chains.Count);
-        var draws = chains[0]?.Length ?? throw new ArgumentException("A chain cannot be null.", nameof(chains));
+        ArgumentNullException.ThrowIfNull(chains, name);
+        ArgumentOutOfRangeException.ThrowIfZero(chains.Count, name);
+        var draws = chains[0]?.Length ?? throw new ArgumentException("A chain cannot be null.", name);
         var flat = new double[checked(chains.Count * draws)];
         for (var c = 0; c < chains.Count; c++)
         {
             if (chains[c]?.Length != draws)
             {
-                throw new ArgumentException("Chains must have equal lengths.", nameof(chains));
+                throw new ArgumentException("Chains must have equal lengths.", name);
             }
 
             chains[c].CopyTo(flat, c * draws);

@@ -141,4 +141,66 @@ public sealed class ChainDiagnosticsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ChainDiagnostics.EffectiveSampleSize(x, weights));
         Assert.Throws<ArgumentException>(() => ChainDiagnostics.EffectiveSampleSize(x, weights[..1]));
     }
+
+    private static readonly Dictionary<string, Func<IReadOnlyList<double[]>, object>> s_listDiagnostics = new()
+    {
+        ["SplitRHat"] = chains => ChainDiagnostics.SplitRHat(chains),
+        ["EffectiveSampleSize"] = chains => ChainDiagnostics.EffectiveSampleSize(chains),
+        ["EffectiveSampleSize with weights"] = chains => ChainDiagnostics.EffectiveSampleSize(chains, Example()),
+        ["EvaluateRanks"] = chains => ChainDiagnostics.EvaluateRanks(chains),
+        ["RankNormalizedRHat"] = chains => ChainDiagnostics.RankNormalizedRHat(chains),
+        ["BulkEffectiveSampleSize"] = chains => ChainDiagnostics.BulkEffectiveSampleSize(chains),
+        ["TailEffectiveSampleSize"] = chains => ChainDiagnostics.TailEffectiveSampleSize(chains),
+    };
+
+    public static TheoryData<string> ListDiagnostics => [.. s_listDiagnostics.Keys];
+
+    [Theory]
+    [MemberData(nameof(ListDiagnostics))]
+    public void AnErrorInAListOfChainsNamesTheChains(string name)
+    {
+        var diagnostic = s_listDiagnostics[name];
+        AssertNamesTheList("chains", chains => diagnostic(chains));
+    }
+
+    [Fact]
+    public void AnErrorInAListOfWeightsNamesTheWeights()
+    {
+        AssertNamesTheList("weights", weights => ChainDiagnostics.EffectiveSampleSize(Example(), weights));
+        Assert.Throws<ArgumentException>("weights", () => ChainDiagnostics.EffectiveSampleSize(Example(), Example()[..1]));
+
+        // With both lists empty, the first one is at fault.
+        Assert.Throws<ArgumentOutOfRangeException>("chains", () => ChainDiagnostics.EffectiveSampleSize([], []));
+    }
+
+    // Assert.Throws checks the exact type, so an empty list must keep the more specific exception.
+    private static void AssertNamesTheList(string name, Func<IReadOnlyList<double[]>, object> diagnostic)
+    {
+        Assert.Throws<ArgumentNullException>(name, () => diagnostic(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(name, () => diagnostic([]));
+        Assert.Throws<ArgumentException>(name, () => diagnostic([null!, [1, 2]]));
+        Assert.Throws<ArgumentException>(name, () => diagnostic([[1, 2], null!]));
+        Assert.Throws<ArgumentException>(name, () => diagnostic([[1, 2], [1, 2, 3]]));
+    }
+
+    [Fact]
+    public void AnErrorInATensorOfChainsNamesTheChains()
+    {
+        Check([], [0, 4]);
+        Check(new double[8], [8]);
+
+        static void Check(double[] values, nint[] lengths)
+        {
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.SplitRHat(Tensor()));
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.EffectiveSampleSize(Tensor()));
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.EffectiveSampleSize(Tensor(), Tensor()));
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.Evaluate(Tensor()));
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.EvaluateRanks(Tensor()));
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.RankNormalizedRHat(Tensor()));
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.BulkEffectiveSampleSize(Tensor()));
+            Assert.Throws<ArgumentException>("chains", () => ChainDiagnostics.TailEffectiveSampleSize(Tensor()));
+
+            ReadOnlyTensorSpan<double> Tensor() => new(values, lengths);
+        }
+    }
 }
