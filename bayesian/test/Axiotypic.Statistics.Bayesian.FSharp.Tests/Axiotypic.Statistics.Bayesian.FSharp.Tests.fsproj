@@ -10,6 +10,7 @@
     <Compile Include="CustomCountDistributionTests.fs" />
     <Compile Include="CustomFunctionTests.fs" />
     <Compile Include="BestFitTests.fs" />
+    <Compile Include="CompareChainsTests.fs" />
     <Compile Include="ModelScopeTests.fs" />
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
