@@ -108,6 +108,10 @@ public sealed partial class Model
     /// calculation gives a scale that is not positive, the density rejects the position and a prior draw throws
     /// <see cref="ArithmeticException"/>.
     /// </para>
+    /// <para>
+    /// A saved file holds the groups of the rows and of the columns, and a model that reads it must have the same ones. You
+    /// cannot save the draws if the keys of a grouping have a type with no saved form, such as a type of your own.
+    /// </para>
     /// </remarks>
     /// <example>
     /// A survey asked three age groups the same question in two years. Each cell has one average answer, with a known
@@ -158,10 +162,10 @@ public sealed partial class Model
         CheckSide(rows, "rows", nameof(rows));
         CheckSide(columns, "columns", nameof(columns));
 
-        // The cells need names that tell them apart, or a saved table could be read with its groups in another order.
+        // The names of the cells must tell them apart.
         CheckKeys(rows, nameof(rows));
         CheckKeys(columns, nameof(columns));
-        var cells = Dimension.ForCells(rows, columns);
+        var cells = Dimension.ForTable(rows, columns);
 
         // The first step adds the last column of the table and the second adds the last row.
         var values = DeclareZeroSum(name, spread, (rows.Length - 1) * (columns.Length - 1),

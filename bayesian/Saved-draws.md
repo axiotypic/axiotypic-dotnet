@@ -71,7 +71,7 @@ the model with the file. A mismatch in any of the following causes an `ArgumentE
 
 - the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
-- the keys of a group, or their order
+- the keys of a group, or their order, including the groups of the rows and columns of a `ZeroSumTable`
 - the element names of a parameter or of the effects from `ZeroSumEffects` or `ZeroSumTable`, or their order, if both the
   model and the file have names
 - the [distribution of a response](#the-likelihood-of-a-response), or the link or kind of offset of a regression
