@@ -878,6 +878,7 @@ public class SvgWriterTests
 
         var exception = Assert.Throws<IOException>(() => SvgWriter.Write(new PictureBuilder(s_page).Build(), stream));
         Assert.Equal(message, exception.Message);
+        Assert.True(stream.CanWrite);
     }
 
     [Fact]
@@ -896,6 +897,22 @@ public class SvgWriterTests
         var exception = Assert.Throws<IOException>(() => SvgWriter.Write(picture, stream));
 
         Assert.Equal("The disk is full.", exception.Message);
+        Assert.True(stream.CanWrite);
+    }
+
+    [Fact]
+    public void AStreamThatCannotSeekGetsTheSameFileAndStaysOpen()
+    {
+        var picture = Icon();
+        using var stream = new ForwardOnlyStream();
+
+        SvgWriter.Write(picture, stream);
+        var first = stream.ToArray();
+        SvgWriter.Write(picture, stream, new SvgOptions());
+
+        Assert.True(stream.CanWrite);
+        Assert.Equal(Write(picture), first);
+        Assert.Equal([.. first, .. first], stream.ToArray());
     }
 
     [Fact]
@@ -946,11 +963,24 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void AClosedStreamIsRejected()
+    {
+        var stream = new MemoryStream();
+        stream.Dispose();
+        var picture = Icon();
+
+        _ = Assert.Throws<ArgumentException>("stream", () => SvgWriter.Write(picture, stream));
+        _ = Assert.Throws<ArgumentException>("stream", () => SvgWriter.Write(picture, stream, new SvgOptions()));
+        Assert.Empty(stream.ToArray());
+    }
+
+    [Fact]
     public void MissingArgumentsAreRejected()
     {
         var picture = new PictureBuilder(s_page).Build();
         _ = Assert.Throws<ArgumentNullException>("picture", () => SvgWriter.Write(null!, Stream.Null));
         _ = Assert.Throws<ArgumentNullException>("stream", () => SvgWriter.Write(picture, null!));
+        _ = Assert.Throws<ArgumentNullException>("stream", () => SvgWriter.Write(picture, null!, new SvgOptions()));
         _ = Assert.Throws<ArgumentNullException>("options", () => SvgWriter.Write(picture, Stream.Null, null!));
     }
 
@@ -1242,6 +1272,19 @@ public class SvgWriterTests
     private static string Only(XElement root, string name)
     {
         return Assert.Single(root.Descendants().Select(element => Attribute(element, name)).OfType<string>());
+    }
+
+    private sealed class ForwardOnlyStream : MemoryStream
+    {
+        public override bool CanSeek => false;
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
     }
 
     private sealed class FailingStream(bool failWrite, bool failFlush) : MemoryStream

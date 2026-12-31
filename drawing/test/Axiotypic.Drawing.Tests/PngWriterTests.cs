@@ -90,8 +90,56 @@ public class PngWriterTests
         Assert.NotEmpty(file.ToArray());
         Assert.True(file.CanWrite);
         Assert.Throws<EndOfStreamException>(() => Decode(file.ToArray(), 1, 1, out _));
+    }
+
+    [Fact]
+    public void AReadOnlyClosedOrMissingStreamIsRejected()
+    {
+        var picture = new PictureBuilder(new(1, 1)).Build();
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
         using var readOnly = new MemoryStream([], writable: false);
-        Assert.Throws<ArgumentException>(() => PngWriter.Write(picture, readOnly, cancellationToken: Token));
+        var closed = new MemoryStream();
+        closed.Dispose();
+
+        Assert.All([readOnly, closed], output =>
+        {
+            Assert.Throws<ArgumentException>("stream", () => PngWriter.Write(picture, output, cancellationToken: Token));
+            Assert.Throws<ArgumentException>("stream", () => PngWriter.WriteBitmap(bitmap, output, Token));
+        });
+        Assert.Throws<ArgumentNullException>("stream", () => PngWriter.Write(picture, null!, cancellationToken: Token));
+        Assert.Throws<ArgumentNullException>("stream", () => PngWriter.WriteBitmap(bitmap, null!, Token));
+        Assert.True(readOnly.CanRead);
+        Assert.Empty(closed.ToArray());
+    }
+
+    [Fact]
+    public void TheFirstFailureOfTheStreamReachesTheCallerAndLeavesItOpen()
+    {
+        var picture = new PictureBuilder(new(1, 1)).Build();
+        using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
+        Action<Stream>[] writers =
+        [
+            stream => PngWriter.Write(picture, stream, cancellationToken: Token),
+            stream => PngWriter.WriteBitmap(bitmap, stream, Token),
+        ];
+
+        Assert.All(writers, write =>
+        {
+            var attempts = 0;
+            using var file = new Output
+            {
+                OnData = () => throw new IOException($"Failure {++attempts}"),
+            };
+
+            var error = Assert.Throws<IOException>(() => write(file));
+
+            Assert.Equal("Failure 1", error.Message);
+            Assert.Equal(1, attempts);
+            Assert.True(file.CanWrite);
+
+            // The signature and the first chunks come before the image data, so the caller has a partial file.
+            Assert.NotEmpty(file.ToArray());
+        });
     }
 
     [Fact]
