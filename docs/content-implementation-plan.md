@@ -190,11 +190,11 @@ Stage 1 added a few members to the first list. These four change how the types a
 
 The [design](content-plan.md#2-borrow-from-textwriter-but-do-not-derive-from-it) lists the members of `ContentWriter`.
 F# also needs `WriteLineFormat`, which matches `WriteFormat`. A derived class can override `WriteEnd` to write what ends
-the document. `CloseOutput` is `false`, so a writer leaves its output open unless the caller asks it to close it. Each
-writer takes a `TextWriter` and optional `ContentOptions`. Each has a static
-`Render(object? value, ContentOptions? options = null)`, apart from `ConsoleContentWriter`. For a string, that would give
-the same text as `TextContentWriter`. The same three have a static `Save`, which writes a file only if the whole document
-succeeds.
+the document, and `Dispose(bool)` to release what it owns. If the last write fails, only `Dispose(bool)` still runs.
+`CloseOutput` is `false`, so a writer leaves its output open unless the caller asks it to close it. Each writer takes a
+`TextWriter` and optional `ContentOptions`. Each has a static `Render(object? value, ContentOptions? options = null)`,
+apart from `ConsoleContentWriter`. For a string, that would give the same text as `TextContentWriter`. The same three have
+a static `Save`, which writes a file only if the whole document succeeds.
 
 Stage 3 added `WriteTable`. Without it, each table in a sample needed `WriteBlock`, `TableBlock.Create` and the options
 of the writer. It takes no title, because a heading can do that job.

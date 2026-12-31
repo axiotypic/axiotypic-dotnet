@@ -4,6 +4,7 @@ Axiotypic.Content.CalloutForm
 Axiotypic.Content.CalloutForm.GitHub = 1 -> Axiotypic.Content.CalloutForm
 Axiotypic.Content.CalloutForm.Quarto = 2 -> Axiotypic.Content.CalloutForm
 Axiotypic.Content.CalloutForm.Quotation = 0 -> Axiotypic.Content.CalloutForm
+virtual Axiotypic.Content.ContentWriter.Dispose(bool disposing) -> void
 Axiotypic.Content.ContentReport
 Axiotypic.Content.ContentReport.AddSection(Axiotypic.Content.RichText! heading) -> Axiotypic.Content.ContentWriter!
 Axiotypic.Content.ContentReport.ContentReport(Axiotypic.Content.RichText! title, Axiotypic.Content.ContentWriter! live) -> void
