@@ -8,11 +8,10 @@ namespace Axiotypic.Drawing;
 /// <summary>Describes a picture in words, for people who cannot see it, and sets the names inside its file.</summary>
 /// <remarks>
 /// <para>
-/// A browser passes the title and description to screen readers when it opens the file itself or when a page contains
-/// the SVG inline. An <c>img</c> element passes on neither, so describe the picture in its <c>alt</c> attribute as well.
-/// A browser that opens the file itself also shows the title as the name of the page.
+/// A browser can pass the title and description to screen readers when it opens the file itself or when a page
+/// contains the SVG inline. For an <c>img</c> element, describe the picture in its <c>alt</c> attribute as well.
 /// </para>
-/// <para>A blank title or description counts as none.</para>
+/// <para>A blank title or description counts as none. The writer replaces CR and CRLF with LF.</para>
 /// </remarks>
 public sealed class SvgOptions
 {
@@ -33,14 +32,14 @@ public sealed class SvgOptions
     /// Nothing else in the file changes.
     /// </para>
     /// <para>
-    /// Give each file a different prefix to put several inline in one HTML page. Without that, a later file shows shapes
+    /// Give each file a different prefix to put several inline in one HTML page. Otherwise a later file can show shapes
     /// from an earlier one. Different prefixes never give the same identifier. Check that the rest of the page does not
     /// use one of them. An empty prefix counts as none.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The prefix does not start with an ASCII letter, or holds anything other than ASCII letters, digits, hyphens and
-    /// underscores.
+    /// A nonempty prefix does not start with an ASCII letter, or holds anything other than ASCII letters, digits,
+    /// hyphens and underscores.
     /// </exception>
     public string? IdPrefix
     {

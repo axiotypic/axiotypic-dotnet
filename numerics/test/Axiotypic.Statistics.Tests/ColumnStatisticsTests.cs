@@ -132,16 +132,50 @@ public sealed class ColumnStatisticsTests
         Assert.Equal(1.0, ColumnStatistics.CovarianceMatrix(table)[0, 1] / expected, Tolerance);
     }
 
-    [Fact]
-    public void Covariance_KeepsTheMeanOfOffsetsTooSmallAfterScaling()
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(double.Epsilon)]
+    [InlineData(3 * double.Epsilon)]
+    public void Covariance_DistinguishesZerosFromOffsetsRoundedByScaling(double small)
+    {
+        // Both means are zero. Scaling x divides by two, which can round a small offset to zero
+        // or to a nearby nonzero value. The last two rows alone determine the covariance.
+        var large = Math.ScaleB(1.0, 1022);
+        double[] x = [2, -2, small, -small];
+        double[] y = [0, 0, large, -large];
+        var expected = 2 * (small * large) / 3;
+
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(CreateTable(x, y))[0, 1]);
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix([Series.Create(x), Series.Create(y)])[1, 0]);
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(53)]
+    [InlineData(300)]
+    public void Covariance_KeepsAnOffsetLostWhenSubtractingTheMean(int exponent)
+    {
+        // The dot product is 5 and x sums to 1. Centering y can round its first offset or lose it altogether.
+        var large = Math.ScaleB(1.0, exponent);
+        double[] x = [large, -large, 1];
+        double[] y = [1 / large, 0, 4];
+        var covariance = ColumnStatistics.CovarianceMatrix(CreateTable(x, y));
+        var expected = (5 - ((4 + y[0]) / 3)) / 2;
+        Assert.Equal(expected, covariance[0, 1], Tolerance);
+    }
+
+    [Theory]
+    [InlineData(1e300, 1e-150)]
+    [InlineData(1e100, 1.0)]
+    public void Covariance_KeepsASmallMeanBesideOpposingValues(double large, double small)
     {
         // Only the last row contributes to the dot product. Its x is also the sum of the first column.
-        double[] x = [1e300, -1e300, 1e-150];
+        double[] x = [large, -large, small];
         double[] y = [1, 1, 4];
         var tensor = ColumnStatistics.CovarianceMatrix(CreateTable(x, y));
         var series = ColumnStatistics.CovarianceMatrix([Series.Create(x), Series.Create(y)]);
 
-        Assert.Equal(1.0, tensor[0, 1] / 1e-150, Tolerance);
+        Assert.Equal(1.0, tensor[0, 1] / small, Tolerance);
         Assert.Equal(tensor[0, 1], series[1, 0]);
     }
 
@@ -649,6 +683,16 @@ public sealed class ColumnStatisticsTests
         Assert.Throws<OverflowException>(() => ColumnStatistics.PartialCorrelationMatrix(Table()));
 
         ReadOnlyTensorSpan<byte> Table() => new(values, [2, Columns]);
+    }
+
+    [Fact]
+    public void Covariance_DoesNotCopyAColumnWhenCenteringPreservesASmallValue()
+    {
+        // Both means are 32,768. Subtracting the mean from 1 still keeps every digit.
+        Assert.Equal(Allocated([16_384, 49_152]), Allocated([1, 65_535]));
+
+        static long Allocated(double[] values) =>
+            AllocationCounter.Allocated(() => ColumnStatistics.CovarianceMatrix(new ReadOnlyTensorSpan<double>(values, [2, 1])));
     }
 
     [Fact]

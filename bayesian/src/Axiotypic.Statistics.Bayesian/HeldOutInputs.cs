@@ -11,9 +11,9 @@ namespace Axiotypic.Statistics.Bayesian;
 public enum HeldOutInputs
 {
     /// <summary>
-    /// Refuses a model that has an input with one value per row, a <see cref="CustomDistribution"/>, a
-    /// <see cref="CustomCountDistribution"/> or log likelihoods from <see cref="Model.ObserveLogLikelihoods"/>. This is
-    /// what happens if you make no choice.
+    /// Refuses a model that has an input with one value per row, a <see cref="Functions.Custom"/> function, a
+    /// <see cref="CustomDistribution"/>, a <see cref="CustomCountDistribution"/> or log likelihoods from
+    /// <see cref="Model.ObserveLogLikelihoods"/>. This is what happens if you make no choice.
     /// </summary>
     Refuse,
 

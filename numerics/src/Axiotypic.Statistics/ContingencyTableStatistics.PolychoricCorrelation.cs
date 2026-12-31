@@ -22,9 +22,9 @@ public static partial class ContingencyTableStatistics
     /// <summary>Gets the tetrachoric correlation of a table with two rows and two columns, from -1 to 1.</summary>
     /// <remarks>
     /// <para>
-    /// This assumes that each category is a cut of a number with a normal distribution, such as pass and fail for a
-    /// score. The result is the correlation of those two numbers that gives these counts. It says little if the
-    /// assumption is wrong, and it is usually further from 0 than <see cref="Phi{T}(ReadOnlyNumericMatrix{T})"/>.
+    /// The model assumes that two measurements have a joint normal distribution. Each splits into two categories
+    /// at a threshold, such as a passing score. The result estimates the correlation between the measurements.
+    /// It depends on this assumption and is usually further from 0 than <see cref="Phi{T}(ReadOnlyNumericMatrix{T})"/>.
     /// Exchanging the rows or the columns changes its sign.
     /// </para>
     /// <para>

@@ -13,7 +13,7 @@ public sealed class SettingsTests
             {
               // Comments and trailing commas are allowed.
               "journal": { "schema": "ops", "releaseTable": "releases", "stepTable": "steps", "repositoryForUnnamedRows": "example/shop" },
-              "environments": { "live": { "publishProfile": "profiles/live.publish.xml", "reportProfile": null } },
+              "environments": { "live": { "publishProfile": "profiles/live.publish.xml", "reportProfile": "profiles/compare.publish.xml" } },
               "bundle": { "manifestFile": "bundle.json", "tagPrefix": "release-", "formats": [ { "name": "shop/1", "additionalDatabaseMembers": ["fingerprint"] }, { "name": "shop/2" } ] },
               "steps": { "directory": "once", "columnRetirementMarker": "-- retire:" },
               "sqlPackage": { "fileName": "dotnet", "arguments": ["tool", "run", "sqlpackage", "--"], "workingDirectory": ".." },
@@ -25,7 +25,7 @@ public sealed class SettingsTests
 
         Assert.Equal(("ops", "releases", "steps", "example/shop"), (settings.Journal.Schema, settings.Journal.ReleaseTable, settings.Journal.StepTable, settings.Journal.RepositoryForUnnamedRows));
         Assert.Equal(Path.Combine(directory.FullName, "deploy", "profiles", "live.publish.xml"), settings.Environments["live"].PublishProfile);
-        Assert.Null(settings.Environments["live"].ReportProfile);
+        Assert.Equal(Path.Combine(directory.FullName, "deploy", "profiles", "compare.publish.xml"), settings.Environments["live"].UpgradeComparisonProfile);
         Assert.Equal(["shop/1", "shop/2"], settings.Bundle.Formats.Select(format => format.Name));
         Assert.Equal(["fingerprint"], settings.Bundle.Formats[0].AdditionalDatabaseMembers);
         Assert.Equal(directory.FullName, settings.SqlPackage.WorkingDirectory);
@@ -133,6 +133,69 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public async Task Clearing_the_environment_dictionary_cannot_open_up_other_environments()
+    {
+        using var directory = new TestDirectory();
+        var environments = new Dictionary<string, EnvironmentSettings>(StringComparer.OrdinalIgnoreCase) { ["staging"] = new() };
+        var deployer = new SqlDeployer(new SqlDeploymentSettings { Environments = environments });
+        environments.Clear();
+        var target = new SqlServerTarget("nowhere.invalid", "Shop_Staging", SqlSignIn.FromAccessToken("token"));
+        var report = ReportRequest.ForDacpac("shop", "production", target, "shop.dacpac", directory.FullName);
+        var token = TestContext.Current.CancellationToken;
+        var previous = await directory.WriteAsync("verdict.json", "previous");
+
+        await Assert.ThrowsAsync<SqlDeploymentException>(() => deployer.ReportAsync(report, token));
+        await Assert.ThrowsAsync<SqlDeploymentException>(() => deployer.ReportAsync(report with { Environment = "Staging" }, token));
+        Assert.Equal("previous", await File.ReadAllTextAsync(previous, token));
+    }
+
+    [Fact]
+    public void The_validated_settings_own_the_nested_lists()
+    {
+        string[] additionalMembers = ["fingerprint"];
+        BundleFormat[] formats = [new() { Name = "shop/1", AdditionalDatabaseMembers = additionalMembers }];
+        string[] ignoredColumns = ["modified"];
+        string[] emails = ["a@example.com"];
+        var functions = new Dictionary<string, IReadOnlyList<string>> { ["is_email"] = emails };
+        var settings = new SqlDeploymentSettings
+        {
+            Bundle = new BundleSettings { Formats = formats },
+            UpgradeCheck = new UpgradeCheckSettings { IgnoredColumns = ignoredColumns, ValidationFunctions = functions },
+        };
+
+        var copy = settings.ValidatedCopy();
+        additionalMembers[0] = "file";
+        formats[0] = new BundleFormat { Name = "shop/2" };
+        ignoredColumns[0] = "price";
+        emails[0] = "other";
+        functions.Clear();
+
+        Assert.Equal("shop/1", copy.Bundle.Formats[0].Name);
+        Assert.Equal(["fingerprint"], copy.Bundle.Formats[0].AdditionalDatabaseMembers);
+        Assert.Equal(["modified"], copy.UpgradeCheck.IgnoredColumns);
+        Assert.Equal(["a@example.com"], copy.UpgradeCheck.ValidationFunctions["is_email"]);
+    }
+
+    [Fact]
+    public void Null_members_in_programmatic_settings_report_invalid_settings()
+    {
+        var settings = new SqlDeploymentSettings();
+        foreach (var bad in (SqlDeploymentSettings[])
+            [
+                settings with { Environments = null! },
+                settings with { Journal = null! },
+                settings with { SqlPackage = null! },
+                settings with { SqlPackage = new SqlPackageSettings { Properties = null! } },
+                settings with { Steps = new StepSettings { Rules = null! } },
+                settings with { Bundle = new BundleSettings { Formats = [null!] } },
+                settings with { UpgradeCheck = new UpgradeCheckSettings { ValidationFunctions = new Dictionary<string, IReadOnlyList<string>> { ["ok"] = null! } } },
+            ])
+        {
+            Assert.Throws<SqlDeploymentException>(() => new SqlDeployer(bad));
+        }
+    }
+
+    [Fact]
     public async Task A_missing_sqlpackage_fails_with_its_name()
     {
         using var directory = new TestDirectory();
@@ -141,7 +204,7 @@ public sealed class SettingsTests
         var verdict = await new SqlDeployer(settings).ReportAsync(
             new ReportRequest
             {
-                Database = "shop",
+                DatabaseId = "shop",
                 Environment = "test",
                 Target = new SqlServerTarget("localhost", "shop", SqlSignIn.FromAccessToken("token")),
                 DacpacPath = await DacpacFile.WriteAsync(directory.FullName),

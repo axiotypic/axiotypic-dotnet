@@ -10,8 +10,11 @@ No-U-Turn Sampler (NUTS) directly. The last says which random numbers each opera
 for adapting the step size. The mean acceptance of the retained draws can differ. At the default 500 warm-up
 transitions, diagonal mass adaptation ends after transition 450. The last 50 adjust only the step size.
 
-Start with 0.9 and [check the retained draws](Convergence.md). If a transition diverges,
-try 0.95. Smaller steps can help, but usually cost more gradient evaluations and may hit the depth limit more often.
+Start with 0.9 and [check the retained draws](Convergence.md). If a transition diverges, [look at the model
+first](Convergence.md#choose-what-to-change-after-a-warning). In our [trial][repairs], 0.99 repaired 8 of 72 centered
+hierarchies with divergences, and the noncentered form repaired 71. If the group effects are already noncentered and no
+prior has very heavy tails, try 0.95. In 144 fits of a [noncentered model][acceptance-first], it cut the fits with
+divergences from 15 to 3. Smaller steps usually cost more gradient evaluations and may hit the depth limit more often.
 For a consistently reliable fit, try 0.8 if speed matters. Change just the target for each comparison.
 
 ```csharp
@@ -530,6 +533,8 @@ same tuple replays the words from the start. Reject unknown operations and indic
 32-bit range. For exact replay of runs made with NetMC's xoshiro256++ generator, use
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
+[repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
+[acceptance-first]: ../notes/performance/nuts-target-acceptance/README.md
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
 [chain-test]: ../docs/bayesian-diagnosis/README.md#a-test-on-models-from-other-people
 [refit-test]: ../docs/bayesian-diagnosis/refit-test/README.md

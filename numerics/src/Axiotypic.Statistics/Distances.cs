@@ -43,7 +43,7 @@ public static partial class Distances
         return Compute(x, y, metric);
     }
 
-    private static void ValidateMetric(DistanceMetric metric)
+    internal static void ValidateMetric(DistanceMetric metric)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)metric, (uint)DistanceMetric.Correlation, nameof(metric));
     }

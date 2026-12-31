@@ -19,7 +19,7 @@ return await new CommandLineRunner(root)
     ParseErrorExitCode = ExitCodes.Failed,
     FailureExitCode = ExitCodes.Failed,
     CancellationExitCode = ExitCodes.Failed,
-    IsExpected = exception => exception is SqlDeploymentException,
+    IsExpected = exception => exception is SqlDeploymentException or ArgumentException,
     // A publish that has landed must still be confirmed and recorded after a signal.
     CancellationTimeout = TimeSpan.FromMinutes(5),
     // Deployment pipelines can supply the options in a trusted response file.

@@ -8,6 +8,7 @@
     <Compile Include="BayesTests.fs" />
     <Compile Include="CustomDistributionTests.fs" />
     <Compile Include="CustomCountDistributionTests.fs" />
+    <Compile Include="CustomFunctionTests.fs" />
     <Compile Include="BestFitTests.fs" />
     <Compile Include="CompareChainsTests.fs" />
     <Compile Include="ModelScopeTests.fs" />
@@ -15,6 +16,7 @@
     <Compile Include="ExpressionLookupTests.fs" />
     <Compile Include="NormalProbabilityTests.fs" />
     <Compile Include="BinaryLinkTests.fs" />
+    <Compile Include="CategoricalTests.fs" />
     <Compile Include="OrderedLogisticTests.fs" />
     <Compile Include="ModelDistributionTests.fs" />
     <Compile Include="ProbabilityPriorTests.fs" />

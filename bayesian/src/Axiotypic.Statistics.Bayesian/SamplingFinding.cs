@@ -29,15 +29,23 @@ public sealed class SamplingFinding
     public double Limit { get; }
 
     /// <summary>Gets a suggested next step.</summary>
+    /// <remarks>
+    /// The text depends on the diagnostic, and on whether its value is undefined. It does not look at the model, so it can name a
+    /// change that does not apply. For divergences and depth limit hits, a change to the model comes before a change to a setting.
+    /// </remarks>
     public string Advice => Diagnostic switch
     {
-        SamplingDiagnostic.Divergences => "Increase target acceptance and check the model parameterization.",
-        SamplingDiagnostic.MaximumDepthHits => "Inspect the chain for slow movement before increasing the depth limit.",
+        SamplingDiagnostic.Divergences =>
+            "Try group effects in noncentered form, or lighter tails for a prior such as the Cauchy. "
+                + "If neither applies, raise target acceptance.",
+        SamplingDiagnostic.MaximumDepthHits =>
+            "Center predictors that are far from zero, or merge parameters that the data cannot tell apart. "
+                + "If neither applies, raise the depth limit.",
         SamplingDiagnostic.Ebfmi when double.IsNaN(Value) => "Check whether the energy changes between draws.",
-        SamplingDiagnostic.Ebfmi => "Check for heavy tails or try a non-centered parameterization.",
+        SamplingDiagnostic.Ebfmi => "Try group effects in noncentered form, or lighter tails for a prior such as the Cauchy.",
         _ when double.IsNaN(Value) => "Check for constant or non-finite draws and chains that do not move.",
         SamplingDiagnostic.RankNormalizedRHat => "Run longer first. If R-hat stays high, compare the chains and their starting points.",
-        _ => "Run longer and inspect the chains for slow movement.",
+        _ => "Run longer. If ESS stays low and the model has group effects, try their other form.",
     };
 
     /// <summary>Shows the subject, diagnostic, value, limit and advice using the invariant culture.</summary>

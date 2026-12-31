@@ -77,11 +77,14 @@ public static partial class KernelDensity
         // Subtracting two quartiles measured from a distant minimum would lose digits of a narrow spread.
         var first = (total - 1) * 0.25;
         var third = (total - 1) * 0.75;
-        var end = 0.0;
-        var spread = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        // A rounding error at a boundary can turn a zero spread into a tiny positive one. The rule would then
+        // use that spread for the bandwidth instead of the standard deviation.
+        var cumulative = new NeumaierSum<double>();
+        var spread = new NeumaierSum<double>();
         for (var i = 0; i < values.Length - 1; i++)
         {
-            end += weights[i];
+            cumulative.Add(weights[i]);
+            var end = cumulative.GetSum();
             if (end - third >= 1)
             {
                 break;

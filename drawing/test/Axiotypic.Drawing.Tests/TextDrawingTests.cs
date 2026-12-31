@@ -964,10 +964,7 @@ public class TextDrawingTests
             {
                 // Rounding can put an edge on the other side of one column or row of the points in a pixel. A glyph has
                 // at most a few edges in one pixel.
-                var difference = Vector4.Abs(expected[x, y] - actual[x, y]);
-                Assert.True(
-                    Math.Max(difference.X, difference.W) <= 2.0 / PixelImage.PointsAcross,
-                    $"{actual[x, y]} and not {expected[x, y]} at {x}, {y}.");
+                expected.AssertPixel(x, y, actual[x, y], 2.0 / PixelImage.PointsAcross);
                 painted += expected[x, y] == Vector4.One ? 0 : 1;
             }
         }

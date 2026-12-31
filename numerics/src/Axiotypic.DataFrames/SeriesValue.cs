@@ -10,16 +10,13 @@ using Axiotypic.Numerics;
 namespace Axiotypic.DataFrames;
 
 /// <summary>
-/// A weakly-typed value that can be used to represent any of the supported <see cref="Series{T}"/> element types
-/// (see <see cref="SeriesDataType"/>).
+/// A cell of any type supported by <see cref="Series{T}"/>.
 /// </summary>
 /// <remarks>
-/// <see cref="SeriesValue"/> is a small (24-byte) tagged union of a <see cref="ulong"/>
-/// bit pattern, an optional reference (strings, boxed decimals, boxed 128-bit integers or the NA sentinel), and a
-/// <see cref="SeriesDataType"/> tag. It is the type used by
-/// <see cref="IReadOnlySeries.GetValue(int)"/> and the row collection types
-/// (<see cref="DataFrameRow"/>, <see cref="ReadOnlyDataFrameRow"/>) so that callers
-/// can read individual cells without knowing the column's element type at compile time.
+/// <see cref="IReadOnlySeries.GetValue(int)"/> and the indexers on <see cref="DataFrameRow"/> and
+/// <see cref="ReadOnlyDataFrameRow"/> return a cell with a <see cref="SeriesDataType"/> tag.
+/// The cell stores most values in 64 bits.
+/// It keeps a reference for text, boxed decimals, boxed 128-bit integers and the NA marker.
 /// <para>
 /// Use the <see cref="FromValue{T}(T)"/> generic factory or one of the typed
 /// <c>From*</c> factories to construct a value, and the corresponding <c>To*</c>
