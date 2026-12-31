@@ -79,6 +79,52 @@ The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>
 an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
+## Give a keyed collection its keys
+
+A subclass of `ReadOnlyKeyedValueCollection<TKey, TValue>` decides the key of each item. If the key depends on an argument
+of your constructor, pass a key selector to the base constructor. The lookups, `Contains` and the JSON converter then all
+use that selector.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+var items = new Codes([1], "id-");
+int item = items["id-1"]; // 1
+bool found = items.Contains(1); // true
+
+sealed class Codes : ReadOnlyKeyedValueCollection<string, int>
+{
+    private readonly string prefix;
+
+    // Derives every key again, even if the items are another Codes.
+    public Codes(IEnumerable<int> items, string prefix) : base(items, item => prefix + item) => this.prefix = prefix;
+
+    // Keeps the keys and the selector of the source.
+    public Codes(Codes source) : base(source) => prefix = source.prefix;
+
+    protected override string GetKeyForItem(int item) => prefix + item;
+}
+```
+
+```fsharp
+open Axiotypic.Collections.Generic
+
+type Codes(items: seq<int>, prefix: string) =
+    inherit ReadOnlyKeyedValueCollection<string, int>(items, fun item -> prefix + string item)
+    override _.GetKeyForItem item = prefix + string item
+
+let items = Codes([ 1 ], "id-")
+let item = items["id-1"] // 1
+let found = items.Contains 1 // true
+```
+
+The base class calls `GetKeyForItem` only for a collection without a selector. You must still implement it. Give it the
+same rule. The constructor that takes only a sequence, `base(items)`, calls it before the body of your constructor runs.
+A field that the body sets is then still null or zero, so the lookups and `Contains` can use different keys.
+
+To correct a subclass that has this fault, add the selector to its call of the base constructor. Its callers need no
+change. Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
+
 ## Migrate writes to a mutable collection
 
 Move `Add`, `Clear`, `TryAdd` and indexer assignments to a mutable collection before publishing the result. This also
