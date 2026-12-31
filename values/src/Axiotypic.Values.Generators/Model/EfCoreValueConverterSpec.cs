@@ -36,6 +36,11 @@ internal sealed record EfCoreValueConverterSpec
 
     public string ValueTypeName { get; set; } = default!;
 
+    /// <summary>
+    /// The name of the value type without its namespace, for messages. <c>nameof</c> rejects <c>global::</c>.
+    /// </summary>
+    public string ValueTypeShortName { get; set; } = default!;
+
     public string StoreTypeName { get; set; } = default!;
 
     public string UnderlyingTypeName { get; set; } = default!;

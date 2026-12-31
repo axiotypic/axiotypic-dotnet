@@ -179,7 +179,7 @@ let precise = first.Variable.Summary(first.Element).MeetsMeanTolerance 0.03
 ```
 
 `trace[0, 0]` is the first **retained** value. For a native fit, each row uses the corresponding
-`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts and warm-up](Sampling.md#record-starts-and-tuning)
+`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts](Sampling.md#record-starts-and-tuning)
 separate. A NetMC import has a divergence flag but lacks energy and termination. Those fields are null.
 The missing checks appear in `trace.Check.Unavailable` and prevent a pass.
 
@@ -362,8 +362,8 @@ If a value is low:
   way.
 - **Look for very long tails.** If a prior allows values that make no sense, choose one with shorter tails, such as a
   normal or half-normal prior.
-- **Use more warm-up** if the step size or the mass had too little time to adapt. More draws make every estimate more
-  precise, but they do not remove the cause.
+- **Use more warm-up** if the [step size or the scales][learned] had too little time to adapt. More draws make every
+  estimate more precise, but they do not remove the cause.
 
 After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
 energies. `Sampler` is null for draws that began with the prior. A [saved file](Saved-draws.md) keeps the energies.
@@ -372,6 +372,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [trial]: ../docs/bayesian-diagnosis/README.md
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
+[learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
 [stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949

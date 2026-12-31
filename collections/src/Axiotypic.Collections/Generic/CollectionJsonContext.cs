@@ -46,12 +46,13 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
     }
 
     internal static JsonCollectionInfoValues<TDictionary> Dictionary<TDictionary, TKey, TValue>(
-        JsonSerializerOptions options, Func<TDictionary>? create = null)
+        JsonSerializerOptions options, Func<TDictionary>? create = null, Func<JsonTypeInfo, JsonTypeInfo>? convertKey = null)
     {
+        var key = Resolve<TKey>(options);
         return new()
         {
             ObjectCreator = create,
-            KeyInfo = Resolve<TKey>(options),
+            KeyInfo = convertKey is null ? key : convertKey(key),
             ElementInfo = Resolve<TValue>(options),
             NumberHandling = options.NumberHandling
         };

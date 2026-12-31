@@ -43,6 +43,7 @@ public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBin
         _ = BinaryTargets.EncodeTraining(LabelRule, targets);
         var (words, weighter, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
         var model = _classifier.Fit(features, targets, run, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         BinaryTargets.CheckRule(LabelRule, model.LabelRule);
         return new FittedTextClassificationPipeline<TModel>(words, scaler, model, weighter);
     }

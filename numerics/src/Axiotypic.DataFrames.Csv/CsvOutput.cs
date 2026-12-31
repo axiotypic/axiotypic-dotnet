@@ -162,7 +162,7 @@ internal sealed class CsvOutput
             var rules = field.Rules;
             var series = binding.Column(rules.Column);
             var tokens = options.Tokens(field.Name);
-            var codec = CsvCodecs.Get<T>();
+            var codec = TextCodecs.Get<T>();
             return row =>
             {
                 var value = series[row];

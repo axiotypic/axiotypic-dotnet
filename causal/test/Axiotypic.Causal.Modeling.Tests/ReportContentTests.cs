@@ -189,6 +189,7 @@ public sealed class ReportContentTests
         var (question, variables) = Question();
         MainEffect[] inputs = [Tutoring, Prior, Practice, Reply];
         HashSet<ModelResult> results = [];
+        HashSet<BindingStatus> statuses = [];
         for (var set = 0; set < 1 << inputs.Length; set++)
         {
             var terms = inputs.Where((_, index) => (set & (1 << index)) != 0)
@@ -213,10 +214,18 @@ public sealed class ReportContentTests
             }
 
             var data = question.BindOutcome(Formula.Bernoulli("passed").On(terms), Students()).DataReport;
-            Agrees(data.Passed ? "The data passed the checks." : "The data failed the checks.", data.Diagnostics, data);
+            // Practice and reply follow tutoring, so holding either fixed stops the check of support.
+            statuses.Add(data.Status);
+            Agrees(data.Status switch
+            {
+                BindingStatus.Passed => "The data passed the checks.",
+                BindingStatus.Failed => "The data failed the checks. Treatment support was not checked.",
+                _ => "The data checks are incomplete. Treatment support was not checked. The graph report gives the reason.",
+            }, data.Diagnostics, data);
         }
 
         Assert.Equal(Enum.GetValues<ModelResult>(), results.Order());
+        Assert.Equal([BindingStatus.NotEvaluated, BindingStatus.Passed, BindingStatus.Failed], statuses.Order());
 
         static void Agrees(string verdict, IReadOnlyList<ModelDiagnostic> findings, IContentSource source)
         {

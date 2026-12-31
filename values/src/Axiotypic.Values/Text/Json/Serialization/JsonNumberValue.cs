@@ -18,4 +18,18 @@ internal static class JsonNumberValue
             ? result
             : throw new JsonException($"Invalid {typeof(TValue).Name} value.");
     }
+
+    // Gets the number to write, or throws if the value is a zero that Create would reject.
+    public static T GetNumber<TValue, T>(TValue value)
+        where T : INumberBase<T>
+        where TValue : struct, IValue<TValue, T>
+    {
+        var number = TValue.ConvertTo(value);
+        if (T.IsZero(number) && !TValue.TryFromValue(number, out _))
+        {
+            UninitializedValue.ThrowCannotWrite<TValue>();
+        }
+
+        return number;
+    }
 }

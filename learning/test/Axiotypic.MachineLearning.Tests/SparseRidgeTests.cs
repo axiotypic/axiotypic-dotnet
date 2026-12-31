@@ -420,6 +420,19 @@ public sealed class SparseRidgeTests
                 Sparse(dense, 300), targets, cancellationToken: token)));
     }
 
+    // The slopes start at the solution, so this fit never starts an iteration that would notice the request.
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public async Task CancellationStopsAFitWithoutIterations()
+    {
+        const int Rows = 3_000_000;
+        double[] targets = [.. Enumerable.Range(0, Rows).Select(row => row % 2)];
+        var features = SparseMatrix.FromCoordinates<double>(Rows, 1, [], [], []);
+        var plan = Regressors.SparseRidge(1);
+        await DelayedCancellation.AssertStopsAsync(token =>
+            Assert.Equal(0, plan.Fit(features, targets, cancellationToken: token).Iterations));
+    }
+
     [Fact]
     public void CoefficientsAndPredictionsOutsideTheRangeThrow()
     {

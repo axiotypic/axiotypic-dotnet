@@ -27,6 +27,11 @@ public readonly partial struct ContainsPattern : IEquatableValue<ContainsPattern
     public static int MaxSerializedCharLength => 128;
 
     /// <summary>
+    /// Gets a value indicating whether this is a pattern, rather than the uninitialized default, which is empty.
+    /// </summary>
+    public bool IsInitialized => !_value.IsEmpty;
+
+    /// <summary>
     /// Returns <see langword="true"/> if <paramref name="value"/> is not empty, is no longer than
     /// <see cref="MaxSerializedCharLength"/>, and has only letters, digits, whitespace and the symbols
     /// <c>* ( ) " &amp; ! |</c>.

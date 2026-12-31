@@ -934,14 +934,12 @@ public class LanguageTagTests
     }
 
     [Fact]
-    public void Default_IsEmptyTextThatCannotBeReadBack()
+    public void Default_IsEmptyTextThatJsonRefusesToWriteOrRead()
     {
-        var json = JsonSerializer.Serialize(default(LanguageTag));
-
-        Assert.Equal("\"\"", json);
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(default(LanguageTag)));
         Assert.Equal("", default(LanguageTag).ToString());
         Assert.False(LanguageTag.TryParse("", CultureInfo.InvariantCulture, out _));
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<LanguageTag>(json));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<LanguageTag>("\"\""));
     }
 
     [Fact]

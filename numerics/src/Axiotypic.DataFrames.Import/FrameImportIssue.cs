@@ -7,11 +7,12 @@ namespace Axiotypic.DataFrames.Import;
 public sealed class FrameImportIssue
 {
     internal FrameImportIssue(string source, int recordIndex, ColumnBuffer? column, FrameImportReason reason,
-        long? startLine, int? inputColumn)
+        long? startLine, int? inputColumn, int? position)
     {
         Source = source;
         RecordIndex = recordIndex;
         StartLine = startLine;
+        Position = position;
         InputColumn = inputColumn ?? column?.Ordinal;
         Column = column?.Field.Name ?? string.Empty;
         ExpectedType = column?.Field.ItemType ?? typeof(string);
@@ -41,6 +42,10 @@ public sealed class FrameImportIssue
 
     /// <summary>Gets the zero-based source ordinal, or null for a record selector.</summary>
     public int? InputColumn { get; }
+
+    /// <summary>Gets the one-based position in bytes where the field starts in a fixed-width record, or null for other
+    /// sources. For a record of the wrong length, this is the first position where it differs from the layout.</summary>
+    public int? Position { get; }
 
     /// <summary>Gets the logical destination name, or an empty string for an input without a destination.</summary>
     public string Column { get; }
