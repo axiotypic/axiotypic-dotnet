@@ -100,6 +100,9 @@ public sealed class CosmosSessionTokensTests
     [InlineData("0:5,00:7", "000:6", "0:7")]
     [InlineData("0:1#10#1=9", "0:2#20,0:3#5#1=4", "0:3#5#1=9")] // Version 2 does not have region 1.
     [InlineData("10:1#1,2:1#1", "1:1#1,2:2#1", "1:1#1,2:2#1,10:1#1")]
+    [InlineData("4294967295:1#1,2147483648:1#1", "2147483647:1#1", "2147483647:1#1,2147483648:1#1,4294967295:1#1")]
+    [InlineData("0:1#90#1=5", "0:4294967297#20#2=3", "0:4294967297#20#2=3")] // The versions share their low 32 bits.
+    [InlineData("0:1#90", "0:2147483648#20", "0:2147483648#20")]
     public void TheOrderOfEntriesAndTokensDoesNotMatter(string first, string? second, string expected)
     {
         foreach (var (one, other) in Rearrange(first, second))

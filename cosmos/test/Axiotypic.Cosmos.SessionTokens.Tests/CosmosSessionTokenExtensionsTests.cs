@@ -109,16 +109,42 @@ public sealed class CosmosSessionTokenExtensionsTests
 
         Assert.Null(options.Properties);
         Assert.Equal(ResourceIds.First, Assert.Single(properties).Value);
+    }
 
-        // A copy compares names exactly, as the handler does, whatever the caller's dictionary does.
-        properties = new(StringComparer.OrdinalIgnoreCase)
+    // The handler compares the name of the property exactly, whatever the caller's dictionary does.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ANameInAnotherCaseIsNotAnOwner(string? cleared)
+    {
+        var name = CosmosSessionTokenHandler.OwnerPropertyName.ToUpperInvariant();
+        var properties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) { [name] = ResourceIds.First };
+        var options = new QueryRequestOptions { Properties = properties };
+
+        options.SetSessionTokenOwner(cleared);
+        Assert.Equal(name, Assert.Single(options.Properties).Key);
+
+        // The owner of the old token is unknown, so the response's token replaces it.
+        Assert.Equal("0:-1#5", Merge(options, "0:-1#999", "0:-1#5", ResourceIds.First));
+        Assert.Equal(ResourceIds.First, options.Properties[CosmosSessionTokenHandler.OwnerPropertyName]);
+        Assert.Equal(name, Assert.Single(properties).Key);
+
+        // Now it is known.
+        Assert.Equal("0:-1#5", Merge(options, "0:-1#5", "0:-1#4", ResourceIds.First));
+    }
+
+    [Fact]
+    public void AnExactNameIsAnOwnerInADictionaryThatIgnoresCase()
+    {
+        var options = new QueryRequestOptions
         {
-            [CosmosSessionTokenHandler.OwnerPropertyName.ToUpperInvariant()] = "mine",
+            Properties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                [CosmosSessionTokenHandler.OwnerPropertyName] = ResourceIds.First,
+            },
         };
-        options.Properties = properties;
-        options.SetSessionTokenOwner(null);
 
-        Assert.Equal("mine", Assert.Single(options.Properties).Value);
+        Assert.Equal("0:-1#999", Merge(options, "0:-1#999", "0:-1#5", ResourceIds.First));
     }
 
     [Fact]

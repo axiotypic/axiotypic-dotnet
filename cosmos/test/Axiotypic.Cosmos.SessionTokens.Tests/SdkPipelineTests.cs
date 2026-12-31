@@ -49,6 +49,27 @@ public sealed class SdkPipelineTests
         Assert.Equal(FakeGateway.OwnerId, second.Headers.GetSessionTokenOwner());
     }
 
+    // The SDK copies the properties to the request, and the copy compares names exactly.
+    [Fact]
+    public async Task ANameInAnotherCaseIsNotAnOwnerInARequest()
+    {
+        using var gateway = new FakeGateway();
+        using var client = FakeGateway.CreateClient(FakeGateway.CreateOptions(gateway).AddSessionTokenMerging());
+        var container = client.GetContainer("shop", "orders");
+        using var first = await ReadAsync(container, options: null);
+
+        using var second = await ReadAsync(container, new ItemRequestOptions
+        {
+            SessionToken = "0:-1#999",
+            Properties = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                [CosmosSessionTokenHandler.OwnerPropertyName.ToUpperInvariant()] = FakeGateway.OwnerId,
+            },
+        });
+
+        Assert.Equal("0:-1#100", gateway.SentToken);
+    }
+
     [Theory]
     [InlineData(null, "0:-1#200")]
     [InlineData("0:-1#90", "0:-1#200")]
@@ -189,6 +210,26 @@ public sealed class SdkPipelineTests
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.Equal(before + 1, gateway.Batches);
+        }
+    }
+
+    // The README says to use new options in this case.
+    [Fact]
+    public async Task ABulkOperationRefusesAnyOtherProperties()
+    {
+        using var gateway = new FakeGateway();
+        var clientOptions = FakeGateway.CreateOptions(gateway);
+        clientOptions.AllowBulkExecution = true;
+        using var client = FakeGateway.CreateClient(clientOptions);
+
+        foreach (var properties in new[] { [], new Dictionary<string, object> { ["mine"] = 1 } })
+        {
+            var options = new ItemRequestOptions { Properties = properties };
+            options.SetSessionTokenOwner(null);
+
+            _ = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => ReadAsync(client.GetContainer("shop", "orders"), options));
+            Assert.Equal(0, gateway.Batches);
         }
     }
 

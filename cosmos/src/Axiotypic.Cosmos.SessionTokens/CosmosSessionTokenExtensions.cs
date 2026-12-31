@@ -118,7 +118,7 @@ public static class CosmosSessionTokenExtensions
         ArgumentNullException.ThrowIfNull(responseHeaders);
 
         if (responseHeaders.GetSessionTokenOwner() is { } owner
-            && options.Properties?.GetValueOrDefault(CosmosSessionTokenHandler.OwnerPropertyName) as string != owner)
+            && GetOwner(options.Properties) != owner)
         {
             options.SetSessionTokenOwner(owner);
             return responseHeaders.Session;
@@ -132,5 +132,17 @@ public static class CosmosSessionTokenExtensions
         return CosmosSessionTokens.TryMerge(token, responseHeaders.Session, out var merged)
             ? merged
             : responseHeaders.Session;
+    }
+
+    // A caller's dictionary can ignore case. The handler does not, and neither does SetSessionTokenOwner.
+    private static string? GetOwner(IReadOnlyDictionary<string, object>? properties)
+    {
+        const string Name = CosmosSessionTokenHandler.OwnerPropertyName;
+
+        return properties is not null
+            && properties.TryGetValue(Name, out var owner)
+            && properties.Keys.Contains(Name, StringComparer.Ordinal)
+                ? owner as string
+                : null;
     }
 }
