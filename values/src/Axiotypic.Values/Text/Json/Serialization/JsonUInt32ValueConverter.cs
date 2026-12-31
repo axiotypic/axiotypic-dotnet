@@ -12,8 +12,8 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// using its underlying <see cref="uint"/> representation. A property name holds the same number in quotes.
 /// </summary>
 /// <remarks>
-/// A property name must be spelled as a JSON number, so it cannot have a plus sign, white space or redundant leading
-/// zeros. An integer cannot have a fraction or an exponent.
+/// A property name must be spelled as a JSON number, so it cannot have a leading plus sign, white space or redundant
+/// leading zeros. An integer cannot have a fraction or an exponent.
 /// </remarks>
 public class JsonUInt32ValueConverter<TValue> : JsonConverter<TValue>
     where TValue : struct, IValue<TValue, uint>
@@ -38,7 +38,7 @@ public class JsonUInt32ValueConverter<TValue> : JsonConverter<TValue>
     public override TValue ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         return JsonNumberValue.ReadPropertyName<TValue, uint>(
-            ref reader, static (ref number, out value) => number.TryGetUInt32(out value));
+            ref reader, JsonNumberValue.MaxIntegerLength, static (ref number, out value) => number.TryGetUInt32(out value));
     }
 
     /// <inheritdoc/>

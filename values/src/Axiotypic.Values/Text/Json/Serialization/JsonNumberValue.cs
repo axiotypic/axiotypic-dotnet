@@ -11,6 +11,9 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 
 internal static class JsonNumberValue
 {
+    // The length of long.MinValue. A JSON integer has no leading zeros, so no longer name can fit an integer type.
+    public const int MaxIntegerLength = 20;
+
     public delegate bool TryGetNumber<T>(ref Utf8JsonReader reader, out T number);
 
     // Creates the value, or throws a JsonException that does not repeat the rejected number.
@@ -26,7 +29,9 @@ internal static class JsonNumberValue
 
     // Reads a property name whose text, once unescaped, is a JSON number that the type's value converter accepts. The
     // serializer's own converters also accept spellings such as 007, +7 and .5, which would give one key several names.
-    public static TValue ReadPropertyName<TValue, T>(ref Utf8JsonReader reader, TryGetNumber<T> tryGetNumber)
+    // A number with a fraction has no longest spelling, so its converters pass int.MaxValue as the longest name.
+    public static TValue ReadPropertyName<TValue, T>(
+        ref Utf8JsonReader reader, int maxLength, TryGetNumber<T> tryGetNumber)
         where T : INumberBase<T>
         where TValue : struct, IValue<TValue, T>
     {
@@ -40,8 +45,7 @@ internal static class JsonNumberValue
             return ParsePropertyName<TValue, T>(reader.ValueSpan, tryGetNumber);
         }
 
-        // A JSON number with a fraction has no longest spelling, so only the input limits the buffer.
-        var length = JsonEscapedValue.GetBufferLength<TValue>(ref reader, int.MaxValue, utf8: true);
+        var length = JsonEscapedValue.GetBufferLength<TValue>(ref reader, maxLength, utf8: true);
         var rented = SpanOwner<byte>.Empty;
         Span<byte> buffer = MemoryThresholds.CanStackalloc<byte>(length)
             ? stackalloc byte[length]

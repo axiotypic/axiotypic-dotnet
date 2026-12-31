@@ -288,6 +288,33 @@ public sealed class JsonNumberPropertyNameTests
     }
 
     [Fact]
+    public void AnIntegerKeyThatIsTooLongIsRefusedBeforeItIsCopied()
+    {
+        Check<SByteKey>();
+        Check<ByteKey>();
+        Check<Int16Key>();
+        Check<UInt16Key>();
+        Check<Int32Key>();
+        Check<UInt32Key>();
+        Check<Int64Key>();
+        Check<UInt64Key>();
+
+        // The longest integer, with every character escaped, is not too long.
+        var longest = string.Concat("-9223372036854775808".Select(c => $"\\u{(int)c:x4}"));
+        Assert.Equal(long.MinValue, (long)ReadKey<Int64Key>(longest));
+
+        static void Check<TKey>()
+            where TKey : struct
+        {
+            // Only the check of the length, which comes before the buffer, gives this message.
+            var expected = $"Could not convert {typeof(TKey).Name} value: value was too long.";
+            var zeros = new string('0', 5000);
+            Assert.Equal(expected, Assert.Throws<JsonException>(() => ReadKey<TKey>("\\u0031" + zeros)).Message);
+            Assert.Equal(expected, Assert.Throws<JsonException>(() => ReadKey<TKey>("1" + zeros, segmented: true)).Message);
+        }
+    }
+
+    [Fact]
     public void ADirectReadReportsBadInputAsAJsonError()
     {
         _ = Assert.Throws<JsonException>(() => ReadKey<Int32Key>("\\ud800"));

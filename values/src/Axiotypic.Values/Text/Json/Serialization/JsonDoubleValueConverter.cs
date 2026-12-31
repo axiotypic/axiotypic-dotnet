@@ -12,8 +12,8 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// using its underlying <see cref="double"/> representation. A property name holds the same number in quotes.
 /// </summary>
 /// <remarks>
-/// A property name must be spelled as a JSON number, so it cannot have a plus sign, white space or redundant leading
-/// zeros. Different spellings, such as <c>1</c> and <c>1.0</c> or <c>0</c> and <c>-0</c>, can be the same key.
+/// A property name must be spelled as a JSON number, so it cannot have a leading plus sign, white space or redundant
+/// leading zeros. Different spellings, such as <c>1</c> and <c>1.0</c> or <c>0</c> and <c>-0</c>, can be the same key.
 /// </remarks>
 public class JsonDoubleValueConverter<TValue> : JsonConverter<TValue>
     where TValue : struct, IValue<TValue, double>
@@ -38,7 +38,7 @@ public class JsonDoubleValueConverter<TValue> : JsonConverter<TValue>
     public override TValue ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         return JsonNumberValue.ReadPropertyName<TValue, double>(
-            ref reader, static (ref number, out value) => number.TryGetDouble(out value));
+            ref reader, int.MaxValue, static (ref number, out value) => number.TryGetDouble(out value));
     }
 
     /// <inheritdoc/>
