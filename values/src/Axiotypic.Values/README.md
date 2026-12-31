@@ -96,4 +96,29 @@ double-based `Length`, `Mass` and `Volume` types have their own abbreviations. A
 to JSON as text, such as `"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was
 given. The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
 
+Because of that default, `Volume.Units` and `IQuantity<TAmount, TUnits>.Units` can be null. `Length.Units` and
+`Mass.Units` never are. In C#, check the units before you use them.
+
+```csharp
+using System;
+using Axiotypic.Values.Units;
+
+Volume[] volumes = [default, Volume.Liter(0)];
+foreach (var volume in volumes)
+{
+    Console.WriteLine(volume.Units is { } units ? units.Abbreviation : "not set"); // not set, then L
+}
+```
+
+In F#, match the units with `null`.
+
+```fsharp
+open Axiotypic.Values.Units
+
+for volume in [ Unchecked.defaultof<Volume>; Volume.Liter 0.0 ] do
+    match volume.Units with
+    | null -> printfn "not set"
+    | units -> printfn $"{units.Abbreviation}"
+```
+
 F# callers can use this API directly or add `Axiotypic.Values.FSharp` for typed bindings.

@@ -7,6 +7,7 @@
     <Compile Include="GeneratedValueTests.fs" />
     <Compile Include="UnitBindingsTests.fs" />
     <Compile Include="ValueParserTests.fs" />
+    <Compile Include="VolumeTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

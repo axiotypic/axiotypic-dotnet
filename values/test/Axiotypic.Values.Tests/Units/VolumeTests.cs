@@ -370,6 +370,37 @@ public class VolumeTests
     }
 
     [Fact]
+    public void Every_way_to_get_a_default_volume_gives_one_without_units()
+    {
+        var zero = Volume.Liter(0);
+        Volume[] allocated = new Volume[1];
+
+        foreach (var unset in (Volume[])[default, allocated[0], JsonSerializer.Deserialize<Volume>("\"\"")])
+        {
+            Assert.Null(unset.Units);
+            Assert.Null(((IQuantity<double, UnitOfVolume>)unset).Units);
+            Assert.Equal(0d, unset.Amount);
+
+            Assert.True(unset == default);
+            Assert.True(unset != zero);
+            Assert.False(zero.Equals(unset));
+            Assert.True(unset.CompareTo(zero) < 0);
+            Assert.True(zero.CompareTo(unset) > 0);
+            Assert.Equal(0, unset.GetHashCode());
+            Assert.Equal(0UL, unset.GetRepeatableHashCode());
+
+            Assert.Equal("\"\"", JsonSerializer.Serialize(unset));
+            Assert.Equal(string.Empty, unset.ToString("F2", CultureInfo.InvariantCulture));
+            Assert.Equal(string.Empty, unset.ToStringInvariant());
+            _ = Assert.Throws<InvalidOperationException>(() => { _ = unset.ConvertValueTo(UnitOfVolume.Liter); });
+        }
+
+        Assert.Same(UnitOfVolume.Liter, zero.Units);
+        Assert.Equal("\"0 L\"", JsonSerializer.Serialize(zero));
+        Assert.Equal(0d, zero.ConvertValueTo(UnitOfVolume.Milliliter));
+    }
+
+    [Fact]
     public void Factory_with_NonFinite_or_BaseUnitOverflow_throws_and_NegativeZero_normalizes()
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => Volume.Liter(double.NaN));
