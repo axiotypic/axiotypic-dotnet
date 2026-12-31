@@ -110,9 +110,14 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void DrawRectangle(RectD rectangle, Pen pen)
     {
-        var path = new PathBuilder();
-        path.AddRectangle(rectangle);
-        DrawPath(path.Build(), pen);
+        ArgumentNullException.ThrowIfNull(pen);
+
+        if (pen.IsVisible)
+        {
+            var path = new PathBuilder();
+            path.AddRectangle(rectangle);
+            DrawPath(path.Build(), pen);
+        }
     }
 
     /// <summary>Fills the ellipse that touches all four sides of a rectangle.</summary>
@@ -122,7 +127,10 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void FillEllipse(RectD bounds, Rgba32 color)
     {
-        FillPath(Ellipse(bounds), color);
+        if (color.A > 0)
+        {
+            FillPath(Ellipse(bounds), color);
+        }
     }
 
     /// <summary>Draws the outline of the ellipse that touches all four sides of a rectangle.</summary>
@@ -134,7 +142,12 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void DrawEllipse(RectD bounds, Pen pen)
     {
-        DrawPath(Ellipse(bounds), pen);
+        ArgumentNullException.ThrowIfNull(pen);
+
+        if (pen.IsVisible)
+        {
+            DrawPath(Ellipse(bounds), pen);
+        }
     }
 
     /// <summary>Fills a circle. One with no radius paints nothing.</summary>
@@ -148,7 +161,12 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void FillCircle(PointD center, double radius, Rgba32 color)
     {
-        FillPath(Circle(center, radius), color);
+        PathBuilder.CheckCircle(center, radius);
+
+        if (color.A > 0)
+        {
+            FillPath(Circle(center, radius), color);
+        }
     }
 
     /// <summary>Draws the outline of a circle. The stroke is centered on the curve.</summary>
@@ -161,7 +179,13 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public void DrawCircle(PointD center, double radius, Pen pen)
     {
-        DrawPath(Circle(center, radius), pen);
+        PathBuilder.CheckCircle(center, radius);
+        ArgumentNullException.ThrowIfNull(pen);
+
+        if (pen.IsVisible)
+        {
+            DrawPath(Circle(center, radius), pen);
+        }
     }
 
     /// <summary>Fills a path by its <see cref="Path2D.FillRule"/>. An open contour is filled as if it were closed.</summary>
@@ -341,14 +365,8 @@ public sealed class PictureBuilder
 
     private static Path2D Ellipse(RectD bounds)
     {
-        var (radiusX, radiusY) = (bounds.Width / 2, bounds.Height / 2);
-        var center = new PointD(bounds.X + radiusX, bounds.Y + radiusY);
-
-        // Next to the largest double, rounding the center can put an edge out of range even though the rectangle fits.
-        _ = Finite.Result(Math.Abs(center.X) + radiusX);
-        _ = Finite.Result(Math.Abs(center.Y) + radiusY);
         var path = new PathBuilder();
-        path.AddEllipse(center, radiusX, radiusY);
+        path.AddInscribedEllipse(bounds);
         return path.Build();
     }
 

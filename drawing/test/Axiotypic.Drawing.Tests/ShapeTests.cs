@@ -97,22 +97,22 @@ public class ShapeTests
     [Fact]
     public void AShapeThatCannotHaveFiniteBoundsRecordsNothing()
     {
-        // The center rounds up to the largest double, so its right edge would be infinite.
+        // The ellipse itself fits, but a pen around it reaches past the largest double.
         var last = Math.BitDecrement(double.MaxValue);
-        var edge = new RectD(last, 0, 1.25 * (double.MaxValue - last), 1);
+        var edge = new RectD(last, 0, double.MaxValue - last, 1);
         var pen = new Pen(Colors.Red, 1);
         var page = new PictureBuilder(s_page);
+        _ = Assert.Throws<OverflowException>(() => page.DrawEllipse(edge, pen));
         page.FillRectangle(new(-1e308, 0, 1e307, 1), Colors.Red);
         var before = page.Build();
 
         Assert.All(
             [
-                () => page.FillEllipse(edge, Colors.Red),
-                () => page.DrawEllipse(edge, pen),
                 () => page.FillCircle(default, double.MaxValue, Colors.Red),
                 () => page.DrawCircle(default, double.MaxValue, pen),
                 () => page.DrawRectangle(new(1e308, 0, 1e307, 1), pen),
                 () => page.FillEllipse(new(1e308, 0, 1e307, 1), Colors.Red),
+                () => page.DrawEllipse(new(1e308, 0, 1e307, 1), pen),
             ],
             (Action call) => Assert.Throws<OverflowException>(call));
         _ = Assert.Throws<ArgumentNullException>("pen", () => page.DrawRectangle(new(0, 0, 1, 1), null!));
@@ -121,6 +121,57 @@ public class ShapeTests
 
         Assert.Equal(before.Commands, page.Build().Commands);
         Assert.Equal(before.InkBounds, page.Build().InkBounds);
+    }
+
+    [Theory]
+    [InlineData(1e16, 2)]
+    [InlineData(-1e16, 2)]
+    [InlineData(1e16, 6)]
+    [InlineData(10000000000000002, 2)]
+    [InlineData(0, double.Epsilon)]
+    [InlineData(1.7976931348623155e308, 2.4948003869184e292)]
+    [InlineData(-double.MaxValue, 5.9875209286042e292)]
+    public void AnEllipseReachesEveryEdgeWhereTheCenterRounds(double start, double length)
+    {
+        // The middle of the first rectangle is 1e16 + 1, which rounds to the left edge. Near the largest double, the
+        // rounded center plus the radius passes the range. Each edge of the rectangle is a coordinate all the same.
+        RectD[] shapes = [new(start, 0, length, 10), new(0, start, 10, length)];
+        Assert.All(shapes, bounds =>
+        {
+            var page = new PictureBuilder(s_page);
+            page.FillEllipse(bounds, Colors.Red);
+
+            var path = Assert.IsType<PictureCommand.Fill>(Assert.Single(page.Build().Commands)).Path;
+            var points = path.Points.ToArray();
+            Assert.Equal(
+                (bounds.X, bounds.Right, bounds.Y, bounds.Bottom),
+                (points.Min(p => p.X), points.Max(p => p.X), points.Min(p => p.Y), points.Max(p => p.Y)));
+            Assert.Equal(RectD.FromCorners(new(bounds.X, bounds.Y), new(bounds.Right, bounds.Bottom)), page.Build().InkBounds);
+        });
+    }
+
+    [Theory]
+    [InlineData(1e16, 0, 2, 10)]
+    [InlineData(0, 1e16, 10, 2)]
+    public void AFarEllipseKeepsItsSizeWhenItIsMovedToThePage(double x, double y, double width, double height)
+    {
+        Assert.Equal(new RectD(0, 0, width, height), Move(far => far.FillEllipse(new(x, y, width, height), Colors.Red)));
+
+        // The pen reaches 2 units past each edge, which is one step of a double at 1e16.
+        var pen = new Pen(Colors.Red, 4) { Join = LineJoin.Round };
+        Assert.Equal(
+            new RectD(-2, -2, width + 4, height + 4),
+            Move(far => far.DrawEllipse(new(x, y, width, height), pen)));
+
+        RectD? Move(Action<PictureBuilder> draw)
+        {
+            var far = new PictureBuilder(s_page);
+            draw(far);
+            var page = new PictureBuilder(s_page);
+            page.DrawPicture(far.Build(), Affine2D.Translation(-x, -y));
+            Assert.Contains("<path", Svg(page.Build()), StringComparison.Ordinal);
+            return page.Build().InkBounds;
+        }
     }
 
     [Theory]
@@ -368,13 +419,13 @@ public class ShapeTests
         Assert.Equal(expected.Commands.Select(command => command.GetType()), actual.Commands.Select(command => command.GetType()));
         Assert.Equal(Svg(expected), Svg(actual));
         Assert.Equal(Pixels(expected), Pixels(actual));
+    }
 
-        static string Svg(Picture picture)
-        {
-            using var stream = new MemoryStream();
-            SvgWriter.Write(picture, stream);
-            return System.Text.Encoding.UTF8.GetString(stream.ToArray());
-        }
+    private static string Svg(Picture picture)
+    {
+        using var stream = new MemoryStream();
+        SvgWriter.Write(picture, stream);
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static RasterBitmap Render(Picture picture)

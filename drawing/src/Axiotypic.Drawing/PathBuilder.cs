@@ -106,13 +106,7 @@ public sealed class PathBuilder
     /// </exception>
     public void AddCircle(PointD center, double radius)
     {
-        _ = Finite.Length(radius);
-        if (!double.IsFinite(Math.Max(Math.Abs(center.X), Math.Abs(center.Y)) + radius))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(radius), radius, "Use a smaller radius. The circle reaches too far for a coordinate.");
-        }
-
+        CheckCircle(center, radius);
         AddEllipse(center, radius, radius);
     }
 
@@ -134,6 +128,43 @@ public sealed class PathBuilder
         _ = Finite.Argument(Math.Abs(center.X) + radiusX, nameof(radiusX));
         _ = Finite.Argument(Math.Abs(center.Y) + radiusY, nameof(radiusY));
 
+        AddEllipseContour(
+            new(center.X - radiusX, center.Y - radiusY), center, new(center.X + radiusX, center.Y + radiusY), radiusX, radiusY);
+    }
+
+    /// <summary>Makes a path from everything recorded so far.</summary>
+    /// <remarks>The builder can carry on. Later changes do not affect the paths that it has made.</remarks>
+    /// <exception cref="OverflowException">The path is too wide or tall to have finite bounds.</exception>
+    public Path2D Build()
+    {
+        return new([.. _commands], [.. _points], _fillRule);
+    }
+
+    /// <summary>Throws the exceptions that <see cref="AddCircle"/> documents.</summary>
+    internal static void CheckCircle(PointD center, double radius)
+    {
+        _ = Finite.Length(radius);
+        if (!double.IsFinite(Math.Max(Math.Abs(center.X), Math.Abs(center.Y)) + radius))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(radius), radius, "Use a smaller radius. The circle reaches too far for a coordinate.");
+        }
+    }
+
+    /// <summary>Adds the ellipse that touches all four sides of a rectangle, even where its center has to be rounded.</summary>
+    internal void AddInscribedEllipse(RectD bounds)
+    {
+        var (radiusX, radiusY) = (bounds.Width / 2, bounds.Height / 2);
+        AddEllipseContour(
+            new(bounds.X, bounds.Y),
+            new(bounds.X + radiusX, bounds.Y + radiusY),
+            new(bounds.Right, bounds.Bottom),
+            radiusX,
+            radiusY);
+    }
+
+    private void AddEllipseContour(PointD topLeft, PointD center, PointD bottomRight, double radiusX, double radiusY)
+    {
         MoveTo(At(0, 1, 0));
         for (var quarter = 0; quarter < 4; quarter++)
         {
@@ -152,16 +183,20 @@ public sealed class PathBuilder
                 2 => (-x, -y),
                 _ => (y, -x),
             };
-            return new(center.X + (radiusX * x), center.Y + (radiusY * y));
+            return new(
+                Between(topLeft.X, center.X, bottomRight.X, radiusX, x), Between(topLeft.Y, center.Y, bottomRight.Y, radiusY, y));
         }
-    }
 
-    /// <summary>Makes a path from everything recorded so far.</summary>
-    /// <remarks>The builder can carry on. Later changes do not affect the paths that it has made.</remarks>
-    /// <exception cref="OverflowException">The path is too wide or tall to have finite bounds.</exception>
-    public Path2D Build()
-    {
-        return new([.. _commands], [.. _points], _fillRule);
+        // The center can round as far as an edge. Take the edges as they are, and keep the other points between them.
+        static double Between(double low, double middle, double high, double radius, double unit)
+        {
+            return unit switch
+            {
+                1 => high,
+                -1 => low,
+                _ => Math.Clamp(middle + (radius * unit), low, high),
+            };
+        }
     }
 
     private void Draw(PathCommand command)
