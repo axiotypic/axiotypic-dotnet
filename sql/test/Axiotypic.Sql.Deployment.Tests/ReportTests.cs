@@ -88,7 +88,7 @@ public sealed class ReportTests(SqlProjects projects)
         var allowed = await deployment.ReportAsync(project, allowDestructive: true, allowDataLoss: true);
 
         refused.AssertRefusedBy("dataLoss");
-        Assert.Equal((kind, true), Assert.Single(refused.Report!.DataLoss) is var issue ? (issue.Classification, issue.Authorizable) : default);
+        Assert.Equal((kind, true), Assert.Single(refused.Report!.DataLoss) is var issue ? (issue.Classification, issue.CanBeAuthorized) : default);
         allowed.AssertOutcome(DeploymentOutcome.Permitted);
     }
 
@@ -144,7 +144,7 @@ public sealed class ReportTests(SqlProjects projects)
         var verdict = await deployment.ReportAsync(project, allowDestructive: true, allowDataLoss: true);
 
         verdict.AssertRefusedBy("dataLoss");
-        Assert.Equal((kind, false), Assert.Single(verdict.Report!.DataLoss) is var issue ? (issue.Classification, issue.Authorizable) : default);
+        Assert.Equal((kind, false), Assert.Single(verdict.Report!.DataLoss) is var issue ? (issue.Classification, issue.CanBeAuthorized) : default);
     }
 
     [SqlServerTheory]
@@ -218,7 +218,7 @@ public sealed class ReportTests(SqlProjects projects)
         var verdict = await new SqlDeployer(new SqlDeploymentSettings(), log).ReportAsync(
             new ReportRequest
             {
-                Database = deployment.Database.Id,
+                DatabaseId = deployment.Database.Id,
                 Environment = "test",
                 Target = new SqlServerTarget(SqlServer.Name, deployment.Database.Name, signIn),
                 DacpacPath = projects["Additive"],
@@ -289,7 +289,7 @@ public sealed class ReportTests(SqlProjects projects)
         var report = await deployer.ReportAsync(
             new ReportRequest
             {
-                Database = deployment.Database.Id,
+                DatabaseId = deployment.Database.Id,
                 Environment = "test",
                 Target = new SqlServerTarget(SqlServer.Name, deployment.Database.Name, signIn),
                 DacpacPath = projects["Base"],
@@ -299,7 +299,7 @@ public sealed class ReportTests(SqlProjects projects)
         var check = await deployer.CheckUpgradeAsync(
             new UpgradeCheckRequest
             {
-                Database = deployment.Database.Id,
+                DatabaseId = deployment.Database.Id,
                 Environment = "test",
                 Server = SqlServer.Name,
                 SignIn = signIn,
@@ -326,7 +326,7 @@ public sealed class ReportTests(SqlProjects projects)
 
         verdict.AssertOutcome(DeploymentOutcome.Permitted);
         var found = Assert.Single(verdict.Report!.Operations);
-        Assert.Equal((operation, false), (found.Name, found.Destructive));
+        Assert.Equal((operation, false), (found.Name, found.IsDestructive));
         Assert.Contains(statement, await File.ReadAllTextAsync(Path.Combine(deployment.Output, verdict.Artifacts["script"]), TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
 
@@ -355,7 +355,7 @@ public sealed class ReportTests(SqlProjects projects)
         var verdict = await new SqlDeployer(new SqlDeploymentSettings(), log).ReportAsync(
             new ReportRequest
             {
-                Database = deployment.Database.Id,
+                DatabaseId = deployment.Database.Id,
                 Environment = "test",
                 Target = new SqlServerTarget(SqlServer.Name, deployment.Database.Name, signIn),
                 DacpacPath = projects["Base"],

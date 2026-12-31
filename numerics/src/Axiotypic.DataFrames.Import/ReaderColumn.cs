@@ -42,6 +42,7 @@ internal sealed class ReaderColumn<TSource, T>(int ordinal, FieldInput<TSource, 
             return FrameImportReason.WrongType;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var value = await reader.GetFieldValueAsync<TSource>(Ordinal, cancellationToken).ConfigureAwait(false);
         return input.Stage(value, cancellationToken);
     }

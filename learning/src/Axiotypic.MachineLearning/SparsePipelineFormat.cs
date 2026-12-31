@@ -31,10 +31,12 @@ internal static class SparsePipelineFormat
     /// <param name="model">The model.</param>
     /// <param name="limits">The limits that the file must meet.</param>
     /// <param name="words">The first step, or null for a pipeline that starts from counts.</param>
+    /// <param name="weighter">The word weights, which have no saved form, or null.</param>
     public static void Save(Stream destination, FittedSparseScaler? scaler, ISparseRegressionModel model,
-        SavedFileLimits limits, FittedWordCounter? words = null)
+        SavedFileLimits limits, FittedWordCounter? words = null, FittedWordWeighter? weighter = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
+        CheckNoWeights(weighter);
         var trainingData = TrainingDataOf(model);
         if ((scaler is not null && scaler.FeatureCount != model.FeatureCount) ||
             (words is not null && words.FeatureCount != model.FeatureCount))
@@ -52,6 +54,14 @@ internal static class SparsePipelineFormat
         PipelineFormat.WriteFile(destination, format, trainingData, limits, model.FeatureCount, null,
             words is null ? null : writer => Write(writer, words), scaler is null ? null : writer => Write(writer, scaler),
             writer => Write(writer, (SparseRidgeRegressionModel)model));
+    }
+
+    public static void CheckNoWeights(FittedWordWeighter? weighter)
+    {
+        if (weighter is not null)
+        {
+            throw SavedFileError.Save(SavedFileError.UnknownStep, $"The step '{nameof(WordWeighter)}' has no saved form.");
+        }
     }
 
     public static void Write(StepWriter writer, FittedWordCounter words)

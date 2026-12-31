@@ -216,7 +216,6 @@ internal sealed partial class ScalePreparation(
     private string NumbersOnly => $"A {KindOfPlace} takes only number types, such as Int32, Double and Decimal.";
 
     private PreparedDomain? _limits;
-    private TickRequest? _ticks = axis?.Ticks;
     private TickFormat? _format = axis?.Format;
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
@@ -231,20 +230,20 @@ internal sealed partial class ScalePreparation(
 
     public void CheckLimits()
     {
-        if (_ticks is not null)
+        if (Ticks is { } ticks)
         {
-            if (_ticks.IsUtc && _kind != ScaleKind.Utc)
+            if (ticks.IsUtc && _kind != ScaleKind.Utc)
             {
                 Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use UTC ticks.");
             }
-            else if (!_ticks.IsUtc && (IsCategorical || _kind == ScaleKind.Utc))
+            else if (!ticks.IsUtc && (IsCategorical || _kind == ScaleKind.Utc))
             {
                 Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use numeric ticks.");
             }
-            else if (!_ticks.Entries.IsEmpty)
+            else if (!ticks.Entries.IsEmpty)
             {
                 // Positions increase, so only the first can decide whether the entire list is in the scale's domain.
-                CheckValue(_ticks.Entries[0].Value);
+                CheckValue(ticks.Entries[0].Value);
             }
         }
 
@@ -254,7 +253,7 @@ internal sealed partial class ScalePreparation(
             {
                 Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a number format for its ticks.");
             }
-            else if (_ticks?.Literal == true)
+            else if (Ticks?.Literal == true)
             {
                 Report(
                     PlotDiagnosticCode.InvalidData,
@@ -352,9 +351,10 @@ internal sealed partial class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)
         where T : notnull
     {
+        sourceRow ??= static row => row;
         if (_kind == ScaleKind.Utc)
         {
-            AddInstants(layer, column, runs);
+            AddInstants(layer, column, runs, sourceRow);
             return;
         }
 
@@ -381,20 +381,20 @@ internal sealed partial class ScalePreparation(
                 var value = column.Values[row];
                 if (!reader.IsFinite(value))
                 {
+                    var index = sourceRow(row);
+                    var location = index is null ? "" : string.Create(CultureInfo.InvariantCulture, $"row {index} of ");
                     Report(
                         PlotDiagnosticCode.InvalidData,
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel. A {KindOfPlace} needs finite values."),
+                        $"Layer '{MessageText.Describe(layer)}' has an infinite value in {location}its {name} channel. A {KindOfPlace} needs finite values.",
                         layer,
-                        row);
+                        index);
                     continue;
                 }
 
                 if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot && !reader.ToShort(value).IsPositive)
                 {
                     // Sorted observations have a source index, but grid positions and counts have none.
-                    CheckValue(reader.ToExact(value), layer, sourceRow is null ? row : sourceRow(row));
+                    CheckValue(reader.ToExact(value), layer, sourceRow(row));
                 }
 
                 smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;
@@ -433,8 +433,8 @@ internal sealed partial class ScalePreparation(
             Reversed = _reversed,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = _categories,
-            RequestedTicks = domain is null ? null : _ticks?.Project(domain, _kind),
-            LiteralTickLabels = _ticks?.Literal == true,
+            RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
+            LiteralTickLabels = Ticks?.Literal == true,
             GridLines = axis?.GridLines == true,
             TickFormat = _format,
         };

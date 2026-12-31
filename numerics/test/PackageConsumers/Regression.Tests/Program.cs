@@ -74,6 +74,30 @@ if (refused != nameof(ExtendedGlmError.RankDeficient))
 
 Console.WriteLine($"weighted aliased design: {refused}");
 
+// The mean of 1, 2, 4 and 5 is 3, and the squared relative residuals add up to 10/9 over three degrees of freedom.
+var times = Glm.Fit(GlmSpec.Gamma(new DesignMatrixBuilder(4).Intercept().Build(), Response.Gaussian([1d, 2, 4, 5]),
+    MeanLink.Log)).GetFitOrThrow();
+var scaled = times.WithDispersion(Dispersion.Pearson);
+Near("gamma fit", "mean", 3, Math.Exp(times.Coefficients[0]));
+Near("gamma fit", "dispersion", 10d / 27, scaled.Dispersion);
+Near("gamma fit", "variance", 10d / 108, scaled.Covariance[0, 0]);
+
+// Only the intercept is uncertain here, so the limits are the solution of 2 with two standard errors of 0.1 on each side.
+var known = InverseResponse.Fieller(new LinearEstimatePair(-2, 1, 0.01, 0, 0), 0, 2, DoseTransform.Identity);
+Near("dose", "lower limit", 1.8, known.Ranges[0].Lower);
+Near("dose", "upper limit", 2.2, known.Ranges[0].Upper);
+
+// A slope of zero excludes no dose near the target, and has no estimate.
+var flat = new LinearEstimatePair(1, 0, 1, 0, 1);
+var kinds = (InverseResponse.Fieller(flat, 0, 2, DoseTransform.Log).Kind,
+    InverseResponse.Delta(flat, 0, 2, DoseTransform.Log, DoseScale.Transformed).Kind);
+if (kinds != (ConfidenceSetKind.All, ConfidenceSetKind.Unidentified))
+{
+    throw new InvalidOperationException($"flat line: expected every dose and no estimate, found {kinds}.");
+}
+
+Console.WriteLine($"flat line: {kinds}");
+
 // A program for the browser has one thread, so there the calling thread must run every replicate.
 var one = Resample(1);
 if (one != Resample(-1) || !(one.StandardError > 0))

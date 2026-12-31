@@ -21,6 +21,9 @@ This compares [Axiotypic at `357885c9d`][snapshot] with SciPy 1.18.1, the versio
 The [SciPy 1.18 manual][api] lists 18 top-level modules. The comparison covers SciPy itself. NumPy, pandas,
 statsmodels, scikit-learn and other Python packages have separate APIs.
 
+The tables describe the snapshot. Later additions include the [exact binomial test][one-proportion],
+the [Weibull distribution][amounts] and [sparse least squares][sparse-solve].
+
 The tables compare tasks people can perform through public calls. A match can cover only some inputs or options. A gap
 means the review found no direct public equivalent in the checkout. The review includes the public APIs of Numerics
 ([shipped][num-api], [unshipped][num-next]) and Statistics ([shipped][stats-api], [unshipped][stats-next]). It also
@@ -84,24 +87,24 @@ differential equation solver. It would also miss differences in inputs, outputs 
 | Measure association | [Pearson, Spearman and Kendall tau-b][correlation], plus partial, distance and concordance correlations. [`PearsonPairings`][pearson] tests for association by rearranging the second sample. | The `Stats` correlation calls return coefficients. SciPy's `pearsonr` and `kendalltau` also return p-values. Specify the same null hypothesis and test method before comparing p-values. |
 | Estimate a distribution from data | [`EmpiricalDistribution` and `KernelDensity.Estimate`][stats] give a step function or a smooth density curve. | The smooth curve can reflect probability at a boundary. SciPy's [`gaussian_kde`][kde] also works in several dimensions. |
 | Compare means | [`TTest.OneSample`, `Paired` and `TwoSample`][tests] cover the usual t-tests. For one-way analysis of variance, fit a Gaussian model with one categorical predictor and read `OverallTest`. | The [NIST tests][anova] demonstrate the equal-variance F test on 11 datasets. This route does not cover every option of `f_oneway` or follow-up tests such as `tukey_hsd`. |
-| Test counts and proportions | [Chi-squared tests][tests], proportion intervals and [tables of counts][tables]. For small tables use [`FisherExact.Test` for independent groups or `McNemar.Exact` for paired answers][exact]. | For a two-by-two table, `ExactTail.ProbabilityOrder` matches the two-sided rule in [`fisher_exact`][fisher]. McNemar's test uses a binomial probability of one half for discordant pairs. A general [exact binomial test][binom] for a single proportion is still missing. |
+| Test counts and proportions | [Chi-squared tests][tests], proportion intervals and [tables of counts][tables]. For small tables use [`FisherExact.Test` for independent groups or `McNemar.Exact` for paired answers][exact]. | For a two-by-two table, `ExactTail.ProbabilityOrder` matches the two-sided rule in [`fisher_exact`][fisher]. McNemar's test uses a binomial probability of one half for discordant pairs. The snapshot lacked an [exact binomial test][binom] for a single proportion. |
 | Plan a study | [Power and sample size][power] for t-tests and two proportions are in the [unshipped API][stats-next]. | Match the assumed effect, group sizes, significance level and choice of tails. Power is the chance of rejecting the null hypothesis under the assumed effect. |
-| Check distributions or compare ranks | [Shapiro-Wilk][normality] tests normality. A caller can supply a statistic to [`PermutationTest`][resampling]. | No dedicated counterparts to `mannwhitneyu`, `wilcoxon`, `kruskal` or `ks_2samp`. A generic permutation routine leaves the statistic and tie rules to the analyst. |
+| Check distributions or compare ranks | [Shapiro-Wilk][normality] tests normality. A caller can supply a statistic to [`PermutationTest`][resampling]. | No dedicated counterparts to `mannwhitneyu`, `wilcoxon`, `kruskal` or `ks_2samp`. The general permutation routine applies its own tolerance when comparing callback results. |
 | Adjust many p-values | Individual tests report p-values. | No direct equivalent to `false_discovery_control` for limiting the expected share of false positives among the results declared significant. |
 | Generate points for simulation | Axiotypic has [reproducible random streams][numerics]. | No direct equivalent to [quasi-random sequences][qmc] such as Sobol and Halton, which spread points more evenly over a region. |
 
 ### How many distributions?
 
-The [Statistics distribution directory][distributions] contains **13 continuous and 3 discrete** concrete classes for
-one variable. The [shipped API][stats-api] has 11 continuous distributions and all three discrete distributions.
-The [unshipped API][stats-next] adds the noncentral t and noncentral F distributions.
+At the snapshot, the [Statistics distribution directory][distributions] contained **13 continuous and 3 discrete**
+concrete classes for one variable. The [shipped API][stats-api] had 11 continuous distributions and all three discrete
+distributions. The [unshipped API][stats-next] added the noncentral t and noncentral F distributions.
 
 The [three count distributions][counts] answer different questions. Use binomial for successes in independent trials,
 Poisson for events at a constant rate and hypergeometric for successes in a sample drawn without replacement. The
 hypergeometric distribution also gives the first cell count in Fisher's test when the margins are fixed.
 
 The [Bayesian negative binomial model][bayes-nb] handles counts whose variance exceeds their mean. The standalone
-Statistics library still lacks that distribution, the Weibull distribution and a general counterpart to `stats.fit`
+Statistics library then lacked that distribution, the Weibull distribution and a general counterpart to `stats.fit`
 for estimating parameters from a sample.
 
 SciPy 1.18.1 exports **110 continuous and 21 discrete** names under the following rule. Count each name in
@@ -226,8 +229,8 @@ The checkout also includes [log-linear models][categorical], [forecasting and ba
 
 ## Proposed work
 
-[Issue #1605][tracker] groups the proposals below. Each issue gives an example and checks for a future implementation.
-For statistical analyses, start with the exact binomial test, rank tests and adjustment for multiple tests.
+[Issue #1605][tracker] tracks these proposals from the comparison. Each issue gives an example and checks for the
+implementation.
 
 | Question | Proposed method |
 | --- | --- |
@@ -352,6 +355,9 @@ problem runs too slowly with the existing solvers or a planned model needs one.
 [shap]: ../learning/src/Axiotypic.MachineLearning.Explainability/README.md
 [signal]: ../numerics/Signal-processing.md
 [stats]: ../numerics/src/Axiotypic.Statistics/README.md
+[one-proportion]: ../numerics/src/Axiotypic.Statistics/README.md#exact-test-of-one-proportion
+[amounts]: ../numerics/src/Axiotypic.Statistics/README.md#uncertain-amounts
+[sparse-solve]: ../numerics/Sparse-matrices.md#solve-a-least-squares-problem
 [tables]: ../numerics/src/Axiotypic.Statistics/README.md#tables-of-counts
 [tests]: ../numerics/src/Axiotypic.Statistics/README.md#hypothesis-tests
 [tie-code]: ../numerics/src/Axiotypic.Statistics/PermutationTest.cs

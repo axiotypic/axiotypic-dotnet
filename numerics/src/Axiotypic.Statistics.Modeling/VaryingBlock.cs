@@ -97,19 +97,19 @@ public sealed class VaryingBlock
     {
         foreach (var input in design.Schema.Inputs)
         {
-            if (other.Schema.Inputs.FirstOrDefault(x => x.Name == input.Name) is not { } shared)
+            if (other.Schema.FindMainEffect(input.Name) is not { } shared)
             {
                 continue;
             }
 
-            if (!input.SameTransform(shared))
+            if (!input.SameTransform(shared.Inputs[0]))
             {
                 throw new ArgumentException($"Conflicting transforms for '{MessageText.Describe(input.Name)}'.",
                     nameof(design));
             }
 
             var local = design.Schema.Term(input.Name).ColumnIndices[0];
-            var column = other.Schema.Term(input.Name).ColumnIndices[0];
+            var column = shared.ColumnIndices[0];
             for (var i = 0; i < design.RowCount; i++)
             {
                 if (!design[i, local].Equals(other[i, column]))

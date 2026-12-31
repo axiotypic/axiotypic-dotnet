@@ -61,6 +61,10 @@ public sealed class RefitSplit
     public RefitModel Prepare(Model model, CountDistribution training, CountDistribution heldOut) =>
         new(this, Rows.Prepare(model, training, heldOut));
 
+    /// <inheritdoc cref="ValidationSplit.Prepare(Model, Categorical, Categorical)"/>
+    public RefitModel Prepare(Model model, Categorical training, Categorical heldOut) =>
+        new(this, Rows.Prepare(model, training, heldOut));
+
     /// <summary>Builds training and held-out distributions for ordered answers.</summary>
     /// <remarks>
     /// Supply the model without this response and two distributions that use its parameters. The model remains unchanged.

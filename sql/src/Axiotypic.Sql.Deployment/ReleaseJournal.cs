@@ -4,17 +4,24 @@
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>A release that a database's journal says was applied to it.</summary>
 /// <param name="Repository">The repository it came from, or <see langword="null"/> when the row names none.</param>
-/// <param name="Release">Its tag, or <see langword="null"/> when the row names none.</param>
+/// <param name="Tag">Its tag, or <see langword="null"/> when the row names none.</param>
 /// <param name="Commit">Its commit.</param>
 /// <param name="DacpacSha256">The SHA-256 of the file, or <see langword="null"/> when the row names none.</param>
 /// <param name="AppliedAt">When it was applied.</param>
 /// <param name="RunUrl">The run that applied it, or <see langword="null"/> when the row names none.</param>
-public sealed record AppliedRelease(string? Repository, string? Release, string? Commit, string? DacpacSha256, DateTimeOffset AppliedAt, string? RunUrl);
+public sealed record AppliedRelease(
+    string? Repository,
+    [property: JsonPropertyName("release")] string? Tag,
+    string? Commit,
+    string? DacpacSha256,
+    DateTimeOffset AppliedAt,
+    string? RunUrl);
 
 /// <summary>
 /// The release journal: one row for each publish that was confirmed. Rows are only ever added. The SQL project
@@ -91,7 +98,7 @@ internal sealed class ReleaseJournal(JournalSettings settings)
             _ = command.Parameters.Add("@applied_at", SqlDbType.DateTimeOffset).Value = applied.AppliedAt;
             _ = command.Parameters.Add("@run_url", SqlDbType.NVarChar, 256).Value = (object?)applied.RunUrl ?? DBNull.Value;
             _ = command.Parameters.Add("@repository", SqlDbType.VarChar, 140).Value = applied.Repository;
-            _ = command.Parameters.Add("@release_tag", SqlDbType.VarChar, 256).Value = applied.Release;
+            _ = command.Parameters.Add("@release_tag", SqlDbType.VarChar, 256).Value = applied.Tag;
             _ = command.Parameters.Add("@dacpac_sha256", SqlDbType.VarChar, 64).Value = applied.DacpacSha256;
             _ = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -104,7 +111,7 @@ internal sealed class ReleaseJournal(JournalSettings settings)
         $"""
         set nocount on;
         insert into {settings.Releases} ({string.Join(", ", s_columns)})
-        values ({Literal(applied.Commit)}, {Literal(Instant(applied.AppliedAt))}, {Literal(applied.RunUrl)}, {Literal(applied.Repository)}, {Literal(applied.Release)}, {Literal(applied.DacpacSha256)});
+        values ({Literal(applied.Commit)}, {Literal(Instant(applied.AppliedAt))}, {Literal(applied.RunUrl)}, {Literal(applied.Repository)}, {Literal(applied.Tag)}, {Literal(applied.DacpacSha256)});
 
         """.ReplaceLineEndings("\n");
 

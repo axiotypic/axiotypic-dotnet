@@ -54,7 +54,7 @@ public sealed class PlotScale
     /// <remarks>
     /// <para>
     /// The value can have another number type than the axis or the data. A linear scale rounds the fraction of the axis
-    /// once to double. Logarithms and square roots use double precision. Two values that are very close can share a
+    /// once to double. Nonlinear scales approximate the logarithm or square root. Two values that are very close can share a
     /// position. The two limits are exactly at the two ends of <see cref="PanelLayout.PlotArea"/>.
     /// </para>
     /// <para>
@@ -214,7 +214,7 @@ public sealed class PlotScale
     /// share of the axis. Cutting in data units there would change the slope of the part that is left. On every other axis it is the
     /// value itself, which is not rounded.
     /// </remarks>
-    internal ExactNumber ToCut(ExactNumber value) => _nonlinear?.ExactShare(value) ?? value;
+    internal ExactNumber ToCut(ExactNumber value) => _nonlinear?.CutShare(value) ?? value;
 
     /// <summary>Returns the position of a coordinate from <see cref="ToCut"/>.</summary>
     internal double PositionOfCut(ExactNumber coordinate) =>

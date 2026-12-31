@@ -8,8 +8,7 @@ using Axiotypic.Content;
 namespace Axiotypic.Sql.Deployment.Tool;
 
 /// <summary>
-/// Writes a verdict for a person to read. The exit code is the verdict's even when nobody reads it: a pipeline must not
-/// take a publish that landed for one that failed because its log was closed.
+/// Writes the verdict as text or JSON. A closed output stream must not change the exit code of a completed publish.
 /// </summary>
 /// <remarks>
 /// Messages quote the names of objects, which can hold line breaks and other control characters. No name can add a line that
@@ -20,6 +19,7 @@ internal static class Summary
     private static readonly ResultWriter<DeploymentVerdict> s_verdict = new()
     {
         Content = (verdict, options) => ResultContent.Lines(Verdict(verdict, options)),
+        Json = DeploymentVerdict.JsonTypeInfo,
     };
 
     private static readonly ResultWriter<string> s_failure = new()
@@ -27,28 +27,36 @@ internal static class Summary
         Content = (failure, options) => ResultContent.Lines(Failure(failure, options)),
     };
 
-    private static readonly ResultWriter<string> s_path = new()
+    private static readonly ResultWriter<string> s_message = new()
     {
-        Content = (path, options) => options.GetContent(options.Text($"Verdict: {path}")),
+        Content = (message, options) => options.GetContent(options.Text(message)),
     };
 
-    public static async Task<int> WriteAsync(DeploymentVerdict verdict, string directory, InvocationConfiguration console)
+    public static async Task<int> WriteAsync(DeploymentVerdict verdict, string directory, InvocationConfiguration console, bool asJson = false)
     {
-        await TryWriteAsync(s_verdict, verdict, console.Output).ConfigureAwait(false);
+        await TryWriteAsync(s_verdict, verdict, asJson ? OutputFormat.Json : OutputFormat.Text, console.Output).ConfigureAwait(false);
         if (verdict.Failure is { } failure)
         {
-            await TryWriteAsync(s_failure, failure, console.Error).ConfigureAwait(false);
+            await TryWriteAsync(s_failure, failure, OutputFormat.Text, console.Error).ConfigureAwait(false);
         }
 
-        await TryWriteAsync(s_path, Path.Combine(directory, "verdict.json"), console.Output).ConfigureAwait(false);
+        if (verdict.VerdictWriteError is { } warning)
+        {
+            await TryWriteAsync(s_message, $"Warning: {warning}", OutputFormat.Text, console.Error).ConfigureAwait(false);
+        }
+        else if (!asJson)
+        {
+            await TryWriteAsync(s_message, $"Verdict: {Path.Combine(directory, "verdict.json")}", OutputFormat.Text, console.Output).ConfigureAwait(false);
+        }
+
         return ExitCodes.For(verdict.Outcome);
     }
 
-    private static async Task TryWriteAsync<T>(ResultWriter<T> writer, T value, TextWriter output)
+    private static async Task TryWriteAsync<T>(ResultWriter<T> writer, T value, OutputFormat format, TextWriter output)
     {
         try
         {
-            await writer.WriteAsync(value, OutputFormat.Text, output).ConfigureAwait(false);
+            await writer.WriteAsync(value, format, output).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
@@ -58,7 +66,12 @@ internal static class Summary
 
     private static IEnumerable<RichText> Verdict(DeploymentVerdict verdict, ContentOptions options)
     {
-        yield return options.Text($"{verdict.Database} ({verdict.Environment}): {verdict.Command} {Name(verdict.Outcome)}");
+        yield return options.Text($"{verdict.DatabaseId} ({verdict.Environment}): {verdict.Command} {Name(verdict.Outcome)}");
+        if (verdict.Command == "publish")
+        {
+            yield return options.Text($"  Phase: {verdict.Publish?.Phase.ToString() ?? "none"}");
+        }
+
         foreach (var gate in verdict.Gates)
         {
             yield return Check(gate.Name, gate.Outcome is GateOutcome.Passed ? "passed" : "refused", gate.Message);
