@@ -30,6 +30,131 @@ public sealed class TableBlockTests
             TextContentWriter.Render(table));
     }
 
+    /// <summary>A note about digits that nobody can see lost would mislead a reader.</summary>
+    [Fact]
+    public void ATableSaysNothingOfRoundingInAColumnThatItLeavesOut()
+    {
+        var options = new ContentOptions { MaxColumns = 2 };
+        var table = Rounded(options, 3, 1);
+
+        Assert.Equal(6, table.RoundedDigits);
+        Assert.Equal("c0  ...  c2\n--  ---  --\n 1  ...   1\n\n1 of 3 columns is not shown.\n", TextContentWriter.Render(table, options));
+        Assert.All(InEachFormat(table, options), text =>
+        {
+            Assert.Equal(0, Count(text, "rounded"));
+            Assert.Equal(1, Count(text, "1 of 3 columns is not shown"));
+        });
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(null)]
+    public void ATableHasOneNoteOfRoundingIfAColumnThatItShowsHasIt(int? most)
+    {
+        const int Columns = 5;
+        var options = new ContentOptions { MaxColumns = most };
+        var kept = Math.Min(most ?? Columns, Columns);
+        for (var set = 0; set < 1 << Columns; set++)
+        {
+            int[] rounded = [.. Enumerable.Range(0, Columns).Where(column => (set & (1 << column)) != 0)];
+            var table = Rounded(options, Columns, rounded);
+            Assert.Equal(rounded.Length > 0 ? 6 : null, table.RoundedDigits);
+
+            // An odd column goes to the start.
+            var shows = rounded.Any(column => column < (kept + 1) / 2 || column >= Columns - (kept / 2));
+            foreach (var same in new[] { table, new TableBlock(table), new TableBlock(new TableBlock(table) { Title = "t" }) { Omitted = new(1, 1) } })
+            {
+                Assert.All(InEachFormat(same, options), text =>
+                {
+                    Assert.Equal(shows ? 1 : 0, Count(text, "Some numbers are rounded to 6 significant digits"));
+                    Assert.Equal(kept < Columns ? 1 : 0, Count(text, "not shown."));
+                });
+            }
+
+            // A table that cannot lose a column shows each rounded number.
+            Assert.All(
+                InEachFormat(new TableBlock(table) { CanDropColumns = false }, options),
+                text => Assert.Equal(rounded.Length > 0 ? 1 : 0, Count(text, "Some numbers are rounded")));
+        }
+    }
+
+    /// <summary>The digits can be lost in a place that only the caller knows, such as a note.</summary>
+    [Fact]
+    public void ANumberOfDigitsFromTheCallerAlwaysHasItsNote()
+    {
+        var options = new ContentOptions { MaxColumns = 2 };
+        var hidden = Rounded(options, 3, 1);
+        TableBlock[] tables =
+        [
+            new([new("a"), new("b"), new("c")], [["1", "2", "3"]]) { RoundedDigits = 4, CanDropColumns = true },
+            new(hidden) { RoundedDigits = 4 },
+            new(new TableBlock(hidden) { RoundedDigits = 4 }) { Notes = ["Mine."] },
+            new(Rounded(options, 3)) { RoundedDigits = 4 },
+        ];
+        Assert.All(tables, table => Assert.All(InEachFormat(table, options), text =>
+        {
+            Assert.Equal(1, Count(text, "Some numbers are rounded to 4 significant digits"));
+            Assert.Equal(1, Count(text, "1 of 3 columns is not shown"));
+        }));
+        Assert.All(InEachFormat(tables[2], options), text => Assert.Equal(1, Count(text, "Mine.")));
+
+        // The caller can also say that the numbers need no note.
+        var silent = new TableBlock(Rounded(options, 3, 0)) { RoundedDigits = null };
+        Assert.All(InEachFormat(silent, options), text => Assert.Equal(0, Count(text, "rounded")));
+    }
+
+    [Fact]
+    public void ANoteOfTheCallerStaysWhenTheOneAboutRoundingDoesNotApply()
+    {
+        var options = new ContentOptions { MaxColumns = 2 };
+        var table = new TableBlock(Rounded(options, 3, 1)) { Notes = ["Some numbers are rounded by hand."] };
+
+        Assert.Equal(
+            "c0  ...  c2\n--  ---  --\n 1  ...   1\n\nSome numbers are rounded by hand.\n1 of 3 columns is not shown.\n",
+            TextContentWriter.Render(table, options));
+        Assert.All(InEachFormat(table, options), text => Assert.Equal(1, Count(text, "rounded")));
+    }
+
+    [Theory]
+    [InlineData(0, 40, 1)]
+    [InlineData(0, 100, 1)]
+    [InlineData(1, 40, 1)]
+    [InlineData(1, 100, 1)]
+    [InlineData(2, 40, 0)]
+    [InlineData(2, 100, 1)]
+    [InlineData(5, 40, 1)]
+    [InlineData(5, 100, 1)]
+    public void ATerminalThatIsTooNarrowForTheRoundedColumnHasNoNote(int rounded, int width, int notes)
+    {
+        // Each column needs 10 terminal cells and 2 before the next one, so 40 hold the first two, the mark and the last.
+        var table = TableBlock.Create(
+            ContentOptions.Default,
+            [1],
+            [.. Enumerable.Range(0, 6).Select(column => new ContentColumn<int>($"column {column}  ", _ => column == rounded ? 1.23456789 : 1))]);
+        using var output = new StringWriter { NewLine = "\n" };
+        using (var page = new ConsoleContentWriter(output) { Terminal = new() { Width = width } })
+        {
+            page.Write(new TableBlock(table) { CanDropColumns = true });
+        }
+
+        var text = output.ToString().ReplaceLineEndings(" ");
+        Assert.Equal(notes, Count(text, "Some numbers are rounded"));
+        Assert.Equal(width is 40 ? 1 : 0, Count(text, "3 of 6 columns do not fit"));
+    }
+
+    [Fact]
+    public void ATableWithNoRowsHasNoNoteOfRoundingUnlessTheCallerAsks()
+    {
+        var table = new TableBlock(TableBlock.Create(ContentOptions.Default, [], new ContentColumn<double>("a", value => value))) { EmptyText = "None." };
+
+        Assert.All(InEachFormat(table, ContentOptions.Default), text => Assert.Equal(0, Count(text, "rounded")));
+        Assert.All(InEachFormat(new(table) { RoundedDigits = 6 }, ContentOptions.Default), text => Assert.Equal(1, Count(text, "rounded")));
+    }
+
     [Fact]
     public void ACopyHasEachPropertyOfTheOriginal()
     {
@@ -127,6 +252,36 @@ public sealed class TableBlockTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new OmittedRows(-1, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new OmittedRows(0, 0));
     }
+
+    /// <summary>A table with one row that can lose columns. Only the columns with these numbers lose digits.</summary>
+    private static TableBlock Rounded(ContentOptions options, int columns, params int[] rounded) =>
+        new(TableBlock.Create(
+            options,
+            [1],
+            [.. Enumerable.Range(0, columns).Select(column => new ContentColumn<int>($"c{column}", _ => rounded.Contains(column) ? 1.23456789 : 1))]))
+        {
+            CanDropColumns = true,
+        };
+
+    /// <summary>The table as text, for a wide terminal, as Markdown and as HTML.</summary>
+    private static string[] InEachFormat(TableBlock table, ContentOptions options)
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using (var page = new ConsoleContentWriter(output, options) { Terminal = new() { Width = 200, UsesEscapes = true } })
+        {
+            page.Write(table);
+        }
+
+        return
+        [
+            TextContentWriter.Render(table, options),
+            output.ToString(),
+            MarkdownContentWriter.Render(table, options),
+            HtmlContentWriter.Render(table, options),
+        ];
+    }
+
+    private static int Count(string text, string part) => text.Split(part).Length - 1;
 
     private static TableBlock Table(ContentOptions options, params double[] values) =>
         TableBlock.Create(options, values, new ContentColumn<double>("Value", value => value));

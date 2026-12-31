@@ -191,12 +191,6 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
 
     private void WriteTable(TableBlock table)
     {
-        var notes = table.Notes.Select(note => Show(note));
-        if (table.RoundedDigits is { } digits)
-        {
-            notes = notes.Append(Show(TableNotes.Rounded(digits, options)));
-        }
-
         TableText.Write(
             new TextTable
             {
@@ -205,7 +199,10 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 AlignsEnd = [.. table.Columns.Select(column => column.Alignment is CellAlignment.End)],
                 Rows = [.. table.Rows.Select(row => (StyledText[])[.. row.Select(cell => Show(cell))])],
                 Omitted = table.Omitted is { } omitted ? (omitted.Index, Show(TableNotes.Omitted(omitted, options))) : null,
-                Notes = [.. notes],
+                Notes = [.. table.Notes.Select(note => Show(note))],
+                RoundedNote = table.RoundedDigits is { } digits
+                    ? (first, last) => table.SaysRounded(first, last) ? Show(TableNotes.Rounded(digits, options)) : default(StyledText?)
+                    : null,
                 EmptyMessage = table.EmptyText is { } text ? Show(text) : default(StyledText?),
                 DroppedColumns = table.CanDropColumns ? (count, total, isTooWide) => Show(TableNotes.Dropped(count, total, isTooWide, options)) : null,
                 MostColumns = options.MaxColumns ?? int.MaxValue,

@@ -263,6 +263,7 @@ public sealed class ResultWriter<T>
             Notes = [.. table.Notes.Select(Show)],
             Omitted = table.Omitted,
             RoundedDigits = table.RoundedDigits,
+            RoundedColumns = table.RoundedColumns, // After RoundedDigits, which clears it.
             CanDropColumns = table.CanDropColumns,
         };
     }
