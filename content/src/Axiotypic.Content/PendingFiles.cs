@@ -57,7 +57,8 @@ internal sealed class PendingFiles : IDisposable
 
     /// <summary>
     /// Puts each file in its place, over any old one. The first goes last, so that a document never links to an image that is not
-    /// there yet. If one cannot take its place, the old files come back and the new ones go away.
+    /// there yet. If one cannot take its place, the old files come back and the new ones go away. Nothing else may write to the same
+    /// places meanwhile, because this would undo that too.
     /// </summary>
     public void Keep()
     {
@@ -70,13 +71,15 @@ internal sealed class PendingFiles : IDisposable
                 var (content, path) = _files[^1];
 
                 // Nothing can fail after the last file takes its place, so nothing has to bring back the file that it replaces.
-                var old = _files.Count > 1 ? SetAside(path) : null;
+                var isLast = _files.Count is 1;
+                var old = isLast ? null : SetAside(path);
                 if (old is not null)
                 {
                     changed.Add((path, old));
                 }
 
-                File.Move(content.Name, path, overwrite: true);
+                // Replace only what can come back. A link to a directory is not a file, so it has no second name and must stay.
+                File.Move(content.Name, path, overwrite: isLast || old is not null);
                 if (old is null)
                 {
                     changed.Add((path, null));

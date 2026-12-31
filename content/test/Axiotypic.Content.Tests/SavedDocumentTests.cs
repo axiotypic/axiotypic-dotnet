@@ -271,6 +271,34 @@ public sealed class SavedDocumentTests : IDisposable
         }
     }
 
+    /// <summary>An image cannot replace a link to a directory, as it cannot replace a directory.</summary>
+    [Theory]
+    [InlineData("a.svg", "b.svg")]
+    [InlineData("b.svg", "a.svg")]
+    public void ALinkToADirectoryStaysAndTheOtherImageComesBack(string linked, string other)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets only some users make a symbolic link.");
+        var path = Path.Combine(_root, "report.md");
+        File.WriteAllText(path, "old");
+        _ = Directory.CreateDirectory(Images);
+        File.WriteAllText(Path.Combine(Images, other), "old");
+        _ = Directory.CreateDirectory(Path.Combine(_root, "shared"));
+        var link = Path.Combine(Images, linked);
+        _ = File.CreateSymbolicLink(link, Path.Combine("..", "shared"));
+
+        Assert.Throws<IOException>(() => MarkdownContentWriter.Save(
+            path,
+            page =>
+            {
+                page.Write(Figure("new", "A"));
+                page.Write(Figure("new", "B"));
+            },
+            new ImageFolder(Images, "images")));
+
+        Assert.Equal(Path.Combine("..", "shared"), new FileInfo(link).LinkTarget);
+        Assert.Equal([($"images/{other}", "old"), ("report.md", "old")], Contents());
+    }
+
     [Fact]
     public void AnImageThatAnotherProgramHasOpenKeepsEveryOldFileOnWindows()
     {

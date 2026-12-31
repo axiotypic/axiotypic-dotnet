@@ -85,6 +85,10 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// like that. To avoid both, give each run a new directory in <paramref name="images"/>. An old image that cannot come back
     /// after an error stays beside its place, under a name that ends in <c>.tmp</c>.
     /// </para>
+    /// <para>
+    /// Finish one save before you start another with the same directory of images, in this program or in any other. If two overlap
+    /// and one fails, it can bring back old images over those of the other. A new directory for each run avoids that too.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>

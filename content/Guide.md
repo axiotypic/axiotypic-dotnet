@@ -289,7 +289,12 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
 
 The new images take their places one at a time, and the document takes its place last. Someone who reads the old document
 at that moment can see a new image in it, or find one missing. If the program is stopped from outside then, the old
-document stays like that. To avoid both, give each run a directory of its own:
+document stays like that.
+
+Two saves with the same directory of images must not overlap, even if they are in different programs. If one of them
+fails, it can bring back old images over the new ones of the other.
+
+To avoid all of this, give each run a directory of its own:
 
 ```csharp
 var run = $"{Guid.NewGuid():N}";
