@@ -247,6 +247,11 @@ errors.
 
 - **Separation.** If the predictors [separate the outcomes](separation.qmd), the fit without groups has no finite
   estimate. The code then gives this reason instead of a fit.
+- **Separation by the groups.** The deviations of the groups can also separate the outcomes, for example if each person
+  gives the same yes-or-no answer every time. The likelihood then stays above a positive value however large the variances
+  become, so it may have no maximum. The code still gives a fit, with a
+  [warning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#groups-that-separate-the-answers).
+  Do not rely on its variances or on the size of its coefficients.
 - **Several maxima.** The likelihood can have more than one maximum, and the search can stop at a lower one. This is most
   common if a slope varies between a few groups. The code has a setting that [searches from several
   points](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#search-from-several-starting-points).
