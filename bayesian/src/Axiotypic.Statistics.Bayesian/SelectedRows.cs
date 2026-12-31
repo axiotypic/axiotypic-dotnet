@@ -162,7 +162,8 @@ internal static class SelectedRows
                 Operation.BinomialOfLog or Operation.BinomialOfLogit or Operation.BinomialOfProbit or
                 Operation.BinomialOfCloglog or Operation.InverseCloglog or Operation.LogInverseCloglog or
                 Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BetaShapeFromCloglog or
-                Operation.BetaShapeFromCloglogSurvival or Operation.Poisson or Operation.NormalData or Operation.ValueRange =>
+                Operation.BetaShapeFromCloglogSurvival or Operation.Poisson or Operation.NormalData or Operation.ValueRange or
+                Operation.LogProbability =>
                 ByElement(node, elements),
             _ => throw new InvalidOperationException("Unknown graph operation."),
         };
@@ -181,6 +182,7 @@ internal static class SelectedRows
                 node.Indices is null ? null : Take(node.Indices, elements))
             {
                 Ranges = node.Ranges?.SelectRows(elements),
+                Check = node.Check?.SelectRows(elements),
             };
 
             Expr Operand(Expr operand) => operand.Length == node.Length ? Read(operand, elements) : _kept[operand].Value;
