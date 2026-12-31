@@ -402,6 +402,23 @@ public sealed class UnknownScaleTests
     }
 
     [Fact]
+    public void ReadingKernelsAndCandidatesCannotChangePredictions()
+    {
+        var plan = GaussianProcessRegressors.UnknownScale([Kernels.Constant(4), Kernels.Linear(1)], [1, 1], 0,
+            new VarianceScalePrior(1, 1));
+        var first = plan.Kernels[0];
+        ReadOnlyLists.TryReplaceFirst(plan.Kernels, plan.Kernels[1]);
+        Assert.Same(first, plan.Kernels[0]);
+
+        var model = plan.Fit(Rows(1, 1), [2], cancellationToken: Token);
+        var query = Rows(1, 2);
+        var before = model.Predict(query);
+        Assert.Equal(26.0 / 9, before[0], 1e-14);
+        ReadOnlyLists.TryReplaceFirst(model.Candidates, model.Candidates[1]);
+        Assert.Equal(before, model.Predict(query));
+    }
+
+    [Fact]
     public void PointPredictionsUseThePosteriorKernelProbabilities()
     {
         // For a prior with one degree of freedom the response has a Cauchy distribution.

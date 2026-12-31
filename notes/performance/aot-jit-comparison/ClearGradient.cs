@@ -13,7 +13,8 @@ using Axiotypic.Statistics.Distributions;
 // Times NUTS on a Poisson regression written by hand. The cases give the same draws and differ only in how they set the
 // gradient to zero and call Math.Exp. Test one case in each process, because the JIT optimizes the density for the case
 // that it has seen.
-var mode = args is ["clear" or "fill" or "delegate"] ? args[0] : throw new ArgumentException("Name one case: clear, fill or delegate.");
+var mode = args is ["fill" or "clear" or "fill-delegate" or "clear-delegate"]
+    ? args[0] : throw new ArgumentException("Name one case: fill, clear, fill-delegate or clear-delegate.");
 const int Rows = 5_000;
 const int Columns = 20;
 var random = new Philox(5);
@@ -32,7 +33,8 @@ for (var i = 0; i < Rows; i++)
     counts[i] = random.NextPoisson(Math.Exp(eta));
 }
 
-var target = new PoissonDensity(design, counts, Columns, mode != "fill", mode == "delegate" ? Math.Exp : null);
+var target = new PoissonDensity(design, counts, Columns, mode is "clear" or "clear-delegate",
+    mode is "fill-delegate" or "clear-delegate" ? Math.Exp : null);
 var options = new NutsOptions(3) { Chains = 1, Warmup = 200, Draws = 200, MaxDegreeOfParallelism = 1 };
 
 // Two runs give the JIT time to finish optimizing. The median is over the next three.

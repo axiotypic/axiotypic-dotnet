@@ -89,12 +89,18 @@ The set of blocks is small and closed:
 | `ListBlock` | `-` or `1.` | List | `<ul>` or `<ol>` |
 | `TableBlock` | Aligned columns | Pipe table | `<table>` with header cells |
 | `CodeBlock` | Indented | Fenced | `<pre>` |
+| `EquationBlock` | Text such as `beta[1]` | TeX between `$$` | `<math>` |
 | `CalloutBlock`, a note or a warning | `Warning:` | Quote with a bold label | Paragraph with a class |
 | `ImageBlock` | Description and a link to a file | Image file beside the document | `<img>` |
 | `RawBlock`, markup for one format | Its alternative | The markup, or its alternative | The markup, or its alternative |
 
-Text inside a block is `RichText`: plain, strong, emphasized or code, with an optional link. A table cell holds only
-`RichText`, because a Markdown table can hold nothing else.
+Text inside a block is `RichText`: plain, strong, emphasized or code, with an optional link. It can also hold an equation.
+A table cell holds only `RichText`, because a Markdown table can hold nothing else.
+
+An author writes an equation once, in a [small part of TeX](../content/Guide.md#write-an-equation). One parser reads it
+into a tree, and each writer makes its own format from that tree. So no writer passes on TeX that it did not read, and a
+command outside that part of TeX is an error in every format. HTML gets MathML, which needs no script, so the content
+security policy of a page stays as it is.
 
 ```csharp
 public sealed class DoseSummary(string drug, double mean, double lower, double upper) : IContentSource
@@ -472,6 +478,13 @@ Most values come from data that somebody else may have written. Follow the
   matter.
 - **Quarto.** It replaces a shortcode such as `{{< env HOME >}}` even inside code, so a value could put a file or an
   environment variable in the page. Write code that holds one as HTML, with a reference in place of the `<`.
+- **Equations.** `Equation.Text` turns a name from data into TeX that shows it as it is. The Markdown writer makes its TeX
+  from the tree, with each special character as a sign of its own, so a name cannot end the equation or start a command.
+- **Equations on GitHub.** Pandoc finds the dollar signs first and leaves the TeX between them alone. GitHub reads the
+  Markdown first and then looks for dollar signs, so it removes the backslash of `\_` or `\$`. The TeX has only commands
+  that are words, which both read. An ordinary dollar sign gets an empty tag after it if a later one could end an equation.
+- **Equations in Word and Typst.** Quarto has Pandoc translate the TeX for these. If Pandoc does not know a command, the
+  reader sees the TeX of the whole equation. So each command must be one that Pandoc, MathJax, KaTeX and LaTeX all know.
 - **HTML.** Encode all text and attributes. Put images in `<img>`, and write no script. A complete page also has a
   content security policy that blocks scripts and external images. Links can still lead to other pages.
 - **Links.** Accept `http`, `https` and `mailto` from a caller, and refuse others such as `javascript`. Only the writer

@@ -78,6 +78,30 @@ public sealed class MatrixIpfFailureTests
     }
 
     [Fact]
+    public void AScoreProductBelowTheSmallestDoubleCannotHideAForcedZero()
+    {
+        // The first mean is one. Adding half the second mean must still give one.
+        var design = Design([[1, 0], [1, 0.5]]);
+        var problem = SufficientStatistics.Create(design, [1, 1], Offset.Fixed([0, Math.Log(double.Epsilon)]));
+        Failure(MatrixIpf.Fit(problem, new IpfOptions { MaxSweeps = 2 }, Token), MatrixFitError.NumericalFailure);
+    }
+
+    [Fact]
+    public void AScoreProductRoundedToASubnormalCannotHideAForcedZero()
+    {
+        // Subtracting the first equation from the second gives 0.4 times the last two means equal to zero.
+        var design = Design([[1, 0.6, -1], [1, 1, -0.6]]);
+        var log = Math.Log(double.Epsilon);
+        var problem = SufficientStatistics.Create(design, [1, 1], Offset.Fixed([0, log, log]));
+        Failure(MatrixIpf.Fit(problem, new IpfOptions { MaxSweeps = 2 }, Token), MatrixFitError.NumericalFailure);
+
+        // Exact opposites can cancel without rounding, even at this scale.
+        var balanced = Design([[1, 1, -1], [1, -1, 1]]);
+        var feasible = SufficientStatistics.Create(balanced, [1, 1], Offset.Fixed([0, log, log]));
+        Assert.IsType<MatrixFitResult.Regular>(MatrixIpf.Fit(feasible, new IpfOptions(), Token));
+    }
+
+    [Fact]
     public void AScoreAtItsUpperBoundCannotGiveAFiniteFitEvenWhenTheErrorsAreSmall()
     {
         // A total of ten and a score of ten force the first count to zero.

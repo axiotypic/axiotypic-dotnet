@@ -73,6 +73,7 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
             Namespace = ValueTypesGenerator.GetNamespace(converter),
             ParentClass = parent,
             ValueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            ValueTypeShortName = valueType.Name,
             StoreTypeName = storeType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
         };
 
@@ -145,7 +146,7 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         if (problem is not null)
         {
             spec.Diagnostic = EquatableDiagnostic.Create(
-                Diagnostics.UnsupportedEfCoreValueConverter, syntax.Identifier.GetLocation(), converter.Name, problem);
+                Diagnostics.UnsupportedEfCoreValueConverter, syntax.Identifier.GetLocation(), compilation, converter.Name, problem);
         }
 
         return spec;
@@ -224,9 +225,13 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
                             /// </summary>
                             /// <param name="value">The value to convert.</param>
                             /// <returns>The store form of <paramref name="value"/>.</returns>
+                            /// <exception cref="{{GlobalTypes.InvalidOperationException}}"><see cref="FromStore"/> could not read the store
+                            /// form of <paramref name="value"/>, for example because the value is uninitialized.</exception>
                             public static {{spec.StoreTypeName}} ToStore({{spec.ValueTypeName}} value)
                             {
-                                return {{toStore}};
+                                var store = {{toStore}};
+                                EnsureReadable(store);
+                                return store;
                             }
 
                             /// <summary>
@@ -237,6 +242,23 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
                             public static {{spec.ValueTypeName}} FromStore({{spec.StoreTypeName}} value)
                             {
                                 return {{fromStore}};
+                            }
+                            """);
+
+        // Check every value, not only the default. A conversion can lose a fraction and leave a zero that the type rejects.
+        writer.WriteBlock($$"""
+                            private static void EnsureReadable({{spec.StoreTypeName}} store)
+                            {
+                                try
+                                {
+                                    _ = FromStore(store);
+                                }
+                                catch ({{GlobalTypes.Exception}} exception)
+                                {
+                                    throw new {{GlobalTypes.InvalidOperationException}}(
+                                        "Cannot store this {{spec.ValueTypeShortName}}, because it could not be read back. Use a nullable property for a missing value.",
+                                        exception);
+                                }
                             }
                             """);
 

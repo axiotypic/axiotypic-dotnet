@@ -48,6 +48,14 @@ internal static class AttemptContent
             "the held-out responses."));
     }
 
+    /// <summary>Says that the progress callback threw, so that nobody takes this for a failed fit.</summary>
+    /// <param name="content">The attempts and any warnings.</param>
+    /// <param name="failure">What the callback threw, or null.</param>
+    /// <param name="options">The culture for the text.</param>
+    public static RichContent WithProgressFailure(this RichContent content, Exception? failure, ContentOptions options) =>
+        failure is null ? content : content.Add(new CalloutBlock(CalloutKind.Note,
+            options.Text($"The progress callback threw {failure.GetType().Name} and got no more reports. This changed no result.")));
+
     // A failure's message can quote data from the caller.
     public static string Status(RefitStatus status, Exception? failure) =>
         failure is null ? status.ToString() : $"{status} ({failure.GetType().Name})";

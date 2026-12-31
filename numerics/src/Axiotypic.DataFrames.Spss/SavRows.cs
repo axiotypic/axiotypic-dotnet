@@ -12,10 +12,10 @@ internal sealed class SavRows
 
     // The codes in a compressed file that do not stand for a small number.
     private const byte Padding = 0;
-    private const byte End = 252;
-    private const byte NextCell = 253;
-    private const byte Spaces = 254;
-    private const byte Missing = 255;
+    internal const byte End = 252;
+    internal const byte NextCell = 253;
+    internal const byte Spaces = 254;
+    internal const byte Missing = 255;
 
     private readonly ReadOnlyMemory<byte> _data;
     private readonly SavDictionary _dictionary;
