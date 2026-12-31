@@ -27,6 +27,9 @@ internal sealed partial class MixedDesign
     // Standard deviations of the group effects in a ladder, in units of the residuals.
     private static readonly double[] s_rungs = [0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 1e4];
 
+    // Standard deviations of correlated group effects at a starting point, in units of the residuals.
+    private static readonly double[] s_correlatedEffects = [10, 100];
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
@@ -140,6 +143,29 @@ internal sealed partial class MixedDesign
         int[] alone = terms.Length > 1 ? terms : [];
         return alone.Select(term => (int?)term).Prepend(null)
             .Select(term => Array.ConvertAll(s_rungs, size => Uncorrelated(size, term)));
+    }
+
+    // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. All correlations are
+    // positive in the first pair of points for a term. In each other pair, one column has the opposite sign. This gives each two
+    // columns both signs, and the number of points grows only in proportion to the number of columns.
+    internal IEnumerable<double[]> Correlated()
+    {
+        foreach (var (first, order) in FactorBlocks.Where(block => block.Order > 1))
+        {
+            for (var opposite = 0; opposite < order; opposite++)
+            {
+                foreach (var size in s_correlatedEffects)
+                {
+                    var point = Uncorrelated(s_rungs[0]);
+                    for (var j = 0; j < order; j++)
+                    {
+                        point[first + Packed(j, 0)] = j > 0 && j == opposite ? -size : size;
+                    }
+
+                    yield return point;
+                }
+            }
+        }
     }
 
     // For counts, a likelihood at the usual coefficients says little about a size of the group effects. So search from a few extreme

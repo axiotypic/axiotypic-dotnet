@@ -2689,16 +2689,23 @@ The first step of a search can be long. It can cross a low point to a maximum th
 start, and miss a better one nearby. So if a search ends beyond the sizes next to its start, the solver starts there
 again and stays between those sizes until it finds a maximum. It then continues without these limits.
 
+At these sizes, the columns of a term have no correlations. A maximum with a strong correlation may not show there. So
+for each `Covariance.Unstructured` term with two or more columns, the solver also searches from points with correlations
+close to 1 or -1. The group deviations there are 10 or 100 residual standard deviations, and the other terms stay small.
+For each of the two sizes, there is one point where all correlations are positive. There is also one for each column
+after the first, where that column has the opposite sign. An intercept and a slope that vary together therefore add four
+searches.
+
 A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
 and `Iterations` counts the steps of the attempt that gave the result. With
 [`UseSeveralStarts`](#search-from-several-starting-points), the solver always does this for a Gaussian model.
 
 This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
 of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
-low, and no other was more than 0.01 too low. We also compared 2,700 models that have several group variances with
-searches from all 12 sizes. 11 results were too low, by up to 1.7. Nine of the 11 have an intercept and a slope that vary
-together. There, the best of the 12 sizes does not always lead to the highest maximum, and `UseSeveralStarts` does not
-help.
+low, and no other was more than 0.01 too low. We also fitted 22,600 small random models with several group variances,
+again with many difficult ones. We compared each with more than 100 other searches, 40 of them from random points. 35
+results were too low, by up to 5.4. An intercept and a slope vary in all 35. With `UseSeveralStarts`, 19 were too low, by
+up to 4.0.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search
