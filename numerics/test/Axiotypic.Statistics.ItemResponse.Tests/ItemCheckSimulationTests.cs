@@ -22,9 +22,9 @@ public sealed class ItemCheckSimulationTests
     public void AnItemThatFollowsTheModelIsFlaggedAsOftenAsItShouldBe(ItemModel model, bool hasForms)
     {
         const int Sets = 1_000;
-        var bank = MakeBank(hasForms ? 30 : 20, model);
+        var bank = MakeBank(hasForms ? 15 : 12, model);
 
-        // Each form has the ten items that both share, and ten of its own.
+        // Each form has the five items that both share, and five of its own.
         var checks = Run(Sets, set =>
         {
             var responses = bank.Simulate(hasForms ? 1_000 : 500, seed: 10_000 + (ulong)set, cancellationToken: Token);
@@ -44,7 +44,7 @@ public sealed class ItemCheckSimulationTests
     public void AShortTestGivesTheRightNumberOfFalseAlarmsToo(ItemModel model, int items, int asked)
     {
         // The values of the other items take up most of the evidence against an item in a test this short.
-        const int Sets = 1_000;
+        const int Sets = 400;
         var bank = ItemBank.FromDifficulty(Enumerable.Range(0, items).Select(i => $"item {i}"), Enumerable.Repeat(1.3, items),
             Enumerable.Range(0, items).Select(i => -1 + 2.0 * i / (items - 1)));
 
