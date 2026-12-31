@@ -126,6 +126,32 @@ public sealed class TukeyTestTests
     }
 
     [Fact]
+    public void ALowLevelOfThreeGroupsKeepsItsDigits()
+    {
+        // The probability of a studentized range below a small q is √3 q² / (2π) for three groups. The standard error is
+        // √3 × 1e300, so half the width at a level L is √(π √3 L) × 1e300.
+        var pair = TukeyTest.PairwiseMeans<double>([[-1e300, 1e300], [0], [0]], 1e-300).Comparisons[0];
+        var half = Math.Sqrt(Math.PI * Math.Sqrt(3.0)) * 1e150;
+        AssertClose(-half, pair.ConfidenceInterval.Lower, ProbabilityTolerance);
+        AssertClose(half, pair.ConfidenceInterval.Upper, ProbabilityTolerance);
+    }
+
+    [Fact]
+    public void AnIntervalAllowsForADifferenceAndAWidthOfVeryDifferentSizes()
+    {
+        // The width is too small to move the ends.
+        var pair = Assert.Single(TukeyTest.PairwiseMeans<double>([[-1e-5, 1e-5], [1.5e308]]).Comparisons);
+        Assert.Equal((-1.5e308, -1.5e308), pair.ConfidenceInterval);
+
+        // The difference is too small to move them. The standard error is √3 × 1e300, and with one degree of freedom the
+        // 0.975 quantile of t is tan(0.475 π).
+        pair = Assert.Single(TukeyTest.PairwiseMeans<double>([[-1e300, 1e300], [1e-10]]).Comparisons);
+        var half = Math.Tan(0.475 * Math.PI) * Math.Sqrt(3.0) * 1e300;
+        AssertClose(-half, pair.ConfidenceInterval.Lower, ProbabilityTolerance);
+        AssertClose(half, pair.ConfidenceInterval.Upper, ProbabilityTolerance);
+    }
+
+    [Fact]
     public void AMeanThatRoundsDoesNotLookLikeADifference()
     {
         // The rounded sum of some of these groups divided by their size is not the value itself.
@@ -348,6 +374,11 @@ public sealed class TukeyTestTests
         // The pair of ordinary size is not affected.
         Assert.Equal(-2.0, pairs[1].Difference);
         Assert.True(double.IsFinite(pairs[1].ConfidenceInterval.Lower) && pairs[1].PValue > 0.0);
+
+        // All the pairs share the spread within the groups.
+        var spread = TukeyTest.PairwiseMeans<BigInteger>([[1, 2], [0, huge], [5, 6]]);
+        Assert.True(double.IsNaN(spread.PooledVariance));
+        Assert.All(spread.Comparisons, pair => Assert.True(double.IsNaN(pair.PValue) && double.IsNaN(pair.StandardError)));
     }
 
     [Fact]

@@ -40,7 +40,9 @@ public static class TukeyTest
     /// <para>
     /// If no group has any spread, different means give a p-value of zero, equal means give NaN, and each interval is the
     /// difference alone. The differences between large integers or decimals are kept, as in <see cref="TTest"/>. If a
-    /// difference is too large for a <see cref="double"/>, the results of that pair can be NaN.
+    /// difference between two means is too large for a <see cref="double"/>, the results of that pair can be NaN. If the
+    /// spread within a group is too large, the pooled variance and every standard error, p-value and interval can be NaN,
+    /// because all the pairs share it.
     /// </para>
     /// <para>
     /// With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four degrees of
