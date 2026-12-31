@@ -9,6 +9,7 @@
     <Compile Include="CustomDistributionTests.fs" />
     <Compile Include="CustomCountDistributionTests.fs" />
     <Compile Include="BestFitTests.fs" />
+    <Compile Include="CompareChainsTests.fs" />
     <Compile Include="ModelScopeTests.fs" />
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="ExpressionLookupTests.fs" />
@@ -19,6 +20,7 @@
     <Compile Include="ProbabilityPriorTests.fs" />
     <Compile Include="ModelProgramTests.fs" />
     <Compile Include="CurveTests.fs" />
+    <Compile Include="CurveGuideTests.fs" />
     <Compile Include="GlobeTests.fs" />
     <Compile Include="HunterTests.fs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.fs" Link="ReferencePopulation.fs" />
@@ -33,6 +35,7 @@
     <Compile Include="ForecastValidationTests.fs" />
     <Compile Include="CrossValidationTests.fs" />
     <Compile Include="GroupAverageTests.fs" />
+    <Compile Include="ZeroSumEffectsTests.fs" />
     <Compile Include="SamplingOperationTests.fs" />
     <Compile Include="ReplicationTests.fs" />
     <Compile Include="BayesianLogitTests.fs" />

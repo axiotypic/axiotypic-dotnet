@@ -42,6 +42,8 @@ public enum RandomStreamOperation
     LearningCandidate = 260,
     /// <summary>Shuffling outcomes to test a model search. The job is the zero-based permutation.</summary>
     LearningOutcomePermutation = 261,
+    /// <summary>Choosing the first centers of clusters. The job is the zero-based start.</summary>
+    LearningClusterStart = 262,
     /// <summary>Drawing bootstrap samples. The job is the zero-based replicate.</summary>
     NumericsBootstrap = 512,
     /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>
@@ -52,6 +54,8 @@ public enum RandomStreamOperation
     NumericsForecast = 515,
     /// <summary>Simulating studies. The run is the size of the study and the job is its zero-based number.</summary>
     NumericsStudySimulation = 516,
+    /// <summary>Simulating people who answer a test. The job is the zero-based person.</summary>
+    NumericsItemResponses = 517,
     /// <summary>Regression block bootstrap replicates.</summary>
     RegressionBlockBootstrap = 0x424C4F4B,
     /// <summary>Fixed-effect parametric bootstrap replicates.</summary>

@@ -67,6 +67,15 @@ let large = Math.ScaleB(1., 100)
 start.Then(Regressors.Ridge(penalty = 4.)).Fit(factorial, [| -3.; -1.; 3.; 5.; -3.; -1.; 3.; 5. |])
 |> check "ridge with cancellation" 1. SavedTrainingData.Derived (matrix 2 [| large; -3. * large |])
 
+// Both columns have Σx² = 4 and mean 0, and Σxy is 12 and 4. So the lasso slopes are (12 − 6) / 4 and 0. With a ratio of
+// 0.5, they are (12 − 6) / (4 + 6) and 0. The mean of the targets is 5.
+let factors = matrix 2 [| -1.; -1.; -1.; 1.; 1.; -1.; 1.; 1. |]
+let corner = matrix 2 [| 1.; 1. |]
+let lasso = Regressors.Lasso(penalty = 6.).Fit(factors, [| 1.; 3.; 7.; 9. |])
+lasso.Predict(corner)[0] |> near "lasso" 6.5
+let net = Regressors.ElasticNet(penalty = 12., l1Ratio = 0.5).Fit(factors, [| 1.; 3.; 7.; 9. |])
+net.Predict(corner)[0] |> near "elastic net" 5.6
+
 // Rows wide enough to use vector instructions. The targets are 1 + Σ(j + 1)xⱼ with no noise, so least squares finds that
 // rule. A new row of ones gives 1 + 45.
 let width = 9
@@ -315,6 +324,63 @@ near "held-out class log loss" (2. * log 2.) folds.PooledScore
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])
 near "float query" 4.5 (numeric.Predict(matrix 1 [| 2.f |])[0])
 near "decimal query" 4.5 (numeric.Predict(matrix 1 [| 2m |])[0])
+
+// Two clusters with the means 1 and 9, from a seed and from given centers. The row 5 is halfway, so the first center wins.
+let visits = matrix 1 [| 0.; 2.; 8.; 10. |]
+let clusters = Clusterers.KMeans(clusters = 2).Fit(visits, FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2))
+
+let center (model: KMeansModel) (cluster: int) =
+    let values = Array.zeroCreate<float>(model.ClusterCount * model.FeatureCount)
+    model.Centers.FlattenTo(values.AsSpan())
+    values[cluster]
+
+near "k-means sum" 4. clusters.SumOfSquaredDistances
+near "k-means centers" 9. (max (center clusters 0) (center clusters 1))
+let given = Clusterers.KMeansFrom(matrix 1 [| 0.; 10. |]).Fit visits
+near "first given center" 1. (center given 0)
+near "cluster of a tie" 0. (float (given.Assign(matrix 1 [| 5. |])[0]))
+near "cluster of a float query" 1. (float (given.AssignNumeric(matrix 1 [| 6.f |])[0]))
+
+// The new rows must get the clusters 0, 0 and 1.
+let checkClusters
+    (label: string)
+    (rows: Tensor<float>)
+    (save: Stream -> unit)
+    (load: Stream -> 'Model)
+    (assign: 'Model -> Tensor<float> -> int array)
+    (model: 'Model)
+    =
+    use file = new MemoryStream()
+    save file
+    file.Position <- 0L
+    let loaded = load file
+    let expected (assigned: int array) = assigned.AsSpan().SequenceEqual(ReadOnlySpan [| 0; 0; 1 |])
+
+    if not (expected (assign model rows)) || not (expected (assign loaded rows)) then
+        failwith (label + ": a row has the wrong cluster.")
+
+    Console.WriteLine(label + ": 0 0 1")
+
+let assignCenters (model: KMeansModel) (rows: Tensor<float>) = model.Assign rows
+checkClusters "k-means" (matrix 1 [| 4.; 5.; 6. |]) given.Save KMeansModel.Load assignCenters given
+
+// The rows lie on a line, so one component keeps everything. The new row (5, 5) is their mean, which is halfway.
+let projected =
+    ProjectionPipeline
+        .Start(Transforms.PrincipalComponents(count = 1))
+        .Then(Clusterers.KMeansFrom(matrix 1 [| -6.; 6. |]))
+        .Fit(matrix 2 [| 0.; 0.; 2.; 2.; 8.; 8.; 10.; 10. |])
+
+near "projected center" (sqrt 32.) (center projected.Model 1)
+let assignProjected (model: FittedKMeansPipeline) (rows: Tensor<float>) = model.Assign rows
+
+checkClusters
+    "clusters after a projection"
+    (matrix 2 [| 4.; 4.; 5.; 5.; 6.; 6. |])
+    projected.Save
+    FittedKMeansPipeline.Load
+    assignProjected
+    projected
 
 // Leave one row out. The other two targets have means 4, 2.5 and 2.5.
 let report =

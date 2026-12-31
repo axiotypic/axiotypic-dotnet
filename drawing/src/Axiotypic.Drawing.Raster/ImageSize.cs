@@ -17,7 +17,7 @@ internal readonly record struct ImageSize(int Width, int Height)
 
         var width = Pixels(picture.Size.Width);
         var height = Pixels(picture.Size.Height);
-        if (width is <= 0 or > 65_536 || height is <= 0 or > 65_536 || width * height > 64_000_000)
+        if (!IsAllowed(width, height))
         {
             throw new ArgumentOutOfRangeException(nameof(picture), "The scaled page is empty or too large.");
         }
@@ -26,6 +26,11 @@ internal readonly record struct ImageSize(int Width, int Height)
 
         // A positive dimension still rounds up to one pixel if the product underflows.
         double Pixels(double length) => length == 0 ? 0 : Math.Max(1, Math.Ceiling(length * scale));
+    }
+
+    internal static bool IsAllowed(double width, double height)
+    {
+        return width is > 0 and <= 65_536 && height is > 0 and <= 65_536 && width * height <= 64_000_000;
     }
 
     internal void Validate(Span<byte> destination, int stride)

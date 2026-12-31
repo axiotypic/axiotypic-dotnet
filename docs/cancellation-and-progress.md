@@ -76,7 +76,8 @@ still take seconds to stop on a difficult input.
 
 ### Gaussian process predictions
 
-In MachineLearning, [fitting][fit] accepts a token. Prediction can spend longer than the fit on a single query.
+In MachineLearning, [fitting][fit] accepts a token. A [search for the length scale][length-scale] checks it before each
+trial and inside each fit. Prediction can spend longer than the fit on a single query.
 When training rows carry nearly the same information, the model can need higher precision to calculate a small
 predictive variance. The first such query can evaluate every pair of training rows. Later queries reuse cached values.
 
@@ -295,6 +296,17 @@ before ordering the leaves. In the [comparison of the overloads][cluster-compari
 2,048 scans before its first merge. A request just before scan 33 spared 1,984 scans and every merge.
 A merge update already in progress can finish. Neither call returns a partial tree.
 
+### K-means
+
+A [k-means fit][k-means] checks before it compares each block of rows with centers. A block has at most 256 rows and 256
+centers, and fewer when there are more than 256 features. The fit also checks before it averages each part of the rows.
+A pass that counts the rows of every cluster can finish. A canceled fit returns no centers. `Assign` and `AssignInto`
+check before they read the features and before each block. If the request comes before the call, the destination of
+`AssignInto` does not change. After a later request, it can hold some results.
+
+After a projection, a `KMeansPipeline` also checks before and after the decomposition that finds the axes, which cannot
+stop on the way. The fit and the assignment of new rows check before they project each row.
+
 ### Differential equation solvers
 
 Both scalar and vector [`Ode.Solve`][ode] calls check after every attempt, including a rejected step.
@@ -422,6 +434,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [workers]: machine-learning-execution.md#parallel-execution
 [rows]: ../bayesian/benchmarks/Row-blocks-performance.md
 [fit]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/ExactGaussianProcessRegressor.cs
+[length-scale]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/EstimatedLengthScaleGaussianProcessRegressor.cs
 [predict]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/ExactGaussianProcessModel.cs
 [gp-cancel]: ../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#cancel-a-prediction
 [noise]: ../learning/benchmarks/Learning-performance.md#little-noise
@@ -462,6 +475,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [clustering]: ../numerics/src/Axiotypic.Statistics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
 [cluster-comparison]: ../numerics/benchmarks/Clustering-performance.md#work-after-a-request
+[k-means]: ../learning/src/Axiotypic.MachineLearning/KMeansSolver.cs
 [ode]: ../numerics/src/Axiotypic.Numerics/DifferentialEquations/Ode.cs
 [ode-calls]: ../numerics/Differential-equations.md#cancel-a-solve
 [ode-comparison]: ../numerics/benchmarks/Differential-equations-performance.md#public-token-overloads

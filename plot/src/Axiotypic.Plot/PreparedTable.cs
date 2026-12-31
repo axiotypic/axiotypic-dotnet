@@ -112,8 +112,15 @@ public sealed class PreparedTable
             throw new ArgumentException("Choose a numeric column.", nameof(name));
         }
 
-        return [.. Enumerable.Range(0, column.Length).Select(row =>
-            column is PreparedColumn<double> samples && !samples.Values.IsValid(row) ? "NaN" : column.ReadExact(row).ToString())];
+        return [.. Enumerable.Range(0, column.Length).Select(row => column.IsPresent(row) ? column.ReadExact(row).ToString() : "NaN")];
+    }
+
+    /// <summary>Says for each row whether a column has a value. The value of a row without one is a placeholder.</summary>
+    /// <exception cref="ArgumentException">The table has no such column.</exception>
+    internal ImmutableArray<bool> Present(string name)
+    {
+        var column = Find(name);
+        return [.. Enumerable.Range(0, column.Length).Select(column.IsPresent)];
     }
 
     private PreparedColumn Find(string name)

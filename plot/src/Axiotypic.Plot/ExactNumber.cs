@@ -90,6 +90,22 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
             : FromDecimal(digits) * PowerOfTen(int.Parse(text.AsSpan(split + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Reads invariant decimal text of any length, with or without an exponent.</summary>
+    public static ExactNumber FromText(string text)
+    {
+        var split = text.AsSpan().IndexOfAny('E', 'e');
+        var digits = split < 0 ? text : text[..split];
+        var exponent = split < 0 ? 0 : int.Parse(text.AsSpan(split + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var point = digits.IndexOf('.', StringComparison.Ordinal);
+        if (point >= 0)
+        {
+            exponent -= digits.Length - point - 1;
+            digits = digits.Remove(point, 1);
+        }
+
+        return FromInteger(BigInteger.Parse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)) * PowerOfTen(exponent);
+    }
+
     /// <summary>Returns ten to a power, which can be negative.</summary>
     public static ExactNumber PowerOfTen(int exponent)
     {

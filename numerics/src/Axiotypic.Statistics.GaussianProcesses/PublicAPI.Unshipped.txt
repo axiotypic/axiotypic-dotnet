@@ -1,1 +1,6 @@
 #nullable enable
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Standard = 0 -> Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Strict = 1 -> Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.GetLengthScaleRange(double smallestInput, double largestInput, Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy accuracy = Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Standard) -> (double Shortest, double Longest)
+static Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.ForLengthScales(double smallestInput, double largestInput, double shortestLengthScale, double longestLengthScale, Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy accuracy = Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Standard, int maximumCount = 1000) -> Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis!

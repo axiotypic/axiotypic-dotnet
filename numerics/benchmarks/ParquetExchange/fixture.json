@@ -1,0 +1,28 @@
+{
+  "columns": [
+    {"name": "row", "kind": "int64", "nullable": false},
+    {"name": "visited", "kind": "date", "nullable": true},
+    {"name": "fee", "kind": "decimal", "nullable": true, "precision": 9, "scale": 2},
+    {"name": "rate", "kind": "decimal", "nullable": true, "precision": 9, "scale": 2},
+    {"name": "count", "kind": "int32", "nullable": true},
+    {"name": "large", "kind": "int64", "nullable": true},
+    {"name": "hours", "kind": "float64", "nullable": true},
+    {"name": "site", "kind": "text", "nullable": true},
+    {
+      "name": "grade",
+      "kind": "category",
+      "nullable": true,
+      "ordered": true,
+      "levels": ["low", "medium", "high", "top"],
+      "labels": {"low": "Below target", "high": "Above target", "top": "Distinction"}
+    }
+  ],
+  "rows": [
+    ["30", "2024-02-29", "1.20", "1.2", "0", "9007199254740993", "0.1", " A ", "high"],
+    ["10", "1960-01-01", "-0.05", "-0.05", null, null, null, "", null],
+    ["50", null, null, null, "7", "0", "0", null, "low"],
+    ["20", "2024-12-31", "0.00", "3", "-3", "-9007199254740993", "2.5", "NA", "medium"],
+    ["40", "2025-01-01", "12.50", "0", "12", "42", "-1.75", "café", "high"]
+  ],
+  "rowGroups": {"rows": 6144, "size": 2048, "grades": [["high", null], ["low"], ["medium", "high"]]}
+}

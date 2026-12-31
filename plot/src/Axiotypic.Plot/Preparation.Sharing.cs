@@ -92,6 +92,9 @@ internal sealed partial class ScalePreparation
 
     private string PanelKey => panel;
 
+    /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
+    public PreparedDomain? FixedLimits => _limits;
+
     private bool Specified => axis is not null || _numeric || IsCategorical;
 
     /// <summary>Unites observations before single-value padding or margins. A panel with no data or axis can inherit any scale.</summary>
@@ -107,6 +110,7 @@ internal sealed partial class ScalePreparation
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
         var tickScale = group.FirstOrDefault(scale => scale.Ticks is not null);
+        var formatScale = group.FirstOrDefault(scale => scale._format is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
             : null;
@@ -139,6 +143,14 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
             }
+            else if (scale._format is not null && formatScale is not null && !scale._format.Equals(formatScale._format))
+            {
+                scale.Conflict(formatScale, PlotDiagnosticCode.InvalidData, "the same tick format");
+            }
+            else if (scale == formatScale && tickScale?.Ticks?.Literal == true)
+            {
+                scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "either literal tick labels or a tick format, not both,");
+            }
 
             // Both fixed limits have the same type. As for equal data limits, one binary float
             // is enough to use short text, regardless of which panel comes first.
@@ -168,8 +180,35 @@ internal sealed partial class ScalePreparation
             scale._reversed = first._reversed;
             scale._limits = limits;
             scale._sharedTicks = sharedTicks;
+            scale._format = formatScale?._format;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;
+        }
+    }
+
+    /// <summary>Gives a group one title, for a guide that is drawn once. Panels with a shared axis each draw their own title.</summary>
+    /// <remarks>
+    /// A title that the caller set comes before the name of a column. Without one, the columns of the whole group follow the rule
+    /// for a single axis, so different names give no title.
+    /// </remarks>
+    public static void ShareTitle(ScalePreparation[] group)
+    {
+        var titled = group.FirstOrDefault(scale => scale._title is not null);
+        foreach (var scale in group.Where(scale => scale._title is not null && scale._title != titled!._title))
+        {
+            scale.Conflict(titled!, PlotDiagnosticCode.InvalidData, "the same title");
+        }
+
+        var first = group[0];
+        foreach (var scale in group)
+        {
+            first.AddName(scale._columnName);
+            first._hasSeveralNames |= scale._hasSeveralNames;
+        }
+
+        foreach (var scale in group)
+        {
+            (scale._title, scale._columnName, scale._hasSeveralNames) = (titled?._title, first._columnName, first._hasSeveralNames);
         }
     }
 
@@ -185,6 +224,7 @@ internal sealed partial class ScalePreparation
         return _kind == other._kind;
     }
 
-    private void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
-        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {name} axis.");
+    /// <summary>Reports a setting in which this panel differs from an earlier one that shares the scale.</summary>
+    public void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
+        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {Place}.");
 }
