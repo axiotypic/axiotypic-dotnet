@@ -80,6 +80,59 @@ public sealed class BayesPlotsTests
         Assert.Throws<ArgumentException>(() => BayesPlots.Forest([]));
     }
 
+    [Theory]
+    [InlineData(0.00001, "0.001%")]
+    [InlineData(0.07, "7%")]
+    [InlineData(0.5, "50%")]
+    [InlineData(0.9, "90%")]
+    [InlineData(0.95, "95%")]
+    [InlineData(0.975, "97.5%")]
+    [InlineData(0.99999, "99.999%")]
+    [InlineData(0.9999999999999999, "99.99999999999999%")]
+    public void ForestNamesTheRequestedLevelAsTheTableDoes(double level, string expected)
+    {
+        var (_, fit) = Fit();
+        foreach (var (interval, kind) in new[] { (SummaryInterval.Central, "central"), (SummaryInterval.Shortest, "shortest") })
+        {
+            var options = new SummaryOptions(level, interval);
+            var table = fit.Quantities.Summary(options, Token);
+            var figure = BayesPlots.Forest(fit.Quantities, options);
+            Assert.EndsWith($"Each line spans the {kind} {expected} credible interval.",
+                FigureText.Description(figure).Split('\n')[0], StringComparison.Ordinal);
+            Assert.StartsWith($"{expected} {kind} interval", table.ToString(), StringComparison.Ordinal);
+            Check(figure, "intervals", Mark.Line(
+                Column.Copy<double>([table[0].Lower, table[0].Upper, double.NaN, table[1].Lower, table[1].Upper]),
+                Column.Copy<string>(["mu", "mu", "twice", "twice", "twice"])));
+        }
+    }
+
+    [Theory]
+    [InlineData(SummaryInterval.Central, "central")]
+    [InlineData(SummaryInterval.Shortest, "shortest")]
+    public void ForestNamesTheRequestedLevelWhenTiedDrawsCoverMore(SummaryInterval interval, string kind)
+    {
+        var model = new Model();
+        model.Observe("y", new Poisson(model.Parameter("rate", new Gamma(1, 4))), Response.Poisson([0]));
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 50 }, cancellationToken: Token);
+        var counts = model.CheckPredictions(fit, "y", 19, cancellationToken: Token).Simulations.Quantities;
+        var options = new SummaryOptions(0.5, interval);
+        var row = Assert.Single(counts.Summary(options, Token));
+        var covered = Assert.Single(counts).Draws().Count(value => value >= row.Lower && value <= row.Upper);
+        Assert.InRange(covered, 60, 100);
+        Assert.Contains($"the {kind} 50% credible interval.", FigureText.Description(BayesPlots.Forest(counts, options)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.00001, "0.001%")]
+    [InlineData(0.95, "95%")]
+    [InlineData(0.99999, "99.999%")]
+    public void RankNamesTheRequestedLevelOfTheBand(double level, string expected)
+    {
+        var (_, fit) = Fit();
+        var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), level, pointCount: 10, iterations: 500, cancellationToken: Token);
+        Assert.Contains($"curves leave the {expected} band", FigureText.Description(BayesPlots.Rank(fit.Quantities, band, 5)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void CompareKeepsTheRankingAndSignedDifferencesWithPairedErrors()
     {

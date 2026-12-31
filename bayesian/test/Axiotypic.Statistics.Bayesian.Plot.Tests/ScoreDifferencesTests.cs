@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics.Tensors;
+using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 using Axiotypic.Plot.Tests;
@@ -94,6 +96,57 @@ public sealed class ScoreDifferencesTests
     }
 
     [Fact]
+    public void CategoriesStayAlignedWhenOnlySomeUnitsHaveWarnings()
+    {
+        var reference = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
+        var candidate = Terms([-1, -2, -4, -4, -1, -3, -5, -4]).Loo(Token);
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["a"] = "A",
+            ["b"] = "B",
+            ["c"] = "B",
+            ["d"] = "A",
+        };
+        var rows = ModelComparison.Compare(reference, candidate).ByUnit(labels);
+        Assert.Equal([false, true, true, false], rows.Select(row => row.Pair.Candidate.HasWarning));
+
+        CheckCategories(rows, ["A", "B"], ("original", "Original score", [0, 3]), ("warning", "Unresolved warning", [1, 2]));
+    }
+
+    // Each case lists the rows in order. A repeated row is a tie, because it has the same pair of scores.
+    [Theory]
+    [InlineData("original:A warning:B")]
+    [InlineData("original:A original:B warning:B")]
+    [InlineData("original:A warning:B original:B warning:A")]
+    [InlineData("refit:B mixed:A refit:A mixed:B")]
+    [InlineData("warning:C original:A mixed:B refit:A original:C original:C mixed:B")]
+    [InlineData("mixed:D refit:C warning:B original:A")]
+    [InlineData("warning:B warning:A warning:B")]
+    public void EveryMixtureOfStatusesKeepsTheCategoriesInOrderOfAppearance(string units)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        var (score, original) = PartlyRefitted();
+        var baseline = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
+        var pairs = ModelComparison.Compare(baseline, score).ByUnit(Predictors);
+        var mixed = ModelComparison.Compare(score, original).ByUnit(Predictors);
+        (string Key, string Label, PairedScore Pair)[] statuses =
+        [
+            ("original", "Original score", pairs[0].Pair),
+            ("refit", "Exact refit", pairs[2].Pair),
+            ("warning", "Unresolved warning", pairs[1].Pair),
+            ("mixed", "Refit and warning", mixed[2].Pair),
+        ];
+        var parts = units.Split(' ').Select(unit => unit.Split(':')).ToArray();
+        var rows = parts.Select(part => (statuses.Single(status => status.Key == part[0]).Pair, part[1])).ToArray();
+        var series = statuses
+            .Select(status => (status.Key, status.Label, Rows: Enumerable.Range(0, parts.Length).Where(i => parts[i][0] == status.Key).ToArray()))
+            .Where(item => item.Rows.Length > 0)
+            .ToArray();
+
+        CheckCategories(rows, parts.Select(part => part[1]).Distinct(StringComparer.Ordinal).ToArray(), series);
+    }
+
+    [Fact]
     public void TheCallerSummarizesEachMultirowUnitAndNamesTheSummary()
     {
         var first = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).ByGroup([81, -5, 81, -5]).Waic(Token);
@@ -114,6 +167,35 @@ public sealed class ScoreDifferencesTests
     public void AFailedRefitKeepsTheOriginalWarningAndOnlyACheckedReplacementIsMarked()
     {
         var reference = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
+        var (score, candidate) = PartlyRefitted();
+        var rows = ModelComparison.Compare(reference, score).ByUnit(Predictors);
+        Assert.Equal(candidate.Pointwise[1], rows[1].Pair.Candidate);
+        Assert.True(rows[1].Pair.Candidate.HasWarning);
+        Assert.True(rows[2].Pair.Candidate.IsExactRefit);
+        Assert.Null(rows[2].Pair.Candidate.ParetoK);
+        var figure = Draw(rows);
+        Check(figure, "original", [rows[0], rows[3]]);
+        Check(figure, "warning", [rows[1]]);
+        Check(figure, "refit", [rows[2]]);
+        var mixed = ModelComparison.Compare(score, candidate).ByUnit(Predictors);
+        Check(Draw(mixed), "mixed", [mixed[2]]);
+    }
+
+    [Fact]
+    public void MissingPairsAndNonfinitePredictorsCannotSilentlyDropUnits()
+    {
+        var score = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
+        var rows = ModelComparison.Compare(score, score).ByUnit(Predictors);
+        Assert.Throws<ArgumentException>(() => Draw([]));
+        Assert.Throws<ArgumentException>(() => Draw([(null!, 1)]));
+        Assert.Throws<ArgumentException>(() => Draw([(rows[0].Pair, double.NaN)]));
+        Assert.Throws<ArgumentException>(() => Draw([(rows[0].Pair, double.PositiveInfinity)]));
+        Assert.Throws<ArgumentException>(() => BayesPlots.ScoreDifferences(rows, " ", "visit", "first", "second"));
+    }
+
+    // Units b and c have warnings. The refit of b fails, and the refit of c succeeds.
+    private static (PredictiveScore Score, PredictiveScore Original) PartlyRefitted()
+    {
         var candidate = Terms([-1, -2, -4, -4, -1, -3, -5, -4]).Loo(Token);
         var options = new NutsOptions(100) { Chains = 2, Warmup = 100, Draws = 100 };
         var limits = new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, minEbfmi: 0);
@@ -129,29 +211,61 @@ public sealed class ScoreDifferencesTests
             return split.Prepare(model, law, law);
         }, checks: limits, cancellationToken: Token);
         Assert.Equal([RefitStatus.Failed, RefitStatus.Succeeded], report.Attempts.Select(attempt => attempt.Status));
-        var rows = ModelComparison.Compare(reference, report.Score).ByUnit(Predictors);
-        Assert.Equal(candidate.Pointwise[1], rows[1].Pair.Candidate);
-        Assert.True(rows[1].Pair.Candidate.HasWarning);
-        Assert.True(rows[2].Pair.Candidate.IsExactRefit);
-        Assert.Null(rows[2].Pair.Candidate.ParetoK);
-        var figure = Draw(rows);
-        Check(figure, "original", [rows[0], rows[3]]);
-        Check(figure, "warning", [rows[1]]);
-        Check(figure, "refit", [rows[2]]);
-        var mixed = ModelComparison.Compare(report.Score, candidate).ByUnit(Predictors);
-        Check(Draw(mixed), "mixed", [mixed[2]]);
+        return (report.Score, candidate);
     }
 
-    [Fact]
-    public void MissingPairsAndNonfinitePredictorsCannotSilentlyDropUnits()
+    /// <summary>Checks the series, their legend and the place of every point in the SVG.</summary>
+    /// <param name="rows">The rows to plot.</param>
+    /// <param name="categories">The categories from left to right.</param>
+    /// <param name="series">The key and legend label of each series, and the positions of its rows.</param>
+    private static void CheckCategories(IReadOnlyList<(PairedScore Pair, string Predictor)> rows, string[] categories,
+        params (string Key, string Label, int[] Rows)[] series)
     {
-        var score = Terms([-2, -2, -3, -4, -2, -2, -3, -4]).Loo(Token);
-        var rows = ModelComparison.Compare(score, score).ByUnit(Predictors);
-        Assert.Throws<ArgumentException>(() => Draw([]));
-        Assert.Throws<ArgumentException>(() => Draw([(null!, 1)]));
-        Assert.Throws<ArgumentException>(() => Draw([(rows[0].Pair, double.NaN)]));
-        Assert.Throws<ArgumentException>(() => Draw([(rows[0].Pair, double.PositiveInfinity)]));
-        Assert.Throws<ArgumentException>(() => BayesPlots.ScoreDifferences(rows, " ", "visit", "first", "second"));
+        var figure = BayesPlots.ScoreDifferencesByCategory(rows, "Process", "batch", "first", "second");
+        Assert.True(figure.TryPrepare(out _, out var diagnostics), string.Join('\n', diagnostics.Select(item => item.Message)));
+        Assert.Equal(["equal", .. series.Select(item => item.Key)], Assert.Single(figure.Panels).Layers.Select(layer => layer.Key));
+
+        // The description lists the text of the figure: the axis titles, the categories, the vertical ticks and the legend.
+        var root = XDocument.Parse(FigureText.Svg(figure)).Root!;
+        var text = FigureText.Description(figure).Split('\n');
+        var first = Array.IndexOf(text, "ELPD difference (nats per batch)") + 1;
+        Assert.Equal(categories, text[first..(first + categories.Length)]);
+        Assert.Equal(series.Select(item => item.Label), text[^series.Length..]);
+
+        // After the background come the axis lines with their ticks, the rule at zero and one group of points per series.
+        var paths = root.Elements(root.Name.Namespace + "path").Select(path => Points((string)path.Attribute("d")!)).ToArray();
+        var bottom = paths[1][1].Y;
+        double[] ticks = [.. paths[1].Skip(3).Chunk(2).Where(tick => tick[0].Y == bottom && tick[1].Y > bottom).Select(tick => tick[0].X)];
+        Assert.Equal(categories.Length, ticks.Length);
+        var zero = paths[2][0].Y;
+        Assert.Equal(zero, paths[2][1].Y);
+        var groups = root.Elements(root.Name.Namespace + "g").Where(group => group.Attribute("transform") is null).ToArray();
+        Assert.True(groups.Length >= series.Length);
+        var drawn = new (double X, double Y)[rows.Count];
+        for (var i = 0; i < series.Length; i++)
+        {
+            var points = groups[i].Elements().Select(use => ((double)use.Attribute("x")!, (double)use.Attribute("y")!)).ToArray();
+            Assert.Equal(series[i].Rows.Length, points.Length);
+            foreach (var (row, point) in series[i].Rows.Zip(points))
+            {
+                drawn[row] = point;
+            }
+        }
+
+        Assert.Equal(rows.Select(row => ticks[Array.IndexOf(categories, row.Predictor)]), drawn.Select(point => point.X));
+
+        // One scale places every difference. The SVG rounds each coordinate to a thousandth.
+        var differences = rows.Select(row => row.Pair.ElpdDifference).ToArray();
+        var far = Array.IndexOf(differences, differences.MaxBy(Math.Abs));
+        var scale = (zero - drawn[far].Y) / differences[far];
+        Assert.True(scale > 10);
+        Assert.All(differences.Zip(drawn), item => Assert.Equal(item.First * scale, zero - item.Second.Y, 0.005));
+
+        static (double X, double Y)[] Points(string path) =>
+        [
+            .. path.Split(['M', 'L', 'Z'], StringSplitOptions.RemoveEmptyEntries).Select(point => point.Split(' ')).Select(pair =>
+                (double.Parse(pair[0], CultureInfo.InvariantCulture), double.Parse(pair[1], CultureInfo.InvariantCulture))),
+        ];
     }
 
     private static PointwiseLogLikelihood Terms(double[] terms)
