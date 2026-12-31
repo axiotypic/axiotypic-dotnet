@@ -58,7 +58,7 @@ internal sealed class StructuralModel(FilterState state, double logLikelihood, L
             }
         }
 
-        return new Forecast(periods, total!);
+        return new Forecast(total!, periods);
     }
 
     private void SetLoading(double[] loading, double slope, int part)
@@ -87,17 +87,28 @@ internal sealed class StructuralModel(FilterState state, double logLikelihood, L
         sum.AddProduct(changes, 1);
         var center = new ExactProductSum();
         center.AddProduct(units.Origin, periods);
+        var covariance = state.Covariance;
         for (var i = 0; i < loading.Length; i++)
         {
+            if (loading[i] == 0)
+            {
+                continue;
+            }
+
             center.AddProduct(loading[i], state.Mean[i], units.Exponent);
+            var row = new ExactProductSum();
             for (var j = 0; j < loading.Length; j++)
             {
-                sum.AddProduct(loading[i] * loading[j], state.Covariance[i, j]);
+                row.AddProduct(loading[j], covariance[i, j]);
             }
+
+            // Rounding the product of two loadings can erase the variance left after cancellation.
+            row.Multiply(loading[i]);
+            sum.Add(row);
         }
 
-        // Rounding can leave a variance of zero slightly below it.
-        var error = Math.ScaleB(Math.Sqrt(Math.Max(0, sum.GetSum())), units.Exponent);
+        // Rounding the state covariance can leave a true zero slightly negative.
+        var error = sum.Sign < 0 ? 0 : StandardError(sum, units.Exponent);
         var point = center.GetSum();
         if (!double.IsFinite(point) || !double.IsFinite(error))
         {

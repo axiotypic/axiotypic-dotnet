@@ -20,7 +20,7 @@ namespace Axiotypic.Sql.Deployment;
 /// </summary>
 internal static partial class OnceOnlyStepChecks
 {
-    public static void Run(SqlDeploymentSettings settings, StepWrapper wrapper, string projectFile, List<SqlProjectProblem> problems)
+    public static void Run(SqlDeploymentSettings settings, StepWrapper wrapper, string projectFile, List<SqlProjectProblem> problems, CancellationToken cancellationToken)
     {
         var projectDirectory = Path.GetDirectoryName(projectFile)!;
         var stepDirectory = MsBuildProject.NormalizeRelativePath(settings.Steps.Directory).TrimEnd('/');
@@ -33,16 +33,17 @@ internal static partial class OnceOnlyStepChecks
 
         var scripts = new Dictionary<StepSide, DeploymentScript>
         {
-            [StepSide.Pre] = DeploymentScript.Read(projectFile, "PreDeploy"),
-            [StepSide.Post] = DeploymentScript.Read(projectFile, "PostDeploy"),
+            [StepSide.Pre] = DeploymentScript.Read(projectFile, "PreDeploy", cancellationToken),
+            [StepSide.Post] = DeploymentScript.Read(projectFile, "PostDeploy", cancellationToken),
         };
         var retiredPath = Path.Combine(directory, "retired.txt");
         var retired = File.Exists(retiredPath)
             ? File.ReadAllLines(retiredPath).Select(line => line.Trim()).Where(line => line.Length > 0 && line[0] != '#').ToList()
             : [];
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var step in OnceOnlySteps.Read(directory))
+        foreach (var step in OnceOnlySteps.Read(directory, cancellationToken))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var side = $"{stepDirectory}/{step.Side.Name()}";
             var relative = $"{side}/{step.Id}.sql";
             void Add(string message) => problems.Add(new SqlProjectProblem(relative, message));
@@ -197,7 +198,7 @@ internal static partial class OnceOnlyStepChecks
 
         public List<Run> Runs { get; } = [];
 
-        public static DeploymentScript Read(string projectFile, string item)
+        public static DeploymentScript Read(string projectFile, string item, CancellationToken cancellationToken)
         {
             var directory = Path.GetDirectoryName(projectFile)!;
             if (MsBuildProject.ReadItems(projectFile, item) is not [var name, ..])
@@ -206,7 +207,7 @@ internal static partial class OnceOnlyStepChecks
             }
 
             var script = new DeploymentScript(item, name);
-            script.Follow(directory, Path.GetFullPath(name, directory), []);
+            script.Follow(directory, Path.GetFullPath(name, directory), [], cancellationToken);
             return script;
         }
 
@@ -223,7 +224,7 @@ internal static partial class OnceOnlyStepChecks
 
         // Adds what a script runs and includes. The build reads :r only where a line starts in code, and takes its path
         // from the including file.
-        private void Follow(string directory, string path, IReadOnlyList<string> within)
+        private void Follow(string directory, string path, IReadOnlyList<string> within, CancellationToken cancellationToken)
         {
             var relative = Path.GetRelativePath(directory, path).Replace('\\', '/');
             // The build refuses a file that includes itself, and one that is not there.
@@ -237,13 +238,14 @@ internal static partial class OnceOnlyStepChecks
             var own = new StringBuilder();
             foreach (var line in File.ReadLines(path))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (state.InCode && IncludeLine().Match(line) is { Success: true } include)
                 {
                     var included = Path.GetFullPath(MsBuildProject.NormalizeRelativePath(include.Groups["path"].Value), Path.GetDirectoryName(path)!);
                     EndRun();
                     var file = Path.GetRelativePath(directory, included).Replace('\\', '/');
                     Includes[file] = Includes.GetValueOrDefault(file) + 1;
-                    Follow(directory, included, [.. within, relative]);
+                    Follow(directory, included, [.. within, relative], cancellationToken);
                 }
                 else if (!state.InCode || line.TrimStart() is not [':', ..])
                 {

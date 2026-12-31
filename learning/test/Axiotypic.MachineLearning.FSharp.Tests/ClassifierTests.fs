@@ -105,6 +105,31 @@ let ``weights of one allow a cut within a row`` () =
     let halves = weighted.Divide(2)
     Assert.Equal(1.5, halves[0].Weight)
 
+[<Theory>]
+[<InlineData(false)>]
+[<InlineData(true)>]
+let ``validation rejects a model that reverses the declared labels`` changePlan =
+    let mutable rule = LabelRule()
+    let reversed = LabelRule(0., 1.)
+
+    let plan =
+        { new IBinaryClassifier<PositiveShareClassificationModel> with
+            member _.LabelRule = rule
+            member _.Fit(features, targets, settings, token) =
+                if changePlan then rule <- reversed
+
+                Classifiers.PositiveShare(reversed).Fit(features, targets, settings, token)
+        }
+
+    let x = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+    let split = Splits.FromAssignments [| -1; -1; -1; -1; 0; 0 |]
+    let y = [| 0.; 0.; 0.; 1.; 1.; 1. |]
+    let control = Validation.CrossValidate(Classifiers.PositiveShare(), x, y, split)
+    Assert.Equal(0.75, control.PooledScore)
+    let validate () = Validation.CrossValidate(plan, x, y, split) |> ignore
+    let error = Assert.Throws<InvalidOperationException>(validate)
+    Assert.Contains("label rule", error.Message, StringComparison.Ordinal)
+
 [<Fact>]
 let ``cross validation accepts a classifier with dense and with sparse features`` () =
     let y = [| 1.; 0.; 0.; 1.; 0.; 1. |]

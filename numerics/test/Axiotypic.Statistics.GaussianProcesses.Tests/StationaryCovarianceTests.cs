@@ -90,6 +90,80 @@ public sealed class StationaryCovarianceTests
     public void AnUnlimitedScaledDistanceHasNoCovariance(GaussianProcessKernel family) =>
         Assert.Equal(0, new StationaryCovariance(lengthScale: 1e-300, variance: double.MaxValue, family).Evaluate(0, 1e10));
 
+    [Theory]
+    [InlineData(GaussianProcessKernel.SquaredExponential, 40)]
+    [InlineData(GaussianProcessKernel.Matern32, 500)]
+    [InlineData(GaussianProcessKernel.Matern52, 380)]
+    [InlineData(GaussianProcessKernel.Exponential, 900)]
+    public void TrainingAndPredictionKeepTheSameDistantCovariance(GaussianProcessKernel family, double distance)
+    {
+        // For two observations L[1,0] = k(0, d) / sqrt(variance). Compute exp(−t) in log units with the scale.
+        const double Variance = 1e300;
+        var t = family switch
+        {
+            GaussianProcessKernel.SquaredExponential => distance * distance / 2,
+            GaussianProcessKernel.Matern32 => Math.Sqrt(3) * distance,
+            GaussianProcessKernel.Matern52 => Math.Sqrt(5) * distance,
+            _ => distance,
+        };
+        var polynomial = family switch
+        {
+            GaussianProcessKernel.Matern32 => 1 + t,
+            GaussianProcessKernel.Matern52 => 1 + t + t * t / 3,
+            _ => 1,
+        };
+        var expected = polynomial * Math.Exp(Math.Log(Variance) / 2 - t);
+        var factor = new double[4];
+        Assert.True(GaussianProcessFactor.TryFactor([0, distance], family, 1, Variance, 0, factor));
+        Assert.Equal(1, factor[2] / expected, 1e-12);
+        Assert.Equal(new StationaryCovariance(1, Variance, family).Evaluate(0, distance) / factor[0], factor[2]);
+    }
+
+    [Theory]
+    [InlineData(GaussianProcessKernel.Exponential, 746, 0, 157)]
+    [InlineData(GaussianProcessKernel.Matern32, 746, 157, 116952)]
+    [InlineData(GaussianProcessKernel.Matern52, 746, 39141, 29121172)]
+    [InlineData(GaussianProcessKernel.SquaredExponential, 746, 0, 314)]
+    public void APolynomialCanRescueAnUnderflowedExponential(GaussianProcessKernel family, double t,
+        int units, int slopeUnits)
+    {
+        // In units of 2^-1074, multiply exp(1074 ln(2) − 746) by each polynomial before rounding.
+        var distance = family switch
+        {
+            GaussianProcessKernel.Matern32 => t / Math.Sqrt(3),
+            GaussianProcessKernel.Matern52 => t / Math.Sqrt(5),
+            GaussianProcessKernel.SquaredExponential => Math.Sqrt(2 * t),
+            _ => t,
+        };
+        var cached = double.NaN;
+        for (var i = 0; i < 2; i++)
+        {
+            var value = StationaryCovariance.Correlation(family, 0, distance, 1, ref cached, out var derivative);
+            Assert.Equal(units * double.Epsilon, value);
+            Assert.Equal(slopeUnits * double.Epsilon, derivative);
+        }
+    }
+
+    [Fact]
+    public void TheSquaredExponentialSlopeUsesTheFullSquaredDistance()
+    {
+        // r² = 2^-1074, but the exponent r²/2 rounds to zero.
+        var value = StationaryCovariance.Correlation(GaussianProcessKernel.SquaredExponential,
+            0, Math.ScaleB(1, -537), 1, out var derivative);
+        Assert.Equal(1, value);
+        Assert.Equal(double.Epsilon, derivative);
+    }
+
+    [Fact]
+    public void TheLogLikelihoodCanFitWhenTheSquaredLengthOverflows()
+    {
+        // For an identity factor the only term of this size is −sum(z²)/2.
+        Assert.Equal(-1.125e308, GaussianProcessFactor.LogLikelihood([1], [1.5e154]), 3e292);
+        Assert.Equal(-1e308, GaussianProcessFactor.LogLikelihood([1, 0, 0, 1], [1e154, -1e154]), 3e292);
+        Assert.Equal(double.NegativeInfinity, GaussianProcessFactor.LogLikelihood([1], [double.MaxValue]));
+        Assert.Equal(double.NegativeInfinity, GaussianProcessFactor.LogLikelihood([1], [double.PositiveInfinity]));
+    }
+
     [Fact]
     public void AnOutputThatOverlapsAnInputIsRejectedBeforeWriting()
     {

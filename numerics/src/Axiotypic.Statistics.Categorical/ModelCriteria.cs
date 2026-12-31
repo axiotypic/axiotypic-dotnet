@@ -70,10 +70,10 @@ public sealed class ModelCriteria
     /// </remarks>
     public double Aic { get; }
 
-    /// <summary>Gets the AIC less that of the saturated model, which has one parameter for each active cell.</summary>
+    /// <summary>Gets the AIC less that of the saturated model, which fits every active count exactly.</summary>
     /// <remarks>
     /// This is the deviance less twice the residual degrees of freedom. It ranks models as <see cref="Aic"/> does and does not
-    /// depend on the sampling plan. A negative number means that this model is better than the saturated one. It is A − q in
+    /// depend on the sampling plan. A negative difference favors this model by AIC. The difference is A − q in
     /// <see href="https://doi.org/10.1007/978-3-031-69038-9">Christensen (2025)</see>.
     /// </remarks>
     public double AicFromSaturated { get; }

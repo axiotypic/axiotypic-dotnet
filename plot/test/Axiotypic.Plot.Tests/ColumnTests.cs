@@ -7,6 +7,8 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
+using Axiotypic.Testing;
+using Microsoft.FSharp.Core;
 
 namespace Axiotypic.Plot.Tests;
 
@@ -52,6 +54,24 @@ public class ColumnTests
         {
             return ImmutableCollectionsMarshal.AsArray(column.Values);
         }
+    }
+
+    [Fact]
+    public void AnAbsentOptionDoesNotRequireASecondCopyOfTheValues()
+    {
+        var options = new FSharpValueOption<double>[10_000];
+        Array.Fill(options, FSharpValueOption<double>.Some(1));
+        options[^1] = FSharpValueOption<double>.None;
+        _ = FSharp.Column.ofValueOptions(options);
+
+        var before = AllocationCounter.Start();
+        var column = FSharp.Column.ofValueOptions(options);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Allow one double and two flags per row plus overhead. A second double array alone needs 80,000 bytes.
+        Assert.InRange(bytes, 0, 120_000);
+        Assert.True(column.IsValid(0));
+        Assert.False(column.IsValid(options.Length - 1));
     }
 
     [Fact]

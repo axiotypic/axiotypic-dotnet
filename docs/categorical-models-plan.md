@@ -134,7 +134,7 @@ TableFitResult result = LogLinear.Fit(spec, options, cancellationToken);
 if (result is TableFitResult.Regular ok)
 {
     TableFit fit = ok.Fit;
-    var severe = fit.ConditionalProbabilities(severity);
+    var probabilities = fit.ConditionalProbabilities(severity);
     var inference = SamplingInference.From(fit);
     var smaller = spec.Reduce(Generator.Of(ejection, severity));
     if (LogLinear.Fit(smaller, options, cancellationToken) is TableFitResult.Regular reduced)

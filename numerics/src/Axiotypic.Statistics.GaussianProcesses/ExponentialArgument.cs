@@ -34,11 +34,75 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
         return (Root ? Math.Sqrt(ratio) : ratio) > 0.7 * precision;
     }
 
+    // Enclose 2^scale exp(-t) without allocating. The caller supplies an exact t.
+    // Use the same series and squaring as ExpNegativeParts, with fixed-size integers.
+    internal static bool TryExpNegative(double t, long scale, out double value)
+    {
+        value = 0;
+        // Below half the smallest subnormal, even after applying the scale.
+        // Since ln(2) < 0.7, the test also bounds the number of squarings.
+        if (t > 0.7 * (1075 + scale))
+        {
+            return true;
+        }
+
+        // Reduce to u < 1. The high half of a product with argument gives the
+        // product with u rounded down. Truncating u changes the sum by less than
+        // one unit at the working scale of 2^-126.
+        var squarings = Math.Max(0, Math.ILogB(t) + 1);
+        var argument = (UInt128)Math.ScaleB(t, 128 - squarings);
+        // Leave the top bit free for rounding the upper bound outward.
+        const int FractionBits = 126;
+        var term = UInt128.One << FractionBits;
+        var sum = term;
+        uint k = 0;
+        while (term != 0)
+        {
+            k++;
+            term = UInt128.BigMul(term, argument, out _) / k;
+            sum = (k & 1) == 0 ? sum + term : sum - term;
+        }
+
+        // Each term loses less than one unit to truncation plus the previous error
+        // divided by k, hence less than two units. The first term rounded to zero
+        // bounds the remaining alternating series.
+        var error = 2 * k + 1;
+        var lower = sum - error;
+        var upper = sum + error;
+        long exponent = -FractionBits;
+        for (var i = 0; i < squarings; i++)
+        {
+            lower = UInt128.BigMul(lower, lower, out _);
+            upper = UInt128.BigMul(upper, upper, out _) + 1;
+            // BigMul drops 128 low bits. Put the top bit of the upper bound
+            // back at FractionBits and account for both shifts in the exponent.
+            var shift = (int)UInt128.LeadingZeroCount(upper) - (127 - FractionBits);
+            lower <<= shift;
+            upper <<= shift;
+            exponent = 2 * exponent + 128 - shift;
+        }
+
+        // Round outward to signed integers first. Accept a common rounded double
+        // only if scaling it cannot introduce a second rounding at underflow.
+        const int Discard = 128 - 63;
+        var lo = (double)(long)(lower >> Discard);
+        var hi = (double)((long)(upper >> Discard) + 1);
+        value = Math.ScaleB(lo, int.CreateSaturating(exponent + Discard + scale));
+        return lo == hi && double.IsNormal(value);
+    }
+
     internal ExactProductSum ExpNegative(int precision)
+    {
+        var (value, exponent) = ExpNegativeParts(precision);
+        return ExactProductSum.FromFixedPoint(value, (int)-exponent);
+    }
+
+    // A later operation may bring even an extremely small exponential back into range.
+    internal (BigInteger Value, BigInteger Exponent) ExpNegativeParts(int precision)
     {
         if (Numerator.Sign == 0)
         {
-            return ExactProductSum.FromFixedPoint(BigInteger.One, 0);
+            return (BigInteger.One, 0);
         }
 
         // Sum the Taylor series 1 − u + u²/2! − … for u = t / 2^s, then square
@@ -46,7 +110,7 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
         // by about sqrt(precision) bits balances series terms against
         // squarings. Each squaring can double the relative error.
         var squarings = Math.Max(0, Power + 2 + (int)Math.Sqrt(precision));
-        var bits = precision + squarings;
+        var bits = checked(precision + squarings);
         var t = ToFixedPoint(precision);
         var term = BigInteger.One << bits;
         var sum = term;
@@ -58,7 +122,7 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
 
         // Renormalize after each squaring so an exponentially small result
         // still has its full significand when a variance or weight lifts it.
-        var fractionBits = bits;
+        BigInteger fractionBits = bits;
         for (var k = 0; k < squarings; k++)
         {
             sum *= sum;
@@ -67,12 +131,12 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
             fractionBits = 2 * fractionBits - shift;
         }
 
-        return ExactProductSum.FromFixedPoint(sum, fractionBits);
+        return (sum, -fractionBits);
     }
 
     // The largest multiple of 2^-fractionalBits that is at most t, in units of that power.
     internal BigInteger ToFixedPoint(int fractionalBits) =>
-        Root ? FloorSqrt(Numerator.DivideToFixedPoint(Denominator, 2 * fractionalBits))
+        Root ? FloorSqrt(Numerator.DivideToFixedPoint(Denominator, checked(2 * fractionalBits)))
             : Numerator.DivideToFixedPoint(Denominator, fractionalBits);
 
     // The largest integer whose square is at most value. Newton's method descends to it from any larger start.

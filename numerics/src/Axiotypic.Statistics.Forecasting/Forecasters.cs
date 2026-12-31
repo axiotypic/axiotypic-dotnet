@@ -15,8 +15,8 @@ public static class Forecasters
     public static Forecaster LastValue() => new LastSeasonForecaster("Last value", 1);
 
     /// <summary>
-    /// Repeats the last season. With monthly data and a season of 12, each month gets the value of the same month last
-    /// year.
+    /// Repeats the latest known value for each part of the season. With monthly data and a season of 12, each June
+    /// gets the value of the most recent June with a reading.
     /// </summary>
     /// <param name="season">The number of periods in a season: 12 for months, 4 for quarters. With 1, this is
     /// <see cref="LastValue"/>.</param>
@@ -25,7 +25,7 @@ public static class Forecasters
     /// and normal, with a mean of zero and the same spread throughout. A series that grows breaks this. The history
     /// needs a known value in each part of the season, and at least one change over a season.
     /// <para>The name of the method holds the season, as in "Last season (12)".</para>
-    /// <para>If the value a season ago is missing, the forecast takes the one before it, and its range is wider.</para>
+    /// <para>Each missing season adds a step to the forecast variance for that part.</para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="season"/> is less than one.</exception>
     public static Forecaster LastSeason(int season)
@@ -42,8 +42,9 @@ public static class Forecasters
     /// simulates whole futures from all of them. A missing row advances the calendar. The history needs at least four known
     /// values that are not all equal.
     /// <para>
-    /// Before the history, every gain from 0 to 1 is equally likely, every starting level is equally likely, and so is
-    /// every order of magnitude of the variances. The gain is the share of a surprise that the level keeps.
+    /// The gain is the share of a surprise that the level keeps after a long run of regular readings. The share can
+    /// differ at the start and after a gap. The method uses a uniform prior on gain from 0 to 1, a flat prior
+    /// on the starting level and equal weight per order of magnitude of the scale shared by the two variances.
     /// </para>
     /// <para>
     /// <see cref="ForecastModel.Forecast(int)"/>, which <see cref="Backtest"/> calls, draws 10,000 paths with a seed of 0.
@@ -100,8 +101,8 @@ public static class Forecasters
     /// <param name="measurementVariance">Variance of the independent error in each reading.</param>
     /// <param name="trendVariance">Variance of the independent change in the slope each period. With 0, the slope changes
     /// only by its damping. Without a trend, this must be 0.</param>
-    /// <param name="seasonVariance">Variance of the independent change in the season each period. With 0, the season
-    /// repeats exactly. Without a season, this must be 0.</param>
+    /// <param name="seasonVariance">Variance of the independent change added to the seasonal effect each period.
+    /// With 0, the season repeats exactly. Without a season, this must be 0.</param>
     /// <param name="damping">The share of the slope that remains after each period, between 0 and 1, for
     /// <see cref="Trend.Damped"/>. For any other trend, this must be 1.</param>
     /// <remarks>
@@ -117,7 +118,8 @@ public static class Forecasters
     /// Fitting throws an <see cref="InvalidOperationException"/> if a reading has zero predictive variance. It throws an
     /// <see cref="ArithmeticException"/>, which can be an <see cref="OverflowException"/>, if a value does not fit in a
     /// <see cref="double"/> or rounding leaves no reliable result. That includes a slope that has faded almost completely
-    /// before a part of the season repeats. The time to fit rises steeply with the length of the season.
+    /// before a part of the season repeats. The time to fit rises steeply with the length of the season. Fitting
+    /// throws an <see cref="OverflowException"/> if a state covariance needs more entries than one array can hold.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="trend"/> is not defined, <paramref name="season"/> is

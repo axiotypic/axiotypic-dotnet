@@ -99,6 +99,7 @@ words:
   - baydin
   - bcaboot
   - bdiag
+  - Benjamini
   - Bera
   - betabinom
   - betainc
@@ -289,6 +290,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaincc
   - gammaln
   - gammaprod
   - Garbow
@@ -349,6 +351,7 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hochberg
   - Hoenig
   - hormann
   - Hotelling
@@ -442,6 +445,7 @@ words:
   - leggauss
   - Leibler
   - lemire
+  - Lentz
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -493,6 +497,7 @@ words:
   - Marschner
   - Mathlib
   - mathml
+  - mathop
   - mathrm
   - Mathtext
   - matérn
@@ -768,6 +773,8 @@ words:
   - stepanov
   - Stieltjes
   - Stigler
+  - STIX
+  - studentized
   - subnamespace
   - Säilynoja
   - samp
@@ -839,6 +846,7 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - tfidf
   - Thoemmes
   - tibshirani
   - toarray
@@ -924,6 +932,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Yekutieli
   - Ying
   - YMDHMS
   - zammitmangion

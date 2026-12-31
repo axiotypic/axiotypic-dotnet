@@ -97,9 +97,9 @@ public class UnitOfMassTests
     }
 
     [Fact]
-    public void CompareTo_WithNull_ShouldThrowArgumentNullException()
+    public void CompareTo_WithNull_ShouldReturnPositive()
     {
-        _ = Assert.Throws<ArgumentNullException>(() => UnitOfMass.Gram.CompareTo(null));
+        Assert.True(UnitOfMass.Gram.CompareTo(null) > 0);
     }
 
     [Fact]

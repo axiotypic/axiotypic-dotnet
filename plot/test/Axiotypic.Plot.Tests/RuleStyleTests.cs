@@ -107,12 +107,13 @@ public class RuleStyleTests
         Assert.Equal(3, symbols.Length);
         Assert.Single(symbols.Select(e => e.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"))!.Value).Distinct());
         Assert.Single(symbols.Select(e => e.Parent!.Attribute("fill")!.Value).Distinct());
-        Assert.Equal(3, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value == "6 4"));
+        // The marker divides the line of the sample in two.
+        Assert.Equal(4, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value == "6 4"));
 
         // A light page has patterns in the color of its two sets of axes.
         var pattern = theme == PlotTheme.Light ? "#000000" : "#1a1f28";
         Assert.Equal(
-            theme == PlotTheme.Light ? 5 : 3,
+            theme == PlotTheme.Light ? 6 : 4,
             page.Descendants().Count(e => e.Name.LocalName == "path" && e.Attribute("stroke")?.Value == pattern));
 
         XDocument Write(Panel left, Panel right)
