@@ -12,9 +12,10 @@ public sealed partial class CompiledModel
     // several operations says in its kernel how it adds.
     // A late step is a factor in blocks or an addition that needs one. Its value is known only after the reverse pass,
     // which does not read it.
+    // The active inputs are those of a function from the caller that depend on a parameter.
     // The log-sum inputs are the elements that reach a result through a log-sum, or null if none does.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
+        bool[]? ActiveInputs, RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
@@ -40,8 +41,15 @@ public sealed partial class CompiledModel
                 case Operation.LogProportions:
                     StickBreaking.LogProportions(x, output);
                     break;
+                case Operation.ZeroSum:
+                    ZeroSumKernels.Effects(x, output);
+                    break;
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.LogTerms(Node, x, output);
+                    break;
+                case Operation.Custom:
+                    var function = Node.Function!;
+                    function.Forward(x, values[(Start - function.WorkspaceLength)..Start], output);
                     break;
                 case Operation.Concat:
                     x.CopyTo(output);
@@ -63,7 +71,7 @@ public sealed partial class CompiledModel
                     output[0] = LogSumKernels.LogSumExp(x);
                     return;
                 case Operation.Categorical:
-                    Node.Categorical!.Forward(x, Node.Indices, output);
+                    Node.Categorical!.Forward(x, Node.Indices, Node.Data, output);
                     break;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);
@@ -343,7 +351,13 @@ public sealed partial class CompiledModel
             }
         }
 
-        internal void Reverse(ReadOnlySpan<double> values, Span<double> derivatives, Span<double> gradient)
+        // Returns whether a function from the caller gave finite derivatives. Read this after the reverse step. An expression
+        // such as a maximum can drop a derivative, and the gradient then does not show it.
+        internal bool SuppliedFiniteDerivatives(ReadOnlySpan<double> derivatives) => ActiveInputs is not { } active ||
+            Node.Function!.HasFiniteDerivatives(derivatives[(Start - Node.Function.WorkspaceLength)..Start], active);
+
+        // Only a function from the caller writes to the values, and only to its own scratch.
+        internal void Reverse(Span<double> values, Span<double> derivatives, Span<double> gradient)
         {
             var width = Node.Left?.Length ?? 0;
             ReadOnlySpan<double> upstream = derivatives.Slice(Start, Node.Length);
@@ -367,8 +381,8 @@ public sealed partial class CompiledModel
 
             var dx = derivatives.Slice(Left, width);
             var dy = RightActive ? derivatives.Slice(Right, Node.Right!.Length) : default;
-            var x = values.Slice(Left, width);
-            var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
+            ReadOnlySpan<double> x = values.Slice(Left, width);
+            ReadOnlySpan<double> y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
             switch (Node.Operation)
             {
                 case Operation.GaussianProcess:
@@ -388,8 +402,16 @@ public sealed partial class CompiledModel
                 case Operation.LogProportions:
                     StickBreaking.AccumulateDerivatives(x, upstream, dx);
                     return;
+                case Operation.ZeroSum:
+                    ZeroSumKernels.AccumulateDerivatives(upstream, dx);
+                    return;
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.AccumulateDerivatives(Node, x, upstream, dx);
+                    return;
+                case Operation.Custom:
+                    var function = Node.Function!;
+                    var space = (Start - function.WorkspaceLength)..Start;
+                    function.Reverse(x, values[space], values.Slice(Start, Node.Length), upstream, derivatives[space], dx);
                     return;
                 case Operation.Concat:
                     if (LeftActive)
@@ -597,7 +619,7 @@ public sealed partial class CompiledModel
                     VectorKernels.AccumulateNegated(dx, upstream);
                     return;
                 case Operation.Exp:
-                    VectorKernels.AccumulateProduct(dx, upstream, output);
+                    VectorFunctions.AccumulateExponentialSlopes(dx, upstream, x, output);
                     return;
                 case Operation.Sqrt:
                     for (var i = 0; i < dx.Length; i++)
@@ -611,7 +633,7 @@ public sealed partial class CompiledModel
                     {
                         // Adding one back to the result would lose the negative tail.
                         dx[i] += x[i] < BinomialKernels.SmallLogProbability
-                            ? LogSumKernels.ScaledExp(upstream[i], x[i]) : upstream[i] * Math.Exp(x[i]);
+                            ? GammaFunctions.ScaledExp(x[i], upstream[i], 1) : upstream[i] * Math.Exp(x[i]);
                     }
 
                     return;
@@ -623,7 +645,7 @@ public sealed partial class CompiledModel
                         if (upstream[i] != 0)
                         {
                             dx[i] -= x[i] < BinomialKernels.SmallLogProbability
-                                ? LogSumKernels.ScaledExp(upstream[i], x[i]) : upstream[i] / BinomialKernels.ExpMinusOne(-x[i]);
+                                ? GammaFunctions.ScaledExp(x[i], upstream[i], 1) : upstream[i] / BinomialKernels.ExpMinusOne(-x[i]);
                         }
                     }
 

@@ -242,6 +242,69 @@ public class ExplicitStyleTests
     }
 
     [Fact]
+    public void ALineOfAnyWidthSharesASampleWithMarksThatHaveNoWidth()
+    {
+        // Points, bars and bands reject a line width, so they cannot repeat it.
+        var line = _line.WithTitle("Measured").WithLineWidth(5);
+        Layer[] others = [_points.WithTitle("Measured"), _boxes.WithTitle("Measured"), Make("band").WithTitle("Measured")];
+        foreach (var other in others)
+        {
+            foreach (var panel in new[] { Panel.Create(line, other), Panel.Create(other, line) })
+            {
+                var entry = Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare().Panels[0].Layers));
+                Assert.Equal(5, entry.Lined!.Style.LineWidth);
+            }
+
+            // The sample has the width of the line, wherever the line is.
+            var layout = FixedTextLayout.Create(Figure.Grid(1, 2, Panel.Create(other), Panel.Create(line)).WithSharedLegend().Prepare());
+            Assert.Single(layout.Labels, label => label.Role == LabelRole.Legend);
+            var strokes = XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().Where(e => e.Attribute("stroke-width")?.Value == "5");
+            Assert.Equal(2, strokes.Count());
+        }
+
+        // Two lines of different widths still need a sample each. A shared legend, with one for each series, refuses them.
+        var thin = _line.WithTitle("Measured").WithLineWidth(1);
+        Assert.Equal(2, LegendEntry.Group(Figure.Single(Panel.Create(line, others[0], thin)).Prepare().Panels[0].Layers).Length);
+        Assert.False(Figure.Grid(1, 3, Panel.Create(others[0]), Panel.Create(line), Panel.Create(thin)).WithSharedLegend().TryPrepare(out _, out var faults));
+        Assert.Contains("'panel-2' and 'panel-3'", Assert.Single(faults).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PointsShareTheRowOfTheFirstOfTwoLines()
+    {
+        var points = _points.WithTitle("Measured");
+        var (wide, thin) = (_line.WithTitle("Measured").WithLineWidth(5), _line.WithTitle("Measured").WithLineWidth(1));
+        Check([wide, thin, points], 5);
+        Check([wide, points, thin], 5);
+        Check([points, wide, thin], 5);
+        Check([thin, wide, points], 1);
+        Check([points, thin, wide], 1);
+
+        static void Check(Layer[] layers, double width)
+        {
+            var entries = LegendEntry.Group(Figure.Single(Panel.Create(layers)).Prepare().Panels[0].Layers);
+            Assert.Equal(2, entries.Length);
+            Assert.Equal(width, Assert.Single(entries, entry => entry.Pointed is not null).Lined!.Style.LineWidth);
+        }
+    }
+
+    [Fact]
+    public void OnlyALargeMarkerWidensTheSampleOfASolidLine()
+    {
+        var points = _points.WithTitle("Measured");
+        Assert.Equal(24, Find(_line).MinimumWidth);
+        Assert.Equal(24, Find(_line, 3).MinimumWidth);
+        Assert.Equal(43, Find(_line, 16).MinimumWidth); // The disc and its outline are 19 units wide.
+        Assert.Equal(33, Find(_line.WithDashes(LineDashes.Dashed)).MinimumWidth); // The disc and its outline are 9 units wide.
+
+        LegendEntry Find(Layer line, double diameter = 6)
+        {
+            var panel = Panel.Create(line.WithTitle("Measured"), points.WithMarkerSize(diameter));
+            return Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare().Panels[0].Layers));
+        }
+    }
+
+    [Fact]
     public void EachPartOfASampleComesFromALayerThatCanUseIt()
     {
         // The first layer of each series cannot use the setting of the second, so its place would give another look.
@@ -250,8 +313,8 @@ public class ExplicitStyleTests
         Check(line, boxes.WithFillPattern(FillPattern.Dots), entry => PanelPainter.Pattern(entry.Patterned!) == FillPattern.Dots);
         var page = Read(Panel.Create(line, boxes.WithFillPattern(FillPattern.Dots)), PlotTheme.Light);
 
-        // Dots are dashes of no length. There are two boxes and one sample.
-        Assert.Equal(3, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value.StartsWith("0 ", StringComparison.Ordinal) == true));
+        // Dots are dashes of no length. There are two boxes, and the line divides the fill of the sample in two.
+        Assert.Equal(4, page.Descendants().Count(e => e.Attribute("stroke-dasharray")?.Value.StartsWith("0 ", StringComparison.Ordinal) == true));
         Check(boxes, line.WithDashes(LineDashes.Dotted), entry => PanelPainter.Dashes(entry.Lined!) == LineDashes.Dotted);
         Check(line, _points.WithTitle("Series").WithMarker(MarkerShape.Cross), entry => PanelPainter.Shape(entry.Pointed!) == MarkerShape.Cross);
 

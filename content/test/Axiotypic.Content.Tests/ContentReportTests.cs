@@ -74,14 +74,15 @@ public sealed class ContentReportTests : IDisposable
         b.WriteTable(["a row"], new ContentColumn<string>("a column", row => row));
         b.WriteBlock(new ListBlock(ListKind.Bulleted, "an item"));
         b.WriteBlock(new CodeBlock("some code"));
+        b.WriteBlock(new EquationBlock(@"\text{formula}"));
         b.WriteBlock(new CalloutBlock(CalloutKind.Warning, "a warning"));
         b.WriteBlock(Figure("a title"));
         b.WriteBlock(new RawBlock("application/xml", "<other/>", RichContent.Create(new ParagraphBlock("an alternative"))));
 
         string[] texts =
         [
-            "Study", "B", "a line", "a number 1.5", "a heading", "a value", "a row", "a column", "an item", "some code", "a warning",
-            "a title", "an alternative",
+            "Study", "B", "a line", "a number 1.5", "a heading", "a value", "a row", "a column", "an item", "some code", "formula",
+            "a warning", "a title", "an alternative",
         ];
         Assert.All(
             [_shown.ToString(), TextContentWriter.Render(_report), MarkdownContentWriter.Render(_report), HtmlContentWriter.Render(_report)],
@@ -304,6 +305,30 @@ public sealed class ContentReportTests : IDisposable
         Assert.Equal(4, Contents().Length);
 
         Assert.Empty(MarkdownContentWriter.SaveWithImages(path, page => page.WriteLine("No results."), folder));
+    }
+
+    [Fact]
+    public void ADocumentThatGivesItsImagesHasTheFormOfCalloutThatTheCallerChose()
+    {
+        var path = Path.Combine(_root, "report.qmd");
+        var folder = new ImageFolder(Images, "images");
+        var a = _report.AddSection("A");
+        a.WriteBlock(new CalloutBlock(CalloutKind.Warning, "Few rows."));
+        a.Write(Figure("Dose"));
+
+        var images = MarkdownContentWriter.SaveWithImages(path, page => page.Write(_report), folder, callouts: CalloutForm.Quarto);
+        Assert.Equal([Path.Combine(Images, "dose.svg")], images);
+        Assert.Equal(
+            "# Study\n\n## A\n\n::: {.callout-warning}\nFew rows.\n:::\n\n**Dose**\n\n![Points rise.](images/dose.svg)\n", File.ReadAllText(path));
+
+        _ = MarkdownContentWriter.SaveWithImages(path, page => page.Write(_report), folder);
+        Assert.Contains("\n> **Warning:** Few rows.\n", File.ReadAllText(path), StringComparison.Ordinal);
+
+        // A form that does not exist fails before the work, and keeps the old files.
+        var old = Contents();
+        Assert.Throws<ArgumentOutOfRangeException>("callouts", () => MarkdownContentWriter.SaveWithImages(
+            path, _ => Assert.Fail("The work started."), folder, callouts: (CalloutForm)3));
+        Assert.Equal(old, Contents());
     }
 
     /// <summary>A caller compares the paths with those in the directory, and deletes a file if they differ.</summary>

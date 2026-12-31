@@ -1107,6 +1107,12 @@ public sealed class GroupPairAverageTests
         { "rowsShares", [0, 1, 2], "'y' also depends on 'other'" },
         { "rowsShares", [2, 2, 2], "'y' also depends on 'other'" },
         { "centerShares", [2, 2, 2], "'y' also depends on 'other'" },
+        // The effects of all people add up to zero, so each one depends on every sampled value.
+        { "rowsZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "rowsZeroSum", [1, 1, 1], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "rowsZeroSumLessFirst", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "centerZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "centerZeroSum", [2, 2, 2], "'y' also depends on 'other', which has effects that add up to zero" },
     };
 
     // The model has three groups and three rows. One or two effects have names, and 'other' has none.
@@ -1126,6 +1132,8 @@ public sealed class GroupPairAverageTests
                     GroupIndex.Create(Series.Create(codes, name: "person"), [2, 1, 0])),
                 "namedRows" => model.Parameter("other", new Normal(0, 1), new Dimension("person", 3)),
                 "rowsShares" or "centerShares" => model.Proportions("other", new Dirichlet(2, 3, 4), new Dimension("person", 3)),
+                _ when use.Contains("ZeroSum", StringComparison.Ordinal) =>
+                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people)),
                 _ when use.Contains("Proportions", StringComparison.Ordinal) =>
                     model.ProportionsBy("other", new Dirichlet(2, 3), people)[1],
                 _ => model.ParameterBy("other", new Normal(0, 1), people),
@@ -1133,7 +1141,7 @@ public sealed class GroupPairAverageTests
             var values = use switch
             {
                 _ when use.EndsWith("LessMean", StringComparison.Ordinal) => other - (Functions.Sum(other) / 3),
-                "rowsLessFirst" => other - other[0],
+                _ when use.EndsWith("LessFirst", StringComparison.Ordinal) => other - other[0],
                 "centerContrast" or "rowsContrast" => Functions.Dot(
                     new System.Numerics.Tensors.ReadOnlyTensorSpan<double>(contrast, [3, 3]), other),
                 _ => other,
@@ -1157,6 +1165,73 @@ public sealed class GroupPairAverageTests
                 () => model.LogLikelihood(fit, "y", averageOver, cancellationToken: Token));
             Assert.Contains(message, error.Message, StringComparison.Ordinal);
         }
+    }
+
+    // The effects of the items, or of the people that someone rates, stay the same for a new person. Only their own effect
+    // is averaged, so the exact density is that of a normal distribution. In the last case each person is rated by one other.
+    [Theory]
+    [InlineData("item", new[] { 0, 1, 0, 1, 0, 1 })]
+    [InlineData("person", new[] { 1, 2, 0, 2, 0, 1 })]
+    [InlineData("person", new[] { 1, 1, 2, 2, 0, 0 })]
+    public void ZeroSumEffectsOfSomethingElseMatchTheExactDensity(string dimension, int[] others)
+    {
+        ArgumentNullException.ThrowIfNull(others);
+        double[] y = [0.1, 0.4, -0.3, 0.9, 0.2, -0.6];
+        var people = People([0, 0, 1, 1, 2, 2], 3);
+        var groups = dimension == "person" ? Dimension.ForGroups(people) : new Dimension(dimension, 2);
+        var model = new Model();
+        var other = model.ZeroSumEffects("other", 0.7, groups);
+        var level = model.ParameterBy("level", new Normal(0, 0.9), people);
+        model.Observe("y", new Normal(level[people] + other[(ReadOnlySpan<int>)others], 0.5), y);
+        var fit = model.Sample(new NutsOptions(1619) { Chains = 1, Warmup = 50, Draws = 1 }, cancellationToken: Token);
+        var effects = new double[groups.Length];
+        fit["other"].CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(effects, [1, 1, groups.Length]));
+        foreach (var terms in new[] { model.LogLikelihood(fit, "y", "level", Token),
+            model.LogLikelihood(fit, "y", ["level"], cancellationToken: Token) })
+        {
+            var values = Values(terms);
+            for (var g = 0; g < 3; g++)
+            {
+                double[] rest = [y[2 * g] - effects[others[2 * g]], y[(2 * g) + 1] - effects[others[(2 * g) + 1]]];
+                Assert.Equal(MultivariateNormal(rest, [0, 0], 0.9, 0, 0, 0.5), values[g], 1e-6);
+            }
+        }
+    }
+
+    // The two dimensions have the same name and length, but nothing shows which effect belongs to which person. Each effect is
+    // used by one person only, so it can be their own.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ZeroSumEffectsInAnUnknownOrderAreRefused(bool hasNames)
+    {
+        var people = People([0, 0, 1, 1, 2, 2], 3);
+        var model = new Model();
+        var other = model.ZeroSumEffects("other", 0.7, hasNames ? new Dimension("person", ["C", "A", "B"]) : new Dimension("person", 3));
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        model.Observe("y", new Normal(level[people] + other[(ReadOnlySpan<int>)[1, 1, 2, 2, 0, 0]], 1), [0.1, 0.4, -0.3, 0.9, 0.2, -0.6]);
+        var fit = model.Sample(new NutsOptions(1620) { Chains = 1, Warmup = 20, Draws = 2 }, cancellationToken: Token);
+        var error = Assert.Throws<ArgumentException>("averageOver", () => model.LogLikelihood(fit, "y", ["level"], cancellationToken: Token));
+        Assert.Contains("'y' also depends on 'other'", error.Message, StringComparison.Ordinal);
+    }
+
+    // The training model has no rows of one person. Their effect still counts in the sum.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ZeroSumEffectsAreRefusedAfterARefitDropsAGroup(bool inPrior)
+    {
+        var people = People([0, 1, 2], 3);
+        var model = new Model();
+        var other = model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people));
+        var level = model.ParameterBy("level", inPrior ? new Normal(other, 1) : new Normal(0, 1), people);
+        model.Observe("y", new Normal(inPrior ? level[people] : level[people] + other[people], 1), [0.2, -0.4, 0.9]);
+        var options = new NutsOptions(1621) { Chains = 1, Warmup = 50, Draws = 20 };
+        var score = model.LogLikelihood(model.Sample(options, cancellationToken: Token), "y", Token).Loo(Token);
+        var training = model.LeaveOut(score, 2, HeldOutInputs.KeepAsFitted).Training;
+        var fit = training.Sample(options, cancellationToken: Token);
+        var error = Assert.Throws<ArgumentException>("averageOver", () => training.LogLikelihood(fit, "y", "level", Token));
+        Assert.Contains("'y' also depends on 'other'", error.Message, StringComparison.Ordinal);
     }
 
     // Every slope has the first level as its mean. With one group that has rows, this looks like the level of the same group.

@@ -86,11 +86,21 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
         return obj is UnitOfMeasure<T> measure && Equals(this, measure);
     }
 
-    private static int Compare(UnitOfMeasure<T> unit1, UnitOfMeasure<T> unit2)
+    private static int Compare(UnitOfMeasure<T>? unit1, UnitOfMeasure<T>? unit2)
     {
         if (ReferenceEquals(unit1, unit2))
         {
             return 0;
+        }
+
+        if (unit1 is null)
+        {
+            return -1;
+        }
+
+        if (unit2 is null)
+        {
+            return 1;
         }
 
         var comparison = unit1.BaseUnits.CompareTo(unit2.BaseUnits);
@@ -127,12 +137,16 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
     /// <summary>
     /// Compares this unit of measure to <paramref name="other"/>, ordering by <see cref="BaseUnits"/>, then by
     /// <see cref="Abbreviation"/> and <see cref="Name"/>. Different runtime types break ties.
-    /// Text comparisons are ordinal.
+    /// Text comparisons are ordinal. Every unit sorts after <see langword="null"/>.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="other"/> is <see langword="null"/>.</exception>
+    /// <param name="other">The unit to compare with, or <see langword="null"/>.</param>
+    /// <returns>
+    /// A negative number if this unit sorts before <paramref name="other"/>, zero if the two are equal, or a positive
+    /// number if this unit sorts after <paramref name="other"/> or <paramref name="other"/> is
+    /// <see langword="null"/>.
+    /// </returns>
     public int CompareTo(UnitOfMeasure<T>? other)
     {
-        ArgumentNullException.ThrowIfNull(other);
         return Compare(this, other);
     }
 
@@ -142,43 +156,51 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
         return HashCode.Combine(BaseUnits, Abbreviation, Name);
     }
 
-    /// <summary>Indicates whether two units of measure are equal.</summary>
-    public static bool operator ==(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    /// <summary>Indicates whether two units of measure are equal. Two null units are equal.</summary>
+    public static bool operator ==(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
         return Equals(left, right);
     }
 
     /// <summary>Indicates whether two units of measure are not equal.</summary>
-    public static bool operator !=(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    public static bool operator !=(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
         return !(left == right);
     }
 
-    /// <summary>Indicates whether <paramref name="left"/> sorts before <paramref name="right"/>.</summary>
-    public static bool operator <(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    /// <summary>
+    /// Indicates whether <paramref name="left"/> sorts before <paramref name="right"/>.
+    /// <see langword="null"/> sorts before every unit.
+    /// </summary>
+    public static bool operator <(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
-        ArgumentNullException.ThrowIfNull(left);
-        return left.CompareTo(right) < 0;
+        return Compare(left, right) < 0;
     }
 
-    /// <summary>Indicates whether <paramref name="left"/> sorts before or equal to <paramref name="right"/>.</summary>
-    public static bool operator <=(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    /// <summary>
+    /// Indicates whether <paramref name="left"/> sorts before or equal to <paramref name="right"/>.
+    /// <see langword="null"/> sorts before every unit.
+    /// </summary>
+    public static bool operator <=(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
-        ArgumentNullException.ThrowIfNull(left);
-        return left.CompareTo(right) <= 0;
+        return Compare(left, right) <= 0;
     }
 
-    /// <summary>Indicates whether <paramref name="left"/> sorts after <paramref name="right"/>.</summary>
-    public static bool operator >(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    /// <summary>
+    /// Indicates whether <paramref name="left"/> sorts after <paramref name="right"/>.
+    /// <see langword="null"/> sorts before every unit.
+    /// </summary>
+    public static bool operator >(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
-        ArgumentNullException.ThrowIfNull(left);
-        return left.CompareTo(right) > 0;
+        return Compare(left, right) > 0;
     }
 
-    /// <summary>Indicates whether <paramref name="left"/> sorts after or equal to <paramref name="right"/>.</summary>
-    public static bool operator >=(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    /// <summary>
+    /// Indicates whether <paramref name="left"/> sorts after or equal to <paramref name="right"/>.
+    /// <see langword="null"/> sorts before every unit.
+    /// </summary>
+    public static bool operator >=(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
-        ArgumentNullException.ThrowIfNull(left);
-        return left.CompareTo(right) >= 0;
+        return Compare(left, right) >= 0;
     }
 }

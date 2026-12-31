@@ -7,7 +7,8 @@ namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 /// <param name="Rule">The rule it falls under.</param>
 /// <param name="ObjectName">
 /// The object that differs: <c>schema.table</c>, <c>schema.table.column</c>, or
-/// <c>schema.table(column, ...) -> schema.table</c> for a foreign key.
+/// <c>schema.table(column, ...) -> schema.table(column, ...)</c> for a foreign key.
+/// Each column on the left references the column in the same position on the right.
 /// Identifiers containing dots, brackets, commas or parentheses appear in brackets.
 /// </param>
 /// <param name="Detail">How the two sides differ.</param>

@@ -18,6 +18,8 @@ public sealed partial class Model
     /// importance update from the latest checked fit. A failed weight check or an effective sample size
     /// below minimumEffectiveSampleSize triggers a full refit. Progress reports exclusive training cutoffs.
     /// The seed reserved at each origin is options.Seed plus its zero-based position.
+    /// Reports arrive on the calling thread, one at a time. There is one fit at a time, and it runs its chains on one
+    /// worker. If the progress callback throws, the forecasts continue. See <see cref="RefitProgress"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">The name, schedule, sampler settings or weight limit is invalid.</exception>
     /// <exception cref="InvalidOperationException">
@@ -43,6 +45,8 @@ public sealed partial class Model
     /// in the schedule. Appending later observations leaves these origins and streams unchanged.
     /// As in <see cref="ValidateForecasts"/>, learn transformations on the training rows only.
     /// A rejected importance update triggers a full refit. A failed rebuild or fit is recorded by origin.
+    /// Reports arrive on the calling thread, one at a time. There is one fit at a time, and it runs its chains on one
+    /// worker. If the progress callback throws, the forecasts continue. See <see cref="RefitProgress"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">The name, cutoffs, horizon, sampler settings or weight limit is invalid.</exception>
     /// <exception cref="InvalidOperationException">
@@ -114,16 +118,17 @@ public sealed partial class Model
 
         // Only a successful full fit can supply draws to a later origin. Never chain smoothed weights.
         (CompiledModel Model, Posterior Draws, string Origin)? previous = null;
+        var reporter = new RefitReporter(progress, origins, cancellationToken);
         for (var i = 0; i < origins && !cancellationToken.IsCancellationRequested; i++)
         {
             var slot = i;
             var job = jobs[slot];
-            progress?.Invoke(new RefitProgress(job, RefitStatus.Running, slot, origins));
+            reporter.Report(job, RefitStatus.Running);
             job.Execute(() => Forecast(slot), cancellationToken);
-            progress?.Invoke(new RefitProgress(job, job.Status, slot + 1, origins));
+            reporter.Report(job, job.Status, finished: true);
         }
 
-        return new ForecastValidationReport(target, horizon, attempts);
+        return new ForecastValidationReport(target, horizon, attempts) { ProgressFailure = reporter.Failure };
 
         bool Forecast(int slot)
         {
@@ -172,7 +177,7 @@ public sealed partial class Model
 
             void Score(CompiledModel training, Posterior draws, double[]? weights)
             {
-                progress?.Invoke(new RefitProgress(job, RefitStatus.Scoring, slot, origins));
+                reporter.Report(job, RefitStatus.Scoring);
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = training.ScoreForecast(draws, model, weights, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();

@@ -144,6 +144,9 @@ that were fitted to the same scores, so it makes the model look better than it i
   can then tell whether a group uses its own value of an effect that you did not name, or its own proportions from
   `ProportionsBy`. Without that, it can miss such an effect if only one group has rows, or if each group also uses the
   values of the others, such as their mean.
+- **Effects that add up to zero.** A new group has no effect of that kind, so the call refuses
+  [`ZeroSumEffects`](Groups.md#make-the-effects-add-up-to-zero) for the groups that you average over. They can describe
+  something else, such as the questions that each person answers.
 - **How it numbers the groups.** `Unit` is the position of a group in the effect that the model declares first. The order
   of the names does not matter.
 - **Three or more effects.** The number of points grows quickly with each effect, so the call takes at most two.
@@ -265,14 +268,14 @@ before relying on the revised total.
 
 Each fit runs its chains on one worker. Its seed is the base seed plus the original zero-based score position,
 including positions without warnings. The library rejects overflow and overlap with the original fit. Reserve
-the range across separate calls yourself. The optional `progress` callback runs synchronously on worker threads,
-one call at a time. Completion order does not change the order or streams in `Attempts`.
+the range across separate calls yourself. Completion order does not change the order or streams in `Attempts`. To see
+each refit start and finish, [pass a progress callback](#follow-the-refits).
 
 Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
 Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
 inputs independent of the withheld data. It refuses `AddLogDensity`, multiple observation factors, joint Gaussian
-process observations and scores supplied with `FromValues`. It also refuses custom likelihoods and any input with one
-value per row, such as a predictor, unless you [keep the inputs](#keep-the-inputs-of-a-regression).
+process observations and scores supplied with `FromValues`. It also refuses custom likelihoods, custom functions and any
+input with one value per row, such as a predictor, unless you [keep the inputs](#keep-the-inputs-of-a-regression).
 
 For learned transformations, use `loo.RefitFlagged(options, rebuild)` or call `rebuild(loo.LeaveOut(unit))`
 for one unit. The [C# and F# examples](samples/Refits)
@@ -282,6 +285,45 @@ Build a fresh model with any other training factors and call `split.Prepare(mode
 It supplies the responses and any corresponding trial counts or reporting ranges. Both laws use the same
 parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
 check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
+
+## Follow the refits
+
+`RefitFlagged`, `Influence`, `CrossValidate`, `ValidateForecasts` and `ValidateForecastsAt` take an optional `progress`
+callback. It gets a `RefitProgress` with the key of the unit, its seed, its status and the number of finished attempts.
+
+```csharp
+var followed = model.RefitFlagged(loo, new NutsOptions(7150), workers: 2,
+    progress: item => Console.WriteLine($"{item.Unit}: {item.Status}, {item.Completed} of {item.Scheduled} finished"));
+if (followed.ProgressFailure is { } error)
+{
+    Console.WriteLine($"The display stopped early: {error.Message}");
+}
+```
+
+```fsharp
+let show (item: RefitProgress) =
+    printfn $"{item.Unit}: {item.Status}, {item.Completed} of {item.Scheduled} finished"
+let followed = model.RefitFlagged(loo, NutsOptions(7150UL), workers = 2, progress = show)
+match followed.ProgressFailure with
+| null -> ()
+| error -> printfn $"The display stopped early: {error.Message}"
+```
+
+- **When it runs.** Each attempt reports `Running` before it builds its model. If the sampling checks pass, it reports
+  `Scoring`, or `Estimating` for `Influence`. It then reports its outcome. An attempt that never starts reports nothing.
+- **Where it runs.** The callback runs on the thread that runs the attempt, and the attempt waits for it to return. That
+  can be the thread that made the call, even with several workers. Forecasts always run there, one at a time. Do not wait
+  in the callback for that thread, for example to update a user interface. It can be blocked until the refits end, and
+  the program would then hang. Calls never overlap, so a slow callback holds up the other workers.
+- **How many fits run at once.** `workers` sets the limit. Each fit runs its chains on one worker, so the refits ignore
+  `MaxDegreeOfParallelism` in the options. Forecasts have no `workers` argument.
+- **If it throws.** The report keeps the first exception in `ProgressFailure`, and the callback gets no more reports. The
+  refits continue, and their results, statuses and counts do not change. An exception from your model goes to `Failure`
+  on its attempt instead. An `OutOfMemoryException` still ends the whole call.
+- **How to stop the work.** Cancel the token that you pass as `cancellationToken`. The call returns a partial report with
+  the finished attempts, and the others are `Canceled` or `NotStarted`. The callback can cancel the token or check it.
+  Once the token is canceled, an `OperationCanceledException` with that same token is not a failure. One with another
+  token is, for example if the display has its own.
 
 ## Keep the inputs of a regression
 
@@ -357,6 +399,10 @@ parameter by zero, or that has no trials, does not count as a use.
 The choice also accepts a `CustomDistribution`, a `CustomCountDistribution` and terms from `ObserveLogLikelihoods`. The
 term of each row must use the response of that row only. Otherwise the terms of the training rows can still hold a
 held-out response.
+
+It also accepts a [custom function][custom-function]. The library cannot see the data in your code, so check that the
+function uses no response. Each fit still calculates every value of the function. If the value for a held-out row is not
+finite, the fit rejects the position, so that row still limits the parameters.
 
 ## How much does a row change a posterior mean?
 
@@ -523,7 +569,8 @@ let replay = model.ValidateForecastsAt("passes", 2, System.ReadOnlySpan cutoffs,
 
 Supply strictly increasing positive cutoffs. Every window must fit in the series. A gap skips forecast
 origins only. All earlier observations still enter the next training fit. The report keeps the target
-through the last forecast window, here batch 10. To compare two reports, every cutoff must agree.
+through the last forecast window, here batch 10. To compare two reports, every cutoff must agree. A change in
+reporting ranges or entry limits after that window has no effect on the comparison.
 
 ## Check calibration with LOO
 
@@ -574,6 +621,7 @@ predictions for the omitted observation from the refitted model.
 [group-folds]: samples/GroupFolds
 [kept-inputs]: samples/KeptInputs
 [free-parameter]: Groups.md#compose-a-varying-intercept
+[custom-function]: Custom-models.md#call-a-function-that-supplies-its-own-derivative
 [visit-trends]: samples/VisitTrends
 [batch-forecasts]: samples/BatchForecasts
 [forecast-backtest]: ../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data

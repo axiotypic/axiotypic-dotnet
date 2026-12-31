@@ -59,13 +59,14 @@ internal sealed class RefitJob
         }
     }
 
-    internal static void Run(RefitJob[] attempts, int workers, SamplingCheckOptions? checks,
+    /// <summary>Runs every attempt until the token is canceled.</summary>
+    /// <returns>What the progress callback threw, or null. It never changes an attempt.</returns>
+    internal static Exception? Run(RefitJob[] attempts, int workers, SamplingCheckOptions? checks,
         Action<RefitProgress>? progress, RefitStatus stage,
         Func<int, (CompiledModel Training, Action<Posterior> Finish)> prepare, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
-        var gate = new Lock();
-        var completed = 0;
+        var reporter = new RefitReporter(progress, attempts.Length, cancellationToken);
         // Refits are long and differ in cost. Hand out one at a time, because a worker that takes several keeps the
         // later ones waiting while other workers are idle.
         var slots = Partitioner.Create(Enumerable.Range(0, attempts.Length), EnumerablePartitionerOptions.NoBuffering);
@@ -78,7 +79,7 @@ internal sealed class RefitJob
             }
 
             var attempt = attempts[slot];
-            Report(attempt, RefitStatus.Running);
+            reporter.Report(attempt, RefitStatus.Running);
             attempt.Execute(() =>
             {
                 var (training, finish) = prepare(slot);
@@ -88,29 +89,15 @@ internal sealed class RefitJob
                     return false;
                 }
 
-                Report(attempt, stage);
+                reporter.Report(attempt, stage);
                 cancellationToken.ThrowIfCancellationRequested();
                 finish(fit);
                 return true;
             }, cancellationToken);
 
-            Report(attempt, attempt.Status, finished: true);
+            reporter.Report(attempt, attempt.Status, finished: true);
         });
 
-        void Report(RefitJob attempt, RefitStatus status, bool finished = false)
-        {
-            if (progress is not null)
-            {
-                lock (gate)
-                {
-                    if (finished)
-                    {
-                        completed++;
-                    }
-
-                    progress(new RefitProgress(attempt, status, completed, attempts.Length));
-                }
-            }
-        }
+        return reporter.Failure;
     }
 }

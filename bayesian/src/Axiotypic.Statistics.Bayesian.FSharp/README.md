@@ -662,7 +662,8 @@ The declared order starts with school A, even though the first row is for B. The
 from the common slope on the log odds scale. Add them to the corresponding draws of the common slope to get A's slopes.
 Three schools give little information about a correlation. With many rows per school, use `groupEffectsWith` to [sample
 the coefficients of each school][group-means]. If the data hold every group that you want to describe, use
-`zeroSumEffects` to [make the effects add up to zero][zero-sum].
+`zeroSumEffects` to [make the effects add up to zero][zero-sum]. With two groupings, such as year and age group, use
+`zeroSumTable` for a [table of effects][zero-sum-table].
 
 Use a prior for a positive scale. Give an array that you bind to a name the type `RealDistribution array`,
 as above. An array written inside a call to `Correlated` needs no type.
@@ -949,6 +950,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
 [zero-sum]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-effects-add-up-to-zero
+[zero-sum-table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#use-a-table-for-two-groupings
 [reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx

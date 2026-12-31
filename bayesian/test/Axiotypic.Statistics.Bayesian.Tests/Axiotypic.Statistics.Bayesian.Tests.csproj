@@ -35,6 +35,12 @@
              LinkBase="Simulations" />
     <Compile Include="../../../docs/bayesian-laplace/LaplaceFit.cs" Link="LaplaceFit.cs" />
     <Compile Include="../../../docs/bayesian-laplace/AnalyticCases.cs" Link="AnalyticCases.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Faults.cs" Link="Faults.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/UnseenFaults.cs" Link="UnseenFaults.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Published.cs" Link="Published.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Putts.cs" Link="Putts.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Twin.cs" Link="Twin.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/KnownFaults.cs" Link="KnownFaults.cs" />
     <None Include="../Fixtures/*.axiotypic" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />

@@ -95,14 +95,13 @@ internal sealed partial class ScalePreparation
         var levels = new Categories<T>(column);
         var indices = new int[column.Values.Length];
         var seen = new HashSet<int>();
-        var reader = NumberReader.Find<T>();
         var reportedInfinity = false;
         foreach (var run in runs)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
                 var value = column.Values[row];
-                if (reader is not null && !reader.IsFinite(value))
+                if (Column<T>.IsInfinite(value))
                 {
                     reportedInfinity = true;
                     Report(PlotDiagnosticCode.InvalidData,
@@ -126,16 +125,9 @@ internal sealed partial class ScalePreparation
 
         var keys = levels.Keys.ToImmutableArray();
         // A count table exposes even unused levels as exact keys. Prefer a row diagnostic when one is available.
-        if (use == CategoryUse.Counts && column.Categories is not null && !reportedInfinity && reader is not null)
+        if (use == CategoryUse.Counts && column.Categories is not null && !reportedInfinity && keys.Any(Column<T>.IsInfinite))
         {
-            foreach (var key in keys)
-            {
-                if (!reader.IsFinite(key))
-                {
-                    Report(PlotDiagnosticCode.InvalidData, "A count table needs finite category keys.", layer);
-                    break;
-                }
-            }
+            Report(PlotDiagnosticCode.InvalidData, "A count table needs finite category keys.", layer);
         }
 
         // A layer with no observations and no declared levels supplies no order for the other layers.

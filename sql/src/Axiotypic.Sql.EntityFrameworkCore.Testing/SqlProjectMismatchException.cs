@@ -22,4 +22,16 @@ public sealed class SqlProjectMismatchException : Exception
         : base(message, innerException)
     {
     }
+
+    internal SqlProjectMismatchException(SqlProjectComparison comparison)
+        : base(comparison.ToString())
+    {
+        Comparison = comparison;
+    }
+
+    /// <summary>
+    /// The comparison that failed in <see cref="SqlProjectComparison.ThrowIfDifferent"/>, or <see langword="null"/>
+    /// for an exception created directly.
+    /// </summary>
+    public SqlProjectComparison? Comparison { get; }
 }

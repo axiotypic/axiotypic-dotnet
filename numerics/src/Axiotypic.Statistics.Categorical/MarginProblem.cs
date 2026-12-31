@@ -9,8 +9,7 @@ namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>The marginal totals that determine a hierarchical log-linear model, without the cells behind them.</summary>
 /// <remarks>
-/// Each margin is one of the largest interactions of the model. Totals for two axes, for example, request the interaction of
-/// those axes and everything below it. An axis that is in no margin has no effect.
+/// A margin requests the interaction of its axes and all lower terms. An axis in no margin adds no parameter.
 /// </remarks>
 public sealed class MarginProblem
 {
@@ -26,6 +25,7 @@ public sealed class MarginProblem
         Support = support;
         PossibleCells = possibleCells;
         Offset = offset;
+        NeedsOffsetReduction = offset is not null && MatrixConstraints.NeedsReduction(offset.Values, support);
     }
 
     /// <summary>Gets the axes of the full table. The last one varies fastest.</summary>
@@ -41,6 +41,8 @@ public sealed class MarginProblem
     public Offset? Offset { get; }
 
     internal int PossibleCells { get; }
+
+    internal bool NeedsOffsetReduction { get; }
 
     /// <summary>Describes a model by its margins.</summary>
     /// <param name="axes">The axes of the full table. The last one varies fastest.</param>
@@ -59,8 +61,8 @@ public sealed class MarginProblem
     /// has no finite fit.
     /// </para>
     /// <para>
-    /// A fit starts from the exponential of the offset, so the result has the form of the model. To keep the associations of
-    /// another table, give the logs of its cells as the offset.
+    /// To keep the associations of another table, give the logs of its cells as the offset. The fit can subtract a common
+    /// value within each slice of a margin to preserve small differences in large offsets.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">An axis is missing or repeated, a margin is missing or has an axis or levels that
@@ -161,17 +163,44 @@ public sealed class MarginProblem
         var possible = 0;
         for (var cell = 0; cell < cells; cell++)
         {
-            mask[cell] = (support is null || support[cell])
-                && Array.TrueForAll(limited, i => margins[i].Support[Locate(layouts[i], cell)]);
+            mask[cell] = (support is null || support[cell]) && MarginsAllow(cell);
             if (mask[cell])
                 possible++;
         }
 
         return (mask, possible);
+
+        bool MarginsAllow(int cell)
+        {
+            foreach (var i in limited)
+            {
+                if (!margins[i].Support[Locate(layouts[i], cell)])
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>Gets the position, in the order of a margin, of the total that a cell belongs to.</summary>
     internal int Locate(int margin, int cell) => Locate(_layouts[margin], cell);
+
+    // When the margin keeps the leading axes in order, each total covers one contiguous row of the same length.
+    // Removing cells breaks that layout. A one-level axis makes no difference to the strides.
+    internal int RowLength(int margin)
+    {
+        if (PossibleCells != Support.Length)
+            return 0;
+
+        var length = PossibleCells;
+        foreach (var (stride, levels) in _layouts[margin])
+        {
+            if (stride * levels != length)
+                return 0;
+            length = stride;
+        }
+        return length;
+    }
 
     private static int Locate((int Stride, int Levels)[] layout, int cell)
     {

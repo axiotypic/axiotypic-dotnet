@@ -212,7 +212,8 @@ public sealed class CategorySplitTests
 
         // In early stopping, which keeps every tree if the score always improves.
         var step = 0;
-        var stopped = plan.StopEarly(Splits.FromAssignments(assignments), 10, [(_, _, _) => -step++])
+        var score = new ValidationScore("loss", (_, _) => -step++, BestScore.Smallest);
+        var stopped = plan.StopEarly(Splits.FromAssignments(assignments), 10, [score])
             .Fit(Column(x), y, options, Token);
         Assert.Equal(10, stopped.TreeCount);
         AssertSameModel(alone, stopped);

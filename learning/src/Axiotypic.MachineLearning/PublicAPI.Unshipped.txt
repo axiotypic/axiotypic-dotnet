@@ -62,10 +62,26 @@ Axiotypic.MachineLearning.IMulticlassClassifier<TModel>
 Axiotypic.MachineLearning.IMulticlassClassifier<TModel>.AcceptsMissingFeatures.get -> bool
 Axiotypic.MachineLearning.IMulticlassClassifier<TModel>.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
 Axiotypic.MachineLearning.IMulticlassClassifier<TModel>.Fit(System.Numerics.Tensors.Tensor<double>! features, string![]! targets, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.MachineLearning.ISparseMulticlassClassificationModel
+Axiotypic.MachineLearning.ISparseMulticlassClassificationModel.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
+Axiotypic.MachineLearning.ISparseMulticlassClassificationModel.FeatureCount.get -> int
+Axiotypic.MachineLearning.ISparseMulticlassClassificationModel.PredictLabels(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> string![]!
+Axiotypic.MachineLearning.ISparseMulticlassClassificationModel.PredictProbabilities(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> System.Numerics.Tensors.Tensor<double>!
+Axiotypic.MachineLearning.ISparseMulticlassClassificationModel.PredictProbabilitiesInto(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, System.Span<double> destination) -> void
+Axiotypic.MachineLearning.ISparseMulticlassClassifier<TModel>
+Axiotypic.MachineLearning.ISparseMulticlassClassifier<TModel>.AcceptsMissingFeatures.get -> bool
+Axiotypic.MachineLearning.ISparseMulticlassClassifier<TModel>.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
+Axiotypic.MachineLearning.ISparseMulticlassClassifier<TModel>.Fit(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, string![]! targets, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>
 Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>.AcceptsWeights.get -> bool
 Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, string![]! targets, double[]! weights, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.MachineLearning.Clusterers
+Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Weighter.get -> Axiotypic.MachineLearning.FittedWordWeighter?
+Axiotypic.MachineLearning.FittedTextPipeline<TModel>.Weighter.get -> Axiotypic.MachineLearning.FittedWordWeighter?
+Axiotypic.MachineLearning.FittedWordWeighter
+Axiotypic.MachineLearning.FittedWordWeighter.FeatureCount.get -> int
+Axiotypic.MachineLearning.FittedWordWeighter.Transform(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! counts) -> Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>!
+Axiotypic.MachineLearning.FittedWordWeighter.Weights.get -> System.ReadOnlySpan<double>
 Axiotypic.MachineLearning.KMeansClusterer
 Axiotypic.MachineLearning.KMeansClusterer.ClusterCount.get -> int
 Axiotypic.MachineLearning.KMeansClusterer.Fit(System.Numerics.Tensors.Tensor<double>! features, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.KMeansModel!
@@ -138,10 +154,14 @@ Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.ErrorBound.get 
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Intercepts.get -> System.ReadOnlySpan<double>
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Iterations.get -> int
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Penalty.get -> double
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.PredictLabels(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> string![]!
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.PredictProbabilities(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> System.Numerics.Tensors.Tensor<double>!
+Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.PredictProbabilitiesInto(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, System.Span<double> destination) -> void
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Slopes.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.MultinomialLogisticClassifier
+Axiotypic.MachineLearning.MultinomialLogisticClassifier.Fit(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, string![]! targets, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.MultinomialLogisticClassificationModel!
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.MaxIterations.get -> int
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.Penalty.get -> double
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.Tolerance.get -> double
@@ -152,7 +172,10 @@ Axiotypic.MachineLearning.PrincipalComponents.FitSpan(in System.Numerics.Tensors
 Axiotypic.MachineLearning.ProjectionPipeline
 Axiotypic.MachineLearning.ProjectionPipeline.Then(Axiotypic.MachineLearning.KMeansClusterer! clusterer) -> Axiotypic.MachineLearning.KMeansPipeline!
 Axiotypic.MachineLearning.ScoreInput.ClassProbabilities = 3 -> Axiotypic.MachineLearning.ScoreInput
+Axiotypic.MachineLearning.TextPipelineExtensions
 Axiotypic.MachineLearning.WordCounter.IncludesPairs.get -> bool
+Axiotypic.MachineLearning.WordWeighter
+Axiotypic.MachineLearning.WordWeighter.Fit(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! counts) -> Axiotypic.MachineLearning.FittedWordWeighter!
 override Axiotypic.MachineLearning.ClassLabels.Equals(object? obj) -> bool
 override Axiotypic.MachineLearning.ClassLabels.GetHashCode() -> int
 override Axiotypic.MachineLearning.ClassLabels.ToString() -> string!
@@ -184,10 +207,14 @@ static Axiotypic.MachineLearning.ProjectionPipeline.Start(Axiotypic.MachineLearn
 static Axiotypic.MachineLearning.Regressors.ElasticNet(double penalty, double l1Ratio, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.Regressors.Lasso(double penalty, double tolerance = 1E-06, int maxIterations = 100000) -> Axiotypic.MachineLearning.ElasticNetRegressor!
 static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!
+static Axiotypic.MachineLearning.TextPipelineExtensions.Then(this Axiotypic.MachineLearning.TextPipeline! pipeline, Axiotypic.MachineLearning.WordWeighter! transform) -> Axiotypic.MachineLearning.TextPipeline!
 static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictLabels<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>! selection, System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
 static Axiotypic.MachineLearning.Transforms.CountWordsAndPairs(int minDocuments) -> Axiotypic.MachineLearning.WordCounter!
 static Axiotypic.MachineLearning.Transforms.PrincipalComponents(int count) -> Axiotypic.MachineLearning.PrincipalComponents!
+static Axiotypic.MachineLearning.Transforms.WeightWords() -> Axiotypic.MachineLearning.WordWeighter!
 static Axiotypic.MachineLearning.Validation.CrossValidate<TModel>(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.IMulticlassClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, string![]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.MulticlassValidationResult<TModel>!
+static Axiotypic.MachineLearning.Validation.CrossValidate<TModel>(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.IMulticlassClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, string![]! targets, Axiotypic.MachineLearning.ValidationSplit! split) -> Axiotypic.MachineLearning.MulticlassValidationResult<TModel>!
+static Axiotypic.MachineLearning.Validation.CrossValidate<TModel>(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.ISparseMulticlassClassifier<TModel>! plan, Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, string![]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.MulticlassValidationResult<TModel>!
 static Axiotypic.MachineLearning.Validation.EvaluateThreshold<TModel>(Axiotypic.MachineLearning.TextClassificationPipeline<TModel>! plan, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! outerSplit, System.Func<System.Collections.Generic.IReadOnlyList<int>!, Axiotypic.MachineLearning.ValidationSplit!>! innerSplit, Axiotypic.MachineLearning.ThresholdSearch! search, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.NestedValidationResult!
 static Axiotypic.MachineLearning.Validation.EvaluateThreshold<TModel>(System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.TextClassificationPipeline<TModel>!>! plans, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! outerSplit, System.Func<System.Collections.Generic.IReadOnlyList<int>!, Axiotypic.MachineLearning.ValidationSplit!>! innerSplit, Axiotypic.MachineLearning.ThresholdSearch! search, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.NestedValidationResult!
 static Axiotypic.MachineLearning.Validation.SelectBest<TModel>(Axiotypic.MachineLearning.ValidationScores! scores, System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.IMulticlassClassifier<TModel>!>! plans, System.Numerics.Tensors.Tensor<double>! features, string![]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.MulticlassPlanSelection<TModel>!

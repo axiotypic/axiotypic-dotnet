@@ -72,7 +72,7 @@ internal sealed partial class PanelPreparation
 
             // Omission of a missing input cannot hide an infinity in the other column.
             if ((hasValue && reader?.IsFinite(values.Values[row]) == false)
-                || (hasCategory && NumberReader.Find<TKey>()?.IsFinite(categories.Values[row]) == false))
+                || (hasCategory && Column<TKey>.IsInfinite(categories.Values[row])))
             {
                 faults.Add(new(PlotDiagnosticCode.InvalidData, $"A {mark} needs finite inputs.",
                     key, layer.Key, hasCategory ? "x" : "y", row));

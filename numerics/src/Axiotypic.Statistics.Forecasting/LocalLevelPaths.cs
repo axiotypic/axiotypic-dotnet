@@ -22,6 +22,7 @@ internal static class LocalLevelPaths
             throw new OverflowException("The paths need more values than one array can hold.");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var chiSquared = new ChiSquaredDistribution(mixture.DegreesOfFreedom);
         var values = new double[horizon * paths];
         var totals = new double[paths];
@@ -34,8 +35,8 @@ internal static class LocalLevelPaths
             var changeDeviation = Math.Sqrt(draw.LevelVariance);
             var noiseDeviation = Math.Sqrt(draw.MeasurementVariance);
 
-            // Add up the distance from the last level, so a level far from zero rounds each value once.
-            var distance = Math.Sqrt(draw.Variance) * normals[0];
+            // Add the rounded level only after all the smaller changes and errors.
+            var distance = draw.LevelCorrection + Math.Sqrt(draw.Variance) * normals[0];
             for (var i = 0; i < horizon; i++)
             {
                 distance += changeDeviation * normals[2 * i + 1];

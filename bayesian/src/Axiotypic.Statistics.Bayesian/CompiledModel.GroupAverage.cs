@@ -138,22 +138,23 @@ public sealed partial class CompiledModel
         CheckOtherFactors(terms, observed, effects, nameof(averageOver));
         return effects;
 
-        // Whether the rows of any group use the value that another parameter has for that same group.
-        bool ReadsOwnValue(Expr node, ModelParameter other, int[] groups)
+        // Whether the rows of any group use the value that another effect has for that same group.
+        bool ReadsOwnValue(Expr node, OtherEffect other, int[] groups)
         {
-            var dimension = GroupsOf(other);
             foreach (var effect in effects)
             {
                 for (var g = 0; g < effect.Keys.Length; g++)
                 {
-                    var element = FindSameGroup(Parameters[effect.Parameter].Dimension, effect.Keys[g], dimension);
+                    var element = FindSameGroup(Parameters[effect.Parameter].Dimension, effect.Keys[g], other.Groups);
                     if (element < 0)
                     {
                         continue;
                     }
 
-                    var (start, count) = CoordinatesOf(other, element);
-                    var own = groups.AsSpan(start, count);
+                    // A set of proportions has one coordinate fewer than it has shares, so the last share uses the
+                    // coordinate before it.
+                    var start = Math.Min(element * other.Width, groups.Length - other.Width);
+                    var own = groups.AsSpan(start, other.Width);
                     if (own.Contains(g))
                     {
                         return true;
@@ -163,7 +164,7 @@ public sealed partial class CompiledModel
                     // example, each group also uses its own value.
                     token.ThrowIfCancellationRequested();
                     if (own.Contains(ElementDependencies.Several) && ElementDependencies.Users(order, terms,
-                        Array.ConvertAll(map, group => group == g ? g : ElementDependencies.None))[node].AsSpan(start, count).Contains(g))
+                        Array.ConvertAll(map, group => group == g ? g : ElementDependencies.None))[node].AsSpan(start, other.Width).Contains(g))
                     {
                         return true;
                     }
@@ -174,21 +175,26 @@ public sealed partial class CompiledModel
         }
     }
 
-    // The dimension of the groups that have separate values. Proportions by group list the categories of each group.
-    private static Dimension? GroupsOf(ModelParameter parameter) =>
-        parameter.ProportionGroups is { } groups ? Dimension.ForGroups(groups) : parameter.Dimension;
-
-    // The coordinates that belong to one group. A set of proportions has one coordinate fewer than it has shares, so the last
-    // share uses the coordinate before it.
-    private static (int Start, int Count) CoordinatesOf(ModelParameter parameter, int group)
+    // Finds what a node holds if it can have separate values for the groups and is not an effect to average over. Proportions
+    // by group list the categories of each group. Effects that add up to zero are a calculation, and no parameter of theirs
+    // belongs to one group.
+    private OtherEffect? FindOther(Expr node, GroupedEffect[] effects)
     {
-        if (parameter.ProportionGroups is { } groups)
+        if (node.Operation != Operation.Parameter)
         {
-            var width = parameter.Length / groups.Count;
-            return (group * width, width);
+            return Outputs.FirstOrDefault(output => output.IsZeroSum && output.Expression.Unnamed == node) is { } output
+                ? new OtherEffect(output.Name, output.Dimension, 1, IsZeroSum: true) : null;
         }
 
-        return (Math.Min(group, parameter.Length - 1), 1);
+        if (IsEffect(node, effects))
+        {
+            return null;
+        }
+
+        var parameter = Parameters.First(block => block.Offset == node.Offset);
+        return parameter.ProportionGroups is { } groups
+            ? new OtherEffect(parameter.Name, Dimension.ForGroups(groups), parameter.Length / groups.Count)
+            : new OtherEffect(parameter.Name, parameter.Dimension, 1);
     }
 
     // Finds the element of another dimension for the same group, or -1. The dimensions need the same name and length. The
@@ -272,29 +278,40 @@ public sealed partial class CompiledModel
         static string Quote(IEnumerable<string> names) => string.Join(", ", names.Select(name => $"'{name}'"));
     }
 
-    // A new group would also need a new value of any other parameter that has separate values for the groups. There are two
-    // signs of that. Each value is used by one group only. Or the parameter has the same dimension as an effect. The second
-    // sign also works if just one group has rows, or if a total over all groups makes each group use every value.
+    // A new group would also need a new value of any other effect that has separate values for the groups. There are two
+    // signs of that. Each value is used by one group only. Or the other effect has the same dimension. The second
+    // sign also works if just one group has rows, or if a total over all groups makes each group use every value. If the
+    // labels show which effect belongs to which group, the second sign alone decides for effects that add up to zero. Each
+    // person can rate one other, for example, and then each value is used by one group but is not its own.
     private void CheckOtherEffects(Dictionary<Expr, int[]> users, ObservedFactor observed, GroupedEffect[] effects,
-        string argument, Func<Expr, ModelParameter, int[], bool> hasSameGroups)
+        string argument, Func<Expr, OtherEffect, int[], bool> hasSameGroups)
     {
         foreach (var (node, groups) in users)
         {
-            if (node.Operation != Operation.Parameter || IsEffect(node, effects))
+            if (FindOther(node, effects) is not { } other)
             {
                 continue;
             }
 
-            var other = Parameters.First(block => block.Offset == node.Offset);
-            if ((!groups.Contains(ElementDependencies.Several) && groups.Where(group => group >= 0).Distinct().Skip(1).Any())
-                || hasSameGroups(node, other, groups))
+            var isSplit = !groups.Contains(ElementDependencies.Several) && groups.Where(group => group >= 0).Distinct().Skip(1).Any();
+            if ((isSplit && !(other.IsZeroSum && HasLabelsOf(effects, other.Groups))) || hasSameGroups(node, other, groups))
             {
-                throw new ArgumentException($"'{observed.Name}' also depends on '{other.Name}', which has separate values for the " +
-                    $"groups of {Describe(effects)}. " + (effects.Length == 1 ? "Name both effects to average over them together."
-                        : "The average can use one or two effects with one value for each group."), argument);
+                throw new ArgumentException($"'{observed.Name}' also depends on '{other.Name}', which has " + (other.IsZeroSum
+                    ? $"effects that add up to zero over the groups of {Describe(effects)}. A new group has no such effect. Use " +
+                        "independent effects for groups that are a sample."
+                    : $"separate values for the groups of {Describe(effects)}. " + (effects.Length == 1 ? "Name both effects to average over them together."
+                        : "The average can use one or two effects with one value for each group.")), argument);
             }
         }
     }
+
+    // Whether labels show which element of another dimension belongs to each group.
+    private bool HasLabelsOf(GroupedEffect[] effects, Dimension? other) => Array.TrueForAll(effects, effect =>
+    {
+        var dimension = Parameters[effect.Parameter].Dimension;
+        return HasSameGroups(dimension, other) && Array.TrueForAll(effect.Keys, key =>
+            dimension!.ElementLabel(key) is { } label && Enumerable.Range(0, other!.Length).Any(i => other.ElementLabel(i) == label));
+    });
 
     // The prior of one effect can depend on the other effect of the same group, as in a normal distribution with a
     // correlation. It cannot depend on the effects of other groups, or on a third parameter that a new group would need.
@@ -317,7 +334,7 @@ public sealed partial class CompiledModel
                 int[] labels = input.Length == groups.Length ? groups : [ElementDependencies.Several];
                 var users = ElementDependencies.Users(Order([input]), input, labels);
                 CheckOtherEffects(users, observed, effects, argument, (_, other, _) =>
-                    effects.Any(known => HasSameGroups(Parameters[known.Parameter].Dimension, GroupsOf(other))));
+                    effects.Any(known => HasSameGroups(Parameters[known.Parameter].Dimension, other.Groups)));
                 foreach (var (node, used) in users.Where(user => IsEffect(user.Key, effects)))
                 {
                     var other = effects.First(other => Parameters[other.Parameter].Offset == node.Offset);
@@ -464,6 +481,13 @@ public sealed partial class CompiledModel
     /// <param name="Map">The position of the group of each row in the keys.</param>
     /// <param name="Keys">The element of the effect for each group with rows, in the order of their first rows.</param>
     private sealed record GroupedEffect(int Parameter, string Name, int[] Map, int[] Keys);
+
+    /// <summary>Values that can belong to the groups and that the caller did not name.</summary>
+    /// <param name="Name">The name of the parameter or calculation.</param>
+    /// <param name="Groups">The dimension of the groups that have separate values, if any.</param>
+    /// <param name="Width">The number of values for each group.</param>
+    /// <param name="IsZeroSum">Whether the values of all groups add up to zero.</param>
+    private sealed record OtherEffect(string Name, Dimension? Groups, int Width, bool IsZeroSum = false);
 
     /// <summary>What the averages of all draws share. It does not change after construction, so all workers can use it.</summary>
     private sealed class GroupPlan
