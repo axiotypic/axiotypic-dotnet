@@ -3,12 +3,84 @@
 
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Testing;
 using static Axiotypic.Statistics.Categorical.Tests.LogLinearTests;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
 
 public sealed class GskTransformTests
 {
+    [Fact]
+    public void RepeatedCellsCancelBeforeTakingLogsOrShares()
+    {
+        var sample = Scores();
+        int[] cells = [0, 1, 0];
+        double[] weights = [1e40, 1, -1e40];
+        var logs = GskTransform.LogCounts(sample, cells, weights);
+        Near(Math.Log(9), logs.Values[0]);
+        Near(1.0 / 9 - 1.0 / 26, logs.Covariance[0, 0]);
+        var shares = GskTransform.Proportions(sample, cells, weights);
+        Near(9.0 / 26, shares.Values[0]);
+        Near(9.0 * 17 / (26 * 26 * 26), shares.Covariance[0, 0]);
+    }
+
+    [Fact]
+    public void TheLogRatioKeepsAOneCountDifferenceAboveDoublePrecision()
+    {
+        var a = TableAxis.Create<int>("a", [0, 1, 2]);
+        const long n = 1L << 60;
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([a], [1, n, n + 1]));
+
+        // log(1 + 1/n) differs from 1/n by less than 1/(2n²).
+        var logs = GskTransform.LogCounts(sample, [0, 1, 2], [1, -1, 1, 0, 1, -1, 0, 0, 0]);
+        Assert.Equal(1.0 / n, logs.Values[0]);
+        Assert.Equal(-1.0 / n, logs.Values[1]);
+        Assert.Equal(0, logs.Values[2]);
+    }
+
+    [Fact]
+    public void EqualCountsCancelInALogRatioButStillContributeToItsVariance()
+    {
+        const long n = 1L << 60;
+        const long m = 2 * n / 3 + 1;
+        var axis = TableAxis.Create<int>("a", [0, 1, 2, 3]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([axis], [m, m, n, n + 1]));
+        foreach (var cells in new int[][] { [0, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2] })
+        {
+            var logs = GskTransform.LogCounts(sample, cells, [n, -n, -n, n]);
+            // The value is ±n log(1 + 1/n). All four cells contribute to the variance.
+            Assert.Equal(cells[0] == 1 ? -1 : 1, logs.Values[0]);
+            Assert.Equal(1, logs.Covariance[0, 0] / (5.0 * n), 1e-12);
+        }
+    }
+
+    [Fact]
+    public void AShareIsScaledBeforeMultiplyingByItsScore()
+    {
+        var mean = GskTransform.Proportions(Scores(), [0, 1, 2], [1e308, 1e308, 1e308]);
+        Assert.Equal(1e308, mean.Values[0]);
+        Assert.Equal(0, mean[0].StandardError);
+
+        var axis = TableAxis.Create<int>("a", [0, 1]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([axis], [3, 1]));
+        var small = GskTransform.Proportions(sample, [0], [double.Epsilon]);
+        Assert.Equal(double.Epsilon, small.Values[0]);
+    }
+
+    [Fact]
+    public void OnlyTheSelectedProfilesNeedStorageForTheirFixedTotals()
+    {
+        var profile = TableAxis.Create<int>("profile", [.. Enumerable.Range(0, 10_000)]);
+        var item = TableAxis.Create<int>("item", [1, 2]);
+        var table = CountTable.Create([profile, item], [.. Enumerable.Repeat(1L, 20_000)]);
+        var sample = SamplingPlan.FixedBy(profile).Apply(table);
+        var share = GskTransform.Proportions(sample, [19_999], [1]);
+        Near(0.5, share.Values[0]);
+        Near(0.125, share.Covariance[0, 0]);
+        var bytes = AllocationCounter.Allocated(() => GskTransform.Proportions(sample, [19_999], [1]));
+        Assert.True(bytes < sizeof(long) * sample.FixedTotals.Length);
+    }
+
     [Theory]
     [InlineData(SamplingKind.Poisson, 1.0 / 9)]
     [InlineData(SamplingKind.Multinomial, 25.0 / 234)]

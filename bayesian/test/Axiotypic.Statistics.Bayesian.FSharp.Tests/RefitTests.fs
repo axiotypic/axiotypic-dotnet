@@ -101,6 +101,33 @@ let ``Canceling an automatic refit keeps the nonconsecutive group keys and the o
     Assert.Contains("Total ELPD", string result)
 
 [<Fact>]
+let ``A progress function that throws leaves the scores alone and the report says so`` () =
+    let model = Model()
+    let mu = model.Parameter("mu", Normal(0., 1.))
+    model.Observe("y", Normal(mu, 1.), [| 0.; 1.; 2.; 3. |])
+    let options = NutsOptions(7170UL, Chains = 2, Warmup = 100, Draws = 100)
+    let limits = SamplingCheckOptions(maxRHat = 10., minEssPerChain = 0, minEbfmi = 0.)
+    let folds = [| 1; 1; 2; 2 |]
+    let quiet = model.CrossValidate("y", ReadOnlySpan folds, options, checks = limits, cancellationToken = token ())
+    let progress (_: RefitProgress) = failwith "display closed"
+    let report =
+        model.CrossValidate(
+            "y",
+            ReadOnlySpan folds,
+            options,
+            checks = limits,
+            progress = progress,
+            cancellationToken = token ()
+        )
+    Assert.True(report.IsComplete)
+    Assert.Equal(quiet.Elpd, report.Elpd)
+    Assert.Null quiet.ProgressFailure
+    match report.ProgressFailure with
+    | null -> Assert.Fail "The report lost the exception."
+    | error -> Assert.Equal("display closed", error.Message)
+    Assert.Contains("progress callback threw", string report)
+
+[<Fact>]
 let ``Selected rows retain their names and full mean after cancellation`` () =
     let model = Model()
     let mu = model.Parameter("mu", Normal(0., 1.))

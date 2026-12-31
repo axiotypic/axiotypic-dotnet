@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics.GaussianProcesses;
 
@@ -34,6 +35,7 @@ public sealed class UnknownScaleGaussianProcessRegressor : Regressor<UnknownScal
         VarianceScalePrior scale, LinearTrend? trend)
     {
         _kernels = kernels;
+        Kernels = ImmutableCollectionsMarshal.AsImmutableArray(kernels);
         _priorMasses = priorMasses;
         RelativeNoiseVariance = relativeNoiseVariance;
         Scale = scale;
@@ -41,7 +43,7 @@ public sealed class UnknownScaleGaussianProcessRegressor : Regressor<UnknownScal
     }
 
     /// <summary>Kernels in units of the common variance scale, in the order supplied.</summary>
-    public IReadOnlyList<Kernel> Kernels => _kernels.AsReadOnly();
+    public IReadOnlyList<Kernel> Kernels { get; }
 
     /// <summary>Prior probabilities normalized to sum to one, in the order of <see cref="Kernels"/>.</summary>
     public ReadOnlySpan<double> PriorMasses => _priorMasses;

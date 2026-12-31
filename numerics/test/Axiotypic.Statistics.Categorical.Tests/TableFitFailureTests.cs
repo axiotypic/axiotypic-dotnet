@@ -129,6 +129,26 @@ public sealed class TableFitFailureTests
     }
 
     [Fact]
+    public void MatchingTheFixedTotalsByChanceDoesNotReplaceTheirColumns()
+    {
+        var a = TableAxis.Create<int>("a", [0, 1]);
+        var b = TableAxis.Create<int>("b", [0, 1]);
+        var table = CountTable.Create([a, b], [3, 7, 3, 7]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(b)), SamplingPlan.FixedBy(a));
+        var options = new LogLinearOptions
+        {
+            Coding = CodingOptions.Treatment.With(b, Coding.Sum()),
+            Counts = new CountFitOptions { RankTolerance = 0.5 }
+        };
+
+        // This tolerance drops the row indicator but keeps the column contrast. The fitted row totals agree
+        // only because the two observed totals happen to be equal.
+        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.Fit(spec, options, Token));
+        Assert.Equal(TableFitError.RankDeficient, failure.Error);
+        Assert.Equal([0, 2], failure.Basis!.BasisToCandidate.ToArray());
+    }
+
+    [Fact]
     public void InvalidControlsAreArgumentErrors()
     {
         var spec = TableBasisTests.StructuralTable();

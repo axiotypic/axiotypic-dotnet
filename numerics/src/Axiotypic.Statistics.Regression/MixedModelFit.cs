@@ -144,7 +144,8 @@ public sealed partial class MixedModelFit : IContentSource
     /// <summary>Gets the number of training rows.</summary>
     public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of accepted outer optimization steps.</summary>
-    /// <remarks>A Gaussian fit can search from several points. This counts the steps from the one that gave the fit.</remarks>
+    /// <remarks>When the solver makes several attempts, only the steps of the selected attempt count. A second
+    /// search for precision with large Gaussian offsets adds its steps to the first search's count.</remarks>
     public int Iterations => Summary.Iterations;
     /// <summary>Gets the opt-in optimizer record. Ordinary and reloaded fits have none.</summary>
     public FitRecord? Record { get; internal set; }
@@ -392,8 +393,8 @@ public sealed partial class MixedModelFit : IContentSource
     /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
     /// <returns>One mean per row, expressed as a probability per trial for binomial data.</returns>
     /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
-    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model almost cancel, with its offset or with each
-    /// other, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">In a Gaussian model with offsets, the population terms almost cancel with
+    /// the offset or each other, leaving too few digits for the mean.</exception>
     /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
     public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)
     {
@@ -409,8 +410,8 @@ public sealed partial class MixedModelFit : IContentSource
     /// <param name="offset">An offset of the training kind per row, or null if the model has none.</param>
     /// <returns>Means including the fitted group deviations, on the response scale.</returns>
     /// <exception cref="ArgumentException">Schemas, groups, shared inputs, row counts or offsets disagree.</exception>
-    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model almost cancel, with its offset or with each
-    /// other, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">In a Gaussian model with offsets, the population terms almost cancel with
+    /// the offset or each other, leaving too few digits before adding the group deviations.</exception>
     /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
     /// <example>
     /// Compare the predictions for schools 1 and 4 with the shared population mean.
