@@ -29,3 +29,7 @@ module Panel =
 
     /// Chooses how the panel arranges bars and counts. Other layers keep their positions.
     val withBarLayout: layout: BarLayout -> panel: Panel -> Panel
+
+    /// Gives one unit of each axis the same length on the page. The plot area becomes narrower or lower and keeps its limits.
+    /// Both axes must be linear. Pass false to let each axis fill the space again, which is the default.
+    val withEqualUnits: equal: bool -> panel: Panel -> Panel
