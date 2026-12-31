@@ -35,6 +35,36 @@ and the test checks that the distance is within that bound, for tolerances from 
 rounding in the predictions, which are about 40. That bound does not cover held-out rows, so the test of cross-validation
 allows 10⁻⁹.
 
+## Lasso and elastic net
+
+[`ElasticNetTests`](../ElasticNetTests.cs) compares our lasso and elastic net with `elastic_net.json`.
+
+If we know which slopes are zero and the signs of the others, the rest follow from linear equations. The script searches
+for that pattern and solves the equations with 60 digits. It then checks the conditions that only a best fit meets, so a
+mistake in the search cannot go unnoticed. It also compares the training and held-out predictions with scikit-learn's
+[`ElasticNet`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.ElasticNet.html), `Lasso` and
+`Ridge`. scikit-learn divides the squared residuals by the number of rows, so the script divides the penalty by it too.
+
+The example data is made up, from a fixed seed. Each problem has a ratio of 0, 0.25 and 1. The six problems have:
+
+- correlated columns;
+- more columns than rows;
+- columns on scales from 0.001 to 1,000;
+- a constant column and a column of years;
+- a repeated column and a multiple of another;
+- columns with a correlation of 0.9999.
+
+With a ratio of 1 and a repeated column, many slopes give the same best fit. The file marks that case. The tests then
+compare the predictions, the loss, the conditions for a best fit and the sum of the two slopes.
+
+The script also runs cross-validation with four folds of neighboring rows, with and without standardized columns. It
+learns the means and scales from the training rows of each fold.
+
+As for ridge, the test of a single fit checks that the error is within the bound that the fit reports, for tolerances
+of 0.1, 0.001 and 10⁻⁶. It allows 10⁻¹² for rounding in the predictions, which are about 40. The bound also limits the
+loss and, for a ratio below 1, the slopes. The test of cross-validation uses the default tolerance of 10⁻⁶ and allows
+10⁻⁴, because the bound does not cover held-out rows.
+
 ## Logistic regression
 
 [`LogisticClassifierTests`](../LogisticClassifierTests.cs) and [`SparseLogisticTests`](../SparseLogisticTests.cs)
@@ -109,6 +139,19 @@ only the first case has groups. The tests check the rule for equal scores by try
 
 The tests allow 10⁻¹⁴ for rounding.
 
+## K-means
+
+[`KMeansTests`](../KMeansTests.cs) compares our clusters, centers, sums and numbers of iterations with `kmeans.json`.
+
+The script repeats the two steps of Lloyd's algorithm with fractions, from first centers that it chooses from the rows.
+It compares every row with every center. It then checks the clusters and the sum against scikit-learn's
+[`KMeans`](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html) from the same first centers.
+No problem has an empty cluster, because scikit-learn handles those in another way. The tests work out such cases by
+hand.
+
+The example data is made up, from a fixed seed. The tests allow 10⁻¹⁵ times the largest value for the centers, and 10⁻⁹
+times the sum for the sum.
+
 ## Row weights
 
 [`RowWeightTests`](../RowWeightTests.cs) compares weighted fits with `weights.json`, and
@@ -136,17 +179,47 @@ The documents are made up, from a fixed seed. They contain accents in both encod
 The script then fits ridge regression to the counts with five folds. Each fold learns its own words, and keeps those that
 at least four of its documents contain. The tests allow 10⁻⁹ for the predictions, because our fit stops at a tolerance.
 
+## Principal components
+
+[`PrincipalComponentsTests`](../PrincipalComponentsTests.cs) compares our axes, variances and reconstructions with
+`principal_components.json`.
+
+The script forms the covariance matrix with 50 digits and finds its eigenvectors with
+[mpmath](https://mpmath.org/doc/current/matrices.html). Our fit decomposes the centered rows instead, so the two share
+no method. The script then checks its values against scikit-learn's
+[`PCA`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.PCA.html).
+
+An axis can point either way, and equal variances allow any axes in their plane. So the file holds the matrix that
+projects a centered row onto the kept axes. It is the same for every choice, because the problem with equal variances
+keeps both of those components.
+
+The example data is made up, from a fixed seed. The six problems have:
+
+- more rows than columns;
+- more columns than rows;
+- columns on scales from 0.001 to 100;
+- columns that are far from zero, one of them near 10⁹;
+- a constant column and a column that is a multiple of another;
+- two equal variances.
+
+All but the last also have reconstructions of held-out rows, with the means and axes of each fold's training rows. The
+tests allow a relative 10⁻¹² for variances, 10⁻¹¹ for the projection matrix and, for reconstructions, 10⁻¹¹ of the
+largest distance from a training mean.
+
 ## Update the values
 
 Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directory:
 
 ```shell
 uv run --locked sparse_ridge.py
+uv run --locked elastic_net.py
 uv run --locked logistic.py
 uv run --locked multinomial.py
 uv run --locked classification.py
+uv run --locked kmeans.py
 uv run --locked weights.py
 uv run --locked word_counts.py
+uv run --locked principal_components.py
 ```
 
 With nothing changed, the scripts should leave the JSON as it was. To move to newer packages, edit `pyproject.toml` and

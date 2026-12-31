@@ -61,8 +61,9 @@ The fitter tries missing rows on both sides of each cut. It can also separate al
 values. If there are no missing values at that node, a future missing value follows the larger group. In a weighted
 fit the group sizes use the row weights. Equal sizes favor the left.
 
-For equal gains, the first column wins, then the lowest numeric cut. Workers evaluate columns independently,
-so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
+For equal gains, the first column wins, then the lowest numeric cut. Gains count as equal if rounding could explain the
+difference. Workers evaluate columns independently, so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted
+tree unchanged.
 
 A column can also hold [categories](#split-on-categories), which have no order.
 
@@ -72,11 +73,11 @@ The tree splits the leaf with the largest gain first. By default it stops at 31 
 number of questions on a path, or `minRowsPerLeaf` to require enough rows on both sides of a cut. If no cut at the root
 qualifies, an unpenalized tree predicts the training mean.
 
-A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the
-decrease in this total after a split. It must exceed `minGain`. Both penalties and the minimum gain default to zero.
-For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to zero. Restore the sign and
-divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is 3. With both penalties
-set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
+A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the decrease
+in this total after a split. It must exceed `minGain` by more than rounding could explain. Both penalties and the
+minimum gain default to zero. For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to
+zero. Restore the sign and divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is
+3. With both penalties set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
 
 ## Split on categories
 
@@ -669,6 +670,10 @@ It returns a `ShapResult` with method `ShapMethod.Tree` and one signed change pe
 Add the changes to `BaseValue` to recover `Predictions[row]` up to rounding. The boosting start enters the
 prediction and the reference mean once. It cancels in the changes. You can use the result with
 [`ShapPlot.FromDense`](../Axiotypic.MachineLearning.Explainability.Plot/README.md#read-the-numbers).
+
+Large leaf values that cancel do not hide a small contribution, whichever input splits first. With three or more
+inputs, the average uses weights such as 1/3, which a `double` cannot hold exactly. This can leave an error of up to
+about 1e-16 times the largest leaf in each tree.
 
 ### Choose a method and a budget
 

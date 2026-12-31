@@ -1,1 +1,15 @@
 #nullable enable
+*REMOVED*static Axiotypic.Content.MarkdownContentWriter.Save(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder? images = null, Axiotypic.Content.ContentOptions? options = null) -> void
+Axiotypic.Content.CalloutForm
+Axiotypic.Content.CalloutForm.GitHub = 1 -> Axiotypic.Content.CalloutForm
+Axiotypic.Content.CalloutForm.Quarto = 2 -> Axiotypic.Content.CalloutForm
+Axiotypic.Content.CalloutForm.Quotation = 0 -> Axiotypic.Content.CalloutForm
+Axiotypic.Content.ContentReport
+Axiotypic.Content.ContentReport.AddSection(Axiotypic.Content.RichText! heading) -> Axiotypic.Content.ContentWriter!
+Axiotypic.Content.ContentReport.ContentReport(Axiotypic.Content.RichText! title, Axiotypic.Content.ContentWriter! live) -> void
+Axiotypic.Content.ContentReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.MarkdownContentWriter.Callouts.get -> Axiotypic.Content.CalloutForm
+Axiotypic.Content.MarkdownContentWriter.Callouts.init -> void
+static Axiotypic.Content.MarkdownContentWriter.Save(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder? images = null, Axiotypic.Content.ContentOptions? options = null, Axiotypic.Content.CalloutForm callouts = Axiotypic.Content.CalloutForm.Quotation) -> void
+static Axiotypic.Content.MarkdownContentWriter.Save(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder? images, Axiotypic.Content.ContentOptions? options) -> void
+static Axiotypic.Content.MarkdownContentWriter.SaveWithImages(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder! images, Axiotypic.Content.ContentOptions? options = null) -> System.Collections.Immutable.ImmutableArray<string!>

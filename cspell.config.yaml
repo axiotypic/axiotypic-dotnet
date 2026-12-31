@@ -55,11 +55,16 @@ overrides:
     ignoreRegExpList:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
+  # The letters of failed checks, often after the number of a fold, such as 3RB.
+  - filename: 'bayesian/benchmarks/TuningReuse/results.csv'
+    ignoreRegExpList:
+      - /\b\d?[A-Z]+\b/g
 words:
   - Abril
   - ADATE
   - addoption
   - Adrain
+  - agresti
   - Aitkin
   - Akima
   - alef
@@ -120,11 +125,14 @@ words:
   - bogacki
   - Bolin
   - Bowdler
+  - Bowker
   - Bowker's
   - brentq
+  - Breslow
   - brms
   - Brodlie
   - broyden
+  - BTRS
   - Brynjarsdóttir
   - btol
   - Butland
@@ -132,6 +140,7 @@ words:
   - Businger
   - bvls
   - byref
+  - catr
   - causaleffect
   - cdist
   - Chandrupatla
@@ -141,6 +150,8 @@ words:
   - chordless
   - chunksize
   - chwirut
+  - CIEDE
+  - CIELAB
   - Cinelli
   - citeproc
   - cityblock
@@ -152,6 +163,7 @@ words:
   - codepoints
   - coeffs
   - configfile
+  - congruential
   - conlim
   - corrcoef
   - Correia
@@ -161,6 +173,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - cressie
   - Crombie
   - Cronbach
   - crossref
@@ -183,6 +196,7 @@ words:
   - dendrograms
   - densification
   - derivs
+  - deutan
   - dgecon
   - dgetrf
   - diag
@@ -209,6 +223,7 @@ words:
   - ebfmi
   - ecdf
   - eckerle
+  - Efraimidis
   - efron
   - Eicker
   - eigendecomposition
@@ -254,6 +269,7 @@ words:
   - filip
   - findroot
   - finfo
+  - Fitz
   - fixef
   - flatnonzero
   - fontconfig
@@ -330,10 +346,12 @@ words:
   - hinkley
   - hmean
   - Hoenig
+  - hormann
   - Hotelling
   - hybr
   - hypergeom
   - hypergeometric
+  - Hörmann
   - højsgaard
   - hsgp
   - hyndman
@@ -417,6 +435,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - lemire
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -454,10 +473,12 @@ words:
   - Lundberg
   - LXXVI
   - Maathuis
+  - Machado
   - mackinnon
   - majumdar
   - Makransky
   - Mandel
+  - mannwhitneyu
   - marginaleffects
   - Margossian
   - Markdig
@@ -514,6 +535,7 @@ words:
   - multiscale
   - multiword
   - mvvm
+  - Nagumo
   - Narasimhan
   - nbinom
   - ncdf
@@ -587,6 +609,7 @@ words:
   - oleary
   - Olsson
   - Olver
+  - oneill
   - opset
   - opsets
   - optout
@@ -606,6 +629,7 @@ words:
   - pbkrtest
   - pchip
   - pdag
+  - PDFium
   - pdist
   - pdtr
   - pearsonr
@@ -623,6 +647,7 @@ words:
   - polyroots
   - polyval
   - Polzer
+  - Poppler
   - posdef
   - posteriordb
   - posteriori
@@ -640,6 +665,7 @@ words:
   - printfn
   - proba
   - probit
+  - protan
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -649,6 +675,7 @@ words:
   - psmdcp
   - pspp
   - ptgp
+  - PTRS
   - pvalue
   - pwrss
   - PyMC
@@ -725,6 +752,7 @@ words:
   - sivula
   - Skaug
   - SLATEC
+  - Spirakis
   - spss
   - Starmer
   - stdtr
@@ -814,6 +842,7 @@ words:
   - tridiagonal
   - tril
   - trimmable
+  - tritan
   - triu
   - trixie
   - Trogdon
@@ -862,6 +891,7 @@ words:
   - warmups
   - warnaserror
   - watanabe
+  - WCAG
   - webassembly
   - Wedderburn
   - weibull
@@ -878,6 +908,7 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xorshift
   - xoshiro
   - xrefmap
   - xtol

@@ -174,7 +174,64 @@ The posterior needs only the variable `estimands`. To save a smaller file, call 
 resampled draws are of another type, and the comparison does not take them.
 
 The [replication sample](samples/Replication/README.md) does all of this in C# and F#. It saves the files of two studies
-in a folder that either program can check.
+in a folder that either program can check. The [sample for reports](samples/PublicReports/README.md) then makes a file from
+each record that other people can read.
+
+## Compare two models of one study
+
+Would a simpler model predict new rows of this study as well? Give each model its own plan, and bind both to the same
+rows. The plans can have different inputs, or the same inputs and different priors. Here `simpler` is a plan without the
+product of age and group, with the same response, sample rule and method.
+
+```csharp
+var full = BayesianLogit.Run(plan.Bind(data, request), "nuts");
+var small = BayesianLogit.Run(simpler.Bind(data, request), "nuts");
+var comparison = ModelComparison.Compare(small.LogLikelihood().Loo(), full.LogLikelihood().Loo());
+Console.WriteLine(comparison);
+```
+
+```fsharp
+let full = BayesianLogit.Run(plan.Bind(data, request), "nuts")
+let small = BayesianLogit.Run(simpler.Bind(data, request), "nuts")
+let comparison = ModelComparison.Compare(small.LogLikelihood().Loo(), full.LogLikelihood().Loo())
+printfn $"{comparison}"
+```
+
+`LogLikelihood` gives one term for each row, with the row keys of the study. A positive difference favors the second
+score. In this example the difference is -2.2, with a standard error of 0.6, so the smaller model predicts better. Treat
+that as rough. The score of the full model has a warning for two of the nine rows, and for five of them with another seed.
+[Compare models](Model-comparison.md) explains the scores, their warnings and how to leave out a whole group.
+
+`Compare` throws an exception that says what is wrong in each of these cases. The results of both methods stay valid.
+
+- The two plans were bound to different studies, or to different versions of one study.
+- The row keys, the successes or the trials differ, or their order does. Two rows with the same counts are not
+  interchangeable.
+- The plans take the row keys, the successes or the trials from columns with different names.
+- The scores leave out different rows together, or one is LOO and the other WAIC.
+- The draws of a method did not pass their check, or a part of the check could not run.
+- You put a value of your own into a score with [`WithExactRefits`](Held-out-data.md#score-an-entire-new-group).
+  Nothing shows which row it is for. `RefitFlagged` takes the held-out rows from the score, so you can compare its result.
+- A score comes from a model that no plan was bound for. [Keys that you supply](Model-comparison.md#explain-a-score-difference-by-unit)
+  cannot show which study its rows are from.
+- A score comes from a file. The file does not hold the rows.
+
+In the last case, bind the saved run to its rows again. `Bind` throws if a row differs. Then repeat the method, which
+gives the same draws in the same environment.
+
+```csharp
+var again = BayesianLogit.Run(record.Plan.Bind(data, RunRequest.Replay(record)), "nuts");
+var score = again.LogLikelihood().Loo();
+```
+
+```fsharp
+let again = BayesianLogit.Run(record.Plan.Bind(data, RunRequest.Replay record), "nuts")
+let score = again.LogLikelihood().Loo()
+```
+
+The names of the study and its version are the ones that you gave to `StudyData.FromFrame`. The comparison cannot tell
+whether a name is true. To compare a study with its replication, use [the change in the effect](#compare-a-study-with-its-replication)
+instead. Two studies have no rows in common, so their scores cannot be paired.
 
 ## Repeat the draws of a plan
 

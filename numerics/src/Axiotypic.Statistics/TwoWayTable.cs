@@ -7,7 +7,10 @@ namespace Axiotypic.Statistics;
 
 /// <summary>A snapshot of a rectangular table of counts with zero-based row and column indices.</summary>
 /// <remarks>Empty margins are allowed for paired samples and strata. Independence tests and standardized
-/// residuals with zero expected counts are undefined. No method adds pseudo-counts.</remarks>
+/// residuals with zero expected counts are undefined. No method adds pseudo-counts.
+/// For most of the formulas, see "Statistical Computations" in
+/// <see href="https://support.sas.com/documentation/onlinedoc/stat/141/freq.pdf">
+/// the FREQ procedure of SAS</see>.</remarks>
 public sealed partial class TwoWayTable
 {
     private readonly ReadOnlyNumericMatrix<int> _counts;

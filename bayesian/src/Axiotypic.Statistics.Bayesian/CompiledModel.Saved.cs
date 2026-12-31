@@ -181,15 +181,16 @@ public sealed partial class CompiledModel
         }
     }
 
-    // The parameters alone do not show how a varying block encodes its rows, which answers a threshold separates, where a
-    // latent curve has its points, or how an approximate curve calculates its length scale and variance.
+    // The parameters alone do not show how a varying block encodes its rows, which group has which of the effects that add
+    // up to zero, which answers a threshold separates, where a latent curve has its points, or how an approximate curve
+    // calculates its length scale and variance.
     private void CheckSavedOutputs(ParameterDraws source, VariableDraws[] inputs, CancellationToken token)
     {
         var curves = new List<(int Output, VariableDraws Saved)>();
         for (var i = 0; i < Outputs.Count; i++)
         {
             var output = Outputs[i];
-            if (output.EffectColumn is null && !output.IsCurve && !output.IsThresholds)
+            if (output.EffectColumn is null && !output.IsCurve && !output.IsThresholds && !output.IsZeroSum)
             {
                 continue;
             }

@@ -371,6 +371,15 @@ public sealed class BayesianLogitTests
         // The details have both fingerprints, so the replay made the same starts, warm-up and draws.
         Assert.Equal(first.Outcome.Details.ToString(), replay.Outcome.Details.ToString());
         Assert.Equal(ReplayResult.Match, ReplayComparison.Compare(original, Save(again, replay.Outcome)).Result);
+
+        // The replay has the same model too, so it gives the same score.
+        Assert.Equal(Scores(first), Scores(replay));
+
+        static double[] Scores(BayesianLogitResult result)
+        {
+            var token = TestContext.Current.CancellationToken;
+            return [.. result.LogLikelihood(token).Loo(token).Pointwise.Select(row => row.Elpd)];
+        }
     }
 
     [Fact]
@@ -383,6 +392,7 @@ public sealed class BayesianLogitTests
         AssertNoDraws(replay);
         Assert.Equal((MethodStatus.Failed, first.Outcome.Reason), (replay.Outcome.Status, replay.Outcome.Reason));
         Assert.Equal(100, replay.Sampling!.Chains[0].Attempts.Length);
+        Assert.Throws<InvalidOperationException>(() => replay.LogLikelihood(TestContext.Current.CancellationToken));
     }
 
     [Fact]

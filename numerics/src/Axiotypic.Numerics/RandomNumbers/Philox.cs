@@ -9,6 +9,12 @@ namespace Axiotypic.Numerics.RandomNumbers;
 /// <remarks>
 /// Assign each replicate its own child stream to make parallel runs independent of scheduling.
 /// Use each instance on one thread at a time. This generator is unsuitable for secrets.
+/// <para>
+/// The generator is Philox-4×64-10 in section 4.3 of
+/// <see href="https://doi.org/10.1145/2063384.2063405">Salmon, Moraes, Dror and Shaw (2011)</see>. The key comes from the
+/// seed and the child index by the method of
+/// <see href="https://www.pcg-random.org/posts/developing-a-seed_seq-alternative.html">O'Neill (2015)</see>.
+/// </para>
 /// </remarks>
 public sealed class Philox : RandomSource
 {

@@ -1,0 +1,156 @@
+---
+title: Philox random numbers
+description: Generate repeatable random words from a key and a counter, with a separate stream for each parallel job.
+apis:
+  - Axiotypic.Numerics.RandomNumbers.Philox
+  - Axiotypic.Numerics.RandomNumbers.PhiloxStreams
+  - Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange
+---
+
+## Definition
+
+A *pseudorandom number generator* is a fixed calculation whose results look random. Most generators calculate each state
+from the one before, so they must run in order. A *counter-based* generator calculates block number $n$ directly
+[@salmon2011, equation 3]:
+
+$$ x_n = b_k(n) . $$ {#eq-philox-block}
+
+For each *key* $k$, the function $b_k$ gives every counter $n$ a different block. Two jobs with different keys can run at
+the same time, in any order, and each gets the same numbers every time.
+
+`Philox` is the generator that @salmon2011 call Philox-4×64-10. The counter and each block have four words of 64 bits,
+the key has two, and $b_k$ repeats a simple step for 10 rounds. One key gives $2^{256}$ blocks before they repeat, which
+is $2^{258}$ words [@salmon2011, section 2.1].
+
+| Part | Introduced by | The code follows |
+| --- | --- | --- |
+| The function $b_k$ | @salmon2011 | @salmon2011 [section 4.3] |
+| The key from a seed | @oneill2015 | @oneill2015 and the source of NumPy 2.6.0 |
+| The order of the words | NumPy | The source of NumPy 2.6.0 |
+
+: The sources of each part. The test values come from NumPy 2.6.0. {tbl-colwidths="[30,25,45]"}
+
+## Algorithm
+
+### One block
+
+Write the counter as four words $x_0, \dots, x_3$, with the least significant first, and the key as two words $k_0$ and
+$k_1$. For a multiplier $M$, let $\mathrm{hi}(M x)$ and $\mathrm{lo}(M x)$ be the upper and lower 64 bits of the 128-bit
+product. Let $\oplus$ be the exclusive or of two words, bit by bit. One round replaces the four words by
+
+$$ x_0' = \mathrm{hi}(M_1 x_2) \oplus x_1 \oplus k_0 , \qquad x_1' = \mathrm{lo}(M_1 x_2) , $$ {#eq-philox-first}
+
+$$ x_2' = \mathrm{hi}(M_0 x_0) \oplus x_3 \oplus k_1 , \qquad x_3' = \mathrm{lo}(M_0 x_0) . $$ {#eq-philox-second}
+
+This is the round in @salmon2011 [section 4.3 and footnote 10]. The paper describes it as two steps. The first swaps
+$x_0$ and $x_2$. The second multiplies the first word of each pair, and mixes the upper half of the product with the
+other word and the key.
+
+After each round, the code adds a constant to each key word, modulo $2^{64}$ [@salmon2011, equation 6]. The constants
+are
+
+| Constant | Value | Origin |
+| --- | --- | --- |
+| $M_0$ | `0xD2E7470EE14C6C93` | A search for multipliers that mix the bits well [@salmon2011, section 4.3] |
+| $M_1$ | `0xCA5A826395121157` | The same search |
+| Added to $k_0$ | `0x9E3779B97F4A7C15` | The golden ratio [@salmon2011, section 4.2] |
+| Added to $k_1$ | `0xBB67AE8584CAA73B` | $\sqrt{3} - 1$ [@salmon2011, section 4.2] |
+
+: The constants of Philox-4×64 {tbl-colwidths="[20,35,45]"}
+
+Section 4.2 of the paper gives the last two constants for another generator, and section 4.3 refers to its rule. The
+authors' library [Random123](https://github.com/DEShawResearch/random123/blob/v1.14.0/include/Random123/philox.h) uses
+them in this order for Philox.
+
+### The order of the words
+
+The counter starts at zero. The code adds one to it before each block, so the first block is $b_k(1)$. It returns the
+four words from $x_0$ to $x_3$. `NextUInt32` returns the lower half of a word and keeps the upper half for its next call.
+This is the order in NumPy's
+[`philox.h`](https://github.com/numpy/numpy/blob/v2.6.0/numpy/random/src/philox/philox.h).
+
+`AdvanceBlocks` adds to the counter, and drops any words that are left from the current block.
+
+### The key from a seed
+
+Seeds are often small numbers such as 1, 2 and 3. The code scrambles them, so that similar seeds give keys that look
+unrelated. The method is the *fixed-entropy seed sequence* of @oneill2015, as in the class `SeedSequence` of
+[NumPy](https://github.com/numpy/numpy/blob/v2.6.0/numpy/random/bit_generator.pyx). All words here have 32 bits, and all
+arithmetic is modulo $2^{32}$. It has two building blocks:
+
+- **Hash.** Take the exclusive or of a word with a constant $c$. Replace $c$ by a multiple of itself, and multiply the
+  word by the new $c$. Then take the exclusive or of the result with its own upper half
+  [@oneill2015, "The Hash Function(s)"]. The constant is different for each use.
+- **Mix.** Subtract a multiple of one word from a multiple of another, and then take the exclusive or of the result with
+  its own upper half [@oneill2015, "The Mix Function"].
+
+The code then takes these steps:
+
+1. Split the 128-bit seed into four words, with the least significant first, and hash each one.
+2. Mix a hash of each word into each of the other three.
+3. If there is a child index, mix a new hash of it into each of the four words.
+4. Hash the four words once more, with a second series of constants, and join them in pairs. The results are $k_0$ and
+   $k_1$.
+
+@oneill2015 ["Basic Design"] describes these steps for any number of input words. The child index is a fifth word here.
+The post does not give the constants of step 4. The code has the ones in NumPy.
+
+### Streams for jobs
+
+`PhiloxStreams.Create` packs three numbers into the 128-bit seed. The operation has 32 bits, the run has 32 and the
+caller's seed has 64. The job is the child index. This layout is our own and needs no source.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| `Philox` keeps a counter and hands out one word at a time. @salmon2011 [section 5.1] prefer an interface in which the caller supplies the key and the counter. | Callers can use it like any other generator. The sequence is NumPy's. |
+| The first block is $b_k(1)$. In @eq-philox-block, the counter can start anywhere. | NumPy's order. |
+| The key is a hash of the seed and the child index. @salmon2011 [section 5.1] suggest reserving part of the key or the counter for a seed. | NumPy's seeding, so that both programs give the same words. |
+
+: Differences from the paper {tbl-colwidths="[65,35]"}
+
+There is no difference from @salmon2011 in the round, the constants or the number of rounds. There is none from
+@oneill2015 in the hash, the mix or the order of the steps.
+
+## Accuracy and limits
+
+- **Randomness.** No test can prove that numbers are random. @salmon2011 [section 4.3] report that 7 rounds are
+  enough to pass the three Crush batteries of tests in TestU01. They prefer 10 as a margin of safety, and say that the
+  extra safety cannot be measured [@salmon2011, section 5].
+- **Secrets.** Do not use it for passwords or keys. @salmon2011 [section 1] call Philox non-cryptographic.
+- **Repeated streams.** The same seed and child index always give the same words. @salmon2011 [section 5.1] warn that
+  using a key and counter twice by mistake can make a simulation wrong.
+- **Different streams.** Two children of one seed always have different keys, and so do two seeds with the same child
+  index. This follows from the steps above, because each can be undone. If both the seed and the child index differ, the
+  keys could be equal. If the hash behaves like a random choice, the chance is $2^{-128}$ for each pair.
+- **Platforms.** The code uses only whole numbers, so every platform gives the same words.
+- **Threads.** Use each instance on one thread at a time.
+
+## Validation
+
+| Comparison with NumPy 2.6.0 | Difference allowed |
+| --- | --- |
+| 10,005 words for each of 14 choices of seed and child index | None |
+| The next 32-bit value and nine words after skipping 0 to $2^{256} - 1$ blocks, 10 distances, with and without words left from a block | None |
+| One sequence that mixes 32-bit and 64-bit draws, uniform values, bounded integers and a shuffle | None |
+
+: Tests of the generator {tbl-colwidths="[75,25]"}
+
+These tests show that the code agrees with NumPy, not that NumPy agrees with the sources. For this page we therefore made
+two more checks, which are not in the test suite:
+
+- The [known answers](https://github.com/DEShawResearch/random123/blob/v1.14.0/tests/kat_vectors) in Random123 include
+  three blocks for 10 rounds and three for 7. A separate program that uses @eq-philox-first and
+  @eq-philox-second gives all six. NumPy gives the three for 10 rounds.
+- A separate program for the seeding steps agrees with NumPy for 2,000 random seeds, with and without a child index. It
+  also recovers each seed from its key.
+
+See the
+[tests against NumPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/RandomReferenceTests.cs),
+the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/random_vectors.py)
+and the
+[tests of the job streams](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/PhiloxStreamsTests.cs).
+
+## References {.unnumbered}

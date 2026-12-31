@@ -306,11 +306,12 @@ check the scores and paired standard errors.
 ### Verify the study before pairing scores
 
 The [keyed comparison](../bayesian/Model-comparison.md#explain-a-score-difference-by-unit)
-checks the declared question and ordered observations. It cannot establish which study supplied them. For
-[replication phase 3](statistical-replication-plan.md#phase-3-ship-the-independent-replication-workflow), verify
-the private binding, observations and scoring target first. Take the row keys and specification from the same
-snapshot. The adapter can delegate row alignment to `ModelComparison.Compare` when keyed scores are available.
-With unkeyed scores the adapter must verify ordered membership itself. Keep these comparisons within one study.
+checks the declared question and ordered observations. It cannot establish which study supplied them. For logistic
+regressions that an analysis plan describes, score the results of `BayesianLogit` with
+[`LogLikelihood`](../bayesian/Analysis-plans.md#compare-two-models-of-one-study). It takes the row keys and the counts from
+one binding, and `ModelComparison.Compare` then refuses scores of another study, version or row order. For any other
+model, verify the binding, the observations and the scoring target yourself first. Take the row keys and the specification
+from the same `BoundAnalysis`. Keep these comparisons within one study.
 
 Saved likelihoods omit the observations and row keys. Rebind the verified inputs and recompute the scores before
 comparing. A list of keys supplied after a reload cannot recover the original correspondence.
