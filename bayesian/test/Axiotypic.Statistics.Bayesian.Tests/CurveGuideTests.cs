@@ -139,14 +139,21 @@ public sealed class CurveGuideTests
         }
 
         // Predictions after the fit use the original level and slope with the curve alone.
+        // They need only three saved variables, and not the model.
+        using var stream = new MemoryStream();
+        whole.Keep("level", "slope", "trend.coefficients").Save(stream);
+        stream.Position = 0;
         double[] later = [3.25, 6.25, 12];
-        var curve = whole.PredictCurve("trend", later, TestContext.Current.CancellationToken)["trend"];
-        for (var i = 0; i < later.Length; i++)
+        foreach (var fit in new[] { whole, ParameterDraws.Load<Posterior>(stream) })
         {
-            var (level, slope, rest) = (whole["level"].Draws(), whole["slope"].Draws(), curve.Draws(i));
-            var expected = whole["expected"].Draws(i);
-            Assert.All(Enumerable.Range(0, expected.Length),
-                draw => Assert.Equal(expected[draw], level[draw] + (slope[draw] * later[i]) + rest[draw], 1e-10));
+            var curve = fit.PredictCurve("trend", later, TestContext.Current.CancellationToken)["trend"];
+            for (var i = 0; i < later.Length; i++)
+            {
+                var (level, slope, rest) = (fit["level"].Draws(), fit["slope"].Draws(), curve.Draws(i));
+                var expected = whole["expected"].Draws(i);
+                Assert.All(Enumerable.Range(0, expected.Length),
+                    draw => Assert.Equal(expected[draw], level[draw] + (slope[draw] * later[i]) + rest[draw], 1e-10));
+            }
         }
 
         static void AssertSameMean(ElementSummary first, ElementSummary second) => Assert.Equal(first.Mean, second.Mean,

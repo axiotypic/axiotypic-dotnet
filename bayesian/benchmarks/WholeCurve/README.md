@@ -19,7 +19,7 @@ Both describe the same model and have the same posterior. They differ only in wh
 
 ## Result
 
-**Use the whole-curve form when the data fix the level and slope of the whole curve much more closely than the original
+**Try the whole-curve form when the data fix the level and slope of the whole curve much more closely than the original
 ones.** The [rules](#rules) give this advice. The whole-curve form was better on 10 of the 12 models, and on all nine
 with a low [spread](#method). It was worse on `narrow-10`, which has few data and narrow priors.
 
@@ -68,11 +68,15 @@ a level only has no spread of a slope.
 | `growth` | Present | 986 | 10 | 0 | 137 | 191 | 1.15 |
 | `growth` | Whole curve | 986 | 10 | 4 | 16 | 64 | 4.37 |
 
-The last two columns are geometric means over the fits. The number of parameters of `growth` depends on the data set. The
-table gives the first.
+The last two columns are geometric means over the fits. The number of parameters of `growth` depends on the data set.
+The table gives the first.
 
 - **More fits passed.** The whole-curve form passed more often on ten models, as often on `yes-10` and less often on
   `narrow-10`.
+- **It can fail where the present form passes.** The present form passed on 44 of the 148 data sets where the larger
+  spread was at most 0.5. On 7 of those the whole-curve form failed, always with divergences. Seed 1 of `sample`, the
+  data of the GrowthCurve sample itself, is one. The present form failed on the other 104, and the whole-curve form
+  passed on 52 of them. So keep a fit of the present form that passes.
 - **It does not cure every problem.** On `level`, `line-1000`, `counts` and `growth`, fewer than half of the fits passed
   in either form. Nearly all the failures of the whole-curve form were divergences. The scale of the curve was most
   often the value with the lowest ESS, or a scale of the groups on `growth`.
@@ -169,7 +173,8 @@ chance alone gives about 1. `growth` has no such pair, because no fit of its pre
 ## Run it
 
 Run these commands in this folder. The first checks the decision on made-up results, and compares the log density of the
-two forms of each model. The second prints every table from the stored results. The third times one gradient in each form.
+two forms of each model. The second prints every table from the stored results. The third times one gradient in each
+form.
 
 ```bash
 dotnet run --file Run.cs -c Release -- check
@@ -184,7 +189,8 @@ machine with four x64 processors, Linux and .NET SDK 11.0.101.
 dotnet run --file Run.cs -c Release -- run > again.csv
 ```
 
-To run a part, name the models, the first seed and the last seed, as in `run guide,level 1 5`.
+To run a part, name the models, the first seed and the last seed, as in `run guide,level 1 5`. The report then gives the
+tables, but no advice for the guide. That needs every planned model, seed and form.
 
 **The columns of `results.csv`.** `failed` has a letter for each kind of check that the shared quantities failed, and
 `failed_all` does the same for every value in the fit. The letters are D for divergences, M for the depth limit, R for

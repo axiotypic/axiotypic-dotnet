@@ -40,11 +40,10 @@ internal sealed class Report(IReadOnlyList<Row> rows)
         }
 
         output.WriteLine();
-        output.WriteLine(Recommendation());
-        var density = rows.Max(row => row.DensityDifference);
-        output.WriteLine(Line($"\nLargest relative difference in log density: {density:E1}."));
+        output.WriteLine(Recommendation() ?? "No recommendation for the guide. The rule needs every planned model, seed and form exactly once.");
+        output.WriteLine(Line($"\nLargest relative difference in log density: {Largest([.. rows.Select(row => row.DensityDifference)]):E1}."));
         var distances = _models.SelectMany(Distances).ToArray();
-        output.WriteLine(Line($"Largest distance between two posterior means, over {distances.Length} pairs: {distances.DefaultIfEmpty().Max():F1} Monte Carlo standard errors. Root mean square: {Math.Sqrt(distances.Select(value => value * value).DefaultIfEmpty().Average()):F2}, where chance alone gives about 1."));
+        output.WriteLine(Line($"Largest distance between two posterior means, over {distances.Length} pairs: {Largest(distances):F1} Monte Carlo standard errors. Root mean square: {Math.Sqrt(distances.Select(value => value * value).DefaultIfEmpty().Average()):F2}, where chance alone gives about 1."));
 
         output.WriteLine("\n| Model | Form | Failed | Worst quantities |");
         output.WriteLine("| --- | --- | --- | --- |");
@@ -60,8 +59,17 @@ internal sealed class Report(IReadOnlyList<Row> rows)
         }
 
         WriteSpreads(output);
-        return density <= DensityTolerance && Array.TrueForAll(distances, distance => distance <= LargestDistance);
+        var passed = ChecksPass();
+        output.WriteLine($"\nThe checks of the log densities and the posterior means {(passed ? "passed" : "FAILED")}.");
+        return passed;
     }
+
+    /// <summary>Checks every density difference and every distance. A value that is not a number fails, because it is not below the limit.</summary>
+    internal bool ChecksPass() => rows.All(row => row.DensityDifference <= DensityTolerance)
+        && _models.SelectMany(Distances).All(distance => distance <= LargestDistance);
+
+    // Max skips a value that is not a number, which would hide it.
+    private static double Largest(double[] values) => Array.Exists(values, double.IsNaN) ? double.NaN : values.DefaultIfEmpty().Max();
 
     // The plan did not have this table. It asks whether the spread of one data set says which form suits that data set.
     private void WriteSpreads(TextWriter output)
@@ -84,20 +92,33 @@ internal sealed class Report(IReadOnlyList<Row> rows)
     }
 
     // The larger of the two spreads, or the only one if the model has no slope.
-    private static double Spread(Row row) => double.IsNaN(row.SlopeSpread) ? row.LevelSpread : Math.Max(row.LevelSpread, row.SlopeSpread);
+    private static double Spread(Row row) => Problem.HasSlope(row.Model) ? Math.Max(row.LevelSpread, row.SlopeSpread) : row.LevelSpread;
 
     /// <summary>Says how the whole-curve form did on one model: better, worse or neither.</summary>
     internal string Verdict(string model)
     {
         var (ratio, low, high) = Ratio(model, PerGradient);
+        if (!double.IsFinite(ratio))
+        {
+            throw new InvalidOperationException($"A fit of '{model}' has no effective sample size.");
+        }
+
         var gain = Of(model, Problem.Whole).Count(Passed) - Of(model, Problem.Present).Count(Passed);
         return gain >= 0 && ratio >= LeastGain && low > 1 ? "Better"
             : gain <= 0 && ratio <= 1 / LeastGain && high < 1 ? "Worse"
             : "No clear difference";
     }
 
-    private string Recommendation()
+    /// <summary>Applies the rule for the guide. Returns null if a planned fit is missing or repeated, or if there are others.</summary>
+    internal string? Recommendation()
     {
+        var planned = Problem.Names.SelectMany(name => Problem.Forms.SelectMany(form =>
+            Enumerable.Range(1, (int)Problem.MainSeeds(name)).Select(seed => (name, form, (ulong)seed)))).Order();
+        if (!planned.SequenceEqual(rows.Select(row => (row.Model, row.Form, row.Seed)).Order()))
+        {
+            return null;
+        }
+
         var verdicts = _models.ToDictionary(model => model, Verdict);
         var better = verdicts.Count(entry => entry.Value == "Better");
         var worse = verdicts.Where(entry => entry.Value == "Worse").Select(entry => entry.Key).ToArray();
@@ -107,9 +128,8 @@ internal sealed class Report(IReadOnlyList<Row> rows)
         }
 
         // The form should help if the level and the slope of the whole curve are both at most half as uncertain as the original ones.
-        // A model without a slope has no spread for it, which is never above the limit.
         bool Close(string model) => Middle(Of(model, Problem.Whole), row => row.LevelSpread) <= LargestSpread
-            && !(Middle(Of(model, Problem.Whole), row => row.SlopeSpread) > LargestSpread);
+            && (!Problem.HasSlope(model) || Middle(Of(model, Problem.Whole), row => row.SlopeSpread) <= LargestSpread);
         var close = _models.Where(Close).ToArray();
         return close.Count(model => verdicts[model] == "Better") * 2 >= close.Length && close.Length > 0 && !worse.Any(Close)
             ? "The guide can recommend the whole-curve form if the whole level and slope are much less uncertain than the original ones."
@@ -119,6 +139,26 @@ internal sealed class Report(IReadOnlyList<Row> rows)
     /// <summary>Checks the decisions on made-up results.</summary>
     internal static bool DecidesCorrectly()
     {
+        // A full study in which the whole-curve form is better everywhere, then the same study with one fault at a time.
+        Row[] study = [.. Problem.Names.SelectMany(name => Enumerable.Range(1, (int)Problem.MainSeeds(name)).SelectMany(seed => new[]
+        {
+            Made(Problem.Present, seed, 1000, false) with { Model = name },
+            Made(Problem.Whole, seed, 2000 + (10 * (seed % 3)), false) with { Model = name },
+        }))];
+        var last = study[^1];
+        var full = new Report(study);
+        if (full.Recommendation() is null || !full.ChecksPass()
+            || new Report(study[..^2]).Recommendation() is not null || new Report([.. study, .. study[^2..]]).Recommendation() is not null
+            || new[]
+            {
+                last with { DensityDifference = double.NaN }, last with { DensityDifference = 1e-9 }, last with { Level = double.NaN },
+                last with { Slope = double.NaN }, last with { Slope = 8 }, last with { SlopeError = double.NaN },
+            }.Any(faulty => new Report([.. study[..^1], faulty]).ChecksPass())
+            || new Report([study[^2] with { LevelError = 0 }, last with { Level = 1, LevelError = 0 }]).ChecksPass())
+        {
+            return false;
+        }
+
         return Case(2, 0, 0) == "Better" && Case(1.2, 0, 0) == "No clear difference" && Case(0.5, 0, 0) == "Worse"
             && Case(2, 0, 1) == "No clear difference" && Case(0.5, 1, 0) == "No clear difference" && Case(2, 1, 0) == "Better";
 
@@ -152,14 +192,15 @@ internal sealed class Report(IReadOnlyList<Row> rows)
         return (Math.Exp(mean), Math.Exp(mean - margin), Math.Exp(mean + margin));
     }
 
-    // How far apart the two forms put the level and the slope, in Monte Carlo standard errors, where both fits passed.
+    // How far apart the two forms put the level and the slope, in Monte Carlo standard errors, where both fits passed. Only a
+    // model without a slope leaves the slope out.
     private IEnumerable<double> Distances(string model) => Of(model, Problem.Present).Zip(Of(model, Problem.Whole))
         .Where(pair => Passed(pair.First) && Passed(pair.Second))
         .SelectMany(pair => new[]
         {
             Distance(pair.First.Level, pair.First.LevelError, pair.Second.Level, pair.Second.LevelError),
             Distance(pair.First.Slope, pair.First.SlopeError, pair.Second.Slope, pair.Second.SlopeError),
-        }).Where(double.IsFinite);
+        }.Take(Problem.HasSlope(model) ? 2 : 1));
 
     private static double Distance(double first, double firstError, double second, double secondError) =>
         Math.Abs(first - second) / Math.Sqrt((firstError * firstError) + (secondError * secondError));

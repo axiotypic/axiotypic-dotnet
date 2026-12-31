@@ -26,6 +26,8 @@ internal sealed record Problem(Model Model, string[] Line, string[] Rest)
     internal static readonly string[] Names =
         ["guide", "level", "narrow-10", "yes-10", "yes-100", "line-100", "line-1000", "short", "long", "counts", "sample", "growth"];
 
+    internal static bool HasSlope(string name) => name is not ("guide" or "level");
+
     internal static ulong MainSeeds(string name) => name == "growth" ? 10UL : 20UL;
 
     /// <summary>Every quantity that the checks cover. It is the same list for both forms.</summary>

@@ -251,8 +251,9 @@ accept, choose the basis again with a wider range of length scales, and fit agai
 
 ### Choose the level and slope that the sampler moves
 
-A growth model often adds a curve to a level and a slope. The curve can take up a level and a slope of its own. The data
-then fix the sum well, but not the level and the slope alone, and the sampler needs many short steps.
+This is a new example, apart from the recovery data above. A growth model often adds a curve to a level and a slope. The
+curve can take up a level and a slope of its own. The data then fix the sum well, but not the level and the slope alone,
+and the sampler needs many short steps.
 
 You can sample the level and slope of the whole curve instead. Fit a straight line to the curve at the rows by least
 squares, and move the two priors by its level and its slope. The model and its posterior stay the same.
@@ -280,7 +281,7 @@ growth.Observe("weight", new Normal(level + (slope * month) + trend.Values, nois
 
 double[] later = [3.25, 6.25, 12];
 growth.Deterministic("expected", level + (slope * later) + trend.At(later));
-var fit = growth.Sample(new NutsOptions(7));
+var growthFit = growth.Sample(new NutsOptions(7));
 
 // The straight line that fits the curve best at the rows: its value at zero and its slope.
 static (Expr Level, Expr Slope) LineThrough(double[] x, Expr curve)
@@ -340,25 +341,32 @@ let growth =
         }
     )
 
-let fit = growth.Sample(NutsOptions(7UL))
+let growthFit = growth.Sample(NutsOptions(7UL))
 ```
 
-**When to use it.** Use the form when the data fix the level and slope of the whole curve much more closely than the
+**When to try it.** Try the form when the data fix the level and slope of the whole curve much more closely than the
 original ones. One fit tells you:
 
 ```csharp
-var levelSpread = fit["whole level"].Summary().StandardDeviation / fit["level"].Summary().StandardDeviation;
-var slopeSpread = fit["whole slope"].Summary().StandardDeviation / fit["slope"].Summary().StandardDeviation;
+double Sd(string name) => growthFit[name].Summary().StandardDeviation;
+var levelSpread = Sd("whole level") / Sd("level");
+var slopeSpread = Sd("whole slope") / Sd("slope");
 ```
 
 ```fsharp
-let levelSpread = fit["whole level"].Summary().StandardDeviation / fit["level"].Summary().StandardDeviation
-let slopeSpread = fit["whole slope"].Summary().StandardDeviation / fit["slope"].Summary().StandardDeviation
+let sdOf (name: string) = growthFit[name].Summary().StandardDeviation
+let levelSpread = sdOf "whole level" / sdOf "level"
+let slopeSpread = sdOf "whole slope" / sdOf "slope"
 ```
 
-Both are about 0.05 here. If both are at most 0.5, use this form. If either is well above 1, declare `level` and `slope`
+Both are about 0.05 here. If both are at most 0.5, try this form. If either is well above 1, declare `level` and `slope`
 as the parameters. In between, either form can do. If you declare `level` and `slope`, record `level + line.Level` as
 `whole level` and `slope + line.Slope` as `whole slope`. Then either form gives the ratios.
+
+**Check the new fit, and keep one that passes.** A low ratio does not promise a better fit. In our
+[study](benchmarks/WholeCurve/README.md), the larger ratio was at most 0.5 for 148 datasets. The form with `level` and
+`slope` passed `CheckSampling` on 44 of them, and on 7 of those the new form failed with divergences. On the other 104,
+the new form passed 52 times. If your first fit passes and the new one fails, keep the first.
 
 We fitted both forms to simulated data, with 20 datasets for each model. A fit passed if `CheckSampling` found nothing
 wrong. The gain is the lowest effective sample size for each step of the sampler, against the other form. A step takes
@@ -375,8 +383,7 @@ up to 40% longer in this form, most in the smallest models.
 
 - **Few data can make it worse.** In the first row, the priors of the level and slope have a standard deviation of 0.2.
   They then fix them more closely than the data fix the whole curve.
-- **It does not cure every problem.** Some fits still had divergences. Check every fit, and see
-  [Convergence](Convergence.md) if one fails.
+- **It does not cure every problem.** If both forms fail, see [Convergence](Convergence.md).
 - **Report `level` and `slope`.** They are the values that your priors describe, in both forms. `whole level` and
   `whole slope` belong to the line through the whole curve at the rows.
 - **Predictions use the original values.** Add `level` and `slope` times the new input to the curve, as `expected` does.
@@ -385,14 +392,17 @@ up to 40% longer in this form, most in the smallest models.
 - **A level alone** needs only the average of the curve at the rows, `Functions.Sum(trend.Values) / month.Length`.
 - **Other priors.** A normal or Student t prior moves by its location. Most others have none. The model then needs a
   [custom distribution](Custom-models.md) for the moved prior.
-- **A saved posterior needs a model in the form of its fit,** because the parameters have other names.
+- **A saved posterior.** To predict without the model, keep `level`, `slope` and `trend.coefficients`. After a reload, add
+  `level` and `slope` times the new input to `PredictCurve`. To predict with the model, declare it again in the form of
+  the fit, because the parameters have other names in the other form.
 
 The [C# tests][curve-guide-tests] and [F# tests][curve-guide-fsharp] compare the two forms. The
 [study](benchmarks/WholeCurve/README.md) has all the models and results.
 
 ### Predict and update from a fitted curve
 
-The draws hold all that the curve needs, so neither call below uses the model, the data or the length scale.
+Here `fit` is again the recovery example from [the start of this section](#fit-an-approximate-curve). It has a level and
+no slope. The draws hold all that the curve needs, so neither call below uses the model, the data or the length scale.
 
 ```csharp
 var curve = fit.PredictCurve("trend", [1, 3, 6])["trend"];
