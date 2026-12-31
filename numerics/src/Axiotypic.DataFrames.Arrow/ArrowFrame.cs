@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using Apache.Arrow;
@@ -176,33 +177,48 @@ public static partial class ArrowFrame
             throw new InvalidDataException("The validity bitmap disagrees with the null count.");
         }
 
-        if (array is StringArray text)
+        if (array is StringArray or LargeStringArray)
         {
             if (data.Length == 0)
             {
                 return;
             }
 
-            if ((end + 1) * sizeof(int) > text.ValueOffsetsBuffer.Length)
+            int width = array is LargeStringArray ? sizeof(long) : sizeof(int);
+            if ((end + 1) * width > data.Buffers[1].Length)
             {
                 throw new InvalidDataException("Missing UTF-8 offsets.");
             }
 
-            int previous = 0;
-            foreach (int offset in text.ValueOffsets)
+            int bytes = data.Buffers[2].Length;
+            bool valid = array is LargeStringArray large
+                ? AreOffsets(large.ValueOffsets, bytes)
+                : AreOffsets(((StringArray)array).ValueOffsets, bytes);
+            if (!valid)
             {
-                if (offset < previous || offset > text.ValueBuffer.Length)
-                {
-                    throw new InvalidDataException("Invalid UTF-8 offsets.");
-                }
-
-                previous = offset;
+                throw new InvalidDataException("Invalid UTF-8 offsets.");
             }
         }
         else if (data.DataType is not FixedWidthType type || end * type.BitWidth > data.Buffers[1].Length * 8L)
         {
             throw new InvalidDataException("Invalid fixed-width value buffer.");
         }
+    }
+
+    private static bool AreOffsets<T>(ReadOnlySpan<T> offsets, T bytes) where T : struct, IBinaryInteger<T>
+    {
+        var previous = T.Zero;
+        foreach (var offset in offsets)
+        {
+            if (offset < previous || offset > bytes)
+            {
+                return false;
+            }
+
+            previous = offset;
+        }
+
+        return true;
     }
 
     internal static void CheckSize(int count, long length)

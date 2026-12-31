@@ -17,6 +17,10 @@ namespace Axiotypic.Statistics.Distributions;
 /// <para>
 /// The mode can equal the low or the high value. The density then has its peak at that end and only one side.
 /// </para>
+/// <para>
+/// For the shape, see the notes on
+/// <see href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.triang.html">triang in SciPy</see>.
+/// </para>
 /// </remarks>
 public sealed class TriangularDistribution : ContinuousDistribution
 {

@@ -279,6 +279,42 @@ limits shows none. Pass an empty array to hide ticks, for example `y.WithTicks<i
 `y |> Axis.withTicks ([||] : int array)`. On a shared axis, one request sets the ticks for
 the group. If several panels supply them, the positions and labels must agree before clipping.
 
+## Format tick labels
+
+Show a share as a percentage, or give each number the same decimal places. Here the ticks at 0.25 and 0.5 read 25 % and
+50 %. The table keeps 0.25 and 0.5.
+
+```csharp
+using Axiotypic.Plot;
+
+var share = Axis.Linear().WithTicks([0.25, 0.5]).WithTickFormat(TickFormat.Percent(0));
+var panel = Plots.Points([0.25, 0.5], [1, 2]).WithX(share);
+var number = share.WithTickFormat(TickFormat.Fixed(2)); // 0.25 and 0.50
+var automatic = share.WithTickFormat(TickFormat.Automatic);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let share = Axis.linear |> Axis.withTicks [| 0.25; 0.5 |] |> Axis.withTickFormat (TickFormat.Percent 0)
+let panel = Plots.points [| 0.25; 0.5 |] [| 1; 2 |] |> Panel.withX share
+let number = share |> Axis.withTickFormat (TickFormat.Fixed 2) // 0.25 and 0.50
+let automatic = share |> Axis.withTickFormat TickFormat.Automatic
+```
+
+- **Decimal places.** Give from 0 to 28. For a percentage, they are the places of the percentage itself.
+- **Culture.** The layout culture sets the signs, the decimal separator and the place of the percent sign. The invariant
+  culture, which is the default, writes 25 % with a space. US English writes 25%. Neither format separates thousands.
+- **Automatic ticks.** They go only where the format does not have to round. With one decimal place, an axis from 0 to 1
+  can have ticks at 0, 0.5 and 1, but not at 0.25. A logarithmic or square-root axis can use other steps in the original
+  units. If there are no such places, layout reports `InvalidData`. Use more decimal places.
+- **Chosen ticks.** Their labels are rounded, with halves away from zero. Layout never drops one. If two ticks in view
+  would read alike, such as 0.121 and 0.124 as whole percentages, it reports `InvalidData`.
+- **Other labels.** Preparation reports `InvalidData` for a format beside literal labels. It reports `AxisTypeMismatch`
+  for a format on a UTC or category axis.
+- **Shared axes.** One panel can set the format for the group. If several set it, they must agree.
+
 ## Draw grid lines
 
 A grid line continues a tick across the plot area, so that a reader can compare observations with it. Here the horizontal
@@ -613,6 +649,9 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   declines as Arabic script. Signs can also include unsupported characters. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or replace `NumberDecimalSeparator`, `NegativeSign` and
   `PositiveSign` in a copy of the culture.
+- **Long titles.** The layout breaks a figure or axis title that is too long for one line at its spaces, into two or three
+  lines of similar length. It uses the fewest lines that fit, and never breaks inside a word or at a no-break space.
+  Summaries and tables keep the title as you wrote it.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
@@ -620,8 +659,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
   [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
-  Layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
-  when enlarged. A category axis never drops a label, so many categories need a larger page.
+  Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
+  still fits when enlarged. A category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -1563,7 +1602,7 @@ that. A value that changes before the first call shows in the figure, and one th
 column that you need before you change the frame.
 
 If the columns on one axis have different names, the axis has no title. A title from `WithTitle` always wins, and an empty
-one hides the name. A name that is too long for the page is an error, as any title is.
+one hides the name. A name that does not fit [on three lines](#draw-a-figure) is an error, as any title is.
 
 ## Take a column from a tensor
 

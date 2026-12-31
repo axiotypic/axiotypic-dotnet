@@ -629,6 +629,24 @@ public sealed class FrameBindingTests
         public IEnumerable<IReadOnlySeries> GetReadOnlySeriesEnumerable() => throw new NotSupportedException();
     }
 
+    [Fact]
+    public void ABadSeriesIsBlamedOnTheColumnInARunningTotalAndOnTheFrameInASummary()
+    {
+        var hours = Col.Named<double>("hours");
+        foreach (var (series, message) in new[]
+        {
+            (new MetadataOnly { Values = [] }, "reports 1 rows but supplies 0"),
+            (new MetadataOnly { Values = [1], IsCategorical = true }, "inconsistent category metadata"),
+        })
+        {
+            var groups = new CountingFrame(Series.Create([1], "id"), series).GroupByColumns(Col.Named<int>("id"));
+            var error = Assert.Throws<ArgumentException>("column", () => groups.RunningTotal(hours));
+            Assert.Contains(message, error.Message, StringComparison.Ordinal);
+            error = Assert.Throws<ArgumentException>("frame", () => groups.Summarize(hours.Sum()));
+            Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        }
+    }
+
     private sealed class MetadataOnly : IReadOnlySeries<double>
     {
         public string Name { get; init; } = "hours";

@@ -244,10 +244,11 @@ with the hashes, names, summaries and LOO scores that .NET has for the same draw
 
 The version 5 file `limited.axiotypic` has a censored response and a prior with different bounds for each element.
 
-Version 4 added proportions. The tree keeps all K shares and their labels, while the file also holds the K − 1 log
-odds used by the sampler. The version 4 fixtures are a normal prior (`normal.axiotypic`) and a three-share posterior
-(`shares.axiotypic`). The tests also read `counts.axiotypic` from version 3, `bounded.axiotypic` and `curve.axiotypic`
-from version 2 and the remaining files from version 1. To add a file, write only that one.
+Version 4 added proportions. For each group the tree keeps all K shares and their labels. The file also holds the
+K − 1 log odds that the sampler used for that group. The version 4 fixtures cover a normal prior (`normal.axiotypic`),
+three shares (`shares.axiotypic`) and three shares per child (`grouped.axiotypic`). The tests also read
+`counts.axiotypic` from version 3, `bounded.axiotypic` and `curve.axiotypic` from version 2 and the remaining files
+from version 1. To add a file, write only that one.
 
 ```shell
 dotnet run --file tests/WriteTestFiles.cs -c Release -- tests/files limited

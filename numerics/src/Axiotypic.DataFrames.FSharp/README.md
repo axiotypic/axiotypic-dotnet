@@ -195,6 +195,16 @@ The `score_lag` column holds `[| nan; nan; 10.; 50. |]`. The `score_mean` column
 See the [visit example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant)
 for tied ranks, missing scores and decimal results.
 
+`RunningTotal` adds up each participant's scores so far, in the original row order.
+
+```fsharp
+let totals = byParticipant.RunningTotal(score) // 10, 50, 21, 102
+```
+
+A missing score makes that participant's total missing from then on. Pass `Missing.Omit` as the second argument to leave
+only that row missing. See [running totals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#total-the-readings-so-far)
+for result types, overflow and rows without a participant.
+
 ## Summarize a column by group
 
 Reuse the groups from the attendance example. Both sites have two recorded durations, zero and two hours.

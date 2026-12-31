@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Scores with errors for the answers to a test, from items whose values are known.</Description>
+    <!-- In development. The build checks the draft of its API and its documentation as it would for a package. -->
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Statistics.ItemResponse.Tests" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+  </ItemGroup>
+</Project>

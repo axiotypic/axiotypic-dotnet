@@ -69,6 +69,10 @@ public static partial class RandomSourceExtensions
     private static float ToSingle(uint word) => (word >> 8) * (1.0f / (1U << 24));
 
     /// <summary>Returns a uniform integer in [0, <paramref name="maxExclusive"/>).</summary>
+    /// <remarks>
+    /// See <see href="https://doi.org/10.1145/3230636">Lemire (2019)</see>, Algorithm 5. Every result is equally likely, and
+    /// some draws use more than one word.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is zero.</exception>
     public static uint NextUInt32(this IRandomSource rng, uint maxExclusive)
     {
@@ -96,6 +100,10 @@ public static partial class RandomSourceExtensions
     }
 
     /// <summary>Returns a uniform integer in [0, <paramref name="maxExclusive"/>).</summary>
+    /// <remarks>
+    /// See <see href="https://doi.org/10.1145/3230636">Lemire (2019)</see>, Algorithm 5. Every result is equally likely, and
+    /// some draws use more than one word.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxExclusive"/> is zero.</exception>
     public static ulong NextUInt64(this IRandomSource rng, ulong maxExclusive)
     {
@@ -340,6 +348,10 @@ public static partial class RandomSourceExtensions
     }
 
     /// <summary>Uniformly shuffles a span in place using the supplied generator.</summary>
+    /// <remarks>
+    /// This is the Fisher–Yates shuffle, as in Algorithm 1 of
+    /// <see href="https://doi.org/10.1145/3230636">Lemire (2019)</see>. It draws each position as NumPy does.
+    /// </remarks>
     public static void Shuffle<T>(this IRandomSource rng, Span<T> values)
     {
         ArgumentNullException.ThrowIfNull(rng);

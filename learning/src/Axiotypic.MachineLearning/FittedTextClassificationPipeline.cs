@@ -7,7 +7,8 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>A binary classifier that accepts documents and uses only the words learned in training.</summary>
-/// <remarks>Unknown words contribute no counts. An empty document and a document with no known words
+/// <remarks>Unknown words contribute no counts. If <see cref="WordCounter"/> includes pairs, an unknown word still
+/// separates its neighbors, so it can change the prediction. An empty document and a document with no known words
 /// give the same prediction. Prediction borrows the document list for the duration of the call.</remarks>
 /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
 public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRule
@@ -45,8 +46,8 @@ public sealed class FittedTextClassificationPipeline<TModel> : ISaveWithLabelRul
     /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
     /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
     /// <exception cref="ArgumentNullException">The destination is null.</exception>
-    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the
-    /// steps have different numbers of features, or the file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The word counter includes pairs, the final model is not from this library or
+    /// has no saved form, the steps have different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BinaryClassifierFormat.Save(destination, WordCounter, Scaler, Model, limits ?? SavedFileLimits.Default);
 

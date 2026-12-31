@@ -107,17 +107,21 @@ public sealed class ToPredictorTests
         }
     }
 
+    // A limit in a prior changes how the sampler stores a value, and the predictor needs the value itself.
     [Theory]
-    [InlineData("gaussian")]
-    [InlineData("binomial")]
-    [InlineData("poisson")]
-    public void AFittedModelAndItsPredictorAgreeForNewRowsOfKnownGroups(string family)
+    [InlineData("gaussian", false)]
+    [InlineData("gaussian", true)]
+    [InlineData("binomial", false)]
+    [InlineData("binomial", true)]
+    [InlineData("poisson", false)]
+    [InlineData("poisson", true)]
+    public void AFittedModelAndItsPredictorAgreeForNewRowsOfKnownGroups(string family, bool hasLimits)
     {
         double[] x = [0.37, -1.9, 2.6, 0];
         string[] keys = ["b", "a", "b", "a"];
         ReadOnlyDataFrame inputs = [ReadOnlySeries.Create(x, name: "x")];
         var spec = Spec(family, hasGroups: true);
-        var (model, beta, effects, deviation) = Declare(spec, GroupCoordinates.StandardNormal);
+        var (model, beta, effects, deviation) = Declare(spec, GroupCoordinates.StandardNormal, hasLimits);
         var rows = spec.Design.Schema.Transform(inputs);
         var block = spec.Varying[0];
         var groups = ((GroupIndex<string>)block.Groups).Map(keys);
@@ -386,6 +390,11 @@ public sealed class ToPredictorTests
             (model, beta) => model.Observe("y", new Normal(Functions.Dot(spec.Design, beta), 1), [1d, 2, 4, 3]));
         Refuses("The response 'y' has a distribution or log likelihoods of its own.", (model, beta) =>
             model.ObserveLogLikelihoods("y", -Functions.Dot(spec.Design, beta) * Functions.Dot(spec.Design, beta), LikelihoodKind.Density, [1d, 2, 4, 3]));
+        Refuses("The response 'y' has a distribution or log likelihoods of its own.",
+            (model, beta) => model.Observe("y", new Normal(Functions.Dot(spec.Design, beta), 1),
+                [ValueRange.Exactly(1), ValueRange.Below(2), ValueRange.Above(4), new ValueRange(2, 3)]));
+        Refuses("The response 'y' has a distribution or log likelihoods of its own.",
+            (model, beta) => model.Observe("y", new Truncated(new Normal(Functions.Dot(spec.Design, beta), 1), lower: 0), [1d, 2, 4, 3]));
 
         void Refuses(string expected, Action<Model, CoefficientExpr> observe)
         {
@@ -605,13 +614,19 @@ public sealed class ToPredictorTests
     }
 
     private static (Model Model, CoefficientExpr Beta, GroupEffect? Effects, Expr? Deviation) Declare(RegressionSpec spec,
-        GroupCoordinates coordinates)
+        GroupCoordinates coordinates, bool hasLimits = false)
     {
+        // The limits are above, below and on both sides, because the sampler stores each of these in its own way.
+        var standard = new Normal(0, 1);
+        RealDistribution line = hasLimits ? new Truncated(standard, upper: 1.5) : standard;
+        RealDistribution residual = hasLimits ? new Truncated(standard, lower: 0.3) : new HalfNormal(1);
+        RealDistribution[] scales = hasLimits ? [new Truncated(standard, lower: 0.1), new Truncated(standard, 0.1, 2)]
+            : [new HalfNormal(1), new HalfNormal(0.5)];
         var model = new Model();
-        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
-        var deviation = spec.Response is GaussianResponse ? model.Parameter("sigma", new HalfNormal(1)) : null;
+        var beta = model.Coefficients("beta", spec.Design.Schema, line);
+        var deviation = spec.Response is GaussianResponse ? model.Parameter("sigma", residual) : null;
         var effects = spec.Varying.Count == 0 ? null : model.GroupEffects("g", spec.Varying[0],
-            GaussianGroupPrior.Correlated([new HalfNormal(1), new HalfNormal(0.5)], CorrelationPrior.Lkj(2)), beta, coordinates);
+            GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2)), beta, coordinates);
         model.Observe("y", spec, beta, deviation, varying: effects is null ? null : [effects]);
         return (model, beta, effects, deviation);
     }
