@@ -34,6 +34,7 @@
     <Compile Include="../../samples/Simulations/*.cs" Exclude="../../samples/Simulations/Simulations.cs"
              LinkBase="Simulations" />
     <Compile Include="../../../docs/bayesian-laplace/LaplaceFit.cs" Link="LaplaceFit.cs" />
+    <Compile Include="../../../docs/bayesian-laplace/LaplaceWeights.cs" Link="LaplaceWeights.cs" />
     <Compile Include="../../../docs/bayesian-laplace/AnalyticCases.cs" Link="AnalyticCases.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/Faults.cs" Link="Faults.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/UnseenFaults.cs" Link="UnseenFaults.cs" />
