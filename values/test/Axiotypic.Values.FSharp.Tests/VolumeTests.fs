@@ -36,3 +36,16 @@ let ``the units of a length and a mass need no guard`` () =
     Assert.Equal("mm", Unchecked.defaultof<Length>.Units.Abbreviation)
     Assert.Equal("g", Unchecked.defaultof<Mass>.Units.Abbreviation)
     Assert.Equal("mm", abbreviationOfAny (Length.FromMeters 1.0))
+
+[<Fact>]
+let ``units that can be null are compared without a guard`` () =
+    let unset = Unchecked.defaultof<Volume>
+    let liter = Volume.Liter 1.0
+
+    // F# has its own equality operator. The type's operators are called by name.
+    Assert.False((unset.Units = UnitOfVolume.Liter))
+    Assert.True((unset.Units <> UnitOfVolume.Liter))
+    Assert.True((liter.Units = UnitOfVolume.Liter))
+    Assert.False(UnitOfVolume.op_Equality (unset.Units, UnitOfVolume.Liter))
+    Assert.True(UnitOfVolume.op_Inequality (liter.Units, null))
+    Assert.True(UnitOfVolume.op_Equality (unset.Units, null))

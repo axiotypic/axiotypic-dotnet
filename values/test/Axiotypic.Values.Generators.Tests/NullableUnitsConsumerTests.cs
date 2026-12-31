@@ -65,6 +65,13 @@ public sealed class NullableUnitsConsumerTests
                 public string ToString(string? format, IFormatProvider? provider) => Units.Name;
                 public string ToString(string? format, IFormatProvider? provider, TUnits units) => units.Name;
             }
+            static class Comparisons
+            {
+                static bool IsLiter(Volume volume) => volume.Units == UnitOfVolume.Liter;
+                static bool IsNotLiter(Volume volume) => UnitOfVolume.Liter != volume.Units;
+                static string Guarded(Volume volume) => volume.Units != null ? volume.Units.Abbreviation : "";
+                static bool AreEqual(Volume left, Volume right) => left.Units == right.Units;
+            }
             """;
         var token = TestContext.Current.CancellationToken;
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)

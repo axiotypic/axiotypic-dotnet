@@ -142,14 +142,14 @@ public abstract class UnitOfMeasure<T> : IUnitOfMeasure<T>, IEquatable<UnitOfMea
         return HashCode.Combine(BaseUnits, Abbreviation, Name);
     }
 
-    /// <summary>Indicates whether two units of measure are equal.</summary>
-    public static bool operator ==(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    /// <summary>Indicates whether two units of measure are equal. Two null units are equal.</summary>
+    public static bool operator ==(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
         return Equals(left, right);
     }
 
     /// <summary>Indicates whether two units of measure are not equal.</summary>
-    public static bool operator !=(UnitOfMeasure<T> left, UnitOfMeasure<T> right)
+    public static bool operator !=(UnitOfMeasure<T>? left, UnitOfMeasure<T>? right)
     {
         return !(left == right);
     }

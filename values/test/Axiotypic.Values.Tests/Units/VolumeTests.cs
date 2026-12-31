@@ -380,6 +380,10 @@ public class VolumeTests
             Assert.Null(unset.Units);
             Assert.Null(((IQuantity<double, UnitOfVolume>)unset).Units);
             Assert.Equal(0d, unset.Amount);
+            Assert.False(unset.Units == UnitOfVolume.Liter);
+            Assert.True(UnitOfVolume.Liter != unset.Units);
+            Assert.True(unset.Units == default(Volume).Units);
+            Assert.False(unset.Units != null);
 
             Assert.True(unset == default);
             Assert.True(unset != zero);
