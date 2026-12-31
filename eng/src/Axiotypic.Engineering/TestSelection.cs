@@ -33,11 +33,9 @@ internal static partial class TestSelection
 
     /// <summary>
     /// The files among the prose that a build or a test reads, as Git pathspecs. The compiler reads the AnalyzerReleases
-    /// files. Tests compare the example in the repository's README with a sample, and the page about JSON with the types
-    /// and properties in the library.
+    /// files, and tests compare the page with the types and properties in the library.
     /// </summary>
-    public static IReadOnlyList<string> ProseThatBuildsRead { get; } =
-        ["*AnalyzerReleases.*.md", "README.md", "docs/data-frame-json.md"];
+    public static IReadOnlyList<string> ProseThatBuildsRead { get; } = ["*AnalyzerReleases.*.md", "docs/data-frame-json.md"];
 
     /// <summary>Lists the test projects in the solution, in its order.</summary>
     public static IReadOnlyList<string> List(Checkout checkout)

@@ -146,12 +146,11 @@ public sealed class TestSelectionTests : IDisposable
         Rejected.With("Cannot compare HEAD with missing.", () => TestSelection.SelectSince(_checkout, "missing"));
     }
 
-    /// <summary>Tests check these pages, so a change to one of them alone must run its tests.</summary>
-    [Theory]
-    [InlineData("README.md", "Axiotypic.Causal.Samples.Tests")]
-    [InlineData("docs/data-frame-json.md", "Axiotypic.DataFrames.Tests")]
-    public void SelectsTheTestsOfAPageThatTheyRead(string page, string tests)
+    /// <summary>Tests of the data frames check this page, so a change to it alone must run them.</summary>
+    [Fact]
+    public void SelectsTheTestsOfAPageThatTheyRead()
     {
+        const string page = "docs/data-frame-json.md";
         AddProject("first/test/First.Tests/First.Tests.csproj", $"""<Content Include="../../../{page}" />""");
         _directory.Write(page, "A page");
         var repository = new GitRepository(_directory.Path);
@@ -162,7 +161,7 @@ public sealed class TestSelectionTests : IDisposable
         Assert.Equal($"{EngineeringTests},First.Tests", Names(TestSelection.SelectSince(_checkout, "HEAD^1")));
 
         Assert.Contains(
-            tests,
+            "Axiotypic.DataFrames.Tests",
             Names(TestSelection.SelectChanged(TemporaryDirectory.Source, [page])).Split(','));
     }
 
