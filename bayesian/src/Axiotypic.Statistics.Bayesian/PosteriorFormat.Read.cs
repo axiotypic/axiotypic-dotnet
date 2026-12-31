@@ -682,6 +682,11 @@ internal static partial class PosteriorFormat
                     }
                 }
 
+                if (groups is not null)
+                {
+                    block = block with { Dimension = block.Dimension?.WithCellsNamedAfterKeys() };
+                }
+
                 if (kind == ParameterTransform.StickBreaking && item.Optional("schema") is not null)
                 {
                     throw item.Invalid("a vector of proportions without a design");
