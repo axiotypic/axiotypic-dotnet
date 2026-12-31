@@ -29,6 +29,34 @@ public class CoverageTests
         Assert.Equal(Vector4.One, row[7]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALongTranslationKeepsTheShortOffsetOnTheOtherAxis(bool horizontal)
+    {
+        // Each translation puts the left edge on x = y + 2. Adding the two pixels to a distant endpoint loses them.
+        const double Far = 1e20;
+        var offset = horizontal ? new PointD(Far, -2) : new PointD(2, Far);
+        var left = horizontal ? -2 * Far : -Far;
+        var top = horizontal ? -Far : -2 * Far;
+        var path = new PathBuilder();
+        path.MoveTo(new(left, top));
+        path.LineTo(new(left + (2 * Far), top + (2 * Far)));
+        path.LineTo(new(left + (2 * Far), top));
+        var token = TestContext.Current.CancellationToken;
+        var limit = new WorkLimit(token);
+        var shape = Shape.Create(path.Build(), Affine2D.Identity, null, limit);
+        foreach (var many in new[] { 0, int.MaxValue })
+        {
+            var row = new Vector4[8];
+            var scanner = new Scanlines(8, limit, token) { ManyCrossings = many };
+            scanner.Paint(row, 4, shape, offset, null, Vector4.One);
+            Assert.Equal(Vector4.Zero, row[5]);
+            Assert.Equal(36f / 64, row[6].W);
+            Assert.Equal(Vector4.One, row[7]);
+        }
+    }
+
     [Fact]
     public void AShortSegmentCanBecomeAWholePixel()
     {

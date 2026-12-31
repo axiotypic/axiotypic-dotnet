@@ -62,21 +62,22 @@ public sealed partial class ModelRanking : IContentSource
             }
         }
 
-        // Supplied likelihoods can lack answer labels. Use a labeled score to check all the others when possible.
-        var reference = models.FirstOrDefault(model => model.Value.Target.Answers is not null, models[0]);
-        foreach (var (name, score) in models)
+        // A score without labels can match either of two conflicting lists. Keep the first labeled score as
+        // the reference once the other checks have established that it describes the same observations.
+        var first = models[0];
+        foreach (var (name, score) in models.AsSpan(1))
         {
-            if (name == reference.Key)
-            {
-                continue;
-            }
-
-            var reason = reference.Value.Criterion != score.Criterion ? "One score is PSIS-LOO and the other is WAIC."
-                : reference.Value.Target.Mismatch(score.Target);
+            var reason = first.Value.Criterion != score.Criterion ? "One score is PSIS-LOO and the other is WAIC."
+                : first.Value.Target.Mismatch(score.Target);
             if (reason is not null)
             {
                 throw new ArgumentException(
-                    $"Cannot rank {PlanText.Show(reference.Key)} with {PlanText.Show(name)}. {reason}", nameof(scores));
+                    $"Cannot rank {PlanText.Show(first.Key)} with {PlanText.Show(name)}. {reason}", nameof(scores));
+            }
+
+            if (first.Value.Target.Answers is null && score.Target.Answers is not null)
+            {
+                first = KeyValuePair.Create(name, score);
             }
         }
 

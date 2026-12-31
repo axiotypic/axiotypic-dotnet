@@ -1,41 +1,56 @@
 # Reference values
 
-[ScoreReferenceTests.cs](../ScoreReferenceTests.cs) compares the scores with two files in this directory. The .NET build
-and tests only read the files, so they need neither Python nor R. All items and answers are invented.
+[ScoreReferenceTests.cs](../ScoreReferenceTests.cs) compares the scores with two files in this directory, and
+[ItemFitReferenceTests.cs](../ItemFitReferenceTests.cs) compares the fits with two more. The .NET build and tests only
+read the files, so they need neither Python nor R. All items and answers are invented.
 
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `scores.py` | `scores.json` | The four scores and their errors for 14 people, which [mpmath](https://mpmath.org/) works out from their definitions to 30 digits. Also the average errors of a 15-item test at an ability of 2, which [NumPy](https://numpy.org/) adds up over all 32,768 patterns of answers |
 | `catr.R` | `catr.json` | The same scores for the first six people, from [catR](https://doi.org/10.18637/jss.v048.i08) |
+| `fits.py` | `fits.json` | Rasch and two-parameter fits to the four items in the plan, and to six items where about a quarter of the answers are missing. [SciPy](https://scipy.org/) finds the values. The file also holds the answers |
+| `ltm.R` | `ltm.json` | The same four fits from [ltm](https://doi.org/10.18637/jss.v017.i05) |
 
-The scripts share no code with the library and use other methods. The library adds up equal steps that go outward from the
-peak of the posterior, and `scores.py` uses Gauss-Legendre integration between fixed points. catR reports a likelihood
-estimate to about four decimals, so `catr.R` solves the package's own estimating equation more closely and checks that the
-result agrees with what the package reports.
+The scripts share no code with the library and use other methods. The library adds up equal steps that go outward from
+the peak of the posterior, and `scores.py` uses Gauss-Legendre integration between fixed points. catR reports a
+likelihood estimate to about four decimals, so `catr.R` solves the package's own estimating equation more closely and
+checks that the result agrees with what the package reports.
 
-catR uses the GPL, version 3 or later. The script runs it, and this directory holds none of its code or data.
+The library fits items with the EM algorithm, over equal steps in ability, and finds the errors with Louis's formula.
+`fits.py` works on the likelihood itself. It uses Gauss-Legendre integration, and takes the second derivatives with
+complex steps. ltm uses Gauss-Hermite integration and differences.
+
+catR and ltm use the GPL. The scripts run them, and this directory holds none of their code or data.
 
 ## Tolerances
 
-They were set before the first comparison.
+They were set before the first comparison, except the one for `ltm.json`. ltm stops when the likelihood hardly changes,
+and its values are then up to 2e-6 from those of SciPy. The first limit of 1e-6 did not allow for that.
 
 | Compared with | Largest difference allowed |
 | --- | --- |
 | `scores.json` | 1e-9 |
 | `catr.json` | 1e-8 |
+| `fits.json` | 1e-7 |
+| `ltm.json` | 1e-5 |
 | The [table in the plan](../../../../docs/item-response-plan.md#reference-values), which has eight decimals | 1e-7 |
 
 ## Make the values again
 
-Run both scripts from this directory. The first uses the Python environment of the Numerics reference values and takes about
-a minute:
+Run the scripts from this directory. The first two use the Python environment of the Numerics reference values.
+`scores.py` takes about a minute:
 
 ```shell
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked scores.py
 ```
 
-For the second, [install R and renv](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values).
-Then restore the packages in `renv.lock`, and compare the file with new results:
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked fits.py
+```
+
+For the others, [install R and
+renv](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values). Then restore the packages
+in `renv.lock`, and compare the files with new results:
 
 ```shell
 Rscript -e 'renv::load()' -e 'renv::restore(prompt = FALSE)'
@@ -45,4 +60,9 @@ Rscript -e 'renv::load()' -e 'renv::restore(prompt = FALSE)'
 Rscript catr.R --check
 ```
 
-The check allows a difference of 1e-9. Without `--check` the script writes the file again.
+```shell
+Rscript ltm.R --check
+```
+
+The checks allow a difference of 1e-9 for catR and 1e-6 for ltm. Without `--check` a script writes its file again. To
+lock newer packages, name `catR`, `jsonlite`, `ltm` and `renv` in `renv::snapshot`.

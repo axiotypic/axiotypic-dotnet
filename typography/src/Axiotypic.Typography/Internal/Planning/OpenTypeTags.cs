@@ -40,14 +40,14 @@ internal static class OpenTypeTags
     public static bool TryGetLanguage(string language, out Tag? tag)
     {
         var end = language.IndexOf('-', StringComparison.Ordinal);
-        var primary = end < 0 ? language : language[..end];
+        var primary = end < 0 ? language.AsSpan() : language.AsSpan(0, end);
         tag = null;
         if (primary.Equals("und", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        if (!s_languages.TryGetValue(primary, out var found))
+        if (!s_languages.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(primary, out var found))
         {
             return false;
         }

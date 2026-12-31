@@ -16,7 +16,19 @@ public static partial class DataFrameExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Series.ThrowIfNotSupported<T>();
 
-        // A single lookup needs no dictionary. A later match is ambiguous even if only one has the requested type.
+        if (frame is ReadOnlyDataFrame { FixedNames: { } names } readOnly)
+        {
+            if (!names.TryFind(name, out var found))
+            {
+                throw MissingColumn();
+            }
+
+            return found.Second is int second
+                ? throw AmbiguousColumn(found.First, second)
+                : RequireColumn<T>(readOnly[found.First], found.First, nameof(frame));
+        }
+
+        // Names can change between calls. A later match is ambiguous even if only one has the requested type.
         IReadOnlySeries? match = null;
         var first = -1;
         int? length = null;
@@ -32,16 +44,20 @@ public static partial class DataFrameExtensions
 
             if (match is not null)
             {
-                throw new ArgumentException(new FrameIssue(FrameIssueCode.Ambiguous, name, typeof(T), first, i).ToString(), nameof(frame));
+                throw AmbiguousColumn(first, i);
             }
 
             match = series;
             first = i;
         }
 
-        return match is null
-            ? throw new ArgumentException(new FrameIssue(FrameIssueCode.Missing, name, typeof(T)).ToString(), nameof(frame))
-            : RequireColumn<T>(match, first, nameof(frame));
+        return match is null ? throw MissingColumn() : RequireColumn<T>(match, first, nameof(frame));
+
+        ArgumentException MissingColumn() =>
+            new(new FrameIssue(FrameIssueCode.Missing, name, typeof(T)).ToString(), nameof(frame));
+
+        ArgumentException AmbiguousColumn(int a, int b) =>
+            new(new FrameIssue(FrameIssueCode.Ambiguous, name, typeof(T), a, b).ToString(), nameof(frame));
     }
 
     /// <summary>Finds a unique column with the required name and type. Shares the series and its storage.</summary>

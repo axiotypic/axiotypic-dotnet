@@ -21,11 +21,18 @@ Near("second shape", 1, elicited.Distribution.Beta);
 
 // Group 0 has the elicited prior and group 1 has Beta(3, 3).
 var design = new DesignMatrixBuilder().Intercept().Continuous<double>("group", [0, 1]).Build();
-var prior = InducedPrior.Logit(ProfileProbabilityPrior.Create(design, elicited.Distribution, new BetaDistribution(3, 3)));
+var chances = ProfileProbabilityPrior.Create(design, elicited.Distribution, new BetaDistribution(3, 3));
+var prior = InducedPrior.Logit(chances);
 
 // When both coefficients are 0, both probabilities are 1/2. The log odds then have the densities (1/2)^3 / B(2, 1) = 1/4
 // and (1/2)^6 / B(3, 3) = 30/64. The determinant of the profiles is 1.
 Near("log density of the prior", Math.Log(15d / 128), prior.LogDensity([0, 0]));
+
+// The other two links use the same chances. At 1/2 the two beta densities are 1 and 15/8. A normal curve rises by
+// 1 / sqrt(2 pi) per unit at its center. The other curve is at 1/2 for the predictor ln(ln 2), and rises by ln(2) / 2 there.
+Near("log density of the probit prior", Math.Log(15 / (16 * Math.PI)), InducedPrior.Probit(chances).LogDensity([0, 0]));
+Near("log density of the complementary log-log prior", Math.Log(15 * Math.Pow(Math.Log(2), 2) / 32),
+    InducedPrior.Cloglog(chances).LogDensity([Math.Log(Math.Log(2)), 0]));
 
 // The log odds of 1/2 and 3/4 are 0 and ln 3.
 var coefficients = prior.Solve([0.5, 0.75]);

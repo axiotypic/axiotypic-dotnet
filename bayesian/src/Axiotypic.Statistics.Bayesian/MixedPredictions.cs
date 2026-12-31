@@ -69,7 +69,7 @@ public sealed class MixedPredictions : DrawSet
             var labeled = Math.Max(Array.FindIndex(labels, list => list is not null), 0);
             for (var k = labeled + 1; k < labels.Length; k++)
             {
-                if (OrderedLogistic.LabelMismatch(labels[labeled], labels[k]) is { } reason)
+                if (AnswerLabels.Mismatch(labels[labeled], labels[k]) is { } reason)
                 {
                     throw Differs(name, labeled, k, reason);
                 }

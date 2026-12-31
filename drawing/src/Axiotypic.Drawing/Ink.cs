@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics;
-
 namespace Axiotypic.Drawing;
 
 /// <summary>Finds a rectangle that holds everything an operation paints, or no value when it paints nothing.</summary>
@@ -187,29 +185,32 @@ internal static class Ink
         // Each product takes three steps, and each step can lose 2^-53 of it. So the difference is off by less than 4e-16 of
         // the sum, and a larger one is not zero. This is the first test of Shewchuk's orient2d,
         // https://doi.org/10.1007/PL00009321. A tiny product can lose more than that, and an infinite one decides nothing.
-        var (first, second) = ((b.X - a.X) * (c.Y - a.Y), (b.Y - a.Y) * (c.X - a.X));
+        var (bx, by) = (b.X - a.X, b.Y - a.Y);
+        var (cx, cy) = (c.X - a.X, c.Y - a.Y);
+        var (first, second) = (bx * cy, by * cx);
         var sum = Math.Abs(first) + Math.Abs(second);
-        if (sum > 1e-280 && Math.Abs(first - second) > 4e-16 * sum)
+        if (sum > 1e-280 && double.IsFinite(sum))
         {
-            return false;
+            if (Math.Abs(first - second) > 4e-16 * sum)
+            {
+                return false;
+            }
+
+            // When the differences are exact, each product and its rounding error give every bit. At this
+            // scale even the last of the 106 product bits fits. This avoids large integers along a straight line.
+            if (first == second
+                && Outward.LostInSum(b.X, -a.X, bx) == 0 && Outward.LostInSum(b.Y, -a.Y, by) == 0
+                && Outward.LostInSum(c.X, -a.X, cx) == 0 && Outward.LostInSum(c.Y, -a.Y, cy) == 0)
+            {
+                return Math.FusedMultiplyAdd(bx, cy, -first) == Math.FusedMultiplyAdd(by, cx, -second);
+            }
         }
 
         // Doubles could round a thin shape to a line, and a transform can make a thin shape wide. Whole numbers do not
         // round.
-        var (x, y) = (ToWhole(a.X), ToWhole(a.Y));
-        return (ToWhole(b.X) - x) * (ToWhole(c.Y) - y) == (ToWhole(b.Y) - y) * (ToWhole(c.X) - x);
-    }
-
-    /// <summary>Multiplies a double by 2 to the power 1074, which makes any double a whole number.</summary>
-    private static BigInteger ToWhole(double value)
-    {
-        var bits = BitConverter.DoubleToInt64Bits(Math.Abs(value));
-        var exponent = (int)(bits >> 52);
-        var digits = bits & ((1L << 52) - 1);
-
-        // Every double has a leading 1 that is not stored, except the smallest ones, whose exponent is zero.
-        var whole = exponent == 0 ? digits : new BigInteger(digits | (1L << 52)) << (exponent - 1);
-        return value < 0 ? -whole : whole;
+        var (x, y) = (Outward.ToWhole(a.X), Outward.ToWhole(a.Y));
+        return (Outward.ToWhole(b.X) - x) * (Outward.ToWhole(c.Y) - y)
+            == (Outward.ToWhole(b.Y) - y) * (Outward.ToWhole(c.X) - x);
     }
 
     /// <summary>Says whether any line or curve carries on into another, or back to its start.</summary>

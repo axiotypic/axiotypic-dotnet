@@ -136,6 +136,10 @@ public sealed partial class ModelScope
     public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
+    /// <inheritdoc cref="Model.Observe(string, Categorical, UnorderedAnswers)"/>
+    public void Observe(string name, Categorical distribution, UnorderedAnswers answers) =>
+        _model.Observe(Qualify(name), distribution, answers);
+
     /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
@@ -180,6 +184,10 @@ public sealed partial class ModelScope
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
     public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, int)"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, int count) =>
+        _model.Outcome(Qualify(name), distribution, labels, count);
 
     /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) =>

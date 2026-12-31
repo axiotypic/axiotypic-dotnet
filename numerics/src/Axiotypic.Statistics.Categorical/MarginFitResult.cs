@@ -18,11 +18,22 @@ public closed class MarginFitResult
         public MarginFit Fit { get; }
     }
 
+    /// <summary>A fit with a count of zero in at least one possible cell, and the proof that it must be zero.</summary>
+    /// <remarks>Only a request with <see cref="BoundaryPolicy.Extend"/> can have this result.</remarks>
+    public sealed class Extended : MarginFitResult
+    {
+        internal Extended(ExtendedMarginFit fit) => Fit = fit;
+
+        /// <summary>Gets the boundary fit.</summary>
+        public ExtendedMarginFit Fit { get; }
+    }
+
     /// <summary>A rejected request. It has no fitted counts.</summary>
     public sealed class Failure : MarginFitResult
     {
         internal Failure(MarginFitError error, MarginProblem problem, IpfOptions options, long? bytes,
-            MarginConflict? conflict = null, int? margin = null, int? cell = null, SweepDiagnostics? diagnostics = null)
+            MarginConflict? conflict = null, int? margin = null, int? cell = null, SweepDiagnostics? diagnostics = null,
+            SupportResult? support = null)
         {
             Error = error;
             Problem = problem;
@@ -32,6 +43,7 @@ public closed class MarginFitResult
             Margin = margin;
             Cell = cell;
             Diagnostics = diagnostics;
+            Support = support;
         }
 
         /// <summary>Gets the reason that stopped the fit.</summary>
@@ -59,6 +71,14 @@ public closed class MarginFitResult
 
         /// <summary>Gets the errors after each sweep, for <see cref="MarginFitError.NotConverged"/>.</summary>
         public SweepDiagnostics? Diagnostics { get; }
+
+        /// <summary>Gets the result of the search for forced zeros, or null if there was none.</summary>
+        /// <remarks>
+        /// For <see cref="MarginFitError.ContradictoryMargins"/> this has the proof of the contradiction, and for
+        /// <see cref="MarginFitError.SupportIndeterminate"/> the limit that stopped the search. If the sweeps failed later, it
+        /// has the proof for every cell, which stays valid.
+        /// </remarks>
+        public SupportResult? Support { get; }
     }
 #pragma warning restore CA1034
 }

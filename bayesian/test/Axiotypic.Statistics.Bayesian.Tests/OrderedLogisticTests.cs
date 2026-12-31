@@ -541,7 +541,7 @@ public sealed class OrderedLogisticTests
         }).ToArray();
         var scores = Array.ConvertAll(likelihoods, likelihood => likelihood.Loo(Token));
         var error = Assert.Throws<ArgumentException>(() => ModelComparison.Compare(scores[0], scores[1]));
-        Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("labels of the answers differ", error.Message, StringComparison.Ordinal);
         Assert.Equal(0, ModelComparison.Compare(scores[0], scores[2]).ElpdDifference, 1e-12);
 
         // Put the unlabeled copy first, including in the stable sort by score.
@@ -556,7 +556,7 @@ public sealed class OrderedLogisticTests
         Assert.Equal(3, ModelRanking.Create(models).Models.Count);
         models.Add("reversed", scores[1]);
         error = Assert.Throws<ArgumentException>("scores", () => ModelRanking.Create(models));
-        Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("labels of the answers differ", error.Message, StringComparison.Ordinal);
         Assert.Contains("original", error.Message, StringComparison.Ordinal);
         Assert.Contains("reversed", error.Message, StringComparison.Ordinal);
     }
@@ -569,7 +569,7 @@ public sealed class OrderedLogisticTests
         var reversed = Candidate("c", "high", "low");
         var error = Assert.Throws<ArgumentException>(() =>
             ModelAverage.Predict([count, ordered, reversed], 256, 42, cancellationToken: Token));
-        Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("labels of the answers differ", error.Message, StringComparison.Ordinal);
 
         static ModelCandidate Candidate(string name, params string[] labels)
         {
@@ -600,7 +600,7 @@ public sealed class OrderedLogisticTests
         foreach (var models in (ModelCandidate[][])[[two, three], [two, reversed], [count, two, reversed]])
         {
             var error = Assert.Throws<ArgumentException>(() => Mix(models));
-            Assert.Contains("labels of the ordered answers differ", error.Message, StringComparison.Ordinal);
+            Assert.Contains("labels of the answers differ", error.Message, StringComparison.Ordinal);
         }
 
         // An expected response has one probability for each answer, with its label.

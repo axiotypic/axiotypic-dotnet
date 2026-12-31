@@ -32,6 +32,11 @@ HashSet<string> accepted =
     """
     grieve1873 (https://doi.org/10.1097/00000441-187301000-00038): authors: "Robert Grieve", but Crossref has "EOBERT GRIEVE"
     """,
+
+    // The record names only the first of the three authors.
+    """
+    liu1998 (https://doi.org/10.1093/biomet/85.4.755): authors: "Chuanhai Liu / Donald B. Rubin / Ying Nian Wu", but Crossref has "C Liu"
+    """,
 ];
 
 var site = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;

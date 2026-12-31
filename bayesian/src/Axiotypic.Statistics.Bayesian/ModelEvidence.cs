@@ -78,7 +78,7 @@ public sealed class ModelEvidence
                 throw new ArgumentException(mismatch, nameof(other));
             }
 
-            // In a mixture, the first model to supply answer labels can differ from batch to batch.
+            // Different models can supply the first list of labels for each batch.
             if (references is not null && reference.Answers is null && candidate.Answers is not null)
             {
                 references[i] = candidate;

@@ -608,7 +608,9 @@ times as long. On newsgroup messages, with a penalty of 1, pairs did not help. T
 and 0.103 with `CountWordsAndPairs(2)`. [The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1500#issuecomment-8223170496)
 describes the data and how it chose the penalties.
 
-**Saving.** A pipeline that counts pairs cannot be saved yet. `Save` throws `NotSupportedException` and writes nothing.
+**Saving.** A pipeline that counts pairs is saved and loaded [like any other for documents](#save-a-classifier-for-documents).
+Version 0.27.0 and older cannot read its file. The file is also larger. For the reviews in the table it takes about 5 MiB,
+against about 1 MiB with `CountWords()`.
 
 ## Fit and predict with other number types
 
@@ -1086,8 +1088,8 @@ same order. You can also
 [search a grid or sample settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings)
 with a function that builds each plan.
 
-Nested and repeated selection, learning curves, saved files, sparse features and documents do not support several
-classes yet.
+You can [save the winner](#save-a-classifier-for-several-classes). Nested and repeated selection, learning curves, sparse
+features and documents do not support several classes yet.
 
 ### Write a classifier for several classes
 
@@ -2544,7 +2546,8 @@ let loadText path =
 **Privacy.** The file holds every word of the list as text that anyone can read. The words come from the training
 documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
 that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
-leaves out more of the rare words, but a name can occur in many documents.
+leaves out more of the rare words, but a name can occur in many documents. If the pipeline counts pairs, the list can
+also hold a first name and a surname together.
 
 **Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
 those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
@@ -2563,8 +2566,8 @@ let usesCurrentUnicode (model: FittedTextPipeline<SparseRidgeRegressionModel>) =
     model.WordCounter.UnicodeVersion = WordCounter.CurrentUnicodeVersion
 ```
 
-**Size.** The words count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is about 1.5
-million words of eight letters.
+**Size.** The words and pairs count toward the manifest limit of `SavedFileLimits`, which is 16 MiB by default. That is
+about 1.5 million words of eight letters.
 
 The rest is the same as for a sparse pipeline.
 
@@ -2616,6 +2619,50 @@ do not know which classifier a pipeline holds, put `IBinaryClassificationModel` 
 **Privacy.** `TrainingData` is `None`, but the means, scales and slopes can still describe one row, as for
 [a sparse model](#save-a-sparse-model). The errors, limits and advice on files from other people are the same as for a
 pipeline that ends in a regressor.
+
+### Save a classifier for several classes
+
+A pipeline or a model for several classes also has a `Save` method. The file holds the labels of the classes in their
+declared order. `Pipeline.LoadMulticlassClassifier` reads a pipeline. This continues the
+[comparison of penalties](#compare-plans-for-several-classes).
+
+```csharp
+using (var file = File.Create("reading.pipeline"))
+{
+    choice.Model.Save(file);
+}
+
+using var savedReading = File.OpenRead("reading.pipeline");
+var loadedReading = Pipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel>(savedReading);
+string[] laterLevels = loadedReading.PredictLabels(readers); // "below" and "expected"
+string firstColumn = loadedReading.Classes.Labels[0]; // "below"
+```
+
+```fsharp
+open System.IO
+
+let saveReading (model: FittedMulticlassClassificationPipeline<MultinomialLogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadReading path =
+    use file = File.OpenRead path
+    Pipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> file
+
+saveReading choice.Model "reading.pipeline"
+let loadedReading = loadReading "reading.pipeline"
+let laterLevels = loadedReading.PredictLabels readers // "below" and "expected"
+let firstColumn = loadedReading.Classes.Labels[0] // "below"
+```
+
+A loaded model predicts from exactly the same numbers. The columns have the same order, and a tie still goes to the
+class declared first. The last digits of a probability can still depend on the processor, the version of .NET and the
+other rows in the call, as they do without a file. The label can then change if two classes are equally likely, or
+almost. Use `MultinomialLogisticClassificationModel.Load` for a model that you fitted without a pipeline. If you do not
+know which classifier a pipeline holds, put `IMulticlassClassificationModel` between the angle brackets.
+
+**Privacy.** The file contains the labels as you wrote them. The rest is as for
+[a classifier for two labels](#save-a-classifier).
 
 ### Save clusters
 

@@ -9,7 +9,8 @@ namespace Axiotypic.DataFrames.Import;
 
 /// <summary>A reusable mapping. Each column call returns a new mapping. Each read owns its buffers.</summary>
 /// <remarks>Selector and enumeration failures stop the read, including in reporting mode. So does input beyond the
-/// record limit, which throws <see cref="InvalidOperationException"/>.</remarks>
+/// record limit, which throws <see cref="InvalidOperationException"/>. If disposing the enumerator also fails,
+/// the original error reaches the caller.</remarks>
 public sealed class FrameMapping<TRow>
 {
     private readonly ImmutableList<Func<int, RecordColumn>> _factories;
@@ -106,15 +107,12 @@ public sealed class FrameMapping<TRow>
         ImportSession.ValidateBatchSize(batchSize);
         cancellationToken.ThrowIfCancellationRequested();
         var (session, columns) = Bind(options ?? FrameImportOptions.Default, report: false);
-        await foreach (var row in records.WithCancellation(cancellationToken).ConfigureAwait(false))
+        var input = new AsyncRecords(records, cancellationToken);
+        await using (input.ConfigureAwait(false))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            StageRow(row, session, columns, cancellationToken);
-            if (session.Count == batchSize)
+            while (await input.FillAsync(session, columns, batchSize).ConfigureAwait(false))
             {
                 yield return session.Freeze();
-                // Do not request another record from a source that ignores the token.
-                cancellationToken.ThrowIfCancellationRequested();
             }
         }
 
@@ -148,9 +146,29 @@ public sealed class FrameMapping<TRow>
             }
         }
 
-        foreach (var row in records)
+        var iterator = records.GetEnumerator();
+        bool complete = false;
+        try
         {
-            StageRow(row, session, columns);
+            while (iterator.MoveNext())
+            {
+                StageRow(iterator.Current, session, columns);
+            }
+
+            complete = true;
+        }
+        finally
+        {
+            try
+            {
+                iterator.Dispose();
+            }
+#pragma warning disable CA1031 // A caller's enumerator can throw any exception from Dispose.
+            catch when (!complete)
+#pragma warning restore CA1031
+            {
+                // Preserve the error that stopped the read.
+            }
         }
 
         return session;
@@ -162,10 +180,10 @@ public sealed class FrameMapping<TRow>
         ArgumentNullException.ThrowIfNull(records);
         cancellationToken.ThrowIfCancellationRequested();
         var (session, columns) = Bind(options, report);
-        await foreach (var row in records.WithCancellation(cancellationToken).ConfigureAwait(false))
+        var input = new AsyncRecords(records, cancellationToken);
+        await using (input.ConfigureAwait(false))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            StageRow(row, session, columns, cancellationToken);
+            await input.FillAsync(session, columns, int.MaxValue).ConfigureAwait(false);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -193,4 +211,41 @@ public sealed class FrameMapping<TRow>
     }
 
     private sealed record RecordColumn(ColumnBuffer Buffer, Func<TRow, CancellationToken, FrameImportReason?> Stage);
+
+    private sealed class AsyncRecords(IAsyncEnumerable<TRow> records, CancellationToken cancellationToken) : IAsyncDisposable
+    {
+        private readonly IAsyncEnumerator<TRow> _iterator = records.GetAsyncEnumerator(cancellationToken);
+        private bool _reading;
+
+        // Stop on a full batch without requesting the next row. A shorter final batch waits for disposal to succeed.
+        internal async ValueTask<bool> FillAsync(ImportSession session, RecordColumn[] columns, int batchSize)
+        {
+            _reading = true;
+            cancellationToken.ThrowIfCancellationRequested();
+            while (session.Count < batchSize && await _iterator.MoveNextAsync().ConfigureAwait(false))
+            {
+                var row = _iterator.Current;
+                cancellationToken.ThrowIfCancellationRequested();
+                StageRow(row, session, columns, cancellationToken);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            _reading = false;
+            return session.Count == batchSize;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await _iterator.DisposeAsync().ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // A caller's enumerator can throw any exception from DisposeAsync.
+            catch when (_reading)
+#pragma warning restore CA1031
+            {
+                // Keep the read error. On a normal stop between batches the disposal error must reach the caller.
+            }
+        }
+    }
 }

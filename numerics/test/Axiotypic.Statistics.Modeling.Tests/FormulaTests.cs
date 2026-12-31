@@ -207,6 +207,22 @@ public sealed class FormulaTests
     }
 
     [Fact]
+    public void ReusingAFactorDoesNotCopyOrBoxItsLevelsAtOn()
+    {
+        const int Count = 4096;
+        var factor = Formula.Categorical<int>("group", levels: [.. Enumerable.Range(0, Count)]);
+        var terms = Formula.Intercept + factor * Formula.Continuous<double>("x");
+        var response = Formula.Gaussian("y");
+        _ = response.On(terms);
+
+        var before = Axiotypic.Testing.AllocationCounter.Start();
+        var formula = response.On(terms);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        GC.KeepAlive(formula);
+        Assert.True(allocated < Count * sizeof(int), $"Binding the terms allocated {allocated} bytes.");
+    }
+
+    [Fact]
     public void DeclaredLevelOrderIsCopiedAndConflictsNeverDisappearInNormalization()
     {
         var response = Formula.Gaussian("y");
