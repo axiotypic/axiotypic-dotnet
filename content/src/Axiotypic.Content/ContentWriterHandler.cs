@@ -30,7 +30,8 @@ public readonly ref struct ContentWriterHandler
 
     /// <summary>Adds the text between two values.</summary>
     /// <param name="value">The text.</param>
-    public void AppendLiteral(string value) => _parts.Add(new LinePart(value, IsLiteral: true));
+    public void AppendLiteral(string value) =>
+        _parts.Add(new LinePart(value ?? throw new ArgumentNullException(nameof(value)), IsLiteral: true));
 
     /// <summary>Adds a value.</summary>
     /// <typeparam name="T">The type of the value.</typeparam>
@@ -39,7 +40,7 @@ public readonly ref struct ContentWriterHandler
     /// <param name="format">The format of a number or a date.</param>
     /// <exception cref="ArgumentException">The content of the value does not fit on one line of a paragraph.</exception>
     public void AppendFormatted<T>(T value, int alignment = 0, string? format = null) =>
-        _parts.Add(new LinePart(_options.InLine(value, alignment, format), IsLiteral: false));
+        _parts.Add(new LinePart(_options.InLine(value, alignment, format, nameof(value)), IsLiteral: false));
 
     internal RichText ToText() => RichText.Join(Parts.SelectMany(part => part.Text.Runs));
 }

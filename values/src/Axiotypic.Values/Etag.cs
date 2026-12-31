@@ -79,6 +79,11 @@ public readonly partial struct Etag
     }
 
     /// <summary>
+    /// Gets a value indicating whether this is an entity tag, rather than the uninitialized default, which is empty.
+    /// </summary>
+    public bool IsInitialized => !_value.IsEmpty;
+
+    /// <summary>
     /// Gets the length, in characters, of this <see cref="Etag"/>.
     /// </summary>
     public int Length => _value.Length;

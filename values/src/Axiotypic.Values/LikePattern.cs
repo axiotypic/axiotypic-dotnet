@@ -57,6 +57,11 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// </summary>
     public static readonly LikePattern Empty;
 
+    /// <summary>
+    /// Gets a value indicating whether the value is <see cref="Empty"/>.
+    /// </summary>
+    public bool IsEmpty => _pattern is null;
+
     // A search that ignores case costs more to start than a comparison at each of a few positions.
     private const int MinPositionsForIgnoreCaseSearch = 8;
 

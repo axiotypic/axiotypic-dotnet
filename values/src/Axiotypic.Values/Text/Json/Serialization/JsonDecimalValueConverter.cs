@@ -23,6 +23,6 @@ public class JsonDecimalValueConverter<TValue> : JsonConverter<TValue>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue((decimal)value);
+        writer.WriteNumberValue(JsonNumberValue.GetNumber<TValue, decimal>(value));
     }
 }

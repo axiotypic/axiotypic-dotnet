@@ -37,11 +37,11 @@ public class JsonStringTagConverterTests
     }
 
     [Fact]
-    public void Writes_an_empty_dictionary_key_as_the_default_converter_does()
+    public void Refuses_an_empty_dictionary_key_as_the_default_converter_does()
     {
         var counts = new Dictionary<Tag, int> { [Tag.Empty] = 1 };
 
-        Assert.Equal("""{"":1}""", JsonSerializer.Serialize(counts));
-        Assert.Equal("""{"":1}""", JsonSerializer.Serialize(counts, s_options));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(counts));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(counts, s_options));
     }
 }

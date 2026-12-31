@@ -49,10 +49,15 @@ public readonly partial struct Tag
     /// An empty <see cref="Tag"/>, which is the default value.
     /// </summary>
     /// <remarks>
-    /// Empty text is not a valid <see cref="Tag"/>. This value is written to JSON as an empty
-    /// string, which cannot be read back, so use a nullable property for an optional tag.
+    /// Empty text is not a valid <see cref="Tag"/>. The JSON and EF Core converters refuse to write this value, because
+    /// they could not read it back. Use a nullable property for an optional tag.
     /// </remarks>
     public static readonly Tag Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether this is a tag, rather than <see cref="Empty"/>.
+    /// </summary>
+    public bool IsInitialized => !_value.IsEmpty;
 
     /// <summary>
     /// Initializes a new <see cref="Tag"/> from the supplied string, validating its contents.

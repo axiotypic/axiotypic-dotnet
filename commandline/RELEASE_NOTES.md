@@ -43,6 +43,30 @@ A validator that reads a value with the wrong type, or one that is missing, no l
 `InvalidOperationException`. The runner shows the error in the value and returns `ParseErrorExitCode`. A script that
 expects `FailureExitCode` here sees the other code.
 
+### Help, version and completion with a validator that throws
+
+A validator that throws, for example because a required option is missing, no longer stops help, the version or completion.
+They used to return `FailureExitCode` and now return 0. In any other run, a validator that throws is still a failure.
+The runner then skips any action of an option or a directive that would have run first.
+
+Once a validator has thrown, the runner wraps each validator in the `Validators` lists of the tool. `Remove` with your
+own delegate then returns `false`, and the validator stays in force. Use `RemoveAt` or `Clear` if you change a list
+after a run.
+
+### A token that is already canceled
+
+`RunAsync` no longer starts a command if its token is canceled before the run or while it reads the arguments. The command
+also does not start if the token is canceled during a synchronous action of an option before it. The runner returns
+`CancellationExitCode`. The command used to run and return its own code. This also applies to help and to a command line
+that is wrong, if the token is canceled before the run.
+
+### An output format that the command does not support
+
+`ResultWriter<T>.CreateOption` used to give a validator the default format when the user typed one that the command does
+not support. The validator could then report the wrong problem. The runner now names the bad value and lists the choices.
+If you parse without the runner, a validator that reads such a value gets an `InvalidOperationException`, as it does for
+any other option with a bad value.
+
 ### Suggestions after a typing error
 
 When a command or option is misspelled, the runner now writes any suggestions from System.CommandLine to standard
@@ -53,6 +77,15 @@ error after the errors. A script that compares diagnostics can see these extra l
 Scripts that compare standard error can see an extra line when an asynchronous action takes more than a second to
 stop. With the default limit it says `Canceling. Waiting up to 15 seconds for the command to stop.` The limit, the
 last message and the exit code stay the same. See [how a run ends](src/Axiotypic.CommandLine/README.md#how-a-run-ends).
+
+### Cancellation while standard error blocks
+
+A paused terminal or a full pipe on standard error could keep a canceled run from ending. The run now ends at most about
+a second after `CancellationTimeout`, with the same exit code. If the writer still blocks then, the last message is
+missing. See [when standard error blocks](src/Axiotypic.CommandLine/README.md#when-standard-error-blocks).
+
+After a cancellation the runner writes its own messages on another thread. A writer that you pass to `RunAsync` can
+notice that.
 
 ### Breaking change to command results
 
