@@ -92,7 +92,8 @@ internal static class PathBounds
                 var scaledNear = near * scale;
                 var origin = Origin(scaledNear, scaledControl);
                 var offset = Mix(scaledNear - origin, scaledControl - origin, t);
-                if (origin == 0 && Math.Abs(offset) < Math.Abs(scaledNear) / 4)
+                // Compare in the original units. Quartering a subnormal endpoint can round it to zero.
+                if (origin == 0 && Math.Abs(offset) * (4 / scale) < Math.Abs(near))
                 {
                     // Opposite signs canceled at least two leading bits. Rounding t can put a turn on the
                     // wrong side of a clip, so evaluate the height directly.
@@ -110,10 +111,10 @@ internal static class PathBounds
         private static double QuadraticTurnNearZero(double near, double control, double far)
         {
             // Substituting the exact t gives (near × far - control²) / (near + far - 2 × control).
-            // The two products are close, but either can overflow or underflow. Scale them by the same
-            // power of two, bringing the control and the far end each into [1, 2) in magnitude.
+            // Scale the end heights near one, even when one is subnormal. Round the average exponent
+            // down and give the remaining power of two to the near end so both products scale alike.
             var farExponent = Math.ILogB(far);
-            var controlExponent = Math.ILogB(control);
+            var controlExponent = (Math.ILogB(near) + farExponent) >> 1;
             var nearExponent = (2 * controlExponent) - farExponent;
             var a = Math.ScaleB(near, -nearExponent);
             var b = Math.ScaleB(control, -controlExponent);
@@ -166,10 +167,6 @@ internal static class PathBounds
         private static Extent WithCubicTurns(Extent bounds, double start, double control1, double control2, double end)
         {
             var scale = ScaleFor(start, control1, control2, end);
-            start *= scale;
-            control1 *= scale;
-            control2 *= scale;
-            end *= scale;
 
             // When the ends match and the controls match, the slope is proportional to 1 - 2t.
             if (start == end && control1 == control2)
@@ -180,9 +177,9 @@ internal static class PathBounds
 
             // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant. Scaling a large slope down to 1
             // can erase a small one. At 2^500 the discriminant still fits, even if its two products add.
-            var d0 = control1 - start;
-            var d1 = control2 - control1;
-            var d2 = end - control2;
+            var d0 = (control1 * scale) - (start * scale);
+            var d1 = (control2 * scale) - (control1 * scale);
+            var d2 = (end * scale) - (control2 * scale);
             var largest = Math.Max(Math.Abs(d0), Math.Max(Math.Abs(d1), Math.Abs(d2)));
             var divisor = largest > 1 ? largest * s_slopeScale : largest;
             (d0, d1, d2) = (d0 / divisor, d1 / divisor, d2 / divisor);
@@ -225,24 +222,33 @@ internal static class PathBounds
                 return;
             }
 
-            var origin = Origin(start, control1, control2, end);
-            var middle = Mix(control1 - origin, control2 - origin, t);
-            var left = Mix(Mix(start - origin, control1 - origin, t), middle, t);
-            var right = Mix(middle, Mix(control2 - origin, end - origin, t), t);
+            var origin = Origin(start, control1, control2, end) * scale;
+            var y0 = (start * scale) - origin;
+            var y1 = (control1 * scale) - origin;
+            var y2 = (control2 * scale) - origin;
+            var y3 = (end * scale) - origin;
+            var middle = Mix(y1, y2, t);
+            var left = Mix(Mix(y0, y1, t), middle, t);
+            var right = Mix(middle, Mix(y2, y3, t), t);
             var offset = Mix(left, right, t);
-            if (origin == 0 && Math.Abs(offset) < Math.Abs(start) * 1e-14)
+            if (origin == 0 && Math.Abs(offset) * (1e14 / scale) < Math.Abs(start))
             {
                 // When almost all the digits cancel, even evaluating at a rounded root can miss the turn.
-                var slope = control2 - control1;
-                var curvature = Mix(slope - (control1 - start), end - control2 - slope, t);
-                offset = CubicTurnNearZero(start, control1, control2, end, curvature, offset);
+                // Use the original heights because scaling for the slopes can erase a subnormal endpoint.
+                var slope = y2 - y1;
+                var curvature = Mix(slope - (y1 - y0), y3 - y2 - slope, t);
+                if (CubicTurnNearZero(start, control1, control2, end, curvature) is { } turn)
+                {
+                    Include(turn);
+                    return;
+                }
             }
 
             IncludeTurn(origin, offset, scale);
         }
 
-        private static double CubicTurnNearZero(
-            double start, double control1, double control2, double end, double curvature, double estimate)
+        private static double? CubicTurnNearZero(
+            double start, double control1, double control2, double end, double curvature)
         {
             // Write the height in units of double.Epsilon as a t³ + 3b t² + 3c t + d.
             var d = Outward.ToWhole(start);
@@ -261,7 +267,7 @@ internal static class PathBounds
             if (n.IsZero || n.Sign != Math.Sign(curvature)
                 || (BigInteger.Abs(discriminant) * a * a << 50) > n * n)
             {
-                return estimate;
+                return null;
             }
 
             // Keep a quotient that fits exactly in a double, rounding down before restoring the sign of N.

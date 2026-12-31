@@ -329,6 +329,23 @@ public class PathTests
         Assert.InRange(high.Bounds!.Value.Bottom, double.Epsilon, 4 * double.Epsilon);
     }
 
+    [Theory]
+    [InlineData(1, 3, -1)]
+    [InlineData(2, 2, 0)]
+    [InlineData(3, 1, -1)]
+    public void ScalingForTheFarEndKeepsASubnormalQuadraticTurn(int steps, double far, int minimum)
+    {
+        // The square of the control is four subnormal steps. The minimum is
+        // (steps × far - 4) / (far + steps × epsilon + 2 × control) steps, rounded down.
+        var near = steps * double.Epsilon;
+        var control = Math.ScaleB(1, -536);
+        var curve = Quadratic(new(0, near), new(1, -control), new(2, far));
+        var reversed = Quadratic(new(0, far), new(1, -control), new(2, near));
+
+        Assert.Equal(minimum * double.Epsilon, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+    }
+
     [Fact]
     public void AClipKeepsACubicThatTouchesZeroAwayFromTheMidpoint()
     {
@@ -342,6 +359,18 @@ public class PathTests
 
         Assert.Equal(0, curve.Bounds!.Value.Y);
         Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Fact]
+    public void ScalingForTheFarEndKeepsASubnormalCubicTurn()
+    {
+        // At t = u the height is about -u² / 2. The minimum lies between -u² and zero.
+        var u = Math.ScaleB(1, -537);
+        var curve = Cubic(new(0, double.Epsilon), new(1, -u), new(2, 0.5), new(3, 0.5));
+        var reversed = Cubic(new(0, 0.5), new(1, 0.5), new(2, -u), new(3, double.Epsilon));
+
+        Assert.Equal(-double.Epsilon, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
     }
 
     [Fact]
