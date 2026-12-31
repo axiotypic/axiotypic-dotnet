@@ -278,10 +278,36 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
 - **The directories.** The writer makes `docs/images` if it does not exist. It does not make `docs`.
 - **If your function fails,** the old images stay with the old document. Each new image waits beside its place, as the
   document does. A writer that you make yourself has the property `Images`, and it saves each image at once.
+- **If a new file cannot take its place,** `Save` brings back the old images, and the old document stays. The error reaches
+  your program. An old image that cannot come back stays in the directory, with a name that ends in `.tmp`.
 - **Give each document its own directory for images.** The writer names files from image titles and replaces files with
   the same names. Two images with one title in the same document get two files.
 - **Without `Images`,** the document has only the title and the description of each image.
 - **In a GitHub comment,** text such as `#12` can still become a link to an issue.
+
+### Keep the images of each run apart
+
+The new images take their places one at a time, and the document takes its place last. Someone who reads the old document
+at that moment can see a new image in it, or find one missing. If the program is stopped from outside then, the old
+document stays like that. To avoid both, give each run a directory of its own:
+
+```csharp
+var run = $"{Guid.NewGuid():N}";
+MarkdownContentWriter.Save(
+    "docs/report.md", page => page.Write(figure), new ImageFolder($"docs/images/{run}", $"images/{run}"));
+```
+
+```fsharp
+let run = Guid.NewGuid().ToString "N"
+MarkdownContentWriter.Save(
+    "docs/report.md",
+    (fun page -> page.Write figure),
+    ImageFolder($"docs/images/{run}", $"images/{run}")
+)
+```
+
+The old document then links to its own images until the new document replaces it. The directories of earlier runs stay
+until you delete them, and so does the directory of a run that fails.
 
 ## Write a document for Quarto
 

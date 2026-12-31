@@ -101,6 +101,26 @@ public sealed class GuideTests
     });
 
     [Fact]
+    public void EachRunHasImagesOfItsOwn() => InNewDirectory(() =>
+    {
+        _ = Directory.CreateDirectory("docs");
+        var old = Save("old");
+        var current = Save("new");
+
+        Assert.Equal("old", File.ReadAllText(old));
+        Assert.Equal("new", File.ReadAllText(current));
+
+        // The path of the image that the document links to.
+        static string Save(string content)
+        {
+            GuideExamples.SaveARun(new ImageBlock("a", ImageSource.Svg(image => image.Write(Encoding.UTF8.GetBytes(content)))));
+            var document = File.ReadAllText("docs/report.md");
+            Assert.StartsWith("![a](images/", document, StringComparison.Ordinal);
+            return Path.Combine("docs", document["![a](".Length..document.IndexOf(')', StringComparison.Ordinal)]);
+        }
+    });
+
+    [Fact]
     public void TheReadmeShowsWhatItsExampleWrites() =>
         Assert.Equal(
             Assert.Single(GuidePage.Read("README.md"), block => block.Fence is "markdown").Text,

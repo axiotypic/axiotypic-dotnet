@@ -75,6 +75,13 @@ internal sealed class GuideExamples(TextWriter output)
             """u8);
     }
 
+    public static void SaveARun(ImageBlock figure)
+    {
+        var run = $"{Guid.NewGuid():N}";
+        MarkdownContentWriter.Save(
+            "docs/report.md", page => page.Write(figure), new ImageFolder($"docs/images/{run}", $"images/{run}"));
+    }
+
     public void WriteACallout()
     {
         using var page = new MarkdownContentWriter(Console.Out) { Callouts = CalloutForm.Quarto };

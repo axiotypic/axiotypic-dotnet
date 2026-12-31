@@ -79,6 +79,14 @@ let saveImages () =
         ImageFolder("docs/images", "images")
     )
 
+let saveARun (figure: ImageBlock) =
+    let run = Guid.NewGuid().ToString "N"
+    MarkdownContentWriter.Save(
+        "docs/report.md",
+        (fun page -> page.Write figure),
+        ImageFolder($"docs/images/{run}", $"images/{run}")
+    )
+
 let writeACallout (Console: GuideConsole) =
     do
         use page = new MarkdownContentWriter(Console.Out, Callouts = CalloutForm.Quarto)

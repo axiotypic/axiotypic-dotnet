@@ -156,6 +156,166 @@ public sealed class SavedDocumentTests : IDisposable
         Assert.Equal(["report.md"], Files());
     }
 
+    /// <summary>The images take their places from the last to the first, so image B is new when image A fails.</summary>
+    [Fact]
+    public void AnImageThatCannotTakeItsPlaceBringsBackTheImagesThatDid()
+    {
+        var (path, images) = (Path.Combine(_root, "report.md"), new ImageFolder(Images, "images"));
+        MarkdownContentWriter.Save(path, page => page.Write(Figure("old", "B")), images);
+        File.WriteAllText(Path.Combine(Images, "other.svg"), "other");
+        var before = Contents();
+
+        // A directory has the name that the first image needs.
+        _ = Directory.CreateDirectory(Path.Combine(Images, "a.svg"));
+        var error = Record.Exception(() => MarkdownContentWriter.SaveWithImages(path, WriteThree, images));
+
+        // Image C had no old file, so it must go away again.
+        Assert.True(error is IOException or UnauthorizedAccessException, $"{error}");
+        Assert.Equal(["images/b.svg", "images/other.svg", "report.md"], before.Select(file => file.Name));
+        Assert.Equal(before, Contents());
+
+        Directory.Delete(Path.Combine(Images, "a.svg"));
+        Assert.Equal(
+            [Path.Combine(Images, "a.svg"), Path.Combine(Images, "b.svg"), Path.Combine(Images, "c.svg")],
+            MarkdownContentWriter.SaveWithImages(path, WriteThree, images));
+        Assert.Equal(
+            [("images/a.svg", "new"), ("images/b.svg", "new"), ("images/c.svg", "new"), ("images/other.svg", "other")],
+            Contents().Where(file => file.Name is not "report.md"));
+
+        static void WriteThree(MarkdownContentWriter page)
+        {
+            page.Write(Figure("new", "A"));
+            page.Write(Figure("new", "B"));
+            page.Write(Figure("new", "C"));
+        }
+    }
+
+    [Fact]
+    public void ADocumentThatCannotTakeItsPlaceBringsBackEveryImage()
+    {
+        var (path, images) = (Path.Combine(_root, "report.md"), new ImageFolder(Images, "images"));
+        MarkdownContentWriter.Save(path, WriteTwo("old"), images);
+        var before = Contents();
+
+        var error = Record.Exception(() => MarkdownContentWriter.Save(
+            path,
+            page =>
+            {
+                WriteTwo("new")(page);
+
+                // A directory takes the name of the document after Save has checked it.
+                File.Move(path, Path.Combine(_root, "moved.md"));
+                _ = Directory.CreateDirectory(path);
+            },
+            images));
+
+        Assert.True(error is IOException or UnauthorizedAccessException, $"{error}");
+        Directory.Delete(path);
+        File.Move(Path.Combine(_root, "moved.md"), path);
+        Assert.Equal(["images/dose-2.svg", "images/dose.svg", "report.md"], before.Select(file => file.Name));
+        Assert.Equal(before, Contents());
+
+        static Action<MarkdownContentWriter> WriteTwo(string content) => page =>
+        {
+            page.Write(Figure(content));
+            page.Write(Figure(content));
+        };
+    }
+
+    /// <summary>The old image already has its second name when the new one turns out to be missing.</summary>
+    [Fact]
+    public void ANewImageThatIsGoneLeavesTheOldOne()
+    {
+        var (path, images) = (Path.Combine(_root, "report.md"), new ImageFolder(Images, "images"));
+        MarkdownContentWriter.Save(path, page => page.Write(Figure("old")), images);
+        var before = Contents();
+
+        Assert.Throws<FileNotFoundException>(() => MarkdownContentWriter.Save(
+            path,
+            page =>
+            {
+                page.Write(Figure("new"));
+                File.Delete(Assert.Single(Directory.GetFiles(Images, "*.tmp")));
+            },
+            images));
+
+        Assert.Equal(before, Contents());
+    }
+
+    [Fact]
+    public void AFailureBringsBackALinkAsALink()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows lets only some users make a symbolic link.");
+        var path = Path.Combine(_root, "report.md");
+        File.WriteAllText(path, "old");
+        File.WriteAllText(Path.Combine(_root, "shared.svg"), "shared");
+        _ = Directory.CreateDirectory(Path.Combine(Images, "a.svg"));
+        var link = Path.Combine(Images, "b.svg");
+        _ = File.CreateSymbolicLink(link, Path.Combine("..", "shared.svg"));
+
+        Assert.NotNull(Record.Exception(() => MarkdownContentWriter.Save(path, Write, new ImageFolder(Images, "images"))));
+
+        Assert.Equal(Path.Combine("..", "shared.svg"), new FileInfo(link).LinkTarget);
+        Assert.Equal([("images/b.svg", "shared"), ("report.md", "old"), ("shared.svg", "shared")], Contents());
+
+        Directory.Delete(Path.Combine(Images, "a.svg"));
+        MarkdownContentWriter.Save(path, Write, new ImageFolder(Images, "images"));
+        Assert.Null(new FileInfo(link).LinkTarget);
+        Assert.Equal(["images/a.svg", "images/b.svg", "report.md", "shared.svg"], Files());
+        Assert.Equal("shared", File.ReadAllText(Path.Combine(_root, "shared.svg")));
+
+        static void Write(MarkdownContentWriter page)
+        {
+            page.Write(Figure("new", "A"));
+            page.Write(Figure("new", "B"));
+        }
+    }
+
+    [Fact]
+    public void AnImageThatAnotherProgramHasOpenKeepsEveryOldFileOnWindows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Other systems replace a file that is open.");
+        var (path, images) = (Path.Combine(_root, "report.md"), new ImageFolder(Images, "images"));
+        MarkdownContentWriter.Save(path, page => WriteTwo(page, "old"), images);
+        var before = Contents();
+
+        // The images take their places from the last to the first, so the second image is new when the first fails.
+        using (new FileStream(Path.Combine(Images, "dose.svg"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var error = Record.Exception(() => MarkdownContentWriter.Save(path, page => WriteTwo(page, "new"), images));
+            Assert.True(error is IOException or UnauthorizedAccessException, $"{error}");
+        }
+
+        Assert.Equal(before, Contents());
+
+        static void WriteTwo(MarkdownContentWriter page, string content)
+        {
+            page.Write(Figure(content));
+            page.Write(Figure(content));
+        }
+    }
+
+    [Fact]
+    public void AnImageThatIsReadOnlyKeepsEveryOldFileOnWindows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Other systems replace a file that is read-only.");
+        var (path, images) = (Path.Combine(_root, "report.md"), new ImageFolder(Images, "images"));
+        MarkdownContentWriter.Save(path, page => page.Write(Figure("old")), images);
+        var before = Contents();
+        var image = Path.Combine(Images, "dose.svg");
+        File.SetAttributes(image, FileAttributes.ReadOnly);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => MarkdownContentWriter.Save(path, page => page.Write(Figure("new")), images));
+        }
+        finally
+        {
+            File.SetAttributes(image, FileAttributes.Normal);
+        }
+
+        Assert.Equal(before, Contents());
+    }
+
     [Fact]
     public void APathThatCannotWorkFailsBeforeTheWork()
     {
@@ -252,8 +412,8 @@ public sealed class SavedDocumentTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => kept!.WriteLine("a"));
     }
 
-    private static ImageBlock Figure(string content) =>
-        new("Points rise.", ImageSource.Svg(output => output.Write(System.Text.Encoding.UTF8.GetBytes(content)))) { Title = "Dose" };
+    private static ImageBlock Figure(string content, string title = "Dose") =>
+        new("Points rise.", ImageSource.Svg(output => output.Write(System.Text.Encoding.UTF8.GetBytes(content)))) { Title = title };
 
     private static void Save(string path, Action<ContentWriter> write)
     {
@@ -274,6 +434,9 @@ public sealed class SavedDocumentTests : IDisposable
     private string[] Files() =>
         [.. Directory.GetFiles(_root, "*", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(_root, path).Replace('\\', '/')).Order(StringComparer.Ordinal)];
+
+    /// <summary>Each file below the root, in order, with its text.</summary>
+    private (string Name, string Text)[] Contents() => [.. Files().Select(name => (name, File.ReadAllText(Path.Combine(_root, name))))];
 
     private sealed class Failure : IContentSource
     {

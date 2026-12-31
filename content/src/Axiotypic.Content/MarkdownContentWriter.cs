@@ -66,7 +66,8 @@ public sealed class MarkdownContentWriter : ContentWriter
 
     /// <summary>
     /// Saves a Markdown document to a file. The file, and each image, takes the place of any old one only after
-    /// <paramref name="write"/> returns. If something fails before then, the old files stay as they were.
+    /// <paramref name="write"/> returns. If something fails before then, the old files stay as they were. If a file cannot take its
+    /// place, the old document and its images come back.
     /// </summary>
     /// <param name="path">The file, in a directory that exists.</param>
     /// <param name="write">Writes the document. The writer is of no use after it returns.</param>
@@ -74,8 +75,16 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
     /// <param name="callouts">The form of each note and warning.</param>
     /// <remarks>
+    /// <para>
     /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
     /// old one.
+    /// </para>
+    /// <para>
+    /// The images take their places one at a time, and the document takes its place last. Someone who reads the old document at that
+    /// moment can see a new image in it, or find one missing. If the program is stopped from outside then, the old document stays
+    /// like that. To avoid both, give each run a new directory in <paramref name="images"/>. An old image that cannot come back
+    /// after an error stays beside its place, under a name that ends in <c>.tmp</c>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
