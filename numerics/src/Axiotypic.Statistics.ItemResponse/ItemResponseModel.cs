@@ -157,14 +157,21 @@ public static class ItemResponseModel
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (kept.Length < GetFewestItems(model))
-            {
-                return Fail(ItemFitError.TooFewItems);
-            }
-
             if (kept.Length < data.ItemCount)
             {
                 data = Arrange(kept);
+            }
+
+            // Setting an item aside can remove the last link of a group. Look for that before the number of items, because it
+            // says more about what to do. If no item is left, there is nothing to link.
+            if (kept.Length > 0 && !data.AreGroupsLinked(out var unlinked))
+            {
+                return Fail(ItemFitError.UnlinkedGroup, unlinked);
+            }
+
+            if (kept.Length < GetFewestItems(model))
+            {
+                return Fail(ItemFitError.TooFewItems);
             }
 
             if (model == ItemModel.TwoParameter && FindItemsInSmallSets(data) is { Count: > 0 } small)
@@ -185,12 +192,6 @@ public static class ItemResponseModel
                 throw new ArgumentException(
                     $"The fit would have {kept.Length} items. This model can be fitted to at most {most}.",
                     nameof(responses));
-            }
-
-            // Setting an item aside can remove the last link of a group.
-            if (data.FindUnlinkedGroup() is >= 0 and var unlinked)
-            {
-                return Fail(ItemFitError.UnlinkedGroup, unlinked);
             }
 
             var fitter = CreateFitter(start, NormalCurves.Create(data));

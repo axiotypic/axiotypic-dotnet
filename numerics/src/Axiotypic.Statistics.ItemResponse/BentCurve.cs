@@ -32,11 +32,12 @@ internal sealed class BentCurve(BentNormal shape) : AbilityCurves
 
     internal override ItemFitError Unresolved => ItemFitError.UnresolvedShape;
 
-    internal override bool AreWithinLimits(out int curve)
-    {
-        curve = 0;
-        return Math.Abs(Shape.Tilt) <= LargestTilt && Shape.Split is >= SmallestSplit and <= LargestSplit;
-    }
+    internal override bool AreWithinLimits() =>
+        Math.Abs(Shape.Tilt) <= LargestTilt && Shape.Split is >= SmallestSplit and <= LargestSplit;
+
+    // There is only one curve. A normal curve has settled every item before a fit that must settle the shape, so whatever is not
+    // settled then is the shape.
+    internal override (int Curve, double Share) FindLeastSettled(FitData data, MarginalLikelihood likelihood) => (0, 0);
 
     internal override int GetFreePlace(int curve) => 0;
 
@@ -113,7 +114,13 @@ internal sealed class BentCurve(BentNormal shape) : AbilityCurves
     internal override (AbilityCurves Curves, ItemValues Items) Move(FitData data, ReadOnlySpan<double> move, double share,
         ItemValues items) => (new BentCurve(new(Shape.Tilt + share * move[0], Shape.Split + share * move[1])), items);
 
-    internal override AbilityCurves Reverse() => new BentCurve(new(-Shape.Tilt, Shape.Split));
+    // The curve is not its own mirror image, so everything has to turn with it.
+    internal override void LinkDirections(FitData data, LinkedSets sets) => sets.LinkAll();
+
+    internal override (AbilityCurves Curves, ItemValues Items) Turn(FitData data, ItemValues items, LinkedSets sets,
+        bool[] isReversed) => isReversed[sets.Find(0)]
+            ? (new BentCurve(new(-Shape.Tilt, Shape.Split)), new ItemValues([.. items.Slopes.Select(slope => -slope)], items.Intercepts))
+            : (this, items);
 
     internal override ItemValues Standardize(ItemValues items) => new(
         [.. items.Slopes.Select(slope => slope * Shape.Deviation)],

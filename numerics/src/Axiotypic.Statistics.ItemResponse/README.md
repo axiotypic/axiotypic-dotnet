@@ -247,8 +247,9 @@ match ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages) with
   largest average error in difficulty was 0.11 with one population and 0.34 with a group for each route.
 - **The groups must share items.** The fit fails with `UnlinkedGroup` if a group shares no item with the others, directly
   or through a third group. It fails with `UnresolvedGroup` if the answers do not settle the mean or the spread of a
-  group. `Failure.Group` names the group. A shared item that the fit [set aside](#look-at-the-items-that-were-set-aside)
-  does not count.
+  group. `Failure.Group` names the group. It is null if the groups form separate sets of two or more, because then no
+  single group is the cause. A shared item that the fit [set aside](#look-at-the-items-that-were-set-aside) does not
+  count.
 
 Over everyone, ability still has a mean of 0 and a standard deviation of 1. `fit.Bank` scores people with the mix of all
 the groups, so two people with the same answers get the same score. To use the curve of one group, pass its mean and
