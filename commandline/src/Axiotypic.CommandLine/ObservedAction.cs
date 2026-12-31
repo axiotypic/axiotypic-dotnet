@@ -65,9 +65,9 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
             {
                 directive.Action = new PrecedingAction(first);
             }
-            else if (directive is SuggestDirective && directive.Action is SynchronousCommandLineAction complete and not CompletingAction)
+            else if (directive is SuggestDirective suggest && suggest.Action is SynchronousCommandLineAction complete && CompletingAction.CanReplace(complete))
             {
-                directive.Action = new CompletingAction(root, complete);
+                suggest.Action = new CompletingAction(suggest, complete);
             }
         }
     }
@@ -77,6 +77,11 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
         if (parseResult.InvocationConfiguration is not RunConfiguration run)
         {
             return action.InvokeAsync(parseResult, cancellationToken);
+        }
+
+        if (!Terminating && run.SkipsPrecedingActions)
+        {
+            return Task.FromResult(0);
         }
 
         run.Token = cancellationToken;

@@ -18,8 +18,14 @@ internal sealed class PrecedingAction(SynchronousCommandLineAction action) : Syn
 
     public override int Invoke(ParseResult parseResult)
     {
+        var run = parseResult.InvocationConfiguration as RunConfiguration;
+        if (run?.SkipsPrecedingActions == true)
+        {
+            return 0;
+        }
+
         var exitCode = action.Invoke(parseResult);
-        (parseResult.InvocationConfiguration as RunConfiguration)?.CallerToken.ThrowIfCancellationRequested();
+        run?.CallerToken.ThrowIfCancellationRequested();
         return exitCode;
     }
 }

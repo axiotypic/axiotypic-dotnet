@@ -99,6 +99,44 @@ public sealed class CompletionTests
         Assert.EndsWith("InvalidOperationException: No cities.", error.ToString().TrimEnd(), StringComparison.Ordinal);
     }
 
+    // The unfinished line has a validator that throws, so it is parsed without validators. The source must not notice.
+    [Theory]
+    [InlineData("the same thread")]
+    [InlineData("another thread")]
+    [InlineData("another root")]
+    public async Task A_command_that_a_completion_source_runs_keeps_its_validator(string how)
+    {
+        var ran = false;
+        var code = 0;
+        CommandLineRunner? runner = null;
+        var work = new Command("work");
+        work.SetAction(_ => ran = true);
+        work.Validators.Add(result => result.AddError("Never."));
+        var city = new Option<string>("--city");
+        var token = TestContext.Current.CancellationToken;
+        city.CompletionSources.Add(_ =>
+        {
+            var other = how == "another root" ? Runner(new RootCommand { work }) : runner!;
+            var run = how == "the same thread" ? other.RunAsync(["work"], TextWriter.Null, TextWriter.Null, token)
+                : Task.Run(() => other.RunAsync(["work"], TextWriter.Null, TextWriter.Null, token), token);
+            code = run.WaitAsync(TimeSpan.FromSeconds(30), token).GetAwaiter().GetResult();
+            return [new CompletionItem("Austin")];
+        });
+        var root = new RootCommand { work, city };
+        root.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        runner = Runner(root);
+        using var output = new StringWriter();
+
+        Assert.Equal(0, await runner.RunAsync(["[suggest:7]", "--city "], output, TextWriter.Null, token));
+
+        Assert.Equal("Austin", output.ToString().TrimEnd());
+        Assert.Equal(64, code);
+        Assert.False(ran);
+    }
+
+    private static CommandLineRunner Runner(RootCommand root) =>
+        new(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 };
+
     // The other run cannot start until the output lets this one go on.
     [Fact]
     public async Task Completion_does_not_hold_up_another_run_while_it_writes()

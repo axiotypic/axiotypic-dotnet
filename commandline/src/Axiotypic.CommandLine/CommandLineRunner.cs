@@ -180,7 +180,7 @@ public sealed class CommandLineRunner
                 configuration.ResponseFileTokenReplacer = null;
             }
 
-            var result = CommandTree.Parse(_root, args, configuration);
+            var (result, validatorFailed) = CommandTree.Parse(_root, args, configuration);
             if (result.Errors.Count > 0)
             {
                 await WriteErrorAsync(errors, string.Join(Environment.NewLine, result.Errors.Select(problem => problem.Message))).ConfigureAwait(false);
@@ -193,6 +193,7 @@ public sealed class CommandLineRunner
             }
 
             parsed = result;
+            run.SkipsPrecedingActions = validatorFailed;
             // A validator can take time, and the caller can cancel meanwhile.
             cancellationToken.ThrowIfCancellationRequested();
             var invocation = run.InvokeAsync(parsed);

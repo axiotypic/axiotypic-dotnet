@@ -582,7 +582,7 @@ No command runs when the command line is wrong. That includes a value that a val
 validator compares `--first` with `--last`, and the user types `--first abc`. System.CommandLine alone throws an
 `InvalidOperationException` when the validator asks for the number. The runner shows the error in the value instead. A
 validator that throws for any other reason is a failure. Help, the version and completion need no value, so they still work
-when a validator throws.
+when a validator throws. An option's action that would run before them is then skipped.
 
 If the error writer is closed or reports an I/O error, the runner keeps the exit code.
 
