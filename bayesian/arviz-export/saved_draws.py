@@ -667,7 +667,9 @@ class _Posterior:
         records = {
             "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth", "leapfrogSteps", "termination",
         }  # fmt: skip
-        _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize"})
+        # The tree leaves out what warm-up learned, as it leaves out the moves of resampled draws.
+        added = {"tuning"} if self._content["version"] >= 5 else set()
+        _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize"} | added)
         if sampler["method"] != "nuts":
             raise SavedDrawsError("UnknownType", "The sampling method is unknown.")
         _check_settings(sampler)

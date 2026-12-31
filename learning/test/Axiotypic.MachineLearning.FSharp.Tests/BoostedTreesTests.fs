@@ -67,6 +67,15 @@ let TreeShapSharesAnEffectBetweenTwoInputsThatOnlyActTogether () =
     |> ignore
 
 [<Fact>]
+let NullableValuesUseTheSameOrderedKeys () =
+    let keys = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b" |])
+    let values: (string | null)[] = [| "b"; null; "c" |]
+    let codes = CategoryCodes.Encode(ReadOnlySpan values, keys)
+    Assert.Equal(1., codes[0])
+    Assert.True(Double.IsNaN codes[1])
+    Assert.Equal(2., codes[2])
+
+[<Fact>]
 let OneSplitSeparatesAnySetOfCategories () =
     let order = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b"; "c" |])
 
@@ -244,6 +253,28 @@ let ``boosted trees saved in one language predict the same in a new process of t
     }
 
 [<Fact>]
+let ``R squared chooses the largest value without a direction flag`` () =
+    let x = matrix 1 [| 1.; 4.; 1.; 4.; 1.; 4.; 1.; 4. |]
+    let y = [| 0.; 10.; 0.; 10.; 0.; 10.; 0.; 10. |]
+    let split = Splits.GroupHoldout(0.25, [| 1; 1; 2; 2; 3; 3; 4; 4 |])
+    let trees = TreeRegressors.BoostedTrees(trees = 4, learningRate = 0.5)
+    let plan = trees.StopEarly(split, patience = 2, scores = [| ValidationScore.RSquared |])
+    let model = plan.Fit(x, y, FitOptions(Seed = 42UL))
+    Assert.Equal(4, model.TreeCount)
+    Assert.Equal(0.99609375, (nonNull model.EarlyStopping).Scores[0][4])
+
+[<Fact>]
+let ``a classifier and its pipeline both need weighted scores`` () =
+    let metric = RegressionMetric(fun y p -> Metrics.MeanAbsoluteError(y, p))
+    let other = ValidationScore("other", metric, BestScore.Smallest)
+    let scores = [| ValidationScore.LogLoss; other |]
+    let plan = TreeClassifiers.BoostedTrees().StopEarly(Splits.Holdout(0.25), scores = scores)
+    Assert.False(plan.StopOnAnyScore)
+    Assert.False(plan.AcceptsWeights)
+    Assert.False((plan :> IWeightedBinaryClassifier<_>).AcceptsWeights)
+    Assert.False(Pipeline.Start(Transforms.Standardize()).Then(plan).AcceptsWeights)
+
+[<Fact>]
 let ``early stopping from F# holds out whole groups and keeps the best number of trees`` () =
     let x, y = data 120
     let groups = Array.init 120 (fun row -> row / 4)
@@ -344,7 +375,8 @@ let ``a classifier reports all trees and follows the first score even when the s
     Assert.False(progress.Read().BestTreeCount.HasValue)
 
     let scores = [| ValidationScore.LogLoss; ValidationScore.AveragePrecision |]
-    let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores)
+    let stopping =
+        plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores, stopOnAnyScore = true)
     let monitor = BoostingProgress()
 
     let stopped =
@@ -357,6 +389,8 @@ let ``a classifier reports all trees and follows the first score even when the s
     let report = nonNull stopped.EarlyStopping
     Assert.Equal(3, last.CompletedTrees)
     Assert.Equal(Nullable 3, last.BestTreeCount)
+    Assert.Equal(ValidationScore.LogLoss.Name, last.ScoreName)
+    Assert.Equal(Nullable 1, last.RetainedTreeCount)
     Assert.Equal(Nullable(report.Scores[0][3]), last.Score)
     Assert.Equal(last.Score, last.BestScore)
     Assert.Equal((if weighted then 0.75 else 0.5), report.Scores[1][0])
@@ -390,3 +424,58 @@ let ``early stopping of a classifier from F# names the score that ended the fit`
     Assert.Equal(quarter 0. + quarter 1., report.HeldOutRows.Count)
     // The weight of 2 makes the positive label look more common than it is.
     Assert.True(Array.average (model.PredictProbabilities x) > Array.average labels)
+
+let private asPlan<'Model when 'Model: not struct and 'Model :> IBinaryClassificationModel>
+    (plan: IBinaryClassifier<'Model>)
+    =
+    plan :?> IBinaryClassifier<IBinaryClassificationModel>
+
+// The guide gives three decimals.
+let private close (expected: double[]) (actual: double[]) =
+    Assert.Equal(expected.Length, actual.Length)
+
+    for a, b in Array.zip expected actual do
+        Assert.Equal(a, b, 5e-4)
+
+[<Fact>]
+let SmallDataSetsNeedACheckOfTheDefaultsAndOfTheProbabilities () =
+    // The example in the package guide. GuideExampleTests.cs has the same numbers.
+    let x = matrix 1 [| 1. .. 60. |]
+    let labels = [| for i in 1..60 -> if (i > 40) <> (i % 6 = 0) then 1. else 0. |]
+    let small = TreeRegressors.RegressionTree(maxLeaves = 2, minRowsPerLeaf = 5)
+
+    let plans =
+        [
+            asPlan (Classifiers.PositiveShare())
+            asPlan (TreeClassifiers.BoostedTrees())
+            asPlan (TreeClassifiers.BoostedTrees(trees = 20, tree = small))
+        ]
+
+    let logLoss = ValidationScores(ValidationScore.LogLoss)
+    let folds = Splits.StratifiedKFold(5, labels)
+    let options = FitOptions(Seed = 1UL)
+    let search = Validation.SelectBest(logLoss, plans, x, labels, folds, options)
+    close [| 0.659; 2.551; 0.515 |] [| for score in search.Scores -> score.PooledScore |]
+    Assert.Equal(2, search.BestIndex)
+
+    let logOdds probability =
+        let p = Math.Clamp(probability, 1e-12, 1. - 1e-12)
+        log (p / (1. - p))
+
+    let weighted = TreeClassifiers.BoostedTrees(trees = 20, positiveWeight = 3., tree = small)
+    let heldOut = Validation.SelectBest(logLoss, [ asPlan weighted ], x, labels, folds, options)
+    let start = Pipeline.Start(Transforms.Standardize())
+    let scores = matrix 1 [| for p in heldOut.Predictions -> logOdds p |]
+    let correction = start.Then(Classifiers.Logistic(penalty = 1e-6)).Fit(scores, labels)
+    Assert.Equal(1.173, correction.Model.Slopes[0], 5e-4)
+    let rows = matrix 1 [| 5.; 55. |]
+    let after = correction.PredictProbabilities(matrix 1 (heldOut.Model.PredictLogOdds rows))
+    close [| 0.127; 0.717 |] after
+
+[<Fact>]
+let ASingleBoostedTreeGivesSmoothedSharesOfPositives () =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2, l2Penalty = 1.)
+    let plan = TreeRegressors.BoostedTrees(trees = 1, learningRate = 1., tree = tree)
+    let shares = plan.Fit(x, [| 0.; 0.; 1.; 1. |]).Predict x
+    close [| 0.167; 0.167; 0.833; 0.833 |] shares

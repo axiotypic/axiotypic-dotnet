@@ -54,11 +54,13 @@ public static partial class Validation
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
             acceptsMissingFeatures: Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
+        var classifiers = Array.ConvertAll(candidates, plan => (Plan: plan, Rule: plan.LabelRule));
+        var rule = SharedLabels(classifiers, candidate => candidate.Rule, scoring);
         return new(scoring, scoring.EncodeTraining(rule, targets), rule,
-            Array.ConvertAll(candidates, plan => FoldFitOf(plan, features, targets, cancellationToken,
-                fitWeights: scoring.FitWeights)),
-            (i, run) => FitPlan(candidates[i], features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            Array.ConvertAll(classifiers, candidate => FoldFitOf(candidate.Plan, candidate.Rule, features, targets,
+                cancellationToken, scoring.FitWeights)),
+            (i, run) => FitPlan(classifiers[i].Plan, classifiers[i].Rule, features, targets,
+                scoring.FitWeights?.ToArray(), run, cancellationToken),
             cancellationToken);
     }
 
@@ -73,11 +75,13 @@ public static partial class Validation
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
+        var classifiers = Array.ConvertAll(candidates, plan => (Plan: plan, Rule: plan.LabelRule));
+        var rule = SharedLabels(classifiers, candidate => candidate.Rule, scoring);
         return new(scoring, scoring.EncodeTraining(rule, targets), rule,
-            Array.ConvertAll(candidates, plan => FoldFitOf(plan, features, targets, cancellationToken,
-                fitWeights: scoring.FitWeights)),
-            (i, run) => FitPlan(candidates[i], features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
+            Array.ConvertAll(classifiers, candidate => FoldFitOf(candidate.Plan, candidate.Rule, features, targets,
+                cancellationToken, scoring.FitWeights)),
+            (i, run) => FitPlan(classifiers[i].Plan, classifiers[i].Rule, features, targets,
+                scoring.FitWeights?.ToArray(), run, cancellationToken),
             cancellationToken);
     }
 

@@ -76,6 +76,8 @@ public static partial class Validation
     /// <param name="cancellationToken">Requests cancellation of the run.</param>
     /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         IBinaryClassifier<TModel> plan, Tensor<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -85,8 +87,9 @@ public static partial class Validation
             classifier: true, cancellationToken);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
+        var rule = plan.LabelRule;
         return RunNamed(scoring, targets, split, options,
-            FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken, plan.LabelRule);
+            FoldFitOf(plan, rule, features, targets, cancellationToken, scoring.FitWeights), cancellationToken, rule);
     }
 
     /// <summary>Fits a sparse classifier once per fold and scores its predictions with all requested measures.</summary>
@@ -103,6 +106,8 @@ public static partial class Validation
     /// <param name="cancellationToken">Requests cancellation of the run.</param>
     /// <returns>Held-out positive-label probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -112,8 +117,9 @@ public static partial class Validation
             classifier: true, cancellationToken);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
+        var rule = plan.LabelRule;
         return RunNamed(scoring, targets, split, options,
-            FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken, plan.LabelRule);
+            FoldFitOf(plan, rule, features, targets, cancellationToken, scoring.FitWeights), cancellationToken, rule);
     }
 
     /// <summary>Compares dense regressors by the primary score and fits the winner to all rows.</summary>

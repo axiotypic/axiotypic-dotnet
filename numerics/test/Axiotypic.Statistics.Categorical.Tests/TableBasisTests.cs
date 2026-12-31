@@ -46,6 +46,21 @@ public sealed class TableBasisTests
     }
 
     [Fact]
+    public void LargeWeightsDoNotSetAnInfiniteRoundingAllowance()
+    {
+        var basis = new TableBasis(StructuralTable().Compile(), DesignRank.DefaultTolerance, default);
+        const double Small = 4e12 * double.Epsilon;
+        var contrast = basis.Contrast([0, 1], [double.MaxValue, -double.MaxValue / 2, 0, double.Epsilon,
+            Small, double.Epsilon - Small]);
+
+        // Both cells have intercept one. Their weights can have a finite sum even if their magnitudes do not.
+        Assert.Equal(double.MaxValue / 2, contrast.RowSpan(0)[0]);
+        Assert.Equal(double.Epsilon, contrast.RowSpan(1)[0]);
+        // The same residual of one unit counts as rounding when the two terms are trillions of units.
+        Assert.Equal(0, contrast.RowSpan(2)[0]);
+    }
+
+    [Fact]
     public void BudgetChargesTheOriginalWidthAndSimultaneousSolverArrays()
     {
         const long limit = 256L * 1024 * 1024;

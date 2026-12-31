@@ -16,13 +16,13 @@ public sealed class ProgressDisplay : IAsyncDisposable
     private readonly bool _enabled;
     private readonly object _gate = new();
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
-    private bool _stopped = true;
+    private volatile bool _stopped = true;
 
     private ProgressDisplay(RunConfiguration run, Func<IReadOnlyList<ProgressStep>> read, ProgressTerminal? terminal, bool writeToLog)
     {
         _run = run;
         _read = read;
-        _lines = new ProgressLines(run.RawError, terminal);
+        _lines = new ProgressLines(run.RawError, terminal, () => run.HasEnded);
         _enabled = terminal is not null || writeToLog;
     }
 
@@ -91,6 +91,11 @@ public sealed class ProgressDisplay : IAsyncDisposable
     }
 
     /// <summary>Stops the display and clears its lines on a terminal. Does not wait for a read in progress.</summary>
+    /// <remarks>
+    /// This waits for a write in progress, so that what the command writes next comes after it. If whoever reads standard
+    /// error has paused, that can take long. After a cancellation the run still ends once
+    /// <see cref="CommandLineRunner.CancellationTimeout"/> has passed.
+    /// </remarks>
     /// <returns>A completed task.</returns>
     public ValueTask DisposeAsync()
     {
@@ -100,9 +105,10 @@ public sealed class ProgressDisplay : IAsyncDisposable
 
     internal void Stop()
     {
+        // Say so before waiting for a write in progress. Nothing new is then drawn after it.
+        _stopped = true;
         lock (_gate)
         {
-            _stopped = true;
             Monitor.Pulse(_gate);
             _lines.Clear();
         }

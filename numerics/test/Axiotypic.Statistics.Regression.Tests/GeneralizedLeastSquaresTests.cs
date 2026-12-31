@@ -67,6 +67,28 @@ public sealed class GeneralizedLeastSquaresTests
         Near(weighted.Deviance, other.SumOfSquares);
     }
 
+    [Theory]
+    [InlineData(-1000)]
+    [InlineData(0)]
+    [InlineData(960)]
+    [InlineData(1000)]
+    public void EstimatedCovarianceIgnoresTheCommonScale(int exponent)
+    {
+        // The sample variance is step². The variance of the mean is a third of that, even when
+        // the multiplier of the supplied covariance, step² / scale, rounds to zero.
+        var scale = Math.ScaleB(1, exponent);
+        var covariance = Matrix([scale, 0, 0, 0, scale, 0, 0, 0, scale]);
+        var step = Math.ScaleB(1.3, -50);
+        var design = new DesignMatrixBuilder(3).Intercept().Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([-step, 0, step]), Link.Identity);
+        var fit = GeneralizedLeastSquares.Fit(spec, [4, 6, 9], covariance, CovarianceScale.Estimated).GetFitOrThrow();
+        var variance = step * step;
+        Near(1.0 / 3, fit.Covariance[0, 0] / variance);
+        var predictions = fit.PredictiveCovariance(design, [4, 6, 9], covariance);
+        Near(4.0 / 3, predictions[0, 0] / variance);
+        Near(1.0 / 3, predictions[0, 1] / variance);
+    }
+
     [Fact]
     public void IdentityCovariancePreservesAnEffectSmallerThanTheSharedOffsetSpacing()
     {

@@ -39,6 +39,24 @@ public sealed class FormulaShapTests
     }
 
     [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void MissingValuesIdentifyTheOriginalTableAndRow(int batch)
+    {
+        var fit = Fit();
+        var good = Rows([9], ["B"]);
+        var missing = Rows([8, 9, 10, double.NaN], ["A", "B", "C", "A"]);
+        void Explain(ReadOnlyDataFrame reference, ReadOnlyDataFrame rows) =>
+            FormulaShap.Exact(fit, reference, rows, PredictionScale.Probability,
+                limits: new ShapLimits { MaxBatchRows = batch }, cancellationToken: Token);
+
+        var referenceError = Assert.Throws<ArgumentException>("reference", () => Explain(missing, good));
+        var queryError = Assert.Throws<ArgumentException>("rows", () => Explain(good, missing));
+        Assert.Contains("Missing 'age' at row 3.", referenceError.Message, StringComparison.Ordinal);
+        Assert.Contains("Missing 'age' at row 3.", queryError.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AgeAndGroupMatchAllFourRMeansUnderEitherCoding(bool sum)

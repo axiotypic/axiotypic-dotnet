@@ -43,11 +43,15 @@ public readonly record struct ValueRange
 
     /// <summary>Records a value at or above a finite lower limit.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The limit is not finite.</exception>
-    public static ValueRange Above(double lower) => new(lower, double.PositiveInfinity);
+    public static ValueRange Above(double lower) => double.IsFinite(lower)
+        ? new(lower, double.PositiveInfinity)
+        : throw new ArgumentOutOfRangeException(nameof(lower));
 
     /// <summary>Records a value at or below a finite upper limit.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The limit is not finite.</exception>
-    public static ValueRange Below(double upper) => new(double.NegativeInfinity, upper);
+    public static ValueRange Below(double upper) => double.IsFinite(upper)
+        ? new(double.NegativeInfinity, upper)
+        : throw new ArgumentOutOfRangeException(nameof(upper));
 
     /// <summary>Gets the lower limit, or negative infinity for an open end.</summary>
     public double Lower { get; }

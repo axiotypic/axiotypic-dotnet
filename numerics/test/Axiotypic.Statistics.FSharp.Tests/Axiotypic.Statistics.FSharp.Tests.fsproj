@@ -8,11 +8,13 @@
     <Compile Include="DistributionTests.fs" />
     <Compile Include="DistributionFitTests.fs" />
     <Compile Include="CountStatisticsTests.fs" />
+    <Compile Include="PooledEstimateTests.fs" />
     <Compile Include="GrowthRateTests.fs" />
     <Compile Include="TableInferenceTests.fs" />
     <Compile Include="BinomialTestTests.fs" />
     <Compile Include="HierarchicalClusteringTests.fs" />
     <Compile Include="KernelDensityTests.fs" />
+    <Compile Include="KruskalWallisTestTests.fs" />
     <Compile Include="MannWhitneyTestTests.fs" />
     <Compile Include="MultivariateKernelDensityTests.fs" />
     <Compile Include="PlannedTTestTests.fs" />

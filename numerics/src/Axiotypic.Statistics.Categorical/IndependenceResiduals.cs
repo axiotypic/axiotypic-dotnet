@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling.Tables;
 
@@ -37,7 +38,7 @@ internal sealed class IndependenceResiduals
     // The number of dimensions to keep.
     internal int Dimensions { get; }
 
-    internal double SumOfSquares => TensorPrimitives.Sum<double>(Rows.Squares);
+    internal double SumOfSquares => PinnedPrimitives.Sum<double>(Rows.Squares);
 
     internal static IndependenceResiduals Create(CountTable table, MapOptions options, CancellationToken cancellationToken)
     {
@@ -61,6 +62,14 @@ internal sealed class IndependenceResiduals
 
         if (table.Total == 0)
             throw new ArgumentException("The table has no counts.", nameof(table));
+
+        // Even a map with one active level on each side needs the full margins and result layout.
+        var rows = table.Axes[0].LevelCount;
+        var columns = table.Axes[1].LevelCount;
+        var minimum = options.OmitEmptyLevels
+            ? Estimate(rows, columns, 1, 1, options.MaxDimensions)
+            : Estimate(rows, columns, rows, columns, options.MaxDimensions);
+        CheckBudget(minimum, options, nameof(table));
 
         var rowTotals = table.Margin(table.Axes[0]);
         var columnTotals = table.Margin(table.Axes[1]);
@@ -88,11 +97,7 @@ internal sealed class IndependenceResiduals
     {
         var bytes = Estimate(rowTotals.Length, columnTotals.Length, activeRows.Length, activeColumns.Length, options.MaxDimensions,
             blocks.Length);
-        if (bytes > options.MaxWorkspaceBytes)
-        {
-            throw new ArgumentException($"The map needs an estimated {bytes} bytes, and {nameof(MapOptions.MaxWorkspaceBytes)} " +
-                $"is {options.MaxWorkspaceBytes}.", parameter);
-        }
+        CheckBudget(bytes, options, parameter);
 
         var values = new double[activeRows.Length * activeColumns.Length];
         var rowSquares = new double[activeRows.Length];
@@ -168,8 +173,8 @@ internal sealed class IndependenceResiduals
             {
                 var residual = values[i * activeColumns.Length + j];
                 var other = columnProducts.AsSpan(j * dimensions, dimensions);
-                TensorPrimitives.MultiplyAdd(columnVectors.AsSpan(j * dimensions, dimensions), residual, products, products);
-                TensorPrimitives.MultiplyAdd(vector, residual, other, other);
+                PinnedPrimitives.MultiplyAdd(columnVectors.AsSpan(j * dimensions, dimensions), residual, products, products);
+                PinnedPrimitives.MultiplyAdd(vector, residual, other, other);
             }
         }
 
@@ -178,6 +183,15 @@ internal sealed class IndependenceResiduals
             dimensions);
 
         Range Block(int block) => blocks[block]..(block + 1 < blocks.Length ? blocks[block + 1] : activeColumns.Length);
+    }
+
+    private static void CheckBudget(long bytes, MapOptions options, string parameter)
+    {
+        if (bytes > options.MaxWorkspaceBytes)
+        {
+            throw new ArgumentException($"The map needs an estimated {bytes} bytes, and {nameof(MapOptions.MaxWorkspaceBytes)} " +
+                $"is {options.MaxWorkspaceBytes}.", parameter);
+        }
     }
 
     // The bytes in the arrays that a map can need, before the rank is known. Like TableWorkspace, this adds arrays from
@@ -248,21 +262,22 @@ internal sealed class IndependenceResiduals
     {
         var first = vectors[..dimensions];
         for (var i = 1; i < roots.Length; i++)
-            TensorPrimitives.MultiplyAdd(vectors.Slice(i * dimensions, dimensions), -roots[i], first, first);
+            PinnedPrimitives.MultiplyAdd(vectors.Slice(i * dimensions, dimensions), -roots[i], first, first);
         for (var i = 1; i < roots.Length; i++)
         {
             var vector = vectors.Slice(i * dimensions, dimensions);
-            TensorPrimitives.MultiplyAdd(first, roots[i] / (1 + roots[0]), vector, vector);
+            PinnedPrimitives.MultiplyAdd(first, roots[i] / (1 + roots[0]), vector, vector);
         }
     }
 
     private static int[] Active(CountTable table, long[] totals, string name, MapOptions options)
     {
-        var active = new List<int>(totals.Length);
+        var active = new int[options.OmitEmptyLevels ? totals.Length - totals.AsSpan().Count(0L) : totals.Length];
+        var next = 0;
         for (var level = 0; level < totals.Length; level++)
         {
             if (totals[level] > 0)
-                active.Add(level);
+                active[next++] = level;
             else if (!options.OmitEmptyLevels)
             {
                 throw new ArgumentException($"{name} {level} has no counts, so it has no profile. Set " +
@@ -270,7 +285,7 @@ internal sealed class IndependenceResiduals
             }
         }
 
-        return [.. active];
+        return active;
     }
 
     // Totals has every level. Active has the positions of the levels with counts. The others have an entry for each of

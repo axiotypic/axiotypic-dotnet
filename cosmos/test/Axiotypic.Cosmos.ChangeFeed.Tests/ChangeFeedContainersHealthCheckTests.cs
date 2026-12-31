@@ -64,6 +64,26 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
             "DefaultTimeToLive");
     }
 
+    // An application can replace the monitor with one that has another name.
+    [Fact]
+    public async Task GivesTheRegisteredNameOfTheProcessor()
+    {
+        AddContainers(quarantineTimeToLive: null);
+
+        var entry = await CheckAsync(configure: null, new ChangeFeedHostOptions
+        {
+            Enabled = true,
+            ProcessorName = "orders-mail",
+            DatabaseName = "shop",
+            SourceContainerName = "orders",
+            LeaseContainerName = "leases",
+            QuarantineContainerName = "quarantine",
+            QuarantineTimeToLive = TimeSpan.FromDays(30),
+        });
+
+        Assert.Contains($"processor '{TestHost.ProcessorName}'", entry.Description, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task IsUnhealthyWhenTheSourcePartitionKeyPathDiffers()
     {
@@ -235,11 +255,20 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
         Assert.All(expected, text => Assert.Contains(text, entry.Description, StringComparison.Ordinal));
     }
 
-    private async Task<HealthReportEntry> CheckAsync(Action<ChangeFeedHostOptions>? configure)
+    private async Task<HealthReportEntry> CheckAsync(
+        Action<ChangeFeedHostOptions>? configure,
+        ChangeFeedHostOptions? unvalidated = null)
     {
         using var client = _gateway.CreateClient();
         using var host = TestHost.Create(client, configure, services =>
-            services.AddHealthChecks().AddCosmosChangeFeedContainers("orders-feed", TestHost.ProcessorName));
+        {
+            _ = services.AddHealthChecks().AddCosmosChangeFeedContainers("orders-feed", TestHost.ProcessorName);
+
+            if (unvalidated is not null)
+            {
+                _ = services.AddSingleton<IOptionsMonitor<ChangeFeedHostOptions>>(new FixedOptions(unvalidated));
+            }
+        });
 
         // The host is not started, so only the health check sends requests.
         var report = await host.Services.GetRequiredService<HealthCheckService>()

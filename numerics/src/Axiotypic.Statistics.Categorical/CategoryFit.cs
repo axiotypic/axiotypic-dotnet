@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
@@ -89,7 +90,7 @@ public sealed class CategoryFit
     /// <summary>Predicts probabilities in row order, with classes in axis order within each row.</summary>
     /// <remarks>Prediction includes rows with no trials. Their fitted counts are all zero.</remarks>
     /// <exception cref="ArgumentException">The rows are incomplete, outside the domain or use another schema.</exception>
-    /// <exception cref="OverflowException">A logit is not finite or cumulative probabilities cross.</exception>
+    /// <exception cref="OverflowException">A logit is not finite, cumulative probabilities cross or the result is too large.</exception>
     public double[] Predict(DesignMatrix rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -118,6 +119,23 @@ public sealed class CategoryFit
             }
             for (var c = 0; c < _model.Classes; c++)
                 result[i * _model.Classes + c] = Math.Exp(row.LogMass[c]);
+        }
+        return result;
+    }
+
+    internal double[] ProfileProbabilities(ReadOnlySpan<long> classTotals)
+    {
+        var result = new double[Spec.Response.Counts.Length];
+        var row = new CategoryRow(_model);
+        for (var i = 0; i < Spec.Response.Count; i++)
+        {
+            // A profile with no trials has zero mass even if its logit would overflow.
+            var n = Spec.Response.Trials[i];
+            if (n == 0)
+                continue;
+            Evaluate(row, Spec.Design, i);
+            for (var c = 0; c < _model.Classes; c++)
+                result[i * _model.Classes + c] = Math.Exp(row.LogMass[c]) * ((double)n / classTotals[c]);
         }
         return result;
     }
@@ -166,7 +184,7 @@ public sealed class CategoryFit
             Evaluate(row, rows, i);
             estimates[i] = row.Contrast(numerator, denominator, gradient) - shift;
             if (!totals.IsEmpty)
-                TensorPrimitives.Subtract(gradient, adjustment, gradient);
+                PinnedPrimitives.Subtract(gradient, adjustment, gradient);
             for (var j = 0; j < Rank; j++)
                 gradient[j] /= _scales[j];
             _factor.SolveLower(gradient, factors.AsSpan(i * width, Rank));
@@ -189,7 +207,7 @@ public sealed class CategoryFit
             var intercept = (c - 1) * Spec.Design.ColumnCount;
             var weight = weights[c] - weights[0];
             if (weight != 0)
-                TensorPrimitives.MultiplyAdd(_workingInformation.AsSpan(intercept * Rank, Rank), weight, gradient, gradient);
+                PinnedPrimitives.MultiplyAdd(_workingInformation.AsSpan(intercept * Rank, Rank), weight, gradient, gradient);
         }
 
         var variance = 0.0;

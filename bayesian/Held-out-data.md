@@ -152,10 +152,45 @@ that were fitted to the same scores, so it makes the model look better than it i
 - **Three or more effects.** The number of points grows quickly with each effect, so the call takes at most two.
 - **Accuracy.** The call adds up points at equal distances around the peak of each group. It puts more points between
   them until that changes the logarithm by no more than 1e-6. If it cannot reach that, it throws an exception that names
-  the draw and the group. It looks for one peak, so it can miss a second one that is far away.
+  the draw and the group.
+- **More checks.** A shifted set of points must give the same result, and what lies beyond the last point must be too
+  small to matter. So a likelihood with a jump throws an exception. So does one with a very narrow peak on top of a wide
+  one, unless the call averages over two effects and can add up the two peaks separately.
+- **Mixtures.** A mixture of precise and coarse measurements can have a narrow peak on the side of a wide one. The call
+  checks each part of a mixture that you add up with `Functions.LogAddExp` or `Functions.LogSumExp`, so it does not miss
+  such a peak.
+  - With one effect, the steps must fit the narrow peak. That takes about 2,300 points for a peak 70 times as narrow as
+    the wide one, and 21,000 for one 700 times as narrow. Beyond about 1,000 times, the call throws an exception, unless
+    the narrow part holds too little of the average to matter. It counts the narrow parts of several rows together where
+    they overlap. A part with long tails, such as a Student t distribution, needs a search of its own for each row that
+    is far from the rest, so a mixture with such outliers takes more points.
+  - With two effects, a narrow part can have points of its own, so its width matters little. One measurement took 3,000
+    to 4,000 points for a normal part 100 or 1,000,000 times as narrow as the other. Each further measurement of the
+    same group can double the number of narrow peaks or more, and the call throws an exception if they need more than
+    262,144 points. A narrow part with long tails also needs more. For a Student t part 1,000 times as narrow as the
+    other, one measurement took about 15,000 points with 5 degrees of freedom. With 3, the call threw an exception for
+    half of 400 simulated averages, and with 2 for all of them.
+  - With two effects, the parts of a mixture can have mixtures in them. An example is a hidden Markov model, which adds
+    up every path from state to state. If there are more than 256 paths, a narrow part cannot have points of its own.
+    The call still looks for it, and then needs steps that fit it everywhere. In a test with 9 to 11 steps, all of 80
+    averages were right with one state 10 times as precise as the other. With 30 times, the call threw an exception for
+    63 of 80, and with 100,000 times for all of them.
+- **Its limits.** The call gives no error in these cases:
+  - It looks for one peak, and can miss another that is far away, with almost nothing between them. For two effects and
+    a mixture, it also looks for peaks that need another part for one measurement of the group, or for two if at least
+    one of the parts is narrow or far away. It can miss a peak that needs other parts for three or more. In a test with
+    very uneven mixtures, 14 of 4,800 averages for 3 or 5 measurements were wrong, by up to 0.05. In groups with very
+    many measurements, the call checks only some of the pairs.
+  - It can miss a narrow peak on the side of a wide one if you calculate the mixture in another way, such as
+    `Log(Exp(x) + Exp(y))`.
+  - It can miss a very narrow part of a mixture whose density is exactly zero at every point that the call tries. Uniform
+    noise is an example. No value then shows that the part is there.
+  - With two effects, a likelihood with many small ripples can agree by chance in every check. The error is then usually
+    small. In 45,450 simulated averages, the largest was 6.8e-6 in the logarithm.
 - **Corners.** Some likelihoods have corners, such as that of Laplace noise. They need many more points. With two
-  effects, a group then usually needs more than the limit of 65,536 points, and the call throws an exception. This
-  happened for 269 of 300 simulated groups. For the other 31, the error was at most 3e-6.
+  effects, a group then needs more than the limit of 65,536 points, and the call throws an exception. This happened for
+  all of 900 simulated averages. Noise with very long tails can do the same if a group has few rows. For Student t noise
+  with 2 degrees of freedom and 3 rows, it happened for 185 of 300.
 
 The next table gives the time in seconds for 500 people with 20 answers each and 1,000 draws. We ran each case once, on
 a cloud machine with four cores at 2.1 GHz.
@@ -168,6 +203,10 @@ a cloud machine with four cores at 2.1 GHz.
 | Normal | 2 | 61 | 26 | 14 |
 
 With two effects the points cover a plane instead of a line, so on one thread the call took about 20 times as long.
+We timed both before the call also checked a shifted set of points. With one effect, that check adds about half as much
+work for yes or no answers, and none for normal ones. With two effects, the checks made the call take about 1.4 times as
+long for normal answers, 1.5 times for counts and 1.6 times for yes or no answers. A mixture with outliers took 2.5 to
+4 times as long.
 Beta-binomial answers take longer again. We timed 50 people and 50 draws. In proportion, the case in the table would
 take about 6 minutes for two effects on four threads. The call checks the cancellation token at least once per draw.
 
@@ -229,8 +268,8 @@ before relying on the revised total.
 
 Each fit runs its chains on one worker. Its seed is the base seed plus the original zero-based score position,
 including positions without warnings. The library rejects overflow and overlap with the original fit. Reserve
-the range across separate calls yourself. The optional `progress` callback runs synchronously on worker threads,
-one call at a time. Completion order does not change the order or streams in `Attempts`.
+the range across separate calls yourself. Completion order does not change the order or streams in `Attempts`. To see
+each refit start and finish, [pass a progress callback](#follow-the-refits).
 
 Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
 Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
@@ -246,6 +285,45 @@ Build a fresh model with any other training factors and call `split.Prepare(mode
 It supplies the responses and any corresponding trial counts or reporting ranges. Both laws use the same
 parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
 check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
+
+## Follow the refits
+
+`RefitFlagged`, `Influence`, `CrossValidate`, `ValidateForecasts` and `ValidateForecastsAt` take an optional `progress`
+callback. It gets a `RefitProgress` with the key of the unit, its seed, its status and the number of finished attempts.
+
+```csharp
+var followed = model.RefitFlagged(loo, new NutsOptions(7150), workers: 2,
+    progress: item => Console.WriteLine($"{item.Unit}: {item.Status}, {item.Completed} of {item.Scheduled} finished"));
+if (followed.ProgressFailure is { } error)
+{
+    Console.WriteLine($"The display stopped early: {error.Message}");
+}
+```
+
+```fsharp
+let show (item: RefitProgress) =
+    printfn $"{item.Unit}: {item.Status}, {item.Completed} of {item.Scheduled} finished"
+let followed = model.RefitFlagged(loo, NutsOptions(7150UL), workers = 2, progress = show)
+match followed.ProgressFailure with
+| null -> ()
+| error -> printfn $"The display stopped early: {error.Message}"
+```
+
+- **When it runs.** Each attempt reports `Running` before it builds its model. If the sampling checks pass, it reports
+  `Scoring`, or `Estimating` for `Influence`. It then reports its outcome. An attempt that never starts reports nothing.
+- **Where it runs.** The callback runs on the thread that runs the attempt, and the attempt waits for it to return. That
+  can be the thread that made the call, even with several workers. Forecasts always run there, one at a time. Do not wait
+  in the callback for that thread, for example to update a user interface. It can be blocked until the refits end, and
+  the program would then hang. Calls never overlap, so a slow callback holds up the other workers.
+- **How many fits run at once.** `workers` sets the limit. Each fit runs its chains on one worker, so the refits ignore
+  `MaxDegreeOfParallelism` in the options. Forecasts have no `workers` argument.
+- **If it throws.** The report keeps the first exception in `ProgressFailure`, and the callback gets no more reports. The
+  refits continue, and their results, statuses and counts do not change. An exception from your model goes to `Failure`
+  on its attempt instead. An `OutOfMemoryException` still ends the whole call.
+- **How to stop the work.** Cancel the token that you pass as `cancellationToken`. The call returns a partial report with
+  the finished attempts, and the others are `Canceled` or `NotStarted`. The callback can cancel the token or check it.
+  Once the token is canceled, an `OperationCanceledException` with that same token is not a failure. One with another
+  token is, for example if the display has its own.
 
 ## Keep the inputs of a regression
 

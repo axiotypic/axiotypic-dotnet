@@ -127,9 +127,8 @@ public sealed class RegressionPermutationTest : IContentSource
     /// A Gaussian solve or count score calculation in progress can finish before the worker observes cancellation.
     /// The method waits for all workers to stop before it throws.
     /// </remarks>
-    /// <exception cref="OperationCanceledException">The method observed cancellation through <paramref name="cancellationToken"/>.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The observed statistic is undefined, or the residuals of the reduced fit could be only rounding.
+    /// The reduced fit has no training rows, the observed statistic is undefined, or the residuals of the reduced fit could be only rounding.
     /// </exception>
     /// <param name="reduced">Fitted null model with its training data.</param>
     /// <param name="full">Original specification before removing the terms under test.</param>
@@ -193,12 +192,14 @@ public sealed class RegressionPermutationTest : IContentSource
         var n = reduced.ObservationCount;
         var groups = Partition(reduced.Specification, blocks, residuals, cancellation, preparing);
         preparing?.Invoke(BlockStep.Prepared);
-        Func<int[], double> evaluate;
+        Func<int[], double[], double> evaluate;
+        int workspaceLength;
         double observed;
         if (reduced is CountFit count)
         {
             var score = new CountScore(count, full);
             observed = score.Evaluate();
+            workspaceLength = score.WorkspaceLength;
             evaluate = score.Evaluate;
         }
         else
@@ -244,6 +245,7 @@ public sealed class RegressionPermutationTest : IContentSource
                 }
             }
 
+            workspaceLength = n;
             evaluate = new GaussianPermutations(small, large, residuals, rows, cancellation, solveStarted).Evaluate;
         }
 
@@ -256,9 +258,11 @@ public sealed class RegressionPermutationTest : IContentSource
         var total = EnumerationSize(groups, permutations);
         var statistics = new double[total ?? permutations];
         var identity = Enumerable.Range(0, n).ToArray();
-        ReplicateLoop.Run(statistics.Length, maxDegreeOfParallelism, () => new int[n], (index, order) =>
+        ReplicateLoop.Run(statistics.Length, maxDegreeOfParallelism,
+            () => new { Order = new int[n], Workspace = new double[workspaceLength] }, (index, worker) =>
         {
             // Every index has its own stream or mixed-radix permutation, independent of scheduling.
+            var order = worker.Order;
             var rng = total.HasValue ? null : PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPermutation, job: index);
             var rank = index;
             identity.CopyTo(order, 0);
@@ -282,7 +286,7 @@ public sealed class RegressionPermutationTest : IContentSource
             {
                 cancellation.Check();
                 observe?.Invoke(index, PermutationStep.Evaluating);
-                var value = evaluate(order);
+                var value = evaluate(order, worker.Workspace);
                 statistics[index] = reduced is CountFit && !double.IsFinite(value) ? double.NaN : value;
             }
             catch (ArithmeticException)
@@ -456,9 +460,8 @@ public sealed class RegressionPermutationTest : IContentSource
             _bounds = GetBounds(small.Solution, large.Solution, _observed);
         }
 
-        internal double Evaluate(int[] order)
+        internal double Evaluate(int[] order, double[] values)
         {
-            var values = new double[order.Length];
             for (var i = 0; i < values.Length; i++)
             {
                 _cancellation.CheckRow(i);
@@ -477,15 +480,16 @@ public sealed class RegressionPermutationTest : IContentSource
                 }
             }
 
-            var shifted = values;
-            if (_reduced.Shifts || _full.Shifts)
+            // A solve reads the response without keeping it. Solve any unshifted design first so both can use the same buffer.
+            var reduced = _reduced.Shifts ? null : Solve(_reduced);
+            var larger = _full.Shifts ? null : Solve(_full);
+            if (reduced is null || larger is null)
             {
-                shifted = (double[])values.Clone();
-                PredictorOrigins.Shift(shifted);
+                PredictorOrigins.Shift(values);
+                reduced ??= Solve(_reduced);
+                larger ??= Solve(_full);
             }
 
-            var reduced = Solve(_reduced);
-            var larger = Solve(_full);
             _cancellation.Check();
             var statistic = GaussianStatistic(reduced, larger);
             return IsDecided(statistic, GetBounds(reduced, larger, statistic)) ? statistic
@@ -495,7 +499,7 @@ public sealed class RegressionPermutationTest : IContentSource
             {
                 _cancellation.Check();
                 _solveStarted?.Invoke();
-                return design.Solve(design.Shifts ? shifted : values);
+                return design.Solve(values);
             }
         }
 

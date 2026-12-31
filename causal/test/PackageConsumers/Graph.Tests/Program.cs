@@ -34,7 +34,7 @@ Same([prior], question.OptimalAdjustmentSet().Formula!.Variables);
 
 // Only prior attainment on its own is valid. The report names the reason and the path for each other choice.
 var accepted = question.CheckAdjustment(prior);
-Check(accepted.Report.Passed && accepted.Formula is not null, "Prior attainment is a valid choice.");
+Check(accepted.Report.Passed && accepted.HasFormula, "Prior attainment is a valid choice.");
 Rejected([], (AdjustmentCode.OpenBackDoor, [tutoring, prior, passed]));
 Rejected([prior, practice], (AdjustmentCode.BlockedCausalPath, [tutoring, practice, passed]));
 Rejected(
@@ -77,7 +77,7 @@ void Separated(DagVariable first, DagVariable second, DagVariable[] given, bool 
 void Rejected(DagVariable[] adjustment, params (AdjustmentCode Code, DagVariable[] Path)[] expected)
 {
     var check = question.CheckAdjustment(adjustment);
-    Check(!check.Report.Passed && check.Formula is null, $"{Names(adjustment)} must fail.");
+    Check(!check.Report.Passed && !check.HasFormula, $"{Names(adjustment)} must fail.");
     Same(expected.Select(item => item.Code), check.Report.Diagnostics.Select(d => d.Code));
     foreach (var (finding, item) in check.Report.Diagnostics.Zip(expected))
     {

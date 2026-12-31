@@ -101,6 +101,7 @@ public sealed class ParagraphBlock(RichText text) : Block
 
 public sealed class ListBlock(ListKind kind, params RichText[] items) : Block;
 public sealed class CodeBlock(string text, string? language = null) : Block;
+public sealed class EquationBlock(string tex) : Block;
 public sealed class CalloutBlock(CalloutKind kind, RichText text) : Block;
 public sealed class RawBlock(string mediaType, string markup, RichContent otherwise) : Block;
 
@@ -147,6 +148,7 @@ public sealed class RichText : IEquatable<RichText>
     public static RichText Emphasis(string text);
     public static RichText Code(string text);
     public static RichText Link(string text, Uri target);
+    public static RichText Equation(string tex);
     public static RichText FromString(string text); // the same as the conversion
     public static RichText FromRuns(params TextRun[] runs);
     public ImmutableArray<TextRun> Runs { get; }
@@ -155,7 +157,17 @@ public sealed class RichText : IEquatable<RichText>
     public static RichText Add(RichText left, RichText right); // the same as +
 }
 
-public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null);
+public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null)
+{
+    public Equation? Equation { get; }
+}
+
+public sealed class Equation
+{
+    public static string Text(string text); // TeX that shows a name from data as it is
+    public string Tex { get; }
+    public override string ToString(); // plain text, such as beta[1]
+}
 
 public enum RunStyle { Plain, Strong, Emphasis, Code }
 public enum ListKind { Bulleted, Numbered }

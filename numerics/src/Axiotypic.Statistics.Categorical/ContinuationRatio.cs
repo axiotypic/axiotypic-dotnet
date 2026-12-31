@@ -19,21 +19,33 @@ public static class ContinuationRatio
         ArgumentNullException.ThrowIfNull(spec);
         if (order.Length != spec.Classes.LevelCount)
             throw new ArgumentException("Include every class once.", nameof(order));
-        BinaryComparison.CheckGroup(order, new bool[order.Length], nameof(order));
-        var stages = new BinomialFit[order.Length - 1];
-        for (var i = 0; i < stages.Length; i++)
+        cancellationToken.ThrowIfCancellationRequested();
+        var classes = order.ToArray();
+        BinaryComparison.CheckGroup(classes, new bool[classes.Length], nameof(order));
+        var response = spec.Response;
+        var trials = response.Trials.ToArray();
+        var events = new int[response.Count];
+        var stages = new BinomialFit[classes.Length - 1];
+        for (var stage = 0; stage < stages.Length; stage++)
         {
-            var result = BinaryComparison.Pool(spec, order.Slice(i, 1), order[(i + 1)..], cancellationToken);
+            for (var i = 0; i < events.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // Only the previous stage's events leave the risk set.
+                trials[i] -= events[i];
+                events[i] = response.Counts[i * response.CategoryCount + classes[stage]];
+            }
+            var result = BinaryComparison.FitRows(spec.Design, events, trials, cancellationToken);
             switch (result.Value)
             {
                 case MissingData missing: return missing;
                 case RankDeficient deficient: return deficient;
                 case Separated separated: return separated;
                 case NotConverged stopped: return stopped;
-                case BinomialFit fit: stages[i] = fit; break;
+                case BinomialFit fit: stages[stage] = fit; break;
                 default: throw new InvalidOperationException("Empty stage result.");
             }
         }
-        return new ContinuationFit(spec, order.ToArray(), stages);
+        return new ContinuationFit(spec, classes, stages);
     }
 }

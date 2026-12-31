@@ -9,7 +9,7 @@ using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
-/// <summary>Compares fits with the plan, with SciPy, with the R package ltm and with a mixed model.</summary>
+/// <summary>Compares fits with the plan, with SciPy, with the R packages ltm and mirt, and with a mixed model.</summary>
 public sealed class ItemFitReferenceTests
 {
     // The values of the plan have eight decimals.
@@ -18,9 +18,12 @@ public sealed class ItemFitReferenceTests
 
     // ltm's own values are up to 2e-6 from those of SciPy.
     private const double LtmTolerance = 1e-5;
+    private const double MirtTolerance = 1e-4;
 
     private static readonly JsonElement s_sets = ReferenceFile.Load("fits.json").GetProperty("sets");
     private static readonly JsonElement s_ltm = ReferenceFile.Load("ltm.json").GetProperty("cases");
+    private static readonly JsonElement s_groups = ReferenceFile.Load("groups.json");
+    private static readonly JsonElement s_mirt = ReferenceFile.Load("mirt.json").GetProperty("cases");
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -94,6 +97,39 @@ public sealed class ItemFitReferenceTests
             var values = ReferenceFile.Doubles(expected.GetProperty(property));
             Assert.Equal(values.Length, fit.Items.Count);
             Assert.All(values, (value, i) => Assert.Equal(value, get(fit.Items[i]), LtmTolerance));
+        }
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void AFitWithGroupsMatchesSciPyAndMirt(ItemModel model)
+    {
+        var groupOfPerson = s_groups.GetProperty("groups").EnumerateArray().Index()
+            .ToDictionary(row => $"person {row.Index}", row => row.Item.GetInt32() == 0 ? "younger" : "older");
+        var answers = s_groups.GetProperty("answers").EnumerateArray().Select(row => row.GetString()!);
+
+        var fit = ItemResponseModel.Fit(AnswerRows.Read(answers).ToResponses(), model, groupOfPerson, cancellationToken: Token)
+            .GetFitOrThrow();
+
+        // A fit keeps the order in which the items first appear, and the first person did not get all of them.
+        var items = fit.Items.OrderBy(item => item.Name, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["younger", "older"], fit.Groups.Select(group => group.Name));
+        Assert.Equal([200, 300], fit.Groups.Select(group => group.PersonCount));
+        Compare(s_groups.GetProperty(model == ItemModel.Rasch ? "rasch" : "twoParameter"), SciPyTolerance);
+        Compare(ReferenceFile.Find(s_mirt, model == ItemModel.Rasch ? "Rasch" : "two-parameter"), MirtTolerance);
+
+        void Compare(JsonElement expected, double tolerance)
+        {
+            Assert.Equal(expected.GetProperty("logLikelihood").GetDouble(), fit.LogLikelihood, tolerance);
+            AssertEach("discrimination", items.Select(item => item.Discrimination));
+            AssertEach("difficulty", items.Select(item => item.Difficulty));
+            AssertEach("means", fit.Groups.Select(group => group.Mean));
+            AssertEach("deviations", fit.Groups.Select(group => group.StandardDeviation));
+
+            void AssertEach(string property, IEnumerable<double> actual) => Assert.All(
+                ReferenceFile.Doubles(expected.GetProperty(property)).Zip(actual, (left, right) => (left, right)),
+                pair => Assert.Equal(pair.left, pair.right, tolerance));
         }
     }
 

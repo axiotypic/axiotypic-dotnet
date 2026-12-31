@@ -145,12 +145,37 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
 
     let selection = question.CheckAdjustment [| prior; reply |]
     Assert.Null selection.Formula
+    Assert.False selection.HasFormula
     Assert.False selection.Report.Passed
 
     Assert.Equal<AdjustmentCode>(
         [| AdjustmentCode.OutcomeDescendant; AdjustmentCode.OpenedCollider |],
         selection.Report.Diagnostics |> Seq.map _.Code
     )
+
+[<Fact>]
+let ``A formula tells an unavailable optimal set from an empty set that passes`` () =
+    let describe (check: AdjustmentCheck) =
+        match check.Formula with
+        | null when check.Report.Passed -> "unavailable"
+        | null -> "rejected"
+        | formula -> $"{formula.Variables.Count} variables"
+
+    let builder = DagBuilder()
+    let t = builder.Observed "T"
+    let d = builder.Observed "D"
+    let y = builder.Observed "Y"
+    let question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y)
+    let direct = DagBuilder()
+    let cause = direct.Observed "T"
+    let effect = direct.Observed "Y"
+    let accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).OptimalAdjustmentSet()
+
+    Assert.False(question.OptimalAdjustmentSet().HasFormula)
+    Assert.True accepted.HasFormula
+    Assert.Equal("unavailable", describe (question.OptimalAdjustmentSet()))
+    Assert.Equal("rejected", describe (question.CheckAdjustment [||]))
+    Assert.Equal("0 variables", describe accepted)
 
 [<Fact>]
 let ``A front-door formula can exist when no adjustment set works`` () =
@@ -174,7 +199,9 @@ let ``A front-door formula can exist when no adjustment set works`` () =
     let v = builder.Latent "V"
     let confounded = builder.Arrow(v, t).Arrow(v, m).Build().TotalEffect(t, y)
     let rejected = confounded.CheckFrontDoor [| m |]
+    Assert.True found.HasFormula
     Assert.Null rejected.Formula
+    Assert.False rejected.HasFormula
     Assert.Equal<FrontDoorCode>(
         [| FrontDoorCode.TreatmentBackDoor; FrontDoorCode.OutcomeBackDoor |],
         rejected.Report.Diagnostics |> Seq.map _.Code

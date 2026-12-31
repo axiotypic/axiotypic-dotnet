@@ -36,10 +36,15 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     /// An empty <see cref="Label"/>, which is the default value.
     /// </summary>
     /// <remarks>
-    /// Empty text is not a valid <see cref="Label"/>. This value is written to JSON as an empty
-    /// string, which cannot be read back, so use a nullable property for an optional label.
+    /// Empty text is not a valid <see cref="Label"/>. The JSON and EF Core converters refuse to write this value, because
+    /// they could not read it back. Use a nullable property for an optional label.
     /// </remarks>
     public static readonly Label Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether this is a label, rather than <see cref="Empty"/>.
+    /// </summary>
+    public bool IsInitialized => !_value.IsEmpty;
 
     /// <summary>
     /// Initializes a new <see cref="Label"/> from the supplied string, validating its contents.
