@@ -325,7 +325,9 @@ intervals hold. `HasErrors` is then `false`, and each error is NaN.
 ## Check the items
 
 A score misleads if the model does not describe the answers. `CheckItems` asks how well the curve of each item describes
-the answers to it. A fit does not keep the answers, so pass them again. If the fit has groups, pass those too.
+the answers to it. A fit does not keep the answers, so pass the same ones again. If the fit has groups, pass those too.
+`CheckItems` refuses most other answers, but it cannot find every change. In a Rasch fit, for example, two people can swap
+some answers and leave the likelihood as it was.
 
 In this example, one child in five says yes to "think" without knowing it:
 
@@ -352,14 +354,14 @@ let showDoubtful (fit: ItemFit) (answers: ItemResponses) =
 ```text
 Item     Answers         Gap      P-value
 -------  -------  ----------  -----------
-think       2000   0.0661253  2.56862E-05
-milk        2000   0.0260516     0.134871
-jump        2000   0.0148548     0.401353
-car         2000  0.00699851     0.700909
-ball        2000   0.0065562     0.713857
-because     2000  0.00545661      0.74632
-dog         2000  0.00442335     0.789599
-tree        2000  0.00320969     0.834296
+think       2000   0.0661253  2.51856E-05
+milk        2000   0.0260516     0.133934
+jump        2000   0.0148548     0.399317
+car         2000  0.00699851     0.699738
+ball        2000   0.0065562     0.713412
+because     2000  0.00545661      0.74581
+dog         2000  0.00442335     0.789158
+tree        2000  0.00320969     0.833833
 
 8 items have a p-value. If the model is right for all of them, about 0.4 fall below 0.05 by chance.
 Some numbers are rounded to 6 significant digits or to a whole number.
@@ -374,12 +376,15 @@ below -1.5: 134 people, 0.22 said yes, and the model expects 0.10
   model if the model is right. Read both numbers. With thousands of people, a gap too small to matter can have a tiny
   p-value. With few people or items, chance alone gives large gaps. For 500 simulated people and a right model, the
   average gap of one item was 0.017 in a test of 20 items, and 0.037 in a test of 5.
+- **A gap can be NaN.** With few people or items, a curve can fit better and better as it gets steeper, without an end.
+  Then there is no best curve to compare with. This happened to 3% of the items in the simulations with 5 items, and to
+  none with 20. Such an item still has a p-value.
 - **The levels say where the problem is.** `Levels` splits the people into five ranges of ability. Too many yes answers
   in the lowest range suggest guessing, or parents who say yes too easily. In a Rasch fit, a gap can also mean that the
   item is steeper or flatter than the others. Then try the two-parameter model.
 - **A search finds some items by chance.** The note under the table says how many to expect. In simulations with a right
   model, 4.6% to 5.2% of the items had a p-value below 0.05. This held for complete answers and for two forms that
-  shared items, with both models.
+  shared items, with both models. In tests of 3 and 4 items it was 4.4% to 5.5%.
 - **A check can miss a problem.** If one person in five guessed one of 20 items, the check found it in 42% of the sets of
   500 people, and in 95% of the sets of 2,000.
 - **If many items fail, look at ability first.** A normal curve for abilities that are far from normal makes good items

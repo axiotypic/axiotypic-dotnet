@@ -24,13 +24,24 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// </para>
 /// <para>
 /// The values of the item come from the same answers. A part of the derivative that they explain has no variance left, so take
-/// it out. The values of the other items have little effect, and the test leaves them out.
+/// it out. The values of the other items matter only in a short test. <see cref="JointInformation"/> finds their part.
 /// </para>
 /// </remarks>
 internal static class ItemCurveCheck
 {
     // Fewer expected people than this in a range of ability are the rounding of the sum over the range.
     private const double FewestPeople = 1e-6;
+
+    // Halve the distance between the nodes up to this many times for a steep curve. In simulations with 100 people and 5 items,
+    // nearly every curve that needed more got steeper without end.
+    private const int MostRefinements = 3;
+
+    // The levels of an item without a best curve.
+    private static readonly ImmutableArray<ItemCheckLevel> s_unsettledLevels =
+    [
+        .. Enumerable.Range(0, AbilityRanges.Count).Select(AbilityRanges.GetBounds)
+            .Select(bounds => new ItemCheckLevel(bounds.Lower, bounds.Upper, double.NaN, double.NaN, double.NaN)),
+    ];
 
     internal static ItemChecks Run(ItemFit fit, FittedAnswers answers, int workers, CancellationToken cancellationToken)
     {
@@ -39,16 +50,35 @@ internal static class ItemCurveCheck
         ReplicateLoop.Run(results.Length, workers, () => new ItemCurveSearch(answers),
             (item, search) => results[item] = Check(answers, ranges, item, search), finish: null, progress: null, cancellationToken);
 
+        // The best curve can need nodes closer together than the model does. The p-value does not use that curve.
+        var steep = Enumerable.Range(0, results.Length).Where(item => results[item].IsTooSteep).ToArray();
+        var finer = answers;
+        for (var i = 0; i < MostRefinements && steep.Length > 0; i++)
+        {
+            finer = finer.Refine(workers, cancellationToken);
+            var (used, usedRanges, items, again) = (finer, new AbilityRanges(finer), steep, new Result[steep.Length]);
+            ReplicateLoop.Run(items.Length, workers, () => new ItemCurveSearch(used),
+                (place, search) => again[place] = Check(used, usedRanges, items[place], search), finish: null, progress: null,
+                cancellationToken);
+            for (var place = 0; place < items.Length; place++)
+            {
+                var (item, better) = (items[place], again[place]);
+                results[item] = results[item] with { Gap = better.Gap, Levels = better.Levels, IsTooSteep = better.IsTooSteep };
+            }
+
+            steep = [.. steep.Where(item => results[item].IsTooSteep)];
+        }
+
         // The items share the derivative for the common discrimination, which the fit brought to 0.
-        var shared = results.Sum(result => result.Information[4]);
+        var shared = fit.Model == ItemModel.Rasch ? results.Sum(result => result.Information[4]) : double.NaN;
+        var shares = JointInformation.FindShares(answers, fit.Model == ItemModel.Rasch,
+            [.. results.Select(result => result.LongInformation)], workers, cancellationToken);
         var checks = new ItemCheck[results.Length];
         for (var item = 0; item < checks.Length; item++)
         {
             var place = answers.Places[item];
             var fitted = fit.Items[place];
-            var pValue = fit.Model == ItemModel.Rasch
-                ? TestShared(results[item], shared)
-                : TestEach(results[item]);
+            var pValue = Test(results[item], shared, shares?[item] ?? JointInformation.Share.All);
             checks[place] = new ItemCheck(fitted.Name, fitted.AnswerCount, results[item].Gap, pValue, results[item].Levels);
         }
 
@@ -59,38 +89,45 @@ internal static class ItemCurveCheck
     {
         var model = search.Start(item);
         var isSettled = search.Improve(model);
-        search.CountPeople();
-        var counts = new double[search.YesCounts.Length];
-        PinnedPrimitives.Add(search.YesCounts, search.NoCounts, counts);
-        var gap = isSettled ? GetGap(counts, search) : double.NaN;
+        var isTooSteep = isSettled && answers.Likelihood.IsTooCoarseFor(search.Best.GetSteepness(answers.Likelihood.LargestAbility));
+        var (gap, levels) = isSettled && !isTooSteep ? Measure(ranges, search) : (double.NaN, s_unsettledLevels);
 
         // Take out what the intercept explains.
         var information = model.Information;
+        var slopeBefore = information[4];
         if (!ItemCurveSearch.TryTakeOut(information, 0, information[0], model.Derivatives))
         {
             Array.Fill(information, double.NaN);
         }
 
-        return new Result(model.Derivatives[1], model.Derivatives[2], information, gap, GetLevels(ranges, counts, search));
+        return new Result(model.Derivatives[1], model.Derivatives[2], information, slopeBefore, model.LongInformation, gap, levels,
+            isTooSteep);
     }
 
-    private static double TestEach(Result result)
+    /// <summary>Gets the gap and the shares by range of ability from the best curve.</summary>
+    private static (double Gap, ImmutableArray<ItemCheckLevel> Levels) Measure(AbilityRanges ranges, ItemCurveSearch search)
+    {
+        search.CountPeople();
+        var counts = new double[search.YesCounts.Length];
+        PinnedPrimitives.Add(search.YesCounts, search.NoCounts, counts);
+        return (GetGap(counts, search), GetLevels(ranges, counts, search));
+    }
+
+    private static double Test(Result result, double shared, JointInformation.Share share)
     {
         var information = result.Information;
-        var before = information[8];
-        double[] derivatives = [0, 0, result.Second];
-        return ItemCurveSearch.TryTakeOut(information, 1, information[4], derivatives) && information[8] > ItemCurveSearch.Rounding * before
-            ? new ChiSquaredDistribution(1).UpperProbability(result.Second * result.Second / information[8])
-            : double.NaN;
-    }
+        var alone = JointInformation.Variance.Create(information, shared);
+        if (double.IsNaN(shared))
+        {
+            var variance = share.Apply(alone).Square;
+            return information[4] > ItemCurveSearch.Rounding * result.SlopeBefore && variance > ItemCurveSearch.Rounding * information[8]
+                ? new ChiSquaredDistribution(1).UpperProbability(result.Second * result.Second / variance)
+                : double.NaN;
+        }
 
-    private static double TestShared(Result result, double shared)
-    {
-        // The information about the two extra values, after the intercept and the shared discrimination.
-        var (first, cross, second) = (result.Information[4], result.Information[5], result.Information[8]);
-        var (slope, both, square) = (first - first * first / shared, cross - first * cross / shared, second - cross * cross / shared);
+        var (slope, both, square) = share.Apply(alone);
         var determinant = slope * square - both * both;
-        if (!(slope > ItemCurveSearch.Rounding * first && determinant > ItemCurveSearch.Rounding * slope * square))
+        if (!(slope > ItemCurveSearch.Rounding * information[4] && determinant > ItemCurveSearch.Rounding * slope * square))
         {
             return double.NaN;
         }
@@ -138,8 +175,11 @@ internal static class ItemCurveCheck
     /// <param name="Information">
     /// The variances and covariances of the derivatives, after the part that the intercept explains.
     /// </param>
+    /// <param name="SlopeBefore">The variance of <paramref name="First"/> before that.</param>
+    /// <param name="LongInformation">The part of the variances from people with many answers, with nothing taken out.</param>
     /// <param name="Gap">The typical distance between the curve of the model and the best one.</param>
     /// <param name="Levels">The shares by range of ability.</param>
-    private sealed record Result(double First, double Second, double[] Information, double Gap,
-        ImmutableArray<ItemCheckLevel> Levels);
+    /// <param name="IsTooSteep">Whether the best curve needs nodes closer together, so that the gap and the shares are NaN.</param>
+    private sealed record Result(double First, double Second, double[] Information, double SlopeBefore, double[] LongInformation,
+        double Gap, ImmutableArray<ItemCheckLevel> Levels, bool IsTooSteep);
 }

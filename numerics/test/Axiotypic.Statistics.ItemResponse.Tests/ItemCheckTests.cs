@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
@@ -22,7 +24,7 @@ public sealed class ItemCheckTests
     private static readonly JsonElement s_groups = ReferenceFile.Load("groups.json");
     private static readonly JsonElement s_shape = ReferenceFile.Load("shape.json");
 
-    private static readonly string[] s_names = ["four items", "answers missing", "groups", "shape"];
+    private static readonly string[] s_names = ["four items", "answers missing", "groups", "shape", "two lengths"];
     private static readonly ItemBank s_bank = ItemFitTests.MakeBank(12);
     private static readonly ItemResponses s_responses = s_bank.Simulate(600, seed: 20);
 
@@ -44,7 +46,7 @@ public sealed class ItemCheckTests
         var (responses, groups) = Read(name);
         var fit = groups is not null
             ? ItemResponseModel.Fit(responses, model, groups, cancellationToken: Token).GetFitOrThrow()
-            : ItemResponseModel.Fit(responses, model, name == "shape" ? AbilityShape.Estimated : AbilityShape.Normal,
+            : ItemResponseModel.Fit(responses, model, name is "shape" or "two lengths" ? AbilityShape.Estimated : AbilityShape.Normal,
                 cancellationToken: Token).GetFitOrThrow();
 
         var checks = fit.CheckItems(responses, groups, cancellationToken: Token);
@@ -81,14 +83,18 @@ public sealed class ItemCheckTests
     }
 
     [Theory]
-    [InlineData(ItemModel.Rasch)]
-    [InlineData(ItemModel.TwoParameter)]
-    public void OneThreadAndFourGiveTheSameChecks(ItemModel model)
+    [InlineData(ItemModel.Rasch, 12)]
+    [InlineData(ItemModel.Rasch, 8)]
+    [InlineData(ItemModel.TwoParameter, 12)]
+    [InlineData(ItemModel.TwoParameter, 8)]
+    public void OneThreadAndFourGiveTheSameChecks(ItemModel model, int asked)
     {
-        var fit = Fit(s_responses, model);
+        // Leave out other items for each person, so that few of them answered the same ones.
+        var responses = new AnswerRows().Add(s_responses, (person, item) => (item * 5 + person) % 12 < asked - person % 3).ToResponses();
+        var fit = Fit(responses, model);
 
-        var one = fit.CheckItems(s_responses, cancellationToken: Token);
-        var four = fit.CheckItems(s_responses, maxDegreeOfParallelism: 4, cancellationToken: Token);
+        var one = fit.CheckItems(responses, cancellationToken: Token);
+        var four = fit.CheckItems(responses, maxDegreeOfParallelism: 4, cancellationToken: Token);
 
         Assert.Equal(one.Select(Describe), four.Select(Describe));
     }
@@ -186,6 +192,110 @@ public sealed class ItemCheckTests
             });
         }
     }
+
+    [Fact]
+    public void ACurveThatGetsSteeperWithoutEndHasNoGap()
+    {
+        // The second item fits a step from a small chance to certainty better than any curve.
+        var bank = ItemBank.FromDifficulty(["A", "B", "C", "D", "E"], [1.3, 1.3, 1.3, 1.3, 1.3], [-1, -0.5, 0, 0.5, 1]);
+        var responses = bank.Simulate(100, seed: 23, cancellationToken: Token);
+
+        var checks = Fit(responses, ItemModel.Rasch).CheckItems(responses, cancellationToken: Token);
+
+        Assert.Equal(double.NaN, checks["B"].Gap);
+        Assert.InRange(checks["B"].PValue, 0, 1);
+        Assert.All(checks["B"].Levels,
+            level => Assert.Equal((double.NaN, double.NaN, double.NaN), (level.PersonCount, level.YesShare, level.ModelShare)));
+        Assert.Equal("below -1.5: the answers cannot tell", checks["B"].Levels[0].ToString());
+        Assert.Contains("A blank means that the answers cannot tell.", checks.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void TheRangesOfAbilityHoldEveryYes(ItemModel model)
+    {
+        // With few people, many of the best curves are steep.
+        const int Sets = 40;
+        var bank = ItemBank.FromDifficulty(["A", "B", "C", "D", "E"], [1.3, 1.3, 1.3, 1.3, 1.3], [-1, -0.5, 0, 0.5, 1]);
+        var (settled, unsettled) = (0, 0);
+        for (var set = 0; set < Sets; set++)
+        {
+            var responses = bank.Simulate(100, (ulong)set, cancellationToken: Token);
+            if (ItemResponseModel.Fit(responses, model, cancellationToken: Token) is not ItemFitResult.Fitted { Fit: var fit })
+            {
+                continue;
+            }
+
+            foreach (var (item, check) in fit.Items.Zip(fit.CheckItems(responses, cancellationToken: Token)))
+            {
+                if (double.IsNaN(check.Gap))
+                {
+                    unsettled++;
+                    continue;
+                }
+
+                settled++;
+                Assert.Equal(item.AnswerCount, check.Levels.Sum(level => level.PersonCount), 1e-5);
+                Assert.Equal(item.YesCount,
+                    check.Levels.Sum(level => level.PersonCount > 0 ? level.PersonCount * level.YesShare : 0), 1e-5);
+            }
+        }
+
+        Assert.InRange(settled, 3 * unsettled, int.MaxValue);
+        Assert.NotEqual(0, unsettled);
+    }
+
+    [Fact]
+    public void ASteepCurveGetsNodesThatAreCloserTogether()
+    {
+        // One item is much steeper than the slope that a Rasch fit gives to all of them.
+        const double Tolerance = 1e-7;
+        var bank = ItemBank.FromDifficulty(Enumerable.Range(0, 12).Select(item => $"word {item}"),
+            Enumerable.Range(0, 12).Select(item => item == 6 ? 12.0 : 1.2), Enumerable.Range(0, 12).Select(item => -1.5 + item / 4.0));
+        var responses = bank.Simulate(2_000, seed: 31, cancellationToken: Token);
+        var fit = Fit(responses, ItemModel.Rasch);
+        var answers = FittedAnswers.Create(fit, responses, groups: null, workers: 1, Token);
+        var fine = answers.Refine(1, Token).Refine(1, Token).Refine(1, Token);
+        var search = new ItemCurveSearch(fine);
+        search.Improve(search.Start(6));
+        search.CountPeople();
+
+        // Work out the gap again on the finest nodes.
+        var (squares, people) = (0.0, 0.0);
+        for (var node = 0; node < search.YesCounts.Length; node++)
+        {
+            var count = search.YesCounts[node] + search.NoCounts[node];
+            var distance = search.YesChances[node] - search.ModelChances[node];
+            (squares, people) = (squares + count * distance * distance, people + count);
+        }
+
+        Assert.True(answers.Likelihood.IsTooCoarseFor(search.Best.GetSteepness(9)));
+        Assert.Equal(Math.Sqrt(squares / people), fit.CheckItems(responses, cancellationToken: Token)["word 6"].Gap, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(-0.3, 1.5, 0)]
+    [InlineData(0.4, -2, 0.3)]
+    [InlineData(-1, 0, 0.5)]
+    [InlineData(2, 1.1, -1e-9)]
+    [InlineData(1, 30, 25)]
+    public void TheSteepnessIsThatOfTheNearestPole(double intercept, double slope, double square)
+    {
+        // Look for the point nearest to the real line where one plus the odds is 0.
+        var steepness = new ItemCurveSearch.Curve(intercept, slope, square).GetSteepness(1e12);
+
+        var nearest = Math.PI / steepness;
+        var discriminant = Complex.Sqrt(new Complex(slope * slope - 4 * square * intercept, 4 * square * Math.PI));
+        var poles = square == 0 ? [new Complex(-intercept, Math.PI) / slope]
+            : new[] { (-slope + discriminant) / (2 * square), (-slope - discriminant) / (2 * square) };
+        Assert.All(poles, pole => Assert.Equal(-1, Complex.Exp(intercept + pole * (slope + pole * square)).Real, 1e-5));
+        Assert.Equal(poles.Min(pole => Math.Abs(pole.Imaginary)), nearest, 1e-6 * nearest);
+    }
+
+    [Fact]
+    public void ACurveWithoutASlopeHasNoPole() =>
+        Assert.Equal(0, new ItemCurveSearch.Curve(1, 0, 0).GetSteepness(9));
 
     [Fact]
     public void AnItemThatWasSetAsideHasNoCheck()
@@ -396,6 +506,24 @@ public sealed class ItemCheckTests
             new ItemCheckLevel(1.5, double.PositiveInfinity, 12.3, 0.25, 0.111).ToString());
     }
 
+    [Fact]
+    public void TheCultureDoesNotChangeTheTextOfARange()
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+
+            Assert.Equal("1,5", 1.5.ToString("0.#", CultureInfo.CurrentCulture));
+            Assert.Equal("-1.5 to -0.5: 12 people, 0.25 said yes, and the model expects 0.11",
+                new ItemCheckLevel(-1.5, -0.5, 12.3, 0.25, 0.111).ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
     /// <summary>Weighs the abilities of a few people for items with known values.</summary>
     private static FittedAnswers Weigh(string[] rows, double[] slopes, double[] difficulties)
     {
@@ -421,6 +549,13 @@ public sealed class ItemCheckTests
 
     private static (ItemResponses Responses, Dictionary<string, string>? Groups) Read(string name)
     {
+        if (name == "two lengths")
+        {
+            // Every second person did not answer three of the ten items.
+            var all = Read("shape").Responses;
+            return (new AnswerRows().Add(all, (person, item) => person % 2 == 0 || item % 3 != 1).ToResponses(), null);
+        }
+
         if (name is "groups" or "shape")
         {
             var source = name == "groups" ? s_groups : s_shape;

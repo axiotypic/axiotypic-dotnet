@@ -44,6 +44,10 @@ public sealed class ItemCheck
     /// It is above 0 even if the model is right, because the people are a sample. The fewer people and items there are, the
     /// larger it is by chance.
     /// </para>
+    /// <para>
+    /// With few people or items, a curve can fit better and better as it gets steeper, without an end. Then no curve is the best
+    /// one, and this is NaN. The item can still have a p-value.
+    /// </para>
     /// </remarks>
     public double Gap { get; }
 
@@ -53,7 +57,9 @@ public sealed class ItemCheck
     /// </summary>
     public double PValue { get; }
 
-    /// <summary>Gets the people in five ranges of ability, from the lowest to the highest.</summary>
+    /// <summary>
+    /// Gets the people in five ranges of ability, from the lowest to the highest. Their numbers are NaN if <see cref="Gap"/> is.
+    /// </summary>
     public IReadOnlyList<ItemCheckLevel> Levels => _levels;
 
     /// <summary>Writes the name, the gap and the p-value in the invariant culture.</summary>

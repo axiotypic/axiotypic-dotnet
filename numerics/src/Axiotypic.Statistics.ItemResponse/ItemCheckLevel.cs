@@ -28,7 +28,10 @@ public sealed class ItemCheckLevel
     /// <summary>Gets the upper end of the range, which is positive infinity for the last one.</summary>
     public double Upper { get; }
 
-    /// <summary>Gets the expected number of people in the range. It is rarely a whole number.</summary>
+    /// <summary>
+    /// Gets the expected number of people in the range, which is rarely a whole number. It is NaN, like the two shares, if
+    /// <see cref="ItemCheck.Gap"/> is NaN.
+    /// </summary>
     public double PersonCount { get; }
 
     /// <summary>
@@ -40,6 +43,13 @@ public sealed class ItemCheckLevel
     public double ModelShare { get; }
 
     /// <summary>Writes the range, the people and the two shares in the invariant culture.</summary>
-    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-        $"{(double.IsInfinity(Lower) ? "below" : double.IsInfinity(Upper) ? "above" : $"{Lower:0.#} to")} {(double.IsInfinity(Upper) ? Lower : Upper):0.#}: {PersonCount:F0} people, {YesShare:F2} said yes, and the model expects {ModelShare:F2}");
+    public override string ToString()
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var range = double.IsInfinity(Lower) ? string.Create(culture, $"below {Upper:0.#}")
+            : double.IsInfinity(Upper) ? string.Create(culture, $"above {Lower:0.#}")
+            : string.Create(culture, $"{Lower:0.#} to {Upper:0.#}");
+        return double.IsNaN(PersonCount) ? $"{range}: the answers cannot tell" : string.Create(culture,
+            $"{range}: {PersonCount:F0} people, {YesShare:F2} said yes, and the model expects {ModelShare:F2}");
+    }
 }

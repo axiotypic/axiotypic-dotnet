@@ -85,7 +85,7 @@ public sealed class ItemChecks : IReadOnlyList<ItemCheck>, IContentSource
         var rows = _checks.OrderBy(check => double.IsNaN(check.PValue)).ThenBy(check => check.PValue).ToArray();
         var shown = Math.Min(rows.Length, options.MaxRows ?? rows.Length);
         List<RichText> notes = [ShownRows.DescribeChance(options, TestedCount, "items")];
-        if (TestedCount < Count)
+        if (_checks.Any(check => double.IsNaN(check.PValue) || double.IsNaN(check.Gap)))
         {
             notes.Add("A blank means that the answers cannot tell.");
         }

@@ -180,6 +180,12 @@ average for 3,000 people, where one person in five guesses one item.
 | 20 | 0.044 | 0.028 | 0.042 |
 | 60 | 0.044 | 0.039 | 0.042 |
 
+The score test needs one more step in a short test. The fit finds the values of all the items from the same answers, and
+so takes up part of the evidence against each of them. With 20 items that part is too small to matter. With 3 items, a 2PL
+fit and no allowance for this, one item had a p-value below 5% in only 0.7% of 1,000 sets from a right model. The library
+goes through every pattern of answers that a person with at most 8 answers could give, and works out how much evidence is
+left. The share for that item was then 4.4%.
+
 A wrong shape of ability also looks like a fault of the items. With exponential ability, 1,500 people and 20 good items,
 the score test flagged 85% of the items after a normal fit and 15% after a fit with two numbers for the shape.
 

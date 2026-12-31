@@ -37,6 +37,31 @@ public sealed class ItemCheckSimulationTests
     }
 
     [Theory]
+    [InlineData(ItemModel.Rasch, 3, 3)]
+    [InlineData(ItemModel.Rasch, 12, 4)]
+    [InlineData(ItemModel.TwoParameter, 3, 3)]
+    [InlineData(ItemModel.TwoParameter, 12, 4)]
+    public void AShortTestGivesTheRightNumberOfFalseAlarmsToo(ItemModel model, int items, int asked)
+    {
+        // The values of the other items take up most of the evidence against an item in a test this short.
+        const int Sets = 1_000;
+        var bank = ItemBank.FromDifficulty(Enumerable.Range(0, items).Select(i => $"item {i}"), Enumerable.Repeat(1.3, items),
+            Enumerable.Range(0, items).Select(i => -1 + 2.0 * i / (items - 1)));
+
+        // Each person answers items that follow each other in a circle.
+        var checks = Run(Sets, set =>
+        {
+            var responses = bank.Simulate(1_000, seed: 10_000 + (ulong)set, cancellationToken: Token);
+            return Check(asked == items ? responses : new AnswerRows()
+                .Add(responses, (person, item) => (item + person) % items < asked).ToResponses(), model);
+        });
+
+        var limit = 4 * Math.Sqrt(Level * (1 - Level) / Sets);
+        Assert.All(checks, check => Assert.Equal(items, check.TestedCount));
+        Assert.All(bank.Items, item => Assert.Equal(Level, GetShare(checks, item.Name), limit));
+    }
+
+    [Theory]
     [InlineData(ItemModel.Rasch)]
     [InlineData(ItemModel.TwoParameter)]
     public void AnItemThatOneInFivePeopleGuessIsFound(ItemModel model)

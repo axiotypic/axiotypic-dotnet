@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -58,6 +59,9 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
 
     /// <summary>Gets the chance of a yes at each node on the curve of the last pass.</summary>
     internal ReadOnlySpan<double> YesChances => _yesChances;
+
+    /// <summary>Gets the curve of the last pass.</summary>
+    internal Curve Best { get; private set; }
 
     /// <summary>Gets the expected number of people at each node who said yes, after <see cref="CountPeople"/>.</summary>
     internal ReadOnlySpan<double> YesCounts => _yesCounts;
@@ -221,6 +225,7 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
             _no.Set(node, abilities[node], (_noChances[node], _yesChances[node]), -modelLogOdds);
         }
 
+        Best = curve;
         var pass = new Pass(curve);
         var (information, derivatives) = (pass.Information, pass.Derivatives);
         var start = data.ItemStarts[_item];
@@ -249,6 +254,11 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
             }
 
             var odds = sums.Other / sums.Given;
+            if (isFirst && !JointInformation.IsShort(data, person))
+            {
+                pass.AddLong(part0, part1, part2, odds);
+            }
+
             information[0] += part0 * part0 / odds;
             information[1] += part0 * part1 / odds;
             information[2] += part0 * part2 / odds;
@@ -308,6 +318,25 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
     {
         internal double GetLogOdds(double ability) => Intercept + ability * (Slope + ability * Square);
 
+        /// <summary>Gets the slope of a curve of the model that needs nodes as close together as this curve does.</summary>
+        /// <remarks>
+        /// The chance of a yes has a pole at each complex ability where the log odds are an odd multiple of <c>πi</c>. The nearest
+        /// one decides how well a sum over evenly spaced nodes follows an integral. In the model it is <c>π / slope</c> away from
+        /// the real line. Here it is a root of a quadratic equation.
+        /// </remarks>
+        /// <param name="largestAbility">Leave out a pole above or below every ability up to this one.</param>
+        internal double GetSteepness(double largestAbility)
+        {
+            var end = new Complex(Intercept, -Math.PI);
+            var root = Complex.Sqrt(Slope * Slope - 4 * Square * end);
+
+            // Add numbers of the same sign, so that a small square loses no digits.
+            var sum = -(Slope + (Slope * root.Real < 0 ? -root : root)) / 2;
+            return Math.Max(GetPart(sum / Square), GetPart(end / sum));
+
+            double GetPart(Complex pole) => Math.Abs(pole.Real) <= largestAbility ? Math.PI / Math.Abs(pole.Imaginary) : 0;
+        }
+
         internal Curve Move(double[] change, double share) =>
             new(Intercept + share * change[0], Slope + share * change[1], Square + share * change[2]);
     }
@@ -324,6 +353,24 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
 
         /// <summary>Gets the variances and covariances of the derivatives, in rows.</summary>
         internal double[] Information { get; } = new double[Functions * Functions];
+
+        /// <summary>
+        /// Gets the part of <see cref="Information"/> that comes from people with more than
+        /// <see cref="JointInformation.MostItems"/> answers. Only the first pass of an item fills it.
+        /// </summary>
+        internal double[] LongInformation { get; } = new double[Functions * Functions];
+
+        internal void AddLong(double part0, double part1, double part2, double odds)
+        {
+            ReadOnlySpan<double> parts = [part0, part1, part2];
+            for (var row = 0; row < Functions; row++)
+            {
+                for (var column = 0; column < Functions; column++)
+                {
+                    LongInformation[row * Functions + column] += parts[row] * parts[column] / odds;
+                }
+            }
+        }
     }
 
     /// <summary>The sums over the abilities of a person, all up to the same factor.</summary>

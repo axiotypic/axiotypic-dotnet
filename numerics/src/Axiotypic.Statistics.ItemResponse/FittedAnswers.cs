@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// <summary>The answers behind a fit, with the weights of the people at the values of that fit.</summary>
 /// <remarks>
 /// A check needs the answers again, because a fit does not keep them. The number of answers to each item and the likelihood
-/// show whether they are the ones that were fitted.
+/// show most changes to them, but not all. In a Rasch fit, two people can swap answers and keep the likelihood.
 /// </remarks>
 internal sealed class FittedAnswers
 {
@@ -85,6 +85,14 @@ internal sealed class FittedAnswers
 
         likelihood.CountAnswers(cancellationToken);
         return new FittedAnswers(data, values, curves, likelihood, places);
+    }
+
+    /// <summary>Weighs the people on nodes half as far apart.</summary>
+    internal FittedAnswers Refine(int workers, CancellationToken cancellationToken)
+    {
+        var likelihood = new MarginalLikelihood(Data, 2 * Likelihood.Density, Curves.Range, workers, Likelihood);
+        likelihood.Evaluate(Values, Curves, cancellationToken);
+        return new FittedAnswers(Data, Values, Curves, likelihood, Places);
     }
 
     /// <summary>Finds the items of the fit among the answers, in the order of the answers.</summary>

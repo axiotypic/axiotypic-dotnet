@@ -92,7 +92,7 @@ let ``the items of a fit can be checked`` () =
                 if check.PValue < 0.05 then string check
         ]
 
-    Assert.Equal<string>([ "think: a gap of 0.066, with a p-value of 2.6E-05" ], doubtful)
+    Assert.Equal<string>([ "think: a gap of 0.066, with a p-value of 2.5E-05" ], doubtful)
 
 [<Fact>]
 let ``a bank can be saved to a file and loaded`` () =

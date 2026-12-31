@@ -108,7 +108,7 @@ public sealed class ReadmeTests
         var checks = guessFit.CheckItems(guesses, cancellationToken: Token);
 
         Assert.Equal(["think", "milk", "jump"], checks.OrderBy(check => check.PValue).Take(3).Select(check => check.Name));
-        Assert.Equal("think: a gap of 0.066, with a p-value of 2.6E-05", checks["think"].ToString());
+        Assert.Equal("think: a gap of 0.066, with a p-value of 2.5E-05", checks["think"].ToString());
         Assert.Equal("milk: a gap of 0.026, with a p-value of 0.13", checks["milk"].ToString());
         Assert.Contains("about 0.4 fall below 0.05 by chance.", checks.ToString(), StringComparison.Ordinal);
         Assert.Equal("below -1.5: 134 people, 0.22 said yes, and the model expects 0.10", checks["think"].Levels[0].ToString());

@@ -142,6 +142,12 @@ public sealed class ItemFit : IContentSource
     /// The test asks whether the curve would follow the answers better if the log odds of a yes also depended on the square of
     /// ability. In a Rasch fit it adds a discrimination of the item's own. It works if people answered different items.
     /// </para>
+    /// <para>
+    /// Pass the same answers and groups as to the fit. This method compares the number of answers to each item, the number of yes
+    /// answers and the likelihood with those of the fit. They cannot show every change. In a Rasch fit where everyone answered the
+    /// same items, the likelihood depends only on the total score of each person and the yes answers to each item. Answers that
+    /// moved between people without a change in those totals pass, and can change the result.
+    /// </para>
     /// <para>The result does not depend on the number of threads.</para>
     /// </remarks>
     /// <param name="responses">The answers that were fitted. A fit does not keep them.</param>
@@ -151,7 +157,9 @@ public sealed class ItemFit : IContentSource
     /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
     /// <param name="cancellationToken">Stops the check.</param>
     /// <returns>The checks, with one for each of <see cref="Items"/>.</returns>
-    /// <exception cref="ArgumentException">The answers or the groups are not the ones that were fitted.</exception>
+    /// <exception cref="ArgumentException">
+    /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public ItemChecks CheckItems(ItemResponses responses, IReadOnlyDictionary<string, string>? groups = null,

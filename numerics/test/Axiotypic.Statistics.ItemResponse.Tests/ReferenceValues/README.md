@@ -14,7 +14,7 @@ read the files, so they need neither Python nor R. All items and answers are inv
 | `groups.py` | `groups.json` | Rasch and two-parameter fits to two groups of people with different averages, who share four of eight items. [SciPy](https://scipy.org/) finds the values. The file also holds the answers |
 | `Mirt/mirt.R` | `Mirt/mirt.json` | The same two fits from [mirt](https://doi.org/10.18637/jss.v048.i06) |
 | `shape.py` | `shape.json` | Rasch and two-parameter fits to people with exponential ability, together with the two numbers that bend the normal curve, and the scores of the first 12 people. SciPy finds the values. The file also holds the answers |
-| `checks.py` | `checks.json` | The p-value, the gap and the shares by range of ability for each item of the fits from `fits.py`, `groups.py` and `shape.py`. SciPy finds the curve that describes each item best |
+| `checks.py` | `checks.json` | The p-value, the gap and the shares by range of ability for each item of the fits from `fits.py`, `groups.py` and `shape.py`, and of the fits to the answers from `shape.py` after every second person loses three. SciPy finds the curve that describes each item best |
 | `Mirt/gaps.R` | `Mirt/gaps.json` | The gap of each item after a Rasch and a two-parameter fit with normal ability to the answers from `shape.py`. mirt finds the best curve, with the other items fixed |
 
 The scripts share no code with the library and use other methods. The library adds up equal steps that go outward from
@@ -29,7 +29,9 @@ SciPy is the more independent check of the groups.
 
 No package that we know of fits the same two numbers for the shape, so only SciPy checks them. The same is true of the
 p-values of the items. `checks.py` works out how the chance of each answer moves with the values of the item, given the
-person's other answers. It uses complex steps, and the library uses algebra.
+person's other answers. It uses complex steps, and the library uses algebra. For people with few answers, both go through
+every pattern of answers. The script puts the information about all the values in one matrix and solves for each item. The
+library factors a matrix with only the values of the fit.
 
 catR, ltm and mirt use the GPL. The scripts run them, and this directory holds none of their code or data.
 

@@ -210,8 +210,11 @@ internal sealed class MarginalLikelihood
             smallest = Math.Min(smallest, variance);
         }
 
-        return Spacing > MostErrorsApart * Math.Sqrt(smallest) || Spacing * largestSlope > MostLogOddsApart;
+        return Spacing > MostErrorsApart * Math.Sqrt(smallest) || IsTooCoarseFor(largestSlope);
     }
+
+    /// <summary>Whether the nodes are too far apart for an item with a given slope.</summary>
+    internal bool IsTooCoarseFor(double slope) => Spacing * slope > MostLogOddsApart;
 
     /// <summary>
     /// Writes the weight of every node for a person without one of their answers, after <see cref="Evaluate"/>. The weights
