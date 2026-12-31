@@ -142,6 +142,17 @@ internal static class ItemBankFormat
     /// <summary>Checks that two numbers differ by no more than rounding can explain.</summary>
     public static bool AreClose(double first, double second) => Math.Abs(first - second) <= Rounding;
 
+    /// <summary>Checks that a number is the natural logarithm of a weight.</summary>
+    /// <remarks>
+    /// A score uses only the logarithm, so the difference must be small beside the weight, however small that is. Below about
+    /// 2e-308 a double has fewer digits. There the weight can also be a few of the smallest steps away.
+    /// </remarks>
+    private static bool IsLogarithm(double log, double weight)
+    {
+        const double Steps = 4 * double.Epsilon;
+        return Math.Abs(Math.Exp(log) - weight) <= Rounding * weight + Steps;
+    }
+
     private static void WritePrior(Utf8JsonWriter json, AbilityPrior prior)
     {
         if (prior.Bend is { } bend)
@@ -207,7 +218,7 @@ internal static class ItemBankFormat
                 : throw weightField.Invalid("a number from 0 to 1");
             var logField = item.Required("logWeight");
             var log = logField.FiniteNumber();
-            return AreClose(Math.Exp(log), weight)
+            return IsLogarithm(log, weight)
                 ? (Weight: weight, Log: log, Mean: ReadMean(item.Required("mean")), Deviation: ReadDeviation(item.Required("standardDeviation")))
                 : throw logField.Invalid("the natural logarithm of the weight");
         });

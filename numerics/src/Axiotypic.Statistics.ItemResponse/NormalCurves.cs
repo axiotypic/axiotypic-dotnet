@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+
 namespace Axiotypic.Statistics.ItemResponse;
 
 /// <summary>A normal curve for each group, on a scale where ability has a mean of 0 and a standard deviation of 1 over everyone.</summary>
@@ -70,19 +72,47 @@ internal sealed class NormalCurves : AbilityCurves
         return new NormalCurves(new double[deviations.Length], deviations, Array.IndexOf(data.GroupCounts, data.GroupCounts.Max()));
     }
 
-    internal override bool AreWithinLimits(out int curve)
+    internal override bool AreWithinLimits() =>
+        _means.All(mean => Math.Abs(mean) <= AbilityPrior.MaximumMean) &&
+        _deviations.All(deviation => deviation is >= SmallestDeviation and <= AbilityPrior.MaximumDeviation);
+
+    internal override (int Curve, double Share) FindLeastSettled(FitData data, MarginalLikelihood likelihood)
     {
-        for (curve = 0; curve < _means.Length; curve++)
+        // Known abilities would give an information of 1 for each person and each function. Not knowing them takes away the
+        // variances and the covariance of the two functions over the nodes of the person.
+        var spreads = new (double First, double Cross, double Second)[Count];
+        var functions = new (double[] First, double[] Second)[Count];
+        for (var curve = 0; curve < functions.Length; curve++)
         {
-            if (!(Math.Abs(_means[curve]) <= AbilityPrior.MaximumMean &&
-                _deviations[curve] is >= SmallestDeviation and <= AbilityPrior.MaximumDeviation))
+            functions[curve] = (new double[likelihood.NodeCount], new double[likelihood.NodeCount]);
+            WriteDerivatives(curve, likelihood.Abilities, functions[curve].First, functions[curve].Second);
+        }
+
+        for (var person = 0; person < data.PersonCount; person++)
+        {
+            var curve = data.Groups[person];
+            var weights = likelihood.GetWeights(person);
+            var first = functions[curve].First.AsSpan(likelihood.GetFirstNode(person), weights.Length);
+            var second = functions[curve].Second.AsSpan(likelihood.GetFirstNode(person), weights.Length);
+            var (firstMean, secondMean) = (TensorPrimitives.Dot(weights, first), TensorPrimitives.Dot(weights, second));
+            for (var node = 0; node < weights.Length; node++)
             {
-                return false;
+                var (x, y) = (first[node] - firstMean, second[node] - secondMean);
+                spreads[curve].First += weights[node] * x * x;
+                spreads[curve].Cross += weights[node] * x * y;
+                spreads[curve].Second += weights[node] * y * y;
             }
         }
 
-        curve = -1;
-        return true;
+        // The smallest eigenvalue of what is left for the average person.
+        var shares = spreads.Select((spread, curve) =>
+        {
+            var people = data.GroupCounts[curve];
+            var (first, cross, second) = (1 - spread.First / people, spread.Cross / people, 1 - spread.Second / people);
+            return (first + second) / 2 - Math.Sqrt((first - second) * (first - second) / 4 + cross * cross);
+        }).ToArray();
+        var least = Array.IndexOf(shares, shares.Min());
+        return (least, shares[least]);
     }
 
     internal override int GetFreePlace(int curve) => curve == _fixed ? -1 : curve < _fixed ? curve : curve - 1;
@@ -171,13 +201,95 @@ internal sealed class NormalCurves : AbilityCurves
         return Reset(data, means, deviations, items);
     }
 
-    internal override AbilityCurves Reverse() => new NormalCurves([.. _means.Select(mean => -mean)], _deviations, _fixed);
+    /// <inheritdoc/>
+    /// <remarks>
+    /// If two parts of the scale have only one group in common, one of them can turn around the mean of that group while the
+    /// other stays. If they have two groups in common, directly or through other parts, they must turn together. So leave out
+    /// each group in turn, and join the sets that the other groups still link every time.
+    /// </remarks>
+    internal override void LinkDirections(FitData data, LinkedSets sets)
+    {
+        if (Count == 1)
+        {
+            return;
+        }
+
+        var answered = GetGroupsOfSets(data, sets);
+        var parts = answered.Select(pair => pair.Set).Distinct().ToDictionary(set => set, _ => new List<int>());
+        for (var without = 0; without < Count; without++)
+        {
+            var linked = new LinkedSets(data.ItemCount + Count);
+            foreach (var (set, group) in answered)
+            {
+                if (group != without)
+                {
+                    linked.Link(set, data.ItemCount + group);
+                }
+            }
+
+            foreach (var (set, places) in parts)
+            {
+                places.Add(linked.Find(set));
+            }
+        }
+
+        foreach (var together in parts.GroupBy(part => string.Join(' ', part.Value), part => part.Key))
+        {
+            foreach (var set in together)
+            {
+                sets.Link(together.First(), set);
+            }
+        }
+    }
+
+    internal override (AbilityCurves Curves, ItemValues Items) Turn(FitData data, ItemValues items, LinkedSets sets,
+        bool[] isReversed)
+    {
+        // Within a part, ability θ becomes θ + shift or −θ + shift. Two parts must put the group that they have in common in
+        // the same place. So keep one group where it is, and go from there to its parts, to their other groups, and so on.
+        var answered = GetGroupsOfSets(data, sets);
+        var means = new double[Count];
+        var shifts = new double[data.ItemCount];
+        Array.Fill(means, double.NaN);
+        Array.Fill(shifts, double.NaN);
+        means[_fixed] = _means[_fixed];
+        for (var isDone = false; !isDone;)
+        {
+            isDone = true;
+            foreach (var (set, group) in answered)
+            {
+                var turned = isReversed[set] ? -_means[group] : _means[group];
+                if (double.IsNaN(shifts[set]) && !double.IsNaN(means[group]))
+                {
+                    shifts[set] = means[group] - turned;
+                    isDone = false;
+                }
+                else if (double.IsNaN(means[group]) && !double.IsNaN(shifts[set]))
+                {
+                    means[group] = turned + shifts[set];
+                    isDone = false;
+                }
+            }
+        }
+
+        double[] slopes = [.. items.Slopes.Select((slope, item) => isReversed[sets.Find(item)] ? -slope : slope)];
+        return Reset(data, means, _deviations, new ItemValues(slopes,
+            [.. items.Intercepts.Select((intercept, item) => intercept - slopes[item] * shifts[sets.Find(item)])]));
+    }
 
     internal override ItemValues Standardize(ItemValues items) => items;
 
     internal override AbilityPrior CreatePrior(FitData data) => Count == 1
         ? AbilityPrior.StandardNormal
         : AbilityPrior.Mixture(data.GroupCounts.Select(count => (double)count), _means, _deviations);
+
+    /// <summary>Gets each pair of a set of items and a group that answered it.</summary>
+    private static (int Set, int Group)[] GetGroupsOfSets(FitData data, LinkedSets sets) =>
+    [
+        .. Enumerable.Range(0, data.PersonCount)
+            .Select(person => (Set: sets.Find(data.PersonItems[data.PersonStarts[person]]), Group: data.Groups[person]))
+            .Distinct(),
+    ];
 
     /// <summary>Moves the zero and the unit of ability, so that everyone together has a mean of 0 and a deviation of 1.</summary>
     private (NormalCurves Curves, ItemValues Items) Reset(FitData data, double[] means, double[] deviations, ItemValues items)

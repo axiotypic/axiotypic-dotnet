@@ -117,8 +117,12 @@ public sealed class GroupFitTests
 
         var likelihood = new MarginalLikelihood(data, 60, curves.Range, 1);
         var value = likelihood.Evaluate(new ItemValues([.. Enumerable.Repeat(1.2, Items)], intercepts), curves, Token);
-        var reversed = likelihood.Evaluate(new ItemValues([.. Enumerable.Repeat(-1.2, Items)], intercepts), curves.Reverse(), Token);
+        var sets = data.LinkItems();
+        var (turned, items) = curves.Turn(data, new ItemValues([.. Enumerable.Repeat(1.2, Items)], intercepts), sets,
+            [.. Enumerable.Repeat(true, Items)]);
+        var reversed = likelihood.Evaluate(items, turned, Token);
 
+        Assert.All(items.Slopes, slope => Assert.True(slope < 0));
         Assert.Equal(value, reversed, 1e-9);
     }
 
@@ -261,6 +265,192 @@ public sealed class GroupFitTests
         Assert.Equal((ItemFitError.UnresolvedGroup, "newest"), (failure.Error, failure.Group));
         Assert.Equal("There is no fit. The answers do not settle the mean or the spread of ability in the group newest.",
             Assert.Throws<InvalidOperationException>(failure.GetFitOrThrow).Message);
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch, true)]
+    [InlineData(ItemModel.Rasch, false)]
+    [InlineData(ItemModel.TwoParameter, true)]
+    [InlineData(ItemModel.TwoParameter, false)]
+    public void AGroupWithOneItemIsNamedWhereverItComes(ItemModel model, bool comesFirst)
+    {
+        // Both groups have 300 people. One share of yes answers cannot settle a mean and a standard deviation.
+        var all = s_bank.Simulate(300, seed: 40, cancellationToken: Token);
+        var rows = new AnswerRows();
+        if (!comesFirst)
+        {
+            rows.Add(all);
+        }
+
+        for (var person = 0; person < 300; person++)
+        {
+            rows.Add($"new {person}", s_bank.Items[5].Name, person % 2);
+        }
+
+        if (comesFirst)
+        {
+            rows.Add(all);
+        }
+
+        var responses = rows.ToResponses();
+        var groups = responses.People.ToDictionary(person => person, person => person.StartsWith("new", StringComparison.Ordinal) ? "one" : "all");
+        var failure = Fail(new GroupedAnswers(responses, groups), model);
+
+        Assert.Equal((ItemFitError.UnresolvedGroup, "one"), (failure.Error, failure.Group));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch, 100)]
+    [InlineData(ItemModel.TwoParameter, 100)]
+    [InlineData(ItemModel.Rasch, 1_000)]
+    [InlineData(ItemModel.TwoParameter, 1_000)]
+    public void AGroupThatSaysYesToEverythingIsNamedWhereverItComes(ItemModel model, int people)
+    {
+        // The other two groups have 400 people each.
+        var rows = new AnswerRows();
+        var groups = new Dictionary<string, string>(s_two.Groups);
+        for (var person = 0; person < people; person++)
+        {
+            groups.Add($"new {person}", "newest");
+            for (var item = 0; item < Items; item++)
+            {
+                rows.Add($"new {person}", s_bank.Items[item].Name, 1);
+            }
+        }
+
+        var first = Fail(new GroupedAnswers(rows.Add(s_two.Responses).ToResponses(), groups), model);
+
+        Assert.Equal((ItemFitError.UnresolvedGroup, "newest"), (first.Error, first.Group));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void AnUnlinkedGroupIsNamedEvenIfItIsTheLargest(ItemModel model)
+    {
+        var answers = GroupedAnswers.Simulate(s_bank, seed: 45, [("a", 60, -1, 0.5), ("b", 60, 0, 0.8), ("c", 300, 1, 1)],
+            (group, _, item) => group == 2 ? item >= 6 : item < 6);
+
+        var failure = Fail(answers, model);
+
+        Assert.Equal((ItemFitError.UnlinkedGroup, "c"), (failure.Error, failure.Group));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void NoGroupIsNamedIfEachHasALink(ItemModel model)
+    {
+        var answers = GroupedAnswers.Simulate(s_bank, seed: 46, [("a", 60, -1, 0.5), ("b", 70, 0, 0.8), ("c", 80, 1, 1), ("d", 90, 1, 1)],
+            (group, _, item) => group < 2 ? item < 6 : item >= 6);
+
+        var failure = Fail(answers, model);
+
+        Assert.Equal((ItemFitError.UnlinkedGroup, null), (failure.Error, failure.Group));
+        Assert.Equal("There is no fit. The groups form separate sets, and no item links one set to another.",
+            Assert.Throws<InvalidOperationException>(failure.GetFitOrThrow).Message);
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch, 1)]
+    [InlineData(ItemModel.TwoParameter, 2)]
+    public void AGroupThatLosesItsLinkIsNamedEvenIfTooFewItemsAreLeft(ItemModel model, int ownItems)
+    {
+        // The shared item has four yes answers, so the fit sets it aside. The second group then has no answer left.
+        var rows = new AnswerRows();
+        var groups = new Dictionary<string, string>();
+        for (var person = 0; person < 30; person++)
+        {
+            var isFirst = person < 20;
+            groups.Add($"person {person}", isFirst ? "a" : "b");
+            rows.Add($"person {person}", "shared", person % 8 == 0 ? 1 : 0);
+            for (var item = 0; isFirst && item < ownItems; item++)
+            {
+                rows.Add($"person {person}", $"own {item}", (person + item) % 2);
+            }
+        }
+
+        var failure = Fail(new GroupedAnswers(rows.ToResponses(), groups), model);
+
+        Assert.Equal((ItemFitError.UnlinkedGroup, "b"), (failure.Error, failure.Group));
+        Assert.Equal("shared", Assert.Single(failure.Unresolved).Name);
+    }
+
+    [Fact]
+    public void PartsOfTheScaleWithOneGroupInCommonTurnSeparately()
+    {
+        // Nobody links the two halves of the items. The ages 4 and 5 answered the first half, and 5 and 6 the second. Only the
+        // first half is the wrong way round, so it must turn around the mean of the 5-year-olds, and take the others along.
+        var answers = GroupedAnswers.Simulate(s_bank, seed: 47, [("4", 300, -0.8, 0.6), ("5", 400, 0, 0.8), ("6", 300, 0.8, 0.7)],
+            (group, person, item) => item < 6 ? group == 0 || (group == 1 && person < 200) : group == 2 || (group == 1 && person >= 200));
+        int[] groups = [.. answers.Responses.People.Select(person => answers.Groups[person][0] - '4')];
+        var data = FitData.Create(answers.Responses, [.. Enumerable.Range(0, Items)], groups, groupCount: 3, Token);
+        var curves = new NormalCurves([-0.9, 0.2, 1.1], [0.6, 0.8, 0.7], fixedCurve: 2);
+        var items = new ItemValues([.. Enumerable.Range(0, Items).Select(item => item < 6 ? -1.2 : 1.4)],
+            [.. Enumerable.Range(0, Items).Select(item => 1.5 - 0.3 * item)]);
+
+        var sets = data.LinkItems();
+        curves.LinkDirections(data, sets);
+        var (turnedCurves, turned) = curves.Turn(data, items, sets, [.. Enumerable.Range(0, Items).Select(item => item < 6)]);
+
+        Assert.Equal(2, sets.Count);
+        Assert.All(turned.Slopes, slope => Assert.True(slope > 0));
+        var means = ((NormalCurves)turnedCurves).Means.ToArray();
+        Assert.Equal((0.2 + 0.9) / (1.1 - 0.2), (means[0] - means[1]) / (means[2] - means[1]), 1e-12);
+        Assert.Equal(Evaluate(items, curves), Evaluate(turned, turnedCurves), 1e-8);
+
+        double Evaluate(ItemValues values, AbilityCurves at) => new MarginalLikelihood(data, 60, at.Range, 1).Evaluate(values, at, Token);
+    }
+
+    [Fact]
+    public void PartsOfTheScaleWithTwoGroupsInCommonTurnTogether()
+    {
+        // Two groups answered both halves of the items, and nobody links these.
+        var answers = GroupedAnswers.Simulate(s_bank, seed: 48, [("a", 100, 0, 1), ("b", 100, 0, 1)],
+            (_, person, item) => item < 6 == person < 50);
+        int[] groups = [.. answers.Responses.People.Select(person => answers.Groups[person] == "a" ? 0 : 1)];
+        var data = FitData.Create(answers.Responses, [.. Enumerable.Range(0, Items)], groups, groupCount: 2, Token);
+        var sets = data.LinkItems();
+
+        Assert.Equal(2, sets.Count);
+        NormalCurves.Create(data).LinkDirections(data, sets);
+        Assert.Equal(1, sets.Count);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(32)]
+    public void ItemsThatOneGroupAnsweredChooseTheirOwnDirection(ulong seed)
+    {
+        // Three of the six items point the other way. Which three the fit keeps must not depend on the items of other people.
+        var bank = ItemBank.FromDifficulty(["a", "b", "c", "d", "e", "f"], [1, 1.5, 2, 1, 1.5, 2], [-0.5, 0, 0.5, -0.5, 0, 0.5]);
+        var simulated = bank.Simulate(people: 300, seed, cancellationToken: Token);
+        var rows = new AnswerRows();
+        var groups = new Dictionary<string, string>(s_two.Groups);
+        for (var person = 0; person < simulated.People.Count; person++)
+        {
+            groups.Add($"other {person}", "younger");
+            var (items, answers) = simulated.GetAnswers(person);
+            for (var i = 0; i < items.Length; i++)
+            {
+                rows.Add($"other {person}", simulated.Items[items.Span[i]], answers.Span[i] == items.Span[i] < 3 ? 0 : 1);
+            }
+        }
+
+        var alone = ItemResponseModel.Fit(rows.ToResponses(), ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var both = Fit(rows.Add(s_two.Responses).ToResponses(), ItemModel.TwoParameter, groups);
+
+        Assert.Equal(["a", "b", "c"], alone.Items.Select(item => item.Name));
+        Assert.Equal([.. alone.Items.Select(item => item.Name), .. s_bank.Items.Select(item => item.Name)],
+            both.Items.Select(item => item.Name));
+
+        // The items keep their values if ability is measured in the units of the younger group.
+        var younger = both.Groups.Single(group => group.Name == "younger");
+        Assert.All(alone.Items, (item, i) =>
+        {
+            Assert.Equal(item.Discrimination, both.Items[i].Discrimination * younger.StandardDeviation, 1e-6);
+            Assert.Equal(item.Difficulty, (both.Items[i].Difficulty - younger.Mean) / younger.StandardDeviation, 1e-6);
+        });
     }
 
     [Fact]

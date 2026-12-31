@@ -46,6 +46,9 @@ public sealed class SavedItemBankTests
             .GetFitOrThrow().Bank);
         CheckScores(bank.WithPrior(AbilityPrior.Normal(-0.3, 1.7)));
 
+        // A double holds only a few digits of a weight near 1e-315.
+        CheckScores(bank.WithPrior(AbilityPrior.Mixture([1, 0.3, 1e-12, 1e-300, 1e-315], [-0.1, 1 / 3.0, 2, 3, 4], [0.7, 0.9, 0.3, 0.2, 0.1])));
+
         // The weight of the last curve is too small for a double, but its logarithm is not.
         CheckScores(bank.WithPrior(AbilityPrior.Mixture([1e200, 3e199, 1e-200], [-0.1, 1 / 3.0, 2], [0.7, 0.9, 0.3])));
 
@@ -152,6 +155,24 @@ public sealed class SavedItemBankTests
     [InlineData("InvalidValue", "\"standardDeviation\":0.6", "\"standardDeviation\":11")]
     public void ABadMixtureIsAnError(string word, string old, string replacement) =>
         Fails(word, SavedFitFile.Replace(MakeContent(Mixture), old, replacement));
+
+    [Theory]
+    [InlineData(1, 1e-12, -100)]
+    [InlineData(1, 1e-12, -27.63102)] // The logarithm is -27.631021.
+    [InlineData(1, 1e-300, -720)]
+    [InlineData(1, 1e-310, -800)]
+    [InlineData(1, 1e-310, -713.8)] // The logarithm is -713.80138.
+    [InlineData(1e200, 1e-200, -700)] // The weight is 0, and the exponential of -700 is not.
+    public void ASmallWeightNeedsItsLogarithm(double large, double small, double log)
+    {
+        // A score uses only the logarithm. With the first pair, a wrong one can move a score from 5 to -5.
+        var prior = AbilityPrior.Mixture([large, small], [-5, 5], [0.1, 0.1]);
+        var content = SavedFitFile.ContentText(Save(MakeBank().WithPrior(prior)));
+        var old = FormattableString.Invariant($"\"logWeight\":{prior.LogWeights[1]:R}");
+
+        Assert.Equal(content, SavedFitFile.ContentText(Save(Load(SavedFitFile.Wrap(content, MakeArrays())))));
+        Fails("InvalidValue", SavedFitFile.Replace(content, old, FormattableString.Invariant($"\"logWeight\":{log:R}")));
+    }
 
     [Theory]
     [InlineData("InvalidValue", "\"split\":2.5", "\"split\":2.6")]

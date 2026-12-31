@@ -67,6 +67,10 @@ public static class ItemResponseModel
     /// the items move. The curve can bend in only two ways, so the result can still be off.
     /// </para>
     /// <para>
+    /// An item can have no place under a normal curve and have one under the estimated shape, or the other way round. The fit
+    /// tries the shape that you ask for before it sets such an item aside.
+    /// </para>
+    /// <para>
     /// The fit fails with <see cref="ItemFitError.UnresolvedShape"/> if the answers do not settle the shape. This happens with
     /// few items or few people. A fit with an estimated shape gives no standard errors.
     /// </para>
@@ -154,17 +158,25 @@ public static class ItemResponseModel
 
         var kept = GetPlaces(unresolved);
         ItemValues? start = null;
+        var asideUnderShape = new List<int>();
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (kept.Length < GetFewestItems(model))
-            {
-                return Fail(ItemFitError.TooFewItems);
-            }
-
             if (kept.Length < data.ItemCount)
             {
                 data = Arrange(kept);
+            }
+
+            // Setting an item aside can remove the last link of a group. Look for that before the number of items, because it
+            // says more about what to do. If no item is left, there is nothing to link.
+            if (kept.Length > 0 && !data.AreGroupsLinked(out var unlinked))
+            {
+                return Fail(ItemFitError.UnlinkedGroup, unlinked);
+            }
+
+            if (kept.Length < GetFewestItems(model))
+            {
+                return Fail(ItemFitError.TooFewItems);
             }
 
             if (model == ItemModel.TwoParameter && FindItemsInSmallSets(data) is { Count: > 0 } small)
@@ -187,35 +199,45 @@ public static class ItemResponseModel
                     nameof(responses));
             }
 
-            // Setting an item aside can remove the last link of a group.
-            if (data.FindUnlinkedGroup() is >= 0 and var unlinked)
-            {
-                return Fail(ItemFitError.UnlinkedGroup, unlinked);
-            }
-
             var fitter = CreateFitter(start, NormalCurves.Create(data));
             var error = fitter.Run();
-            if (error is null && fitter.ItemToSetAside < 0 && shape == AbilityShape.Estimated)
+            if (shape == AbilityShape.Estimated)
             {
-                // Now the answers settle every item. If they do not settle something from here on, it is the shape.
-                fitter = CreateFitter(fitter.Values, new BentCurve(new BentNormal(0, 0)));
-                error = fitter.Run();
+                // Start from the normal fit if it settled every item. If it did not, the normal curve can be the cause, so try all
+                // the items with the other shape too. If that gives an error, the first result says what to set aside.
+                var isSettled = error is null && fitter.ItemToSetAside < 0;
+                var bent = CreateFitter(isSettled ? fitter.Values : null, new BentCurve(new BentNormal(0, 0)));
+                var bentError = bent.Run();
+                if (isSettled || bentError is null)
+                {
+                    (fitter, error) = (bent, bentError);
+                }
             }
 
             if (error is { } reason)
             {
+                if (reason == ItemFitError.UnresolvedShape)
+                {
+                    // These items had no place under a shape that is not settled, which says nothing about them.
+                    asideUnderShape.ForEach(item => unresolved[item] = null);
+                }
+
                 return Fail(reason, reason == ItemFitError.UnresolvedGroup ? fitter.FailedCurve : -1);
             }
 
             if (fitter.ItemToSetAside < 0)
             {
                 return new ItemFitResult.Fitted(new ItemFit(model, shape, DescribeItems(fitter), DescribeGroups(fitter), GetUnresolved(),
-                    fitter.Curves.CreatePrior(data), HasErrors(fitter), fitter.LogLikelihood, data.PersonCount, fitter.NodeCount,
-                    data.LinkItems().Count));
+                    fitter.Curves.CreatePrior(data), fitter.LogLikelihood, data.PersonCount, fitter.NodeCount, data.LinkItems().Count));
             }
 
             // The other items have moved towards their values, so start the next fit from there.
             SetAside(kept[fitter.ItemToSetAside], fitter.Reason);
+            if (fitter.Curves is BentCurve)
+            {
+                asideUnderShape.Add(kept[fitter.ItemToSetAside]);
+            }
+
             kept = GetPlaces(unresolved);
             start = fitter.GetStandardValues().Without(fitter.ItemToSetAside);
         }
@@ -234,9 +256,6 @@ public static class ItemResponseModel
 
         ImmutableArray<UnresolvedItem> GetUnresolved() => [.. unresolved.OfType<UnresolvedItem>()];
 
-        // No simulation has shown yet that the errors are right with groups or an estimated shape.
-        static bool HasErrors(ItemFitter fitter) => fitter.Curves.FreeCount == 0;
-
         ImmutableArray<AbilityGroup> DescribeGroups(ItemFitter fitter)
         {
             return fitter.Curves is not NormalCurves curves ? [] : [.. groupNames.Select((name, group) =>
@@ -245,7 +264,7 @@ public static class ItemResponseModel
 
         ImmutableArray<FittedItem> DescribeItems(ItemFitter fitter)
         {
-            var errors = HasErrors(fitter) ? fitter.GetErrors() : null;
+            var errors = ItemFit.GivesErrors(shape, groupNames.Length) ? fitter.GetErrors() : null;
             var values = fitter.GetStandardValues();
             var items = new FittedItem[kept.Length];
             for (var i = 0; i < items.Length; i++)

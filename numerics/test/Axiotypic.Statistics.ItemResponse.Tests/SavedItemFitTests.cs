@@ -24,14 +24,15 @@ public sealed class SavedItemFitTests
         ,"unresolved":[{"name":"rare","reason":"tooFewAnswers","answers":40,"yesAnswers":2},{"name":"odd","reason":"noPositiveDiscrimination","answers":35,"yesAnswers":20}]
         """;
 
+    // Over all 50 people, ability has a mean of 0 and a standard deviation of 1.
     private const string Groups = """
-        ,"groups":[{"name":"younger","people":30,"mean":-0.4,"standardDeviation":0.9},{"name":"older","people":20,"mean":0.8,"standardDeviation":0.6}]
+        ,"groups":[{"name":"younger","people":30,"mean":-0.54,"standardDeviation":0.84},{"name":"older","people":20,"mean":0.81,"standardDeviation":0.59}]
         """;
 
     private const string NormalPrior = """{"kind":"normal","mean":0,"standardDeviation":1}""";
 
     private const string MixedPrior = """
-        {"kind":"mixture","curves":[{"weight":0.6,"logWeight":-0.5108256237659907,"mean":-0.4,"standardDeviation":0.9},{"weight":0.4,"logWeight":-0.916290731874155,"mean":0.8,"standardDeviation":0.6}]}
+        {"kind":"mixture","curves":[{"weight":0.6,"logWeight":-0.5108256237659907,"mean":-0.54,"standardDeviation":0.84},{"weight":0.4,"logWeight":-0.916290731874155,"mean":0.81,"standardDeviation":0.59}]}
         """;
 
     private const string BentPrior = """
@@ -238,13 +239,53 @@ public sealed class SavedItemFitTests
     }
 
     [Theory]
+    [InlineData("grouped")]
+    [InlineData("bent")]
+    public void AFitThatGivesNoErrorsCannotHaveThem(string name)
+    {
+        var content = GetContent(name);
+        var (first, second) = ("\"discriminationErrors\":{\"array\":\"discriminationErrors\"},", "\"difficultyErrors\":{\"array\":\"difficultyErrors\"},");
+
+        Assert.False(Load(MakeFile(content)).HasErrors);
+        Assert.All([first + second, first, second], errors =>
+            Fails("InvalidValue", SavedFitFile.Replace(content, "\"answers\":", errors + "\"answers\":")));
+    }
+
+    [Fact]
+    public void ARaschFitHasOneErrorForItsDiscrimination()
+    {
+        var arrays = MakeArrays(s_plain);
+        arrays["discriminationErrors"] = (new[] { 0.2, 0.25, 0.3 }, [3]);
+
+        Fails("InvalidValue", s_plain, arrays);
+        Assert.Equal([0.2, 0.25, 0.3], Load(SavedFitFile.Wrap(SavedFitFile.Replace(s_plain, "\"rasch\"", "\"twoParameter\""), arrays))
+            .Items.Select(item => item.DiscriminationError));
+    }
+
+    [Theory]
+    [InlineData("\"mean\":0.81", "\"mean\":0.8")]
+    [InlineData("\"mean\":0.81", "\"mean\":0.81001")]
+    [InlineData("\"standardDeviation\":0.59", "\"standardDeviation\":0.6")]
+    [InlineData("\"standardDeviation\":0.59", "\"standardDeviation\":0.59001")]
+    public void TheGroupsTogetherHaveTheScaleOfAFit(string old, string replacement)
+    {
+        // The group and its curve in the bank change together, so they still agree.
+        Assert.Equal(3, s_grouped.Split(old).Length);
+        var content = s_grouped.Replace(old, replacement, StringComparison.Ordinal);
+
+        var thrown = Assert.Throws<FormatException>(() => Load(MakeFile(content)));
+
+        Assert.Equal("InvalidValue. Expected a mean of 0 and a standard deviation of 1 over everyone at $.content.groups.", thrown.Message);
+    }
+
+    [Theory]
     [InlineData("RepeatedKey", "\"older\"", "\"younger\"")]
     [InlineData("InvalidValue", "\"older\"", "\"\"")]
     [InlineData("InvalidValue", "\"people\":30", "\"people\":29")]
-    [InlineData("InvalidValue", "\"people\":30,\"mean\":-0.4,\"standardDeviation\":0.9},{\"name\":\"older\",\"people\":20", "\"people\":29,\"mean\":-0.4,\"standardDeviation\":0.9},{\"name\":\"older\",\"people\":21")]
-    [InlineData("InvalidValue", "\"people\":30,\"mean\":-0.4", "\"people\":30,\"mean\":-0.5")]
-    [InlineData("InvalidValue", "\"people\":30,\"mean\":-0.4,\"standardDeviation\":0.9", "\"people\":30,\"mean\":-0.4,\"standardDeviation\":1")]
-    [InlineData("InvalidValue", ",{\"name\":\"older\",\"people\":20,\"mean\":0.8,\"standardDeviation\":0.6}", "")]
+    [InlineData("InvalidValue", "\"people\":30,\"mean\":-0.54,\"standardDeviation\":0.84},{\"name\":\"older\",\"people\":20", "\"people\":29,\"mean\":-0.54,\"standardDeviation\":0.84},{\"name\":\"older\",\"people\":21")]
+    [InlineData("InvalidValue", "\"people\":30,\"mean\":-0.54", "\"people\":30,\"mean\":-0.5")]
+    [InlineData("InvalidValue", "\"people\":30,\"mean\":-0.54,\"standardDeviation\":0.84", "\"people\":30,\"mean\":-0.54,\"standardDeviation\":1")]
+    [InlineData("InvalidValue", ",{\"name\":\"older\",\"people\":20,\"mean\":0.81,\"standardDeviation\":0.59}", "")]
     [InlineData("InvalidValue", "\"shape\":\"normal\"", "\"shape\":\"estimated\"")]
     public void ABadGroupIsAnError(string word, string old, string replacement) =>
         Fails(word, SavedFitFile.Replace(s_grouped, old, replacement));
@@ -348,7 +389,7 @@ public sealed class SavedItemFitTests
 
         ItemFit Change(FittedItem[]? items = null, AbilityGroup[]? groups = null, UnresolvedItem[]? unresolved = null) =>
             new(plain.Model, plain.Shape, [.. items ?? [.. plain.Items]], [.. groups ?? []], [.. unresolved ?? []],
-                AbilityPrior.StandardNormal, hasErrors: true, -88.25, 50, 61, 1);
+                AbilityPrior.StandardNormal, -88.25, 50, 61, 1);
 
         static FittedItem Rename(FittedItem item) => new("do\ud800g", item.Discrimination, item.Difficulty, item.DiscriminationError,
             item.DifficultyError, item.AnswerCount, item.YesCount);

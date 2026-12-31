@@ -247,8 +247,9 @@ match ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages) with
   largest average error in difficulty was 0.11 with one population and 0.34 with a group for each route.
 - **The groups must share items.** The fit fails with `UnlinkedGroup` if a group shares no item with the others, directly
   or through a third group. It fails with `UnresolvedGroup` if the answers do not settle the mean or the spread of a
-  group. `Failure.Group` names the group. A shared item that the fit [set aside](#look-at-the-items-that-were-set-aside)
-  does not count.
+  group. `Failure.Group` names the group. It is null if the groups form separate sets of two or more, because then no
+  single group is the cause. A shared item that the fit [set aside](#look-at-the-items-that-were-set-aside) does not
+  count.
 
 Over everyone, ability still has a mean of 0 and a standard deviation of 1. `fit.Bank` scores people with the mix of all
 the groups, so two people with the same answers get the same score. To use the curve of one group, pass its mean and
@@ -277,15 +278,22 @@ ask more items. We simulated 100 sets of 1,000 people and 10 items with each of 
 
 | True ability | Sets that settled the shape | Value | Largest average error, normal curve | Largest average error, estimated shape |
 | --- | --- | --- | --- | --- |
-| Exponential, far from normal | 99 | Discrimination | 1.51 | 0.39 |
-| | | Difficulty | 0.79 | 0.29 |
+| Exponential, far from normal | 99 | Discrimination | 1.50 | 0.39 |
+| | | Difficulty | 0.79 | 0.28 |
 | Normal | 60 | Discrimination | 0.08 | 0.17 |
 | | | Difficulty | 0.08 | 0.08 |
+
+Both columns use only the sets that settled the shape. We averaged the signed error of each item over those sets. The
+table gives the size of the largest of these averages. Over all 100 sets with normal ability, the normal curve gives
+0.08 for discrimination and 0.10 for difficulty.
 
 The estimated shape helps a lot if ability is far from normal, but it does not remove the error. It costs some accuracy
 if ability is normal. So run both shapes. If the items hardly move, keep the normal curve. If they move, look closer at
 who answered and at the items that moved most. The fit can also refuse a longer test if the people form two groups that
 lie far apart.
+
+A normal curve can fail to place an item that the estimated shape places, and the other way round. The fit tries the
+shape that you ask for before it sets such an item aside.
 
 You cannot combine an estimated shape with groups.
 

@@ -91,11 +91,9 @@ internal static class ItemFitFormat
         var linkedSets = ReadCount(content.Required("linkedSets"), 1, bank.Items.Count);
         var groups = ReadGroups(content, people);
         CheckPrior(content, bank.Prior, shape, groups);
-
-        // Every fit with one normal curve has errors.
-        var needsErrors = shape == AbilityShape.Normal && groups.Length < 2;
-        var items = ReadItems(file, content, bank, people, needsErrors, out var hasErrors);
-        return new ItemFit(model, shape, items, groups, ReadUnresolved(content, bank), bank.Prior, hasErrors,
+        var (discriminationErrors, difficultyErrors) = ReadErrors(file, content, bank, model, ItemFit.GivesErrors(shape, groups.Length));
+        var items = ReadItems(file, content, bank, people, discriminationErrors, difficultyErrors);
+        return new ItemFit(model, shape, items, groups, ReadUnresolved(content, bank), bank.Prior,
             content.Required("logLikelihood").FiniteNumber(), people, ReadCount(content.Required("nodes"), 1, int.MaxValue), linkedSets);
     }
 
@@ -191,6 +189,20 @@ internal static class ItemFitFormat
             throw content.Required("bank").Required("prior").Invalid("the curve that the shape and the groups of the fit give");
         }
 
+        if (groups.Length > 1 && !HaveTheScaleOfAFit(groups))
+        {
+            throw content.Required("groups").Invalid("a mean of 0 and a standard deviation of 1 over everyone");
+        }
+
+        static bool HaveTheScaleOfAFit(ImmutableArray<AbilityGroup> groups)
+        {
+            var people = groups.Sum(group => (double)group.PersonCount);
+            var mean = groups.Sum(group => group.PersonCount * group.Mean) / people;
+            var variance = groups.Sum(group => group.PersonCount * (group.StandardDeviation * group.StandardDeviation +
+                (group.Mean - mean) * (group.Mean - mean))) / people;
+            return ItemBankFormat.AreClose(mean, 0) && ItemBankFormat.AreClose(Math.Sqrt(variance), 1);
+        }
+
         static bool AreSameCurves(AbilityPrior first, AbilityPrior second)
         {
             if (first.Bend is not null || !first.Means.SequenceEqual(second.Means) || !first.Deviations.SequenceEqual(second.Deviations))
@@ -198,9 +210,10 @@ internal static class ItemFitFormat
                 return false;
             }
 
-            for (var curve = 0; curve < first.Weights.Length; curve++)
+            // The logarithms of small weights show a difference that the weights do not.
+            for (var curve = 0; curve < first.LogWeights.Length; curve++)
             {
-                if (!ItemBankFormat.AreClose(first.Weights[curve], second.Weights[curve]))
+                if (!ItemBankFormat.AreClose(first.LogWeights[curve], second.LogWeights[curve]))
                 {
                     return false;
                 }
@@ -236,12 +249,9 @@ internal static class ItemFitFormat
     }
 
     private static ImmutableArray<FittedItem> ReadItems(SavedFile file, SavedField content, ItemBank bank, int people,
-        bool needsErrors, out bool hasErrors)
+        double[]? discriminationErrors, double[]? difficultyErrors)
     {
         var count = bank.Items.Count;
-        hasErrors = needsErrors || content.Optional("discriminationErrors") is not null || content.Optional("difficultyErrors") is not null;
-        var discriminationErrors = hasErrors ? ReadErrors("discriminationErrors") : null;
-        var difficultyErrors = hasErrors ? ReadErrors("difficultyErrors") : null;
         var answersField = content.Required("answers");
         var answers = file.Values<int>(answersField, count).Span;
         var yesField = content.Required("yesAnswers");
@@ -269,9 +279,30 @@ internal static class ItemFitFormat
         return total >= people
             ? ImmutableCollectionsMarshal.AsImmutableArray(items)
             : throw answersField.Invalid("at least one answer from each person");
+    }
 
-        double[] ReadErrors(string name) => ItemBankFormat.ReadNumbers(file, content.Required(name), count,
-            IsError, "finite numbers that are not negative");
+    /// <summary>Reads the standard errors, and checks that they are there only if the fit gives them.</summary>
+    private static (double[]? Discrimination, double[]? Difficulty) ReadErrors(SavedFile file, SavedField content, ItemBank bank,
+        ItemModel model, bool givesErrors)
+    {
+        const string Discrimination = "discriminationErrors";
+        const string Difficulty = "difficultyErrors";
+        if (!givesErrors)
+        {
+            return (content.Optional(Discrimination) ?? content.Optional(Difficulty)) is { } field
+                ? throw field.Invalid("no errors, because the fit has several groups or an estimated shape of ability")
+                : (null, null);
+        }
+
+        var (discrimination, difficulty) = (Read(Discrimination), Read(Difficulty));
+
+        // The items of a Rasch fit share one discrimination, so they share its error too.
+        return model != ItemModel.Rasch || Array.TrueForAll(discrimination, error => error == discrimination[0])
+            ? (discrimination, difficulty)
+            : throw content.Required(Discrimination).Invalid("one value for all items of a Rasch fit");
+
+        double[] Read(string name) => ItemBankFormat.ReadNumbers(file, content.Required(name), bank.Items.Count, IsError,
+            "finite numbers that are not negative");
     }
 
     private static bool IsError(double error) => error >= 0 && double.IsFinite(error);

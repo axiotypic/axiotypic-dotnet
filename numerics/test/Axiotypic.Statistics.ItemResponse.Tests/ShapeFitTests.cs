@@ -170,6 +170,60 @@ public sealed class ShapeFitTests
     }
 
     [Fact]
+    public void AnItemThatOnlyTheShapeCanPlaceIsKept()
+    {
+        // Under a normal curve the best discrimination of this item has no limit. Under the right curve it does.
+        var ordinary = ItemFitTests.MakeBank(12);
+        var bank = ItemBank.FromDifficulty(ordinary.Items.Select(item => item.Name),
+            ordinary.Items.Select((item, i) => i == 10 ? 4 : item.Discrimination), ordinary.Items.Select(item => item.Difficulty));
+        var responses = bank.WithPrior(AbilityPrior.Bent(new BentNormal(-1.5, 3))).Simulate(1_500, seed: 5, cancellationToken: Token);
+
+        var normal = Fit(responses, ItemModel.TwoParameter, AbilityShape.Normal);
+        var fit = Fit(responses, ItemModel.TwoParameter);
+
+        Assert.Equal(("word 10", UnresolvedReason.UnlimitedDiscrimination),
+            (Assert.Single(normal.Unresolved).Name, normal.Unresolved[0].Reason));
+        Assert.Empty(fit.Unresolved);
+        Assert.InRange(fit.Items[10].Discrimination, 3, 5);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void AnItemThatTheShapeCannotPlaceIsSetAside()
+    {
+        // Under a normal curve the discrimination of the last item is large. Under the right curve it has no limit, and the
+        // other items still settle the shape.
+        var responses = AddSteepItem(s_skewed);
+        var normal = Fit(responses, ItemModel.TwoParameter, AbilityShape.Normal);
+        var fit = Fit(responses, ItemModel.TwoParameter);
+        var without = Fit(s_skewed, ItemModel.TwoParameter);
+
+        Assert.Empty(normal.Unresolved);
+        Assert.Equal(("steep", UnresolvedReason.UnlimitedDiscrimination), (Assert.Single(fit.Unresolved).Name, fit.Unresolved[0].Reason));
+        Assert.Equal(without.LogLikelihood, fit.LogLikelihood, 1e-7);
+        Assert.All(without.Items.Zip(fit.Items), pair =>
+        {
+            Assert.Equal(pair.First.Discrimination, pair.Second.Discrimination, 1e-6);
+            Assert.Equal(pair.First.Difficulty, pair.Second.Difficulty, 1e-6);
+        });
+    }
+
+    [Fact]
+    public void AnUnsettledShapeDoesNotBlameAnItem()
+    {
+        // With 500 people the last item has no limit under the estimated shape, but the other items do not settle that shape.
+        var skewed = s_bank.WithPrior(AbilityPrior.Bent(new BentNormal(-2, 3))).Simulate(500, seed: 71, cancellationToken: Token);
+        var responses = AddSteepItem(skewed);
+
+        var failure = Assert.IsType<ItemFitResult.Failure>(
+            ItemResponseModel.Fit(responses, ItemModel.TwoParameter, AbilityShape.Estimated, cancellationToken: Token));
+
+        Assert.Equal(ItemFitError.UnresolvedShape, failure.Error);
+        Assert.Empty(failure.Unresolved);
+        Assert.Empty(Fit(responses, ItemModel.TwoParameter, AbilityShape.Normal).Unresolved);
+    }
+
+    [Fact]
     public void AFitWithAnEstimatedShapeSaysThatItHasNoErrors()
     {
         var fit = Fit(s_skewed, ItemModel.TwoParameter);
@@ -186,6 +240,18 @@ public sealed class ShapeFitTests
         Assert.Throws<ArgumentOutOfRangeException>("shape", () => Fit(s_skewed, ItemModel.Rasch, (AbilityShape)2));
         Assert.Throws<ArgumentNullException>("responses", () => Fit(null!, ItemModel.Rasch));
         Assert.Throws<ArgumentOutOfRangeException>("model", () => Fit(s_skewed, (ItemModel)9));
+    }
+
+    /// <summary>Adds an item to which everyone above the average says yes, and nobody else.</summary>
+    private static ItemResponses AddSteepItem(ItemResponses responses)
+    {
+        var rows = new AnswerRows().Add(responses);
+        for (var person = 0; person < responses.People.Count; person++)
+        {
+            rows.Add(responses.People[person], "steep", responses.TrueAbilities![person] > 0 ? 1 : 0);
+        }
+
+        return rows.ToResponses();
     }
 
     private static ItemFit Fit(ItemResponses responses, ItemModel model, AbilityShape shape = AbilityShape.Estimated) =>

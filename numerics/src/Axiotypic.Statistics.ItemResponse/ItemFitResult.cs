@@ -46,7 +46,8 @@ public closed class ItemFitResult
 
         /// <summary>
         /// Gets the name of the group behind <see cref="ItemFitError.UnlinkedGroup"/> or
-        /// <see cref="ItemFitError.UnresolvedGroup"/>. It is <see langword="null"/> for the other reasons.
+        /// <see cref="ItemFitError.UnresolvedGroup"/>. It is <see langword="null"/> for the other reasons, and also if each
+        /// unlinked group shares items with some of the others, because then no single group is behind it.
         /// </summary>
         public string? Group { get; }
 
@@ -61,8 +62,9 @@ public closed class ItemFitResult
             ItemFitError.NoSharedAbility =>
                 "People who say yes to one item are no more likely to say yes to another.",
             ItemFitError.FlatLikelihood => "Different values fit the answers about equally well.",
-            ItemFitError.UnlinkedGroup =>
-                $"The group {MessageText.Describe(Group)} shares no item with the others" + (_unresolved.IsEmpty ? "." : FormattableString.Invariant(
+            ItemFitError.UnlinkedGroup => (Group is null
+                ? "The groups form separate sets, and no item links one set to another"
+                : $"The group {MessageText.Describe(Group)} shares no item with the others") + (_unresolved.IsEmpty ? "." : FormattableString.Invariant(
                     $", after the fit set aside {_unresolved.Length} of the items.")),
             ItemFitError.UnresolvedGroup =>
                 $"The answers do not settle the mean or the spread of ability in the group {MessageText.Describe(Group)}.",
