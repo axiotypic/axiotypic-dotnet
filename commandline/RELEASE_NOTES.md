@@ -54,6 +54,15 @@ Scripts that compare standard error can see an extra line when an asynchronous a
 stop. With the default limit it says `Canceling. Waiting up to 15 seconds for the command to stop.` The limit, the
 last message and the exit code stay the same. See [how a run ends](src/Axiotypic.CommandLine/README.md#how-a-run-ends).
 
+### Cancellation while standard error blocks
+
+A paused terminal or a full pipe on standard error could keep a canceled run from ending. The run now ends at most about
+a second after `CancellationTimeout`, with the same exit code. If the writer still blocks then, the last message is
+missing. See [when standard error blocks](src/Axiotypic.CommandLine/README.md#when-standard-error-blocks).
+
+After a cancellation the runner writes its own messages on another thread. A writer that you pass to `RunAsync` can
+notice that.
+
 ### Breaking change to command results
 
 Rebuild tools that used `ResultWriter<T>.Text` or `.Table`. Set `Content` to a function that takes the result and

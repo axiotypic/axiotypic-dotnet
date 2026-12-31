@@ -582,7 +582,8 @@ validator compares `--first` with `--last`, and the user types `--first abc`. Sy
 `InvalidOperationException` when the validator asks for the number. The runner shows the error in the value instead. A
 validator that throws for any other reason is a failure.
 
-If the error writer is closed or reports an I/O error, the runner keeps the exit code.
+If the error writer is closed or reports an I/O error, the runner keeps the exit code. After a cancellation it also keeps
+the code if the writer [blocks](#when-standard-error-blocks).
 
 Control characters in an error are shown as escapes, as they are [in a value](#values-in-text-and-tables). Line breaks and
 tabs stay, because a message can have several lines. The runner cannot tell your line breaks from those in data that the
@@ -623,6 +624,27 @@ the exit code. A tool that reads and runs one command line after another cannot 
 
 An `OperationCanceledException` counts as a cancellation only if the user canceled the command. Otherwise something else
 gave up, such as an `HttpClient` whose request took too long. That is a failure.
+
+### When standard error blocks
+
+A write to standard error can block, for example when a user has paused the terminal or when the program that reads the
+pipe has stopped reading. After a cancellation this cannot hold up the exit code for long:
+
+- The command has `CancellationTimeout` to end, even if it is itself waiting to write.
+- The runner then has one second to clear the display and write the last message. If the writer still blocks, the run
+  returns the same exit code without that message. With the default limit, the run ends within about 16 seconds.
+- With `Timeout.InfiniteTimeSpan`, a command that waits to write can wait for good. Only the last second has a limit.
+
+The runner writes its notice and its last message in order. It leaves out a notice that is out of date by the time the
+writer is free.
+
+A write that has begun cannot be stopped. It can end after `RunAsync` has returned, and part of a progress display can
+then stay on the screen. The runner and the display start no other write after that, so you can dispose a writer of your
+own. The write in progress may then fail, and the runner ignores that. A command that did not end in time can still write.
+
+`DisposeAsync` of a `ProgressDisplay` waits for a write in progress, and so does everything that the command writes to
+`parsed.InvocationConfiguration.Error`. Without a cancellation the runner waits for the writer too. Canceling the caller's
+token once the command has ended does not shorten a wait that has already begun.
 
 ### Cancel from your own code
 

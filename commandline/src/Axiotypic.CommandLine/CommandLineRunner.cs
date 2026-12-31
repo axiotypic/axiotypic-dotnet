@@ -19,6 +19,12 @@ namespace Axiotypic.CommandLine;
 /// error while reporting a problem leaves the exit code unchanged.
 /// </para>
 /// <para>
+/// After a cancellation, an error writer that blocks cannot hold up the result. The last message has one second to be
+/// written once the command has ended or <see cref="CancellationTimeout"/> has passed. The run then returns without it and
+/// starts no other write. A write that the writer has already begun cannot be stopped, so it can still end after the run.
+/// Without a cancellation the run waits for the writer.
+/// </para>
+/// <para>
 /// Ctrl+C and a termination signal cancel the token of a command that has one. They end the process at once if the
 /// command's action is synchronous, because such an action gets no token, and while an option's action runs before the
 /// command, because System.CommandLine does not handle signals yet.
@@ -91,6 +97,7 @@ public sealed class CommandLineRunner
     /// <see cref="Timeout.InfiniteTimeSpan"/> sets no limit.
     /// </summary>
     /// <remarks>
+    /// The run can take up to a second more, if the error writer blocks its last message.
     /// If a command runs other programs, give it longer than they have to end. Otherwise it cannot say which of them is
     /// still running.
     /// </remarks>
@@ -205,29 +212,28 @@ public sealed class CommandLineRunner
                 return await (run.HasSignal ? run.Command! : invocation).ConfigureAwait(false);
             }
 
-            run.StopProgress(finished: true);
-            await WriteErrorAsync(errors, "Canceled before the command had ended.").ConfigureAwait(false);
+            await run.EndAsync("Canceled before the command had ended.").ConfigureAwait(false);
             return CancellationExitCode;
         }
         catch (OperationCanceledException exception) when (run.Token.IsCancellationRequested || cancellationToken.IsCancellationRequested)
         {
-            run.StopProgress(finished: true);
-            await WriteErrorAsync(errors, IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
+            run.RequestStop();
+            await run.EndAsync(IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
             return CancellationExitCode;
         }
 #pragma warning disable CA1031 // The process boundary: whatever escaped, the run failed.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
-            run.StopProgress(finished: true);
+            run.RequestStop();
             var message = exception is ConfirmationRequiredException || IsExpected(exception) ? exception.Message
                 : $"{_root.HelpName ?? _root.Name} failed: {(parsed is { } && ShowsStackTrace(parsed) ? exception : $"{exception.GetType().Name}: {exception.Message}")}";
-            await WriteErrorAsync(errors, message).ConfigureAwait(false);
+            await run.EndAsync(message).ConfigureAwait(false);
             return FailureExitCode;
         }
         finally
         {
-            run.StopProgress(finished: true);
+            await run.EndAsync().ConfigureAwait(false);
         }
     }
 
@@ -249,7 +255,7 @@ public sealed class CommandLineRunner
         return output.ToString().TrimEnd('\r', '\n');
     }
 
-    internal static async Task WriteErrorAsync(TextWriter error, string message)
+    private static async Task WriteErrorAsync(TextWriter error, string message)
     {
         try
         {
