@@ -64,7 +64,7 @@ internal static class CompositeText
                 width = alignment is ['-', .. var digits] ? -Digits(digits) : Digits(alignment);
             }
 
-            return options.InLine(text.GetArgument(argument), width, colon < 0 ? null : hole[(colon + 1)..].ToString());
+            return options.InLine(text.GetArgument(argument), width, colon < 0 ? null : hole[(colon + 1)..].ToString(), nameof(text));
         }
 
         // Like string.Format, stop before another digit once the number has reached a million.

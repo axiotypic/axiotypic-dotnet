@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Content;
 
 /// <summary>Where a <see cref="MarkdownContentWriter"/> puts its images, and how the document links to them.</summary>
@@ -23,15 +25,16 @@ public sealed record ImageFolder(string Directory, string LinkPath)
     /// <summary>The path from the document to that directory.</summary>
     public string LinkPath { get; init => field = NotNull(value); } = NotNull(LinkPath);
 
-    private static string NotEmpty(string directory)
+    // The compiler gives the name that the caller knows: that of the constructor's parameter, or value for a property.
+    private static string NotEmpty(string directory, [CallerArgumentExpression(nameof(directory))] string? name = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory, name);
         return directory;
     }
 
-    private static string NotNull(string linkPath)
+    private static string NotNull(string linkPath, [CallerArgumentExpression(nameof(linkPath))] string? name = null)
     {
-        ArgumentNullException.ThrowIfNull(linkPath);
+        ArgumentNullException.ThrowIfNull(linkPath, name);
         return linkPath;
     }
 }

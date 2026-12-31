@@ -25,10 +25,19 @@ public sealed class ContentColumn<TRow>
     public Func<TRow, object?> Value { get; }
 
     /// <summary>
-    /// Where the heading and the values go. By default, a column goes to the end if it has at least one number and all its
-    /// other values are numbers or null. Other columns go to the start.
+    /// Where the heading and the values go. By default this is <see langword="null"/>, and a column goes to the end if it has at
+    /// least one number and all its other values are numbers or null. Other columns go to the start.
     /// </summary>
-    public CellAlignment? Alignment { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of those of <see cref="CellAlignment"/>.</exception>
+    public CellAlignment? Alignment
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)(value ?? CellAlignment.Start), (uint)CellAlignment.End, nameof(value));
+            field = value;
+        }
+    }
 
     /// <summary>
     /// The format of the numbers or dates, such as <c>F2</c>. If it is <see langword="null"/>, floating-point numbers follow

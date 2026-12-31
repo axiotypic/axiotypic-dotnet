@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Axiotypic.Content;
@@ -13,8 +14,14 @@ namespace Axiotypic.Content;
 /// <exception cref="ArgumentException">
 /// The link is not an absolute <c>http</c>, <c>https</c> or <c>mailto</c> address.
 /// </exception>
+/// <exception cref="ArgumentOutOfRangeException">The style is not one of the values of <see cref="RunStyle"/>.</exception>
 public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null)
 {
+    // This comes first because ToString lists the members in the order of their declarations.
+    /// <summary>How the text looks.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of those of <see cref="RunStyle"/>.</exception>
+    public RunStyle Style { get; init => field = Defined(value); } = Defined(Style);
+
     /// <summary>The text, as it is. Each writer escapes it for its own format.</summary>
     public string Text
     {
@@ -82,17 +89,24 @@ public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Text, Style, Target?.AbsoluteUri);
 
-    private static string NotNull(string text)
+    // The compiler gives each check the name that the caller knows: that of the constructor's parameter, or value for a property.
+    private static string NotNull(string text, [CallerArgumentExpression(nameof(text))] string? name = null)
     {
-        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(text, name);
         return text;
     }
 
+    private static RunStyle Defined(RunStyle style, [CallerArgumentExpression(nameof(style))] string? name = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)style, (uint)RunStyle.Code, name);
+        return style;
+    }
+
     // A value can come from somebody else, and a link such as javascript: would run it.
-    private static Uri? Allowed(Uri? target) =>
+    internal static Uri? Allowed(Uri? target, [CallerArgumentExpression(nameof(target))] string? name = null) =>
         target is null
         || (target.IsAbsoluteUri
             && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps || target.Scheme == Uri.UriSchemeMailto))
             ? target
-            : throw new ArgumentException("A link must be an absolute http, https or mailto address.", nameof(target));
+            : throw new ArgumentException("A link must be an absolute http, https or mailto address.", name);
 }
