@@ -8,6 +8,15 @@ namespace Axiotypic.Values.Units;
 /// <summary>Reads text of the form "&lt;amount&gt; &lt;unit&gt;".</summary>
 internal static class QuantityText
 {
+    /// <summary>The number style for text that a person writes, which can group digits.</summary>
+    public const NumberStyles DisplayStyle = JsonStyle | NumberStyles.AllowThousands;
+
+    /// <summary>
+    /// The number style for JSON. It has no group separators, because .NET ignores where they are and would read the
+    /// "2,5" of a decimal comma as 25.
+    /// </summary>
+    public const NumberStyles JsonStyle = NumberStyles.Float;
+
     /// <summary>
     /// Splits <paramref name="value"/> at its last space and reads the amount. The space may not be omitted, because an
     /// amount can hold spaces and letters, and a unit such as "m3" can end in a digit.
@@ -15,6 +24,7 @@ internal static class QuantityText
     /// <returns><see langword="true"/> if there is a finite amount before the unit.</returns>
     public static bool TryParse(
         [NotNullWhen(true)] string? value,
+        NumberStyles style,
         IFormatProvider? formatProvider,
         out double amount,
         out ReadOnlySpan<char> unit)
@@ -22,7 +32,6 @@ internal static class QuantityText
         var trimmed = value.AsSpan().Trim();
         var lastSpace = trimmed.LastIndexOf(' ');
 
-        const NumberStyles style = NumberStyles.Float | NumberStyles.AllowThousands;
         if (lastSpace > 0 && TryParseAmount(trimmed[..lastSpace], style, formatProvider, out amount))
         {
             unit = trimmed[(lastSpace + 1)..];
