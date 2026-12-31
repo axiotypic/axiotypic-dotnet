@@ -5,3 +5,6 @@ Log odds ratio: 1.239, 95% interval -0.452 to 2.930
 Replay: Inconclusive
   wald: Match
   nuts: Inconclusive
+Another analysis: Exploratory. The slopes of the groups look alike.
+  It follows the first record: True
+  Log odds ratio: 0.922, 95% interval -0.187 to 2.030

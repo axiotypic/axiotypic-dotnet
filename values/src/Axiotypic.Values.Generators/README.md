@@ -298,6 +298,8 @@ such a value as empty text or zero. Before you rebuild a converter with a later 
 - Define `Equals(TSelf)`, `CompareTo(TSelf)`, `GetHashCode()`, `TryFormat`, `ToString`, `Parse` or `TryParse` on the
   struct to opt out of generating that member. The generator matches by signature, not just name, and an alias, a
   qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
+- To add a rule such as trimming to your own `TryParse`, call `ValueParser.TryParseUnderlying<TSelf, T>` with the changed
+  text. Do not call `ValueParser.TryParse<TSelf>`, which calls your method again.
 - Implement `IEquatable<TSelf>.Equals` or `IComparable<TSelf>.CompareTo` explicitly and the generator emits a public
   member that calls it, so the operators use your implementation. If you change equality, override `GetHashCode()`
   too. See [Custom equality](#custom-equality).

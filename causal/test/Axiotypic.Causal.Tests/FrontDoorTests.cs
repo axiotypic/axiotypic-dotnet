@@ -24,6 +24,7 @@ public sealed class FrontDoorTests
             Assert.True(check.Report.Passed);
             Assert.Empty(check.Report.Diagnostics);
             Assert.Equal([m], check.Variables);
+            Assert.True(check.HasFormula);
             var formula = Assert.IsType<FrontDoorFormula>(check.Formula);
             Assert.Same(question, formula.Question);
             Assert.Same(check.Variables, formula.Variables);
@@ -175,6 +176,7 @@ public sealed class FrontDoorTests
             foreach (var check in new[] { unsupported.CheckFrontDoor(), unsupported.FindFrontDoorSet() })
             {
                 Assert.Null(check.Formula);
+                Assert.False(check.HasFormula);
                 Assert.Equal(unsupported.IsSupported ? FrontDoorCode.NoCausalPath : FrontDoorCode.LatentEndpoint,
                     Assert.Single(check.Report.Diagnostics).Code);
             }

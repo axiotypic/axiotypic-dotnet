@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling.Tables;
 
@@ -37,7 +38,7 @@ internal sealed class IndependenceResiduals
     // The number of dimensions to keep.
     internal int Dimensions { get; }
 
-    internal double SumOfSquares => TensorPrimitives.Sum<double>(Rows.Squares);
+    internal double SumOfSquares => PinnedPrimitives.Sum<double>(Rows.Squares);
 
     internal static IndependenceResiduals Create(CountTable table, MapOptions options, CancellationToken cancellationToken)
     {
@@ -172,8 +173,8 @@ internal sealed class IndependenceResiduals
             {
                 var residual = values[i * activeColumns.Length + j];
                 var other = columnProducts.AsSpan(j * dimensions, dimensions);
-                TensorPrimitives.MultiplyAdd(columnVectors.AsSpan(j * dimensions, dimensions), residual, products, products);
-                TensorPrimitives.MultiplyAdd(vector, residual, other, other);
+                PinnedPrimitives.MultiplyAdd(columnVectors.AsSpan(j * dimensions, dimensions), residual, products, products);
+                PinnedPrimitives.MultiplyAdd(vector, residual, other, other);
             }
         }
 
@@ -261,11 +262,11 @@ internal sealed class IndependenceResiduals
     {
         var first = vectors[..dimensions];
         for (var i = 1; i < roots.Length; i++)
-            TensorPrimitives.MultiplyAdd(vectors.Slice(i * dimensions, dimensions), -roots[i], first, first);
+            PinnedPrimitives.MultiplyAdd(vectors.Slice(i * dimensions, dimensions), -roots[i], first, first);
         for (var i = 1; i < roots.Length; i++)
         {
             var vector = vectors.Slice(i * dimensions, dimensions);
-            TensorPrimitives.MultiplyAdd(first, roots[i] / (1 + roots[0]), vector, vector);
+            PinnedPrimitives.MultiplyAdd(first, roots[i] / (1 + roots[0]), vector, vector);
         }
     }
 

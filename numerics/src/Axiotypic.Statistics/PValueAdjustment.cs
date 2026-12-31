@@ -11,9 +11,10 @@ namespace Axiotypic.Statistics;
 /// <summary>Adjusts the p-values of several tests, to allow for the number of tests.</summary>
 /// <remarks>
 /// <para>
-/// Both methods control the false discovery rate. This is the expected share of true null hypotheses among those that you
-/// reject, counted as zero if you reject none. Choose a rate, such as 0.05, and reject each hypothesis whose adjusted
-/// p-value is at most that rate. Choose the rate and the method before you see the results.
+/// <see cref="Holm(ReadOnlySpan{double})"/> limits the chance of rejecting even one true null hypothesis. The other two
+/// methods control the false discovery rate. This is the expected share of true null hypotheses among those that you
+/// reject, counted as zero if you reject none. Choose a limit, such as 0.05, and reject each hypothesis whose adjusted
+/// p-value is at most that limit. Choose the limit and the method before you see the results.
 /// </para>
 /// <para>
 /// Pass the p-values of every test that you ran, and not only the small ones. Each adjusted value depends on how many
@@ -129,6 +130,67 @@ public static class PValueAdjustment
         return BenjaminiYekutieli(pValues.AsReadOnlySpan());
     }
 
+    /// <summary>
+    /// Adjusts p-values with the method of Holm (1979), for tests that can depend on each other in any way.
+    /// </summary>
+    /// <remarks>
+    /// If you reject each hypothesis whose adjusted p-value is at most 0.05, the chance of rejecting one or more true null
+    /// hypotheses is at most 5%. With m tests, the smallest p-value is multiplied by m, the next by m − 1, and so on. A
+    /// result is never below the one before it in that order, nor above 1. The method never rejects fewer hypotheses than
+    /// the Bonferroni method, which multiplies every p-value by m. See https://www.jstor.org/stable/4615733.
+    /// </remarks>
+    /// <param name="pValues">The p-values in any order, which stay as they are.</param>
+    /// <returns>The adjusted p-values in the order of the input. The array is empty if there are no p-values.</returns>
+    /// <exception cref="NumericsArgumentException">
+    /// A p-value is NaN or outside 0 to 1. Leaving one out would change the others, so remove it yourself only if the test
+    /// was never part of the set.
+    /// </exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] p = [0.01, 0.04, 0.03];
+    /// double[] adjusted = PValueAdjustment.Holm(p); // 0.03, 0.06, 0.06
+    /// </code>
+    /// All three p-values are below 0.05, but only the first adjusted one is.
+    /// </example>
+    public static double[] Holm(ReadOnlySpan<double> pValues)
+    {
+        Validate(pValues);
+        var count = pValues.Length;
+        using var sortedBuffer = new PooledBuffer<double>(count);
+        using var positionBuffer = new PooledBuffer<int>(count);
+        var sorted = sortedBuffer.Values;
+        var positions = positionBuffer.Values;
+        Sort(pValues, sorted, positions);
+        var adjusted = new double[count];
+        var largest = 0.0;
+
+        for (var i = 0; i < count; i++)
+        {
+            largest = Math.Max(largest, Math.Min(1.0, (count - i) * sorted[i]));
+            adjusted[positions[i]] = largest;
+        }
+
+        return adjusted;
+    }
+
+    /// <summary>Adjusts a rank-one tensor of p-values with the method of Holm (1979).</summary>
+    /// <inheritdoc cref="Holm(ReadOnlySpan{double})"/>
+    [OverloadResolutionPriority(-1)]
+    public static double[] Holm(ReadOnlyTensorSpan<double> pValues)
+    {
+        using var values = new TensorSample<double>(pValues);
+        return Holm(values.Values);
+    }
+
+    /// <inheritdoc cref="Holm(ReadOnlySpan{double})"/>
+    public static double[] Holm(IReadOnlySeries<double> pValues)
+    {
+        ArgumentNullException.ThrowIfNull(pValues);
+        return Holm(pValues.AsReadOnlySpan());
+    }
+
     private static void Validate(ReadOnlySpan<double> pValues)
     {
         foreach (var value in pValues)
@@ -140,6 +202,19 @@ public static class PValueAdjustment
         }
     }
 
+    /// <summary>Copies the p-values in order of size, with the position in the input of each one.</summary>
+    private static void Sort(ReadOnlySpan<double> pValues, Span<double> sorted, Span<int> positions)
+    {
+        pValues.CopyTo(sorted);
+
+        for (var i = 0; i < positions.Length; i++)
+        {
+            positions[i] = i;
+        }
+
+        sorted.Sort(positions);
+    }
+
     /// <summary>Adjusts p-values, with a factor that is the sum of two numbers, the second far smaller.</summary>
     private static double[] StepUp(ReadOnlySpan<double> pValues, double factor, double factorRest)
     {
@@ -148,14 +223,7 @@ public static class PValueAdjustment
         using var positionBuffer = new PooledBuffer<int>(count);
         var sorted = sortedBuffer.Values;
         var positions = positionBuffer.Values;
-        pValues.CopyTo(sorted);
-
-        for (var i = 0; i < count; i++)
-        {
-            positions[i] = i;
-        }
-
-        sorted.Sort(positions);
+        Sort(pValues, sorted, positions);
         var adjusted = new double[count];
         var smallest = 1.0;
 
