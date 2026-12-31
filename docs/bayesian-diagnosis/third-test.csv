@@ -1,0 +1,301 @@
+case,fit,parameters,passed,rhat,right,detail,name,logProbabilities,rowRhat,expectedRhat,separate,settled,divergences
+delay,1,3,True,1.004,None,homes 2 2 2 2 of 5; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,,1.004,1.003,False,True,0
+line,1,3,False,1.722,RowsDiffer or Unknown,homes 2 -1 1 1 of 3; log10 share -0.9; best chain -0.1; mean off by 0.67 sd,Unknown,,1.637,1.61,False,True,0
+two-widths,1,51,False,1.529,RowsDiffer,homes 0 0 0 1 of 2; log10 share -2.9; best chain -0.0; mean off by -14.50 sd,RowsDiffer,-7.3 -7.6 -7.0 0.0,1.529,1.529,True,True,0
+two-lines,1,12,False,1.531,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.0 -0.0 -0.0 -0.0,1.005,,True,True,0
+matrix,1,49,False,1.536,RowsAgree,R-hat after alignment 1.007,RowsAgree,-0.2 0.0 -0.4 -0.1,1.005,1.006,True,True,0
+children,1,4,False,2.086,Unknown,one region,Unknown,,1.203,1.24,False,False,0
+seeds,1,26,False,1.057,None,one region,None,,1.024,,False,True,0
+pilots,1,18,False,1.533,Unknown,one region,Unknown,,1.049,1.03,False,False,0
+delay,2,3,False,1.737,RowsDiffer,homes 0 0 1 1 of 2; log10 share -0.2; best chain -0.2; mean off by -0.17 sd,RowsDiffer,-0.3 -0.3 -0.0 0.0,1.734,1.737,True,True,0
+line,2,3,False,1.385,Unknown,homes -1 -1 -1 2 of 5; log10 share -0.2; best chain -0.2; mean off by 0.24 sd,Unknown,,1.191,1.183,False,True,0
+two-widths,2,51,False,1.529,RowsDiffer,homes 1 0 0 0 of 2; log10 share -0.7; best chain -0.1; mean off by 0.20 sd,RowsDiffer,-1.1 -0.3 0.0 -0.4,1.528,1.528,True,True,0
+two-lines,2,12,False,1.529,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.0 -0.0 -0.0 -0.1,1.004,,True,True,0
+matrix,2,49,False,1.532,RowsAgree,R-hat after alignment 1.006,RowsAgree,-0.2 0.0 -0.3 -0.3,1.006,1.006,True,True,0
+children,2,4,False,2.435,Unknown,one region,Unknown,,1.767,1.772,False,False,0
+seeds,2,26,False,1.094,None,one region,None,,1.033,,False,True,0
+pilots,2,18,False,1.761,Unknown,one region,Unknown,,1.033,1.016,False,False,5
+delay,3,3,False,2.411,Stuck,homes 3 3 1 4 of 7; log10 share -7.2; best chain -9.7; mean off by 23.97 sd,Stuck,-0.0 0.0 -9.6 -16.5,2.095,2.095,True,True,0
+line,3,3,False,2.078,RowsDiffer or Unknown,homes 3 4 -1 3 of 6; log10 share -2.8; best chain -12.9; mean off by 71.45 sd,RowsDiffer,0.0 -6.3 NaN -0.0,1.81,1.8,True,True,0
+two-widths,3,51,False,1.733,Stuck or RowsDiffer,homes 0 1 0 1 of 2; log10 share -4.1; best chain -0.0; mean off by -13.03 sd,Stuck,-9.9 0.0 -9.9 -0.1,1.733,1.733,True,True,0
+two-lines,3,12,False,1.734,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.0 -0.0 -0.0 -0.0,1.005,,True,True,0
+matrix,3,49,False,1.737,RowsAgree,R-hat after alignment 1.005,RowsAgree,-0.3 -0.1 0.0 -0.2,1.004,1.005,True,True,0
+children,3,4,False,3.67,Unknown,one region,Unknown,,2.887,2.943,False,False,0
+seeds,3,26,False,1.04,None,one region,None,,1.021,,False,True,0
+pilots,3,18,False,1.436,Unknown,one region,Unknown,,1.015,1.018,False,True,7
+delay,4,3,False,1.033,None,homes 1 1 1 -1 of 3; log10 share -0.0; best chain 0.0; mean off by 0.44 sd,None,,1.033,1.032,False,True,0
+line,4,3,False,1.736,Stuck,homes 3 2 2 3 of 6; log10 share -13.7; best chain 0.0; mean off by -15.17 sd,Stuck,0.0 -31.5 -31.5 -0.0,1.737,1.737,True,True,0
+two-widths,4,51,False,1.528,Stuck,homes 1 0 0 0 of 2; log10 share -9.4; best chain 0.0; mean off by -21.17 sd,Stuck,0.0 -22.0 -22.0 -22.0,1.529,1.529,True,True,0
+two-lines,4,12,False,1.734,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.0 -0.0 0.0 -0.0,1.003,,True,True,0
+matrix,4,49,False,1.537,RowsAgree,R-hat after alignment 1.007,RowsAgree,-0.1 -0.1 -0.3 0.0,1.005,1.006,True,True,0
+children,4,4,False,3.3,Unknown,one region,Unknown,,2.496,2.151,False,False,0
+seeds,4,26,False,1.102,Unknown,one region,Unknown,,1.024,,False,True,0
+pilots,4,18,False,1.598,Unknown,one region,Unknown,,1.019,1.012,False,True,6
+delay,5,3,False,1.568,Stuck,homes -1 2 1 2 of 4; log10 share -6.3; best chain 0.0; mean off by -8.16 sd,Stuck,NaN 0.0 -14.4 -0.0,1.582,1.57,True,True,0
+line,5,3,False,1.661,Unknown,homes -1 4 4 -1 of 5; log10 share -0.6; best chain -0.1; mean off by -0.09 sd,Unknown,,1.598,1.598,False,True,0
+two-widths,5,51,False,1.529,Stuck or RowsDiffer,homes 0 0 0 1 of 2; log10 share -5.0; best chain 0.0; mean off by 4.86 sd,Stuck,0.0 -0.2 -0.2 -11.0,1.514,1.514,True,True,0
+two-lines,5,12,False,1.53,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.0 -0.0 -0.0 0.0,1.002,,True,True,0
+matrix,5,49,True,1.003,None,R-hat after alignment 1.003,None,,1.003,1.003,False,True,0
+children,5,4,False,3.564,Unknown,one region,Unknown,,4.106,3.549,False,False,0
+seeds,5,26,False,1.114,Unknown,one region,Unknown,,1.023,,False,True,0
+pilots,5,18,False,1.51,Unknown,one region,Unknown,,1.029,1.029,False,True,0
+delay,6,3,False,2.846,Stuck or RowsDiffer,homes 0 3 4 2 of 6; log10 share -3.7; best chain -13.0; mean off by 63.36 sd,RowsDiffer,0.0 -8.6 -3.4 -4.6,2.55,2.55,True,True,0
+line,6,3,False,1.735,RowsDiffer or Unknown,homes -1 2 3 2 of 4; log10 share -1.9; best chain -2.5; mean off by 22.63 sd,RowsDiffer,NaN -0.0 -4.1 0.0,1.478,1.48,True,True,0
+two-widths,6,51,False,1.735,RowsDiffer,homes 0 0 1 1 of 2; log10 share -1.5; best chain -0.0; mean off by 2.53 sd,RowsDiffer,0.0 -0.1 -3.0 -3.2,1.716,1.717,True,True,0
+two-lines,6,12,False,1.734,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.0 -0.0 0.0 -0.0,1.004,,True,True,0
+matrix,6,49,False,1.533,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.1 -0.1 0.0 -0.1,1.005,1.005,True,True,0
+children,6,4,False,3.48,Unknown,one region,Unknown,,2.378,2.271,False,True,0
+seeds,6,26,False,1.08,None,one region,None,,1.045,,False,True,0
+pilots,6,18,False,1.391,Unknown,one region,Unknown,,1.022,1.016,False,True,2
+delay,7,3,False,2.351,Stuck,homes 3 1 5 1 of 7; log10 share -7.8; best chain 0.0; mean off by -1.99 sd,Stuck,0.0 -14.3 -17.6 -14.3,2.298,2.31,True,True,0
+line,7,3,True,1.001,None,homes 1 1 1 1 of 4; log10 share -0.0; best chain 0.0; mean off by 0.02 sd,None,,1.001,1.001,False,True,0
+two-widths,7,51,True,1.003,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.0; mean off by -0.18 sd,None,,1.005,1.005,False,True,0
+two-lines,7,12,False,1.53,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.0 -0.0 -0.0 -0.0,1.005,,True,True,0
+matrix,7,49,False,1.531,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.2 0.0 -0.1 -0.2,1.004,1.005,True,True,0
+children,7,4,False,2.514,Unknown,one region,Unknown,,2.972,2.597,False,False,0
+seeds,7,26,False,1.085,None,one region,None,,1.022,,False,True,0
+pilots,7,18,False,1.379,Unknown,one region,Unknown,,1.072,1.021,False,True,2
+delay,8,3,True,1.003,None,homes 0 0 0 0 of 3; log10 share -0.0; best chain -0.0; mean off by -0.11 sd,None,,1.004,1.004,False,True,0
+line,8,3,False,1.102,Unknown,homes -1 -1 -1 0 of 5; log10 share -0.1; best chain -0.1; mean off by -0.35 sd,Unknown,,1.126,1.126,False,True,0
+two-widths,8,51,False,1.733,Stuck or RowsDiffer,homes 1 1 0 0 of 2; log10 share -3.7; best chain 0.0; mean off by -12.22 sd,RowsDiffer,0.0 -0.2 -8.9 -9.0,1.726,1.729,True,True,0
+two-lines,8,12,False,1.734,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.0 -0.0 -0.0 -0.0,1.004,,True,True,0
+matrix,8,49,False,1.737,RowsAgree,R-hat after alignment 1.008,RowsAgree,-0.2 -0.1 -0.3 0.0,1.005,1.006,True,True,0
+children,8,4,False,4.152,Unknown,one region,Unknown,,4.306,3.219,False,False,0
+seeds,8,26,False,1.024,None,one region,None,,1.016,,False,True,0
+pilots,8,18,False,1.942,Unknown,one region,Unknown,,1.044,1.016,False,True,1
+delay,9,3,False,2.025,Stuck,homes 5 5 -1 6 of 8; log10 share -15.0; best chain -0.0; mean off by -33.67 sd,Stuck,-34.2 -34.2 NaN 0.0,2.041,2.055,True,True,0
+line,9,3,False,1.683,Stuck,homes -1 5 1 5 of 6; log10 share -13.9; best chain 0.0; mean off by 92.76 sd,Stuck,-31.2 -32.0 0.0 -32.1,1.626,1.606,True,True,0
+two-widths,9,51,False,1.734,Stuck,homes 0 1 0 1 of 2; log10 share -9.1; best chain 0.0; mean off by -14.20 sd,Stuck,-21.8 0.0 -21.7 -0.0,1.733,1.733,True,True,0
+two-lines,9,12,False,1.734,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.0 0.0 -0.0 -0.0,1.004,,True,True,0
+matrix,9,49,False,1.531,RowsAgree,R-hat after alignment 1.005,RowsAgree,-0.1 -0.2 0.0 -0.3,1.005,1.004,True,True,0
+children,9,4,False,3.497,Unknown,one region,Unknown,,4.182,3.43,False,False,0
+seeds,9,26,False,1.046,None,one region,None,,1.018,,False,True,0
+pilots,9,18,False,1.483,Unknown,one region,Unknown,,1.05,1.016,False,True,3
+delay,10,3,True,1.002,None,homes 2 2 2 2 of 4; log10 share -0.0; best chain 0.0; mean off by 0.02 sd,None,,1.002,1.002,False,True,0
+line,10,3,False,1.313,Unknown,homes -1 -1 1 1 of 5; log10 share -0.5; best chain -0.1; mean off by -0.23 sd,Unknown,,1.307,1.316,False,False,0
+two-widths,10,51,False,1.528,Stuck,homes 1 0 0 0 of 2; log10 share -5.4; best chain 0.0; mean off by 4.86 sd,Stuck,-12.2 -0.0 -0.2 0.0,1.519,1.522,True,True,0
+two-lines,10,12,False,1.734,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.0 -0.0 -0.0 0.0,1.004,,True,True,0
+matrix,10,49,False,1.53,RowsAgree,R-hat after alignment 1.005,RowsAgree,-0.1 0.0 -0.2 -0.1,1.005,1.005,True,True,0
+children,10,4,False,4.254,Unknown,one region,Unknown,,4.129,3.458,False,False,0
+seeds,10,26,False,1.084,None,one region,None,,1.033,,False,True,0
+pilots,10,18,False,1.865,Unknown,one region,Unknown,,1.175,1.188,False,True,44
+delay,11,3,True,1.005,None,homes 2 2 2 2 of 4; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,,1.005,1.003,False,True,0
+line,11,3,False,1.862,RowsDiffer or Unknown,homes 0 3 -1 0 of 4; log10 share -0.3; best chain -0.3; mean off by -0.66 sd,RowsDiffer,-0.5 0.0 NaN -0.4,1.634,1.634,True,True,0
+two-widths,11,51,True,1.004,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain -1.7; mean off by 6.60 sd,None,,1.002,1.003,False,True,0
+two-lines,11,12,False,1.734,RowsAgree,R-hat after alignment 1.005,RowsAgree,-0.0 -0.0 0.0 -0.0,1.004,,True,True,0
+matrix,11,49,False,1.531,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.1 0.0 -0.3 -0.2,1.004,1.005,True,True,0
+children,11,4,False,3.082,Unknown,one region,Unknown,,2.018,1.913,False,False,0
+seeds,11,26,False,1.031,None,one region,None,,1.025,,False,True,0
+pilots,11,18,False,2.031,Unknown,one region,Unknown,,1.013,1.012,False,True,0
+delay,12,3,False,2.014,RowsDiffer or Unknown,homes 4 -1 2 4 of 7; log10 share -2.6; best chain -8.6; mean off by 14.25 sd,RowsDiffer,-0.0 NaN -5.9 0.0,1.793,1.793,True,True,0
+line,12,3,False,1.551,Unknown,homes 1 1 1 -1 of 4; log10 share -1.1; best chain -0.0; mean off by 0.12 sd,Unknown,,1.59,1.59,False,True,5
+two-widths,12,51,False,1.528,Stuck,homes 1 1 0 1 of 2; log10 share -5.5; best chain 0.0; mean off by -6.81 sd,Stuck,-0.2 0.0 -13.3 -0.1,1.528,1.528,True,True,0
+two-lines,12,12,False,1.734,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.0 0.0 -0.0 -0.0,1.003,,True,True,0
+matrix,12,49,False,1.53,RowsAgree,R-hat after alignment 1.005,RowsAgree,0.0 -0.0 -0.2 -0.1,1.006,1.007,True,True,0
+children,12,4,False,3.069,Unknown,one region,Unknown,,3.045,2.951,False,False,0
+seeds,12,26,False,1.116,Unknown,one region,Unknown,,1.045,,False,True,0
+pilots,12,18,False,2.505,Unknown,one region,Unknown,,1.337,1.216,False,True,81
+delay,13,3,False,1.179,Unknown,homes 1 1 1 -1 of 4; log10 share -0.0; best chain 0.0; mean off by 4.73 sd,Unknown,,1.292,1.182,False,False,0
+line,13,3,False,1.579,Stuck or RowsDiffer,homes 2 2 2 -1 of 5; log10 share -3.4; best chain 0.0; mean off by 5.81 sd,Unknown,,1.576,1.574,False,True,0
+two-widths,13,51,False,1.735,RowsDiffer,homes 1 0 1 0 of 2; log10 share -1.7; best chain -0.0; mean off by -3.44 sd,RowsDiffer,0.0 -4.4 -0.1 -4.5,1.727,1.726,True,True,0
+two-lines,13,12,False,1.529,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.0 -0.0 -0.0 -0.0,1.004,,True,True,0
+matrix,13,49,False,1.531,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.0 0.0 -0.1 -0.1,1.004,1.007,True,True,0
+children,13,4,False,3.224,Unknown,one region,Unknown,,3.248,3.098,False,False,0
+seeds,13,26,False,1.09,None,one region,None,,1.03,,False,True,0
+pilots,13,18,False,1.605,Unknown,one region,Unknown,,1.04,1.019,False,True,2
+delay,14,3,False,1.142,Unknown,homes -1 -1 -1 -1 of 2; log10 share -0.1; best chain 0.0; mean off by -0.02 sd,Unknown,,1.155,1.144,False,False,0
+line,14,3,True,1.001,None,homes 1 1 1 1 of 4; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,,1.002,1.002,False,True,0
+two-widths,14,51,False,1.528,Stuck,homes 1 0 0 0 of 2; log10 share -8.1; best chain 0.0; mean off by -20.65 sd,Stuck,0.0 -19.1 -19.1 -18.9,1.531,1.53,True,True,0
+two-lines,14,12,False,1.53,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.0 -0.0 0.0 -0.0,1.003,,True,True,0
+matrix,14,49,False,1.532,RowsAgree,R-hat after alignment 1.005,RowsAgree,-0.1 -0.0 0.0 -0.1,1.005,1.005,True,True,0
+children,14,4,False,2.973,Unknown,one region,Unknown,,1.92,1.378,False,True,0
+seeds,14,26,False,1.13,Unknown,one region,Unknown,,1.03,,False,True,0
+pilots,14,18,False,1.454,Unknown,one region,Unknown,,1.024,1.021,False,True,8
+delay,15,3,False,2.166,Stuck,homes 1 1 6 4 of 7; log10 share -5.2; best chain -20.4; mean off by 0.82 sd,Stuck,-12.0 -12.0 -11.2 0.0,2.332,2.346,True,True,0
+line,15,3,False,1.529,RowsDiffer,homes 4 0 4 4 of 5; log10 share -0.4; best chain -0.2; mean off by 1.07 sd,RowsDiffer,-1.0 0.0 -1.0 -1.0,1.53,1.53,True,True,0
+two-widths,15,51,False,1.733,RowsDiffer,homes 0 0 1 1 of 2; log10 share -0.6; best chain -0.1; mean off by 0.72 sd,RowsDiffer,0.0 -0.1 -0.8 -0.7,1.723,1.723,True,True,0
+two-lines,15,12,False,1.532,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.0 -0.0 0.0 -0.0,1.005,,True,True,0
+matrix,15,49,False,1.532,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.2 -0.1 -0.1 0.0,1.005,1.005,True,True,0
+children,15,4,False,3.587,Unknown,one region,Unknown,,4.198,3.198,False,False,0
+seeds,15,26,False,1.052,None,one region,None,,1.028,,False,True,0
+pilots,15,18,False,1.368,Unknown,one region,Unknown,,1.023,1.016,False,True,0
+delay,16,3,False,1.736,Stuck,homes 2 2 4 4 of 7; log10 share -6.4; best chain 0.0; mean off by 26.20 sd,Stuck,0.0 -0.0 -14.8 -14.8,1.736,1.737,True,True,0
+line,16,3,False,1.112,Unknown,homes -1 -1 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by 0.28 sd,Unknown,,1.102,1.104,False,False,0
+two-widths,16,51,True,1.002,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain -3.9; mean off by 19.22 sd,None,,1.004,1.004,False,True,0
+two-lines,16,12,False,1.531,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.0 -0.0 -0.0 -0.0,1.005,,True,True,0
+matrix,16,49,True,1.004,None,R-hat after alignment 1.004,None,,1.006,1.005,False,True,0
+children,16,4,False,4.322,Unknown,one region,Unknown,,4.246,3.732,False,False,0
+seeds,16,26,False,1.139,Unknown,one region,Unknown,,1.024,,False,True,0
+pilots,16,18,False,1.567,Unknown,one region,Unknown,,1.039,1.016,False,True,8
+delay,17,3,True,1.002,None,homes 0 0 0 0 of 3; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,,1.003,1.003,False,True,0
+line,17,3,False,1.284,Unknown,homes -1 -1 1 1 of 3; log10 share -0.1; best chain -0.0; mean off by -0.21 sd,Unknown,,1.195,1.198,False,True,0
+two-widths,17,51,False,1.528,RowsDiffer,homes 1 0 1 1 of 2; log10 share -0.8; best chain -0.1; mean off by 1.80 sd,RowsDiffer,-1.0 0.0 -1.1 -1.1,1.475,1.474,True,True,0
+two-lines,17,12,False,1.529,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.0 -0.0 -0.0 -0.0,1.004,,True,True,0
+matrix,17,49,False,1.532,RowsAgree,R-hat after alignment 1.005,RowsAgree,0.0 -0.2 -0.3 -0.1,1.004,1.005,True,True,0
+children,17,4,False,4.025,Unknown,one region,Unknown,,4.086,3.301,False,False,0
+seeds,17,26,False,1.119,Unknown,one region,Unknown,,1.026,,False,True,0
+pilots,17,18,False,1.258,Unknown,one region,Unknown,,1.02,1.009,False,True,8
+delay,18,3,False,1.734,Stuck,homes 1 2 2 1 of 4; log10 share -14.3; best chain 0.0; mean off by -23.10 sd,Stuck,-32.6 -0.0 0.0 -32.7,1.736,1.735,True,True,0
+line,18,3,False,2.152,Stuck,homes 2 -1 -1 0 of 6; log10 share -6.3; best chain 0.0; mean off by -4.47 sd,Unknown,,2.499,2.5,False,False,41
+two-widths,18,51,False,1.528,Stuck or RowsDiffer,homes 1 1 1 0 of 2; log10 share -4.7; best chain 0.0; mean off by -6.77 sd,Stuck,0.0 -0.0 -0.1 -11.2,1.528,1.528,True,True,0
+two-lines,18,12,False,1.531,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.1 -0.0 -0.0 0.0,1.004,,True,True,0
+matrix,18,49,False,1.737,RowsAgree,R-hat after alignment 1.004,RowsAgree,0.0 -0.1 -0.2 -0.1,1.004,1.004,True,True,0
+children,18,4,False,2.308,Unknown,one region,Unknown,,1.64,1.629,False,True,0
+seeds,18,26,False,1.155,Unknown,one region,Unknown,,1.017,,False,True,0
+pilots,18,18,False,1.305,Unknown,one region,Unknown,,1.057,1.052,False,True,18
+delay,19,3,False,1.528,RowsDiffer,homes 1 1 4 1 of 6; log10 share -0.9; best chain -0.1; mean off by -2.10 sd,RowsDiffer,-2.2 -2.2 0.0 -2.2,1.527,1.529,True,True,0
+line,19,3,True,1.005,None,homes 2 2 2 2 of 6; log10 share -0.0; best chain 0.0; mean off by -0.06 sd,None,,1.006,1.005,False,True,0
+two-widths,19,51,False,1.528,Stuck or RowsDiffer,homes 0 1 1 1 of 2; log10 share -4.1; best chain 0.0; mean off by -6.45 sd,Stuck,-10.0 -0.1 0.0 -0.1,1.529,1.529,True,True,0
+two-lines,19,12,False,1.734,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.0 0.0 -0.0 -0.0,1.004,,True,True,0
+matrix,19,49,False,1.531,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.1 0.0 -0.1 -0.1,1.004,1.005,True,True,0
+children,19,4,False,3.579,Unknown,one region,Unknown,,4.265,2.592,False,False,0
+seeds,19,26,False,1.075,None,one region,None,,1.025,,False,True,0
+pilots,19,18,False,1.468,Unknown,one region,Unknown,,1.018,1.019,False,True,7
+delay,20,3,True,1.001,None,homes 1 1 1 1 of 3; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,,1.002,1.003,False,True,0
+line,20,3,False,1.738,RowsDiffer,homes 0 0 1 1 of 3; log10 share -0.4; best chain -0.1; mean off by -0.48 sd,RowsDiffer,-0.3 -1.1 -0.0 0.0,1.619,1.717,True,True,0
+two-widths,20,51,False,1.733,Stuck or RowsDiffer,homes 0 1 0 1 of 2; log10 share -3.8; best chain 0.0; mean off by 9.47 sd,RowsDiffer,0.0 -8.5 -0.4 -8.4,1.685,1.685,True,True,0
+two-lines,20,12,False,1.528,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.0 -0.0 0.0 -0.0,1.005,,True,True,0
+matrix,20,49,False,1.531,RowsAgree,R-hat after alignment 1.005,RowsAgree,-0.1 0.0 -0.1 -0.3,1.004,1.006,True,True,0
+children,20,4,False,3.278,Unknown,one region,Unknown,,3.216,2.743,False,False,0
+seeds,20,26,False,1.18,Unknown,one region,Unknown,,1.04,,False,True,0
+pilots,20,18,False,1.419,Unknown,one region,Unknown,,1.031,1.018,False,True,9
+delay,21,3,False,2.841,Stuck,homes 4 1 5 3 of 6; log10 share -6.5; best chain -19.8; mean off by 61.80 sd,Stuck,-10.2 -3.5 -14.7 0.0,2.664,2.686,True,True,0
+line,21,3,False,1.984,Stuck,homes 5 1 -1 3 of 7; log10 share -12.1; best chain 0.0; mean off by 44.80 sd,Stuck,-27.9 0.0 NaN -22.5,1.936,1.931,True,True,15
+two-widths,21,51,False,1.733,Stuck or RowsDiffer,homes 1 0 0 1 of 2; log10 share -3.0; best chain 0.0; mean off by 8.28 sd,RowsDiffer,-6.5 0.0 -0.3 -6.6,1.716,1.717,True,True,0
+delay,22,3,False,2.41,RowsDiffer,homes 1 2 2 3 of 8; log10 share -0.7; best chain -0.6; mean off by -0.66 sd,RowsDiffer,-0.5 0.0 -0.0 -1.5,1.937,1.954,True,True,0
+line,22,3,True,1.001,None,homes 0 0 0 0 of 6; log10 share -0.0; best chain 0.0; mean off by -0.03 sd,None,,1.002,1.001,False,True,0
+two-widths,22,51,True,1.003,None,homes 0 0 0 0 of 2; log10 share 0.0; best chain -0.9; mean off by -2.65 sd,None,,1.004,1.004,False,True,0
+delay,23,3,False,1.639,RowsDiffer or Unknown,homes 2 3 -1 2 of 5; log10 share -0.5; best chain -0.0; mean off by 0.18 sd,RowsDiffer,-0.0 -0.9 NaN 0.0,1.64,1.639,True,True,0
+line,23,3,False,1.733,RowsDiffer,homes 3 1 3 1 of 5; log10 share -1.0; best chain -0.1; mean off by 1.47 sd,RowsDiffer,-2.2 -0.0 -2.2 0.0,1.735,1.735,True,True,0
+two-widths,23,51,False,1.528,Stuck,homes 0 0 1 0 of 2; log10 share -9.5; best chain -0.0; mean off by -21.27 sd,Stuck,-22.7 -22.6 0.0 -22.7,1.533,1.533,True,True,0
+delay,24,3,False,1.742,Stuck,homes 3 3 4 4 of 6; log10 share -9.2; best chain 0.0; mean off by -12.22 sd,Stuck,-21.3 -21.3 -0.0 0.0,1.739,1.739,True,True,0
+line,24,3,False,1.529,Stuck,homes 3 3 3 5 of 7; log10 share -7.1; best chain -0.0; mean off by 1.67 sd,Stuck,-0.0 -0.0 0.0 -16.4,1.532,1.529,True,True,0
+two-widths,24,51,False,1.734,Stuck,homes 0 0 1 1 of 2; log10 share -8.6; best chain 0.0; mean off by -13.75 sd,Stuck,-20.6 -20.3 0.0 -0.1,1.734,1.735,True,True,0
+delay,25,3,False,1.533,Stuck or RowsDiffer,homes 1 2 1 1 of 6; log10 share -3.1; best chain -0.0; mean off by -11.13 sd,RowsDiffer,-7.0 0.0 -7.0 -6.9,1.532,1.533,True,True,0
+line,25,3,False,1.751,RowsDiffer or Unknown,homes 0 2 -1 0 of 4; log10 share -2.9; best chain 0.0; mean off by 8.27 sd,RowsDiffer,0.0 -6.3 NaN -0.1,1.729,1.729,True,True,0
+two-widths,25,51,False,1.528,RowsDiffer,homes 0 1 0 0 of 2; log10 share -2.7; best chain 0.0; mean off by 3.54 sd,RowsDiffer,-0.1 -5.7 0.0 -0.4,1.524,1.524,True,True,0
+delay,26,3,True,1.008,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.06 sd,None,,1.011,1.011,False,True,0
+line,26,3,True,1.001,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.04 sd,None,,1.002,1.002,False,True,0
+two-widths,26,51,False,1.528,RowsDiffer,homes 0 1 0 0 of 2; log10 share -1.1; best chain -0.0; mean off by 0.70 sd,RowsDiffer,-0.3 -2.3 -0.2 0.0,1.522,1.522,True,True,0
+delay,27,3,False,1.532,Stuck,homes 3 3 3 1 of 7; log10 share -15.9; best chain 0.0; mean off by 87.59 sd,Stuck,-36.6 -36.6 -36.6 0.0,1.531,1.531,True,True,0
+line,27,3,False,2.841,Stuck,homes 4 2 3 1 of 7; log10 share -9.2; best chain -0.0; mean off by 3.41 sd,Stuck,-20.1 -21.0 -3.1 0.0,2.39,2.39,True,True,0
+two-widths,27,51,False,1.531,RowsDiffer,homes 1 0 0 0 of 2; log10 share -3.0; best chain 0.0; mean off by 4.08 sd,RowsDiffer,-6.5 -0.2 0.0 -0.3,1.522,1.523,True,True,0
+delay,28,3,False,2.293,Stuck,homes 2 1 0 0 of 4; log10 share -7.0; best chain -0.0; mean off by -0.22 sd,Stuck,-16.1 0.0 -12.8 -12.8,2.056,2.16,True,True,0
+line,28,3,False,2.159,Unknown,homes 3 2 -1 1 of 5; log10 share -1.1; best chain -0.1; mean off by 1.25 sd,Unknown,,1.841,1.841,False,False,0
+two-widths,28,51,False,1.529,RowsDiffer,homes 1 0 0 0 of 2; log10 share -0.5; best chain -0.1; mean off by -1.12 sd,RowsDiffer,0.0 -1.6 -1.6 -1.6,1.525,1.525,True,True,0
+delay,29,3,False,1.53,RowsDiffer,homes 2 1 1 1 of 8; log10 share -1.3; best chain -0.0; mean off by 0.75 sd,RowsDiffer,-3.1 0.0 -0.0 -0.0,1.528,1.528,True,True,0
+line,29,3,False,1.736,RowsDiffer or Unknown,homes -1 0 0 3 of 4; log10 share -0.4; best chain -0.0; mean off by -0.22 sd,RowsDiffer,NaN -0.5 -1.4 0.0,1.616,1.615,True,True,0
+two-widths,29,51,False,1.529,Stuck or RowsDiffer,homes 1 0 0 0 of 2; log10 share -3.8; best chain 0.0; mean off by -19.20 sd,Stuck,0.0 -9.3 -9.3 -9.6,1.529,1.529,True,True,0
+delay,30,3,False,2.844,Stuck,homes 2 5 3 1 of 7; log10 share -23.1; best chain -0.0; mean off by -95.47 sd,Stuck,-48.2 0.0 -45.1 -53.0,2.635,2.635,True,True,0
+line,30,3,False,1.749,Stuck or RowsDiffer,homes 4 -1 4 1 of 6; log10 share -3.8; best chain -0.0; mean off by 43.83 sd,RowsDiffer,-8.6 NaN -8.5 0.0,1.613,1.602,True,True,0
+two-widths,30,51,False,1.734,Stuck or RowsDiffer,homes 0 1 1 0 of 2; log10 share -5.0; best chain 0.0; mean off by 9.74 sd,Stuck,0.0 -10.7 -10.8 -0.1,1.589,1.593,True,True,0
+two-widths,31,51,False,1.529,Stuck,homes 1 0 0 0 of 2; log10 share -5.2; best chain 0.0; mean off by 4.80 sd,Stuck,-11.8 0.0 -0.1 -0.2,1.507,1.507,True,True,0
+two-widths,32,51,True,1.005,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.06 sd,None,,1.006,1.006,False,True,0
+two-widths,33,51,True,1.006,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.9; mean off by -2.78 sd,None,,1.004,1.004,False,True,0
+two-widths,34,51,False,1.53,Stuck,homes 1 1 0 1 of 2; log10 share -7.9; best chain 0.0; mean off by -7.05 sd,Stuck,0.0 -0.0 -19.1 -0.2,1.529,1.529,True,True,0
+two-widths,35,51,True,1.004,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain -5.5; mean off by 19.27 sd,None,,1.003,1.003,False,True,0
+two-widths,36,51,False,1.734,RowsDiffer,homes 0 0 1 1 of 2; log10 share -0.9; best chain -0.0; mean off by -1.26 sd,RowsDiffer,-2.7 -2.6 -0.0 0.0,1.683,1.682,True,True,0
+two-widths,37,51,True,1.006,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.1; mean off by -0.47 sd,None,,1.005,1.005,False,True,0
+two-widths,38,51,False,1.529,Stuck or RowsDiffer,homes 0 0 1 0 of 2; log10 share -4.7; best chain 0.0; mean off by -19.93 sd,Stuck,-11.7 -11.7 0.0 -11.6,1.528,1.528,True,True,0
+two-widths,39,51,False,1.529,RowsDiffer,homes 0 0 0 1 of 2; log10 share -1.4; best chain -0.0; mean off by -3.69 sd,RowsDiffer,-3.7 -4.0 -3.6 0.0,1.525,1.525,True,True,0
+two-widths,40,51,False,1.529,Stuck,homes 0 0 1 0 of 2; log10 share -6.2; best chain 0.0; mean off by 4.81 sd,Stuck,-0.2 -0.3 -14.0 0.0,1.473,1.474,True,True,0
+delay-groups,1,64,False,1.143,Unknown,homes 2 2 2 -1 of 5; log10 share -0.0; best chain 0.0; mean off by 3.82 sd,Unknown,,1.07,1.069,False,True,0
+line-groups,1,64,False,1.732,Stuck or RowsDiffer,homes 4 0 0 4 of 5; log10 share -4.2; best chain 0.0; mean off by -42.65 sd,Stuck,-0.3 -9.7 -9.5 0.0,1.701,1.708,True,True,0
+delay-groups,2,64,False,1.014,None,homes 1 1 1 1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.00 sd,None,,1.006,1.007,False,True,0
+line-groups,2,64,False,1.474,RowsDiffer or Unknown,homes -1 0 0 1 of 4; log10 share -2.1; best chain 0.0; mean off by 2.44 sd,RowsDiffer,NaN 0.0 -0.1 -4.7,1.39,1.408,True,True,0
+delay-groups,3,64,False,1.553,Stuck or RowsDiffer,homes 2 1 1 -1 of 4; log10 share -3.7; best chain 0.0; mean off by -17.14 sd,Unknown,,1.435,1.435,False,True,0
+line-groups,3,64,False,1.016,None,homes 3 3 3 3 of 6; log10 share -0.0; best chain 0.0; mean off by 0.01 sd,None,,1.004,1.004,False,True,0
+delay-groups,4,64,False,1.88,Unknown,homes 1 -1 1 -1 of 4; log10 share -0.9; best chain -0.0; mean off by 0.59 sd,Unknown,,1.175,1.252,False,True,0
+line-groups,4,64,False,1.529,RowsDiffer,homes 2 2 1 2 of 5; log10 share -0.4; best chain -0.1; mean off by 0.05 sd,RowsDiffer,-0.7 -0.9 -1.5 0.0,1.484,1.486,True,True,0
+delay-groups,5,64,False,1.77,Stuck or RowsDiffer,homes 1 -1 1 3 of 4; log10 share -4.5; best chain 0.0; mean off by 25.98 sd,Stuck,0.0 NaN -0.1 -10.3,1.278,1.328,True,True,0
+line-groups,5,64,False,1.529,RowsDiffer,homes 0 0 0 2 of 4; log10 share -1.1; best chain -0.3; mean off by -0.69 sd,RowsDiffer,-0.1 0.0 -0.1 -2.7,1.389,1.389,True,True,0
+delay-groups,6,64,False,1.532,Stuck or RowsDiffer,homes 1 2 2 2 of 4; log10 share -3.1; best chain 0.0; mean off by -3.83 sd,Stuck,-19.5 0.0 -7.8 -16.2,1.483,1.483,True,True,0
+line-groups,6,64,False,2.408,Stuck,homes 2 5 5 3 of 6; log10 share -12.2; best chain 0.0; mean off by 21.35 sd,Stuck,-19.9 -27.6 -27.7 0.0,1.619,1.631,True,True,0
+delay-groups,7,64,True,1.01,None,homes 1 1 1 1 of 2; log10 share 0.0; best chain 0.0; mean off by 0.00 sd,None,,1.005,1.005,False,True,0
+line-groups,7,64,False,1.734,Stuck or RowsDiffer,homes 2 1 2 1 of 5; log10 share -3.6; best chain 0.0; mean off by 9.95 sd,RowsDiffer,-8.2 0.0 -7.8 -0.0,1.653,1.676,True,True,0
+delay-groups,8,64,False,1.741,Stuck,homes 3 3 1 1 of 5; log10 share -8.0; best chain 0.0; mean off by -22.32 sd,Stuck,-0.1 0.0 -17.2 -18.3,1.567,1.582,True,True,0
+line-groups,8,64,False,1.108,Unknown,homes -1 0 -1 0 of 4; log10 share -0.0; best chain -0.0; mean off by 0.42 sd,Unknown,,1.058,1.061,False,False,0
+delay-groups,9,64,False,1.529,Stuck,homes 1 2 1 1 of 3; log10 share -6.4; best chain 0.0; mean off by 5.21 sd,Stuck,0.0 -14.8 -0.2 -0.2,1.4,1.421,True,True,0
+line-groups,9,64,False,2.41,Stuck or RowsDiffer,homes 4 4 1 5 of 7; log10 share -4.6; best chain -16.0; mean off by 31.33 sd,Stuck,-3.8 -3.9 -10.7 0.0,1.766,1.886,True,True,0
+delay-groups,10,64,True,1.005,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain 0.0; mean off by -0.04 sd,None,,1.004,1.006,False,True,0
+line-groups,10,64,False,1.733,RowsDiffer,homes 2 0 2 0 of 6; log10 share -2.2; best chain 0.0; mean off by 5.63 sd,RowsDiffer,-5.2 -0.1 -4.9 0.0,1.666,1.683,True,True,0
+delay-groups,11,64,False,1.022,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain -0.0; mean off by -0.13 sd,None,,1.024,1.029,False,True,0
+line-groups,11,64,False,1.53,RowsDiffer,homes 2 4 2 2 of 5; log10 share -0.0; best chain -0.6; mean off by 0.39 sd,RowsDiffer,-0.6 -0.5 0.0 -0.5,1.298,1.298,True,True,0
+delay-groups,12,64,False,2.202,Stuck,homes 2 -1 0 4 of 5; log10 share -15.0; best chain -0.0; mean off by 39.18 sd,RowsDiffer,-1.8 NaN 0.0 -4.2,1.351,1.369,True,True,66
+line-groups,12,64,False,2.383,Stuck,homes 4 3 1 4 of 7; log10 share -17.7; best chain 0.0; mean off by 1.04 sd,Stuck,-40.3 0.0 -4.0 -40.2,1.733,1.767,True,True,0
+delay-groups,13,64,False,1.53,Stuck,homes 1 1 1 2 of 4; log10 share -5.8; best chain 0.0; mean off by 5.05 sd,Stuck,-0.5 0.0 -0.3 -13.7,1.36,1.433,True,True,0
+line-groups,13,64,False,2.41,RowsDiffer,homes 3 1 3 4 of 6; log10 share -2.3; best chain -0.0; mean off by 1.43 sd,RowsDiffer,-5.5 0.0 -5.3 -2.4,1.473,1.557,True,True,0
+delay-groups,14,64,False,1.529,Stuck,homes 2 2 3 2 of 6; log10 share -5.6; best chain 0.0; mean off by 4.73 sd,Stuck,-0.9 0.0 -15.1 -1.0,1.468,1.469,True,True,0
+line-groups,14,64,False,1.533,RowsDiffer,homes 1 1 0 1 of 3; log10 share -0.9; best chain -0.0; mean off by -0.44 sd,RowsDiffer,0.0 -0.1 -1.3 -0.1,1.339,1.364,True,True,0
+delay-groups,15,64,False,1.537,Unknown,homes 1 1 1 -1 of 4; log10 share -3.0; best chain 0.0; mean off by 1.42 sd,RowsDiffer,-0.2 0.0 -0.1 -4.6,1.25,1.253,True,True,0
+line-groups,15,64,False,2.116,Stuck,homes -1 1 5 5 of 7; log10 share -18.0; best chain 0.0; mean off by 101.69 sd,Stuck,NaN 0.0 -36.0 -36.1,1.841,1.904,True,True,0
+delay-groups,16,64,False,1.532,Stuck,homes 2 2 2 3 of 4; log10 share -11.6; best chain 0.0; mean off by 5.78 sd,Stuck,0.0 -0.2 -0.0 -26.7,1.499,1.499,True,True,0
+line-groups,16,64,True,1.004,None,homes 3 3 3 3 of 5; log10 share -0.0; best chain 0.0; mean off by 0.04 sd,None,,1.004,1.005,False,True,0
+delay-groups,17,64,False,2.05,RowsDiffer or Unknown,homes -1 0 1 1 of 4; log10 share -1.8; best chain -0.0; mean off by -0.49 sd,RowsDiffer,NaN -4.0 0.0 -0.1,1.317,1.317,True,True,0
+line-groups,17,64,True,1.004,None,homes 1 1 1 1 of 3; log10 share -0.0; best chain -0.2; mean off by 0.79 sd,None,,1.005,1.007,False,True,0
+delay-groups,18,64,False,1.01,None,homes 0 0 0 0 of 2; log10 share -0.0; best chain -0.0; mean off by -0.28 sd,None,,1.006,1.007,False,True,0
+line-groups,18,64,False,1.53,Stuck or RowsDiffer,homes 4 4 4 1 of 7; log10 share -4.8; best chain -17.8; mean off by 5.13 sd,Stuck,-10.7 -10.6 -11.1 0.0,1.503,1.504,True,True,0
+delay-groups,19,64,False,1.024,None,homes -1 -1 -1 -1 of 2; log10 share -0.0; best chain 0.0; mean off by 0.10 sd,None,,1.014,1.014,False,True,0
+line-groups,19,64,False,1.528,Stuck or RowsDiffer,homes 3 3 5 3 of 7; log10 share -3.8; best chain 0.0; mean off by 11.32 sd,RowsDiffer,0.0 -0.4 -8.9 -0.1,1.483,1.487,True,True,0
+delay-groups,20,64,False,1.43,Unknown,homes 2 2 -1 -1 of 5; log10 share -0.1; best chain 0.0; mean off by -17.82 sd,Unknown,,1.373,1.374,False,False,0
+line-groups,20,64,False,1.678,RowsDiffer or Unknown,homes 2 2 1 -1 of 3; log10 share -1.2; best chain -0.0; mean off by 2.26 sd,RowsDiffer,-2.8 -2.4 0.0 NaN,1.464,1.522,True,True,0
+delay-groups,21,64,False,1.923,Stuck or RowsDiffer,homes -1 1 4 1 of 6; log10 share -3.7; best chain 0.0; mean off by 20.83 sd,Stuck,NaN 0.0 -9.4 -0.6,1.292,1.293,True,True,0
+line-groups,21,64,False,2.628,Stuck,homes 3 1 -1 3 of 6; log10 share -11.6; best chain -0.1; mean off by -59.84 sd,RowsDiffer,-0.3 -8.7 NaN 0.0,1.952,1.952,True,True,0
+delay-groups,22,64,False,1.503,Stuck,homes 1 1 1 0 of 3; log10 share -7.0; best chain 0.0; mean off by -6.09 sd,Unknown,,1.402,1.418,False,True,0
+line-groups,22,64,False,1.735,Stuck or RowsDiffer,homes 0 1 1 0 of 3; log10 share -3.1; best chain 0.0; mean off by -8.59 sd,RowsDiffer,-7.1 0.0 -0.1 -7.1,1.597,1.597,True,True,0
+delay-groups,23,64,False,1.791,RowsDiffer or Unknown,homes 0 -1 3 -1 of 4; log10 share -1.0; best chain -0.1; mean off by -1.12 sd,Unknown,,1.32,1.357,False,False,0
+line-groups,23,64,False,1.529,RowsDiffer,homes 1 1 1 3 of 4; log10 share -0.3; best chain -0.2; mean off by -0.13 sd,RowsDiffer,-0.4 -0.3 0.0 -0.8,1.332,1.334,True,True,0
+delay-groups,24,64,False,2.411,Stuck,homes 4 1 3 3 of 6; log10 share -9.8; best chain 0.0; mean off by 62.25 sd,Stuck,-16.4 0.0 -22.3 -22.4,1.511,1.511,True,True,0
+line-groups,24,64,False,2.123,Stuck,homes 4 1 4 -1 of 7; log10 share -17.2; best chain -0.0; mean off by 3.09 sd,Stuck,-14.9 0.0 -15.1 NaN,2.079,2.079,True,True,25
+delay-groups,25,64,False,1.681,Stuck,homes 1 2 1 -1 of 4; log10 share -8.5; best chain 0.0; mean off by 3.40 sd,Stuck,-0.1 -19.5 0.0 NaN,1.334,1.535,True,True,0
+line-groups,25,64,False,1.732,Stuck,homes 5 5 1 1 of 7; log10 share -5.2; best chain 0.0; mean off by 47.87 sd,Stuck,-11.8 -11.9 0.0 -0.2,1.611,1.682,True,True,0
+delay-groups,26,64,True,1.003,None,homes 2 2 2 2 of 3; log10 share -0.0; best chain 0.0; mean off by -0.00 sd,None,,1.004,1.005,False,True,0
+line-groups,26,64,False,1.02,None,homes 0 0 0 0 of 3; log10 share -0.0; best chain -0.0; mean off by -0.22 sd,None,,1.01,1.01,False,True,0
+delay-groups,27,64,False,1.007,None,homes 0 0 0 0 of 1; log10 share -0.0; best chain 0.0; mean off by 0.05 sd,None,,1.004,1.004,False,True,0
+line-groups,27,64,False,2.73,RowsDiffer or Unknown,homes -1 1 3 -1 of 7; log10 share -2.9; best chain -0.0; mean off by -12.50 sd,RowsDiffer,0.0 -6.1 -6.2 NaN,1.779,1.822,True,True,0
+delay-groups,28,64,False,1.733,RowsDiffer,homes 3 3 1 1 of 6; log10 share -1.1; best chain -2.7; mean off by -12.33 sd,RowsDiffer,-2.5 -2.4 0.0 -0.2,1.209,1.299,True,True,0
+line-groups,28,64,True,1.004,None,homes 1 1 1 1 of 5; log10 share -0.0; best chain 0.0; mean off by 0.00 sd,None,,1.007,1.007,False,True,0
+delay-groups,29,64,False,1.586,Stuck,homes 2 1 1 -1 of 3; log10 share -6.5; best chain -0.0; mean off by 4.74 sd,Stuck,-15.4 0.0 -0.3 NaN,1.377,1.382,True,True,0
+line-groups,29,64,True,1.006,None,homes 2 2 2 2 of 4; log10 share -0.0; best chain 0.0; mean off by 0.00 sd,None,,1.005,1.006,False,True,0
+delay-groups,30,64,False,1.486,Unknown,homes -1 2 2 -1 of 4; log10 share -2.7; best chain 0.0; mean off by -3.98 sd,RowsDiffer,NaN 0.0 -0.1 -5.3,1.258,1.259,True,True,0
+line-groups,30,64,False,2.843,Stuck,homes 2 5 3 1 of 7; log10 share -6.3; best chain 0.0; mean off by 43.06 sd,Stuck,-13.5 -11.3 -14.2 0.0,1.597,1.597,True,True,0
+delay-groups,31,64,False,1.528,RowsDiffer,homes 6 1 1 1 of 8; log10 share -0.5; best chain -0.2; mean off by -0.17 sd,RowsDiffer,-1.3 -0.2 -0.2 0.0,1.31,1.316,True,True,0
+line-groups,31,64,False,2.841,Stuck or RowsDiffer,homes 4 3 0 1 of 5; log10 share -4.1; best chain -0.0; mean off by 1.20 sd,Stuck,-3.0 -9.8 -7.8 0.0,1.544,1.556,True,True,0
+delay-groups,32,64,True,1.005,None,homes 1 1 1 1 of 5; log10 share -0.0; best chain 0.0; mean off by -0.02 sd,None,,1.004,1.005,False,True,0
+line-groups,32,64,True,1.005,None,homes 0 0 0 0 of 4; log10 share -0.0; best chain -0.0; mean off by -0.13 sd,None,,1.007,1.006,False,True,0
+delay-groups,33,64,False,2.865,Stuck,homes 0 2 3 1 of 7; log10 share -9.7; best chain 0.0; mean off by -5.66 sd,Stuck,-21.2 0.0 -20.4 -10.4,1.436,1.436,True,True,0
+line-groups,33,64,False,2.411,Stuck,homes 1 2 3 2 of 7; log10 share -25.6; best chain 0.0; mean off by -38.35 sd,Stuck,-20.8 -59.1 0.0 -59.4,1.922,1.962,True,True,0
+delay-groups,34,64,True,1.006,None,homes 1 1 1 1 of 3; log10 share 0.0; best chain 0.0; mean off by 0.02 sd,None,,1.004,1.006,False,True,0
+line-groups,34,64,False,1.529,Stuck,homes 3 3 1 3 of 5; log10 share -14.6; best chain 0.0; mean off by -16.94 sd,Stuck,0.0 -0.1 -33.6 -0.1,1.524,1.523,True,True,0
+delay-groups,35,64,False,1.766,Unknown,homes -1 2 -1 -1 of 4; log10 share -1.4; best chain -0.0; mean off by -0.86 sd,Unknown,,1.212,1.231,False,True,0
+line-groups,35,64,False,1.072,None,homes 1 -1 1 -1 of 5; log10 share -0.1; best chain -0.0; mean off by -0.18 sd,None,,1.055,1.055,False,True,0
+delay-groups,36,64,True,1.004,None,homes 3 3 3 3 of 6; log10 share 0.0; best chain 0.0; mean off by 0.01 sd,None,,1.004,1.005,False,True,0
+line-groups,36,64,False,2.912,Stuck,homes 3 1 -1 4 of 7; log10 share -9.8; best chain -0.0; mean off by 0.44 sd,Stuck,0.0 -2.8 NaN -21.8,1.7,2.214,True,True,0
+delay-groups,37,64,True,1.005,None,homes 1 1 1 1 of 3; log10 share -0.0; best chain 0.0; mean off by -0.01 sd,None,,1.006,1.006,False,True,0
+line-groups,37,64,False,1.529,RowsDiffer,homes 1 2 1 1 of 5; log10 share -1.8; best chain -0.0; mean off by -5.69 sd,RowsDiffer,-4.3 0.0 -4.4 -4.8,1.427,1.475,True,True,0
+delay-groups,38,64,False,1.466,Unknown,homes 0 0 0 0 of 1; log10 share -0.1; best chain 0.0; mean off by -0.09 sd,Unknown,,1.03,1.03,False,True,0
+line-groups,38,64,False,1.743,RowsDiffer,homes 1 2 2 1 of 6; log10 share -2.9; best chain 0.0; mean off by 3.82 sd,RowsDiffer,0.0 -6.7 -5.5 -0.3,1.599,1.607,True,True,0
+delay-groups,39,64,False,1.252,Unknown,homes 1 -1 1 -1 of 2; log10 share -0.0; best chain -0.1; mean off by -0.10 sd,Unknown,,1.116,1.115,False,True,0
+line-groups,39,64,False,3.118,Stuck,homes 6 -1 3 5 of 7; log10 share -11.8; best chain 0.0; mean off by 15.65 sd,Stuck,-26.7 NaN 0.0 -7.6,1.908,2.038,True,True,0
+delay-groups,40,64,False,1.492,Stuck,homes -1 0 1 -1 of 4; log10 share -17.9; best chain 0.0; mean off by -33.86 sd,Unknown,,1.405,1.405,False,True,0
+line-groups,40,64,False,1.446,Stuck,homes 0 -1 3 0 of 6; log10 share -5.5; best chain 0.0; mean off by 17.92 sd,Stuck,0.0 NaN -12.3 -0.5,1.385,1.41,True,True,0
+states,1,5,False,1.529,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.0 -0.0 -0.0 0.0,1.004,,True,True,0
+states,2,5,True,1.002,None,R-hat after alignment 1.002,None,,1.003,,False,True,0
+states,3,5,False,1.734,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.0 -0.0 -0.0 -0.0,1.004,,True,True,0
+states,4,5,False,1.528,RowsAgree,R-hat after alignment 1.003,RowsAgree,0.0 -0.0 -0.0 -0.0,1.002,,True,True,0
+states,5,5,False,1.528,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.0 -0.0 0.0 -0.0,1.004,,True,True,0
+states,6,5,True,1.003,None,R-hat after alignment 1.003,None,,1.002,,False,True,0
+states,7,5,False,1.733,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.1 0.0 -0.0 -0.1,1.006,,True,True,0
+states,8,5,False,1.734,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.0 0.0 -0.0 -0.0,1.004,,True,True,0
+states,9,5,False,1.531,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.0 -0.0 -0.0 0.0,1.004,,True,True,0
+states,10,5,False,1.733,RowsAgree,R-hat after alignment 1.001,RowsAgree,-0.0 -0.0 -0.0 0.0,1.004,,True,True,0
+states,11,5,True,1.002,None,R-hat after alignment 1.002,None,,1.004,,False,True,0
+states,12,5,False,1.529,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.0 -0.0 -0.0 0.0,1.003,,True,True,0
+states,13,5,False,1.529,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.0 0.0 -0.1 -0.0,1.004,,True,True,0
+states,14,5,False,1.53,RowsAgree,R-hat after alignment 1.002,RowsAgree,0.0 -0.0 -0.0 -0.0,1.002,,True,True,0
+states,15,5,False,1.529,RowsAgree,R-hat after alignment 1.001,RowsAgree,-0.0 -0.0 -0.0 0.0,1.005,,True,True,0
+states,16,5,False,1.529,RowsAgree,R-hat after alignment 1.002,RowsAgree,-0.0 0.0 -0.0 -0.0,1.002,,True,True,0
+states,17,5,False,1.734,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.0 0.0 -0.0 -0.0,1.004,,True,True,0
+states,18,5,False,1.528,RowsAgree,R-hat after alignment 1.004,RowsAgree,-0.0 0.0 -0.0 -0.0,1.005,,True,True,0
+states,19,5,False,1.529,RowsAgree,R-hat after alignment 1.003,RowsAgree,-0.0 -0.0 -0.0 0.0,1.004,,True,True,0
+states,20,5,False,1.53,RowsAgree,R-hat after alignment 1.001,RowsAgree,-0.0 -0.0 -0.0 0.0,1.004,,True,True,0

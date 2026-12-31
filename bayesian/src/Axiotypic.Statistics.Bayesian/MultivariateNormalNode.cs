@@ -146,6 +146,10 @@ internal sealed class MultivariateNormalNode
     internal int Columns => _normal.Columns;
     internal int WorkspaceLength { get; }
 
+    /// <summary>Keeps the measurements of the given rows. A mean with one value per entry must hold the same rows.</summary>
+    internal MultivariateNormalNode SelectRows(int[] rows) =>
+        new(_normal, [.. rows.SelectMany(row => _data.Skip(row * Columns).Take(Columns))]);
+
     // Subtract first to preserve small differences. Opposite signs can overflow before division by a large scale.
     private static double Standardize(double value, double mean, double scale)
     {
