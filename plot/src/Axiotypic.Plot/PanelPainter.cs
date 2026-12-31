@@ -146,10 +146,11 @@ internal static partial class PanelPainter
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout.
+            // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout. A layer can
+            // have any key, also that of a panel. A panel has no slash in its key, so the two names always differ.
             var marks = new PictureBuilder(size);
             PaintLayer(marks, layer, area, x, y, theme, cancellationToken);
-            builder.DrawPart(marks.Build(), layer.Key);
+            builder.DrawPart(marks.Build(), $"{panel.Key}/{layer.Key}");
         }
 
         return builder;

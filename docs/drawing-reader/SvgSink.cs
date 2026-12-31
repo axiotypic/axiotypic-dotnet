@@ -20,12 +20,14 @@ internal sealed class SvgSink : PictureSink
 
     private readonly XmlWriter _xml;
     private readonly SvgPlan _plan;
+    private readonly string? _idPrefix;
     private readonly Stack<(Picture Picture, bool HasElement)> _open = new();
 
-    private SvgSink(XmlWriter xml, SvgPlan plan)
+    private SvgSink(XmlWriter xml, SvgPlan plan, string? idPrefix)
     {
         _xml = xml;
         _plan = plan;
+        _idPrefix = idPrefix;
     }
 
     private double Scale => _plan.ScaleOf(_open.Peek().Picture);
@@ -40,7 +42,7 @@ internal sealed class SvgSink : PictureSink
             NewLineChars = "\n",
         };
         using var xml = XmlWriter.Create(stream, settings);
-        new SvgSink(xml, plan).WriteDocument(picture, options);
+        new SvgSink(xml, plan, options.IdPrefix).WriteDocument(picture, options);
     }
 
     public override void FillPath(Path2D path, Rgba32 color)
@@ -81,7 +83,7 @@ internal sealed class SvgSink : PictureSink
         foreach (var position in positions)
         {
             _xml.WriteStartElement("use", Svg);
-            _xml.WriteAttributeString("xlink", "href", XLink, $"#{_plan.Symbols[symbol].Id}");
+            _xml.WriteAttributeString("xlink", "href", XLink, $"#{_idPrefix}{_plan.Symbols[symbol].Id}");
             _xml.WriteAttributeString("x", SvgNumber.Format(position.X, decimals));
             _xml.WriteAttributeString("y", SvgNumber.Format(position.Y, decimals));
             _xml.WriteEndElement();
@@ -115,7 +117,7 @@ internal sealed class SvgSink : PictureSink
 
         if (id is not null)
         {
-            _xml.WriteAttributeString("xlink", "href", XLink, $"#{id}");
+            _xml.WriteAttributeString("xlink", "href", XLink, $"#{_idPrefix}{id}");
         }
 
         if (move is not null)
@@ -125,7 +127,7 @@ internal sealed class SvgSink : PictureSink
 
         if (clip is { } area)
         {
-            _xml.WriteAttributeString("clip-path", $"url(#{_plan.Clips[_plan.ShapeOf(picture, area)]})");
+            _xml.WriteAttributeString("clip-path", $"url(#{_idPrefix}{_plan.Clips[_plan.ShapeOf(picture, area)]})");
         }
 
         if (text is not null)
@@ -191,7 +193,7 @@ internal sealed class SvgSink : PictureSink
         foreach (var (symbol, use) in _plan.Symbols)
         {
             _xml.WriteStartElement("path", Svg);
-            _xml.WriteAttributeString("id", use.Id);
+            WriteId(use.Id);
             WriteShape(symbol, use.Scale, use.IsOutlined);
             _xml.WriteEndElement();
         }
@@ -199,7 +201,7 @@ internal sealed class SvgSink : PictureSink
         foreach (var (shape, id) in _plan.Clips)
         {
             _xml.WriteStartElement("clipPath", Svg);
-            _xml.WriteAttributeString("id", id);
+            WriteId(id);
             _xml.WriteStartElement("path", Svg);
             _xml.WriteAttributeString("d", shape);
             _xml.WriteEndElement();
@@ -209,13 +211,15 @@ internal sealed class SvgSink : PictureSink
         foreach (var picture in _plan.Shared)
         {
             _xml.WriteStartElement("g", Svg);
-            _xml.WriteAttributeString("id", _plan.IdOf(picture));
+            WriteId(_plan.IdOf(picture));
             WriteMarks(picture);
             _xml.WriteEndElement();
         }
 
         _xml.WriteEndElement();
     }
+
+    private void WriteId(string? id) => _xml.WriteAttributeString("id", $"{_idPrefix}{id}");
 
     private void WriteMarks(Picture picture)
     {

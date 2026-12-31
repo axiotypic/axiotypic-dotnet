@@ -33,6 +33,11 @@ public sealed class PlotLayout : IContentSource
     }
 
     /// <summary>Gets the drawing. It includes the labels as outlines.</summary>
+    /// <remarks>
+    /// The drawing has named parts, which a <see cref="PictureSink"/> or a writer can find. The name of a panel is its key, such
+    /// as <c>panel-1</c>. The name of a layer is the key of its panel, a slash and its own key, such as <c>panel-1/fit</c>. Each
+    /// layer has a part inside that of its panel, even if it shows nothing.
+    /// </remarks>
     public Picture Picture { get; }
 
     /// <summary>Gets where each panel of the figure is on the page, in the order of <see cref="Figure.Panels"/>.</summary>

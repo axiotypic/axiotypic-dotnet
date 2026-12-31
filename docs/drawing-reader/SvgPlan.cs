@@ -14,10 +14,7 @@ internal sealed class SvgPlan
 
     public SvgPlan(Picture root)
     {
-        // Every picture comes after all the pictures that it is placed in.
-        var order = new List<Picture>();
-        Visit(root);
-        order.Reverse();
+        var order = FindOrder(root);
         _pictures[root].Scale = 1;
         foreach (var picture in order)
         {
@@ -61,22 +58,6 @@ internal sealed class SvgPlan
                 }
             }
         }
-
-        void Visit(Picture picture)
-        {
-            var level = LevelSink.Read(picture);
-            _pictures.Add(picture, new());
-            _levels.Add(picture, level);
-            foreach (var (child, _, _) in Enumerable.Reverse(level.Children))
-            {
-                if (!_levels.ContainsKey(child))
-                {
-                    Visit(child);
-                }
-            }
-
-            order.Add(picture);
-        }
     }
 
     public int Depth { get; }
@@ -118,6 +99,43 @@ internal sealed class SvgPlan
             : $"translate({x} {y})";
 
         string Format(double value) => value is 0 or 1 ? value == 0 ? "0" : "1" : SvgNumber.Format(value, decimals);
+    }
+
+    /// <summary>Reads each picture once, and puts it after all the pictures that it is placed in.</summary>
+    private List<Picture> FindOrder(Picture root)
+    {
+        // Visit siblings backward, so that the reversed order is that of painting where it can be. The stack is explicit because
+        // pictures can be nested more deeply than calls.
+        var order = new List<Picture>();
+        var open = new Stack<(Picture Picture, int Next)>();
+        Open(root);
+        while (open.TryPop(out var place))
+        {
+            var (picture, next) = place;
+            if (next == 0)
+            {
+                order.Add(picture);
+                continue;
+            }
+
+            open.Push((picture, next - 1));
+            var child = _levels[picture].Children[next - 1].Picture;
+            if (!_levels.ContainsKey(child))
+            {
+                Open(child);
+            }
+        }
+
+        order.Reverse();
+        return order;
+
+        void Open(Picture picture)
+        {
+            var level = LevelSink.Read(picture);
+            _pictures.Add(picture, new());
+            _levels.Add(picture, level);
+            open.Push((picture, level.Children.Count));
+        }
     }
 
     private static void CheckDistance(Picture picture, double scale)

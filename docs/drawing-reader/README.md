@@ -4,7 +4,7 @@ Any program can read a finished `Picture`, so it can draw a chart with something
 The first user would be a WinUI control that turns a Plot figure into Windows composition shapes and animates it.
 
 **Design.** A reader derives from an abstract class, `PictureSink`, and calls one method, `Picture.Replay`. The recorded
-steps stay internal. Plot names each panel and layer with its key.
+steps stay internal. Plot gives each panel and layer a name made from its key.
 
 **Proposal.** To match single bars or points between two layouts, add item numbers later. Names cannot do that.
 
@@ -81,8 +81,8 @@ Naming the panels and layers adds to each layout:
 
 | Layout | Without names | With names |
 | --- | --- | --- |
-| Two panels and four layers | 252,208 bytes | 257,456 bytes |
-| One layer of 100,000 points | 3,370,304 bytes | 3,372,168 bytes |
+| Two panels and four layers | 252,208 bytes | 257,664 bytes |
+| One layer of 100,000 points | 3,370,304 bytes | 3,372,224 bytes |
 
 Any change in layout time was smaller than the difference between runs.
 
@@ -90,13 +90,15 @@ Any change in layout time was smaller than the difference between runs.
 
 ### Panels and layers: use the names
 
-Plot draws each panel with `DrawPart` under its key and, inside it, each layer. The sink receives `panel-1`, then `first`,
-so the names around a mark lead to the same layer in the next layout. The names do not change the SVG.
+Plot draws each panel with `DrawPart` under its key and, inside it, each layer. The sink receives `panel-1`, then
+`panel-1/first`, which leads to the same layer in the next layout. The names do not change the SVG.
 
-This has three consequences:
+A layer's name holds the key of its panel because a layer can have any key, also `panel-1`. A panel's key never has a slash,
+so no layer can have the name of a panel. `MixedSvgWriter` looks for a name at every depth, and with equal names it would
+turn the axes and labels into a bitmap too. With the panel in the name, it also finds the layer in that panel alone.
 
-- **Keys become visible.** `MixedSvgWriter` finds parts by name, so it can pick a layer by its key. It takes that name
-  from every panel.
+This has two consequences:
+
 - **Default keys follow position.** Without `WithKey`, a new first layer takes over `layer-1` and moves the others. An
   animated figure needs its own keys.
 - **Only layers have names.** Axes, grid lines, labels and the legend belong to the panel or the figure.
@@ -104,12 +106,15 @@ This has three consequences:
 Each recorded name also holds its depth. Without it, a reader could not tell whether an empty part at the end of another
 is inside it or after it.
 
+A nested picture that shows nothing where it is placed is not recorded, so its parts do not arrive. Plot is not affected,
+because each panel has at least a background.
+
 ### Bars and points: names are not enough
 
 The prototype lays out the same figure twice. In the second, the first region has fallen to zero:
 
 ```text
-panel-1 > first: 4 then 3
+panel-1/first: 4 then 3
 ```
 
 A bar of no height has no shape, so the second bar is now the first in the path. A reader that matches by position would
@@ -155,4 +160,3 @@ that format numbers and text for SVG.
 ## Still open
 
 - **Windows composition.** Draw one figure with it through the sink. It may need an operation that SVG does not.
-- **The names in a Plot figure.** Decide whether Plot promises them. Its documentation does not mention them yet.

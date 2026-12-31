@@ -25,7 +25,7 @@ using Axiotypic.Plot;
 using Axiotypic.Testing;
 
 var picture = Sales([3, 5, 2, 4], [1, 4, 6, 2]).Layout().Picture;
-var options = new SvgOptions { Title = "Sales", Description = "Two years by region, and the trend." };
+var options = new SvgOptions { Title = "Sales", Description = "Two years by region, and the trend.", IdPrefix = "sales-" };
 var (expected, actual) = (Bytes(SvgWriter.Write), Bytes(SvgSink.Write));
 var isSame = expected.AsSpan().SequenceEqual(actual);
 Console.WriteLine($"SvgWriter {expected.Length:N0} bytes, SvgSink {actual.Length:N0} bytes, {(isSame ? "identical" : "DIFFERENT")}");

@@ -5,7 +5,7 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.DrawingReader;
 
-/// <summary>Counts the shapes of each named part, under the names of all the parts around it.</summary>
+/// <summary>Counts the shapes of each named part, without those of the parts inside it. Plot gives each part its own name.</summary>
 internal sealed class PartSink : PictureSink
 {
     private readonly Stack<string> _names = new();
@@ -35,9 +35,8 @@ internal sealed class PartSink : PictureSink
 
     public override void BeginPart(string name)
     {
-        // Each name ends the path of the names around it.
-        _names.Push(_names.TryPeek(out var outer) ? $"{outer} > {name}" : name);
-        Shapes[_names.Peek()] = 0;
+        _names.Push(name);
+        Shapes[name] = 0;
     }
 
     public override void EndPart() => _ = _names.Pop();
