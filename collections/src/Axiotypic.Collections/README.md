@@ -233,6 +233,10 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 - **Repeated names.** When it reads a `ReadOnlySortedValueDictionary<string, TValue>`, it holds every value until the
   object ends, including values that a repeated name replaces. Limit the size of JSON from outside your program, or set
   `AllowDuplicateProperties` to `false` to stop at an exact repeat.
+- **Custom keys that sort as equal.** If a custom key type sorts two keys as equal but its `Equals` tells them apart, a
+  sorted dictionary can keep an earlier value for them. For example, `{"a":1,"A":2,"a":3}` can keep 2 for a key that sorts
+  without regard to case. The same applies to string keys that you read with a `JsonConverter<object>`. Without this
+  resolver, the last value wins. Make `CompareTo` and `Equals` agree, or leave out the resolver.
 - **Long collections.** `SerializeAsync` can write a collection in parts.
 - **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
   key or item type.

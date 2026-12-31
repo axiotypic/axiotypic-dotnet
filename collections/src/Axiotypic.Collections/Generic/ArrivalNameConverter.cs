@@ -23,7 +23,16 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
     // One 64-bit number, as four UTF-16 code units.
     private const int MarkLength = 4;
 
-    private static long s_arrivals;
+    // Each thread takes this many numbers at a time, so that threads seldom wait for each other.
+    private const int BlockSize = 1024;
+
+    private static long s_reserved;
+
+    [ThreadStatic]
+    private static long t_next;
+
+    [ThreadStatic]
+    private static long t_end;
 
     /// <summary>
     /// Returns a contract that marks each name, or the same contract if this cannot wrap its converter.
@@ -46,14 +55,21 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
         return options.AllowDuplicateProperties ? name[..^MarkLength] : name;
     }
 
-    public override string? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    // The serializer names the converter in an error. Name the caller's, which is the one that can be at fault.
+    public override string? ToString()
     {
-        return inner.Read(ref reader, typeToConvert, options);
+        return inner.ToString();
+    }
+
+    // The contract for a key never reads or writes a value.
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        throw new NotSupportedException();
     }
 
     public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
     {
-        inner.Write(writer, value, options);
+        throw new NotSupportedException();
     }
 
     public override string ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -64,7 +80,7 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
         // It also rejects a null name from a caller's converter.
         return name is null || !options.AllowDuplicateProperties
             ? name!
-            : string.Create(name.Length + MarkLength, (name, Interlocked.Increment(ref s_arrivals)), static (marked, state) =>
+            : string.Create(name.Length + MarkLength, (name, NextMark()), static (marked, state) =>
             {
                 state.name.CopyTo(marked);
                 for (var i = 1; i <= MarkLength; i++)
@@ -77,5 +93,17 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
     public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
     {
         inner.WriteAsPropertyName(writer, value, options);
+    }
+
+    // The numbers need not follow the order of arrival. They only have to differ, even if a read moves between threads.
+    private static long NextMark()
+    {
+        if (t_next == t_end)
+        {
+            t_end = Interlocked.Add(ref s_reserved, BlockSize);
+            t_next = t_end - BlockSize;
+        }
+
+        return t_next++;
     }
 }

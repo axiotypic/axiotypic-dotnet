@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -38,6 +39,8 @@ public sealed class ValueCollectionJsonMetadataTests
     private static readonly JsonSerializerOptions s_upperCase = new(s_reflection) { Converters = { new UpperCaseConverter() } };
 
     private static readonly JsonSerializerOptions s_objectKeys = new(s_reflection) { Converters = { new ObjectConverter() } };
+
+    private static readonly JsonSerializerOptions s_faultyKeys = new(s_reflection) { Converters = { new FaultyConverter() } };
 
     private static readonly JsonSerializerOptions s_counts = new(s_reflection) { Converters = { new CountConverter() } };
 
@@ -186,7 +189,58 @@ public sealed class ValueCollectionJsonMetadataTests
     [Fact]
     public void EveryReaderRejectsAnExactRepeatIfDuplicatesAreNotAllowed()
     {
-        AssertRejected("""{"Sorted":{"a":{"Id":1},"a":{"Id":2}}}""");
+        const string Json = """{"Sorted":{"a":{"Id":1},"a":{"Id":2},"b":{"Id":3}}}""";
+        AssertRejected(Json);
+
+        // The resolver stops at the repeat, before it reads the next name.
+        Assert.Equal("$.Sorted.a", Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Order>(Json, s_unique)).Path);
+    }
+
+    [Fact]
+    public void AManyTimesRepeatedNameStaysInOrder()
+    {
+        Assert.SkipUnless(CultureInfo.GetCultures(CultureTypes.SpecificCultures).Length > 1, "Needs culture data.");
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            Assert.SkipUnless(Comparer<string>.Default.Compare("\u00e9", "e\u0301") == 0, "This culture data orders the two names.");
+
+            // A 16-bit mark would come round again after the other name and put the last value back among the first ones.
+            var repeats = string.Join(',', Enumerable.Repeat("\"\u00e9\":1", ushort.MaxValue + 1));
+            var json = $"{{{repeats},\"e\u0301\":2,{repeats},\"\u00e9\":3}}";
+
+            var items = JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>(json, s_reflection)!;
+
+            Assert.Equal(3, Assert.Single(items).Value);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
+    public void AFaultInTheCallersKeyConverterNamesThatConverter()
+    {
+        var items = new ReadOnlySortedValueDictionary<string, int>(new Dictionary<string, int> { ["a"] = 1 });
+        var read = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>("""{"a":1}""", s_faultyKeys));
+        var write = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(items, s_faultyKeys));
+
+        Assert.Contains(nameof(FaultyConverter), read.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(FaultyConverter), write.Message, StringComparison.Ordinal);
+        _ = Assert.Throws<ArgumentNullException>(() => JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>("""{"null":1}""", s_faultyKeys));
+    }
+
+    [Fact]
+    public void ATypeThatHoldsASortedDictionaryKeepsItsGeneratedWriter()
+    {
+        // The serializer reports this choice only inside. It depends on the resolver that each contract names, keys included.
+        var info = s_generated.GetTypeInfo<Order>();
+        var usesWriter = typeof(JsonTypeInfo).GetProperty("CanUseSerializeHandler", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        Assert.NotNull(usesWriter);
+        Assert.Equal(true, usesWriter.GetValue(info));
     }
 
     private static void AssertRejected(string json)
@@ -362,6 +416,26 @@ public sealed class ValueCollectionJsonMetadataTests
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, object value, JsonSerializerOptions options)
             => writer.WritePropertyName((string)value);
+    }
+
+    private sealed class FaultyConverter : JsonConverter<string>
+    {
+        public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+            => throw new NotSupportedException();
+
+        public override string ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var name = reader.GetString()!;
+            return name == "null" ? null! : reader.Read() ? name : "";
+        }
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+        {
+            // Writes no name.
+        }
     }
 
     private sealed class UpperCaseConverter : JsonConverter<string>
