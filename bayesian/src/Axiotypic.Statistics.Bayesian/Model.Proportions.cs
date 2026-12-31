@@ -40,6 +40,11 @@ public sealed partial class Model
     /// <param name="groups">The fitted grouping. Groups without rows also receive draws.</param>
     /// <param name="dimension">The categories in shape order. Omit for numbered categories.</param>
     /// <returns>Proportions in group order. Use <see cref="Multinomial(GroupedProportions, GroupIndex)"/> to fit counts.</returns>
+    /// <remarks>
+    /// A saved file holds the keys of the groups. It also holds those of the categories, if <see cref="Dimension.ForGroups"/>
+    /// made their dimension. A model that reads the file must have the same keys. You cannot save the draws if the keys
+    /// have a type with no saved form, such as a type of your own.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The prior or grouping is null.</exception>
     /// <exception cref="ArgumentException">
     /// The name is blank or in use, the shapes do not match the model or groups, or the category dimension does not fit.
@@ -55,7 +60,7 @@ public sealed partial class Model
         }
 
         var groupDimension = Dimension.ForGroups(groups);
-        var values = DeclareProportions(name, prior, Dimension.ForCells(groupDimension, dimension), groupDimension);
+        var values = DeclareProportions(name, prior, Dimension.ForShares(groupDimension, dimension), groupDimension);
         return new GroupedProportions(values, groups, dimension);
     }
 

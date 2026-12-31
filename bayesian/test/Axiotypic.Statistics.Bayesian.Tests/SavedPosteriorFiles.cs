@@ -25,6 +25,7 @@ internal static class SavedPosteriorFiles
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
         ["named"] = () => Fit(Named()),
         ["table"] = () => Fit(Table()),
+        ["proportions"] = () => Fit(GroupedShares()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(RegressionModel()),
         ["counts"] = () => Fit(Counts()),
@@ -74,6 +75,17 @@ internal static class SavedPosteriorFiles
         var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(years), Dimension.ForGroups(sizes));
         var half = model.ZeroSumTable("half", 1, new Dimension("wave", 2), Dimension.ForGroups(sizes));
         model.Observe("y", new Normal(table.Values + half.Values, 1), [1, 2, 3, 2, 1, 0]);
+        return model;
+    }
+
+    // Shares of three modes for each of two children. Both have groupings.
+    internal static Model GroupedShares()
+    {
+        var children = GroupIndex.Create(Series.Create(["B", "A"], name: "child"), ["A", "B"]);
+        var modes = GroupIndex.Create(Series.Create([1, 2, 3], name: "mode"), [1, 2, 3]);
+        var model = new Model();
+        var p = model.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(modes));
+        model.Observe("y", new Multinomial(p, children), Response.Multinomial([[1, 0, 2], [2, 2, 1]]));
         return model;
     }
 

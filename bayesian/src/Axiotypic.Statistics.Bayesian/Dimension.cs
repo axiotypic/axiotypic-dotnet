@@ -105,6 +105,13 @@ public sealed partial class Dimension
         return new Dimension(cells.Name, cells.ElementNames!) { RowGroups = rows.Groups, ColumnGroups = columns.Groups };
     }
 
+    // The shares of each group are side by side. The parameter keeps the groups, so only the categories need a place here.
+    internal static Dimension ForShares(Dimension groups, Dimension categories)
+    {
+        var cells = ForCells(groups, categories);
+        return categories.Groups is null ? cells : new Dimension(cells.Name, cells.ElementNames!) { ColumnGroups = categories.Groups };
+    }
+
     // Reads back a table. The length is the number of cells, so each set of groups must divide it.
     internal Dimension? WithTableGroups(GroupIndex? rows, GroupIndex? columns)
     {
@@ -116,7 +123,7 @@ public sealed partial class Dimension
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
 
-    // The groups of the rows and the columns of a table, if groupings declared them.
+    // The groups of the rows and the columns of a table, if groupings declared them. Grouped proportions have only columns.
     internal GroupIndex? RowGroups { get; private init; }
 
     internal GroupIndex? ColumnGroups { get; private init; }

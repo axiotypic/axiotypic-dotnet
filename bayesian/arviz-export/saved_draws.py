@@ -503,6 +503,13 @@ class _Posterior:
         dimension = self._dimension_of(item, where, extra=sets)
         if splits and item["length"] % sets != 0:
             raise SavedDrawsError("DimensionMismatch", f"{where} needs the same number of shares in each group.")
+        if "proportionGroups" in item:
+            # The parameter has the groups of the rows, so the dimension can only have those of the columns.
+            cells = self._content["dimensions"][item["dimension"]]
+            columns = cells.get("columnSchema")
+            width = dimension.length // sets
+            if "rowSchema" in cells or (columns is not None and len(self._schemas[columns]["keys"].values) != width):
+                raise SavedDrawsError("DimensionMismatch", f"The groups of {where} do not match its shares.")
         # A model calculates the coefficients of a curve, and never samples them.
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")

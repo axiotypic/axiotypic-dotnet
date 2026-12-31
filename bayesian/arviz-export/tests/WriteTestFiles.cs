@@ -63,6 +63,12 @@ var children = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), 
 var byChild = grouped.ProportionsBy("p", new Dirichlet(2, 3, 4), children, mode);
 grouped.Observe("words", new Multinomial(byChild, children), Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]));
 
+// The categories have keys of their own, which are numbers.
+var keyed = new Model();
+var modes = GroupIndex.Create(Series.Create([1, 2, 3], name: "mode"), [1, 2, 3]);
+var byKey = keyed.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(modes));
+keyed.Observe("words", new Multinomial(byKey, children), Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]));
+
 // The rows of the second table have no groups, so the file has only those of its columns.
 var tables = new Model();
 var years = GroupIndex.Create(Series.Create([2024, 2025], name: "year"), [2024, 2025]);
@@ -76,6 +82,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["normal"] = normal.SamplePrior(60, 11),
     ["shares"] = shares.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
     ["grouped"] = grouped.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
+    ["categories"] = keyed.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
     ["hierarchical"] = Hierarchical().Sample(new NutsOptions(123) { Chains = 4, Warmup = 500, Draws = 200 })
         .Keep("beta", "school.intercept.scale", "school.correlation", "school.intercept.effect", "school.slope1.effect",
             "school.slope2.effect"),

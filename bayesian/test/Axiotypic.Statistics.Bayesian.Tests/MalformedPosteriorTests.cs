@@ -143,6 +143,8 @@ public sealed class MalformedPosteriorTests
     [InlineData("table", "DimensionMismatch", "dimensions.2", "rowSchema", "1")]
     [InlineData("table", "DimensionMismatch", "dimensions.2", "columnSchema", "2")]
     [InlineData("table", "InvalidValue", "dimensions.2", "columnSchema", "\"size\"")]
+    [InlineData("proportions", "DimensionMismatch", "dimensions.0", "columnSchema", "1")]
+    [InlineData("proportions", "DimensionMismatch", "dimensions.0", "rowSchema", "1")]
     [InlineData("hierarchical", "UnknownField", "dimensions.2", "rowGroups", "1")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "rowSchema", "1")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "elementNames", "[\"x\",\"y\",\"z\"]")]

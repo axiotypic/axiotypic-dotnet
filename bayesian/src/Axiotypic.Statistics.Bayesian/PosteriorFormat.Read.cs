@@ -1096,12 +1096,17 @@ internal static partial class PosteriorFormat
             var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
             var sets = groups?.Count ?? 1;
             var valid = transform == ParameterTransform.StickBreaking
-                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0
+                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0 &&
+                    (groups is null || HoldsShares(dimension, sets))
                 : dimension is null || dimension.Length == length;
             return valid
                 ? new ModelParameter(name, 0, length, dimension, transform, null) { ProportionGroups = groups }
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The dimension does not match the length at {field.Path}.");
         }
+
+        // The parameter has the groups of the rows, so the dimension of the shares can only have those of the columns.
+        private static bool HoldsShares(Dimension dimension, int sets) =>
+            dimension.RowGroups is null && (dimension.ColumnGroups is not { } categories || categories.Count == dimension.Length / sets);
 
         private static void CheckNames(SavedField field, IEnumerable<string> names, int count)
         {

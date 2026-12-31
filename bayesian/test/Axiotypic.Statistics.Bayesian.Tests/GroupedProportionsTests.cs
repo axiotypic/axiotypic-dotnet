@@ -122,6 +122,51 @@ public sealed class GroupedProportionsTests
         Assert.Equal(names, loaded["p"].Dimension!.ElementNames);
     }
 
+    // The names of the shares are the same for each pair of sets, so only the keys themselves differ.
+    [Fact]
+    public void SavedSharesKeepTheIdentityOfTheirCategories()
+    {
+        var numbers = GroupIndex.Create(Series.Create([1, 2], name: "mode"), [1, 2]);
+        var longs = GroupIndex.Create(Series.Create([1L, 2], name: "mode"), [1L, 2]);
+        var texts = GroupIndex.Create(Series.Create(["1", "2"], name: "mode"), ["1", "2"]);
+        var flags = GroupIndex.Create(Series.Create([true, false], name: "mode"), [true, false]);
+        var words = GroupIndex.Create(Series.Create(["True", "False"], name: "mode"), ["True", "False"]);
+        foreach (var (fitted, other) in new (GroupIndex, GroupIndex)[] { (numbers, texts), (texts, numbers), (numbers, longs), (flags, words) })
+        {
+            var loaded = Load<Posterior>(Save(Fit(Declare(Dimension.ForGroups(fitted)))));
+            Declare(Dimension.ForGroups(fitted)).Simulate(loaded, 1, Token);
+            var error = Assert.Throws<ArgumentException>(() => Declare(Dimension.ForGroups(other)).Simulate(loaded, 1, Token));
+            Assert.Contains("groups of 'p' have other keys", error.Message, StringComparison.Ordinal);
+        }
+
+        SummaryNameTests.Room[] rooms = [new("A", 1), new("B", 1)];
+        var fit = Fit(Declare(Dimension.ForGroups(GroupIndex.Create(new SummaryNameTests.Rooms(rooms), rooms))));
+        Assert.Throws<NotSupportedException>(() => Save(fit));
+    }
+
+    // Builds from before the file held the keys of the categories could write version 4 or 5.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void AFileWithoutTheKeysOfTheCategoriesLoadsButOnlyMatchesNames(int version)
+    {
+        var keys = Dimension.ForGroups(GroupIndex.Create(Series.Create(["x", "y"], name: "mode"), ["x", "y"]));
+        var names = new Dimension("mode", ["x", "y"]);
+        var fit = Fit(Declare(keys));
+        var loaded = (Posterior)Change(Save(fit), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            content["version"] = version;
+            Assert.True(content["dimensions"]![0]!.AsObject().Remove("columnSchema", out var position));
+            content["schemas"]!.AsArray().RemoveAt((int)position!);
+            content["parameters"]![0]!["proportionGroups"] = 0;
+        })();
+        Assert.Equal(fit["p"].Draws(3), loaded["p"].Draws(3));
+        Assert.Equal(fit["p"].Dimension!.ElementNames, loaded["p"].Dimension!.ElementNames);
+        Declare(names).Simulate(loaded, 1, Token);
+        Assert.Throws<ArgumentException>(() => Declare(keys).Simulate(loaded, 1, Token));
+    }
+
     [Fact]
     public void EachGroupHasItsOwnFreeCountAndUniformDensity()
     {
@@ -179,5 +224,17 @@ public sealed class GroupedProportionsTests
         Assert.Throws<ArgumentException>("distribution", () => model.Outcome("y", law, [5]));
         model.Outcome("y", law, [0, 5]);
         Assert.Equal(4, model.Compile().CoordinateCount);
+    }
+
+    private static Posterior Fit(Model model) =>
+        model.Sample(new NutsOptions(1690) { Chains = 1, Warmup = 50, Draws = 20 }, cancellationToken: Token);
+
+    private static Model Declare(Dimension mode)
+    {
+        var groups = GroupIndex.Create(Series.Create(["B", "A"], name: "child"), ["A", "B"]);
+        var model = new Model();
+        var p = model.ProportionsBy("p", new Dirichlet(2, 3), groups, mode);
+        model.Observe("words", new Multinomial(p, groups), Response.Multinomial([[3, 1], [2, 4]]));
+        return model;
     }
 }

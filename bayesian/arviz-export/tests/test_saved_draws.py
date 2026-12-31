@@ -244,6 +244,12 @@ def test_grouped_shares_need_one_total_per_child(path):
     assert_refused(file.write(path), "InvalidValue")
 
 
+def test_shares_of_categories_with_number_keys_keep_their_names():
+    shares = read_draws(FILES / "categories.axiotypic")["posterior/p"]
+    assert shares["child, mode"].values.tolist() == ["A, 1", "A, 2", "A, 3", "B, 1", "B, 2", "B, 3"]
+    np.testing.assert_allclose(shares.values.reshape(2, 30, 2, 3).sum(axis=-1), 1, rtol=0, atol=1e-12)
+
+
 def test_three_shares_need_a_valid_total_and_the_right_number_of_coordinates(path):
     file = SavedFile("shares")
     file.arrays["coordinates.0"][1] = [2, 20, 3]
@@ -691,7 +697,8 @@ def test_only_the_numbers_1_to_5_are_versions(path, version):
 @pytest.mark.parametrize("name", ACCEPTED)
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
-    newer = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5, "table": 5}
+    newer = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5, "table": 5,
+             "categories": 5}  # fmt: skip
     first = newer.get(name, 1)
     assert file.content["version"] == first
     for version in range(first, 6):
@@ -1041,6 +1048,9 @@ def remove_energy(content):
         ("prior", set_field("parameters", 0, "name", value="scale"), "RepeatedKey"),
         ("prior", set_field("parameters", 0, "lower", value=0), "UnknownField"),
         ("grouped", set_field("parameters", 0, "proportionGroups", value=1), "InvalidReference"),
+        ("categories", set_field("version", value=4), "UnknownField"),
+        ("categories", set_field("dimensions", 0, "columnSchema", value=1), "DimensionMismatch"),
+        ("categories", set_field("dimensions", 0, "rowSchema", value=1), "DimensionMismatch"),
         ("table", set_field("version", value=4), "UnknownField"),
         ("table", set_field("dimensions", 2, "trainingRows", value=True), "InvalidValue"),
         ("table", lambda content: content["dimensions"][2].pop("elementNames"), "InvalidValue"),
