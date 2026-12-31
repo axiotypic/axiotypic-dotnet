@@ -56,7 +56,7 @@ public sealed class CommandLineRunner
     /// <summary>The exit code when a command throws an exception.</summary>
     public required int FailureExitCode { get; init; }
 
-    /// <summary>The exit code when the user, or the caller's token, canceled a command that had not ended.</summary>
+    /// <summary>The exit code when the user, or the caller's token, canceled a command that had not started or not ended.</summary>
     public required int CancellationExitCode { get; init; }
 
     /// <summary>
@@ -140,8 +140,9 @@ public sealed class CommandLineRunner
     /// </remarks>
     /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
     /// <param name="cancellationToken">
-    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command,
-    /// and the command then does not start.
+    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command.
+    /// The command does not start if the token is canceled before the run, while the arguments are read or during such an
+    /// action. If it is canceled before the run, the arguments are not read either.
     /// </param>
     /// <returns>The exit code.</returns>
     public Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken) =>
@@ -152,8 +153,9 @@ public sealed class CommandLineRunner
     /// <param name="output">Gets what the command writes as its output.</param>
     /// <param name="error">Gets the errors.</param>
     /// <param name="cancellationToken">
-    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command,
-    /// and the command then does not start.
+    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command.
+    /// The command does not start if the token is canceled before the run, while the arguments are read or during such an
+    /// action. If it is canceled before the run, the arguments are not read either.
     /// </param>
     /// <returns>The exit code.</returns>
     public async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
@@ -177,6 +179,7 @@ public sealed class CommandLineRunner
         ParseResult? parsed = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ObservedAction.Observe(_root);
             var configuration = new ParserConfiguration();
             if (!AllowsResponseFiles)
@@ -184,7 +187,7 @@ public sealed class CommandLineRunner
                 configuration.ResponseFileTokenReplacer = null;
             }
 
-            var result = CommandTree.Parse(_root, args, configuration);
+            var (result, validatorFailed) = CommandTree.Parse(_root, args, configuration);
             if (result.Errors.Count > 0)
             {
                 await WriteErrorAsync(errors, string.Join(Environment.NewLine, result.Errors.Select(problem => problem.Message))).ConfigureAwait(false);
@@ -197,6 +200,9 @@ public sealed class CommandLineRunner
             }
 
             parsed = result;
+            run.SkipsPrecedingActions = validatorFailed;
+            // A validator can take time, and the caller can cancel meanwhile.
+            cancellationToken.ThrowIfCancellationRequested();
             var invocation = run.InvokeAsync(parsed);
             run.HasTask.SetResult();
             await Task.WhenAny(invocation, run.IsOver.Task).ConfigureAwait(false);

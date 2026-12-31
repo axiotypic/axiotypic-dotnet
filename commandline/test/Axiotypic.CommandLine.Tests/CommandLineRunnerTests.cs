@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Help;
 using System.CommandLine.Invocation;
 using System.Text;
 
@@ -143,6 +144,397 @@ public sealed class CommandLineRunnerTests : IDisposable
         Assert.Equal(70, await RunAsync(Tool(command), "add"));
 
         AssertWrote("", "test-tool failed: InvalidOperationException: No rows.");
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("--first", "abc", "--help")]
+    [InlineData("--first", "5", "--last", "3", "--help")]
+    public async Task Help_needs_no_value_that_a_validator_reads(params string[] args)
+    {
+        var tool = Tool(Between());
+
+        Assert.Equal(0, await RunAsync(tool, ["between", .. args]));
+
+        Assert.Contains("--first <first> (REQUIRED)", _output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_error.ToString());
+
+        // The validators are back.
+        Assert.Equal(64, await RunAsync(tool, "between", "--first", "5", "--last", "3"));
+        Assert.Equal("The first is after the last.", _error.ToString().TrimEnd());
+    }
+
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("--help")]
+    [InlineData("[suggest:3]", "--n")]
+    public async Task Information_about_the_root_needs_no_value_that_its_validator_reads(params string[] args)
+    {
+        var ran = false;
+        var name = new Option<string>("--name") { Required = true };
+        var root = new RootCommand { name };
+        // Without the option the value is null, so this throws another type than GetRequiredValue does.
+        root.Validators.Add(result =>
+        {
+            if (result.GetValue(name)!.Length > 3)
+            {
+                result.AddError("The name is too long.");
+            }
+        });
+        root.SetAction(_ => ran = true);
+
+        Assert.Equal(0, await RunAsync(Runner(root), args));
+
+        Assert.NotEmpty(_output.ToString().Trim());
+        Assert.Empty(_error.ToString());
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task The_version_still_takes_no_other_argument()
+    {
+        var name = new Option<string>("--name") { Required = true };
+        var root = new RootCommand { name };
+        root.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(64, await RunAsync(Runner(root), "--version", "--name", "Ada"));
+
+        AssertWrote("", "--version option cannot be combined with other arguments.");
+    }
+
+    [Fact]
+    public async Task A_bug_in_a_validator_is_reported_before_one_in_a_parser()
+    {
+        var day = new Option<int>("--day") { CustomParser = _ => throw new NotSupportedException("No days.") };
+        var command = new Command("add") { day };
+        command.SetAction(_ => { });
+        command.Validators.Add(_ => throw new ArgumentException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(command), "add", "--day", "3"));
+
+        AssertWrote("", "test-tool failed: ArgumentException: No rows.");
+    }
+
+    [Fact]
+    public async Task Another_type_of_exception_in_a_validator_is_a_failure_even_if_a_value_is_missing()
+    {
+        var command = Between();
+        command.Validators.Insert(0, _ => throw new NotSupportedException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(command), "between"));
+
+        AssertWrote("", "test-tool failed: NotSupportedException: No rows.");
+    }
+
+    [Theory]
+    [InlineData("option")]
+    [InlineData("argument")]
+    [InlineData("command")]
+    public async Task Help_works_whatever_has_the_validator_that_throws(string owner)
+    {
+        var day = new Option<int>("--day");
+        var file = new Argument<string>("file");
+        var show = new Command("show") { day, file };
+        show.SetAction(_ => 3);
+        switch (owner)
+        {
+            case "option":
+                day.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+                break;
+            case "argument":
+                file.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+                break;
+            default:
+                show.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+                break;
+        }
+
+        Assert.Equal(0, await RunAsync(Tool(show), "show", "a.txt", "--day", "3", "-h"));
+        Assert.Contains("--day", _output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_error.ToString());
+        Assert.Equal(70, await RunAsync(Tool(show), "show", "a.txt", "--day", "3"));
+    }
+
+    [Theory]
+    [InlineData(0, "", "--version")]
+    [InlineData(64, "--version option cannot be combined with other arguments.", "--version", "--name", "Ada")]
+    public async Task A_validator_that_the_tool_adds_to_the_version_option_cannot_stop_it(int exitCode, string error, params string[] args)
+    {
+        var name = new Option<string>("--name") { Required = true };
+        var root = new RootCommand { name };
+        root.Options.OfType<VersionOption>().Single().Validators.Insert(0, result => _ = result.GetRequiredValue(name).Length > 3 ? 0 : throw new InvalidOperationException("Short."));
+
+        Assert.Equal(exitCode, await RunAsync(Runner(root), args));
+
+        Assert.Equal(error, _error.ToString().TrimEnd());
+        Assert.Equal(exitCode == 0, _output.ToString().Length > 0);
+    }
+
+    // The user asks for information by typing the option. Whose handler answers says nothing.
+    [Theory]
+    [InlineData(70, "work")]
+    [InlineData(70, "work", "--go")]
+    [InlineData(42, "work", "--help")]
+    [InlineData(42, "work", "--go", "--help")]
+    public async Task A_command_that_shares_its_handler_with_help_still_needs_its_validator(int exitCode, params string[] args)
+    {
+        var handler = new ClearingAction(() => { }, 42);
+        var work = new Command("work") { new Option<bool>("--go") { Action = handler } };
+        work.Action = handler;
+        work.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        var root = new RootCommand { work };
+        root.Options.OfType<HelpOption>().Single().Action = handler;
+
+        Assert.Equal(exitCode, await RunAsync(Runner(root), args));
+    }
+
+    [Fact]
+    public async Task A_command_that_shares_its_handler_with_the_version_still_needs_its_validator()
+    {
+        var handler = new ClearingAction(() => { }, 42);
+        var root = new RootCommand { Action = handler };
+        root.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        root.Options.OfType<VersionOption>().Single().Action = handler;
+
+        Assert.Equal(70, await RunAsync(Runner(root)));
+        Assert.Equal(42, await RunAsync(Runner(root), "--version"));
+    }
+
+    // The last option decides which action runs, so --help is typed and yet help does not run.
+    [Fact]
+    public async Task An_option_after_help_does_not_run_after_a_validator_failed()
+    {
+        var ran = false;
+        var work = new Command("work") { new Option<bool>("--go") { Action = new ClearingAction(() => ran = true) } };
+        work.SetAction(_ => { });
+        work.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(work), "work", "--help", "--go"));
+
+        AssertWrote("", "test-tool failed: InvalidOperationException: No rows.");
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task Help_before_the_command_works_after_its_validator_failed()
+    {
+        var work = new Command("work", "Works.");
+        work.SetAction(_ => 3);
+        work.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(0, await RunAsync(Tool(work), "--help", "work"));
+
+        Assert.Contains("Works.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_error.ToString());
+    }
+
+    // System.CommandLine adds a required option to the result even if the user did not type it.
+    [Fact]
+    public async Task A_version_option_that_nobody_typed_does_not_hide_a_failed_validator()
+    {
+        var handler = new ClearingAction(() => { }, 42);
+        var root = new RootCommand { Action = handler };
+        root.Validators.Add(_ => throw new NotSupportedException("No rows."));
+        var version = root.Options.OfType<VersionOption>().Single();
+        version.Action = handler;
+        version.Required = true;
+
+        Assert.Equal(70, await RunAsync(Runner(root)));
+    }
+
+    [Fact]
+    public async Task A_validator_is_wrapped_once_however_often_it_fails()
+    {
+        var command = new Command("add");
+        command.SetAction(_ => 3);
+        command.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        var runner = Tool(command, new Command("other"));
+
+        Assert.Equal(70, await RunAsync(runner, "add"));
+        var first = Assert.Single(command.Validators);
+        Assert.Equal(70, await RunAsync(runner, "add"));
+
+        Assert.Same(first, Assert.Single(command.Validators));
+    }
+
+    // The inner run also parses again, in the middle of the outer parse that ignores validators.
+    [Fact]
+    public async Task Help_works_if_a_parser_runs_a_command_whose_validator_fails()
+    {
+        var codes = new List<int>();
+        CommandLineRunner? runner = null;
+        var work = new Command("work");
+        work.SetAction(_ => 3);
+        work.Validators.Add(_ => throw new InvalidOperationException("No work."));
+        var day = new Option<int>("--day")
+        {
+            CustomParser = _ =>
+            {
+                codes.Add(runner!.RunAsync(["work"], TextWriter.Null, TextWriter.Null).GetAwaiter().GetResult());
+                return 3;
+            },
+        };
+        var month = new Option<int>("--month");
+        month.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        runner = Runner(new RootCommand { work, new Command("show") { day, month } });
+
+        Assert.Equal(0, await RunAsync(runner, "show", "--day", "3", "--month", "4", "--help"));
+
+        Assert.Equal([70, 70], codes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Help_of_the_tool_that_keeps_parse_errors_does_not_run_after_a_validator_failed(bool throws)
+    {
+        var ran = false;
+        var work = new Command("work");
+        work.SetAction(_ => { });
+        work.Validators.Add(result =>
+        {
+            if (throws)
+            {
+                throw new InvalidOperationException("No rows.");
+            }
+
+            result.AddError("No rows.");
+        });
+        var root = new RootCommand { work };
+        root.Options.OfType<HelpOption>().Single().Action = new KeepingAction(() => ran = true);
+
+        Assert.Equal(throws ? 70 : 64, await RunAsync(Runner(root), "work", "--help"));
+        Assert.False(ran);
+    }
+
+    [Theory]
+    [InlineData(false, "work", "--log", "--help")]
+    [InlineData(true, "work", "--log", "--help")]
+    [InlineData(true, "work", "--help")] // System.CommandLine also runs the action of an option that has only its default.
+    public async Task Help_after_a_validator_failed_runs_no_action_before_it(bool isAsync, params string[] args)
+    {
+        var ran = false;
+        CommandLineAction first = isAsync ? new FirstAction((_, _) => Task.FromResult(Run())) : new FirstSynchronousAction(Run);
+        var work = new Command("work", "Works.") { new Option<bool>("--log") { Action = first, DefaultValueFactory = _ => false } };
+        work.SetAction(_ => Run());
+        work.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(0, await RunAsync(Tool(work), args));
+
+        Assert.Contains("Works.", _output.ToString(), StringComparison.Ordinal);
+        Assert.False(ran);
+
+        int Run()
+        {
+            ran = true;
+            return 11;
+        }
+    }
+
+    // The tool's own code runs in the middle of the parse that ignores validators. No other parse may ignore them.
+    [Theory]
+    [InlineData("the runner")]
+    [InlineData("another thread")]
+    [InlineData("System.CommandLine")]
+    [InlineData("another root")]
+    public async Task A_command_that_a_parser_runs_while_help_ignores_validators_keeps_its_own(string how)
+    {
+        var ran = false;
+        var codes = new List<int>();
+        CommandLineRunner? runner = null;
+        var work = new Command("work");
+        work.SetAction(_ => ran = true);
+        work.Validators.Add(result => result.AddError("Never."));
+        var root = new RootCommand();
+        var day = new Option<int>("--day")
+        {
+            CustomParser = _ =>
+            {
+                codes.Add(how switch
+                {
+                    "the runner" => runner!.RunAsync(["work"], TextWriter.Null, TextWriter.Null).GetAwaiter().GetResult(),
+                    "another thread" => Task.Run(() => runner!.RunAsync(["work"], TextWriter.Null, TextWriter.Null)).WaitAsync(s_timeout).GetAwaiter().GetResult(),
+                    "another root" => Runner(new RootCommand { work }).RunAsync(["work"], TextWriter.Null, TextWriter.Null).GetAwaiter().GetResult(),
+                    _ => root.Parse(["work"]).Errors.Count > 0 ? 64 : 42,
+                });
+                return 3;
+            },
+        };
+        var month = new Option<int>("--month") { Required = true };
+        month.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        root.Add(work);
+        root.Add(new Command("show") { day, month });
+        runner = Runner(root);
+
+        Assert.Equal(0, await RunAsync(runner, "show", "--day", "3", "--month", "4", "--help"));
+
+        // The parser runs in the first parse and again in the one without validators.
+        Assert.Equal([64, 64], codes);
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task Two_tools_that_share_a_command_never_run_it_without_its_validator()
+    {
+        var ran = false;
+        var work = new Command("work");
+        work.SetAction(_ => ran = true);
+        work.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+        var first = Runner(new RootCommand { work });
+        var second = Runner(new RootCommand { work });
+        var token = TestContext.Current.CancellationToken;
+
+        await Parallel.ForAsync(0, 2000, token, async (i, cancellationToken) =>
+        {
+            var isHelp = i % 2 == 0;
+            await using var error = new StringWriter();
+            var code = await (i % 3 == 0 ? first : second).RunAsync(isHelp ? ["work", "--help"] : ["work"], TextWriter.Null, error, cancellationToken);
+            Assert.Equal(
+                isHelp ? (0, "") : (70, $"{RootCommand.ExecutableName} failed: InvalidOperationException: No rows."),
+                (code, error.ToString().TrimEnd()));
+        });
+
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task A_command_does_not_start_after_a_directive_before_it_ends_with_a_cancellation()
+    {
+        var ran = false;
+        using var cancellation = new CancellationTokenSource();
+        var root = new RootCommand();
+        root.Directives.Add(new Directive("log")
+        {
+            Action = new FirstSynchronousAction(() =>
+            {
+                cancellation.Cancel();
+                return 0;
+            }),
+        });
+        root.SetAction(_ => ran = true);
+
+        Assert.Equal(75, await Runner(root).RunAsync(["[log]"], _output, _error, cancellation.Token));
+
+        AssertWrote("", "Canceled.");
+        Assert.False(ran);
+    }
+
+    // An action can clear parse errors too. That does not make its command a request for information.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_bug_in_a_validator_is_a_failure_even_if_the_action_clears_parse_errors(bool isOption)
+    {
+        var ran = false;
+        var action = new ClearingAction(() => ran = true);
+        var command = new Command("add") { new Option<bool>("--list") { Action = isOption ? action : null } };
+        command.Action = isOption ? null : action;
+        command.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(command), isOption ? ["add", "--list"] : ["add"]));
+
+        AssertWrote("", "test-tool failed: InvalidOperationException: No rows.");
+        Assert.False(ran);
     }
 
     /// <summary>A command whose validator compares two options.</summary>
@@ -438,6 +830,124 @@ public sealed class CommandLineRunnerTests : IDisposable
         AssertWrote("", "Canceled.");
     }
 
+    [Theory]
+    [InlineData(false, "copy")]
+    [InlineData(true, "copy")]
+    [InlineData(true, "copy", "--log")]
+    [InlineData(true, "copy", "--unknown")]
+    [InlineData(true, "copy", "--help")]
+    public async Task Nothing_runs_if_the_caller_has_already_canceled(bool isAsync, params string[] args)
+    {
+        var ran = false;
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = new FirstAction((_, _) => Run()) } };
+        copy.Validators.Add(_ => ran = true);
+        if (isAsync)
+        {
+            copy.SetAction((_, _) => Run());
+        }
+        else
+        {
+            copy.SetAction(_ => Run().Result);
+        }
+
+        Assert.Equal(75, await Tool(copy).RunAsync(args, _output, _error, new CancellationToken(canceled: true)));
+        AssertWrote("", "Canceled.");
+        Assert.False(ran);
+
+        Task<int> Run()
+        {
+            ran = true;
+            return Task.FromResult(11);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task No_action_starts_after_a_cancellation_while_the_command_line_is_read(bool isAsync)
+    {
+        var ran = false;
+        using var cancellation = new CancellationTokenSource();
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = new FirstAction((_, _) => Run()) } };
+        copy.Validators.Add(_ => cancellation.Cancel());
+        if (isAsync)
+        {
+            copy.SetAction((_, _) => Run());
+        }
+        else
+        {
+            copy.SetAction(_ => Run().Result);
+        }
+
+        Assert.Equal(75, await Tool(copy).RunAsync(["copy", "--log"], _output, _error, cancellation.Token));
+
+        AssertWrote("", "Canceled.");
+        Assert.False(ran);
+
+        Task<int> Run()
+        {
+            ran = true;
+            return Task.FromResult(11);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task No_action_starts_after_an_option_before_it_ends_with_a_cancellation(bool isOptionAsync, bool isAsync)
+    {
+        var ran = false;
+        using var cancellation = new CancellationTokenSource();
+        CommandLineAction first = isOptionAsync ? new FirstAction((_, _) => Task.FromResult(Cancel())) : new FirstSynchronousAction(Cancel);
+        var copy = new Command("copy")
+        {
+            new Option<bool>("--log") { Action = first },
+            new Option<bool>("--next") { Action = new FirstSynchronousAction(Run) },
+        };
+        if (isAsync)
+        {
+            copy.SetAction((_, _) => Task.FromResult(Run()));
+        }
+        else
+        {
+            copy.SetAction(_ => Run());
+        }
+
+        Assert.Equal(75, await Tool(copy).RunAsync(["copy", "--log", "--next"], _output, _error, cancellation.Token));
+
+        AssertWrote("", "Canceled.");
+        Assert.False(ran);
+
+        int Cancel()
+        {
+            cancellation.Cancel();
+            return 0;
+        }
+
+        int Run()
+        {
+            ran = true;
+            return 11;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_option_before_the_command_can_give_up_without_a_cancellation(bool isAsync)
+    {
+        var timeout = new TaskCanceledException("The request took too long.");
+        CommandLineAction first = isAsync ? new FirstAction((_, _) => throw timeout) : new FirstSynchronousAction(() => throw timeout);
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = first } };
+        copy.SetAction(_ => { });
+
+        Assert.Equal(70, await RunAsync(Tool(copy), "copy", "--log"));
+
+        AssertWrote("", "test-tool failed: TaskCanceledException: The request took too long.");
+    }
+
     [Fact]
     public async Task A_command_that_ends_just_after_its_time_never_gives_a_code_that_nobody_chose()
     {
@@ -684,6 +1194,9 @@ public sealed class CommandLineRunnerTests : IDisposable
         };
     }
 
+    private static CommandLineRunner Runner(RootCommand root) =>
+        new(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 };
+
     private static Command Throwing(Exception exception, bool isAsync = false)
     {
         var command = new Command("throw");
@@ -735,6 +1248,34 @@ public sealed class CommandLineRunnerTests : IDisposable
         public override bool Terminating => false;
 
         public override Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default) => run(parseResult, cancellationToken);
+    }
+
+    /// <summary>The same without a token.</summary>
+    private sealed class FirstSynchronousAction(Func<int> run) : SynchronousCommandLineAction
+    {
+        public override bool Terminating => false;
+
+        public override int Invoke(ParseResult parseResult) => run();
+    }
+
+    private sealed class KeepingAction(Action run) : SynchronousCommandLineAction
+    {
+        public override int Invoke(ParseResult parseResult)
+        {
+            run();
+            return 0;
+        }
+    }
+
+    private sealed class ClearingAction(Action run, int exitCode = 0) : SynchronousCommandLineAction
+    {
+        public override bool ClearsParseErrors => true;
+
+        public override int Invoke(ParseResult parseResult)
+        {
+            run();
+            return exitCode;
+        }
     }
 
     private sealed class CopyCanceledException(string message) : OperationCanceledException(message);

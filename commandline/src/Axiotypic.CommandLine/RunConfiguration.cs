@@ -53,6 +53,12 @@ internal sealed class RunConfiguration : InvocationConfiguration
     /// </summary>
     public TaskCompletionSource HasTask { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>
+    /// Whether a validator failed and the user asked for help, the version or completion. That still works, but no action of
+    /// the tool may run before it.
+    /// </summary>
+    public bool SkipsPrecedingActions { get; set; }
+
     /// <summary>The token that the command got. A signal cancels it, and so does the caller's.</summary>
     public CancellationToken Token { get; set; }
 
