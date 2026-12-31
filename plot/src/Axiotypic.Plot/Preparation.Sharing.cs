@@ -9,7 +9,7 @@ namespace Axiotypic.Plot;
 /// <summary>Assigns colors, patterns and marker shapes in first appearance order, before drawing any panel.</summary>
 internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
-    private readonly Dictionary<(bool Explicit, string Key), (int Index, string Panel, Layer Layer)> _entries = [];
+    private readonly Dictionary<(bool Explicit, string Key), Series> _entries = [];
     private int _next;
 
     /// <summary>Returns the number of the layer's series, or null for a rule without a title, which is not a series.</summary>
@@ -23,20 +23,55 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
         // Generated keys identify positions within a panel. They say nothing about the identity of a series.
         var byKey = shared && layer.HasOwnKey;
         var key = byKey ? layer.Key! : layer.Title;
-        if (!_entries.TryGetValue((byKey, key), out var first))
+        if (!_entries.TryGetValue((byKey, key), out var series))
         {
-            _entries.Add((byKey, key), (_next, panel, layer));
-            return _next++;
+            _entries.Add((byKey, key), series = new(_next++));
         }
 
-        if (shared && (layer.Title != first.Layer.Title || layer.Style != first.Layer.Style))
+        if (shared && series.Add(panel, layer) is { } other)
         {
             faults.Add(new(PlotDiagnosticCode.InvalidData,
-                $"Series '{MessageText.Describe(key)}' in panels '{first.Panel}' and '{panel}' needs the same title and style for a shared legend.",
+                $"Series '{MessageText.Describe(key)}' in panels '{other}' and '{panel}' needs the same title and style for a shared legend.",
                 panel, layer.Key, "legend"));
         }
 
-        return first.Index;
+        return series.Index;
+    }
+
+    /// <summary>One series, with the first of its layers that can use each setting.</summary>
+    private sealed class Series(int index)
+    {
+        private (string Panel, Layer Layer)? _first;
+        private (string Panel, Layer Layer)? _marked;
+        private (string Panel, Layer Layer)? _dashed;
+        private (string Panel, Layer Layer)? _patterned;
+
+        public int Index => index;
+
+        /// <summary>Adds a layer, and returns the panel of an earlier one that it cannot share a legend sample with, or null.</summary>
+        /// <remarks>
+        /// A line has no marker and points have no dashes, so those settings count only between two layers that can use them. They are
+        /// compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
+        /// </remarks>
+        public string? Add(string panel, Layer layer)
+        {
+            var data = layer.Data;
+            return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
+                ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, index), PanelPainter.MarkerSize(layer.Style)))
+                ?? Check(ref _dashed, data.SupportsStroke, layer => PanelPainter.Dashes(layer.Style, index))
+                ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, index));
+
+            string? Check<T>(ref (string Panel, Layer Layer)? first, bool applies, Func<Layer, T> read)
+            {
+                if (!applies)
+                {
+                    return null;
+                }
+
+                first ??= (panel, layer);
+                return EqualityComparer<T>.Default.Equals(read(first.Value.Layer), read(layer)) ? null : first.Value.Panel;
+            }
+        }
     }
 }
 
@@ -45,6 +80,9 @@ internal sealed partial class ScalePreparation
     private bool _reversed = axis?.Reversed ?? false;
 
     private string PanelKey => panel;
+
+    /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
+    public PreparedDomain? FixedLimits => _limits;
 
     private bool Specified => axis is not null || _numeric || IsCategorical;
 
@@ -61,6 +99,7 @@ internal sealed partial class ScalePreparation
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
         var tickScale = group.FirstOrDefault(scale => scale._ticks is not null);
+        var formatScale = group.FirstOrDefault(scale => scale._format is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
             : null;
@@ -93,6 +132,14 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
             }
+            else if (scale._format is not null && formatScale is not null && !scale._format.Equals(formatScale._format))
+            {
+                scale.Conflict(formatScale, PlotDiagnosticCode.InvalidData, "the same tick format");
+            }
+            else if (scale == formatScale && tickScale?._ticks?.Literal == true)
+            {
+                scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "either literal tick labels or a tick format, not both,");
+            }
 
             // Both fixed limits have the same type. As for equal data limits, one binary float
             // is enough to use short text, regardless of which panel comes first.
@@ -121,8 +168,35 @@ internal sealed partial class ScalePreparation
             scale._reversed = first._reversed;
             scale._limits = limits;
             scale._ticks = tickScale?._ticks;
+            scale._format = formatScale?._format;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;
+        }
+    }
+
+    /// <summary>Gives a group one title, for a guide that is drawn once. Panels with a shared axis each draw their own title.</summary>
+    /// <remarks>
+    /// A title that the caller set comes before the name of a column. Without one, the columns of the whole group follow the rule
+    /// for a single axis, so different names give no title.
+    /// </remarks>
+    public static void ShareTitle(ScalePreparation[] group)
+    {
+        var titled = group.FirstOrDefault(scale => scale._title is not null);
+        foreach (var scale in group.Where(scale => scale._title is not null && scale._title != titled!._title))
+        {
+            scale.Conflict(titled!, PlotDiagnosticCode.InvalidData, "the same title");
+        }
+
+        var first = group[0];
+        foreach (var scale in group)
+        {
+            first.AddName(scale._columnName);
+            first._hasSeveralNames |= scale._hasSeveralNames;
+        }
+
+        foreach (var scale in group)
+        {
+            (scale._title, scale._columnName, scale._hasSeveralNames) = (titled?._title, first._columnName, first._hasSeveralNames);
         }
     }
 
@@ -138,6 +212,7 @@ internal sealed partial class ScalePreparation
         return _kind == other._kind;
     }
 
-    private void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
-        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {name} axis.");
+    /// <summary>Reports a setting in which this panel differs from an earlier one that shares the scale.</summary>
+    public void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
+        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {Place}.");
 }

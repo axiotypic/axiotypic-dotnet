@@ -145,6 +145,7 @@
     <Project Path="numerics/src/Axiotypic.Statistics.FSharp/Axiotypic.Statistics.FSharp.fsproj" />
     <Project Path="numerics/src/Axiotypic.Statistics.Forecasting/Axiotypic.Statistics.Forecasting.csproj" />
     <Project Path="numerics/src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj" />
+    <Project Path="numerics/src/Axiotypic.Statistics.ItemResponse/Axiotypic.Statistics.ItemResponse.csproj" />
     <Project Path="numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
     <Project Path="numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
     <Project Path="numerics/test/Axiotypic.DataFrames.Arrow.Tests/Axiotypic.DataFrames.Arrow.Tests.csproj" />
@@ -167,6 +168,8 @@
     <Project Path="numerics/test/Axiotypic.Statistics.Forecasting.FSharp.Tests/Axiotypic.Statistics.Forecasting.FSharp.Tests.fsproj" />
     <Project Path="numerics/test/Axiotypic.Statistics.Forecasting.Tests/Axiotypic.Statistics.Forecasting.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Statistics.GaussianProcesses.Tests/Axiotypic.Statistics.GaussianProcesses.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.Statistics.ItemResponse.FSharp.Tests/Axiotypic.Statistics.ItemResponse.FSharp.Tests.fsproj" />
+    <Project Path="numerics/test/Axiotypic.Statistics.ItemResponse.Tests/Axiotypic.Statistics.ItemResponse.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Statistics.Modeling.FSharp.Tests/Axiotypic.Statistics.Modeling.FSharp.Tests.fsproj" />
     <Project Path="numerics/test/Axiotypic.Statistics.Modeling.Tests/Axiotypic.Statistics.Modeling.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Statistics.Regression.FSharp.Tests/Axiotypic.Statistics.Regression.FSharp.Tests.fsproj" />

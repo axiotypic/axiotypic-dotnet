@@ -52,9 +52,10 @@ public sealed partial class UpdateModel
         if (!_inputs.TryGetValue(name, out var input))
         {
             var variable = _source[name];
-            var node = _graph.UpdateInput(variable.Length, variable.Dimension);
+            var node = _graph.UpdateInput(variable.CoordinateCount, variable.IsProportions ? null : variable.Dimension);
             // A unit interval value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
             var value = variable.ColumnSupports is { } supports ? Model.FittedColumns(node, supports)
+                : variable.IsProportions ? StickBreaking.Values(node, variable.Dimension!)
                 : variable.KeepsLogOdds ? Functions.Logistic(node) : node;
             input = (value, node.Offset);
             _inputs.Add(name, input);
@@ -96,6 +97,14 @@ public sealed partial class UpdateModel
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _graph.ParameterBy(name, prior, groups);
 
+    /// <inheritdoc cref="Model.ProportionsBy"/>
+    public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
+        _graph.ProportionsBy(name, prior, groups, dimension);
+
+    /// <inheritdoc cref="Model.Proportions"/>
+    public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
+        _graph.Proportions(name, prior, dimension);
+
     /// <summary>Draws a new coefficient for each column of a design from any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _graph.Coefficients(name, schema, prior);
@@ -117,6 +126,11 @@ public sealed partial class UpdateModel
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
         _graph.Observe(name, distribution, observed);
 
+    /// <inheritdoc cref="Model.Observe(string, RealDistribution, ReadOnlySpan{ValueRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<ValueRange> observed) =>
+        _graph.Observe(name, distribution, observed);
+
     /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
     public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
         ReadOnlySpan<int> trials = default) =>
@@ -135,6 +149,10 @@ public sealed partial class UpdateModel
     /// <summary>Adds new counts of successes in known trials.</summary>
     /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
+        _graph.Observe(name, distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, Multinomial, MultinomialResponse)"/>
+    public void Observe(string name, Multinomial distribution, MultinomialResponse counts) =>
         _graph.Observe(name, distribution, counts);
 
     /// <summary>Adds a log probability for each row of category counts.</summary>
@@ -176,6 +194,10 @@ public sealed partial class UpdateModel
 
     /// <summary>Declares future counts of successes in known trials, without adding evidence.</summary>
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
+        _graph.Outcome(name, distribution, trials);
+
+    /// <inheritdoc cref="Model.Outcome(string, Multinomial, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Multinomial distribution, ReadOnlySpan<int> trials) =>
         _graph.Outcome(name, distribution, trials);
 
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>

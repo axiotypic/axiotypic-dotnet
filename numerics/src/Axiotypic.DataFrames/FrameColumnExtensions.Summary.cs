@@ -113,14 +113,9 @@ public static partial class FrameColumnExtensions
         ValidateMissing(missing);
         return new(outputName, (groups, name) =>
         {
-            var series = groups.Source.Typed(column);
-            if (numeric && FrameSeries<T>.Categories(series, "frame") is { IsEmpty: false })
-            {
-                throw new InvalidOperationException(
-                    $"Column '{MessageText.Describe(column.Name)}' is categorical. This summary requires numeric measurements.");
-            }
-
-            var values = FrameSeries<T>.Values(series, "frame");
+            var values = numeric
+                ? Measurements(groups.Source, column, "frame")
+                : groups.Source.Values(column);
             var result = new TResult[groups.Count];
             var absent = Series.Missing<TResult>();
             // Reuse one buffer and preserve input order, including for sums that depend on rounding.
@@ -155,7 +150,18 @@ public static partial class FrameColumnExtensions
         });
     }
 
-    private static void ValidateMissing(Missing missing)
+    /// <summary>Gets the values of a column to calculate with. The numbers of a categorical column are codes.</summary>
+    internal static ReadOnlySpan<T> Measurements<T>(FrameColumnIndex source, ColumnRef<T> column, string parameterName)
+        where T : IEquatable<T>
+    {
+        var series = source.Typed(column, parameterName);
+        return FrameSeries<T>.Categories(series, parameterName) is { IsEmpty: false }
+            ? throw new InvalidOperationException(
+                $"Column '{MessageText.Describe(column.Name)}' is categorical. This calculation requires numeric measurements.")
+            : FrameSeries<T>.Values(series, parameterName);
+    }
+
+    internal static void ValidateMissing(Missing missing)
     {
         if (!Enum.IsDefined(missing))
         {

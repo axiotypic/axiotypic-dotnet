@@ -13,6 +13,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// <remarks>
 /// Keep time and rate in matching units. At three arrivals per hour the mean wait is 1/3 hour, or 20 minutes. The
 /// probability of waiting more than t hours is exp(−3t).
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3667.htm">
+/// the exponential distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 public sealed class ExponentialDistribution : ContinuousDistribution
 {

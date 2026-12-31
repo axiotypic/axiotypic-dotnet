@@ -3,7 +3,7 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="Fixtures/python.arrow" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures/*.arrow" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.DataFrames.Arrow/Axiotypic.DataFrames.Arrow.csproj" />
   </ItemGroup>
 </Project>

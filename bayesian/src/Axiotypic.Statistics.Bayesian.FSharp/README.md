@@ -103,7 +103,7 @@ of zero or ten successes in ten trials in the same new group.
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
 score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates a
 sensor's bias and the noise in a single reading. [Rethinking][rethinking] translates models from *Statistical
-Rethinking*.
+Rethinking*. [BehaviorModels][behavior-models] has models of forgetting, signal detection and learning from rewards.
 
 [ItemResponse][item-response] estimates how hard each word is, how well it separates children and how able each child is.
 It scores new children and looks for pairs of words that the model does not explain.
@@ -311,10 +311,10 @@ See an [example in both languages][loops].
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The built-in distributions are `Normal`, `HalfNormal`,
-`LogNormal`, `Beta`, `Uniform`, `Gamma`, `Exponential`, `StudentT` and `HalfStudentT`. `parameterOn` declares one value
-per element of a named dimension, and `parameterBy` one per fitted group. Inputs can be floats or expressions, except
-that `Uniform` takes two fixed finite floats in increasing order. Use `parameter "sigma" (Uniform(0., 50.))`
-for a scale between 0 and 50. With `observeValues`, both endpoints are allowed.
+`LogNormal`, `Beta`, `Uniform`, `Gamma`, `InverseGamma`, `Exponential`, `StudentT` and `HalfStudentT`. `parameterOn`
+declares one value per element of a named dimension, and `parameterBy` one per fitted group. Inputs can be floats or
+expressions, except that `Uniform` takes two fixed finite floats in increasing order. Use
+`parameter "sigma" (Uniform(0., 50.))` for a scale between 0 and 50. With `observeValues`, both endpoints are allowed.
 
 ```fsharp
 let spreads =
@@ -373,6 +373,7 @@ let line (x: float array) (y: float array) =
 | `studentT 4. 0. 1.` | Four degrees of freedom, center zero and scale 1 give variance 2 and heavier tails than a normal. |
 | `halfStudentT 4. 1.` | Take the absolute value of a centered t draw. Large values are more plausible than with `halfNormal 1.`. |
 | `gamma 6. 2.` | Divide shape 6 by rate 2 for a mean of 3. |
+| `inverseGamma 3. 1.` | Take the reciprocal of a gamma draw with shape 3 and rate 1. The mean is 1 / (3 − 1) = 0.5. |
 | `exponential 4.` | With four events per hour, the average wait is 1/4 hour. |
 | `beta 2. 6.` | A probability with mean 2 / (2 + 6) = 0.25. |
 | `binomial 0.25` | Each trial has probability 0.25 of success. The response supplies the number of trials. |
@@ -597,10 +598,11 @@ open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Statistics.GaussianProcesses
 
-let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+// Inputs from 0 to 10, and length scales from 2.5 to 6.5
+let basis = HilbertSpaceBasis.ForLengthScales(0., 10., 2.5, 6.5)
 let curve =
     bayes {
-        let! length = parameter "length" (logNormal (log 4.) 0.25)
+        let! length = parameter "length" (inverseGamma 17. 65.)
         let! sd = parameter "sd" (HalfNormal 1.)
         let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
         do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
@@ -948,6 +950,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
 [item-response]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ItemResponse/README.md
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
+[behavior-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/BehaviorModels/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output
 [change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
@@ -963,7 +966,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-probability
-[modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md
+[modeling]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/write-a-formula.html
 [core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-rate
 [core-curve-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#predict-and-update-from-a-fitted-curve
 [core-basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#choose-the-interval-and-the-number-of-functions

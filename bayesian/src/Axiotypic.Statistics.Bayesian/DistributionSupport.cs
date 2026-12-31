@@ -26,6 +26,32 @@ public sealed class DistributionSupport
     /// <summary>Values strictly between zero and one. The sampler uses the log odds.</summary>
     public static DistributionSupport Unit { get; } = new(Support.Unit, "strictly between 0 and 1", new Interval(0, 1));
 
+    /// <summary>Values strictly above a finite lower bound. The coordinate is log(value − lower).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The bound is not finite.</exception>
+    public static DistributionSupport Above(double lower)
+    {
+        if (!double.IsFinite(lower))
+        {
+            throw new ArgumentOutOfRangeException(nameof(lower));
+        }
+
+        return lower == 0 ? Positive : new DistributionSupport(
+            new Support(ParameterTransform.LowerLog, new Interval(lower, double.PositiveInfinity)), $"above {lower}");
+    }
+
+    /// <summary>Values strictly below a finite upper bound. The coordinate is −log(upper − value).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The bound is not finite.</exception>
+    public static DistributionSupport Below(double upper)
+    {
+        if (!double.IsFinite(upper))
+        {
+            throw new ArgumentOutOfRangeException(nameof(upper));
+        }
+
+        return new DistributionSupport(
+            new Support(ParameterTransform.UpperLog, new Interval(double.NegativeInfinity, upper)), $"below {upper}");
+    }
+
     /// <summary>Values between fixed bounds. The sampler uses the log odds of the fraction along the interval.</summary>
     /// <remarks>As in <see cref="Uniform"/>, observations may equal a bound. Draws must lie strictly inside.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">A bound is not finite or the upper bound is not greater.</exception>
@@ -42,7 +68,12 @@ public sealed class DistributionSupport
     {
         if (_interval is not { } interval)
         {
-            return this == Real || value > 0;
+            return Support.Transform switch
+            {
+                ParameterTransform.LowerLog => value > Support.Bounds!.Value.Lower,
+                ParameterTransform.UpperLog => value < Support.Bounds!.Value.Upper,
+                _ => this == Real || value > 0,
+            };
         }
 
         return this == Unit ? value > 0 && value < 1 : value >= interval.Lower && value <= interval.Upper;
@@ -52,7 +83,7 @@ public sealed class DistributionSupport
     {
         if (_interval is not { } interval)
         {
-            return this == Real ? null : coordinates;
+            return this == Real ? null : Support.Transform == ParameterTransform.UpperLog ? -coordinates : coordinates;
         }
 
         var logSlope = Functions.LogLogistic(coordinates) + Functions.Log1mLogistic(coordinates);
@@ -63,7 +94,12 @@ public sealed class DistributionSupport
     {
         if (_interval is not { } interval)
         {
-            return this == Real ? value : Math.Log(value);
+            return Support.Transform switch
+            {
+                ParameterTransform.LowerLog => new Interval(Support.Bounds!.Value.Lower, value).LogWidth,
+                ParameterTransform.UpperLog => -new Interval(value, Support.Bounds!.Value.Upper).LogWidth,
+                _ => this == Real ? value : Math.Log(value),
+            };
         }
 
         // Neither the width nor the ratio of the two distances has to fit in a double.

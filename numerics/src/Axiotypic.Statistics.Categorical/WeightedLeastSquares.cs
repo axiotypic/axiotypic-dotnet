@@ -21,9 +21,6 @@ namespace Axiotypic.Statistics.Categorical;
 /// </remarks>
 internal sealed class WeightedLeastSquares
 {
-    // Rounding hides a column if the others leave less than this share of it.
-    private const double SmallestPart = 1e-24;
-
     // A standard error is rounding below this share of the one that the estimate would have without the fixed totals.
     private const double Rounding = 1e-20;
 
@@ -143,14 +140,14 @@ internal sealed class WeightedLeastSquares
         for (var j = 0; j < other._exponents.Length; j++)
         {
             other._basis.CopyTo(vector, j);
-            Remove(vector, 0, parts);
-            if (!(Length(vector, 0).High <= ColumnSpace.LargestPartOutside))
+            _basis.RemoveProjection(vector, 0, parts);
+            if (!(vector.Length(0).High <= ColumnSpace.LargestPartOutside))
                 return false;
         }
 
         var fitted = other.Combine(other._coordinates);
-        Remove(fitted, 0, parts);
-        return Length(fitted, 0).High <= LargestDistanceOutside;
+        _basis.RemoveProjection(fitted, 0, parts);
+        return fitted.Length(0).High <= LargestDistanceOutside;
     }
 
     // Adds an orthonormal column for one more column of the design. Returns false if the others leave only rounding of it.
@@ -175,17 +172,12 @@ internal sealed class WeightedLeastSquares
             _basis[row, j] = weighted[row].Scale(-second);
         _exponents[j] = first + second;
 
-        var length = Length(_basis, j).High;
         var parts = new DoubleDouble[j];
-        Remove(_basis, j, parts);
+        if (!_basis.TryNormalize(j, parts, out var left))
+            return false;
         for (var k = 0; k < j; k++)
             _upper[(k * _exponents.Length) + j] = parts[k];
-        var left = _upper[(j * _exponents.Length) + j] = Length(_basis, j);
-        if (!(left.High > SmallestPart * length))
-            return false;
-
-        for (var row = 0; row < weighted.Length; row++)
-            _basis[row, j] /= left;
+        _upper[(j * _exponents.Length) + j] = left;
         return true;
     }
 
@@ -194,26 +186,11 @@ internal sealed class WeightedLeastSquares
         var target = new DoubleDoubleColumns(_roots.Length, 1);
         for (var row = 0; row < _roots.Length; row++)
             target[row, 0] = _roots[row] * ((DoubleDouble)response[row] - offset[row]);
-        Remove(target, 0, _coordinates);
+        _basis.RemoveProjection(target, 0, _coordinates);
         for (var row = 0; row < _roots.Length; row++)
         {
             Residuals[row] = target[row, 0].High;
             FittedValues[row] = (response[row] - (target[row, 0] / _roots[row])).High;
-        }
-    }
-
-    // Takes the part inside the first orthonormal columns out of a vector, and gives its coordinates.
-    private void Remove(DoubleDoubleColumns vectors, int column, DoubleDouble[] coordinates)
-    {
-        Array.Clear(coordinates);
-        for (var pass = 0; pass < 2; pass++)
-        {
-            for (var k = 0; k < coordinates.Length; k++)
-            {
-                var part = DoubleDoubleColumns.Dot(_basis, k, vectors, column);
-                coordinates[k] += part;
-                vectors.SubtractMultiple(column, part, _basis, k);
-            }
         }
     }
 
@@ -235,7 +212,4 @@ internal sealed class WeightedLeastSquares
             sum.SubtractMultiple(0, -coordinates[j], _basis, j);
         return sum;
     }
-
-    private static DoubleDouble Length(DoubleDoubleColumns vectors, int column) =>
-        DoubleDouble.Sqrt(DoubleDoubleColumns.Dot(vectors, column, vectors, column));
 }

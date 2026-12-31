@@ -409,6 +409,106 @@ the same uniforms. Floating-point quantiles can differ slightly across platforms
 The NumPy sequence checks do not cover `NextBinomial` or `NextPoisson`. Both can consume a variable number of words.
 Zero trials, probabilities of zero or one and a Poisson mean of zero consume none.
 
+### Halton points
+
+Use `HaltonSequence` to sample a box for integration or simulation. It gives the same point order as
+[SciPy's Halton sequence](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.qmc.Halton.html) with
+`scramble=False`. Point zero is the origin. Each coordinate reads the index in a different prime base (2, 3, 5, …)
+and reverses its digits after the radix point. For instance, 3 in base 3 is 10, so the second coordinate of point 3
+is 0.01 in base 3, or 1/9.
+
+Each row holds one point. To map a coordinate `u` to an interval, use `lower + (upper - lower) * u`. These examples
+draw four points, then map the next point to the rectangle [−1, 1) × [2, 5). To estimate an integral over this
+rectangle, average the function values at the mapped points and multiply by the area, 6.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+
+var sequence = new HaltonSequence(dimension: 2);
+var rows = new double[4 * sequence.Dimension];
+sequence.Fill(rows);
+Span<double> point = stackalloc double[2];
+sequence.Fill(point);
+var x = -1 + 2 * point[0];
+var y = 2 + 3 * point[1];
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+
+let sequence = HaltonSequence(2)
+let rows = Array.zeroCreate<float>(4 * sequence.Dimension)
+sequence.Fill(Span<float>(rows))
+let point = Array.zeroCreate<float> 2
+sequence.Fill(Span<float>(point))
+let x = -1.0 + 2.0 * point[0]
+let y = 2.0 + 3.0 * point[1]
+```
+
+Choose 1 to 64 dimensions. Each `Fill` takes a whole number of rows and continues where the previous call stopped.
+To resume later, pass the saved `NextIndex` as `startIndex` to a new sequence of the same dimension. After index
+`long.MaxValue`, `NextIndex` is null. A batch that would pass the end fails before writing any points.
+
+Coordinates round to the nearest `double` in [0, 1). Large indices can give the same rounded value. Scaling to a box
+can round a result up to the upper bound. In higher dimensions pairs of coordinates can form stripes. For example,
+while the index is smaller than both bases, both coordinates are proportional to it. Check projections that matter
+to your calculation. The points are dependent, so the usual standard error for independent draws does not apply.
+
+### Sobol points for integration and simulation
+
+Use `SobolSequence` to spread points over a unit cube of 1 to 64 dimensions. For example, estimate the integral of
+`x * y` over the unit square by averaging its values at 1,024 points. The estimate is about 0.249516. The exact integral
+is 1/4.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+
+var sequence = new SobolSequence(2);
+var points = new double[1024 * sequence.Dimension];
+sequence.FillBlock(points);
+
+double sum = 0;
+for (var row = 0; row < 1024; row++)
+{
+    sum += points[2 * row] * points[2 * row + 1];
+}
+
+double estimate = sum / 1024;
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+
+let sequence = SobolSequence(2)
+let points = Array.zeroCreate<float>(1024 * sequence.Dimension)
+sequence.FillBlock(Span<float>(points))
+
+let estimate =
+    seq { 0 .. 1023 }
+    |> Seq.averageBy (fun row -> points[2 * row] * points[2 * row + 1])
+```
+
+Each row is one point. Row `i`, coordinate `j` is at `i * Dimension + j`, counting both from zero. `Fill` accepts any
+number of complete rows, including one point at a time. Both calls continue at `NextIndex`. To resume elsewhere, pass
+that index as `startIndex` to a new sequence of the same dimension.
+
+`FillBlock` requires a power of two rows and a starting index divisible by that row count. For example, blocks of
+1,024 points can start at 0, 1,024 or 2,048. In each coordinate, exactly one point falls in each of the 1,024 equal
+half-open intervals of [0, 1). This samples the full range of each variable, which can reduce integration error. Keep
+the origin and all intermediate points to preserve balance. The points are deterministic, so the usual standard error
+for independent draws does not apply.
+
+The sequence starts at the origin in Gray code order and uses 53 bits per coordinate. All values are exact multiples
+of 2⁻⁵³ below one. Indices run from 0 through 2⁵³ − 1. A request past the end throws `InvalidOperationException` before
+writing any points. At exhaustion, `NextIndex` equals `SobolSequence.PointCount`.
+
+The coordinates match the first 64 dimensions of unscrambled
+[SciPy Sobol](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.qmc.Sobol.html) with `bits=53`.
+Both use [Joe and Kuo's direction numbers](https://web.maths.unsw.edu.au/~fkuo/sobol/) from `new-joe-kuo-6.21201`.
+The package includes the authors' BSD license in `THIRD-PARTY-NOTICES.txt`.
+
 ## Optimization and root finding
 
 Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` seeks a local minimum of a smooth
@@ -417,7 +517,8 @@ individual parameters, pass the same callback to `LbfgsB.Minimize`. Equal bounds
 
 `LevenbergMarquardt.Minimize` fits a nonlinear model by minimizing half the sum of squared
 residuals. Supply the residuals and their row-major Jacobian, or supply just the residuals
-and let the solver estimate derivatives by finite differences.
+and let the solver estimate derivatives by finite differences. Use `LevenbergMarquardt.MinimizeBounded`
+to keep every evaluation within parameter limits. The result identifies which bounds the fit reached.
 
 `ScalarMinimization.Brent` minimizes a unimodal function on a closed interval.
 `RootFinding.Brent` and `RootFinding.Bisection` find a zero of a continuous function.

@@ -66,6 +66,11 @@ public sealed partial class CompiledModel
         cancellationToken.ThrowIfCancellationRequested();
         var factor = observations.FirstOrDefault(row => row.Name == name)
             ?? throw new InvalidOperationException($"No observed data for '{name}'. A prediction-only outcome has no observations.");
+        if (factor.Ranges is not null)
+        {
+            throw new InvalidOperationException($"'{name}' has censored values. Apply the reporting rule to simulated values first.");
+        }
+
         if (factor.UpperCounts is not null)
         {
             throw new InvalidOperationException($"'{name}' has count ranges. Apply the same reporting rule to simulated counts first.");

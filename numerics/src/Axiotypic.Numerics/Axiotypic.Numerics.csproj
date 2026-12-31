@@ -38,9 +38,12 @@
     <InternalsVisibleTo Include="Axiotypic.Plot" />
     <InternalsVisibleTo Include="Axiotypic.Statistics" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
+    <!-- Categorical selection needs the gamma tail before conversion to a probability. -->
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Categorical" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.ItemResponse" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Regression" />
@@ -54,5 +57,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="buildTransitive/Axiotypic.Numerics.targets" Pack="true" PackagePath="build;buildTransitive" />
+    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

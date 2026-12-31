@@ -69,6 +69,11 @@ public sealed partial class CompiledModel
                 "Build it from the training rows, or use the schema in the file.");
         }
 
+        if (!SameGroups(block.ProportionGroups, saved.ProportionGroups))
+        {
+            throw Mismatch($"The groups of '{block.Name}' have other keys or another order in the file.");
+        }
+
         CheckSavedDimension(block.Name, block.Dimension, saved.Dimension);
     }
 
@@ -214,8 +219,11 @@ public sealed partial class CompiledModel
     private void CheckSavedCurves(ParameterDraws source, VariableDraws[] inputs,
         List<(int Output, VariableDraws Saved)> curves, CancellationToken token)
     {
+        // The other calculations of the model have no part in this comparison, and they can be large.
+        var expressions = curves.Select(curve => Outputs[curve.Output].Expression).ToArray();
+        var plan = CompileSteps(expressions, out var size, out _, out var offsets);
         var position = new double[CoordinateCount];
-        var workspace = new double[OutputWorkspaceLength];
+        var workspace = new double[size];
         for (var row = 0; row < source.Chains * source.Draws; row++)
         {
             token.ThrowIfCancellationRequested();
@@ -228,7 +236,7 @@ public sealed partial class CompiledModel
             }
 
             RestorePosition(inputs, position, chain, draw);
-            foreach (var step in _outputSteps)
+            foreach (var step in plan)
             {
                 var output = workspace.AsSpan(step.Start, step.Node.Length);
                 step.Forward(position, workspace, output);
@@ -238,9 +246,10 @@ public sealed partial class CompiledModel
                 }
             }
 
-            foreach (var (output, saved) in curves)
+            for (var curve = 0; curve < curves.Count; curve++)
             {
-                var values = workspace.AsSpan(_outputOffsets[output], saved.Length);
+                var saved = curves[curve].Saved;
+                var values = workspace.AsSpan(offsets[curve], saved.Length);
                 var difference = 0.0;
                 for (var i = 0; i < values.Length; i++)
                 {
@@ -250,7 +259,7 @@ public sealed partial class CompiledModel
                 // The tolerance costs more than the curve, and the same processor gives the same bits.
                 if (difference != 0)
                 {
-                    var (accepted, rounding) = CurveTolerance(output, values, workspace);
+                    var (accepted, rounding) = CurveTolerance(plan, expressions[curve], values, workspace);
                     if (!(difference <= accepted))
                     {
                         throw difference <= rounding
@@ -315,13 +324,14 @@ public sealed partial class CompiledModel
 
     // The largest difference to accept, and the largest that rounding can explain. Both follow the size of the curve, so
     // they mean the same in any unit of measurement.
-    private (double Accepted, double Rounding) CurveTolerance(int output, ReadOnlySpan<double> values, ReadOnlySpan<double> workspace)
+    private static (double Accepted, double Rounding) CurveTolerance(Step[] plan, Expr curve, ReadOnlySpan<double> values,
+        ReadOnlySpan<double> workspace)
     {
         var size = Math.Abs(TensorPrimitives.MaxMagnitude(values));
         var rounding = 0.0;
-        foreach (var step in _outputSteps)
+        foreach (var step in plan)
         {
-            if (step.Node.Process is not null && step.Node == Outputs[output].Expression.Left)
+            if (step.Node.Process is not null && step.Node == curve.Left)
             {
                 size = Math.Max(size, Factor(step, workspace)[0]);
                 rounding = CurveRounding(step, workspace);

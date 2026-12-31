@@ -20,7 +20,8 @@ public sealed partial class PointwiseLogLikelihood
     /// below plus the supplied uniform draw times the fraction tied, randomizing within the step of the distribution.
     /// Draws with equal likelihoods have equal weights after smoothing.
     /// For a reported count range, all predictions between the inclusive limits count as ties.
-    /// See Dunn and Smyth (1996), https://doi.org/10.1080/10618600.1996.10474708.
+    /// See <see href="https://doi.org/10.1080/10618600.1996.10474708">Dunn and Smyth (1996)</see>, section 3, for counts, and
+    /// <see href="https://arxiv.org/abs/2603.02928">Tesso and Vehtari (2026)</see>, section 2.4, for the use of left-out data.
     /// Supply simulated responses, not conditional means. Exact refit scores do not change the predictions or weights.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -36,7 +37,7 @@ public sealed partial class PointwiseLogLikelihood
             throw new InvalidOperationException("TrainingDataRequired. A saved likelihood omits the observed responses.");
         }
 
-        if (IsGrouped || observations.Length != Units.Count)
+        if (IsGrouped || _target.Ranges is not null || observations.Length != Units.Count)
         {
             throw new InvalidOperationException("LOO-PIT requires one scalar observation per unit.");
         }

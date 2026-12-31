@@ -10,6 +10,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// <remarks>
 /// The mean locates the center of the symmetric bell curve. The standard deviation sets its width. About 68% of
 /// draws fall within one standard deviation of the mean and about 95% within two.
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3661.htm">
+/// the normal distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 /// <example>
 /// <code>

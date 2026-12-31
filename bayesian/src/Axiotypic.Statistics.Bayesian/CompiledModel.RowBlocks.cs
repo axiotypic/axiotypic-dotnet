@@ -278,7 +278,7 @@ public sealed partial class CompiledModel
                     Step.ForwardRows(step.Node, first, left, right, output);
                     if (step.AllowsLogOfZero)
                     {
-                        Step.RefuseOverflow(step.Node, left, right, output);
+                        Step.RefuseOverflow(step.Node, left, right, output, default);
                     }
 
                     if (!IsAccepted(output, step.AllowsLogOfZero))
@@ -344,12 +344,15 @@ public sealed partial class CompiledModel
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
             Operation.ScaledLogistic or Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
             Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.BinomialOfProbit => true,
+            Operation.InverseCloglog or Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.BinomialOfCloglog => true,
+            Operation.LogCloglogSurvival or Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
             Operation.NegativeBinomial or Operation.NegativeBinomialLog or Operation.OrderedLogistic => true,
             Operation.NormalPrior or Operation.NormalData => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand joins the distribution inputs. They must all be common to every row.
-            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData => node.Right!.Length == 2,
+            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData =>
+                node.Right!.Length == 2,
             Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
             // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
             _ => false,
@@ -361,15 +364,18 @@ public sealed partial class CompiledModel
             Operation.Dot => node.Left!.Length,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.Expm1 => 8,
             Operation.BetaShapeFromLogit or Operation.NormalPrior => 8,
+            Operation.LogCloglogSurvival => 8,
             Operation.NormalData => 4,
             Operation.Log1mExp => 16,
             Operation.ScaledLogistic or Operation.BinomialOfLogit => 16,
+            Operation.InverseCloglog or Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.BinomialOfCloglog => 16,
+            Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival => 16,
             // The logarithm of the rate leaves one product and two differences.
             Operation.Poisson => node.Right is null ? 16 : 3,
             Operation.LogAddExp => 32,
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
                 or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
-                or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
+                or Operation.InverseGammaData or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
                 or Operation.NegativeBinomialLog or Operation.PoissonRange or Operation.Phi or Operation.LogPhi
                 or Operation.BinomialOfProbit or Operation.OrderedLogistic => 64,
             _ => 1,

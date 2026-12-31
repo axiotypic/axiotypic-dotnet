@@ -78,11 +78,38 @@ public sealed class PhiloxStreamsTests
     }
 
     [Fact]
+    public void SimulatedPeopleUseOperation517AndThePersonAsChild()
+    {
+        const ulong Seed = 42;
+        for (var run = 0; run < 2; run++)
+        {
+            var expected = new Philox(((UInt128)517 << 96) | ((UInt128)run << 64) | Seed, 7);
+            var actual = PhiloxStreams.Create(Seed, RandomStreamOperation.NumericsItemResponses, run, job: 7);
+            for (var i = 0; i < 8; i++)
+            {
+                Assert.Equal(expected.NextUInt64(), actual.NextUInt64());
+            }
+        }
+    }
+
+    [Fact]
     public void LearningOutcomePermutationUsesOperation261AndThePermutationAsChild()
     {
         const ulong Seed = 42;
         var expected = new Philox(((UInt128)261 << 96) | Seed, 98);
         var actual = PhiloxStreams.Create(Seed, RandomStreamOperation.LearningOutcomePermutation, job: 98);
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Equal(expected.NextUInt64(), actual.NextUInt64());
+        }
+    }
+
+    [Fact]
+    public void LearningClusterStartUsesOperation262AndTheStartAsChild()
+    {
+        const ulong Seed = 42;
+        var expected = new Philox(((UInt128)262 << 96) | Seed, 9);
+        var actual = PhiloxStreams.Create(Seed, RandomStreamOperation.LearningClusterStart, job: 9);
         for (var i = 0; i < 8; i++)
         {
             Assert.Equal(expected.NextUInt64(), actual.NextUInt64());

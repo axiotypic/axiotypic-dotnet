@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -25,22 +26,41 @@ internal sealed partial class FigureLayout
         if (!string.IsNullOrWhiteSpace(figure.Title))
         {
             valid = text.Check(figure.Title, null, null, problems);
-            var length = text.Measure(figure.Title);
-            var height = text.Ascent + text.Descent;
-            if (!(length <= size.Width - (2 * Padding) && height <= size.Height - Padding))
+            var room = size.Width - (2 * Padding);
+            var lines = TitleLines.Break(figure.Title, room, text);
+            var line = text.Ascent + text.Descent;
+            var height = lines.Height(line);
+            var subject = $"The title of the figure, '{MessageText.Describe(figure.Title)}',";
+            if (!lines.Fits)
             {
-                problems.Add(new(PlotDiagnosticCode.NotEnoughSpace, "The figure title does not fit. Use a larger page or smaller text."));
-                valid = false;
+                Report(lines.Need, DescribeRoom("width", lines), room);
+            }
+
+            if (!(height <= size.Height - Padding))
+            {
+                Report(height, "height", size.Height - Padding);
             }
 
             if (valid)
             {
-                var left = (size.Width - length) / 2;
-                var title = new PlacedLabel(LabelRole.FigureTitle, figure.Title, new(left, Padding + text.Ascent),
-                    new(left, Padding, length, height));
-                text.Draw(page, title, PanelPainter.Ink(figure.Theme));
-                labels.Add(title);
+                for (var i = 0; i < lines.Lines.Length; i++)
+                {
+                    var content = lines.Lines[i];
+                    var length = text.Measure(content);
+                    var left = (size.Width - length) / 2;
+                    var down = Padding + (i * line);
+                    var title = new PlacedLabel(LabelRole.FigureTitle, content, new(left, down + text.Ascent), new(left, down, length, line));
+                    text.Draw(page, title, PanelPainter.Ink(figure.Theme));
+                    labels.Add(title);
+                }
+
                 top = Padding + height;
+            }
+
+            void Report(double need, string what, double available)
+            {
+                problems.Add(new(PlotDiagnosticCode.NotEnoughSpace, DescribeNeed(subject, need, what, "page", size, available)));
+                valid = false;
             }
         }
 
@@ -95,6 +115,7 @@ internal sealed partial class FigureLayout
     {
         var shape = figure.Shape;
         var spaces = new SharedSpace[figure.Panels.Length];
+        var edge = FindEdge(figure.Panels.AsSpan());
         var legends = figure.Panels.Select(panel => shape.Sharing.Legend ? [] : LegendEntry.Group(panel.Layers)).ToArray();
         for (var i = 0; i < spaces.Length; i++)
         {
@@ -114,7 +135,7 @@ internal sealed partial class FigureLayout
         while (true)
         {
             var height = text.Ascent + text.Descent;
-            var layouts = figure.Panels.Select((panel, i) => new FigureLayout("panel", null, panel, size, text, legends[i])).ToArray();
+            var layouts = figure.Panels.Select((panel, i) => new FigureLayout("panel", null, panel, size, text, legends[i], edge)).ToArray();
             foreach (var group in shape.Groups(shape.Sharing.Y))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -188,7 +209,8 @@ internal sealed partial class FigureLayout
         }
 
         var valid = true;
-        var left = Padding + SampleWidth + Gap;
+        var sampleWidth = legend.Max(entry => entry.MinimumWidth);
+        var left = Padding + sampleWidth + Gap;
         foreach (var entry in legend)
         {
             var layer = entry.Layer;
@@ -224,7 +246,7 @@ internal sealed partial class FigureLayout
             var label = new PlacedLabel(LabelRole.Legend, title, new(left, y + text.Ascent), new(left, y, text.Measure(title), line));
             labels.Add(label);
             text.Draw(page, label, PanelPainter.Ink(figure.Theme));
-            PanelPainter.Sample(page, entry, figure.Theme, new(Padding, y, SampleWidth, line));
+            PanelPainter.Sample(page, entry, figure.Theme, new(Padding, y, sampleWidth, line));
             y += height + Gap;
         }
 

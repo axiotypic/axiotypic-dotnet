@@ -49,6 +49,14 @@ public sealed partial class ModelScope
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _model.ParameterBy(Qualify(name), prior, groups);
 
+    /// <inheritdoc cref="Model.ProportionsBy"/>
+    public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
+        _model.ProportionsBy(Qualify(name), prior, groups, dimension);
+
+    /// <inheritdoc cref="Model.Proportions"/>
+    public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
+        _model.Proportions(Qualify(name), prior, dimension);
+
     /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
@@ -90,6 +98,11 @@ public sealed partial class ModelScope
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
         _model.Observe(Qualify(name), distribution, observed);
 
+    /// <inheritdoc cref="Model.Observe(string, RealDistribution, ReadOnlySpan{ValueRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<ValueRange> observed) =>
+        _model.Observe(Qualify(name), distribution, observed);
+
     /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
     public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
         ReadOnlySpan<int> trials = default) =>
@@ -108,6 +121,10 @@ public sealed partial class ModelScope
     /// <summary>Adds independent counts of successes in known trials in this scope.</summary>
     /// <exception cref="ArgumentException">A count or its number of trials is missing.</exception>
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, Multinomial, MultinomialResponse)"/>
+    public void Observe(string name, Multinomial distribution, MultinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
     /// <summary>Adds a log probability for each row of category counts.</summary>
@@ -149,6 +166,10 @@ public sealed partial class ModelScope
 
     /// <summary>Declares a prediction of successes in this scope. Each row can have zero or more trials.</summary>
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <inheritdoc cref="Model.Outcome(string, Multinomial, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Multinomial distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
 
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>

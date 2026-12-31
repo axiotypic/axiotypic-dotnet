@@ -13,6 +13,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// <remarks>
 /// Supply the expected count over the whole interval. For an average of three arrivals per hour, the count in two
 /// hours has mean 6 and variance 6. Use <see cref="ExponentialDistribution"/> for the wait until the next arrival.
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda366j.htm">
+/// the Poisson distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 public sealed class PoissonDistribution : DiscreteDistribution
 {

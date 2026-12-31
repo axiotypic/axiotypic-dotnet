@@ -17,6 +17,8 @@ public sealed class LikelihoodPeaksTests
     private const MixedModelMethod Restricted = MixedModelMethod.RestrictedMaximumLikelihood;
     private const MixedModelMethod Maximum = MixedModelMethod.MaximumLikelihood;
     private static readonly int[] s_pairs = [0, 0, 1, 1, 2, 2];
+    private static readonly int[] s_fourPairs = [0, 0, 1, 1, 2, 2, 3, 3];
+    private static readonly int[] s_sixPairs = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
     private static readonly int[] s_triples = [0, 0, 0, 1, 1, 1, 2, 2, 2];
     private static readonly int[] s_uneven = [0, 0, 0, 1, 1, 1, 2, 2];
     private static readonly int[] s_parts = [0, 1, 0, 3, 2, 3, 4, 5];
@@ -46,7 +48,21 @@ public sealed class LikelihoodPeaksTests
             new Term(s_uneven, [0]), new Term(s_parts, [1861])),
         ["nested, REML"] = new(Restricted, [-10486, -10254, -10485, -6419, -7034, -6421, -6927, -7257],
             [[1, 7, 5, 4, -4, 1, 2, -3]], new Term(s_uneven, [7.97e6]), new Term(s_parts, [1.781e5])),
+        // A search from the best of the sizes that the solver tries crosses a low point in its first step.
+        ["crossed, across a low point, ML"] = new(Maximum, [49, 52, -40, -38, 28, 31, -12, -10], [[3, 5, -4, -3, 1, 1, -1, 1]],
+            new Term(s_fourPairs, [9538.6]), new Term([0, 1, 2, 1, 0, 1, 0, 1], [17.011])),
+        // A search that keeps to the sizes next to its start ends at the lower peak.
+        ["crossed, far from the start, ML"] = new(Maximum, [34, 49, 10, 35, 1, 2, -24, -23], [[2, 2, 2, 1, -12, -12, -5, -6]],
+            new Term(s_fourPairs, [2678]), new Term([0, 1, 2, 1, 1, 1, 0, 0], [490.47])),
+        // Neither of the two sizes around the peak is better than the sizes next to it. Only the slopes show that it is there.
+        ["intercept, between two sizes, ML"] = new(Maximum, [-12, -11, -5, -7, 11, 10, 12, 13, -14, -10, -8, -7],
+            [[-6, -4, 0, -3, 1, 4, 3, 5, -3, -2, -3, -4]], new Term(s_sixPairs, [32.67])),
+        ["separate intercept and slope, between two sizes, ML"] = new(Maximum, [-10, -12, -10, 5, 4, -3, 3, -1, 2],
+            [[-4, -1, -5, -1, -1, 0, 1, -2, 2]], new Term(s_triples, [36.715, 0, 14.454])),
     };
+
+    private static readonly Example s_longStep = new(Restricted, [67, 69, 88, 90, -77, -76, -8, -10, -68, -66],
+        [[5, 8, 8, 8, -5, -5, 0, 0, -5, -5]], new Term([0, 0, 1, 1, 2, 2, 3, 3, 4, 4], [3074]));
 
     public static TheoryData<string> Examples => [.. s_examples.Keys];
 
@@ -54,12 +70,57 @@ public sealed class LikelihoodPeaksTests
     [MemberData(nameof(Examples))]
     public void TheFitIsAtTheHighestPeak(string name)
     {
-        // At the lower peak, the log likelihood is at least 1.4 smaller and the residual variance at least 40 times as large.
+        // At the lower peak, the log likelihood is at least 0.2 smaller and the residual variance at least 7 times as large.
         var example = s_examples[name];
         var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
         var (expected, variance) = example.Evaluate();
         Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
         Assert.Equal(1, fit.Dispersion / variance, 0.02);
+    }
+
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(0.01)]
+    public void ALongStepDoesNotCrossToALowerPeak(double tolerance)
+    {
+        // The log likelihood is -33.277 without group effects and -33.328 with effects of 100 residual standard deviations, where a
+        // search starts. The peak is at 55.4. A calculation with exact fractions gives the expected values.
+        var fit = GeneralizedLinearMixedModel.Fit(s_longStep.Specify(), s_longStep.Method, tolerance: tolerance).GetFitOrThrow();
+        Assert.Equal(-32.6837, fit.LogLikelihood, 1e-4);
+        Assert.Equal(70.97, Math.Sqrt(fit.Varying[0].Covariance[0, 0]), 0.5);
+        Assert.Equal(1.2800, Math.Sqrt(fit.Dispersion), 0.001);
+        Assert.Equal(0.7929, fit.Coefficients[1], 0.001);
+    }
+
+    [Fact]
+    public void ALooseToleranceDoesNotLeadToALowerPeak()
+    {
+        // The search from the better side of the low point must come close to its peak before it can leave that side.
+        var example = new Example(Restricted, [67, 66, -38, -41, -21, -21], [[12, 11, -6, -4, -2, -2]], new Term(s_pairs, [3296.9]));
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), tolerance: 0.01).GetFitOrThrow();
+        var (expected, variance) = example.Evaluate();
+        Assert.InRange(fit.LogLikelihood, expected - 1e-3, expected + 0.01);
+        Assert.Equal(1, fit.Dispersion / variance, 0.05);
+    }
+
+    [Fact]
+    public void AFewStepsGiveTheHighestPeakOrNoFit()
+    {
+        // Two steps are enough to see that the likelihood is higher elsewhere than at the lower peak.
+        const int Enough = 12;
+        for (var limit = 2; limit <= Enough; limit++)
+        {
+            var result = GeneralizedLinearMixedModel.Fit(s_longStep.Specify(), s_longStep.Method, maxIterations: limit);
+            if (limit < Enough && result.Value is NotConverged stopped)
+            {
+                Assert.InRange(stopped.Iterations, 1, limit);
+                continue;
+            }
+
+            var fit = result.GetFitOrThrow();
+            Assert.InRange(fit.Iterations, 1, limit);
+            Assert.Equal(-32.6837, fit.LogLikelihood, 1e-4);
+        }
     }
 
     [Fact]
@@ -70,6 +131,23 @@ public sealed class LikelihoodPeaksTests
         var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method, maxIterations: 5).GetFitOrThrow();
         Assert.InRange(fit.LogLikelihood, example.Evaluate().LogLikelihood - 0.01, example.Evaluate().LogLikelihood + 0.01);
         Assert.InRange(fit.Iterations, 1, 5);
+    }
+
+    [Fact]
+    public void SeveralStartsReachAPeakThatTheResidualsDoNotSuggest()
+    {
+        // Many rows are left for the residuals, and they vary less than the rows within a group. So the usual fit is one search.
+        int[] groups = [.. Enumerable.Range(0, 20).Select(i => i / 5)];
+        var example = new Example(Restricted, [12, 14, 14, 14, 18, 7, 0, 5, 0, 4, 5, 7, 2, 0, 8, -41, -32, -35, -35, -35],
+            [[9, 6, 9, 7, 6, -18, -19, -17, -19, -13, -7, -13, -9, -13, -7, -17, -16, -18, -18, -17]],
+            new Term(groups, [0, 0, 0.13149]));
+        var options = new MixedFitOptions { Method = example.Method };
+        var expected = example.Evaluate().LogLikelihood;
+        var usual = GeneralizedLinearMixedModel.Fit(example.Specify(), options, TestContext.Current.CancellationToken).GetFitOrThrow();
+        Assert.InRange(usual.LogLikelihood, expected - 1, expected - 0.2);
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), options with { UseSeveralStarts = true },
+            TestContext.Current.CancellationToken).GetFitOrThrow();
+        Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
     }
 
     [Theory]
