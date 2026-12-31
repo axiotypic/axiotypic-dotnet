@@ -303,12 +303,15 @@ public interface IMulticlassClassificationModel
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Documents.** A `TextPipeline` also ends in an `ISparseMulticlassClassifier<TModel>`. `CrossValidate` and
-  `SelectBest` take the resulting `TextMulticlassClassificationPipeline<TModel>` with a list of strings. Each fit
-  learns its words, and any weights or scales, from its own training documents. The word counter rejects weights for
-  the fits. The scores come first in both calls, as for the other plans with several classes. The calls for a text
-  regressor therefore also have overloads without options. With them, an F# 11 function that passes on a plan and
-  targets without a type still infers a regression. With options, such a function must name the type of its plan or its
-  targets in F# 11.
+  `SelectBest` take the resulting `TextMulticlassClassificationPipeline<TModel>` with a list of strings. Each fit learns
+  its words, and any weights or scales, from its own training documents. The word counter rejects weights for the fits.
+* **Documents in F# 11.** `Then` for documents and several classes is in `MulticlassPipelineExtensions`, and its
+  parameter is `multiclassClassifier`. An F# function that passes on a classifier without a type therefore still gets
+  the one for two labels. The calls of `CrossValidate` and `SelectBest` for a text regressor, and those of `SelectBest`
+  for a tensor and several classes, also have overloads without options. With them, F# 11 still infers the documents'
+  regression or the tensor. A function must name a type if it passes on options or a cancellation token. So must one
+  that passes on its plan, features and targets to `CrossValidate`, for example `(y: string[])`. F# preview infers the
+  types in both cases.
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
   for ties. The format for two labels did not change.

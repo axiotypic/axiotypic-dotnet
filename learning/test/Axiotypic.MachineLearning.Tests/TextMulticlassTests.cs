@@ -303,7 +303,7 @@ public sealed class TextMulticlassTests
         Assert.Throws<ArgumentNullException>("plan", () => Validation.CrossValidate(Loss,
             (TextMulticlassClassificationPipeline<EvenModel>)null!, s_messages, s_topics, split, null, Token));
         Assert.Throws<ArgumentNullException>("pipeline", () => ((TextPipeline)null!).Then(classifier));
-        Assert.Throws<ArgumentNullException>("classifier", () => TextPipeline.Start(Transforms.CountWords())
+        Assert.Throws<ArgumentNullException>("multiclassClassifier", () => TextPipeline.Start(Transforms.CountWords())
             .Then((ISparseMulticlassClassifier<EvenModel>)null!));
         Assert.Equal(0, classifier.Fits);
 

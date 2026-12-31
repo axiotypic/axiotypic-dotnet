@@ -78,18 +78,4 @@ public static class ClassificationPipelineExtensions
         ArgumentNullException.ThrowIfNull(classifier);
         return new TextClassificationPipeline<TModel>(pipeline, classifier);
     }
-
-    /// <summary>Fits a classifier for several declared classes to word counts after any weights or scales.</summary>
-    /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
-    /// <param name="pipeline">The word counter and optional weights or scales to fit on each training set.</param>
-    /// <param name="classifier">The classifier to fit on the counts. The pipeline has its classes, in the same
-    /// order.</param>
-    /// <exception cref="ArgumentNullException">The pipeline or classifier is null.</exception>
-    public static TextMulticlassClassificationPipeline<TModel> Then<TModel>(this TextPipeline pipeline,
-        ISparseMulticlassClassifier<TModel> classifier) where TModel : ISparseMulticlassClassificationModel
-    {
-        ArgumentNullException.ThrowIfNull(pipeline);
-        ArgumentNullException.ThrowIfNull(classifier);
-        return new TextMulticlassClassificationPipeline<TModel>(pipeline, classifier);
-    }
 }
