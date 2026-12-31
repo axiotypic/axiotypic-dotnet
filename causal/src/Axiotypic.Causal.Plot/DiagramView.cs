@@ -81,10 +81,11 @@ internal sealed record DiagramView
 
     internal bool PathUsesHiddenArrow()
     {
-        return Uses(Path) || (Trail is { } trail && trail.Colliders.Any(collider => Uses(trail.OpeningRoute(collider))));
+        // Opening routes are built on request, so do not ask for one without a reason.
+        return !Hidden.IsEmpty && (Uses(Path) || (Trail is { } trail && trail.Colliders.Any(collider => Uses(trail.OpeningRoute(collider)))));
 
         // Arrows have one direction, so a step can match in only one of the two.
-        bool Uses(IReadOnlyList<DagVariable> path) => !Hidden.IsEmpty && path.Zip(path.Skip(1))
+        bool Uses(IReadOnlyList<DagVariable> path) => path.Zip(path.Skip(1))
             .Any(step => Hidden.Contains(step) || Hidden.Contains((step.Second, step.First)));
     }
 

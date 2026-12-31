@@ -71,7 +71,9 @@ public sealed class DagDiagram
     /// it uses a hidden arrow, the summary says that the trail belongs to the original graph. To start again without a view,
     /// highlight the trail on a new diagram.
     /// </remarks>
-    /// <exception cref="ArgumentException">A variable or edge of the trail is absent from this graph.</exception>
+    /// <exception cref="ArgumentException">
+    /// A variable or edge of the trail, or of a route that opens one of its colliders, is absent from this graph.
+    /// </exception>
     public DagDiagram Highlight(OpenTrail trail)
     {
         ArgumentNullException.ThrowIfNull(trail);
@@ -89,6 +91,19 @@ public sealed class DagDiagram
             if (!_layout.Graph.Children(previous).Contains(next) && !_layout.Graph.Parents(previous).Contains(next))
             {
                 throw new ArgumentException("The trail uses an edge outside this graph.", nameof(trail));
+            }
+        }
+
+        // A trail from a later graph can have the same arrows here, but open through one that this graph lacks.
+        foreach (var collider in trail.Colliders)
+        {
+            var route = trail.OpeningRoute(collider);
+            for (int i = 1; i < route.Count; i++)
+            {
+                if (!_layout.Graph.Children(route[i - 1]).Contains(route[i]))
+                {
+                    throw new ArgumentException("The trail opens through an edge outside this graph.", nameof(trail));
+                }
             }
         }
 
@@ -111,8 +126,13 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows the adjustment decision and just the path of the selected diagnostic, if it has one.</summary>
+    /// <remarks>
+    /// Hidden arrows stay, as they do without a diagnostic. An intervention accepts a report about the same treatment. An
+    /// adjustment view needs the same outcome too.
+    /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The report belongs to a different graph snapshot, or the diagnostic to a different report.
+    /// The report belongs to a different graph snapshot, its question does not fit the view that hides arrows, or the
+    /// diagnostic belongs to a different report.
     /// </exception>
     public DagDiagram Highlight(AdjustmentCheck report, AdjustmentDiagnostic diagnostic)
     {
@@ -143,8 +163,13 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows the model decision and just the path of the selected diagnostic, if it has one.</summary>
+    /// <remarks>
+    /// Hidden arrows stay, as they do without a diagnostic. An intervention accepts a report about the same treatment. An
+    /// adjustment view needs the same outcome too. The report of a mechanism fits every view.
+    /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The report belongs to a different graph snapshot, or the diagnostic to a different report.
+    /// The report belongs to a different graph snapshot, its question does not fit the view that hides arrows, or the
+    /// diagnostic belongs to a different report.
     /// </exception>
     public DagDiagram Highlight(ModelCheck report, ModelDiagnostic diagnostic)
     {

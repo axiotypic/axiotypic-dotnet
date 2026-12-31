@@ -249,6 +249,28 @@ public sealed class ReportDiagramTests
     }
 
     [Fact]
+    public void ATrailMustOpenThroughArrowsOfThisGraph()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var d = builder.Observed("d");
+        var t = builder.Observed("t");
+        var before = builder.Arrow(a, c).Arrow(b, c).Arrow(d, t).Build();
+        var after = builder.Arrow(c, d).Build();
+        Assert.True(before.IsDSeparated(a, b, [t]));
+        Assert.False(after.IsDSeparated(a, b, [t], out var trail));
+
+        // Both graphs have the arrows of the trail, but only the later one has the route from the collider to t.
+        var diagram = CausalPlot.Diagram(before);
+        Assert.Throws<ArgumentException>("trail", () => diagram.Highlight(trail));
+        Assert.Throws<ArgumentException>("trail", () => diagram.Intervene(t, 1).Highlight(trail));
+        Assert.EndsWith("Highlighted trail\na -> c <- b\n",
+            CausalPlot.Diagram(after).Highlight(trail).Layout(Page, Style).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AReportAboutAnotherQuestionCannotUndoAView()
     {
         var other = _graph.TotalEffect(_practice, _passed).CheckAdjustment(_tutoring);
