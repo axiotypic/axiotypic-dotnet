@@ -114,6 +114,41 @@ public sealed class GlmTests
         Assert.Equal(expected, plan.Compare(1d, next).FitGlm().StandardError!.Value, 1e-27);
     }
 
+    [Theory]
+    [InlineData(1d)]
+    [InlineData(1e307)]
+    [InlineData(1e308)]
+    [InlineData(double.MaxValue)]
+    public void TheIntervalDoesNotDependOnTheUnitsOfTheTreatment(double high)
+    {
+        // In one group 1 of 4 students pass, and in the other 3 of 4 do. The groups are independent, so the variance of the
+        // difference is the sum of the two binomial variances. 1.959963984540054 is the normal quantile at 0.975.
+        double standardError = Math.Sqrt(0.25 * 0.75 / 4 + 0.75 * 0.25 / 4);
+        double radius = 1.959963984540054 * standardError;
+        Check([0, 0, 0, 1, 0, 1, 1, 1], 0.25, 0.75);
+        // Half of each group pass, so the gradient of the treatment coefficient is as large as it can be.
+        standardError = Math.Sqrt(0.25 / 4 + 0.25 / 4);
+        radius = 1.959963984540054 * standardError;
+        Check([0, 1, 0, 1, 0, 1, 0, 1], 0.5, 0.5);
+
+        void Check(int[] outcome, double low, double raised)
+        {
+            var plan = Plan([0, 0, 0, 0, high, high, high, high], outcome);
+            Row(plan.Compare(high, 0d).FitGlm(), low, raised);
+            Row(plan.Compare(0d, high).FitGlm(), raised, low);
+        }
+
+        void Row(GlmResult result, double control, double treated)
+        {
+            Assert.Equal(control, result.Summary[0].Value, 1e-9);
+            Assert.Equal(treated, result.Summary[1].Value, 1e-9);
+            Assert.Equal(treated - control, result.Summary[2].Value, 1e-9);
+            Assert.Equal(standardError, result.StandardError!.Value, 1e-9);
+            Assert.Equal(treated - control - radius, result.Summary[2].Lower!.Value, 1e-9);
+            Assert.Equal(treated - control + radius, result.Summary[2].Upper!.Value, 1e-9);
+        }
+    }
+
     [Fact]
     public void ThePairedGradientIncludesCovarianceBetweenPredictions()
     {
@@ -128,6 +163,16 @@ public sealed class GlmTests
 
         Assert.Equal(0, result.Summary[2].Value, 1e-12);
         Assert.Equal(Math.Sqrt(0.25 / 3.2), result.StandardError!.Value, 1e-12);
+    }
+
+    private static OutcomePlan Plan(double[] treatment, int[] outcome)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(outcome, name: "y")];
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t"));
+        return builder.Arrow(t, y).Build().TotalEffect(t, y).BindOutcome(recipe, data).RequirePlan();
     }
 
     private static OutcomeComparison Compare(int[] treatment, int[] outcome, int[]? baseline = null)

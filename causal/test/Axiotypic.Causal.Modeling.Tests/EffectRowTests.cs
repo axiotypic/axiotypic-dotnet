@@ -47,4 +47,22 @@ public sealed class EffectRowTests
             double? lower = null, double? upper = null) =>
             new(EffectMeasure.TreatedProbability, estimate, "A", "B", "Training rows", interval, lower, upper);
     }
+
+    // Where two arguments disagree, the error names the later one.
+    [Theory]
+    [InlineData(EffectInterval.Confidence, 0d, double.NaN, "upper")]
+    [InlineData(EffectInterval.Credible, 0d, double.PositiveInfinity, "upper")]
+    [InlineData(EffectInterval.Confidence, double.NaN, 1d, "lower")]
+    [InlineData(EffectInterval.Credible, double.NegativeInfinity, 1d, "lower")]
+    [InlineData(EffectInterval.Confidence, double.NaN, double.NaN, "lower")]
+    [InlineData(EffectInterval.Confidence, null, 1d, "lower")]
+    [InlineData(EffectInterval.Confidence, 0d, null, "upper")]
+    [InlineData(EffectInterval.Confidence, null, null, "lower")]
+    [InlineData(EffectInterval.Confidence, 1d, 0d, "upper")]
+    [InlineData(EffectInterval.None, 0d, null, "lower")]
+    [InlineData(EffectInterval.None, null, 1d, "upper")]
+    [InlineData(EffectInterval.None, 0d, 1d, "lower")]
+    public void AnErrorNamesTheLimitAtFault(EffectInterval interval, double? lower, double? upper, string name) =>
+        Assert.Throws<ArgumentException>(name, () =>
+            new EffectRow(EffectMeasure.MeanDifference, 1, "A", "B", "Training rows", interval, lower, upper));
 }

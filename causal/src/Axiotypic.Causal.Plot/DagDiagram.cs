@@ -189,10 +189,17 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows a fixed treatment value and hides every arrow into the treatment, including latent causes.</summary>
+    /// <exception cref="ArgumentNullException">The treatment is null.</exception>
     /// <exception cref="ArgumentException">The treatment belongs to a different graph snapshot.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
     public DagDiagram Intervene(DagVariable treatment, double value)
     {
+        ArgumentNullException.ThrowIfNull(treatment);
+        if (!_layout.Graph.Variables.Contains(treatment))
+        {
+            throw new ArgumentException("The treatment does not belong to this graph.", nameof(treatment));
+        }
+
         var parents = _layout.Graph.Parents(treatment);
         if (!double.IsFinite(value))
         {
