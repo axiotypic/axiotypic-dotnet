@@ -1,0 +1,97 @@
+---
+title: PCG64-DXSM random numbers
+description: Generate repeatable random words from a 128-bit state that a multiplication and an addition move forward.
+apis:
+  - Axiotypic.Numerics.RandomNumbers.Pcg64Dxsm
+---
+
+## Definition
+
+A *linear congruential generator* keeps a whole number $s$, and moves it forward by a multiplication and an addition
+[@oneill2014, section 4.1]:
+
+$$ s_{n+1} = (a s_n + c) \bmod 2^{128} . $$ {#eq-pcg-step}
+
+If $a$ is well chosen and $c$ is odd, $s$ takes all $2^{128}$ values before it repeats, and each $c$ gives a different
+sequence [@oneill2014, section 4.3.2]. The low bits of $s$ are far from random. A *permuted congruential generator* (PCG)
+therefore scrambles each state before it returns a number [@oneill2014, section 5].
+
+`Pcg64Dxsm` is one member of this family. It has a state of 128 bits, returns words of 64 bits and scrambles with a
+function called DXSM, for "double xorshift multiply".
+
+| Part | Introduced by | The code follows |
+| --- | --- | --- |
+| The family | @oneill2014 | The source of NumPy 2.6.0 |
+| DXSM and the short multiplier | The author's library [pcg-cpp](https://github.com/imneme/pcg-cpp/blob/master/include/pcg_random.hpp), in 2019 | The same |
+| Four words from a seed | @oneill2015 | The same |
+| The state from the four words | NumPy | The same |
+
+: The sources of each part. The test values come from NumPy 2.6.0. {tbl-colwidths="[30,40,30]"}
+
+The report of 2014 does not have DXSM, and the comments in pcg-cpp name no paper for it.
+
+## Algorithm
+
+**One word.** Write $h$ and $l$ for the upper and lower 64 bits of $s_n$, and $\gg$ for a shift to the right. Let
+$\oplus$ be the exclusive or of two words, bit by bit. The products here are modulo $2^{64}$. The word is
+
+$$ g = \left( h \oplus (h \gg 32) \right) a , \qquad x_n = \left( g \oplus (g \gg 48) \right) (l \mathbin{|} 1) , $$ {#eq-pcg-output}
+
+where $l \mathbin{|} 1$ is $l$ with its lowest bit set. The same multiplier $a$, `0xDA942042E4DD58B5`, serves in both
+equations. The code calculates the word from $s_n$ first, and then moves the state to $s_{n+1}$.
+
+**Seed.** The [method for Philox](philox.qmd#the-key-from-a-seed) turns the seed and the child index into four words
+$w_0, \dots, w_3$. Its last step goes around the pool twice. Then
+
+$$ c = 2 (2^{64} w_2 + w_3) + 1 , \qquad s_0 = a' (2^{64} w_0 + w_1 + c) + c , $$ {#eq-pcg-seed}
+
+modulo $2^{128}$. The multiplier $a'$ here is `0x2360ED051FC65DA44385DF649FCCF645`, the standard one of the family, with
+128 bits. The code uses it only for the seed. This step comes from NumPy's function
+[`pcg64_set_seed`](https://github.com/numpy/numpy/blob/v2.6.0/numpy/random/src/pcg64/pcg64.c#L148-L160), and NumPy
+[defines $a'$](https://github.com/numpy/numpy/blob/v2.6.0/numpy/random/src/pcg64/pcg64.h#L97-L101) as two halves.
+
+**Skipping ahead.** After $k$ steps, the state is [@oneill2014, section 4.3.1]
+
+$$ s_{n+k} = a^k s_n + c \, \frac{a^k - 1}{a - 1} \pmod{2^{128}} . $$ {#eq-pcg-jump}
+
+`Advance` finds this without a division. It squares the step repeatedly, and applies the powers that the binary digits of
+$k$ call for. The time grows with the number of digits of $k$ and not with $k$. The report credits this algorithm to
+Brown (1994), which we did not read.
+
+`NextUInt32` returns the lower half of a word, and keeps the upper half for its next call.
+
+## Departures
+
+There is no difference from the source of NumPy 2.6.0. pcg-cpp has the same function and the same multiplier.
+
+## Accuracy and limits
+
+- **Large numbers of streams.** An older member of the family, `PCG64` in NumPy, can give two related streams when a
+  program uses many millions. The [NumPy
+  documentation](https://github.com/numpy/numpy/blob/v2.6.0/doc/source/reference/random/upgrading-pcg64.rst) explains
+  this, and says that DXSM corrects it. The evidence is from tests and not from a proof.
+- **Secrets.** Do not use it for passwords or keys.
+- **Repeated streams.** The same seed and child index always give the same words.
+- **Platforms.** The code uses only whole numbers, so every platform gives the same words.
+- **Threads.** Use each instance on one thread at a time. For numbered jobs that run in parallel, prefer
+  [Philox](philox.qmd#streams-for-jobs).
+
+## Validation
+
+| Comparison with NumPy 2.6.0 | Difference allowed |
+| --- | --- |
+| 10,005 words for each of 14 choices of seed and child index | None |
+| The next 32-bit value and nine words after skipping 0 to $2^{128} - 1$ words, 7 distances, with and without a saved half | None |
+| One sequence that mixes 32-bit and 64-bit draws, uniform values, bounded integers and a shuffle | None |
+
+: Tests of the generator {tbl-colwidths="[75,25]"}
+
+For this page we also wrote a separate program from @eq-pcg-step to @eq-pcg-jump. It agrees with NumPy for 300 random
+seeds, with 50 words and one random distance for each. This check is not in the test suite.
+
+See the
+[tests against NumPy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/RandomReferenceTests.cs)
+and the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/random_vectors.py).
+
+## References {.unnumbered}

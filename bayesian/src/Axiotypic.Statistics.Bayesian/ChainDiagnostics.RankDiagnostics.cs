@@ -38,8 +38,9 @@ public static partial class ChainDiagnostics
     public static double RankNormalizedRHat(ReadOnlyTensorSpan<double> chains) =>
         RankNormalizedRHat(chains, default);
 
-    internal static double RankNormalizedRHat(ReadOnlyTensorSpan<double> chains, SummaryCancellation cancellation) =>
-        RankEstimates(chains, rHat: true, bulk: false, tail: false, cancellation: cancellation).RankNormalizedRHat;
+    internal static double RankNormalizedRHat(ReadOnlyTensorSpan<double> chains, SummaryCancellation cancellation,
+        RankWorkspace? workspace = null) =>
+        RankEstimates(chains, rHat: true, bulk: false, tail: false, workspace, cancellation).RankNormalizedRHat;
 
     /// <summary>Returns rank-normalized split R-hat for equal-length chains.</summary>
     public static double RankNormalizedRHat(IReadOnlyList<double[]> chains) => RankNormalizedRHat(Pack(chains));

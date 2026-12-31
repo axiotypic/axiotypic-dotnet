@@ -25,6 +25,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 - [State a question in an analysis plan][plan] asks one question of several studies, and checks each of them.
 - [Record a run and repeat it][run] saves what each method answered.
 - [Replicate a study][replicate] asks the question again with new data.
+- [Share a report of a run][share] makes a file for other people from a private record.
 - [Predict means and compare profiles][profiles] covers offsets, contrasts and reduced models.
 - [Model successes and events][counts] covers binomial, multinomial and Poisson responses, weights for
   rows, and the scales of a prediction.
@@ -39,6 +40,7 @@ The documentation site has guides with examples in C# and F#. The examples are p
 [plan]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/plan-an-analysis.html
 [run]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/record-a-run.html
 [replicate]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/replicate-a-study.html
+[share]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/share-a-report.html
 [profiles]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
 [counts]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/model-counts.html
 [tables]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html
