@@ -452,6 +452,36 @@ public class NonlinearAxisTests
     }
 
     [Fact]
+    public void LogarithmicPositionsStayOrderedForAdjacentInputs()
+    {
+        var domain = new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromInteger(11));
+        var scale = new PlotScale(domain, 0, 1, ScaleKind.Log10);
+        foreach (var value in new[] { 0.5, 0.9375, 1, 1.0625, 1.9994844468308075, 2 })
+        {
+            var below = Math.BitDecrement(value);
+            var above = Math.BitIncrement(value);
+            Assert.True(scale.ToPosition(below) <= scale.ToPosition(value));
+            Assert.True(scale.ToPosition(value) <= scale.ToPosition(above));
+            Assert.Equal(scale.ToPosition(value), scale.ToPosition(ExactNumber.FromDouble(value)));
+        }
+    }
+
+    [Fact]
+    public void LogarithmicCutsAgreeAtTheChangeOfReferenceLimit()
+    {
+        var one = ExactNumber.FromInteger(1);
+        var gap = ExactNumber.PowerOfTen(-30);
+        for (var end = 2; end <= 100; end++)
+        {
+            var scale = new PlotScale(new(one, ExactNumber.FromInteger(end)), 0, 1, ScaleKind.Log10);
+            var middle = ExactNumber.FromInteger(end + 1) / ExactNumber.FromInteger(2);
+            var at = scale.ToCut(middle);
+            Assert.True(scale.ToCut(middle - gap).CompareTo(at) <= 0);
+            Assert.True(at.CompareTo(scale.ToCut(middle + gap)) <= 0);
+        }
+    }
+
+    [Fact]
     public void SquareRootInversePreservesHalfwayTiesBeforeConvertingToAnInteger()
     {
         // The midpoint of both scales is exactly 4.5, even though the endpoint roots are irrational.
