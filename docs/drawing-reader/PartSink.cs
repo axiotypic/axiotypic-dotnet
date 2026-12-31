@@ -25,20 +25,20 @@ internal sealed class PartSink : PictureSink
 
     public override void FillPath(Path2D path, Rgba32 color) => Count(path.Commands.Count(PathCommand.Move));
 
-    public override void FillPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) => Count(items.Length, items);
+    public override void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) => Count(items.Length, items);
 
     public override void DrawPath(Path2D path, Pen pen) => Count(path.Commands.Count(PathCommand.Move));
 
     public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline) =>
         Count(positions.Length);
 
-    public override void DrawSymbols(
+    public override void DrawNumberedSymbols(
         Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline) =>
         Count(items.Length, items);
 
     public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => true;
 
-    public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip, int item)
+    public override bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item)
     {
         Count(0, [item]);
         return true;

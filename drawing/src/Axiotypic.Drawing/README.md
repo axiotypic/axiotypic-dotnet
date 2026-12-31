@@ -221,19 +221,20 @@ let shapes = reader.Shapes // 10, because the bars are one shape and the chart i
 
 A real renderer also applies the transform and the clip of each picture that has begun and not ended.
 
-To say what each shape stands for, give the builder one item number for each contour or position. A sink that overrides
-the methods with `items` receives them. No writer shows them.
+To say what each shape stands for, give the builder one item number for each position with `DrawNumberedSymbols`, or for
+each contour with `FillNumberedPath`. A sink that overrides the methods of the same names receives them. No writer shows
+them.
 
 ```csharp
 PointD[] visits = [new(10, 20), new(30, 40)];
 int[] rows = [4, 7];
-builder.DrawSymbols(disc.Build(), visits, rows, Colors.White);
+builder.DrawNumberedSymbols(disc.Build(), visits, rows, Colors.White);
 ```
 
 ```fsharp
 let visits = [| PointD(10., 20.); PointD(30., 40.) |]
 let rows = [| 4; 7 |]
-builder.DrawSymbols(disc.Build(), visits, rows, Colors.White)
+builder.DrawNumberedSymbols(disc.Build(), visits, rows, Colors.White)
 ```
 
 ## What to know

@@ -110,7 +110,7 @@ public class ItemNumberTests
         {
         }
 
-        public override void FillPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) => Add("fill", items);
+        public override void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) => Add("fill", items);
 
         public override void DrawPath(Path2D path, Pen pen)
         {
@@ -120,13 +120,13 @@ public class ItemNumberTests
         {
         }
 
-        public override void DrawSymbols(
+        public override void DrawNumberedSymbols(
             Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline) =>
             Add("symbol", items);
 
         public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => true;
 
-        public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip, int item)
+        public override bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item)
         {
             Add("picture", [item]);
             return true;

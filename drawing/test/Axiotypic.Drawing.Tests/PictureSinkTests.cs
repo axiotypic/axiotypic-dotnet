@@ -105,17 +105,55 @@ public class PictureSinkTests
         var builder = new PictureBuilder(s_page);
         var pen = new Pen(Colors.Black, 1);
 
-        _ = Assert.Throws<ArgumentException>("items", () => builder.FillPath(TwoSquares(), [1], Colors.Red));
-        _ = Assert.Throws<ArgumentException>("items", () => builder.FillPath(TwoSquares(), [], Colors.Red));
-        _ = Assert.Throws<ArgumentException>("items", () => builder.DrawSymbols(Square(), [new(1, 1)], [1, 2], Colors.Red));
-        _ = Assert.Throws<ArgumentException>("items", () => builder.DrawSymbols(Square(), [new(1, 1)], [], Colors.Red, pen));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.FillNumberedPath(TwoSquares(), [1], Colors.Red));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.FillNumberedPath(TwoSquares(), [], Colors.Red));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.DrawNumberedSymbols(Square(), [new(1, 1)], [1, 2], Colors.Red));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.DrawNumberedSymbols(Square(), [new(1, 1)], [], Colors.Red, pen));
 
         // It is a mistake even where the marks would show nothing.
-        _ = Assert.Throws<ArgumentException>("items", () => builder.FillPath(TwoSquares(), [1], Colors.Transparent));
-        _ = Assert.Throws<ArgumentNullException>("items", () => builder.FillPath(Square(), null!, Colors.Red));
-        _ = Assert.Throws<ArgumentNullException>("items", () => builder.DrawSymbols(Square(), new PointD[1], null!, Colors.Red));
-        _ = Assert.Throws<ArgumentNullException>("items", () => builder.DrawSymbols(Square(), new PointD[1], null!, Colors.Red, pen));
+        _ = Assert.Throws<ArgumentException>("items", () => builder.FillNumberedPath(TwoSquares(), [1], Colors.Transparent));
+        _ = Assert.Throws<ArgumentNullException>("items", () => builder.FillNumberedPath(Square(), null!, Colors.Red));
+        _ = Assert.Throws<ArgumentNullException>("items", () => builder.DrawNumberedSymbols(Square(), new PointD[1], null!, Colors.Red));
+        _ = Assert.Throws<ArgumentNullException>("items", () => builder.DrawNumberedSymbols(Square(), new PointD[1], null!, Colors.Red, pen));
         Assert.Null(builder.Build().InkBounds);
+    }
+
+    [Fact]
+    public void MarksWithoutNumbersCanLeaveTheirTypesOut()
+    {
+        // Another overload of either method can make these ambiguous, so this must compile as it is.
+        PointD[] positions = [new(1, 1), new(2, 2)];
+        var builder = new PictureBuilder(s_page);
+        builder.DrawSymbols(Square(), positions, new(255, 0, 0, 255), new(Colors.Black, 1));
+        builder.DrawSymbols(Square(), positions.AsSpan(), new(255, 0, 0, 255), new(Colors.Black, 1));
+        builder.DrawSymbols(Square(), [new(3, 3)], default, new(Colors.Black, 1));
+        var fill = builder.FillPath;
+        fill(Square(), Colors.Red);
+
+        Assert.Equal(
+            ["2 symbols, fill yes, outline yes", "2 symbols, fill yes, outline yes", "1 symbols, fill no, outline yes", "fill"],
+            Read(builder.Build()));
+    }
+
+    [Fact]
+    public void PositionsAndItemNumbersCanEachBeAnArrayOrWrittenInTheCall()
+    {
+        PointD[] positions = [new(1, 1), new(2, 2)];
+        int[] items = [7, 9];
+        var pen = new Pen(Colors.Black, 1);
+        var builder = new PictureBuilder(s_page);
+        builder.DrawNumberedSymbols(Square(), positions, items, Colors.Red);
+        builder.DrawNumberedSymbols(Square(), positions, [7, 9], Colors.Red);
+        builder.DrawNumberedSymbols(Square(), [new(1, 1), new(2, 2)], items, Colors.Red);
+        builder.DrawNumberedSymbols(Square(), positions.AsSpan(), [7, 9], Colors.Red);
+        builder.DrawNumberedSymbols(Square(), positions, items.AsSpan(), Colors.Red);
+        builder.DrawNumberedSymbols(Square(), positions, items, Colors.Red, pen);
+        builder.DrawNumberedSymbols(Square(), positions, [7, 9], Colors.Red, pen);
+        builder.DrawNumberedSymbols(Square(), [new(1, 1), new(2, 2)], items, Colors.Red, pen);
+        builder.DrawNumberedSymbols(Square(), positions.AsSpan(), [7, 9], Colors.Red, pen);
+        builder.DrawNumberedSymbols(Square(), positions, items.AsSpan(), Colors.Red, pen);
+
+        Assert.Equal(Enumerable.Repeat("2 symbols 7,9", 10), NumberSink.Read(builder.Build()));
     }
 
     [Fact]
@@ -169,7 +207,7 @@ public class PictureSinkTests
         {
             var builder = new PictureBuilder(s_page);
             builder.DrawSymbols(Square(), new PointD[marks], Colors.Red);
-            builder.DrawSymbols(Square(), new PointD[marks], new int[marks], Colors.Red);
+            builder.DrawNumberedSymbols(Square(), new PointD[marks], new int[marks], Colors.Red);
             var page = new PictureBuilder(s_page);
             page.DrawPicture(builder.Build(), Affine2D.Identity);
             return (isNested ? page : builder).Build();
@@ -209,10 +247,10 @@ public class PictureSinkTests
     private static Picture Numbered()
     {
         var builder = new PictureBuilder(s_page);
-        builder.FillPath(TwoSquares(), [7, 7], Colors.Red);
-        builder.DrawSymbols(Square(), [new(1, 1), new(2, 2)], [3, -1], Colors.Red);
-        builder.DrawSymbols(Square(), [new(3, 3)], [4], Colors.Red, new(Colors.Black, 1));
-        builder.DrawPicture(Filled(), Affine2D.Identity, new(0, 0, 5, 5), 5);
+        builder.FillNumberedPath(TwoSquares(), [7, 7], Colors.Red);
+        builder.DrawNumberedSymbols(Square(), [new(1, 1), new(2, 2)], [3, -1], Colors.Red);
+        builder.DrawNumberedSymbols(Square(), [new(3, 3)], [4], Colors.Red, new(Colors.Black, 1));
+        builder.DrawNumberedPicture(Filled(), Affine2D.Identity, new(0, 0, 5, 5), 5);
         return builder.Build();
     }
 
@@ -291,7 +329,7 @@ public class PictureSinkTests
 
         public override void FillPath(Path2D path, Rgba32 color) => _events.Add("fill");
 
-        public override void FillPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) =>
+        public override void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) =>
             _events.Add($"fill {string.Join(',', items.ToArray())}");
 
         public override void DrawPath(Path2D path, Pen pen) => _events.Add("draw");
@@ -299,7 +337,7 @@ public class PictureSinkTests
         public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline) =>
             _events.Add($"{positions.Length} symbols");
 
-        public override void DrawSymbols(
+        public override void DrawNumberedSymbols(
             Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline) =>
             _events.Add($"{positions.Length} symbols {string.Join(',', items.ToArray())}");
 
@@ -309,7 +347,7 @@ public class PictureSinkTests
             return true;
         }
 
-        public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip, int item)
+        public override bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item)
         {
             _events.Add($"(item {item}");
             return true;

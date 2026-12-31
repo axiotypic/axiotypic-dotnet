@@ -493,7 +493,7 @@ internal static partial class PanelPainter
             }
         }
 
-        builder.FillPath(path.Build(), CollectionsMarshal.AsSpan(items), color);
+        builder.FillNumberedPath(path.Build(), CollectionsMarshal.AsSpan(items), color);
         if (boxes is { Count: > 0 })
         {
             PaintPattern(
@@ -516,12 +516,12 @@ internal static partial class PanelPainter
             var count = FindPoints(layer, x, y, points, items, cancellationToken);
             if (string.IsNullOrWhiteSpace(layer.Title))
             {
-                builder.DrawSymbols(Symbol(layer).Shape, points.AsSpan(0, count), items.AsSpan(0, count), color);
+                builder.DrawNumberedSymbols(Symbol(layer).Shape, points.AsSpan(0, count), items.AsSpan(0, count), color);
             }
             else
             {
                 // A series can use a point over a bar or line of its own color.
-                builder.DrawSymbols(
+                builder.DrawNumberedSymbols(
                     Symbol(layer).Surround, points.AsSpan(0, count), items.AsSpan(0, count), color, Outline(color, theme));
             }
         }

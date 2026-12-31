@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Drawing;
 
 /// <summary>Records what to paint, then makes a <see cref="Picture"/> from it.</summary>
@@ -14,8 +16,9 @@ namespace Axiotypic.Drawing;
 /// A method that takes a span has an overload that takes an array. F# needs it for an array written inside the call.
 /// </para>
 /// <para>
-/// Some methods take item numbers, which say what each shape stands for, such as a row of a table. Shapes with the same
-/// number show the same item. The numbers do not change how the picture looks. A <see cref="PictureSink"/> receives them.
+/// The methods with <c>Numbered</c> in their names take item numbers, which say what each shape stands for, such as a row of a
+/// table. Shapes with the same number show the same item. The numbers do not change how the picture looks. A
+/// <see cref="PictureSink"/> receives them.
 /// </para>
 /// <para>Use a builder from one thread at a time. A call that throws an exception records nothing.</para>
 /// </remarks>
@@ -209,7 +212,7 @@ public sealed class PictureBuilder
     /// <param name="color">The color.</param>
     /// <exception cref="ArgumentException">The numbers are not as many as the contours.</exception>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
-    public void FillPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color)
+    public void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color)
     {
         ArgumentNullException.ThrowIfNull(path);
         CheckItems(items, path.Commands.Count(PathCommand.Move), "contour");
@@ -217,12 +220,12 @@ public sealed class PictureBuilder
         AddFill(path, items, color);
     }
 
-    /// <inheritdoc cref="FillPath(Path2D, ReadOnlySpan{int}, Rgba32)"/>
-    public void FillPath(Path2D path, int[] items, Rgba32 color)
+    /// <inheritdoc cref="FillNumberedPath(Path2D, ReadOnlySpan{int}, Rgba32)"/>
+    public void FillNumberedPath(Path2D path, int[] items, Rgba32 color)
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        FillPath(path, items.AsSpan(), color);
+        FillNumberedPath(path, items.AsSpan(), color);
     }
 
     /// <summary>Draws along a path.</summary>
@@ -300,7 +303,7 @@ public sealed class PictureBuilder
     /// <param name="fill">The color.</param>
     /// <exception cref="ArgumentException">The numbers are not as many as the positions.</exception>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
-    public void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32 fill)
+    public void DrawNumberedSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32 fill)
     {
         ArgumentNullException.ThrowIfNull(symbol);
         CheckItems(items, positions.Length, "position");
@@ -308,13 +311,14 @@ public sealed class PictureBuilder
         AddSymbols(symbol, positions, items, fill, null);
     }
 
-    /// <inheritdoc cref="DrawSymbols(Path2D, ReadOnlySpan{PointD}, ReadOnlySpan{int}, Rgba32)"/>
-    public void DrawSymbols(Path2D symbol, PointD[] positions, int[] items, Rgba32 fill)
+    /// <inheritdoc cref="DrawNumberedSymbols(Path2D, ReadOnlySpan{PointD}, ReadOnlySpan{int}, Rgba32)"/>
+    [OverloadResolutionPriority(1)] // An array beside a collection expression fits both overloads.
+    public void DrawNumberedSymbols(Path2D symbol, PointD[] positions, int[] items, Rgba32 fill)
     {
         ArgumentNullException.ThrowIfNull(positions);
         ArgumentNullException.ThrowIfNull(items);
 
-        DrawSymbols(symbol, positions.AsSpan(), items.AsSpan(), fill);
+        DrawNumberedSymbols(symbol, positions.AsSpan(), items.AsSpan(), fill);
     }
 
     /// <summary>Fills and outlines a copy of one shape at each position.</summary>
@@ -353,7 +357,8 @@ public sealed class PictureBuilder
     /// <param name="outline">The pen for the outline.</param>
     /// <exception cref="ArgumentException">The numbers are not as many as the positions.</exception>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
-    public void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32 fill, Pen outline)
+    public void DrawNumberedSymbols(
+        Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32 fill, Pen outline)
     {
         ArgumentNullException.ThrowIfNull(symbol);
         ArgumentNullException.ThrowIfNull(outline);
@@ -362,13 +367,14 @@ public sealed class PictureBuilder
         AddSymbols(symbol, positions, items, fill, outline);
     }
 
-    /// <inheritdoc cref="DrawSymbols(Path2D, ReadOnlySpan{PointD}, ReadOnlySpan{int}, Rgba32, Pen)"/>
-    public void DrawSymbols(Path2D symbol, PointD[] positions, int[] items, Rgba32 fill, Pen outline)
+    /// <inheritdoc cref="DrawNumberedSymbols(Path2D, ReadOnlySpan{PointD}, ReadOnlySpan{int}, Rgba32, Pen)"/>
+    [OverloadResolutionPriority(1)] // An array beside a collection expression fits both overloads.
+    public void DrawNumberedSymbols(Path2D symbol, PointD[] positions, int[] items, Rgba32 fill, Pen outline)
     {
         ArgumentNullException.ThrowIfNull(positions);
         ArgumentNullException.ThrowIfNull(items);
 
-        DrawSymbols(symbol, positions.AsSpan(), items.AsSpan(), fill, outline);
+        DrawNumberedSymbols(symbol, positions.AsSpan(), items.AsSpan(), fill, outline);
     }
 
     /// <summary>Places another picture in this one.</summary>
@@ -403,7 +409,7 @@ public sealed class PictureBuilder
     /// <param name="item">The number for the whole picture. It can have any value.</param>
     /// <exception cref="ArgumentException"><see cref="Affine2D.TryInvert"/> returns false for the transform.</exception>
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
-    public void DrawPicture(Picture picture, Affine2D transform, RectD clip, int item)
+    public void DrawNumberedPicture(Picture picture, Affine2D transform, RectD clip, int item)
     {
         AddPicture(picture, transform, clip, item: item);
     }
@@ -506,8 +512,11 @@ public sealed class PictureBuilder
                 symbol,
                 [.. positions],
                 filled is null ? null : fill,
-                outlined is null ? null : outline);
-            Add(symbols with { Items = [.. items] }, ink);
+                outlined is null ? null : outline)
+            {
+                Items = [.. items],
+            };
+            Add(symbols, ink);
         }
     }
 

@@ -102,7 +102,7 @@ internal static partial class PanelPainter
                 }
                 else
                 {
-                    builder.DrawPicture(picture, Affine2D.Identity, boxes[i], items[i]);
+                    builder.DrawNumberedPicture(picture, Affine2D.Identity, boxes[i], items[i]);
                 }
             }
 

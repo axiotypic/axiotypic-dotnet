@@ -47,7 +47,7 @@ internal static class PictureReplay
                     sink.FillPath(fill.Path, fill.Color);
                     break;
                 case PictureCommand.Fill fill:
-                    sink.FillPath(fill.Path, fill.Items.AsSpan(), fill.Color);
+                    sink.FillNumberedPath(fill.Path, fill.Items.AsSpan(), fill.Color);
                     break;
                 case PictureCommand.Stroke stroke:
                     sink.DrawPath(stroke.Path, stroke.Pen);
@@ -56,7 +56,7 @@ internal static class PictureReplay
                     sink.DrawSymbols(symbols.Symbol, symbols.Positions.AsSpan(), symbols.FillColor, symbols.Outline);
                     break;
                 case PictureCommand.Symbols symbols:
-                    sink.DrawSymbols(
+                    sink.DrawNumberedSymbols(
                         symbols.Symbol, symbols.Positions.AsSpan(), symbols.Items.AsSpan(), symbols.FillColor, symbols.Outline);
                     break;
                 case PictureCommand.Nested nested:
@@ -80,7 +80,7 @@ internal static class PictureReplay
         return nested.Text is { } text
             ? sink.BeginText(text, nested.Picture, new(nested.Transform.OffsetX, nested.Transform.OffsetY))
             : nested.Item is { } item
-                ? sink.BeginPicture(nested.Picture, nested.Transform, nested.Clip, item)
+                ? sink.BeginNumberedPicture(nested.Picture, nested.Transform, nested.Clip, item)
                 : sink.BeginPicture(nested.Picture, nested.Transform, nested.Clip);
     }
 

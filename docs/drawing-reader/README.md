@@ -30,14 +30,16 @@ public abstract class PictureSink
     public virtual void EndPart();
 
     // With item numbers. By default, each calls the method above that has no numbers.
-    public virtual void FillPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color);
-    public virtual void DrawSymbols(
+    public virtual void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color);
+    public virtual void DrawNumberedSymbols(
         Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline);
-    public virtual bool BeginPicture(Picture picture, Affine2D transform, RectD? clip, int item);
+    public virtual bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item);
 }
 ```
 
 - Marks arrive in paint order. The names follow `PictureBuilder`, which recorded them.
+- The methods with item numbers have names of their own. More overloads of `FillPath` and `DrawSymbols` in
+  `PictureBuilder` would stop some existing calls from compiling.
 - `BeginPicture` returns whether to look inside. A sink that has prepared a picture before can place its copy instead.
 - By default, `BeginText` calls `BeginPicture` with the outlines, so a sink that ignores text still draws it.
 - The same path, pen or picture object can arrive many times. A sink can prepare each once and find it by reference.
@@ -88,8 +90,8 @@ Names and numbers change what each layout allocates, after the first:
 
 | Layout | With neither | With names | With names and numbers |
 | --- | --- | --- | --- |
-| Two panels and four layers | 252,208 bytes | 257,664 bytes | 262,640 bytes |
-| One layer of 100,000 points | 3,370,304 bytes | 3,372,224 bytes | 2,174,200 bytes |
+| Two panels and four layers | 252,208 bytes | 257,664 bytes | 258,888 bytes |
+| One layer of 100,000 points | 3,370,304 bytes | 3,372,224 bytes | 2,172,632 bytes |
 
 A picture keeps 4 bytes for each number, which is 0.4 MB for 100,000 points beside 1.6 MB of positions. The layout of
 the points still allocates less than before, because it now borrows its temporary arrays. Any change in layout time was

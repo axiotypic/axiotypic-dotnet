@@ -16,7 +16,8 @@ namespace Axiotypic.Drawing;
 /// </para>
 /// <para>
 /// Some marks have item numbers, which say what each shape stands for. Whoever drew the picture decides what the numbers
-/// mean. A sink that does not override the methods with numbers gets the same marks without them.
+/// mean. They arrive through the methods with <c>Numbered</c> in their names. A sink that does not override those gets the
+/// same marks without the numbers.
 /// </para>
 /// <para>
 /// A later version can add a method for a new kind of mark. It will be virtual, so existing sinks keep working. Unless the
@@ -41,7 +42,7 @@ public abstract class PictureSink
     /// The number of each contour. A contour starts at each <see cref="PathCommand.Move"/>. The span is valid only during the call.
     /// </param>
     /// <param name="color">The color, which is never fully transparent.</param>
-    public virtual void FillPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color)
+    public virtual void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color)
     {
         FillPath(path, color);
     }
@@ -68,7 +69,7 @@ public abstract class PictureSink
     /// <param name="items">The number of each position. The span is valid only during the call.</param>
     /// <param name="fill">The fill, or no value for an outline alone.</param>
     /// <param name="outline">The outline, or <see langword="null"/> for a fill alone. At least one of the two has a value.</param>
-    public virtual void DrawSymbols(
+    public virtual void DrawNumberedSymbols(
         Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline)
     {
         DrawSymbols(symbol, positions, fill, outline);
@@ -97,7 +98,7 @@ public abstract class PictureSink
     /// <param name="clip">The part to show, in the coordinates of <paramref name="picture"/>, or no value to show it all.</param>
     /// <param name="item">The number for everything in the picture.</param>
     /// <returns>Whether to replay the marks of the picture now.</returns>
-    public virtual bool BeginPicture(Picture picture, Affine2D transform, RectD? clip, int item)
+    public virtual bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item)
     {
         return BeginPicture(picture, transform, clip);
     }
