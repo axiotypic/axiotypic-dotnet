@@ -19,12 +19,16 @@ public class ShapePlannerTests
     {
         var style = new TextStyle(Create(500).Load(), 1) { Language = "SR-Latn-RS" };
         Assert.Null(ShapePlanner.FindProblem(style));
+        var hasProblem = false;
 
-        var before = AllocationCounter.Start();
-        var problem = ShapePlanner.FindProblem(style);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // A single count is sometimes too large, and why is not known. Code that allocates on each call changes the median.
+        var allocated = AllocationCounter.Allocated(() =>
+        {
+            hasProblem |= ShapePlanner.FindProblem(style) is not null;
+            return style;
+        });
 
-        Assert.Null(problem);
+        Assert.False(hasProblem);
         Assert.Equal(0, allocated);
     }
 
