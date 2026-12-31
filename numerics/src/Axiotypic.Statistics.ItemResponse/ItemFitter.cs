@@ -429,10 +429,9 @@ internal sealed class ItemFitter
             return false;
         }
 
-        // A normal curve already settled every item before a fit of the shape, so the shape is the cause.
-        return _curves is BentCurve ? FailCurve(0) : _isShared
-            ? Fail(ItemFitError.FlatLikelihood)
-            : SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination);
+        return !_isShared ? SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination)
+            : _curves is BentCurve ? FailCurve(0)
+            : Fail(ItemFitError.FlatLikelihood);
     }
 
     /// <summary>Finds what can move without an effect on the likelihood. It sets an item aside, and nothing else.</summary>
