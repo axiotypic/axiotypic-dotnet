@@ -17,8 +17,8 @@ public readonly record struct RectD
         Y = Finite.Argument(y);
         Width = Finite.Length(width);
         Height = Finite.Length(height);
-        _ = Finite.Argument(Right, nameof(width));
-        _ = Finite.Argument(Bottom, nameof(height));
+        Finite.Edge(Right, width);
+        Finite.Edge(Bottom, height);
     }
 
     /// <summary>Gets the left edge.</summary>

@@ -123,16 +123,18 @@ dotnet publish ClearGradient.cs -c Release -p:OptimizationPreference=Speed -p:Il
 ```
 
 Run both programs with each case below. For the JIT without profile-guided optimization, set `DOTNET_TieredPGO=0` and
-run the first program again. Run one process at a time.
+run the first program again.
 
 | Case | How the density sets the gradient to zero and calls `Math.Exp` |
 | --- | --- |
 | `fill` | `Fill(0)`, then direct calls |
 | `clear` | `Clear`, then direct calls |
-| `delegate` | `Clear`, then calls through a delegate made from `Math.Exp` |
+| `fill-delegate` | `Fill(0)`, then calls through a delegate made from `Math.Exp` |
+| `clear-delegate` | `Clear`, then calls through a delegate made from `Math.Exp` |
 
-Each process prints the median time of three runs, after two that it does not time. It also prints the number of
-evaluations in a run and the last coordinate of the last draw. Both should be the same for every case.
+For each build and case, start five processes, one at a time. Take the median of the five times they print.
+Each process discards its first two timings and prints the median of the next three. Check that the number of
+evaluations and the last coordinate of the last draw are the same for every case.
 
 ## Check the runtime and command-line overhead
 
