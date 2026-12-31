@@ -90,7 +90,8 @@ public sealed class LogProbabilityCheckTests
         model.ObserveLogLikelihoods("y", x, Probability, [1]);
         var compiled = model.Compile();
         Assert.Equal(2 * excess, compiled.Evaluate([excess], new double[1]));
-        Assert.Throws<ArithmeticException>(() => compiled.Evaluate([Math.BitIncrement(excess)], new double[1]));
+        var error = Assert.Throws<ArithmeticException>(() => compiled.Evaluate([Math.BitIncrement(excess)], new double[1]));
+        Assert.Contains($"is {Math.BitIncrement(excess):R}. The limit is 1E-06,", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,6 +257,114 @@ public sealed class LogProbabilityCheckTests
             (y, p) => (Functions.Log(p[0]) * Expr.Constant(y.Counts)) - (p[0] * Expr.Constant([1.0, 0.1]))), counts);
         var error = Assert.Throws<ArithmeticException>(() => model.Compile().Evaluate([1], new double[1]));
         Assert.Contains("row 1 of 'y'", error.Message, StringComparison.Ordinal);
+    }
+
+    // The total of a mixture can hide a positive term of one component.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ACustomComponentIsCheckedBeforeItIsCombined(bool isRange, bool isMixture)
+    {
+        var counts = Response.Poisson([0, 1]);
+        var model = new Model();
+        var p = model.Parameter("p", new Beta(1, 1));
+        var constant = new CustomCountDistribution("Constant", [p], (_, _) => Expr.Constant([-2, 0.5]));
+        var refused = Assert.Throws<ArgumentException>("counts", () => Terms(constant));
+        Assert.Contains("row 1 of 'Constant' is 0.5.", refused.Message, StringComparison.Ordinal);
+
+        var terms = Terms(new CustomCountDistribution("Bad", [p], (_, inputs) => Functions.Concat(-2, inputs[0])));
+        if (isMixture)
+        {
+            terms = Functions.LogAddExp(Math.Log(0.25) + terms, Math.Log(0.75) + new Poisson(1).LogProbabilities(counts));
+            model.ObserveLogLikelihoods("y", terms, Probability, [0, 1]);
+        }
+        else
+        {
+            model.AddLogDensity(Functions.Sum(terms));
+        }
+
+        var error = Assert.Throws<ArithmeticException>(() => model.Compile().Evaluate([0], new double[1]));
+        Assert.Contains("row 1 of 'Bad' is 0.5.", error.Message, StringComparison.Ordinal);
+
+        Expr Terms(CustomCountDistribution distribution) => isRange
+            ? distribution.LogProbabilities([new CountRange(0), new CountRange(1)]) : distribution.LogProbabilities(counts);
+    }
+
+    // The component gives a positive count no probability. The other component still explains it. The larger number of rows
+    // is evaluated in blocks.
+    [Theory]
+    [InlineData(6)]
+    [InlineData(6000)]
+    public void AnImpossibleCustomComponentHasNoWeight(int rows)
+    {
+        var counts = Response.Poisson([.. Enumerable.Range(0, rows).Select(row => row % 3)]);
+        var (actual, expected) = (new double[2], new double[2]);
+        var value = Compile(isCustom: true).Evaluate([0.4, -0.3], actual);
+        Assert.True(double.IsFinite(value));
+        Assert.Equal(Compile(isCustom: false).Evaluate([0.4, -0.3], expected), value);
+        Assert.Equal(expected, actual);
+
+        CompiledModel Compile(bool isCustom)
+        {
+            var model = new Model();
+            var weight = Functions.Logistic(model.FreeParameter("weight"));
+            var rate = Functions.Exp(model.FreeParameter("log rate"));
+            var idle = isCustom ? new CustomCountDistribution("Idle", [rate], Idle).LogProbabilities(counts) : Idle(counts, [rate]);
+            var terms = Functions.LogAddExp(Functions.Log(weight) + idle,
+                Functions.Log(1 - weight) + new Poisson(rate).LogProbabilities(counts));
+            model.ObserveLogLikelihoods("y", terms, Probability, [.. counts.Counts.ToArray().Select(count => (double)count)]);
+            return model.Compile();
+        }
+
+        // A zero has the probability exp(-rate / 10), and no other count is possible.
+        static Expr Idle(PoissonResponse counts, IReadOnlyList<Expr> inputs)
+        {
+            var isZero = Expr.Constant([.. counts.Counts.ToArray().Select(count => count == 0 ? 1.0 : 0)]);
+            return Functions.Log(Functions.Exp(-0.1 * inputs[0]) * isZero);
+        }
+    }
+
+    // Each row is within the limit, but their total is not. The score of a refit is zero, so an estimate of it must be too.
+    [Fact]
+    public void AGroupHasTheSameScoreWithAndWithoutARefit()
+    {
+        const int rows = 10_000;
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        var certain = new double[rows];
+        Array.Fill(certain, LogProbabilityCheck.Tolerance);
+        model.ObserveLogLikelihoods("y", Functions.Concat(Expr.Constant(certain), Functions.LogLogistic(-x)), Probability,
+            new double[rows + 1]);
+        var fit = model.Sample(new NutsOptions(1829) { Chains = 2, Warmup = 100, Draws = 100 }, cancellationToken: Token);
+        var groups = new int[rows + 1];
+        groups[^1] = 1;
+        var likelihood = model.LogLikelihood(fit, "y", Token).ByGroup(groups);
+        Assert.Equal(0.01, likelihood.AsTensorSpan()[0, 0, 0], 1e-12);
+
+        var loo = likelihood.Loo(Token);
+        var refit = model.LeaveOut(loo, 0, HeldOutInputs.KeepAsFitted);
+        Assert.Equal(0, refit.LogPredictiveDensity(refit.Training.Sample(new NutsOptions(1829) { Chains = 2, Warmup = 100, Draws = 100 },
+            cancellationToken: Token), Token));
+        foreach (var score in new[] { loo, likelihood.Waic(Token), loo.WithExactRefits(new Dictionary<int, double> { [0] = 0 }) })
+        {
+            Assert.Equal(0, score.Pointwise[0].Elpd);
+            Assert.Equal(0, score.Pointwise[0].EffectiveParameters);
+            Assert.True(score.Pointwise[1].Elpd < 0);
+        }
+    }
+
+    [Fact]
+    public void AScoreKeepsAPositiveLogDensity()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        model.ObserveLogLikelihoods("y", Functions.Concat(0.5, Functions.LogLogistic(x)), LikelihoodKind.Density, [0, 0]);
+        var fit = model.Sample(new NutsOptions(1829) { Chains = 1, Warmup = 20, Draws = 20 }, cancellationToken: Token);
+        var likelihood = model.LogLikelihood(fit, "y", Token);
+        Assert.Equal(0.5, likelihood.Loo(Token).Pointwise[0].Elpd, 1e-12);
+        Assert.Equal(0.5, likelihood.Waic(Token).Pointwise[0].Elpd, 1e-12);
     }
 
     private static void AssertNamesRow(Exception? error, string row)

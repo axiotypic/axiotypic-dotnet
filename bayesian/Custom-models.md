@@ -197,12 +197,15 @@ Simulation and expected responses fail by name because the expression supplies n
 - **Constants.** If the terms depend on no parameter, the declaration throws an `ArgumentException`. The model stays as
   it was, so you can declare the response again under the same name.
 - **Expressions.** A fit, an update or a score throws an `ArithmeticException` at the first position with a positive
-  term. The message gives the response, the row and the value. During a fit, the exception can arrive inside an
-  `AggregateException`. A total cannot hide the term. For example, the rows 0.5 and −2 add up to −1.5, but the first
+  term. The message gives the response, the row, the value and the limit. During a fit, the exception can arrive inside
+  an `AggregateException`. A total cannot hide the term. For example, the rows 0.5 and −2 add up to −1.5, but the first
   row still stops the fit.
+- **Mixtures.** The terms from `LogProbabilities` of a `CustomCountDistribution` carry the same check, so you can combine
+  them with other terms. The message then gives the name of the distribution, because there is no response yet.
 - **Rounding.** The model accepts a term of at most 10⁻⁶ and does not change it. That term multiplies the likelihood by
   no more than 1.000001. If you subtract large numbers, such as values of `Functions.LogGamma` above about 10⁹, rounding
-  can exceed this limit. Rewrite the formula, or use a built-in distribution.
+  can exceed this limit. Rewrite the formula, or use a built-in distribution. A group of rows adds these small excesses,
+  so `Loo`, `Waic` and refits set a score above zero to zero.
 - **Values that are not finite.** An infinite value or NaN is not a wrong formula in itself, so the fit still rejects
   that position and goes on.
 

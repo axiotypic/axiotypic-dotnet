@@ -11,7 +11,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// The terms pass through a node of the graph with this check. A total can hide a positive term, so every calculation that
 /// reads the rows must check each of them.
 /// </remarks>
-/// <param name="name">The name of the response.</param>
+/// <param name="name">The name of the response, or of the distribution if there is no response yet.</param>
 /// <param name="rows">The position of each term among the declared rows, or null if the terms are all of the rows.</param>
 internal sealed class LogProbabilityCheck(string name, int[]? rows = null)
 {
@@ -20,6 +20,23 @@ internal sealed class LogProbabilityCheck(string name, int[]? rows = null)
     /// The logarithm of a gamma function near 10⁷ has a rounding error of up to about 10⁻⁸, and a formula adds several.
     /// </remarks>
     internal const double Tolerance = 1e-6;
+
+    /// <summary>Returns the terms with a check of every row that a calculation reads.</summary>
+    /// <remarks>
+    /// Terms without a parameter have the same values everywhere, so this refuses them at once. Call it before the model
+    /// changes.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A term without a parameter is too large.</exception>
+    internal static Expr Apply(string name, Expr terms, string? parameter)
+    {
+        var check = new LogProbabilityCheck(name);
+        if (terms.Owner is null && check.FindError(CompiledModel.EvaluateConstant(terms)) is { } error)
+        {
+            throw new ArgumentException(error, parameter);
+        }
+
+        return new Expr(Operation.LogProbability, terms.Length, terms, dimension: terms.GroupDimension) { Check = check };
+    }
 
     internal LogProbabilityCheck SelectRows(int[] elements) =>
         new(name, rows is null ? elements : SelectedRows.Take(rows, elements));
@@ -51,9 +68,9 @@ internal sealed class LogProbabilityCheck(string name, int[]? rows = null)
             {
                 var row = rows is null ? first + i : rows[first + i];
                 return string.Create(CultureInfo.InvariantCulture, $"The log probability of row {row} of '{name}' is " +
-                    $"{terms[i]:G6}. A probability is at most one, so its logarithm cannot be above zero. Supply the " +
-                    $"logarithm of the probability, with every constant. An expression that subtracts large numbers can also " +
-                    $"cause this by rounding.");
+                    $"{terms[i]:R}. The limit is {Tolerance:R}, which allows for rounding. A probability is at most one, so its " +
+                    $"logarithm cannot be above zero. Supply the logarithm of the probability, with every constant. An " +
+                    $"expression that subtracts large numbers can also cause this by rounding.");
             }
         }
 

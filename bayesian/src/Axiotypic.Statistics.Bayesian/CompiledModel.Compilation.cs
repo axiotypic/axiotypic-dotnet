@@ -124,7 +124,7 @@ public sealed partial class CompiledModel
             var node = order[i];
             var isLogSum = ElementDependencies.IsLogSum(node);
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather
-                or Operation.Concat;
+                or Operation.Concat or Operation.LogProbability;
             if (!refused.Contains(node) && (isLogSum || passesOn || GivesLogOfZero(node)))
             {
                 allowed.Add(node);
