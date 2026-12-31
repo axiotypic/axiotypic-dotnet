@@ -629,6 +629,18 @@ public closed class RegressionFit : IContentSource // F# ignores closed, so the 
             throw new ArgumentException("Supply a smaller fit using the same response and offsets.", nameof(reduced));
         }
 
+        return CheckNestedColumns(reduced, full, rank);
+    }
+
+    /// <summary>Checks that one design has some of the columns of another, and gets how many it lacks.</summary>
+    internal static int CheckNestedColumns(RegressionSpec reduced, RegressionSpec full, int rank)
+    {
+        var omitted = rank - reduced.Design.ColumnCount;
+        if (omitted <= 0 || reduced.Design.RowCount != full.Design.RowCount)
+        {
+            throw new ArgumentException("Supply a smaller fit to the same rows.", nameof(reduced));
+        }
+
         var k = 0;
         for (var j = 0; j < reduced.Design.ColumnCount; j++)
         {
