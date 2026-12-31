@@ -51,15 +51,7 @@ public sealed class ProfileLikelihood
 
     /// <summary>Returns fitted profile probabilities given class, by row then class. Each class sums to one.
     /// A row without observations has zero mass.</summary>
-    public double[] ProfileProbabilities()
-    {
-        var spec = Partial.Spec;
-        var result = Partial.Predict(spec.Design);
-        for (var i = 0; i < spec.Response.Count; i++)
-            for (var c = 0; c < _totals.Length; c++)
-                result[i * _totals.Length + c] *= (double)spec.Response.Trials[i] / _totals[c];
-        return result;
-    }
+    public double[] ProfileProbabilities() => Partial.ProfileProbabilities(_totals);
 
     /// <summary>Estimates log density ratios at training or new rows with covariance conditional on class totals.</summary>
     /// <remarks>The unknown joint profile mass cancels. Subtract the sample log size ratio and the common
@@ -72,6 +64,7 @@ public sealed class ProfileLikelihood
     /// <summary>Returns class probabilities for each row under supplied nonnegative prior weights.
     /// Weights need not sum to one. Zero excludes a class.</summary>
     /// <exception cref="ArgumentException">Rows are invalid or weights are not finite, nonnegative and of positive total.</exception>
+    /// <exception cref="OverflowException">A logit is not finite or the result is too large.</exception>
     public double[] Allocate(DesignMatrix rows, ReadOnlySpan<double> priors)
     {
         ArgumentNullException.ThrowIfNull(rows);

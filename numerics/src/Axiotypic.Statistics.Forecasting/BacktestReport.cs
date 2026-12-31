@@ -38,8 +38,7 @@ public sealed class BacktestReport : IContentSource
     /// points and 12 periods ahead, it is 2.
     /// </summary>
     /// <remarks>
-    /// This is a better guide than <see cref="Origins"/> to how much the test can show. Even these forecasts are not
-    /// fully independent, because the later ones learn from the outcomes of the earlier ones.
+    /// Even forecasts of separate periods can depend on each other. Later fits use the outcomes of earlier forecasts.
     /// </remarks>
     public int SeparateOrigins => ((Origins - 1) / Horizon) + 1;
 
@@ -99,7 +98,11 @@ public sealed class BacktestReport : IContentSource
     {
         ArgumentNullException.ThrowIfNull(options);
         BacktestResult[] results = [Method, LastValue, LastSeason];
-        var held = options.Text($"Held by {Level * 100:0.##########}% range");
+        // G15 hides noise such as 0.07 * 100 = 7.000000000000001. Near 100%, keep every digit to avoid rounding up.
+        var percent = Level * 100;
+        var held = 100 - percent < 1e-12
+            ? options.Text($"Held by {percent:R}% range")
+            : options.Text($"Held by {percent:G15}% range");
         var blocks = new List<Block>
         {
             new ParagraphBlock(options.Text(

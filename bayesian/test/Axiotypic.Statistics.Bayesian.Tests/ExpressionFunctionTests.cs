@@ -71,11 +71,41 @@ public sealed class ExpressionFunctionTests
     [Fact]
     public void AWeightCanBringAnExtremeSlopeBackIntoRange()
     {
-        // mpmath as above. The slope alone rounds to zero in the first two cases and overflows in the last.
-        // The forward pass rounds Log1mExp(-800) to zero before it sees the multiplier.
-        Check(x => 1e300 * Expm1(x), -800, -1e300, 3.667874584177687e-48);
-        Check(x => 1e300 * Log1mExp(x), -800, 0, -3.667874584177687e-48);
+        // mpmath as above. The forward pass rounds exp(-800) to zero before it sees the multiplier.
+        // The slopes of both logistic tails and the log probability near one agree with exp(-800) to this precision.
+        const double Slope = 3.667874584177687e-48;
+        Check(x => 1e300 * Exp(x), -800, 0, Slope);
+        Check(x => 1e300 * Logistic(x), -800, 0, Slope);
+        Check(x => 1e300 * Logistic(x), 800, 1e300, Slope);
+        Check(x => 1e300 * LogLogistic(x), 800, 0, Slope);
+        Check(x => 1e300 * Expm1(x), -800, -1e300, Slope);
+        Check(x => 1e300 * Log1mExp(x), -800, 0, -Slope);
         Check(x => double.Epsilon * Log1mExp(x), -double.Epsilon, -3.676e-321, -1);
+
+        // At the smallest positive x, ln Γ(x) rounds to −ln(x) and x ψ(x) rounds to −1.
+        Check(x => double.Epsilon * LogGamma(x), double.Epsilon, -double.Epsilon * Math.Log(double.Epsilon), -1);
+    }
+
+    [Fact]
+    public void ALogSumOfTheSameOperandKeepsTheSmallestWeight() =>
+        Check(x => double.Epsilon * LogAddExp(x, x), 0, double.Epsilon, double.Epsilon);
+
+    [Fact]
+    public void ASubnormalSlopeKeepsItsDigitsAlongsideOrdinarySlopes()
+    {
+        var position = new double[257];
+        position[255] = -744;
+        // With no scaling the slope would round to just two multiples of the smallest positive double.
+        var half = 1e150 * Math.Exp(-372);
+        var expected = half * half;
+        var (_, gradient) = Evaluate(x => Sum(1e300 * Exp(x)), position);
+        Assert.Equal(expected, gradient[255], expected * 4e-15);
+        Assert.Equal(1e300, gradient[254]);
+        Assert.Equal(1e300, gradient[256]);
+        (_, gradient) = Evaluate(x => Sum(-1e300 * Logistic(x)), position);
+        Assert.Equal(-expected, gradient[255], expected * 4e-15);
+        Assert.Equal(-0.25e300, gradient[254]);
+        Assert.Equal(-0.25e300, gradient[256]);
     }
 
     [Fact]

@@ -154,11 +154,19 @@ Success means all chains finished. Check the diagnostics before you use the draw
 partial draws.
 
 `SamplingRecord.Load(source)` checks each random start against its stream, including rejected points. Chains try their
-starts in order. Warm-up can begin only after every chain has a valid start. Loading cannot verify the target or its
-evaluations. Check the cost of the settings before replaying a record from someone else.
+starts in order. Warm-up can begin only after every chain has a valid start. With mass adaptation off or fewer than
+20 warm-up steps, a completed warm-up must report unit mass and no mass updates. Otherwise it must report at least
+one update. Loading cannot verify the target or its evaluations. Check the cost of the settings before replaying a
+record from someone else.
 
-`record.Replay(compiled)` requires the same target. It regenerates random starts so that warm-up continues at the same
-point in the stream. It copies supplied positions without drawing any random numbers for them.
+`record.Replay(compiled)` requires the same target. It checks only the number of coordinates, and another target can have
+the same number. For a run of an analysis plan, [`BayesianLogit.Replay`](Analysis-plans.md#replay-a-saved-sampling-record)
+checks the target first. The record of such a run has a hash of its rows, its formula and its prior, so the saved file
+says `derived` in [`trainingData`](../docs/saved-files.md#training-data).
+
+A replay regenerates random starts so that warm-up continues at the same point in the stream. It copies supplied
+positions without drawing any random numbers for them.
+
 Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
 starting positions leaves the assignment unchanged.
 

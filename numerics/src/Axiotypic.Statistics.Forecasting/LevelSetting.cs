@@ -16,7 +16,7 @@ public sealed class LevelSetting
     }
 
     /// <summary>
-    /// Gets the gain, from 0 to 1. It is the share of each surprise that the level keeps, once it has settled.
+    /// Gets the gain, from 0 to 1. This is the share of each surprise the level keeps after many readings without gaps.
     /// </summary>
     public double Gain { get; }
 
@@ -31,7 +31,7 @@ public sealed class LevelSetting
 
     /// <summary>Gets the model with this setting.</summary>
     /// <remarks>
-    /// Its ranges treat the setting as if it were known, so they are too narrow, most of all after a short history.
+    /// Its ranges treat the setting as known, so they can be too narrow, especially after a short history.
     /// </remarks>
     public ForecastModel Model { get; }
 }

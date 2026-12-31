@@ -100,6 +100,15 @@ public sealed class ArgumentTests
     }
 
     [Fact]
+    public void TheChecksOfARunAlsoApplyToOneWithAnEquation()
+    {
+        var run = RichText.Equation("x").Runs[0];
+        Assert.Equal(-1, Assert.Throws<ArgumentOutOfRangeException>("value", () => run with { Style = (RunStyle)(-1) }).ActualValue);
+        Assert.Throws<ArgumentNullException>("value", () => run with { Text = null! });
+        Assert.Throws<ArgumentException>("value", () => run with { Target = s_refused });
+    }
+
+    [Fact]
     public void AnErrorInAPartOfAnInterpolatedStringNamesTheValue()
     {
         Assert.Throws<ArgumentNullException>("value", () => new RichText(0, 0).AppendLiteral(null!));
@@ -257,7 +266,7 @@ public sealed class ArgumentTests
     [Fact]
     public void TheTextOfARunAndOfAHeadingKeepsTheOrderOfItsMembers()
     {
-        Assert.StartsWith("TextRun { Style = Strong, Text = a, Target = https://example.com/", new TextRun("a", RunStyle.Strong, new("https://example.com")).ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("TextRun { Style = Strong, Text = a, Equation = , Target = https://example.com/", new TextRun("a", RunStyle.Strong, new("https://example.com")).ToString(), StringComparison.Ordinal);
         Assert.Equal("TableHeading { Alignment = End, Text = a }", new TableHeading("a", CellAlignment.End).ToString());
     }
 

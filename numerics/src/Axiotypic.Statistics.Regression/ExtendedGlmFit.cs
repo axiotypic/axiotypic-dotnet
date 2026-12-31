@@ -195,9 +195,9 @@ public sealed class ExtendedGlmFit
 
     /// <summary>Predicts the mean of one observation for each new row. It is a probability per trial for binomial data.</summary>
     /// <remarks>
-    /// A model with weights uses the rounded coefficients. Predictors that are close together for their size, such as clock
-    /// ticks, then lose digits. Subtract the first value from each before you build the design. <see cref="FittedValues"/>
-    /// has no such loss for a row with observations.
+    /// Predictions use the rounded coefficients except in ordinary unweighted Gaussian fits with slopes. Predictors
+    /// close together for their size, such as clock ticks, can then lose digits. If the model has an intercept, subtract
+    /// the first value of such a predictor before fitting. <see cref="FittedValues"/> avoids this loss for observed rows.
     /// </remarks>
     /// <param name="rows">New rows, encoded with <see cref="Schema"/>.</param>
     /// <param name="offset">One offset per row of the same kind as in the model, or null if it has none.</param>

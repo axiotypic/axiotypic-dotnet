@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
 
@@ -30,6 +31,47 @@ public sealed class PopulationEstimateTests
         var second = GeneralizedLinearModel.FitBinomial(other.Specification, 50, 1e-10).GetFitOrThrow().EstimatePopulation(other);
         Assert.Equal(expected, second.Estimate, 1e-9);
         Assert.Equal(error * Math.Sqrt((1 + 9.0 / 4) / 10), second.StandardError, 1e-7);
+    }
+
+    [Theory]
+    [InlineData(40, 1, PopulationPrediction.ExpectedSuccesses)]
+    [InlineData(-680, 1_000_000_000, PopulationPrediction.ExpectedSuccesses)]
+    [InlineData(680, 1, PopulationPrediction.ExpectedSuccesses)]
+    [InlineData(680, 1_000_000_000, PopulationPrediction.ProbabilityPerTrial)]
+    [InlineData(680, 1_000_000_000, PopulationPrediction.ProbabilityPerTrial, 0.001)]
+    [InlineData(680, 1, PopulationPrediction.ProbabilityPerTrial, 1, 256)]
+    [InlineData(-676, 1, PopulationPrediction.ProbabilityPerTrial, 0.001, 256)]
+    public void TheLessLikelyOutcomeStillDeterminesTheStandardError(int x, int trials, PopulationPrediction prediction,
+        double unit = 1, int cells = 1)
+    {
+        // Changing units or dividing the same population among identical cells cannot change a rate or its error.
+        var cell = new PopulationCell(Profile.Empty.With("x", x * unit), trials);
+        var target = PopulationTarget.Create("visits", "Census 2025", "visit", prediction,
+            [.. Enumerable.Repeat(cell, cells)]).AllowExtrapolation();
+        var formula = Formula.Binomial("successes", "trials").On(Formula.Intercept + Formula.Continuous<double>("x"));
+        var plan = AnalysisPlan.Create("visits", formula).WithUnit("x", "1")
+            .WithSample(SampleRule.RequireComplete("cell")).WithPopulation(target);
+        DataFrame rows =
+        [
+            Series.Create(["a", "b"], name: "cell"),
+            Series.Create([0d, unit], name: "x"),
+            Series.Create([2, 3], name: "successes"),
+            Series.Create([4, 4], name: "trials"),
+        ];
+        var data = StudyData.FromFrame("study", "v1", rows).WithUnit("x", "1");
+        var population = plan.Bind(data, RunRequest.Original(1)).Population!;
+        var fit = GeneralizedLinearModel.FitBinomial(population.Specification).GetFitOrThrow();
+        var result = fit.EstimatePopulation(population);
+
+        // The two independent log odds are 0 and log(3), with variances 1 and 4/3. At x the log odds
+        // are (1-x) times the first plus x times the second. The smaller probability rounds away from the
+        // larger one, or even to zero itself. The derivative with respect to the slope can still be nonzero.
+        var half = Math.Pow(3, -Math.Abs(x) / 2.0);
+        var weight = prediction == PopulationPrediction.ExpectedSuccesses ? (double)trials * cells : 1;
+        var expected = x < 0 ? weight * half * half : weight;
+        var error = weight * half * Math.Sqrt((1 - x) * (1 - x) + 4.0 / 3 * x * x) * half;
+        Assert.Equal(expected, result.Estimate, Math.Max(2 * double.Epsilon, expected * 1e-7));
+        Assert.Equal(error, result.StandardError, Math.Max(2 * double.Epsilon, error * 1e-7));
     }
 
     [Theory]

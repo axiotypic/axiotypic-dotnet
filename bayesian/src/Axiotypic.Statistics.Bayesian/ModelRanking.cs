@@ -44,6 +44,7 @@ public sealed partial class ModelRanking : IContentSource
     /// A score comes from a file. The file does not hold the observed values, so they cannot be compared.
     /// </exception>
     /// <exception cref="ArithmeticException">The search for the weights did not converge.</exception>
+    /// <exception cref="OverflowException">The square matrix of model pairs is too large for an array.</exception>
     public static ModelRanking Create(IEnumerable<KeyValuePair<string, PredictiveScore>> scores)
     {
         var models = Named(scores, nameof(scores));

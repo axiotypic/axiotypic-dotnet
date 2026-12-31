@@ -24,6 +24,7 @@ internal static class SavedPosteriorFiles
         ["posterior"] = () => Fit(Mixed()),
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
         ["named"] = () => Fit(Named()),
+        ["table"] = () => Fit(Table()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(RegressionModel()),
         ["counts"] = () => Fit(Counts()),
@@ -62,6 +63,18 @@ internal static class SavedPosteriorFiles
         model.Coefficients("a", x.Build().Schema, new Normal(0, 1));
         model.Coefficients("b", x.Continuous("z", [3d, 5]).Build().Schema, new Normal(0, 1));
         return model.SamplePrior(2, 1, Token);
+    }
+
+    // Effects for two years and three sizes. The rows of the second table have no grouping.
+    internal static Model Table()
+    {
+        var years = GroupIndex.Create(Series.Create([2024, 2025], name: "year"), [2024, 2025]);
+        var sizes = GroupIndex.Create(Series.Create(["small", "large", "medium"], name: "size"), ["small", "medium", "large"]);
+        var model = new Model();
+        var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(years), Dimension.ForGroups(sizes));
+        var half = model.ZeroSumTable("half", 1, new Dimension("wave", 2), Dimension.ForGroups(sizes));
+        model.Observe("y", new Normal(table.Values + half.Values, 1), [1, 2, 3, 2, 1, 0]);
+        return model;
     }
 
     internal static Model Bounded(double lower, double upper)

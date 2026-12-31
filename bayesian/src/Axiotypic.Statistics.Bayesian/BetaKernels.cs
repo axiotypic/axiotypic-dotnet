@@ -26,10 +26,11 @@ internal static class BetaKernels
     {
         for (var i = 0; i < target.Length; i++)
         {
-            // For tiny positive x, the digamma can overflow even when log gamma is finite.
             if (upstream[i] != 0)
             {
-                target[i] += upstream[i] * GammaFunctions.Digamma(x[i]);
+                // ψ(x) = ψ(x + 1) − 1/x. For subnormal x the first term rounds away, and 1/x alone can overflow.
+                target[i] += x[i] < DoubleConstants.SmallestNormal
+                    ? -upstream[i] / x[i] : upstream[i] * GammaFunctions.Digamma(x[i]);
             }
         }
     }

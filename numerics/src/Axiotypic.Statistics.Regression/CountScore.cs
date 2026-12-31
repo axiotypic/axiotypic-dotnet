@@ -92,11 +92,16 @@ internal sealed class CountScore
         _added = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(directions, [DegreesOfFreedom, p])).CopyVT();
     }
 
-    internal double Evaluate(int[]? order = null)
+    internal int WorkspaceLength => 2 * _singularValues.Length;
+
+    internal double Evaluate() => Evaluate(null, new double[WorkspaceLength]);
+
+    internal double Evaluate(int[]? order, double[] workspace)
     {
         var p = _singularValues.Length;
         var rows = _fit.Rows;
-        var score = new double[p];
+        var score = workspace.AsSpan(0, p);
+        score.Clear();
         for (var i = 0; i < rows.Length; i++)
         {
             var residual = rows[order is null ? i : order[i]].Score;
@@ -106,7 +111,7 @@ internal sealed class CountScore
             }
         }
 
-        var standardized = new double[p];
+        var standardized = workspace.AsSpan(p);
         for (var j = 0; j < p; j++)
         {
             standardized[j] = PinnedPrimitives.Dot<double>(_vt.AsSpan(j * p, p), score) / _singularValues[j];
