@@ -40,9 +40,6 @@ public static class ValuesOpenApiExtensions
         var schemas = ValueTypeSchemaOptions.GetOrCreate(options);
         schemas.CreateFallbackSchema = static type => IsSpanSerializable(type) ? CreateText(type) : null;
         schemas.CreateEnum = CreateEnum;
-        schemas.AddType<Identifier>(static () => Text("identifier", example: "cat_YTRBuEVPtNac6vF"));
-        schemas.AddType<Tag>(static () => Text("tag", example: "writing-card"));
-
         schemas.AddConverter(typeof(JsonUtf8SpanSerializableValueConverter<,>), CreateBoundedText);
         schemas.AddConverter(typeof(JsonSpanSerializableValueConverter<,>), CreateBoundedText);
 
@@ -129,6 +126,17 @@ public static class ValuesOpenApiExtensions
     [UnconditionalSuppressMessage("Trimming", "IL2067:UnrecognizedReflectionPattern", Justification = TrimmingJustification)]
     private static OpenApiSchema CreateText(Type valueType)
     {
+        // Their writers produce an empty string for an uninitialized value, so neither has a minimum length.
+        if (valueType == typeof(Identifier))
+        {
+            return Text("identifier", example: "cat_YTRBuEVPtNac6vF");
+        }
+
+        if (valueType == typeof(Tag))
+        {
+            return Text("tag", example: "writing-card");
+        }
+
         // JSON Schema counts Unicode code points, which are as many as the code units only for ASCII.
         return Text(
             CreateFormatName(valueType.Name),

@@ -53,7 +53,8 @@ the last explicit mapping wins.
 
 | .NET type | Schema |
 | --- | --- |
-| `Identifier`, `Tag`, `UriSlug`, `CountryCode` and other text values | `string` with a format such as `uri-slug`. Some schemas also give a maximum length. |
+| `Identifier`, `Tag` | `string` of at most 280 or 120 characters, format `identifier` or `tag`. An unset value is an empty string. |
+| `UriSlug`, `CountryCode` and other text values | `string` with a format such as `uri-slug`. Some schemas also give a maximum length. |
 | `LanguageTag` | `string` of at most 35 characters, format `bcp47` |
 | `CurrencyCode` | `string` of three characters, format `iso4217` |
 | `Money` | `object` with the strings `amount` and `currency`. An unset value has an empty currency. |
@@ -100,6 +101,7 @@ builder.Services.AddOpenApi(options => options.AddValueTypeSchemas(schemas => sc
     {
         Type = JsonSchemaType.String,
         Format = "tag",
+        MaxLength = Tag.MaxLength,
         Examples = ["news"],
     })));
 ```
