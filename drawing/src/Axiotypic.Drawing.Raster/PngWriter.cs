@@ -27,7 +27,7 @@ public static class PngWriter
         Rgba32 background = default,
         CancellationToken cancellationToken = default)
     {
-        var size = ImageSize.Measure(picture, scale);
+        var size = RasterSize.Measure(picture, scale);
         Validate(stream);
         Write(picture, stream, size, Affine2D.Scaling(scale), background, cancellationToken);
     }
@@ -36,7 +36,7 @@ public static class PngWriter
     internal static void Write(
         Picture picture,
         Stream stream,
-        ImageSize size,
+        RasterSize size,
         Affine2D transform,
         Rgba32 background,
         CancellationToken cancellationToken)
