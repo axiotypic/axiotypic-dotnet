@@ -105,8 +105,8 @@ internal sealed partial class FigureLayout
             return CreateGrid(figure, size, text, out faults, cancellationToken);
         }
 
-        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults,
-            cancellationToken);
+        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Style,
+            PanelPainter.Page(figure.Style), out faults, cancellationToken);
         return panel is null ? null : new(panel.Picture, [panel.Panel], panel.Labels, faults, figure);
     }
 
@@ -114,7 +114,7 @@ internal sealed partial class FigureLayout
         Picture Picture, PanelLayout Panel, ImmutableArray<PlacedLabel> Labels, ImmutableArray<PlotDiagnostic> Diagnostics);
 
     private static DrawnPanel? CreatePanel(
-        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme,
+        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, FigureStyle style, Rgba32 page,
         out ImmutableArray<PlotDiagnostic> faults,
         CancellationToken cancellationToken, bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
     {
@@ -123,7 +123,8 @@ internal sealed partial class FigureLayout
         var valid = Check(title, null);
         valid &= Check(panel.X.Title, "x");
         valid &= Check(panel.Y.Title, "y");
-        var legend = aligned?.Layout._legend ?? (sharedLegend ? [] : LegendEntry.Group(panel.Layers));
+        var series = sharedLegend ? [] : LegendEntry.Group(panel.Layers);
+        var legend = style.HidesLegend ? [] : series;
         foreach (var entry in legend)
         {
             valid &= Check(entry.Layer.Title, "legend");
@@ -157,7 +158,7 @@ internal sealed partial class FigureLayout
             return null;
         }
 
-        var result = layout.Draw(margins, bounds, theme, problems, cancellationToken);
+        var result = layout.Draw(margins, bounds, style, page, series, problems, cancellationToken);
         faults = result.Diagnostics;
         return result;
 
@@ -637,7 +638,8 @@ internal sealed partial class FigureLayout
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
 
     private DrawnPanel Draw(
-        Margins margins, RectD bounds, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics, CancellationToken cancellationToken)
+        Margins margins, RectD bounds, FigureStyle style, Rgba32 page, ImmutableArray<LegendEntry> series,
+        ImmutableArray<PlotDiagnostic>.Builder diagnostics, CancellationToken cancellationToken)
     {
         var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
         var x = Scale(_panel.X, area.X, area.Right);
@@ -648,19 +650,22 @@ internal sealed partial class FigureLayout
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
         var pageY = bounds.Y == 0 ? y : Scale(_panel.Y, placed.Bottom, placed.Y);
         CheckPositions(_panel, pageX, pageY, diagnostics, cancellationToken);
-        CheckStyles(_legend, _ => _panel.Key, diagnostics);
+
+        // A legend that the caller draws needs series that look different too.
+        CheckStyles(series, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
-        var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme, cancellationToken);
+        var builder = PanelPainter.Paint(
+            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page, cancellationToken);
         foreach (var label in labels)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _text.Draw(builder, label, PanelPainter.Ink(theme));
+            _text.Draw(builder, label, PanelPainter.Ink(style.Theme));
         }
 
         for (var i = 0; i < _legend.Length; i++)
         {
             var box = labels[labels.Length - _legend.Length + i].Box;
-            PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, _sampleWidth, box.Height));
+            PanelPainter.Sample(builder, _legend[i], style, new(Padding, box.Y, _sampleWidth, box.Height));
         }
 
         return new(builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), labels, diagnostics.DrainToImmutable());

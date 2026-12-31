@@ -59,6 +59,9 @@ several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` t
 each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
 `Figure.withSharedLegend true` to show each titled series once below the grid.
 
+Use `Figure.withBackground Colors.Transparent` and `Figure.withLegend false` to [fit a figure into an app][app] that has
+its own background and draws its own legend.
+
 Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
 For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
 UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the request.
@@ -128,6 +131,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [violins]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-violin-plots
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
+[app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md

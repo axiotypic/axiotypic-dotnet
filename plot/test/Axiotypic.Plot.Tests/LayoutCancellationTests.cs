@@ -176,7 +176,7 @@ public class LayoutCancellationTests
         var layer = panel.Layers[0];
         var columns = layer.Channels.SetItem(0, new ObservedColumn(layer.Channels[0], onRead));
         var observed = panel with { Layers = [layer with { Channels = columns }] };
-        return new(null, [observed], prepared.Shape, null, prepared.Theme);
+        return new(null, [observed], prepared.Shape, null, prepared.Style);
     }
 
     private sealed record ObservedColumn(PreparedColumn Inner, Action OnRead) : PreparedColumn(Inner.Name)
