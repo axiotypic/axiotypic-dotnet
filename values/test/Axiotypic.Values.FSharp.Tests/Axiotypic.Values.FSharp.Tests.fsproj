@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="GeneratedValueTests.fs" />
+    <Compile Include="MissingValueTests.fs" />
     <Compile Include="UnitBindingsTests.fs" />
     <Compile Include="ValueParserTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />

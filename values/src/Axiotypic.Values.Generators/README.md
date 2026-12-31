@@ -122,9 +122,9 @@ let inline negate<'T when 'T :> INegatableValue<'T>> (value: 'T) = -value
 ### Default guard
 
 A value type is a struct, so `default(TSelf)` skips the constructor and its validation. Some value types accept their
-default, such as a count that can be zero. Others reject it but can still format it: `Tag.Empty` is
-the default `Tag`, and is written to JSON as `""`, which cannot be read back. A type whose `IsValidValue` rejects the
-default, such as an index that starts at one, can set `RejectDefault = true`.
+default, such as a count that can be zero. Others reject it but can still format it: `Tag.Empty` is the default `Tag`,
+and formats as empty text. A type whose `IsValidValue` rejects the default, such as an index that starts at one, can set
+`RejectDefault = true`.
 
 Use `TryGetValue` when the wrapper may be uninitialized. It returns `false` and sets the output to `default(T)` if
 the field holds a default value that `IsValidValue` rejects. For a reference type, a null field always fails without
@@ -149,11 +149,12 @@ Conversions to `T` and `AsciiString`, `AsAsciiString()`, formatting (including U
 `TryGetValue`.
 
 The shared JSON converters check the guard before they write a value or a property name, even if the type has a custom
-formatter. `Equals`, `GetHashCode`, `CompareTo` and the equality and comparison operators still read the field directly.
-The guard adds no field, so the struct's size and layout do not change. Calling a member you write yourself bypasses the
-guard. Generated formatting overloads check the guard before calling a custom formatter, unless you set
-`TryFormatDefault`. A matching `TryGetValue(out T)` that you declare in a partial struct takes precedence over the
-generated method.
+formatter. Without the guard, they still throw `InvalidOperationException` for a default that `IsValidValue` rejects,
+unless the type's own `TryParse` accepts the text, or its `TryFromValue` accepts the number. `Equals`, `GetHashCode`,
+`CompareTo` and the equality and comparison operators still read the field directly. The guard adds no field, so the
+struct's size and layout do not change. Calling a member you write yourself bypasses the guard. Generated formatting
+overloads check the guard before calling a custom formatter, unless you set `TryFormatDefault`. A matching
+`TryGetValue(out T)` that you declare in a partial struct takes precedence over the generated method.
 
 #### Write text for the default
 
@@ -267,6 +268,11 @@ Conversions between signed and unsigned integers of the same width keep every bi
 integers. Converting a fractional value to an integer drops the fraction, so `1.99` stored as `int` reads back as `1`.
 
 Stored text that is not a valid value throws `FormatException` from `Parse`.
+
+`ToStore` throws `InvalidOperationException` for a default that `IsValidValue` rejects, unless `FromStore` can read its
+store form. Use a nullable property for a missing value. Up to version 0.27.0, `ToStore` stored such a default as empty
+text or zero. Before you rebuild a converter with a later version,
+[look for those rows](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.EntityFrameworkCore/README.md#find-empty-text-that-is-already-stored).
 
 ### Diagnostics
 

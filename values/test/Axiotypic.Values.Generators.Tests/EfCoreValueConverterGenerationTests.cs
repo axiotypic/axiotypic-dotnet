@@ -99,6 +99,97 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
     }
 
     [Theory]
+    [InlineData("Slug", "string", typeof(FormatException))]
+    [InlineData("Level", "int", typeof(ArgumentOutOfRangeException))]
+    [InlineData("Level", "short", typeof(ArgumentOutOfRangeException))]
+    [InlineData("Level", "string", typeof(FormatException))]
+    [InlineData("HashId", "long", typeof(ArgumentOutOfRangeException))]
+    public void Refuses_to_store_a_default_that_it_could_not_read(string value, string store, Type readError)
+    {
+        var converter = Generate($"[EfCoreValueConverter<{value}, {store}>] public sealed partial class Converter;");
+
+        var uninitialized = Activator.CreateInstance(GetValueType(converter, value))!;
+        var exception = Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Contains($"uninitialized {value}", exception.Message, StringComparison.Ordinal);
+        Assert.IsType(readError, exception.InnerException);
+    }
+
+    [Fact]
+    public void Stores_a_rejected_default_that_the_type_can_read()
+    {
+        const string rank = """
+            [EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11)]
+            public readonly partial struct Rank : IEquatableValue<Rank, int>
+            {
+                public static bool IsValidValue(int value) => value > 0;
+
+                public override string ToString() => ToString(null, null);
+
+                public string ToString(string format, System.IFormatProvider provider) => _value == 0 ? "none" : _value.ToString(format, provider);
+
+                public static bool TryParse(string s, System.IFormatProvider provider, out Rank result)
+                {
+                    result = default;
+                    return s == "none" || (int.TryParse(s, provider, out var value) && TryFromValue(value, out result));
+                }
+
+                public static explicit operator long(Rank value) => value._value;
+
+                public static explicit operator Rank(long value) => value == 0 ? default : FromValue((int)value);
+            }
+
+            """;
+
+        var text = Generate(rank + "[EfCoreValueConverter<Rank, string>] public sealed partial class Converter;");
+        var none = Invoke(text, "FromStore", "none");
+        Assert.Equal("none", Invoke(text, "ToStore", none));
+        Assert.Equal("4", Invoke(text, "ToStore", Invoke(text, "FromStore", "4")));
+
+        var number = Generate(rank + "[EfCoreValueConverter<Rank, long>] public sealed partial class Converter;");
+        none = Invoke(number, "FromStore", 0L);
+        Assert.Equal(0L, Invoke(number, "ToStore", none));
+    }
+
+    [Fact]
+    public void Refuses_a_null_reference_without_validating_it()
+    {
+        var converter = Generate("""
+            using System;
+
+            public readonly record struct Name(string Text) : IValue<Name, string>
+            {
+                public static int MaxSerializedCharLength => 10;
+                public static bool IsValidValue(string value) => value.Length > 0;
+                public static bool TryFromValue(string value, out Name result)
+                {
+                    result = IsValidValue(value) ? new Name(value) : default;
+                    return IsValidValue(value);
+                }
+
+                static string Axiotypic.IConvertibleTo<Name, string>.ConvertTo(Name value) => value.Text;
+                static explicit Axiotypic.ITryConvertibleFrom<Name, string>.operator Name(string value) =>
+                    TryFromValue(value, out var result) ? result : throw new ArgumentOutOfRangeException(nameof(value));
+
+                public string ToString(string format, IFormatProvider provider) => Text;
+                public bool TryFormat(Span<char> text, out int written, ReadOnlySpan<char> format, IFormatProvider provider)
+                    => throw new NotSupportedException();
+                public static Name Parse(string s, IFormatProvider provider) => new Name(s);
+                public static Name Parse(ReadOnlySpan<char> s, IFormatProvider provider) => new Name(s.ToString());
+                public static bool TryParse(string s, IFormatProvider provider, out Name result) => TryFromValue(s, out result);
+                public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider provider, out Name result)
+                    => TryFromValue(s.ToString(), out result);
+            }
+
+            [EfCoreValueConverter<Name, string>]
+            public sealed partial class Converter;
+            """);
+
+        var uninitialized = Activator.CreateInstance(converter.Assembly.GetType("Stored.Storage.Name", throwOnError: true)!)!;
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Equal("ada", Invoke(converter, "ToStore", Invoke(converter, "FromStore", "ada")));
+    }
+
+    [Theory]
     [InlineData("int", 42, -1)]
     [InlineData("short", (short)42, (short)-1)]
     public void Uses_the_interface_conversions_when_a_value_has_no_public_casts(string store, object valid, object invalid)
