@@ -9,6 +9,10 @@ namespace Axiotypic.DataFrames;
 /// <summary>
 /// Identifies the type of data stored in a <see cref="Series{T}"/> or <see cref="ReadOnlySeries{T}"/>.
 /// </summary>
+/// <remarks>
+/// The JSON format for a series excludes 128-bit integers. The typed numeric readers in
+/// <see cref="Serialization.SeriesValuesJsonReader"/> can still read them from a JSON array.
+/// </remarks>
 [JsonConverter(typeof(JsonStringEnumConverter<SeriesDataType>))]
 public enum SeriesDataType : byte
 {
@@ -115,16 +119,16 @@ public enum SeriesDataType : byte
     /// <summary>NA-aware string (<see cref="NaValue{T}"/> over <see cref="string"/>).</summary>
     [JsonStringEnumMemberName(SeriesDataTypeLabel.NaString)]
     NaString,
-    /// <summary>128-bit signed integer (<see cref="System.Int128"/>). A series of it cannot be written to or read from JSON.</summary>
+    /// <summary>128-bit signed integer (<see cref="System.Int128"/>).</summary>
     [JsonStringEnumMemberName(SeriesDataTypeLabel.Int128)]
     Int128,
-    /// <summary>128-bit unsigned integer (<see cref="System.UInt128"/>). A series of it cannot be written to or read from JSON.</summary>
+    /// <summary>128-bit unsigned integer (<see cref="System.UInt128"/>).</summary>
     [JsonStringEnumMemberName(SeriesDataTypeLabel.UInt128)]
     UInt128,
-    /// <summary>NA-aware 128-bit signed integer (<see cref="NaInt{T}"/> over <see cref="System.Int128"/>). A series of it cannot be written to or read from JSON.</summary>
+    /// <summary>NA-aware 128-bit signed integer (<see cref="NaInt{T}"/> over <see cref="System.Int128"/>).</summary>
     [JsonStringEnumMemberName(SeriesDataTypeLabel.NaInt128)]
     NaInt128,
-    /// <summary>NA-aware 128-bit unsigned integer (<see cref="NaInt{T}"/> over <see cref="System.UInt128"/>). A series of it cannot be written to or read from JSON.</summary>
+    /// <summary>NA-aware 128-bit unsigned integer (<see cref="NaInt{T}"/> over <see cref="System.UInt128"/>).</summary>
     [JsonStringEnumMemberName(SeriesDataTypeLabel.NaUInt128)]
     NaUInt128,
     /// <summary>Base-10 decimal number (<see cref="decimal"/>).</summary>

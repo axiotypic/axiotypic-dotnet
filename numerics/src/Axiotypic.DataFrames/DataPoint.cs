@@ -28,7 +28,8 @@ public static class DataPoint
     }
 
     /// <summary>
-    /// Creates a sequence of 2-D data points by zipping two parallel coordinate lists.
+    /// Pairs the coordinates at each index. The method checks the lengths now and reads the lists
+    /// on each enumeration. Keep their lengths equal.
     /// </summary>
     /// <param name="x">The X coordinates.</param>
     /// <param name="y">The Y coordinates. Must have the same length as <paramref name="x"/>.</param>
@@ -53,7 +54,8 @@ public static class DataPoint
     }
 
     /// <summary>
-    /// Creates a sequence of 3-D data points by zipping three parallel coordinate lists.
+    /// Groups the three coordinates at each index. The method checks the lengths now and reads the
+    /// lists on each enumeration. Keep their lengths equal.
     /// </summary>
     /// <param name="x">The X coordinates.</param>
     /// <param name="y">The Y coordinates. Must have the same length as <paramref name="x"/>.</param>

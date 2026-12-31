@@ -267,6 +267,8 @@ public sealed class HierarchicalClusteringTests
     [Fact]
     public void InvalidLinkageInputsAndCutsAreRejected()
     {
+        Assert.Throws<ArgumentOutOfRangeException>("metric", () => HierarchicalClustering.Fit(
+            new ReadOnlyTensorSpan<int>([0, 1], [2, 1]), LinkageMethod.Ward, (DistanceMetric)(-1)));
         Assert.Throws<NumericsArgumentException>(() => HierarchicalClustering.Fit(
             new ReadOnlyTensorSpan<int>([0, 1], [2, 1]), LinkageMethod.Ward, DistanceMetric.SquaredEuclidean));
         Assert.Throws<NumericsArgumentException>(() =>

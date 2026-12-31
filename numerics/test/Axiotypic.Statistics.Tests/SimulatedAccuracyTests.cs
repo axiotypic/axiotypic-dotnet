@@ -94,6 +94,18 @@ public sealed class SimulatedAccuracyTests
     }
 
     [Fact]
+    public void TheSmallestDifferencesSurviveAveraging()
+    {
+        // Errors and widths of one and three steps at zero have a mean of two steps and a standard error of one.
+        var report = Tabulate([double.Epsilon, 3 * double.Epsilon], truth: 0);
+        var bias = report.GetBias(value => value);
+        var width = report.GetMeanWidth(value => (0, value));
+        Assert.Equal((2 * double.Epsilon, double.Epsilon), (bias.Value, bias.StandardError));
+        Assert.Equal(bias, width);
+        Assert.Equal(double.Epsilon, Tabulate([double.Epsilon], truth: 0).GetBias(value => value).Value);
+    }
+
+    [Fact]
     public void AnAverageFitsEvenIfAStepOnTheWayDoesNot()
     {
         // The standard deviation of the errors is too large for a double. Their standard error is not.
@@ -105,6 +117,9 @@ public sealed class SimulatedAccuracyTests
         // One error is 2e308, and so is one width. The other is zero.
         AssertFits(1e308, 1e308, Tabulate([1e308, -1e308], truth: -1e308).GetBias(value => value, level: 0.25));
         AssertFits(1e308, 1e308, Tabulate([1e308, 0], truth: 0).GetMeanWidth(value => (-value, value), level: 0.25));
+
+        // A later overflow must change the units of the first error too.
+        AssertFits(1.5e308, 5e307, Tabulate([0, 1e308], truth: -1e308).GetBias(value => value, level: 0.25));
     }
 
     [Theory]
@@ -235,6 +250,15 @@ public sealed class SimulatedAccuracyTests
 
         var error = Assert.Throws<InvalidOperationException>(() => report.GetExaggeration(value => value, _ => true));
         Assert.Contains("one true effect", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DifferentEffectsAreRefusedBeforeTestingClaims()
+    {
+        var effect = 0;
+        var report = StudySimulation.Run([1], replicates: 2, seed: 0, (_, _) => new SimulatedStudy<int>(0, ++effect),
+            (data, _, _) => data, maxDegreeOfParallelism: 1, cancellationToken: Token)[0];
+        Assert.Throws<InvalidOperationException>(() => report.GetExaggeration(value => value, _ => throw new FormatException()));
     }
 
     [Fact]

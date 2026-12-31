@@ -21,6 +21,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `ordered_logistic.py` | `ordered_logistic.json` | [Ordered answers](#ordered-answers): probabilities and slopes at 100 digits, a posterior by numerical integration, and an example with the answers no and yes. [`OrderedLogisticTests`](../OrderedLogisticTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
+| `batch_studies.py` | `batch_studies.json` | [Batch studies](#batch-studies): how often a planned study claims that one process is better. [`BatchStudiesTests`](../BatchStudiesTests.cs) reads them. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
@@ -187,6 +188,7 @@ uv run --locked normal_probability.py
 uv run --locked ordered_logistic.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
+uv run --locked batch_studies.py
 uv run --locked probability_priors.py
 uv run --locked best_fit.py
 ```
@@ -486,6 +488,54 @@ spacing or a wider grid moves a result by more than 1e-14, or if SciPy's `dblqua
 limits are relative. The posterior means are 1.46667 for `d` and 0.48270 for `b`, and the logarithm of the evidence is
 -8.69349.
 
+## Answers with no order
+
+[`CategoricalTests`](../CategoricalTests.cs) reads `categorical.json`. The inputs are synthetic. Each row of `cases`
+gives two predictors a and b, an answer position, its log probability and the derivatives with respect to a and b.
+All three answers occur at every pair of predictors. The grid includes equal predictors, very unlikely answers and
+answers whose probability rounds to one. The expected values use mpmath 1.4.1 at 420 decimal digits. This leaves more
+than 40 digits after subtracting a probability near 1 from 1, even at a predictor of 800.
+
+To reproduce a row with the locked environment in this directory, use the following calculation. Supply the inputs
+as Python floats, so mpmath reads the same binary values as the test.
+
+```python
+from mpmath import mp
+
+mp.dps = 420
+a, b, k = 800.0, -800.0, 1
+weights = [1, mp.exp(a), mp.exp(b)]
+p = [w / sum(weights) for w in weights]
+values = [mp.log(p[k]), (k == 1) - p[1], (k == 2) - p[2]]
+print([mp.nstr(v, 40) for v in values])
+```
+
+The test allows a relative error of 1e-12 plus twice the smallest positive double. The absolute allowance covers the
+rounding of subnormal results. The limits, draws and seed were fixed before the comparison.
+
+For `means`, the three counts are 50, 30 and 20. The first answer is the reference. The two predictors have independent
+normal priors with mean 0 and standard deviation 1.5. The following grid integrates the posterior with NumPy. The
+weight at each point is the likelihood times the prior density, up to a common factor. Widening the grid and halving
+the spacing changes each mean by less than 1e-12.
+
+```python
+import numpy as np
+
+
+def integrate(limit, step):
+    x = np.arange(-limit, limit + step, step)
+    a, b = x[:, None], x[None, :]
+    denominator = 1 + np.exp(a) + np.exp(b)
+    log_mass = 30*a + 20*b - 100*np.log(denominator) - (a*a + b*b)/4.5
+    mass = np.exp(log_mass - log_mass.max())
+    return [float((mass * w / denominator).sum() / mass.sum()) for w in (1, np.exp(a), np.exp(b))]
+
+
+means = integrate(8, 1/64)
+assert np.max(np.abs(np.subtract(means, integrate(12, 1/128)))) < 1e-12
+print(means)
+```
+
 ## Ordered answers
 
 `ordered_logistic.py` computes the probability of the lowest, of the highest and of a middle answer. It subtracts two
@@ -783,7 +833,83 @@ runs from the 5th to the 95th percentile of the posterior.
 The C07 slope standard error from centered information is 0.10823652. The printed 0.1073 still needs reconciliation.
 The C40 recruitment counts are invented. C42 checks inversion on the six synthetic profiles with the age by injury type
 interaction from the prior checks. The original 300 trauma rows, their coding and the case-specific comparisons still
-need verification and clearance. These tests do not qualify the book's trauma results or the C41 influence measures.
+need verification and clearance. These tests do not qualify the book's trauma results.
+
+## What one flight or one prior changes
+
+`flight_sensitivity.py` calculates what the [LaunchRisk sample](../../../samples/LaunchRisk/README.md) estimates. It
+covers the evidence for three links, the effect of each of the 23 flights and the effect of each part of the prior. The
+flights, case numbers and links are those of the [section above](#flight-data-and-case-numbers). The script uses no random
+numbers and takes less than a minute. The .NET tests read its results from
+[`flight_sensitivity.json`](flight_sensitivity.json).
+
+```shell
+uv run --locked flight_sensitivity.py
+```
+
+### How the script integrates
+
+The stated prior has independent Beta(1, 0.577) and Beta(0.577, 1) chances at 55 and 75 °F. The script adds up the
+posterior over equal steps in the log odds of each chance, from −70 to 70. There the integrand is smooth and falls to zero
+on both sides, so the error of the sum falls exponentially with the step. The script stops unless these agree:
+
+- Steps of 0.2 and 0.25 for the evidence, slopes and divergences, within a relative 1e-10.
+- The sums and a Gauss–Legendre rule on the unit square, within 2e-6. This rule uses other points and another change of
+  variable. It converges more slowly, so its limit is wider.
+- Steps of 0.4 and 0.6 for the prior checks, within 1e-6. Steps of 0.25 and 0.35 for the number of events, within 1e-10.
+
+### What it calculates
+
+Let f be the chance of what happened on one flight. Write "all" for the posterior of every flight and "rest" for the
+posterior without that one. The ratio of the two densities is f / F, where F is the average of f over the rest. F is also
+the ratio of the two evidences. The Kullback-Leibler divergences are
+
+```text
+all to rest = average of ln(f) over all − ln(F)
+rest to all = ln(F) − average of ln(f) over the rest
+```
+
+The predicted divergence adds the Bernoulli divergence of the mean chances over the 23 temperatures. `unlikelyData` is
+the chance that a new set of results from the prior has no more evidence than the real set, as in
+[Box (1980)](https://doi.org/10.2307/2982063). Flights at one temperature are exchangeable, so the script sums over the
+number of events at each of the 16 temperatures. A tie counts. `priorEvents` and `posteriorEvents` are the chances of 0
+to 23 events.
+
+| Link | Evidence | Ratio to logit | Without case 18 | Ratio | All to rest, case 18 | Rest to all | `unlikelyData` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Logit | 4.33500e-6 | 1 | 5.99632e-5 | 1 | 0.31862 | 0.39126 | 0.56151 |
+| Probit | 4.72615e-6 | 1.09023 | 7.03746e-5 | 1.17363 | 0.36762 | 0.48106 | 0.58010 |
+| Complementary log-log | 6.12539e-6 | 1.41301 | 6.84800e-5 | 1.14203 | 0.22570 | 0.26171 | 0.60348 |
+
+### Six profiles with exact answers
+
+C42 needs trauma records that we are not cleared to use. `profiles` replaces them with 300 invented records, all at the
+six profiles of the prior. With a logit link, each chance then keeps a beta posterior of its own. The means and both
+divergences have exact formulas, which the script evaluates with mpmath at 40 digits.
+
+### Tests and tolerances
+
+- [`FlightIntegralTests`](../FlightIntegralTests.cs) compares the grid of the sample. Allow 1e-10 plus 1e-8 of the value.
+- [`SplitTTests`](../SplitTTests.cs) compares weighted draws from a split t distribution
+  ([Geweke, 1989](https://doi.org/10.2307/1913710)). A conjugate example has an exact total, mode and curvature. Other
+  tests require a refusal for a saddle, a flat top, a ridge, unstable weights and a missed precision.
+- [`OmissionTests`](../OmissionTests.cs) refits without each flight, compares the weights of leave-one-out scores and
+  leaves out each part of the prior.
+- [`ProfileOmissionTests`](../ProfileOmissionTests.cs) does the same for the six profiles.
+- [`LinkEvidenceTests`](../LinkEvidenceTests.cs) compares `EstimateEvidence` and checks what it refuses.
+
+Allow four standard errors for a single simulated result, as in the
+[review of simulations](../../../../docs/categorical-models-checks.md). Allow five in a test with many comparisons. If the
+errors are right, 100 comparisons all pass a limit of five with a chance above 0.9999. A wrong prior and a missing
+Jacobian must each miss by more than ten.
+
+### Outstanding comparisons for C41 to C44
+
+- The book gives about 0.58 for Box's global check from simulation. The exact value for the logit is 0.5615. A simulation
+  of 600 sets has a standard error of 0.02, so the two may agree, but we do not know how many sets the book used.
+- We do not know the definition behind the book's local checks near 0.43 and 0.37, so no test compares them. The tests
+  check the chance of each result from the other flights instead.
+- The trauma diagnostics near 0.55, 0.51 and 0.30 for cases 52, 232 and 173 need the original records.
 
 ## Workflow batches
 
@@ -825,6 +951,30 @@ one run. It runs only on request, and takes about 75 seconds on four cores.
 dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj -c Release --explicit on \
   --filter-class Axiotypic.Statistics.Bayesian.WorkflowSimulationTests --output Detailed --show-stdout All
 ```
+
+## Batch studies
+
+A planned study takes 20 batches of ten items from each of two processes and counts how many items pass. The analysis has
+one pass rate for each process, with a Beta(2, 2) prior. It claims that process B is better if the posterior probability
+of a higher rate is above 0.975. `batch_studies.py` calculates how often that happens.
+
+In half of the cases every batch of a process has the same pass rate. In the others, each batch has a rate of its own
+from a beta distribution whose two parameters add up to ten. The analysis does not know about this. Process A passes
+half of its items on average, and process B passes the same share or 15 points more.
+
+The claim depends only on the two totals. The script works out the probability of each total and the posterior
+probability for each pair of totals, which is a finite sum because all the parameters are whole numbers. It then adds up
+the probabilities of the pairs that lead to a claim.
+
+| Gain | Batches of a process | Claims |
+| --- | --- | ---: |
+| None | The same rate | 2.6% |
+| None | Rates that differ | 7.4% |
+| 15 points | The same rate | 85.9% |
+| 15 points | Rates that differ | 78.8% |
+
+The script uses floating-point numbers for these sums. It first compares them with exact fractions for four batches,
+and stops if a rate differs by more than 1e-12. It takes about half a minute.
 
 ## Grouped binomial replication
 

@@ -106,6 +106,26 @@ match Glm.Fit(GlmSpec.From(RegressionSpec(aliased, Response.Gaussian(y), Link.Id
     Console.WriteLine "weighted aliased design: rank deficient"
 | other -> failwith ("weighted aliased design: expected a rank-deficient result, found " + string other + ".")
 
+// The mean of 1, 2, 4 and 5 is 3, and the squared relative residuals add up to 10/9 over three degrees of freedom.
+let times =
+    let positive = Response.Gaussian(ReadOnlySpan<float>([| 1.; 2.; 4.; 5. |]))
+    Glm.Fit(GlmSpec.Gamma(DesignMatrixBuilder(4).Intercept().Build(), positive, MeanLink.Log)).GetFitOrThrow()
+
+near "gamma fit" "mean" 3. (exp times.Coefficients[0])
+near "gamma fit" "dispersion" (10. / 27.) (times.WithDispersion(Dispersion.Pearson).Dispersion)
+
+// Only the intercept is uncertain here, so the limits are the solution of 2 with two standard errors of 0.1 on each side.
+let dose = InverseResponse.Fieller(LinearEstimatePair(-2., 1., 0.01, 0., 0.), 0., 2., DoseTransform.Identity)
+near "dose" "lower limit" 1.8 dose.Ranges[0].Lower
+near "dose" "upper limit" 2.2 dose.Ranges[0].Upper
+
+// A slope of zero has no estimate.
+match
+    InverseResponse.Delta(LinearEstimatePair(1., 0., 1., 0., 1.), 0., 2., DoseTransform.Log, DoseScale.Original).Kind
+with
+| ConfidenceSetKind.Unidentified -> Console.WriteLine "flat line: no estimate"
+| other -> failwith ("flat line: expected no estimate, found " + string other + ".")
+
 // Fit takes one argument, so it also works as a function value.
 let fits = [ spec ] |> List.map GeneralizedLinearModel.Fit
 near "Fit as a function" "slope" 1.5 (fits.Head.GetFitOrThrow().Coefficients[1])

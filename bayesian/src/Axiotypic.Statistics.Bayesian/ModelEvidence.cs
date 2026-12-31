@@ -62,7 +62,7 @@ public sealed class ModelEvidence
         return VariableDraws.Logistic(LogEvidence - other.LogEvidence + logOdds);
     }
 
-    internal void CheckCompatible(ModelEvidence other)
+    internal void CheckCompatible(ModelEvidence other, ScoringTarget[]? references = null)
     {
         if (Transformation != other.Transformation || Batches.Count != other.Batches.Count)
         {
@@ -71,9 +71,17 @@ public sealed class ModelEvidence
 
         for (var i = 0; i < Batches.Count; i++)
         {
-            if (Batches[i].Target.Mismatch(other.Batches[i].Target) is { } mismatch)
+            var reference = references?[i] ?? Batches[i].Target;
+            var candidate = other.Batches[i].Target;
+            if (reference.Mismatch(candidate) is { } mismatch)
             {
                 throw new ArgumentException(mismatch, nameof(other));
+            }
+
+            // Different models can supply the first list of labels for each batch.
+            if (references is not null && reference.Answers is null && candidate.Answers is not null)
+            {
+                references[i] = candidate;
             }
         }
     }

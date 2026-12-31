@@ -429,6 +429,32 @@ public class CoverageJsonSeriesValuesReaderTests
     }
 
     [Fact]
+    public void TypedReaders_RejectAnUnsupportedElementTypeBeforeReadingValues()
+    {
+        Check((ref reader) => SeriesValuesJsonReader.ReadNumberValues<nint>(ref reader, 1));
+        Check((ref reader) => SeriesValuesJsonReader.ReadNaNumberValues<NaInt<nint>, nint>(ref reader, 1));
+
+        static void Check(CoverageJsonReadFunc<Series> read)
+        {
+            var token = JsonTokenType.None;
+            _ = Assert.Throws<ArgumentException>(() =>
+            {
+                var reader = new Utf8JsonReader("[1]"u8);
+                _ = reader.Read();
+                try
+                {
+                    _ = read(ref reader);
+                }
+                finally
+                {
+                    token = reader.TokenType;
+                }
+            });
+            Assert.Equal(JsonTokenType.StartArray, token);
+        }
+    }
+
+    [Fact]
     public void TypedReaders_ReadAnArrayOfTheirElementType()
     {
         var utc = new DateTime(2026, 11, 13, 1, 2, 3, DateTimeKind.Utc);

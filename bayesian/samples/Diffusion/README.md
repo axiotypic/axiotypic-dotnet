@@ -86,9 +86,9 @@ The sampling check did not pass. It found 9 problems.
 
 Warning: drift: rank R-hat 1.733 (maximum 1.01). Run longer first. If R-hat stays high, compare the chains and their starting points.
 
-Warning: drift: bulk ESS 6 (minimum 400). Run longer and inspect the chains for slow movement.
+Warning: drift: bulk ESS 6 (minimum 400). Run longer. If ESS stays low and the model has group effects, try their other form.
 
-Warning: drift: tail ESS 143 (minimum 400). Run longer and inspect the chains for slow movement.
+Warning: drift: tail ESS 143 (minimum 400). Run longer. If ESS stays low and the model has group effects, try their other form.
 ```
 
 **You do not need an unusual start to see this.** We fitted the version with 11 terms 200 times, to 50 simulated

@@ -39,22 +39,20 @@ Both print this output.
 
 The predicted counts are for the hours in each row. The rates are for one hour.
 
-For a fit by least squares or maximum likelihood, the numbers have the same bits as those of `PredictMean` on the fit.
 `Predict` without a scale uses the scale of `PredictMean`, and `predictor.DefaultScale`
-[names it](model-counts.qmd#name-the-scale-of-a-prediction).
-
-The comparison with `PredictMean` holds within one process, also after a save and a load. In another process, the last
-digits can depend on the processor, which of its instructions .NET uses, the operating system and the version of .NET.
+[names it](model-counts.qmd#name-the-scale-of-a-prediction). For a fit by least squares or maximum likelihood, the
+numbers have the same bits as those of `PredictMean` within one process, even after a save and a load. In another
+process, the last digits can depend on the processor, enabled instructions, operating system and .NET version.
 
 ## Supply the columns
 
-`predictor.Inputs` gives the name, the type and the roles of each column that a frame needs. Names and types
-must match exactly. Extra columns are ignored. To report every problem with the columns at once, call
-`frame.Check(FrameSchema.Create([.. predictor.Inputs]))`.
+`predictor.Inputs` lists the name, type and roles of each column the model can use. Names and types must match exactly.
+To check the entire list at once, call `frame.Check(FrameSchema.Create([.. predictor.Inputs]))`. Predictions ignore
+extra columns. Only `ExpectedSuccesses` reads the trials, and `Rate` ignores the exposure.
 
 | Problem | Result |
 | --- | --- |
-| A number or a category is missing, also in the column of the offset, exposure or trials | NaN for that row |
+| A required number or category is missing | NaN for that row |
 | A category is unknown | `ArgumentException` that names the column and the row |
 | A group is unknown or missing | The same |
 | An exposure is not positive, or a number is infinite | The same |
@@ -63,10 +61,10 @@ must match exactly. Extra columns are ignored. To report every problem with the 
 
 ## Use the draws of a Bayesian model
 
-If `predictor.Source` is `Posterior`, the file has one set of coefficients for each draw. `Predict` then gives the
-average of the mean over the draws. `PredictDraws` gives the mean in every draw, and `Weights` on its result gives the
-weights of the draws, which have a sum of 1. For the probability that the mean of a row is above a limit, add the
-weights of the draws in which it is. The
+If `predictor.Source` is `Posterior`, the file has one set of coefficients for each draw. `Predict` averages the
+predictions on the requested scale, using the weights of the draws. `PredictDraws` gives the prediction in each draw,
+and `Weights()` on its result gives the weights. To find the probability that a mean exceeds a limit, add the weights
+of the draws in which it does and divide by the sum of all weights. The
 [Bayesian guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md#make-a-small-file-for-predictions)
 has the code in C# and F#.
 

@@ -45,7 +45,7 @@ internal static class NullabilityChanges
                 issues.Add(new DataLossIssue
                 {
                     Classification = DataLossKind.NullabilityChange,
-                    Authorizable = true,
+                    CanBeAuthorized = true,
                     DeclaredRetirement = false,
                     Table = write.Object,
                     Column = write.Column,

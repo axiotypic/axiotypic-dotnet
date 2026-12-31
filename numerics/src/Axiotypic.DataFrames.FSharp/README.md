@@ -4,6 +4,11 @@ Use `Frame` to find typed columns, and to select, clean and group rows in a pipe
 [Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md)
 for statistics such as the median.
 
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.
+
 ## Bind columns
 
 Use `Frame.schema` for a list of fields with different types. The functions take the frame last so that
@@ -199,11 +204,6 @@ let totals = byParticipant.RunningTotal(score) // 10, 50, 21, 102
 A missing score makes that participant's total missing from then on. Pass `Missing.Omit` as the second argument to leave
 only that row missing. See [running totals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#total-the-readings-so-far)
 for result types, overflow and rows without a participant.
-
-**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
-`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
-[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
-shows how.
 
 ## Summarize a column by group
 

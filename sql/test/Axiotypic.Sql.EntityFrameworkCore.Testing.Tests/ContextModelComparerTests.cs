@@ -24,7 +24,7 @@ public class ContextModelComparerTests
         Assert.Equal(
             [
                 (ModelDifferenceRule.MissingTable, "shop.client"),
-                (ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.client"),
+                (ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.client(id)"),
             ],
             Keys(differences));
         Assert.Equal("EF references shop.client, SQL references shop.customer", differences[1].Detail);
@@ -327,7 +327,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(customerForeignKey: false)));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer(id)"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.customer, no SQL constraint", difference.Detail);
     }
 
@@ -342,7 +342,7 @@ public class ContextModelComparerTests
     {
         var differences = Compare(WithAccount(accountFirst: true, "shop.account"), ExcludeCustomerForeignKey);
 
-        Assert.Equal([(ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.account")], Keys(differences));
+        Assert.Equal([(ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.account(id)")], Keys(differences));
     }
 
     [Fact]
@@ -352,7 +352,7 @@ public class ContextModelComparerTests
             .ForeignKey("shop.order", ["customer_id"], "shop.customer", ["legacy_id"]);
 
         Assert.Equal(
-            [(ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.customer")],
+            [(ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.customer(legacy_id)")],
             Keys(Compare(sql, ExcludeCustomerForeignKey)));
     }
 
@@ -361,7 +361,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(), ExcludeCustomerForeignKey));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer(id)"), (difference.Rule, difference.ObjectName));
         Assert.Equal(
             "EF excludes the constraint to shop.customer from migrations, SQL references shop.customer",
             difference.Detail);
@@ -408,7 +408,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(customerDeleteAction: null)));
 
-        Assert.Equal((ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id) -> shop.customer(id)"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF Cascade, SQL NoAction", difference.Detail);
     }
 
@@ -432,7 +432,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(), ef => ef.Entity<Order>().Ignore(o => o.Customer)));
 
-        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.customer(id)"), (difference.Rule, difference.ObjectName));
     }
 
     [Theory]
@@ -450,7 +450,7 @@ public class ContextModelComparerTests
 
         var difference = Assert.Single(Compare(sql, ReferenceAccount));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer(id)"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.customer, no SQL constraint", difference.Detail);
     }
 
@@ -459,7 +459,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(WithAccount(accountFirst: true, "shop.customer", "shop.account"), MapAccount));
 
-        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.account"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.UnmodeledForeignKey, "shop.order(customer_id) -> shop.account(id)"), (difference.Rule, difference.ObjectName));
         Assert.Contains("shop.account", difference.Detail, StringComparison.Ordinal);
     }
 
@@ -468,7 +468,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(WithAccount(accountFirst: true, "shop.customer", "shop.region"), ReferenceAccount));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.account"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.account(id)"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.account, SQL references shop.region", difference.Detail);
     }
 
@@ -477,7 +477,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(WithAccount(accountFirst: false, "shop.customer"), ReferenceAccount));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.account"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.account(id)"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.account, no SQL constraint", difference.Detail);
     }
 
@@ -486,7 +486,7 @@ public class ContextModelComparerTests
     {
         var difference = Assert.Single(Compare(ShopModel.Sql(customerForeignKey: false).ForeignKey("shop.order", ["customer_id"], "shop.customer", ["legacy_id"], onDeleteAction: 1)));
 
-        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer"), (difference.Rule, difference.ObjectName));
+        Assert.Equal((ModelDifferenceRule.ForeignKey, "shop.order(customer_id) -> shop.customer(id)"), (difference.Rule, difference.ObjectName));
         Assert.Equal("EF references shop.customer(id), SQL references shop.customer(legacy_id)", difference.Detail);
     }
 
@@ -509,7 +509,11 @@ public class ContextModelComparerTests
         var differences = Compare(sql, MapShelves);
 
         Assert.Equal(expected is null ? [] : [expected], differences.Select(difference => difference.Detail));
-        Assert.All(differences, difference => Assert.Equal(ModelDifferenceRule.ForeignKey, difference.Rule));
+        Assert.All(differences, difference =>
+        {
+            Assert.Equal(ModelDifferenceRule.ForeignKey, difference.Rule);
+            Assert.Equal("shop.box(shelf_row, shelf_level) -> shop.shelf(row, level)", difference.ObjectName);
+        });
     }
 
     private static void MapShelves(ModelBuilder ef)
