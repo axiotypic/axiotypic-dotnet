@@ -2506,16 +2506,25 @@ variance with the variance within the groups. That takes one more evaluation of 
 again if the residual variance is the larger one. It also does this if fewer than 10 rows are left after subtracting
 the numbers of coefficients and group deviations, because the variance within the groups is then too uncertain.
 
-To search again, it evaluates the likelihood for group deviations of 12 sizes, from 0.03 to 10,000 residual standard
-deviations. It starts a search from each size that is better than the sizes next to it. If there are several varying
-terms, it also does this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of
-its own. The new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits
-the search from each point, and `Iterations` counts the steps from the point that gave the result. With
+To search again, it evaluates the likelihood and its slope for group deviations of 12 sizes, from 0.03 to 10,000
+residual standard deviations. It starts a search from each size that is better than the sizes next to it. If the slopes
+show a maximum between two other sizes, it starts one from the better of them. With several varying terms, it also does
+this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of its own.
+
+The first step of a search can be long. It can cross a low point to a maximum that is only a little higher than the
+start, and miss a better one nearby. So if a search ends beyond the sizes next to its start, the solver starts there
+again and stays between those sizes until it finds a maximum. It then continues without these limits.
+
+A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
+and `Iterations` counts the steps of the attempt that gave the result. With
 [`UseSeveralStarts`](#search-from-several-starting-points), the solver always does this for a Gaussian model.
 
-This does not find the highest maximum in every case. In tests with 94,000 random models, many of them chosen to be
-difficult, the first search stopped at a lower maximum in 892 fits, and in 42 the final result was still at one. The
-largest error in the log likelihood fell from 920 to 15.
+This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
+of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
+low, and no other was more than 0.01 too low. We also compared 2,700 models that have several group variances with
+searches from all 12 sizes. 11 results were too low, by up to 1.7. Nine of the 11 have an intercept and a slope that vary
+together. There, the best of the 12 sizes does not always lead to the highest maximum, and `UseSeveralStarts` does not
+help.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search

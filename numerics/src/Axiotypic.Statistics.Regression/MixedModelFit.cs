@@ -141,7 +141,7 @@ public sealed partial class MixedModelFit : IContentSource
     /// <summary>Gets the number of training rows.</summary>
     public int ObservationCount => Summary.Observations;
     /// <summary>Gets the number of accepted outer optimization steps.</summary>
-    /// <remarks>When the solver tries several starting points, only the steps from the selected start count. A second
+    /// <remarks>When the solver makes several attempts, only the steps of the selected attempt count. A second
     /// search for precision with large Gaussian offsets adds its steps to the first search's count.</remarks>
     public int Iterations => Summary.Iterations;
     /// <summary>Gets the opt-in optimizer record. Ordinary and reloaded fits have none.</summary>

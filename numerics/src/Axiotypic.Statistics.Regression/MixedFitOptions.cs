@@ -15,8 +15,8 @@ public sealed record MixedFitOptions
     /// <summary>Gets the requested likelihood criterion.</summary>
     [JsonRequired]
     public MixedModelMethod Method { get; init; }
-    /// <summary>Gets the outer iteration budget for each starting point, including restarts from that search.</summary>
-    /// <remarks>A Gaussian fit can search from several points, and so can any fit with <see cref="UseSeveralStarts"/>.</remarks>
+    /// <summary>Gets the outer iteration budget for one attempt, including its restarts.</summary>
+    /// <remarks>A Gaussian fit can make several attempts, and so can any fit with <see cref="UseSeveralStarts"/>.</remarks>
     [JsonRequired]
     public int MaxIterations { get; init; } = 300;
     /// <summary>Gets the positive finite search tolerance. It defaults to 1e-6 and is capped at 0.2.</summary>

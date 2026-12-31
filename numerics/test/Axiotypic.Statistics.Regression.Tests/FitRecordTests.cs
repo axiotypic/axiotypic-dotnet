@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
@@ -36,26 +38,6 @@ public sealed class FitRecordTests
         var info = SavedFileInfo.Read(stream);
         Assert.Equal(("axiotypic.fit-record", 2, SavedTrainingData.None, stream.Length),
             (info.Format, info.Version, info.TrainingData, info.Length));
-    }
-
-    [Fact]
-    public void ARecordCannotOverrideADerivedSetting()
-    {
-        var spec = MixedFitExamples.Balanced().Specification;
-        var record = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions(), Token).Record;
-        using var stream = new MemoryStream();
-        record.Save(stream);
-        var content = SavedFitFile.ContentText(stream.ToArray());
-
-        foreach (var start in new[] { "\"fit\":{", "\"Preliminary\":{" })
-        {
-            foreach (var field in new[] { nameof(FitRecord.StoppingCriterion), nameof(FitRecord.EffectiveQuadratureOrder) })
-            {
-                var changed = SavedFitFile.Replace(content, start, $"{start}\"{field}\":99,");
-                using var source = new MemoryStream(SavedFitFile.Wrap(changed, [], "none"));
-                Assert.Throws<FormatException>(() => FitRecord.Load(source));
-            }
-        }
     }
 
     [Fact]
@@ -164,19 +146,43 @@ public sealed class FitRecordTests
     }
 
     [Theory]
-    [InlineData("mixed-record.v1.fit", "true")]
-    [InlineData("mixed-record.v1.fit", "false")]
-    [InlineData(null, "true")]
-    [InlineData(null, "false")]
-    [InlineData(null, "{}")]
-    public void ARecordThatNamesTheChoiceOfSeveralStartsIsRejected(string? file, string value)
+    [InlineData("version 1")]
+    [InlineData("mixed")]
+    [InlineData("count")]
+    public void ARecordThatNamesAPropertyThatIsNotSavedIsRejected(string example)
     {
-        var bytes = file is null ? Save(GeneralizedLinearMixedModel.Fit(MixedFitExamples.All["binomial"]().Specification,
-            new MixedFitOptions(), Token).Record) : File.ReadAllBytes(Path.Combine("SavedFits", file));
-        var content = SavedFitFile.ContentText(bytes);
-        Assert.NotNull(Load(content).Mixed);
-        Assert.Throws<FormatException>(() => Load(SavedFitFile.Replace(content, "\"MaxIterations\":300,\"Tolerance\"",
-            $"\"UseSeveralStarts\":{value},\"MaxIterations\":300,\"Tolerance\"")));
+        var content = SavedFitFile.ContentText(example switch
+        {
+            "version 1" => File.ReadAllBytes(Path.Combine("SavedFits", "mixed-record.v1.fit")),
+            "mixed" => Save(GeneralizedLinearMixedModel.Fit(MixedFitExamples.All["binomial"]().Specification, new MixedFitOptions(), Token).Record),
+            _ => Save(GeneralizedLinearModel.FitPoisson(FitExamples.All["poisson"]().Specification, new CountFitOptions(), Token).Record),
+        });
+        Assert.NotNull(Load(content));
+
+        // Add each name to every object of the record that could have it.
+        var tested = new List<string>();
+        foreach (var (type, path) in new (Type, string[])[] { (typeof(FitRecord), []), (typeof(FitRecord), ["Preliminary"]),
+            (typeof(CountFitOptions), ["Count"]), (typeof(CountFitOptions), ["Preliminary", "Count"]), (typeof(MixedFitOptions), ["Mixed"]) })
+        {
+            foreach (var property in type.GetProperties().Where(item => item.IsDefined(typeof(JsonIgnoreAttribute), inherit: false)))
+            {
+                foreach (var value in new[] { "null", "false", "true", "1", "{}" })
+                {
+                    var root = JsonNode.Parse(content)!;
+                    if (path.Aggregate(root["fit"], (node, name) => node?[name]) is JsonObject target)
+                    {
+                        target.Add(property.Name, JsonNode.Parse(value));
+                        var error = Record.Exception(() => Load(root.ToJsonString()));
+                        Assert.True(error is FormatException, $"{string.Join('.', [.. path, property.Name])} with the value {value} gives {error?.GetType().Name ?? "no error"}.");
+                        tested.Add(string.Join('.', [.. path, property.Name]));
+                    }
+                }
+            }
+        }
+
+        string[] names = ["StoppingCriterion", "EffectiveQuadratureOrder"];
+        string[] expected = example == "count" ? names : [.. names, .. names.Select(name => "Preliminary." + name), "Mixed.UseSeveralStarts"];
+        Assert.Equal(expected.ToHashSet(), tested.ToHashSet());
 
         static byte[] Save(FitRecord record)
         {
@@ -185,9 +191,9 @@ public sealed class FitRecordTests
             return stream.ToArray();
         }
 
-        static FitRecord Load(string content)
+        static FitRecord Load(string text)
         {
-            using var source = new MemoryStream(SavedFitFile.Wrap(content, [], "none"));
+            using var source = new MemoryStream(SavedFitFile.Wrap(text, [], "none"));
             return FitRecord.Load(source);
         }
     }

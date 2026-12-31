@@ -3,7 +3,10 @@
 
 using System.Text;
 using System.Text.RegularExpressions;
+using Markdig.Extensions.Alerts;
+using Markdig.Extensions.CustomContainers;
 using Markdig.Extensions.Tables;
+using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -121,6 +124,98 @@ public sealed partial class MarkdownContentWriterTests
             MarkdownContentWriter.Render(table));
         Assert.Equal("Nothing.\n", MarkdownContentWriter.Render(new TableBlock([new("a")], []) { EmptyText = "Nothing." }));
         Assert.Equal("| a |\n| --- |\n", MarkdownContentWriter.Render(new TableBlock([new("a")], [])));
+    }
+
+    [Theory]
+    [InlineData(CalloutForm.Quotation, "> **Note:** Read *this*.\n\n> **Warning:** Stop.\n")]
+    [InlineData(CalloutForm.GitHub, "> [!NOTE]\n> Read *this*.\n\n> [!WARNING]\n> Stop.\n")]
+    [InlineData(CalloutForm.Quarto, "::: {.callout-note}\nRead *this*.\n:::\n\n::: {.callout-warning}\nStop.\n:::\n")]
+    public void ACalloutHasTheFormThatTheWriterIsSetTo(CalloutForm form, string expected)
+    {
+        var note = new CalloutBlock(CalloutKind.Note, "Read " + RichText.Emphasis("this") + ".");
+        var warning = new CalloutBlock(CalloutKind.Warning, "Stop.");
+
+        // A block on its own takes another way through the writer than one in the content of a value.
+        Assert.Equal(expected, Written(form, page =>
+        {
+            page.WriteBlock(note);
+            page.WriteBlock(warning);
+        }));
+        Assert.Equal(expected, Written(form, page => page.Write(RichContent.Create(note, warning))));
+    }
+
+    [Fact]
+    public void AFormThatDoesNotExistIsRefused() =>
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new MarkdownContentWriter(TextWriter.Null) { Callouts = (CalloutForm)3 });
+
+    // Pandoc 3.10, which is in Quarto 1.11.10, gives these shares: 11.3, 12.9 and 75.8%. Before, each column had a third.
+    [Fact]
+    public void AColumnOfLongTextGetsAWiderShareThanAShortOne()
+    {
+        const string Reason =
+            "The estimate depends on one site that enrolled most of the patients, and its interval includes no effect at all. "
+            + "Repeat the analysis without that site before you report the result.";
+        var table = new TableBlock([new("Check"), new("Result"), new("Reason")], [["A1", "Passed", Reason], ["A2", "Failed", "Too few rows."]]);
+
+        Assert.Equal([11.3, 12.9, 75.8], MarkdownReader.Shares(MarkdownContentWriter.Render(table)).Select(share => Math.Round(share, 1)));
+    }
+
+    // Pandoc ignores the dashes up to 72 characters. It counts the source, so an escape or the address of a link counts too.
+    [Fact]
+    public void OnlyATableWithALineLongerThan72CharactersGetsMoreDashes()
+    {
+        // The pipes and the spaces take 7 characters, and the first cell takes 4. A column has two dashes more than its text needs.
+        Assert.Equal("| --- | ---: |", Dashes(new string('b', 61)));
+        Assert.Equal($"| ------ | {new string('-', 63)}: |", Dashes(new string('b', 62)));
+        Assert.Equal("| --- | ---: |", Dashes(new string('*', 30) + "b"));
+        Assert.NotEqual("| --- | ---: |", Dashes(new string('*', 31)));
+        Assert.Equal("| ------ | -----: |", Dashes(RichText.Link("data", new Uri("https://example.com/" + new string('p', 60)))));
+        Assert.Equal("| --- | ---: |", Dashes(string.Concat(Enumerable.Repeat("東", 30)) + "b"));
+        Assert.NotEqual("| --- | ---: |", Dashes(string.Concat(Enumerable.Repeat("東", 31))));
+
+        static string Dashes(RichText text) =>
+            MarkdownContentWriter.Render(new TableBlock([new("Name"), new("n", CellAlignment.End)], [["abcd", text]])).Split('\n')[1];
+    }
+
+    [Fact]
+    public void AColumnHasRoomForItsLongestWordIfTheWordsFitOnALine()
+    {
+        const string Name = "TransformationStatus";
+        var text = string.Concat(Enumerable.Repeat("Several short words. ", 100)).TrimEnd();
+        string[] dashes = Dashes([new("Variable"), new("Estimate", CellAlignment.End), new("Note")], [Name, "-1234.567", text]);
+
+        Assert.True(dashes[0].Length > Name.Length);
+        Assert.True(dashes[1].Length > "-1234.567".Length);
+        Assert.Equal(72 - dashes[0].Length - dashes[1].Length, dashes[2].Length);
+
+        // A line of a page cannot hold this word. The other columns keep theirs.
+        dashes = Dashes([new("Name"), new("Hash"), new("Note")], ["report", RichText.Code(new string('a', 500)), "Unchanged since May."]);
+        Assert.True(dashes[0].Length > "report".Length);
+        Assert.True(dashes[2].Length > "Unchanged".Length);
+        Assert.InRange(dashes[1].Length, 40, 72);
+
+        // Japanese has no spaces, and a line can break between two of its characters.
+        dashes = Dashes([new("Id"), new("Text"), new("Note")], ["1", string.Concat(Enumerable.Repeat("東京", 100)), "Several " + Name]);
+        Assert.True(dashes[2].Length > Name.Length);
+
+        // With this many columns nothing fits, so the shares follow the words.
+        dashes = Dashes(Enumerable.Range(1, 30).Select(_ => new TableHeading("ab")), [.. Enumerable.Repeat<RichText>("ab", 29), "abcdefgh"]);
+        Assert.Equal([.. Enumerable.Repeat("----", 29), "----------"], dashes);
+
+        static string[] Dashes(IEnumerable<TableHeading> headings, RichText[] row) =>
+            MarkdownContentWriter.Render(new TableBlock(headings, [row])).Split('\n')[1].Trim('|', ' ').Split(" | ");
+    }
+
+    // The line for the rows that are left out is in the first column too.
+    [Fact]
+    public void TheRowsThatAreLeftOutKeepTheirPlaceInATableWithLongText()
+    {
+        var text = string.Concat(Enumerable.Repeat("word ", 20)).TrimEnd();
+        var table = new TableBlock([new("n", CellAlignment.End), new("Text")], [["1", text], ["9", "b"]]) { Omitted = new OmittedRows(1, 7) };
+        var lines = MarkdownContentWriter.Render(table).Split('\n');
+
+        Assert.Equal(["| n | Text |", $"| 1 | {text} |", "| *(7 rows not shown)* |  |", "| 9 | b |", ""], [lines[0], .. lines[2..]]);
+        Assert.Matches(@"^\| -{7,}: \| -{50,} \|$", lines[1]);
     }
 
     // Ordinary text must stay easy to read in the source.
@@ -261,6 +356,48 @@ public sealed partial class MarkdownContentWriterTests
         }
     }
 
+    // Pandoc 3.10 read 6,000 callouts of each form with text like this, and the paragraphs between them, with the same result.
+    [Theory]
+    [InlineData(CalloutForm.GitHub)]
+    [InlineData(CalloutForm.Quarto)]
+    public void RandomTextStaysInItsCallout(CalloutForm form)
+    {
+        const int Seed = 902;
+        var random = new Random(Seed);
+        string[] endings = [":::", "::::", ":::\n", "::: {.callout-note}", "> [!NOTE]", "[!WARNING]", "# a", "", "</div>"];
+        for (var round = 0; round < 4_000; round++)
+        {
+            var text = round < endings.Length ? endings[round] : round % 2 is 0 ? HostileText.Next(random) : HostileText.NextStyled(random);
+            var kind = (CalloutKind)(round / 2 % 2);
+            var markdown = Written(form, page => page.Write(RichContent.Create(
+                new ParagraphBlock("before"), new CalloutBlock(kind, text), new ParagraphBlock("after"))));
+
+            try
+            {
+                var blocks = MarkdownReader.Blocks(markdown);
+                Assert.Equal(3, blocks.Count);
+                AssertText("before", MarkdownReader.Text(blocks[0]));
+                AssertText("after", MarkdownReader.Text(blocks[2]));
+                if (form is CalloutForm.Quarto)
+                {
+                    var callout = Assert.IsType<CustomContainer>(blocks[1]);
+                    Assert.Equal([kind is CalloutKind.Note ? "callout-note" : "callout-warning"], callout.GetAttributes().Classes);
+                    AssertText(text, MarkdownReader.OnlyText(callout));
+                }
+                else if (text.Runs.Length > 0)
+                {
+                    var alert = Assert.IsType<AlertBlock>(blocks[1]);
+                    Assert.Equal(kind is CalloutKind.Note ? "NOTE" : "WARNING", alert.Kind.ToString());
+                    AssertText(text, MarkdownReader.OnlyText(alert));
+                }
+            }
+            catch (Exception exception)
+            {
+                throw new InvalidOperationException($"Seed {Seed}, round {round}:\n{markdown}", exception);
+            }
+        }
+    }
+
     [Trait("Tier", "Slow")]
     [Fact]
     public void RandomCellsComeBackUnchangedAndTheTableKeepsItsShape()
@@ -299,6 +436,17 @@ public sealed partial class MarkdownContentWriterTests
         RichText Cell(int column) => column % 2 is 0 ? RichText.Code(HostileText.Next(random))
             : random.Next(20) is 0 ? RichText.Empty
             : random.Next(2) is 0 ? HostileText.Next(random) : HostileText.NextStyled(random);
+    }
+
+    private static string Written(CalloutForm form, Action<MarkdownContentWriter> write)
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        using (var page = new MarkdownContentWriter(output) { Callouts = form })
+        {
+            write(page);
+        }
+
+        return output.ToString();
     }
 
     private static void AssertText(RichText expected, RichText actual) =>

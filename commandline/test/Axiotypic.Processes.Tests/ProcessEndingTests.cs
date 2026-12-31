@@ -371,6 +371,71 @@ public sealed class ProcessEndingTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
+    // A disk can hold up a process while it starts another, which then first shows up after the last look at the tree. The
+    // system passes a signal on to that one, but only a signal for the whole group. No test can hold a process there, so the
+    // next two use one whose starter has ended. The tree does not show that either, and only such a signal reaches it.
+    [Fact]
+    public async Task What_the_tree_does_not_show_starts_nothing_during_the_stop()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var directory = new TestDirectory();
+        var (go, late) = (Path.Combine(directory.FullName, "go"), Path.Combine(directory.FullName, "late"));
+        const string Hidden = "echo $$; until [ -e \"$0\" ]; do sleep 0.01; done; setsid sleep 30 & echo $! > \"$1\"";
+        using var program = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "sh -c 'sh -c \"$0\" \"$1\" \"$2\" &' \"$0\" \"$1\" \"$2\"; exec sleep 30", Hidden, go, late])
+        {
+            StartDetached = true,
+            RedirectStandardOutput = true,
+        })!;
+        var hidden = int.Parse((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
+
+        var isInReach = LinuxProcessTree.Kill(program, [], Progress, limit: TimeSpan.FromSeconds(20));
+
+        Assert.True(isInReach);
+        await TestProgram.AssertEndedAsync(program.Id, hidden);
+        Assert.False(File.Exists(late), "It started a program that nothing links to the run.");
+
+        // The stop takes long enough for the hidden one to go on, if it can.
+        StopProgress Progress(int id)
+        {
+            if (!File.Exists(go))
+            {
+                File.Create(go).Dispose();
+                _ = SpinWait.SpinUntil(() => File.Exists(late), TimeSpan.FromMilliseconds(500));
+            }
+
+            return LinuxProcess.GetStopProgress(id);
+        }
+    }
+
+    // It is in another session, so a signal for the program's own session does not reach it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cancellation_reaches_what_the_tree_does_not_show_in_another_session(bool isAsked)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var directory = new TestDirectory();
+        using var cancellation = new CancellationTokenSource();
+        var asked = Path.Combine(directory.FullName, "asked");
+        const string Hidden = "trap \"echo asked > \\\"$0\\\"; exit\" TERM; echo id $$; while :; do sleep 0.05; done";
+        // The run waits for this one, so the hidden one has the time to answer.
+        const string Leader = "trap 'until [ -e \"$1\" ]; do sleep 0.05; done; exit' TERM; sh -c 'sh -c \"$0\" \"$1\" &' \"$0\" \"$1\"; while :; do sleep 0.05; done";
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand("/bin/sh", ["-c", "setsid sh -c \"$0\" \"$1\" \"$2\" & wait", Leader, Hidden, asked])
+            {
+                GracePeriod = isAsked ? TimeSpan.FromSeconds(10) : TimeSpan.Zero,
+                StopTimeout = s_longStop,
+                // Its number, so it is ready.
+                OnLine = _ => cancellation.Cancel(),
+            },
+            cancellation.Token).InTime());
+
+        await TestProgram.AssertEndedAsync(Assert.Single(TestProgram.Ids(exception.Result)));
+        Assert.Equal(isAsked, File.Exists(asked));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
     [Fact]
     public void A_process_is_at_rest_once_all_of_its_threads_have_stopped()
     {

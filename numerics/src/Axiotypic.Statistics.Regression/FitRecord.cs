@@ -168,22 +168,10 @@ public sealed class FitRecord
         try
         {
             var fit = content.Required("fit").Value;
+            CheckNames(fit);
             var record = fit.Deserialize(FitRecordJson.Default.FitRecord);
-            // JsonIgnore also makes the reader skip these names, even when they contradict the solver settings.
-            if (record is null || HasDerivedFields(fit) ||
-                (record.Preliminary is not null && HasDerivedFields(fit.GetProperty(nameof(Preliminary)))))
+            if (record?.Mixed is { } mixed)
             {
-                throw new FormatException("A fit record must give the solver settings without their derived values.");
-            }
-
-            if (record.Mixed is { } mixed)
-            {
-                // The deserializer skips the name of a property that the writer leaves out, whatever its value.
-                if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.UseSeveralStarts), out _))
-                {
-                    throw new FormatException("A fit record does not store the choice of several starting points.");
-                }
-
                 // Version 1 has no field for the formula, because there was only one.
                 if (fit.GetProperty(nameof(Mixed)).TryGetProperty(nameof(MixedFitOptions.CovarianceMethod), out _) != (version > 1))
                 {
@@ -193,7 +181,7 @@ public sealed class FitRecord
                 record.Mixed = version > 1 ? mixed : mixed with { CovarianceMethod = MixedCovarianceMethod.KnownVariances };
             }
 
-            if (!record.IsValid())
+            if (record is null || !record.IsValid())
             {
                 throw new FormatException("Inconsistent fit record.");
             }
@@ -204,9 +192,23 @@ public sealed class FitRecord
         {
             throw new FormatException("Invalid fit record.", error);
         }
+    }
 
-        static bool HasDerivedFields(JsonElement fit) =>
-            fit.TryGetProperty(nameof(StoppingCriterion), out _) || fit.TryGetProperty(nameof(EffectiveQuadratureOrder), out _);
+    // The deserializer rejects an unknown name, but it skips that of a property with JsonIgnore, whatever its value.
+    private static void CheckNames(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var field in element.EnumerateObject())
+            {
+                if (field.Name is nameof(StoppingCriterion) or nameof(EffectiveQuadratureOrder) or nameof(MixedFitOptions.UseSeveralStarts))
+                {
+                    throw new FormatException($"A fit record does not store {field.Name}.");
+                }
+
+                CheckNames(field.Value);
+            }
+        }
     }
 
     private bool IsValid()

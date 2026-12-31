@@ -197,7 +197,8 @@ How the runner asks depends on the system and on the method:
 The terminal sends Ctrl+C to every program in it. The runner then sends no second signal, because many programs take
 that as a request to end without cleaning up. Ctrl+C counts only if the user pressed it within `GracePeriod` before the
 stop. On Linux the runner pauses the program and its descendants for a moment before it asks, to find all of them. If it
-cannot find them or may not signal one, it kills them at once.
+cannot find them or may not signal one, it kills them at once. It also kills a program that the request would only end,
+such as most shells, if that program is about to start another one. Otherwise it could still start it after the request.
 
 The runner then tries to kill what is left. It waits up to `StopTimeout` for that to end.
 `IsStopIncomplete` is `true` if the runner could not stop a process or could not confirm that it ended. Some
@@ -217,10 +218,10 @@ What the run can reach depends on the system:
   be running, because it cannot tell.
 - **Linux and macOS.** A program whose output is captured gets a session of its own. The run stops that session and the
   program's process tree. It cannot reach a program that has moved to another session and whose parent has ended, as a
-  daemon does. On macOS the parent can also end because the run asked it to. On Linux the run remembers what it asked, so
-  it can still kill that. The run reports a program out of its reach only if that program still holds the output open. In
-  the terminal there is no separate session, so the run stops only the process tree. It does not report what it could not
-  reach.
+  daemon does. On Linux it still can if another program in the same process group is in the tree. On macOS the parent can
+  also end because the run asked it to. On Linux the run remembers what it asked, so it can still kill that. The run
+  reports a program out of its reach only if that program still holds the output open. In the terminal there is no
+  separate session, so the run stops only the process tree. It does not report what it could not reach.
 - **Linux process groups.** If a child outlives its parent in a different process group, the runner needs a Linux process
   handle to stop it individually. On kernels before 5.3 or when the system refuses the handle, the child can keep running.
   If the runner can still see it in the session, it reports an incomplete stop.

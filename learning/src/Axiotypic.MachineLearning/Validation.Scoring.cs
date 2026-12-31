@@ -28,10 +28,10 @@ public static partial class Validation
             Compared = compared;
         }
 
-        internal Scoring(ValidationScores scores, bool classifier, ClassLabels? classes = null)
+        internal Scoring(ValidationScores scores, bool classifier, bool severalClasses = false)
         {
             ArgumentNullException.ThrowIfNull(scores);
-            if (classes is not null)
+            if (severalClasses)
             {
                 if (scores.All.FirstOrDefault(score => score.Multiclass is null) is { } other)
                 {
@@ -49,7 +49,6 @@ public static partial class Validation
             }
 
             Scores = scores;
-            Classes = classes;
             KeepModels = scores.KeepModels;
             FitWeights = scores.FitWeights;
             ScoreWeights = scores.ScoreWeights;
@@ -61,8 +60,9 @@ public static partial class Validation
 
         internal ComparedScore Compared { get; }
 
-        // The columns of the predictions if there are several classes. Otherwise each row has one prediction.
-        internal ClassLabels? Classes { get; }
+        // The columns of the predictions if there are several classes. Otherwise each row has one prediction. The plans
+        // declare the classes, so a search can check its scores before it knows them.
+        internal ClassLabels? Classes { get; init; }
 
         internal int Outputs => Classes?.Count ?? 1;
 
