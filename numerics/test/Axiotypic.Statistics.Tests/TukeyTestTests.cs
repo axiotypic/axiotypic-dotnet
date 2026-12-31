@@ -270,6 +270,97 @@ public sealed class TukeyTestTests
     }
 
     [Fact]
+    public void AStandardErrorThatRoundsToZeroStillWidensTheInterval()
+    {
+        // For values of one in place of the smallest double, the interval is -2.706 to 0.706.
+        const double E = double.Epsilon;
+        var unit = TukeyTest.PairwiseMeans<double>([[0, 1], [0, 0], [1, 1]]).Comparisons[2];
+        Assert.Equal(-2.706, unit.ConfidenceInterval.Lower, 5e-4);
+        Assert.Equal(0.706, unit.ConfidenceInterval.Upper, 5e-4);
+
+        var pair = TukeyTest.PairwiseMeans<double>([[0, E], [0, 0], [E, E]]).Comparisons[2];
+        Assert.Equal(-E, pair.Difference);
+        AssertClose(unit.PValue, pair.PValue, ProbabilityTolerance);
+        Assert.Equal((-3 * E, E), pair.ConfidenceInterval);
+    }
+
+    [Fact]
+    public void TheSpreadOfAnotherGroupDoesNotRoundADifference()
+    {
+        // A double cannot hold these neighbors.
+        var a = (Int128.One << 110) + (Int128.One << 55);
+        foreach (var spread in new[] { Int128.One, Int128.One << 60, Int128.One << 100 })
+        {
+            var test = TukeyTest.PairwiseMeans<Int128>([[a], [a + 1], [0, spread]]);
+            Assert.Equal(-1.0, test.Comparisons[0].Difference);
+        }
+    }
+
+    [Fact]
+    public void TwoGroupsMatchATTestAtTheEndsOfTheRange()
+    {
+        // The statistic is finite, and √2 times it is not.
+        double[] x = [-0.5, 0.5];
+        double[] y = [1.5e308];
+        var expected = TTest.TwoSample(x, y, equalVariances: true).PValue;
+        Assert.InRange(expected, 1e-309, 1e-308);
+        Assert.Equal(expected, TukeyTest.PairwiseMeans([x, y]).Comparisons[0].PValue);
+
+        x = [-1e300, 1e300];
+        y = [0, 0];
+        var (lower, upper) = TTest.TwoSample(x, y, equalVariances: true).GetConfidenceInterval(double.Epsilon);
+        var interval = TukeyTest.PairwiseMeans([x, y], double.Epsilon).Comparisons[0].ConfidenceInterval;
+        AssertClose(lower, interval.Lower, ProbabilityTolerance);
+        AssertClose(upper, interval.Upper, ProbabilityTolerance);
+    }
+
+    [Fact]
+    public void AHugeStatisticOfThreeGroupsKeepsItsPValue()
+    {
+        // With one degree of freedom a small p-value is inversely proportional to the statistic.
+        var near = TukeyTest.PairwiseMeans<double>([[-0.5, 0.5], [1.5e298], [0]]).Comparisons[0].PValue;
+        var far = TukeyTest.PairwiseMeans<double>([[-0.5, 0.5], [1.5e308], [0]]).Comparisons[0].PValue;
+        AssertClose(near, far * 1e10, 1e-5);
+    }
+
+    [Fact]
+    public void ThePooledVarianceCanLeaveTheRangeAlone()
+    {
+        double[][] groups = [[4, 9, 1, 4], [7, 2, 8, 9], [16, 14, 10, 12, 15]];
+        foreach (var (scale, variance) in new[] { (1e-170, 0.0), (1e300, double.PositiveInfinity) })
+        {
+            var test = TukeyTest.PairwiseMeans(Array.ConvertAll(groups, g => Array.ConvertAll(g, v => v * scale)));
+            Assert.Equal(variance, test.PooledVariance);
+            Assert.All(test.Comparisons, pair => Assert.True(pair.StandardError > 0.0 && double.IsFinite(pair.StandardError)));
+        }
+    }
+
+    [Fact]
+    public void ADifferenceTooLargeForADoubleIsTreatedAsInATTest()
+    {
+        var huge = BigInteger.Pow(10, 400);
+        var pairs = TukeyTest.PairwiseMeans<BigInteger>([[1, 2], [huge, huge + 3], [2, 5]]).Comparisons;
+        var expected = TTest.TwoSample<BigInteger, BigInteger>([1, 2], [huge, huge + 3], equalVariances: true);
+        Assert.Equal(expected.Estimate, pairs[0].Difference);
+        Assert.Equal(expected.PValue, pairs[0].PValue);
+        Assert.Equal(expected.GetConfidenceInterval(), pairs[0].ConfidenceInterval);
+
+        // The pair of ordinary size is not affected.
+        Assert.Equal(-2.0, pairs[1].Difference);
+        Assert.True(double.IsFinite(pairs[1].ConfidenceInterval.Lower) && pairs[1].PValue > 0.0);
+    }
+
+    [Fact]
+    public void TooManyValuesOrPairsAreRefused()
+    {
+        // One array stands for every group, so these need little memory.
+        var values = Enumerable.Repeat(new byte[1024], 1 << 21).ToArray();
+        Assert.Throws<OverflowException>(() => TukeyTest.PairwiseMeans(values));
+        var pairs = Enumerable.Repeat(new byte[] { 1, 2 }, 70_000).ToArray();
+        Assert.Throws<OverflowException>(() => TukeyTest.PairwiseMeans(pairs));
+    }
+
+    [Fact]
     public void EveryInputTypeGivesTheSameResult()
     {
         int[][] groups = [[4, 9, 1], [7, 2, 8, 9], [6, 4]];

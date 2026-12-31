@@ -1952,7 +1952,8 @@ zero. All the intervals hold the true differences together with 95% confidence. 
 - **Input.** Pass a list of arrays or of series. An empty group, or a missing or infinite value, throws
   `NumericsArgumentException`.
 - **Time.** With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four
-  degrees of freedom.
+  degrees of freedom. Each pair also reads both groups again, which adds about 10 milliseconds for two groups of a million
+  values.
 
 ### Compare two samples by rank
 

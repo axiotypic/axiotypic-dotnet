@@ -31,5 +31,9 @@ public sealed class TukeyTestResult
     /// <summary>
     /// Gets the estimate of the variance within a group, from the distances of all the values to the means of their groups.
     /// </summary>
+    /// <remarks>
+    /// This is a square, so it can round to zero although the values differ, or be infinite, for values below about 1e-162 or
+    /// above about 1e154. The rest of the result stays right. Use <see cref="TukeyComparison.StandardError"/> for them.
+    /// </remarks>
     public double PooledVariance { get; }
 }

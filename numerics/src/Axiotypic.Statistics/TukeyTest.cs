@@ -29,17 +29,23 @@ public static class TukeyTest
     /// <summary>Compares the means of every pair of groups, with p-values and intervals that allow for all the pairs.</summary>
     /// <remarks>
     /// <para>
-    /// The size of each difference is divided by its standard error and multiplied by √2. If the population means are
-    /// equal, the largest of these values follows a <see cref="StudentizedRangeDistribution"/>. For groups of the same size
-    /// the p-values and the confidence level are exact under the assumptions. For different sizes this is the Tukey-Kramer
-    /// method. <see href="https://doi.org/10.1214/aos/1176346392">Hayter (1984)</see> proved that it is conservative: the
-    /// chance of any false finding is no more than stated, and the intervals hold all the true differences together with at
-    /// least the stated confidence. With two groups the results are those of a t-test with equal variances.
+    /// The size of each difference is divided by its standard error and multiplied by √2. The p-value compares the result
+    /// with a <see cref="StudentizedRangeDistribution"/>. If the groups have the same size and the population means are
+    /// equal, the largest of these values follows that distribution. The p-values and the confidence level are then exact
+    /// under the assumptions. For three groups or more of different sizes this is the Tukey-Kramer method.
+    /// <see href="https://doi.org/10.1214/aos/1176346392">Hayter (1984)</see> proved that it is conservative: the chance of
+    /// any false finding is no more than stated, and the intervals hold all the true differences together with at least the
+    /// stated confidence. With two groups of any size the results are those of a t-test with equal variances.
     /// </para>
     /// <para>
     /// If no group has any spread, different means give a p-value of zero, equal means give NaN, and each interval is the
-    /// difference alone. The differences between large integers or decimals are kept, as in <see cref="TTest"/>. With three
-    /// groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four degrees of freedom.
+    /// difference alone. The differences between large integers or decimals are kept, as in <see cref="TTest"/>. If a
+    /// difference is too large for a <see cref="double"/>, the results of that pair can be NaN.
+    /// </para>
+    /// <para>
+    /// With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four degrees of
+    /// freedom. Each pair also reads the values of both groups again, which adds about 10 milliseconds for two groups of a
+    /// million values.
     /// </para>
     /// <para>See <see href="https://doi.org/10.2307/3001469">Kramer (1956)</see> for groups of different sizes.</para>
     /// </remarks>
@@ -119,11 +125,13 @@ public static class TukeyTest
         }
 
         var deviation = Math.Sqrt(squares);
-        var distribution = new StudentizedRangeDistribution(count, degreesOfFreedom);
 
-        // Subtracting a small level from one would lose digits. The interval is a number of standard errors, which are √2
-        // times the unit of the studentized range.
-        var critical = (level < 0.5 ? distribution.Quantile(level) : distribution.UpperQuantile(1.0 - level)) / Math.Sqrt(2.0);
+        // Two groups need only a t distribution. Going through the studentized range would multiply by √2 and divide again,
+        // which can overflow or lose digits at the ends of the range of a double.
+        var distribution = count > 2 ? new StudentizedRangeDistribution(count, degreesOfFreedom) : null;
+        var critical = distribution is null
+            ? StudentTInference.GetCentralQuantile(new StudentTDistribution(degreesOfFreedom), level)
+            : new Scaled(GetQuantile(distribution, level) / Math.Sqrt(2.0), 0);
         var comparisons = new TukeyComparison[pairs];
         var next = 0;
 
@@ -134,19 +142,25 @@ public static class TukeyTest
             {
                 var y = getValues(groups[j]);
                 var error = deviation * Math.Sqrt((1.0 / x.Length) + (1.0 / y.Length));
+
+                // The spread of the other groups must not decide how many digits this difference keeps.
+                var spread = double.Hypot(shares[i].GetStandardDeviation(exponent), shares[j].GetStandardDeviation(exponent));
                 var (difference, distance, distanceExponent) = TTest.GetMeanDifference(
-                    x, y, 0.0, IsConstant(shares[i]), IsConstant(shares[j]), error, exponent);
+                    x, y, 0.0, IsConstant(shares[i]), IsConstant(shares[j]), Math.Min(error, spread), exponent);
                 var statistic = Math.Abs(double.ScaleB(distance / error, distanceExponent - exponent));
-                var standardError = double.ScaleB(error, exponent);
 
                 comparisons[next++] = new TukeyComparison
                 {
                     First = i,
                     Second = j,
                     Difference = difference,
-                    StandardError = standardError,
-                    PValue = distribution.UpperProbability(statistic * Math.Sqrt(2.0)),
-                    ConfidenceInterval = StudentTInference.GetCentralInterval(difference, standardError, new Scaled(critical, 0)),
+                    StandardError = double.ScaleB(error, exponent),
+                    PValue = distribution is null
+                        ? StudentTInference.GetPValue(statistic, degreesOfFreedom, AlternativeHypothesis.TwoSided)
+                        : GetPValue(distribution, statistic),
+                    ConfidenceInterval = error == 0.0 || !double.IsFinite(distance) || critical.Value == 0.0
+                        ? StudentTInference.GetCentralInterval(difference, double.ScaleB(error, exponent), critical)
+                        : GetInterval((distance, distanceExponent), (critical.Value * error, critical.Exponent + exponent)),
                 };
             }
         }
@@ -155,6 +169,38 @@ public static class TukeyTest
 
         // Scaling up keeps a spread that is too small for a double from looking like none.
         static bool IsConstant(SampleVariance variance) => variance.GetStandardDeviation(-1_000) == 0.0;
+    }
+
+    private static double GetPValue(StudentizedRangeDistribution distribution, double statistic)
+    {
+        // Far out the tail is a power of the value, so this gives the same where √2 times the value would overflow.
+        return statistic is > 1e300 and < double.PositiveInfinity
+            ? distribution.UpperProbability(statistic) * Math.Pow(2.0, -0.5 * distribution.DegreesOfFreedom)
+            : distribution.UpperProbability(statistic * Math.Sqrt(2.0));
+    }
+
+    private static double GetQuantile(StudentizedRangeDistribution distribution, double level)
+    {
+        // Subtracting a small level from one would lose digits.
+        return level < 0.5 ? distribution.Quantile(level) : distribution.UpperQuantile(1.0 - level);
+    }
+
+    /// <summary>
+    /// Gets the ends of an interval from its middle and half its width, each divided by a power of two. They get a common
+    /// scale first, because half the width can round to zero, or overflow, when the ends do not.
+    /// </summary>
+    private static (double Lower, double Upper) GetInterval(
+        (double Value, int Exponent) middle, (double Value, int Exponent) half)
+    {
+        var exponent = half.Exponent + Math.ILogB(half.Value);
+        if (middle.Value != 0.0)
+        {
+            exponent = Math.Max(exponent, middle.Exponent + Math.ILogB(middle.Value));
+        }
+
+        var center = double.ScaleB(middle.Value, middle.Exponent - exponent);
+        var width = double.ScaleB(half.Value, half.Exponent - exponent);
+        return (double.ScaleB(center - width, exponent), double.ScaleB(center + width, exponent));
     }
 
     /// <summary>Checks the arguments and gets the number of values less the number of groups.</summary>
@@ -179,15 +225,18 @@ public static class TukeyTest
                 throw new NumericsArgumentException("Every group needs at least one value.", nameof(groups));
             }
 
-            foreach (var value in values)
+            count = checked(count + values.Length);
+        }
+
+        foreach (var group in groups)
+        {
+            foreach (var value in getValues(group))
             {
                 if (!T.IsFinite(value))
                 {
                     throw new NumericsArgumentException("Every value must be finite.", nameof(groups));
                 }
             }
-
-            count = checked(count + values.Length);
         }
 
         return count > groups.Count
