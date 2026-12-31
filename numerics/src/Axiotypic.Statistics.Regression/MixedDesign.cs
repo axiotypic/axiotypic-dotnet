@@ -27,6 +27,10 @@ internal sealed partial class MixedDesign
     // Standard deviations of the group effects in a ladder, in units of the residuals.
     private static readonly double[] s_rungs = [0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 1e4];
 
+    // Standard deviations and correlations of the group effects at the points from Correlated.
+    private static readonly double[] s_correlatedSizes = [10, 100];
+    private static readonly double[] s_correlations = [0.95, -0.95];
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
@@ -140,6 +144,27 @@ internal sealed partial class MixedDesign
         int[] alone = terms.Length > 1 ? terms : [];
         return alone.Select(term => (int?)term).Prepend(null)
             .Select(term => Array.ConvertAll(s_rungs, size => Uncorrelated(size, term)));
+    }
+
+    // The effects are uncorrelated on every ladder, so a peak at a strong correlation can lie far from all of them. These points have
+    // a strong correlation between two columns of a term. The data decide which sign and which size lead to the highest peak.
+    internal IEnumerable<double[]> Correlated()
+    {
+        return
+            from block in FactorBlocks
+            from row in Enumerable.Range(0, block.Order)
+            from column in Enumerable.Range(0, row)
+            from size in s_correlatedSizes
+            from correlation in s_correlations
+            select WithCorrelation(block.First, row, column, size, correlation);
+
+        double[] WithCorrelation(int first, int row, int column, double size, double correlation)
+        {
+            var point = Uncorrelated(size);
+            point[first + Packed(row, column)] = size * correlation;
+            point[first + Packed(row, row)] = size * Math.Sqrt(1 - correlation * correlation);
+            return point;
+        }
     }
 
     // For counts, a likelihood at the usual coefficients says little about a size of the group effects. So search from a few extreme

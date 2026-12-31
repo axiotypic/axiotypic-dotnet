@@ -31,6 +31,9 @@ internal sealed partial class MixedModelSolver
     // With fewer degrees of freedom left for the residuals, their variance within the groups is too uncertain to judge a fit by.
     private const int FewDegrees = 10;
 
+    // With many rows, the variance of the residuals often exceeds the one within the groups by chance, but rarely by this factor.
+    private const double ClearExcess = 1.05;
+
     // Group effects of this size, in units of the residuals, are practically free to take any value. With a much larger size, the
     // system of the group effects can be too close to singular to factor.
     private const double FreeEffects = 1e6;
@@ -281,6 +284,16 @@ internal sealed partial class MixedModelSolver
                     yield return Climb(bracket.Start, bracket);
                 }
             }
+
+            // The likelihood at these points says little about where a climb ends, so climb from each of them. That takes long with
+            // many rows, so first check that the variance of the residuals is clearly too large.
+            if (useSeveralStarts || MayBeLower(best.Dispersion, ClearExcess))
+            {
+                foreach (var start in _design.Correlated())
+                {
+                    yield return Climb(start);
+                }
+            }
         }
 
         bool Leaves(Peak peak, Bracket bracket)
@@ -358,8 +371,8 @@ internal sealed partial class MixedModelSolver
         }
 
         // At a lower peak, the residuals hold variation that belongs to the groups. Their variance is then larger than within the
-        // groups.
-        bool MayBeLower(double dispersion)
+        // groups, here by more than this factor.
+        bool MayBeLower(double dispersion, double excess = 1)
         {
             var degrees = _n - _p - _d;
             if (degrees < FewDegrees)
@@ -370,7 +383,7 @@ internal sealed partial class MixedModelSolver
             units.CopyTo(scales, 0);
             var value = Objective(_design.Uncorrelated(FreeEffects), gradient);
             var squares = _dispersion * (_method == MixedModelMethod.RestrictedMaximumLikelihood ? _n - _p : _n);
-            return !double.IsFinite(value) || dispersion > squares / degrees;
+            return !double.IsFinite(value) || dispersion > excess * squares / degrees;
         }
 
         best.Point.CopyTo(point, 0);

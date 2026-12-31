@@ -78,6 +78,62 @@ public sealed class LikelihoodPeaksTests
         Assert.Equal(1, fit.Dispersion / variance, 0.02);
     }
 
+    [Fact]
+    public void APeakAtACorrelationOfMinusOneIsFound()
+    {
+        // Without group effects, the log likelihood is -24.7100. It only falls from there as the variances of an uncorrelated
+        // intercept and slope grow together. A search that does not use the library gave the expected values.
+        var example = new Example(Maximum, [-18, -2, 1, 5, 13, 12, -1, 0, 6], [[4, 2, 1, 0, -1, -1, 0, 0, 1]], Line(s_triples, 2.327, -3.573));
+        Assert.Equal(-22.5681, example.Evaluate().LogLikelihood, 1e-3);
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
+        Assert.Equal(-22.5681, fit.LogLikelihood, 1e-3);
+        Assert.Equal(1.520, Math.Sqrt(fit.Dispersion), 0.001);
+        Assert.Equal(-1.854, fit.Coefficients[1], 0.001);
+        var covariance = fit.Varying[0].Covariance;
+        var (intercept, slope) = (Math.Sqrt(covariance[0, 0]), Math.Sqrt(covariance[1, 1]));
+        Assert.Equal(3.537, intercept, 0.001);
+        Assert.Equal(5.432, slope, 0.001);
+        Assert.Equal(-1, covariance[0, 1] / (intercept * slope), 1e-3);
+    }
+
+    [Fact]
+    public void EachCorrelatedStartFindsAPeakThatTheOthersMiss()
+    {
+        // The log likelihood of the best peak that the other starts find is at least 0.25 lower.
+        int[] triples = [.. s_triples, 3, 3, 3];
+        int[] fours = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2];
+        Example[] examples =
+        [
+            new(Maximum, [-32, -30, -35, -34, 2, 5, 4, 4, -134, -149, -143, -135], [[-7, -7, -9, -8, 1, 1, 1, 1, -28, -31, -29, -28]],
+                Line(fours, 0.094488, -0.1874)),
+            new(Restricted, [3, 13, 13, -2, -7, -4, 2, -1, 2, 9, 23, -11], [[0, 3, 2, -1, -2, -1, -1, 0, 0, 1, 1, 0]],
+                Line(triples, 1.1557, -2.2511)),
+            new(Maximum, [167, 165, 182, 24, 4, 0, 168, 172, 165, 85, 87, 87], [[-21, -21, -23, -1, 0, 0, -12, -12, -11, 11, 12, 12]],
+                Line(triples, 7.72666, 3.02098)),
+            new(Maximum, [94, 92, 92, 152, 147, 143, -87, -88, -90, 72, 75, 72], [[13, 13, 13, -5, -4, -3, 3, 3, 3, -11, -12, -12]],
+                Line(triples, 83.164, -6.4001)),
+        ];
+        foreach (var example in examples)
+        {
+            var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
+            var expected = example.Evaluate().LogLikelihood;
+            Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+        }
+    }
+
+    [Fact]
+    public void SeveralStartsReachAPeakAtAStrongCorrelation()
+    {
+        // The residuals vary hardly more than the rows within a group, so the usual fit does not search again.
+        int[] groups = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
+        var example = new Example(Maximum, [3, 14, 7, 4, -3, 3, 9, 12, 7, 8, 8, 10, 10, 9, -44, -47, -51, -45, -49, -46],
+            [[-5, -1, -3, -4, -6, -5, -3, -2, 17, 15, 18, 18, 18, 16, -15, -16, -17, -15, -16, -15]], Line(groups, 5.1871, 1.44738));
+        var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = true };
+        var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), options, TestContext.Current.CancellationToken).GetFitOrThrow();
+        var expected = example.Evaluate().LogLikelihood;
+        Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+    }
+
     [Theory]
     [InlineData(1e-6)]
     [InlineData(0.01)]
@@ -226,6 +282,10 @@ public sealed class LikelihoodPeaksTests
 
     // The covariance of a term holds the variance of the intercept. For a line, the covariance and the variance of the slope follow.
     private sealed record Term(int[] Keys, double[] Covariance);
+
+    // An intercept and a slope with a correlation of 1, or of -1 if one of the standard deviations is negative.
+    private static Term Line(int[] keys, double intercept, double slope) =>
+        new(keys, [intercept * intercept, intercept * slope, slope * slope]);
 
     private sealed record Example(MixedModelMethod Method, double[] Y, double[][] Columns, params Term[] Terms)
     {
