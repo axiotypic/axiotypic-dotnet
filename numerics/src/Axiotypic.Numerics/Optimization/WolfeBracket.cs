@@ -14,6 +14,10 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
     private const double Decrease = 1e-4;
     private const double Curvature = 0.9;
 
+    // The rounding error to allow for in a loss, as a power of two relative to its size. The error of a plain sum grows
+    // with the number of terms. With -46, some linear regressions on 100,000 rows failed. With -40, none did on 4 million.
+    private const int Roundoff = -40;
+
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
     private Sample _low = new(0, value, slope);
@@ -56,7 +60,7 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
             // Near a minimum the predicted reduction may be smaller than the rounding
             // error in summing a loss. Still require strong curvature and a clear
             // gradient improvement before accepting such a step.
-            var roundoff = Math.ScaleB(Math.Abs(value), -46);
+            var roundoff = Math.ScaleB(Math.Abs(value), Roundoff);
             if (sufficient || (-slope * Step * divisor <= roundoff &&
                 Math.Abs(trialValue - value) <= roundoff && trialNorm <= 0.5 * norm))
             {

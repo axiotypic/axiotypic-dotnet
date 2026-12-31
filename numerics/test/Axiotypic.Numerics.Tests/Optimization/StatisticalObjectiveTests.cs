@@ -204,6 +204,71 @@ public sealed class StatisticalObjectiveTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlainSumsOverManyRowsConverge(bool bounded)
+    {
+        // The rounding error of a plain sum grows with its length. This model uses only arithmetic that rounds in the same
+        // way on every processor.
+        const int rows = 300_000;
+        var x = new double[rows];
+        var y = new double[rows];
+        for (var seed = 1UL; seed <= 10; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            for (var i = 0; i < rows; i++)
+            {
+                x[i] = 2 * random.NextDouble() - 1;
+                y[i] = 0.3 + x[i] + 3 * (random.NextDouble() + random.NextDouble() - 1);
+            }
+
+            var (status, point) = Fit();
+            Assert.True(status == SolverStatus.Converged, $"{status} with seed {seed}");
+
+            // The least-squares line from centered sums. The standard error of the slope is about 0.004.
+            var (meanX, meanY) = (x.Average(), y.Average());
+            var (products, squares) = (0.0, 0.0);
+            for (var i = 0; i < rows; i++)
+            {
+                products += (x[i] - meanX) * (y[i] - meanY);
+                squares += (x[i] - meanX) * (x[i] - meanX);
+            }
+
+            var slope = products / squares;
+            Assert.Equal(slope, point.Span[1], 1e-9);
+            Assert.Equal(meanY - slope * meanX, point.Span[0], 1e-9);
+        }
+
+        (SolverStatus Status, ReadOnlyMemory<double> Point) Fit()
+        {
+            if (bounded)
+            {
+                var inside = LbfgsB.Minimize(Loss, [0, 0], [-10, -10], [10, 10]);
+                return (inside.Status, inside.Point);
+            }
+
+            var free = Lbfgs.Minimize(Loss, [0, 0]);
+            return (free.Status, free.Point);
+        }
+
+        double Loss(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            var (loss, first, second) = (0.0, 0.0, 0.0);
+            for (var i = 0; i < rows; i++)
+            {
+                var residual = point[0] + point[1] * x[i] - y[i];
+                loss += 0.5 * residual * residual;
+                first += residual;
+                second += residual * x[i];
+            }
+
+            gradient[0] = first;
+            gradient[1] = second;
+            return loss;
+        }
+    }
+
     [Fact]
     public void ProfileLikelihoodAndScoreGiveTheSameGaussianScale()
     {

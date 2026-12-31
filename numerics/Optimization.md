@@ -202,12 +202,28 @@ temporary storage from the array pool. The initial vector is copied. Never retai
 
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
 `0.9`. A summed loss can round up slightly even when the gradient has almost vanished. If the predicted decrease and
-absolute change are both within `2^-46 * abs(previous loss)`, a trial can also pass the decrease test by halving the
+absolute change are both within `2^-40 * abs(previous loss)`, a trial can also pass the decrease test by halving the
 gradient infinity norm. The curvature condition still applies.
 
-A loss with more rounding error than that can end the search with `LineSearchFailed` or `Stagnation` close
-to the minimum. First look for cancellation in the loss, for example between correlated predictors, and
-remove it. If the gradient is still more accurate than the loss, search again from the last point x₀ with
+The rounding error of a plain sum grows with the number of terms. The allowance is about 1e-12 of the loss, which was
+enough for linear regressions on up to 4 million simulated rows. A loss with more rounding error than that can end the
+search with `LineSearchFailed` or `Stagnation` close to the minimum. First look for cancellation in the loss, for example
+between correlated predictors, and remove it. For a longer sum, or one whose terms have both signs, keep what each
+addition loses and add it at the end:
+
+```csharp
+double sum = 0, lost = 0;
+foreach (var term in terms)
+{
+    var next = sum + term;
+    lost += Math.Abs(sum) >= Math.Abs(term) ? sum - next + term : term - next + sum;
+    sum = next;
+}
+
+var loss = sum + lost;
+```
+
+If the gradient is still more accurate than the loss, search again from the last point x₀ with
 gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is the change in a quadratic, so
 it is only valid near the minimum. Reject a trial if its true loss rises by more than the rounding error. The
 [mixed-model solver](src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits) does this.

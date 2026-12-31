@@ -18,7 +18,7 @@ public static partial class Lbfgs
     /// <returns>The last accepted iterate and a termination status. Inspect <see cref="LbfgsResult.Converged"/>.</returns>
     /// <remarks>
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When both the predicted
-    /// and observed changes are within rounding error, the decrease test also accepts a step that
+    /// and observed changes are within 2⁻⁴⁰ of the loss, the decrease test also accepts a step that
     /// at least halves the gradient norm and satisfies the curvature test. Non-finite trial values or
     /// derivatives cause backtracking. If a search along a quasi-Newton direction fails, the solver
     /// drops the saved pairs and tries steepest descent once from the same point. An invalid initial

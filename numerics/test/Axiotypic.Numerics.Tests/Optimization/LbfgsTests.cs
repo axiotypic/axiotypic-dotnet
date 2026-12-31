@@ -310,8 +310,10 @@ public sealed class LbfgsTests
     [Theory]
     [InlineData(1e-16, 0, 1, true)]
     [InlineData(1e-16, -8e-17, 1, false)] // Little gradient improvement
-    [InlineData(1e-16, 0, 100, false)] // Resolvable increase
-    [InlineData(1, 0, 1, false)] // A real reduction was expected
+    [InlineData(1e-16, 0, 4096, true)] // The largest increase allowed, 2⁻⁴⁰
+    [InlineData(1e-16, 0, 4097, false)] // Resolvable increase
+    [InlineData(1e-12, 0, 1, false)] // A real reduction was expected
+    [InlineData(1, 0, 1, false)]
     public void RoundingAllowanceRequiresSmallChangesAndClearGradientImprovement(
         double initialNorm, double derivative, int ulps, bool accepted)
     {
