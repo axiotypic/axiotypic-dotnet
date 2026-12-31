@@ -7,9 +7,9 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>One effect for each cell of a table, such as each age group in each year.</summary>
-public sealed class EffectTable
+public sealed class ZeroSumEffectTable
 {
-    internal EffectTable(Expr values, Dimension rows, Dimension columns) => (Values, Rows, Columns) = (values, rows, columns);
+    internal ZeroSumEffectTable(Expr values, Dimension rows, Dimension columns) => (Values, Rows, Columns) = (values, rows, columns);
 
     /// <summary>Gets all the effects, with the cells of each row of the table together.</summary>
     /// <remarks>Cell (i, j) is at the position i × C + j, where C is the number of columns.</remarks>

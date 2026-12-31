@@ -102,7 +102,7 @@ public sealed partial class ModelScope
     /// Declares one effect for each cell of a table in this scope. Every row and every column of the table adds up to zero.
     /// </summary>
     /// <inheritdoc cref="Model.ZeroSumTable" path="/param|/returns|/remarks|/exception"/>
-    public EffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns) =>
+    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns) =>
         _model.ZeroSumTable(Qualify(name), scale, rows, columns);
 
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>

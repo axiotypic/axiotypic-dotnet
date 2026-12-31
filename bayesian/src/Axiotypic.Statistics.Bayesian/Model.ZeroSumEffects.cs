@@ -152,7 +152,7 @@ public sealed partial class Model
     /// scale has more than one value or belongs to another model.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
-    public EffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns)
+    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns)
     {
         var spread = CheckScale(name, scale);
         CheckSide(rows, "rows", nameof(rows));
@@ -166,7 +166,7 @@ public sealed partial class Model
         // The first step adds the last column of the table and the second adds the last row.
         var values = DeclareZeroSum(name, spread, (rows.Length - 1) * (columns.Length - 1),
             z => ZeroSum(ZeroSum(z, rows.Length - 1), columns.Length), cells);
-        return new EffectTable(values, rows, columns);
+        return new ZeroSumEffectTable(values, rows, columns);
     }
 
     private Expr CheckScale(string name, DistributionInput scale)

@@ -1021,7 +1021,7 @@ module ModelProgram =
     /// </exception>
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
     val inline zeroSumTable:
-        name: string -> rows: Dimension -> columns: Dimension -> scale: ^Scale -> Step<EffectTable>
+        name: string -> rows: Dimension -> columns: Dimension -> scale: ^Scale -> Step<ZeroSumEffectTable>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>
