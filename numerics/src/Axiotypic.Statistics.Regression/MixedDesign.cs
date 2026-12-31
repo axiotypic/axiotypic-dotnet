@@ -212,7 +212,7 @@ internal sealed partial class MixedDesign
     internal IEnumerable<double[]> Alone(double[] peak)
     {
         (int Diagonal, double Size)[] columns = [.. FactorBlocks.SelectMany(block => Enumerable.Range(0, block.Order).Select(k =>
-            (block.First + Packed(k, k), TensorPrimitives.Norm<double>(peak.AsSpan(block.First + Packed(k, 0), k + 1)))))];
+            (block.First + Packed(k, k), PinnedPrimitives.Norm<double>(peak.AsSpan(block.First + Packed(k, 0), k + 1)))))];
         var size = AloneFactor * columns.Max(column => column.Size);
         foreach (var (diagonal, _) in columns)
         {
