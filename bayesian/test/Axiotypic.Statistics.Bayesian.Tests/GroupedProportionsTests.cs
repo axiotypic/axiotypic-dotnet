@@ -142,6 +142,37 @@ public sealed class GroupedProportionsTests
     }
 
     [Fact]
+    public void CategoriesThatAreTrueOrFalseDifferFromText()
+    {
+        var flags = GroupIndex.Create(Series.Create([true, false], name: "mode"), [true, false]);
+        var words = GroupIndex.Create(Series.Create(["True", "False"], name: "mode"), ["True", "False"]);
+        var loaded = Reload(Fit(Counts(Dimension.ForGroups(flags))));
+        Counts(Dimension.ForGroups(flags)).Simulate(loaded, 1, Token);
+        Assert.Throws<ArgumentException>(() => Counts(Dimension.ForGroups(words)).Simulate(loaded, 1, Token));
+    }
+
+    // Builds of main wrote versions 4 and 5 without the keys of the categories.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void AFileWithoutTheKeysOfTheCategoriesLoadsButOnlyMatchesNames(int version)
+    {
+        var keys = Dimension.ForGroups(GroupIndex.Create(Series.Create(["x", "y"], name: "mode"), ["x", "y"]));
+        var fit = Fit(Counts(keys));
+        var loaded = Change(Save(fit), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            content["version"] = version;
+            Assert.True(content["dimensions"]![0]!.AsObject().Remove("columnSchema", out var position));
+            content["schemas"]!.AsArray().RemoveAt((int)position!);
+            content["parameters"]![0]!["proportionGroups"] = 0;
+        })();
+        Assert.Equal(fit["p"].Draws(3), loaded["p"].Draws(3));
+        Counts(new Dimension("mode", ["x", "y"])).Simulate(loaded, 1, Token);
+        Assert.Throws<ArgumentException>(() => Counts(keys).Simulate(loaded, 1, Token));
+    }
+
+    [Fact]
     public void ASaveNeedsCategoryKeysThatAFileCanHold()
     {
         var categories = GroupIndex.Create(Series.Create([0.5, 1.5], name: "dose"), [0.5, 1.5]);

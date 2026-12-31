@@ -1531,6 +1531,10 @@ If the categories have groups too, `columnSchema` in the dimension gives the pos
 The element names only join the text of the keys, so they do not show the type of a key. No other parameter can have a
 dimension with `columnSchema`, and none can have one with `rowSchema`.
 
+A file without `columnSchema` has only the names of the categories. Version 4 has no such field, and early builds of
+version 5 did not write it, even if the categories had keys. No stable release wrote either. These files still load. A
+model whose categories have keys refuses them, because the file cannot show that the keys are the same.
+
 Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
 prediction must have the same bounds.
 
