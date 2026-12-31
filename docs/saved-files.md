@@ -1710,9 +1710,14 @@ needs `logWeight` for a very small weight, which a `float64` rounds to 0.
 
 **Checks.** There is at least one item, and no name is empty or repeated. Each discrimination is from 0.001 to 100, and
 each difficulty from −1,000 to 1,000. The mean of each normal curve is from −1,000 to 1,000, and its standard deviation
-from 0.01 to 10. `tilt` is from −10 to 10, and `split` from −10 to 6. Three more checks allow for rounding, with a largest
-difference of 10⁻⁹: the weights add up to 1, the exponential of each `logWeight` is its `weight`, and `center` and
-`scale` are what `tilt` and `split` give.
+from 0.01 to 10. `tilt` is from −10 to 10, and `split` from −10 to 6. Three more checks allow for rounding:
+
+- The weights add up to 1, within 10⁻⁹.
+- `center` and `scale` are what `tilt` and `split` give, within 10⁻⁹.
+- The exponential of each `logWeight` is its `weight`, within 10⁻⁹ of the weight. A score uses only `logWeight`, so a
+  small weight needs a small difference. Below about 2 × 10⁻³⁰⁸ a `float64` has fewer digits, and there a difference of
+  four of its smallest steps is also allowed. If `weight` is 0, the reader can only check that `logWeight` is below about
+  −743.
 
 **Training data.** The file says `none`. It has no answers and no names of people. The names of the items can still say
 something about the people who were asked.
@@ -1761,7 +1766,7 @@ with a format and a version of its own. This is a Rasch fit to 50 people, which 
 | `linkedSets` | The number of sets of items that no person links |
 | `logLikelihood` | The natural logarithm of the likelihood |
 | `bank` | [The items, their values and the prior](#the-fields-of-an-item-bank) |
-| `discriminationErrors`, `difficultyErrors` | Only if the fit gives standard errors. A `float64` value for each item of the bank. |
+| `discriminationErrors`, `difficultyErrors` | The standard errors, only if the fit gives them. A `float64` value for each item of the bank. |
 | `answers`, `yesAnswers` | How many people answered each item of the bank, and how many said yes, as `int32` values |
 | `groups` | Only for a fit with groups. The `name`, `people`, `mean` and `standardDeviation` of each. |
 | `unresolved` | Only if the fit set items aside. The `name`, `reason`, `answers` and `yesAnswers` of each. |
@@ -1771,9 +1776,13 @@ The reason is `tooFewAnswers`, `unlimitedDiscrimination`, `flatLikelihood` or `n
 **Checks.** The bank has at least two items for `rasch` and three for `twoParameter`. In a Rasch fit, all its items have
 the same discrimination. No item is in both the bank and `unresolved`. The people of the groups add up to `people`. The
 prior is the one that the shape and the groups give: a `bentNormal` for an estimated shape, a mixture of the groups if
-there are several, and otherwise a normal curve with a mean of 0 and a standard deviation of 1. A fit with an estimated
-shape has no groups. A fit with one normal curve has errors, which are finite and not negative. Each item of the bank has
-at least one answer and at most one from each person, and no item has more yes answers than answers.
+there are several, and otherwise a normal curve with a mean of 0 and a standard deviation of 1. If there are several
+groups, ability has a mean of 0 and a standard deviation of 1 over everyone, within 10⁻⁹. A fit with an estimated shape
+has no groups. Each item of the bank has at least one answer and at most one from each person, and no item has more yes
+answers than answers.
+
+A fit with one normal curve has both kinds of errors, which are finite and not negative. A fit with an estimated shape or
+with several groups has neither. In a Rasch fit, the errors of the discriminations are all the same.
 
 **Training data.** The file says `none`. It has no answers and no names of people. That does not make it anonymous. The
 mean of a small group says something about the few people in it. If only one person answered an item, the item is in

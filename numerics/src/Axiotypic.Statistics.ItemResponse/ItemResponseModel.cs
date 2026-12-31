@@ -228,8 +228,7 @@ public static class ItemResponseModel
             if (fitter.ItemToSetAside < 0)
             {
                 return new ItemFitResult.Fitted(new ItemFit(model, shape, DescribeItems(fitter), DescribeGroups(fitter), GetUnresolved(),
-                    fitter.Curves.CreatePrior(data), HasErrors(fitter), fitter.LogLikelihood, data.PersonCount, fitter.NodeCount,
-                    data.LinkItems().Count));
+                    fitter.Curves.CreatePrior(data), fitter.LogLikelihood, data.PersonCount, fitter.NodeCount, data.LinkItems().Count));
             }
 
             // The other items have moved towards their values, so start the next fit from there.
@@ -257,9 +256,6 @@ public static class ItemResponseModel
 
         ImmutableArray<UnresolvedItem> GetUnresolved() => [.. unresolved.OfType<UnresolvedItem>()];
 
-        // No simulation has shown yet that the errors are right with groups or an estimated shape.
-        static bool HasErrors(ItemFitter fitter) => fitter.Curves.FreeCount == 0;
-
         ImmutableArray<AbilityGroup> DescribeGroups(ItemFitter fitter)
         {
             return fitter.Curves is not NormalCurves curves ? [] : [.. groupNames.Select((name, group) =>
@@ -268,7 +264,7 @@ public static class ItemResponseModel
 
         ImmutableArray<FittedItem> DescribeItems(ItemFitter fitter)
         {
-            var errors = HasErrors(fitter) ? fitter.GetErrors() : null;
+            var errors = ItemFit.GivesErrors(shape, groupNames.Length) ? fitter.GetErrors() : null;
             var values = fitter.GetStandardValues();
             var items = new FittedItem[kept.Length];
             for (var i = 0; i < items.Length; i++)

@@ -20,15 +20,15 @@ public sealed class ItemFit : IContentSource
     private readonly Lazy<ItemBank> _bank;
 
     internal ItemFit(ItemModel model, AbilityShape shape, ImmutableArray<FittedItem> items, ImmutableArray<AbilityGroup> groups,
-        ImmutableArray<UnresolvedItem> unresolved, AbilityPrior prior, bool hasErrors, double logLikelihood, int personCount,
-        int nodeCount, int linkedSetCount)
+        ImmutableArray<UnresolvedItem> unresolved, AbilityPrior prior, double logLikelihood, int personCount, int nodeCount,
+        int linkedSetCount)
     {
         Model = model;
         Shape = shape;
         _items = items;
         _groups = groups;
         _unresolved = unresolved;
-        HasErrors = hasErrors;
+        HasErrors = GivesErrors(shape, groups.Length);
         LogLikelihood = logLikelihood;
         PersonCount = personCount;
         NodeCount = nodeCount;
@@ -59,6 +59,9 @@ public sealed class ItemFit : IContentSource
     /// because no simulation has shown yet that its intervals would hold the true values as often as they should.
     /// </summary>
     public bool HasErrors { get; }
+
+    /// <summary>Gets whether a fit gives standard errors.</summary>
+    internal static bool GivesErrors(AbilityShape shape, int groups) => shape == AbilityShape.Normal && groups < 2;
 
     /// <summary>
     /// Gets the items that the answers could not place, in the order of the answers. They have no values, and they had no
