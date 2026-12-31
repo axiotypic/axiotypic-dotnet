@@ -76,7 +76,7 @@ internal sealed partial class FigureLayout
         var clip = new RectD(0, 0, width, cellHeight);
         var aligned = shape.Sharing.X != AxisSharing.Independent || shape.Sharing.Y != AxisSharing.Independent;
         var common = aligned ? text.ForPanel() : null;
-        var placements = common is null ? null : Align(figure, new(width, cellHeight), common, cancellationToken);
+        var placements = common is null ? null : AlignUnits(figure, new(width, cellHeight), common, cancellationToken);
         for (var i = 0; i < figure.Panels.Length; i++)
         {
             var cell = shape.Cells[i];
@@ -111,7 +111,7 @@ internal sealed partial class FigureLayout
 
     /// <summary>Reserve the deepest bottom margin of each y group, then the widest left margin of each x group.</summary>
     private static (FigureLayout Layout, Margins Margins)[] Align(
-        PreparedFigure figure, SizeD size, TextMeasurer text, CancellationToken cancellationToken)
+        PreparedFigure figure, SizeD size, TextMeasurer text, CancellationToken cancellationToken, AxisRequest[]? requests = null)
     {
         var shape = figure.Shape;
         var spaces = new SharedSpace[figure.Panels.Length];
@@ -153,11 +153,11 @@ internal sealed partial class FigureLayout
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var title = group.Max(i => spaces[i].YTitle);
-                var left = group.Max(i => spaces[i].YTitle + layouts[i].YLabelWidth(layouts[i].ChooseMargins(spaces[i]).Y));
+                var left = group.Max(i => spaces[i].YTitle + layouts[i].YLabelWidth(layouts[i].ChooseMargins(spaces[i], requests?[i]).Y));
                 foreach (var i in group)
                 {
                     spaces[i] = spaces[i] with { YTitle = title, Left = left };
-                    placements[i] = (layouts[i], layouts[i].ChooseMargins(spaces[i]));
+                    placements[i] = (layouts[i], layouts[i].ChooseMargins(spaces[i], requests?[i]));
                 }
             }
 
