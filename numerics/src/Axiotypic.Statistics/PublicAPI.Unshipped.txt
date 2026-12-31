@@ -25,6 +25,10 @@ Axiotypic.Statistics.Distributions.DistributionFitStatus.Success = 0 -> Axiotypi
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.NegativeBinomialDistribution(double mean, double precision) -> void
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Precision.get -> double
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.DegreesOfFreedom.get -> double
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Groups.get -> int
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.StudentizedRangeDistribution(int groups, double degreesOfFreedom) -> void
 Axiotypic.Statistics.Distributions.WeibullDistribution
 Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
@@ -87,6 +91,10 @@ override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.ge
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.StandardDeviation.get -> double
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Variance.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Variance.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double

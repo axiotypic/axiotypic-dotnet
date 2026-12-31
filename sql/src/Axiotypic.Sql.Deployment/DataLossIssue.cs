@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Serialization;
+
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>A change that can lose data.</summary>
@@ -10,7 +12,8 @@ public sealed record DataLossIssue
     public required DataLossKind Classification { get; init; }
 
     /// <summary>Whether the data-loss allowance covers it.</summary>
-    public required bool Authorizable { get; init; }
+    [JsonPropertyName("authorizable")]
+    public required bool CanBeAuthorized { get; init; }
 
     /// <summary>Whether it drops a column whose retirement the DACPAC declares.</summary>
     public required bool DeclaredRetirement { get; init; }

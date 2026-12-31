@@ -35,7 +35,7 @@ public sealed class ProcessTests
         var verdict = await deployer.PublishAsync(
             new PublishRequest
             {
-                Database = "shop",
+                DatabaseId = "shop",
                 Environment = "test",
                 Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
                 Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },
@@ -51,9 +51,11 @@ public sealed class ProcessTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_publish_that_stops_before_its_section_is_made_has_none(bool isCanceled)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task A_publish_that_stops_before_its_section_is_made_has_none(bool isCanceled, bool writeError)
     {
         using var directory = new TestDirectory();
         using var cancellation = new CancellationTokenSource();
@@ -65,9 +67,16 @@ public sealed class ProcessTests
             bundle, settings.Bundle, Deployment.Repository, "1.0.0", Deployment.Commit, new Dictionary<string, string> { ["shop"] = "src/Shop.sqlproj" }, TestContext.Current.CancellationToken);
         await manifest.WriteAsync(bundle, settings.Bundle, TestContext.Current.CancellationToken);
         var runs = new List<string>();
+        var output = Directory.CreateDirectory(Path.Combine(directory.FullName, "output")).FullName;
+        var review = Directory.CreateDirectory(Path.Combine(directory.FullName, "review")).FullName;
         var deployer = new SqlDeployer(settings, null, new StandInRunner(async (command, token) =>
         {
             runs.AddRange(command.Arguments);
+            if (writeError)
+            {
+                Directory.CreateDirectory(Path.Combine(output, "verdict.json"));
+            }
+
             if (isCanceled)
             {
                 await cancellation.CancelAsync();
@@ -76,17 +85,16 @@ public sealed class ProcessTests
 
             return new ProcessTextResult(command.Program, 0, [new("1.0", false)]);
         }));
-        var output = Path.Combine(directory.FullName, "output");
 
         // The bundle is another release's, so a publish that is not canceled refuses it.
         var verdict = await deployer.PublishAsync(
             new PublishRequest
             {
-                Database = "shop",
+                DatabaseId = "shop",
                 Environment = "test",
                 Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
                 Release = new ReleaseRequest { BundleDirectory = bundle, Repository = Deployment.Repository, Tag = "v1.1.0", Commit = Deployment.Commit },
-                ReviewedDirectory = Path.Combine(directory.FullName, "review"),
+                ReviewedDirectory = review,
                 OutputDirectory = output,
             },
             cancellation.Token);
@@ -95,6 +103,13 @@ public sealed class ProcessTests
         Assert.Null(verdict.Publish);
         Assert.Equal(isCanceled ? "The publish was canceled." : null, verdict.Failure);
         Assert.Equal(["/Version"], runs);
+        if (writeError)
+        {
+            Assert.StartsWith("verdict.json could not be written", verdict.VerdictWriteError, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Null(verdict.VerdictWriteError);
         using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, "verdict.json"), TestContext.Current.CancellationToken));
         Assert.False(saved.RootElement.TryGetProperty("publish", out _));
     }
@@ -138,7 +153,7 @@ public sealed class ProcessTests
 
         var verdict = await deployer.ReportAsync(new ReportRequest
         {
-            Database = "shop",
+            DatabaseId = "shop",
             Environment = "test",
             Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
             DacpacPath = await DacpacFile.WriteAsync(directory.FullName),
@@ -253,26 +268,31 @@ public sealed class ProcessTests
     }
 
     [Theory]
-    [Trait("Tier", "Functional")]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_run_that_is_canceled_leaves_no_verdict_from_the_run_before_it(bool upgradeCheck)
+    public async Task A_run_canceled_after_it_starts_leaves_no_verdict_from_the_run_before_it(bool upgradeCheck)
     {
         using var directory = new TestDirectory();
         await directory.WriteAsync("verdict.json", "{}");
         await directory.WriteAsync("publish-script.sql", "print 'reviewed';");
         // It records a publish that landed, so only another publish may delete it.
         await directory.WriteAsync("journal-row.sql", "print 'record';");
-        var deployer = new SqlDeployer(new SqlDeploymentSettings { SqlPackage = new SqlPackageSettings { FileName = "dotnet" } });
+        using var cancellation = new CancellationTokenSource();
+        var deployer = new SqlDeployer(new SqlDeploymentSettings(), null, new StandInRunner(async (command, token) =>
+        {
+            await cancellation.CancelAsync();
+            token.ThrowIfCancellationRequested();
+            return new ProcessTextResult(command.Program, 0, []);
+        }));
         var signIn = SqlSignIn.FromConnectionString("Integrated Security=true");
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => upgradeCheck
             ? deployer.CheckUpgradeAsync(
-                new UpgradeCheckRequest { Database = "shop", Environment = "test", Server = "nowhere.invalid", SignIn = signIn, DacpacPath = "shop.dacpac", OutputDirectory = directory.FullName },
-                new CancellationToken(canceled: true))
+                new UpgradeCheckRequest { DatabaseId = "shop", Environment = "test", Server = "nowhere.invalid", SignIn = signIn, DacpacPath = "shop.dacpac", OutputDirectory = directory.FullName },
+                cancellation.Token)
             : deployer.ReportAsync(
-                new ReportRequest { Database = "shop", Environment = "test", Target = new SqlServerTarget("nowhere.invalid", "shop", signIn), DacpacPath = "shop.dacpac", OutputDirectory = directory.FullName },
-                new CancellationToken(canceled: true)));
+                new ReportRequest { DatabaseId = "shop", Environment = "test", Target = new SqlServerTarget("nowhere.invalid", "shop", signIn), DacpacPath = "shop.dacpac", OutputDirectory = directory.FullName },
+                cancellation.Token));
 
         Assert.Equal(["journal-row.sql"], Directory.EnumerateFiles(directory.FullName).Select(Path.GetFileName));
     }
@@ -295,7 +315,7 @@ public sealed class ProcessTests
         var deployer = new SqlDeployer(new SqlDeploymentSettings { SqlPackage = new SqlPackageSettings { FileName = "axiotypic-no-such-program" } });
         var request = new PublishRequest
         {
-            Database = "shop",
+            DatabaseId = "shop",
             Environment = "test",
             Target = new SqlServerTarget("nowhere.invalid", "shop", SqlSignIn.FromAccessToken("token")),
             Release = new ReleaseRequest { BundleDirectory = directory.FullName, Repository = Deployment.Repository, Tag = "v1.0.0", Commit = Deployment.Commit },

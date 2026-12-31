@@ -3,11 +3,25 @@
 
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Plot.Tests;
 
 public class StackedBarTests
 {
+    [Fact]
+    public void AStackBuildsItsSourceRowsOnlyOnRequest()
+    {
+        const int count = 1_000;
+        var categories = Enumerable.Range(0, count).ToArray();
+        var bars = Mark.Bars(categories, categories);
+        var figure = Figure.Single(Panel.Create(bars, bars).WithBarLayout(BarLayout.Stacked));
+
+        // The first read builds an array of source indices for each bar. Preparing the stack can use the runs alone.
+        var allocated = AllocationCounter.Allocated(() => figure.Prepare().GetTable("layer-2"), table => table.SourceRows);
+        Assert.True(allocated >= count * sizeof(int), $"The first read allocated only {allocated} bytes for {count} bars.");
+    }
+
     [Fact]
     public void AStackKeepsTheNumericSourceOfEachTotalForTheSummary()
     {

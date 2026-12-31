@@ -79,11 +79,6 @@ internal sealed partial class UpgradeCheck(
         string? failure = null;
         try
         {
-            if (database.Database.Length >= ThrowawayDatabase.MaximumNameLength)
-            {
-                throw new SqlDeploymentException($"'{database.Database}' is too long for a database name. Use a shorter id or suffix.");
-            }
-
             await StageAsync("read", () => ReadAsync(cancellationToken)).ConfigureAwait(false);
             await EnableContainedAuthenticationAsync(cancellationToken).ConfigureAwait(false);
             if (_previous is null)
@@ -131,7 +126,7 @@ internal sealed partial class UpgradeCheck(
                 Previous = _previous?.Summary,
                 Candidate = _candidate?.Summary,
                 Stages = _stages,
-                Seed = _seed,
+                SeedingResults = _seed,
                 Steps = _steps,
                 Notes =
                 [
@@ -298,7 +293,7 @@ internal sealed partial class UpgradeCheck(
     // The first install takes the lock that keeps another check of this database away until this one ends.
     private async Task<PublishRunResult> InstallAsync(Dacpac dacpac, string logPath, CancellationToken cancellationToken)
     {
-        _lock ??= await DatabaseLock.AcquireAsync(settings.UpgradeCheck.DatabaseLock, _master, database.Database, cancellationToken).ConfigureAwait(false);
+        _lock ??= await DatabaseLock.AcquireAsync(settings.UpgradeCheck.DatabaseLock, _master, database.DatabaseName, cancellationToken).ConfigureAwait(false);
         // It drops the database that an earlier install created, which is then no sign of anyone else.
         _identity = null;
         var result = await _throwaway.InstallAsync(dacpac, publishProfile.Path, logPath, cancellationToken).ConfigureAwait(false);
@@ -347,7 +342,7 @@ internal sealed partial class UpgradeCheck(
     }
 
     private string RecreatedMessage =>
-        $"{database.Database} is no longer the database this check created. Something else dropped or recreated it, so the stages did not test this " +
+        $"{database.DatabaseName} is no longer the database this check created. Something else dropped or recreated it, so the stages did not test this " +
         "upgrade. Run the check again.";
 
     private async Task<string> SeedAsync(CancellationToken cancellationToken)
@@ -413,12 +408,12 @@ internal sealed partial class UpgradeCheck(
             throw new Refusal(problem);
         }
 
-        _candidateSteps = WithFixtures(OnceOnlySteps.InDacpac(_candidate));
+        _candidateSteps = WithFixtures(OnceOnlySteps.InDacpac(_candidate), cancellationToken);
         return _previous is null ? "Read the DACPAC. With no previous one, the database is new." : "Read both DACPACs.";
     }
 
     // The DACPAC says which steps there are, and the step directory has their fixtures.
-    private IReadOnlyList<ProjectStep> WithFixtures(IReadOnlyList<(string Id, StepSide Side)> carried)
+    private IReadOnlyList<ProjectStep> WithFixtures(IReadOnlyList<(string Id, StepSide Side)> carried, CancellationToken cancellationToken)
     {
         if (request.StepDirectory is not { } directory)
         {
@@ -435,7 +430,7 @@ internal sealed partial class UpgradeCheck(
             throw new SqlDeploymentException($"No step directory at {Path.GetFullPath(directory)}.");
         }
 
-        var files = OnceOnlySteps.Read(directory);
+        var files = OnceOnlySteps.Read(directory, cancellationToken);
         var unused = files.Where(file => !carried.Contains((file.Id, file.Side))).ToList();
         if (unused.Count > 0)
         {

@@ -259,7 +259,7 @@ public sealed partial class Model
         var inputs = outcome.Distribution?.Inputs ?? outcome.Successes?.Inputs ?? outcome.Counts?.Inputs
             ?? outcome.Categorical?.Inputs;
         if (inputs is null || outcome.Distribution is CustomDistribution || outcome.Counts is CustomCountDistribution ||
-            CompiledModel.Order(inputs).Any(node => node.Length != 1))
+            CompiledModel.Order(inputs).Any(node => node.Length != 1 || node.Operation == Operation.Custom))
         {
             throw new InvalidOperationException("Rebuild row-dependent inputs, learned transforms and custom likelihoods on training rows explicitly.");
         }

@@ -3,7 +3,8 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Creates plans for learning column scales, principal components or a vocabulary from training rows.</summary>
+/// <summary>Creates plans for learning column scales, principal components, a vocabulary or word weights from training
+/// rows.</summary>
 /// <remarks>Fit the transform on training rows and apply that same fitted transform to new rows. To keep test data out
 /// of this step during validation, put the transform in a <see cref="Pipeline"/>, <see cref="SparsePipeline"/> or
 /// <see cref="TextPipeline"/>.</remarks>
@@ -87,4 +88,30 @@ public static class Transforms
     /// </code>
     /// </example>
     public static WordCounter CountWordsAndPairs(int minDocuments) => new(minDocuments, includesPairs: true);
+
+    /// <summary>Weights each word by how rare it is in the training documents, and scales each document to length 1. This is
+    /// a form of TF-IDF.</summary>
+    /// <remarks>
+    /// A model of plain counts treats a long document as strong evidence, because its counts are large. It also treats a word
+    /// that most documents contain like any other word. <see cref="WordWeighter"/> gives the formula that changes both.
+    /// Whether that improves predictions depends on the documents. It can make them worse, for example if the length of a
+    /// document or its most common words matter. Compare both plans on the same folds, and search for the penalty of each
+    /// one separately.
+    /// </remarks>
+    /// <example>
+    /// Two of these three documents contain <c>red</c>, two contain <c>blue</c> and one contains <c>green</c>.
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    ///
+    /// string[] documents = ["red red", "red blue", "blue green"];
+    /// var counter = Transforms.CountWords().Fit(documents);
+    /// var weighter = Transforms.WeightWords().Fit(counter.Transform(documents));
+    /// double blue = weighter.Weights[0]; // About 1.288
+    /// double green = weighter.Weights[1]; // About 1.693
+    /// var weighted = weighter.Transform(counter.Transform(["red red blue"]));
+    /// double newBlue = weighted[0, 0]; // About 0.509
+    /// double newRed = weighted[0, 2]; // About 0.861
+    /// </code>
+    /// </example>
+    public static WordWeighter WeightWords() => new();
 }

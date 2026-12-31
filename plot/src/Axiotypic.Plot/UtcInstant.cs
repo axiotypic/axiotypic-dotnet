@@ -28,7 +28,7 @@ internal static class UtcInstant
 
 internal sealed partial class ScalePreparation
 {
-    private void AddInstants<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+    private void AddInstants<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?> sourceRow)
         where T : notnull
     {
         AddName(column.Name);
@@ -47,7 +47,8 @@ internal sealed partial class ScalePreparation
                 if (UtcInstant.TryTicks(column.Values[row]) is not { } ticks)
                 {
                     Report(PlotDiagnosticCode.InvalidData,
-                        "A DateTime on a UTC axis must have kind Utc. Resolve local and unspecified times before plotting.", layer, row);
+                        "A DateTime on a UTC axis must have kind Utc. Resolve local and unspecified times before plotting.",
+                        layer, sourceRow(row));
                     continue;
                 }
 

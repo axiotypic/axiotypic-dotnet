@@ -180,6 +180,7 @@ internal static class TableEmitter
         {
             AreaSource => "area to a constant baseline",
             RowSource => "the caller's rows",
+            RuleSource => "a single coordinate",
             ResidualSource => "residuals against fitted values",
             QuantileSource => "ordered observations at midpoint probabilities",
             GroupSource => "groups",

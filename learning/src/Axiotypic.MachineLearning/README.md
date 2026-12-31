@@ -492,7 +492,8 @@ let newPrices = textModel.Predict [ "Red pear, green pear"; "" ]
 printfn $"{newPrices[0]:F3} {newPrices[1]:F3}" // 2.639 3.393
 ```
 
-To [scale the counts](#scale-sparse-columns), add `.Then(Transforms.ScaleSparse())` before the regressor.
+To [scale the counts](#scale-sparse-columns), add `.Then(Transforms.ScaleSparse())` before the regressor. To give rare
+words more weight, [weight the words](#weight-words-by-how-rare-they-are) instead.
 [Validate the plan on documents](#validate-a-plan-on-documents), and
 [save the model with its words](#save-a-model-for-documents).
 
@@ -538,6 +539,7 @@ classifier's decision rule. Here both decisions in `cases` are 0. To classify do
 [save the classifier](#save-a-classifier-for-documents).
 
 To scale the counts, insert `.Then(Transforms.ScaleSparse())` before the classifier. Each fold learns its own scales.
+[Weighting the words](#weight-words-by-how-rare-they-are) instead can give better probabilities.
 To keep each author's documents together, create `grouped` with `Splits.GroupKFold` and the author IDs. Call
 `Validation.CrossValidateRepeated` with `Splits.Repeat(grouped, 3)` as the split to draw three sets of folds. Each
 prediction records the repetition, split and original row. Use `WeightUse.ScoreOnly` to weight the scores. The word
@@ -611,6 +613,93 @@ describes the data and how it chose the penalties.
 **Saving.** A pipeline that counts pairs is saved and loaded [like any other for documents](#save-a-classifier-for-documents).
 Version 0.27.0 and older cannot read its file. The file is also larger. For the reviews in the table it takes about 5 MiB,
 against about 1 MiB with `CountWords()`.
+
+### Weight words by how rare they are
+
+A model of word counts treats a long document as strong evidence, because its counts are large. It also treats a word
+that most documents contain like any other word. `Transforms.WeightWords` changes both. It is a form of TF-IDF, which is
+short for term frequency and inverse document frequency.
+
+```csharp
+string[] colors = ["red red", "red blue", "blue green"];
+var colorCounter = Transforms.CountWords().Fit(colors);
+var weighter = Transforms.WeightWords().Fit(colorCounter.Transform(colors));
+for (var column = 0; column < weighter.FeatureCount; column++)
+{
+    Console.WriteLine($"{colorCounter.Words[column]}: {weighter.Weights[column]:F3}");
+}
+// blue: 1.288
+// green: 1.693
+// red: 1.288
+
+var colorRow = weighter.Transform(colorCounter.Transform(["red red blue"]));
+Console.WriteLine($"{colorRow[0, 0]:F3} {colorRow[0, 2]:F3}"); // 0.509 0.861
+
+double[] isWarm = [1, 1, 0];
+var weightedPlan = TextPipeline.Start(Transforms.CountWords())
+    .Then(Transforms.WeightWords())
+    .Then(Classifiers.Logistic(0.1));
+double[] warm = weightedPlan.Fit(colors, isWarm).PredictProbabilities(["red", "red red red"]);
+Console.WriteLine($"{warm[0]:F3} {warm[1]:F3}"); // 0.921 0.921
+```
+
+```fsharp
+open System
+
+let colors = [ "red red"; "red blue"; "blue green" ]
+let colorCounter = Transforms.CountWords().Fit colors
+let weighter = Transforms.WeightWords().Fit(colorCounter.Transform colors)
+for column in 0 .. weighter.FeatureCount - 1 do
+    printfn $"{colorCounter.Words[column]}: {weighter.Weights[column]:F3}"
+
+let colorRow = weighter.Transform(colorCounter.Transform [ "red red blue" ])
+printfn $"{colorRow[0, 0]:F3} {colorRow[0, 2]:F3}" // 0.509 0.861
+
+let isWarm = [| 1.; 1.; 0. |]
+let weightedPlan =
+    TextPipeline.Start(Transforms.CountWords())
+        .Then(Transforms.WeightWords())
+        .Then(Classifiers.Logistic 0.1)
+let warm = weightedPlan.Fit(colors, ReadOnlySpan isWarm).PredictProbabilities [ "red"; "red red red" ]
+printfn $"{warm[0]:F3} {warm[1]:F3}" // 0.921 0.921
+```
+
+**The formula.** The weight of a word is ln((1 + n) / (1 + d)) + 1. Here n is the number of training documents,
+including empty ones, and d is the number of them that contain the word. A word in every document has weight 1, and
+rarer words have more. For a word that occurs k times in a document, the value is (1 + ln k) times its weight. Then the
+whole row is divided by the square root of the sum of its squares. So each row has length 1, however long the document
+is. A document without a known word gives a row of zeros. The counts still matter. The text `red red blue` twice in one
+document gives 0.816 for `red` instead of 0.861. scikit-learn's `TfidfTransformer(sublinear_tf=True)` gives the same
+values. Its default uses k in place of 1 + ln k.
+
+**Learned from training documents only.** Each fold learns n and d from its own training documents. The held-out
+documents change no weight. `Weighter` on the fitted pipeline holds the weights, in the order of the words.
+
+**Choose the penalty again.** The new values are much smaller than counts, so the best penalty is different. On the
+movie reviews below it was about 0.06 with weights and 18 with counts. A search from 1 to 100 would miss it.
+
+**When it helps.** This table is for 7,989 movie reviews, scored on 9,904 others. Each plan had its own penalty and
+`minDocuments`, chosen on a quarter of the training reviews. A lower log loss is better.
+
+| Plan | Log loss |
+| --- | --- |
+| Counts, with `ScaleSparse` | 0.353 |
+| Counts | 0.339 |
+| Counts, after removing repeated words from each document | 0.323 |
+| Counts, with `WeightWords` | 0.302 |
+
+The gain over the next best plan was 0.021, with a standard error of 0.003. With two other sets of training reviews it
+was 0.010 and 0.009. Training took about as long as with counts.
+
+**When it hurts.** Scaling each row to length 1 can weaken the signal from the length of a document. The step also gives
+common words less influence. In simulated data where only the length mattered, the log loss was 0.047 higher than with
+counts. Where only the ten most common words mattered, it was 0.085 higher. So compare both plans on the same folds.
+[The trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1499#issuecomment-8231513176) describes the data. It
+did not test regression, pairs of words or languages other than English.
+
+**Limits.** The step takes counts only, so `Fit` and `Transform` throw `ArgumentException` for a value such as 0.5. A
+pipeline cannot use it together with `ScaleSparse`, which would undo the length of 1. A pipeline with weights cannot be
+saved yet. `Save` throws `NotSupportedException` and writes nothing.
 
 ## Fit and predict with other number types
 

@@ -13,7 +13,7 @@ public enum DeploymentOutcome
     [JsonStringEnumMemberName("failed")]
     Failed,
 
-    /// <summary>A gate refused the deployment.</summary>
+    /// <summary>A gate or upgrade stage refused the change. See <see cref="DeploymentVerdict.GetRefusalReasons"/>.</summary>
     [JsonStringEnumMemberName("refused")]
     Refused,
 

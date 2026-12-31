@@ -71,7 +71,7 @@ internal static class StatusCommand
             new HeadingBlock(1, $"{status.Target.DatabaseName} on {status.Target.Server}"),
             new HeadingBlock(2, "Releases"),
             Journal(options, status.Releases, status.HasReleaseJournal ? "No release has been recorded." : "It has no release journal.",
-                new("Release", release => release.Release ?? "(no tag)"),
+                new("Release", release => release.Tag ?? "(no tag)"),
                 new("Repository", release => release.Repository ?? "(no repository)"),
                 new("Applied (UTC)", release => release.AppliedAt.UtcDateTime) { Format = UtcFormat },
                 new("Commit", release => release.Commit),
@@ -107,7 +107,7 @@ internal static class StatusCommand
 
         foreach (var release in status.Releases.Take(Shown))
         {
-            yield return options.Text($"  {release.Release ?? "(no tag)"} of {release.Repository ?? "(no repository)"}, {release.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}, commit {release.Commit}");
+            yield return options.Text($"  {release.Tag ?? "(no tag)"} of {release.Repository ?? "(no repository)"}, {release.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}, commit {release.Commit}");
             yield return options.Text($"    DACPAC SHA-256 {release.DacpacSha256 ?? "(not recorded)"}{(release.RunUrl is { } url ? $", {url}" : "")}");
         }
 
