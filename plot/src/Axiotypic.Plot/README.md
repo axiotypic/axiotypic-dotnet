@@ -881,6 +881,13 @@ Use `Mark.Bars` for one numeric height per category. Unless stacked, bars start 
 axis. If a nonzero height rounds to the same position as its baseline, the layout reports `PrecisionLoss`.
 Use `Mark.Rectangles` for two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
+### Show numbers as categories
+
+Without declared categories, equal numbers have one label, whatever digits or sign of zero they keep. The decimals `1.0`
+and `1.00` both read "1", and `-0.0` reads "0". Tables keep the original values. To choose the text, give a series
+labels with `WithValueLabels`, or use strings as categories. Declared categories show each number as it is written, such
+as "1.50". If one layer declares them and another does not, the declared text counts for both.
+
 ## Group bars by category
 
 Give each series its own layer and set `BarLayout.Grouped` on the panel. The morning shift comes

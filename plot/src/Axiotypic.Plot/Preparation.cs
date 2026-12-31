@@ -432,7 +432,7 @@ internal sealed partial class ScalePreparation(
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
-            Categories = _categories,
+            Categories = [.. _categories.Select(category => category.Text)],
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
             LiteralTickLabels = Ticks?.Literal == true,
             GridLines = axis?.GridLines == true,

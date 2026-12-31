@@ -50,7 +50,7 @@ internal sealed class Categories<T>
         return index;
     }
 
-    public string Label(T value) => _column.Label(value);
+    public CategoryText Text(T value) => _column.TextOf(value);
 }
 
 internal sealed partial class ScalePreparation
@@ -59,7 +59,7 @@ internal sealed partial class ScalePreparation
     private ScaleKind _kind = axis?.Kind ?? ScaleKind.Linear;
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
-    private ImmutableArray<string> _categories = [];
+    private ImmutableArray<CategoryText> _categories = [];
 
     public bool IsCategorical => _kind is ScaleKind.Category or ScaleKind.Ordinal;
 
@@ -141,7 +141,7 @@ internal sealed partial class ScalePreparation
             return (indices, keys);
         }
 
-        var labels = ImmutableArray.CreateRange(keys, levels.Label);
+        var labels = ImmutableArray.CreateRange(keys, levels.Text);
         var kind = column.Categories?.IsOrdered == true ? ScaleKind.Ordinal : ScaleKind.Category;
         if (_keys is null)
         {
@@ -149,18 +149,44 @@ internal sealed partial class ScalePreparation
             _matchesKeys = other => other is ImmutableArray<T> levels && keys.SequenceEqual(levels);
             _kind = kind;
             _categories = labels;
-            if (labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Length)
+            if (labels.Any(label => string.IsNullOrWhiteSpace(label.Text))
+                || labels.Select(label => label.Text).Distinct(StringComparer.Ordinal).Count() != labels.Length)
             {
                 Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
             }
         }
-        else if (!_matchesKeys!(keys)
-            || !_categories.SequenceEqual(labels) || _kind != kind)
+        else if (_matchesKeys!(keys) && _kind == kind && JoinTexts(_categories, labels) is { } joined)
+        {
+            _categories = joined;
+        }
+        else
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch, "Give layers on a shared axis the same categories in the same order.", layer);
         }
 
         return (indices, keys);
+    }
+
+    /// <summary>Finds the texts on which two lists of equal keys agree, or returns null if any differs.</summary>
+    private static ImmutableArray<CategoryText>? JoinTexts(ImmutableArray<CategoryText> first, ImmutableArray<CategoryText> second)
+    {
+        if (first.Length != second.Length)
+        {
+            return null;
+        }
+
+        var joined = ImmutableArray.CreateBuilder<CategoryText>(first.Length);
+        for (var i = 0; i < first.Length; i++)
+        {
+            if (CategoryText.Join(first[i], second[i]) is not { } text)
+            {
+                return null;
+            }
+
+            joined.Add(text);
+        }
+
+        return joined.MoveToImmutable();
     }
 
     public void RequireNumeric(string layer, string? columnName = null)

@@ -55,6 +55,21 @@ let ``Grid lines can be shown and hidden`` () =
     Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
 
 [<Fact>]
+let ``Equal decimals are one category whatever digits they keep`` () =
+    let figure (other: decimal) =
+        Plots.points [| 1.0m |] [| 1 |]
+        |> Panel.add (Mark.pointsColumns (Column.ofArray [| other |]) (Column.ofArray [| 2 |]))
+        |> Panel.withX Axis.category
+        |> Figure.single
+
+    Assert.Equal(figure 1.0m, figure 1.00m)
+
+    for other in [ 1m; 1.0m; 1.00m ] do
+        match figure other |> Figure.tryPrepare with
+        | Error diagnostics -> Assert.Fail diagnostics[0].Message
+        | Ok prepared -> Assert.StartsWith("X categories include 1. ", prepared.Summary)
+
+[<Fact>]
 let ``A tick format can be set and cleared`` () =
     let percent = Axis.linear |> Axis.withTickFormat (TickFormat.Percent 1)
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)

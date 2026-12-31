@@ -150,7 +150,7 @@ which change the statistical sample, from viewport clipping, which leaves it int
 | Missing inputs to a statistic | Reject with row information unless the caller requests omission. For omission, compact complete rows jointly and record exclusions before calling the kernel. Preserve `CategoryCounts`' documented missing policy for counts. |
 | Infinity or value outside a scale's mathematical domain | Report `InvalidData` with the row. |
 | No usable rows | Return an accessible empty state. Preserve an explicit category domain with zero counts. Do not fabricate continuous limits or a fitted model. |
-| Unknown or repeated category text | Identify by key and original equality. Report `InvalidData` for a key outside the declared categories, and for display text that is blank or repeated. |
+| Unknown or repeated category text | Identify by key and original equality. Give equal numbers one inferred text, such as "1" for 1.0 and 1.00. Keep the text of a declared category. Report `InvalidData` for a key outside the declared categories, and for display text that is blank or repeated. |
 
 For nominal categories, freeze a caller-supplied order or use first appearance, appending unused declared levels in
 snapshot order. Reindex counts to that order. Preserve ordinal rank exactly. `CategoryLookup<T>` rejects missing keys,

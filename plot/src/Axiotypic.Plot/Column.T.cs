@@ -46,6 +46,7 @@ public sealed class Column<T>
         Values = values;
         Name = name;
         Categories = categories;
+        HasDeclaredText = categories is not null;
         _categoryOf = categoryOf;
         ValueLabels = valueLabels;
         for (var row = 0; row < values.Length; row++)
@@ -80,14 +81,23 @@ public sealed class Column<T>
 
     internal Func<T, string?>? LabelOf { get; init; }
 
-    /// <summary>Gives the text that a figure shows for a value of a category.</summary>
-    internal string Label(T value) => LabelOf?.Invoke(value) ?? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+    /// <summary>Gets whether the values come from declared categories, whose text counts in a comparison of two columns.</summary>
+    internal bool HasDeclaredText { get; init; }
 
-    /// <summary>Makes a column of other values that keeps only the labels of this one.</summary>
+    /// <summary>Gives the text that a figure shows for a value of a category, and where it comes from.</summary>
+    internal CategoryText TextOf(T value) =>
+        LabelOf?.Invoke(value) is { } label ? new(label, CategoryTextSource.Label)
+        : HasDeclaredText ? new(CategoryText.Write(value), CategoryTextSource.Declared)
+        : new(CategoryText.Infer(value), CategoryTextSource.Inferred);
+
+    /// <summary>Gives the text that a figure shows for a value of a category.</summary>
+    internal string Label(T value) => TextOf(value).Text;
+
+    /// <summary>Makes a column of other values that keeps only the text of this one.</summary>
     /// <param name="values">The values.</param>
     /// <param name="present">A flag for each value, or none when only a value such as NaN can be missing.</param>
     internal Column<T> WithValues(ImmutableArray<T> values, ReadOnlySpan<bool> present = default) =>
-        new(values, present: present) { LabelOf = LabelOf };
+        new(values, present: present) { LabelOf = LabelOf, HasDeclaredText = HasDeclaredText };
 
     /// <summary>Says whether a source row has a value.</summary>
     internal bool IsValid(int row)
@@ -103,7 +113,7 @@ public sealed class Column<T>
     /// <c>Equals</c>. A DateTime must also have the same kind, and a DateTimeOffset the same offset.
     /// If there are categories, equal values must also belong to the same one, because a category set can
     /// tell equal values apart, such as 0.0 and -0.0. For the same reason, equal categories must also have the same text.
-    /// Two missing values are equal.
+    /// Two missing values are equal. Without categories, equal numbers have one text on an axis, so equal figures look alike.
     /// </remarks>
     public override bool Equals(object? obj)
     {

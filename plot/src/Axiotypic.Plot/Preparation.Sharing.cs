@@ -127,6 +127,11 @@ internal sealed partial class ScalePreparation
                 continue;
             }
 
+            if (first._keys is not null && scale._keys is not null)
+            {
+                first._categories = JoinTexts(first._categories, scale._categories)!.Value;
+            }
+
             if (scale._reversed != first._reversed)
             {
                 scale.Conflict(first, PlotDiagnosticCode.InvalidData, "the same direction");
@@ -218,7 +223,7 @@ internal sealed partial class ScalePreparation
         {
             return other._keys is null
                 ? other._kind is ScaleKind.Category or ScaleKind.Ordinal
-                : _kind == other._kind && _matchesKeys(other._keys) && _categories.SequenceEqual(other._categories);
+                : _kind == other._kind && _matchesKeys(other._keys) && JoinTexts(_categories, other._categories) is not null;
         }
 
         return _kind == other._kind;
