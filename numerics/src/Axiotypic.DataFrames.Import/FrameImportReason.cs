@@ -27,4 +27,7 @@ public enum FrameImportReason
 
     /// <summary>A database value has a different type from the one that the reader reported for its column.</summary>
     WrongType,
+
+    /// <summary>A fixed-width record is shorter or longer than its layout says.</summary>
+    WrongRecordLength,
 }

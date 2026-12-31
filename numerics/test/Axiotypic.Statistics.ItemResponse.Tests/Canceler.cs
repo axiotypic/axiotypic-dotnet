@@ -13,16 +13,16 @@ internal static class Canceler
     /// </remarks>
     public static CancellationToken CancelAfter(int milliseconds)
     {
-        var source = new CancellationTokenSource();
+        // The thread gives the token before it can dispose of the source, however long this method has to wait for a processor.
+        var token = new TaskCompletionSource<CancellationToken>();
         new Thread(() =>
         {
-            using (source)
-            {
-                Thread.Sleep(milliseconds);
-                source.Cancel();
-            }
+            using var source = new CancellationTokenSource();
+            token.SetResult(source.Token);
+            Thread.Sleep(milliseconds);
+            source.Cancel();
         })
         { IsBackground = true }.Start();
-        return source.Token;
+        return token.Task.Result;
     }
 }

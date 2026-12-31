@@ -83,6 +83,24 @@ let ``Each kind of value can be written without a cast`` () =
     Assert.Equal<string>([| "text"; "1.5"; "strong"; "x is 2026-12-08"; ""; "1. one"; "2. two"; "" |], written)
 
 [<Fact>]
+let ``An equation with a number and a name is the same in F# as in C#, on a machine set to German`` () =
+    inGerman (fun () ->
+        let slope, name = -0.25, Equation.Text "hours_slept"
+        let model = RichText.Equation $$"""y = {{slope:F2}} x_{{{name}}} + \varepsilon"""
+
+        let written =
+            write (fun page ->
+                page.WriteBlock(EquationBlock $$"""y = {{slope}} x""")
+                page.WriteLineFormat $"The model is {model}.")
+
+        Assert.Equal<string>([| "y = -0.25 x"; ""; "The model is y = -0.25 x[hours_slept] + epsilon."; "" |], written)
+
+        Assert.Equal(
+            "$y = -0.25 x_{\\text{hours}\\underline{\\phantom{n}}\\text{slept}} + \\varepsilon$\n",
+            MarkdownContentWriter.Render model
+        ))
+
+[<Fact>]
 let ``A table takes functions, and a copy adds a title and notes`` () =
     let options = ContentOptions.Default
 

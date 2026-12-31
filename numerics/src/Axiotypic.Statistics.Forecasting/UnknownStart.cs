@@ -21,8 +21,6 @@ internal sealed class UnknownStart(double[] transition, double[] design, List<do
 
     private ExactProductSum _logLikelihood;
 
-    internal bool IsResolved => basis.Count == 0;
-
     /// <summary>
     /// Gets the log density of the readings that removed an unknown, with a unit coefficient for each starting value.
     /// </summary>
@@ -83,6 +81,11 @@ internal sealed class UnknownStart(double[] transition, double[] design, List<do
         for (var i = 0; i < n; i++)
         {
             offset[i] = gain[i] * reading;
+            if (!double.IsFinite(offset[i]))
+            {
+                throw new OverflowException($"The change to the state at row {row} is too large for a double.");
+            }
+
             for (var j = 0; j < n; j++)
             {
                 matrix[i * n + j] = (i == j ? 1 : 0) - gain[i] * design[j];

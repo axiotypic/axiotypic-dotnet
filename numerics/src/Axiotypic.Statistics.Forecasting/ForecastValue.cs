@@ -28,15 +28,17 @@ public abstract class ForecastValue
     public static ForecastValue FromPoint(double point) => new PointForecastValue(point);
 
     /// <summary>
-    /// Creates a forecast whose error, divided by its standard error, has a Student t distribution.
+    /// Creates a forecast with a central Student t interval, or a normal interval for infinite degrees of freedom.
     /// </summary>
     /// <param name="point">The forecast as a single number, at the middle of every range.</param>
-    /// <param name="standardError">The estimated standard deviation of the error. Zero gives a range of no width.</param>
-    /// <param name="degreesOfFreedom">How much data the standard error rests on. Infinity gives a normal
-    /// distribution.</param>
+    /// <param name="standardError">The scale that multiplies the t quantile. Zero gives a range of no width.
+    /// For a Student t distribution the scale differs from the standard deviation, which exists only above two
+    /// degrees of freedom.</param>
+    /// <param name="degreesOfFreedom">The degrees of freedom of the t distribution, or positive infinity for a
+    /// normal distribution.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="point"/> is not finite,
     /// <paramref name="standardError"/> is negative or not finite, or <paramref name="degreesOfFreedom"/> is neither
-    /// infinity nor from 0.01 to 1e15.</exception>
+    /// positive infinity nor from 0.01 to 1e15.</exception>
     public static ForecastValue FromStudentT(double point, double standardError, double degreesOfFreedom)
     {
         if (!(standardError >= 0.0 && double.IsFinite(standardError)))
@@ -59,16 +61,24 @@ public abstract class ForecastValue
     /// <summary>Gets a range that should hold the outcome with a given probability.</summary>
     /// <param name="level">The probability, such as 0.9 for a range that should hold 90 of 100 outcomes. It must be
     /// between 0 and 1.</param>
-    /// <returns>The ends of the range. Both are NaN if the forecast has no range. An end that is too large for a
-    /// <see cref="double"/> is infinite. So is each end if the point of the t distribution for the level is too large for
-    /// one, which takes fewer than one degree of freedom.</returns>
+    /// <returns>The ends of the range, or two NaNs if the forecast has no range. An end too large for a
+    /// <see cref="double"/> is infinite. With positive scale, a Student t quantile too large for a
+    /// <see cref="double"/> gives two infinite ends.</returns>
     /// <remarks>The probability holds only as far as the assumptions of the method do.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not between 0 and 1.</exception>
+    /// <exception cref="InvalidOperationException">A custom forecast returned the ends in reverse order or only one
+    /// end was NaN.</exception>
     public (double Lower, double Upper) GetInterval(double level)
     {
         StudentTInference.ValidateLevel(level);
 
-        return GetIntervalCore(level);
+        var interval = GetIntervalCore(level);
+        if (interval.Lower > interval.Upper || double.IsNaN(interval.Lower) != double.IsNaN(interval.Upper))
+        {
+            throw new InvalidOperationException("A range needs two ends in order, or two NaNs if there is no range.");
+        }
+
+        return interval;
     }
 
     /// <summary>Tries to get a range that should hold the outcome with a given probability.</summary>
@@ -76,12 +86,12 @@ public abstract class ForecastValue
     /// <param name="interval">The ends returned by <see cref="GetInterval"/>. Both are NaN if there is no range.</param>
     /// <returns><see langword="true"/> if the forecast has a range, even if its ends are equal or an end is infinite.
     /// A forecast that gives only a point returns <see langword="false"/>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is not between 0 and 1.</exception>
+    /// <inheritdoc cref="GetInterval" path="/exception"/>
     public bool TryGetInterval(double level, out (double Lower, double Upper) interval)
     {
         interval = GetInterval(level);
 
-        return !double.IsNaN(interval.Lower) && !double.IsNaN(interval.Upper);
+        return !double.IsNaN(interval.Lower);
     }
 
     /// <summary>Gets the range for a level between 0 and 1, or NaN for both ends if there is none.</summary>

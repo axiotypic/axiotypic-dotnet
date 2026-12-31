@@ -17,7 +17,7 @@ internal sealed class RenderPlan
     private readonly int _height;
     private readonly Vector4 _background;
 
-    internal RenderPlan(Picture picture, ImageSize size, Affine2D transform, Rgba32 background, CancellationToken cancellationToken)
+    internal RenderPlan(Picture picture, RasterSize size, Affine2D transform, Rgba32 background, CancellationToken cancellationToken)
     {
         _limit = new(cancellationToken);
         _cancellationToken = cancellationToken;

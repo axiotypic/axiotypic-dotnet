@@ -175,18 +175,21 @@ if (binding.TryGetPlan(out var plan))
 ```fsharp
 let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s))
 let binding = question.AdjustFor([| prior |]).BindOutcome(recipe, students)
-let plan = binding.RequirePlan()
-let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
-let beta = plan.Specification.Design.Schema.BindCoefficients(System.ReadOnlySpan [| -1.; 0.5; 1.; 0.25 |])
-let rows = comparison.Predict(beta)
-let difference = rows |> Seq.find (fun row -> row.Measure = EffectMeasure.ProbabilityDifference)
-printfn "%s  %g" difference.Target difference.Value
+
+match binding.TryGetPlan() with
+| true, NonNull plan ->
+    let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
+    let beta = plan.Specification.Design.Schema.BindCoefficients(System.ReadOnlySpan [| -1.; 0.5; 1.; 0.25 |])
+    let rows = comparison.Predict(beta)
+    let difference = rows |> Seq.find (fun row -> row.Measure = EffectMeasure.ProbabilityDifference)
+    printfn "%s  %g" difference.Target difference.Value
+| _ -> ()
 ```
 
-The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the comparison requirements.
-`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its message explains each
-failure and unverified finding, up to five for each code. Its `Binding` retains both reports. An invalid variable map or
-a formula that cannot bind the frame throws at binding.
+The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the [comparison
+requirements](#see-which-data-checks-ran). `RequirePlan()` throws `OutcomeBindingException` if either check fails or is
+unverified. Its message explains each failure and unverified finding, up to five for each code. Its `Binding` retains
+both reports. An invalid variable map or a formula that cannot bind the frame throws at binding.
 
 - Use one Bernoulli or Gaussian observation per independent row and exactly two observed treatment levels. Pass those
   values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
@@ -213,6 +216,45 @@ identity link, `MeanDifferenceContrast` averages the treated design rows minus t
 weights include any treatment interactions. If a nonzero weight overflows or rounds to zero, the binding reports
 `UnsupportedTerm`. Rescale the inputs before binding again. For a Bernoulli response this property is null because the
 probability difference depends on the coefficients.
+
+### See which data checks ran
+
+Use `TryGetPlan` to decide whether you can compare. To find out why you cannot, read `binding.Report.Result` for the graph
+and `binding.DataReport.Status` for the data. Each is decided separately, so one can pass when the other fails.
+
+| `DataReport.Status` | Meaning |
+| --- | --- |
+| `Passed` | Every data check ran and found no problem. |
+| `Failed` | The data or an input rules out the comparison. The codes are `MissingValues`, `NonBinaryTreatment`, `EmptyStratum` and `PostTreatmentInput`. |
+| `Unverified` | The comparison does not support part of the specification, so the checks cannot decide. The code is `UnsupportedTerm`. |
+| `NotEvaluated` | There are no findings, but treatment support was not checked. No predictor holds the treatment, or an endpoint is latent. `binding.Report` gives the reason. |
+
+`DataReport.TreatmentSupport` is the result of one of these checks: whether the data has exactly two treatment levels and
+both occur for every combination of baseline inputs. A missing value, an unsupported input or an input that follows
+treatment stops this check. `TreatmentSupport` is then `NotEvaluated`, while `Status` is `Failed` or `Unverified`. So
+`TreatmentSupport` is `Failed` only if the check measured a lack of support.
+
+`DataReport.Passed` is true only if the status is `Passed`. When it is false, read `Status`, because the data may not have
+failed. Up to version 0.27.0, `Passed` was also true when no predictor held the treatment or an endpoint was latent.
+
+```csharp
+string next = binding.DataReport.Status switch
+{
+    BindingStatus.Passed => "The data supports the comparison.",
+    BindingStatus.Failed => "Change the data or the inputs.",
+    BindingStatus.Unverified => "Change the formula, or the encoding or scale of an input.",
+    _ => "Correct the problem in the graph report first.",
+};
+```
+
+```fsharp
+let next =
+    match binding.DataReport.Status with
+    | BindingStatus.Passed -> "The data supports the comparison."
+    | BindingStatus.Failed -> "Change the data or the inputs."
+    | BindingStatus.Unverified -> "Change the formula, or the encoding or scale of an input."
+    | _ -> "Correct the problem in the graph report first."
+```
 
 ## Show a report
 
@@ -255,7 +297,8 @@ The data failed the checks.
 Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. Affected variable prior. Source 'tutoring'. Row 2 (zero-based).
 ```
 
-- **The first line** gives the verdict. A model check can pass, fail or be unverified. A data check can pass or fail.
+- **The first line** gives the verdict. A model check can pass, fail or be unverified. The data checks can also be
+  incomplete. The line says so if treatment support was not checked.
 - **Each finding** has its severity, code, message and variables, and its path through the graph if it has one. An
   advisory is a note. A failure or an unverified finding is a warning.
 - **A source** appears if none of the variables has its name. An `UnknownInput` has no variable, so its source is the

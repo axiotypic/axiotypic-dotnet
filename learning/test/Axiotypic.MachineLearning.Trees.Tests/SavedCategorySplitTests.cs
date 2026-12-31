@@ -166,7 +166,8 @@ public sealed class SavedCategorySplitTests
         Check(trees, SavedTrainingData.Derived);
         Assert.DoesNotContain("keysLeft", Parts(Save(trees)).Arrays.Keys);
 
-        var none = TreeRegressors.BoostedTrees(tree: tree).StopEarly(Splits.Holdout(0.2), 1, [(_, _, _) => 0])
+        var none = TreeRegressors.BoostedTrees(tree: tree)
+            .StopEarly(Splits.Holdout(0.2), 1, [new("loss", (_, _) => 0, BestScore.Smallest)])
             .Fit(x, y, cancellationToken: Token);
         Assert.Equal(0, none.TreeCount);
         Check(none, SavedTrainingData.None);
