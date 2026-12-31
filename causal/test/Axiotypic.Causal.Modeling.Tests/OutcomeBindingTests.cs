@@ -285,6 +285,58 @@ public sealed class OutcomeBindingTests
         Assert.Throws<ArgumentException>("map", () => question.CheckOutcome(Recipe.Bind(frame), invalid));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALatentEndpointDoesNotHideAMissingRow(bool latentTreatment)
+    {
+        var builder = new DagBuilder();
+        var t = latentTreatment ? builder.Latent("t") : builder.Observed("t");
+        var y = latentTreatment ? builder.Observed("y") : builder.Latent("y");
+        var baseline = builder.Observed("baseline");
+        var question = builder.Arrow(t, y).Arrow(baseline, y).Build().TotalEffect(t, y);
+        var map = VariableMap.Create().Map(baseline, "s");
+        var frame = Frame();
+        frame["s"] = Series.Create<NaInt<int>>([0, 0, NaInt<int>.Na, 1]);
+        var terms = Formula.Intercept + Treatment + Formula.Continuous<NaInt<int>>("s");
+
+        var binding = question.BindOutcome(Formula.Bernoulli("y").On(terms), frame, map);
+        Assert.Equal(ModelCode.LatentEndpoint, Assert.Single(binding.Report.Diagnostics).Code);
+        var finding = Reject(binding, ModelCode.MissingValues);
+        Assert.Equal([baseline], finding.Variables);
+        Assert.Equal("s", finding.SourceName);
+        Assert.Equal(2, finding.Row);
+        Assert.Equal("The data failed the checks. Treatment support was not checked.", Verdict(binding));
+
+        var counts = question.BindOutcome(Formula.Poisson("y").On(terms), frame, map);
+        Assert.Equal(ModelCode.LatentEndpoint, Assert.Single(counts.Report.Diagnostics).Code);
+        Assert.Equal([ModelCode.MissingValues, ModelCode.UnsupportedTerm], counts.DataReport.Diagnostics.Select(d => d.Code));
+        Assert.Equal(BindingStatus.Failed, counts.DataReport.Status);
+        Assert.Equal(BindingStatus.NotEvaluated, counts.DataReport.TreatmentSupport);
+        NoPlan(counts);
+    }
+
+    [Fact]
+    public void AContinuousInputOutsideTheGraphStopsTheCheckOfSupport()
+    {
+        var frame = Frame();
+        frame.Add(Series.Create([1.3, 1.3, 2.5, 2.5], name: "x"));
+        var x = Formula.Continuous<double>("x");
+        var question = Question();
+        var binding = question.BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + Treatment + x), frame);
+        Assert.Contains(binding.Report.Diagnostics, d => d.Code == ModelCode.UnknownInput);
+        var finding = Reject(binding, ModelCode.UnsupportedTerm);
+        Assert.Empty(finding.Variables);
+        Assert.Equal("x", finding.SourceName);
+
+        // Without the treatment, the unknown input could be the treatment under another name.
+        var absent = question.BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + x), frame);
+        Assert.Contains(absent.Report.Diagnostics, d => d.Code == ModelCode.UnknownInput);
+        Assert.Contains(absent.Report.Diagnostics, d => d.Code == ModelCode.TreatmentAbsent);
+        NoPlan(absent);
+        NotEvaluated(absent);
+    }
+
     [Fact]
     public void AnEmptyAdjustmentSetUsesOneStratumAndIgnoresUnrelatedColumns()
     {
