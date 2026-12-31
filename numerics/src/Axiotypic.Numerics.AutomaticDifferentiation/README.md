@@ -91,6 +91,8 @@ plan for a different batch shape, including a short last batch.
 - Invalid shapes, mismatched graphs, nonfinite inputs or seeds and insufficient workspace raise argument exceptions. An
   arithmetic overflow in either pass raises `OverflowException`, and so does a matrix, buffer or workspace of more than
   2,147,483,647 elements. `Backward()` raises `InvalidOperationException` if the output is not a scalar.
+- The default value of `Evaluation<T>`, `Evaluation<double>()` in F#, holds no forward pass. Its output is empty, and
+  both `Backward` methods raise `InvalidOperationException` whatever the seed. Call `Forward` first.
 - Discard affected views after an error. The next forward pass can reuse the same workspace.
 - Matrix products, sums and gradient accumulation use the selected precision. The order of their sums depends on the
   processor's vector width, so rounding can differ between machines. This normally affects only the last digits. If
