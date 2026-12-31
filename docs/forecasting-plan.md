@@ -53,8 +53,8 @@ by 0.3 of each month's surprise, fitted simple exponential smoothing and forecas
   weights would give other figures, most of all with short histories.
 
 With settings of 0.1 and 0.6 as well, the third method held the total in 88% to 98% of cases and the second in 62% to 88%.
-The first two columns use 20,000 series for each row and the last uses 5,000, so chance moves each figure by about
-one point at most. The data came from the model that was fitted. Real data will not, so expect less coverage in use.
+The first two methods used 20,000 series per row and the last used 5,000. Each percentage has a standard error below
+one percentage point. The trial simulated data from the fitted model. On other data, coverage could be higher or lower.
 
 ## Design choices
 
@@ -91,8 +91,10 @@ observe 10, 12, 11, 13.
 
 ### What a caller might write
 
-These calls show the intended shape. `Backtest.Run` asks for the season, because the comparison with last year needs it
-and a default of 12 would be wrong for quarters.
+These examples show a proposed overload for a damped trend with estimated settings and simulated paths.
+For code you can run with supplied variances, see
+[Add a trend and a season](../numerics/src/Axiotypic.Statistics.Forecasting/README.md#add-a-trend-and-a-season).
+`Backtest.Run` asks for the season because a default of 12 would be wrong for quarters.
 
 ```csharp
 var method = Forecasters.Structural(Trend.Damped, season: 12);
@@ -272,7 +274,9 @@ profile on 65 points clustered at the endpoints and check against a doubled scan
 check one-sided scores at both boundaries. Report unresolved ties or exhaustion of 1,024 distinct evaluations.
 
 Keep the hand example exact and small batch comparisons within 1e−12 absolute. For the 100 Nile readings use
-statsmodels 0.14.6, exact diffuse initialization and zero burn-in. The two checks answer different questions.
+statsmodels with exact diffuse initialization and zero burn-in. The
+[reference environment](../numerics/test/Axiotypic.Statistics.Forecasting.Tests/ReferenceValues/LocalLevel/pyproject.toml)
+pins the version. The two checks answer different questions.
 
 | Check | Target | Limit |
 | --- | --- | --- |
@@ -381,9 +385,9 @@ decimals.
 
 | Reference | Use |
 | --- | --- |
-| Annual flow of the Nile, 100 values, which statsmodels describes as public domain | With a changing level, the published variances are 15,099 and 1,469.1. The log likelihood there is −633.4646 in statsmodels 0.14.6 with an exact diffuse start |
+| [Annual flow of the Nile](../numerics/test/Axiotypic.Statistics.Forecasting.Tests/ReferenceValues/README.md#check-the-nile-likelihood), 100 values | At the published variances of 15,099 and 1,469.1, statsmodels gives a log likelihood of −633.4646 with an exact diffuse start |
 | [Exact error variances](https://ideas.repec.org/a/jof/jforec/v24y2005i1p17-37.html) for exponential smoothing | Check the monthly ranges at known settings |
-| statsmodels, and `KFAS` in R | Two separate engines for models with a trend, a season and missing months |
+| statsmodels and a 60-digit regression in mpmath | [Check trends, seasons and missing months](../numerics/test/Axiotypic.Statistics.Forecasting.Tests/ReferenceValues/README.md#trend-and-season). A further check could use `KFAS` in R. |
 | Simulated series with known settings | Check how often the ranges hold the outcome, for months and for totals |
 
 Follow the [rules for every reference](numerical-validation.md#rules-for-every-reference). A monthly series with a season

@@ -425,84 +425,81 @@ the default settings.
 
 The [C# tests][zero-sum-tests] and [F# tests][zero-sum-fsharp-tests] run the example and check the standard deviations.
 
-### Make the rows and columns of a table add up to zero
+### Use a table for two groupings
 
-Two groupings can also act together. Suppose that the difference between ages is not the same in every year. A table of
-effects then has one row per year and one column per age, and says how far each cell differs from the sum of the average,
-the effect of its year and the effect of its age. `ZeroSumTable` declares such a table. In every draw each row and each
-column adds up to zero, so the average of a year depends only on the intercept and the effect of that year.
+Suppose that a survey asks three age groups the same question in two years. `ZeroSumEffects` can give each year and each
+age group an effect. The model then assumes that the age groups differ by the same amount in both years.
+`ZeroSumTable` adds an effect for each age group in each year, so the difference can change. Every row and every column
+of the table adds up to zero, so the other effects keep their meaning. The effect of a year still says how far its
+average over these age groups is from the average of all the cells. The effect of an age group says the same for its
+average over these years. In this example each cell has one average answer, with a known standard deviation of 0.2.
 
 ```csharp
-int[] year = [2023, 2023, 2023, 2024, 2024, 2024];
-string[] age = ["young", "middle", "old", "young", "middle", "old"];
-var years = GroupIndex.Create(Series.Create(year, name: "year"), levels: [2023, 2024]);
-var ages = GroupIndex.Create(Series.Create(age, name: "age"), levels: ["young", "middle", "old"]);
-var (byYear, byAge) = (Dimension.ForGroups(years), Dimension.ForGroups(ages));
+using Axiotypic.DataFrames;
+
+int[] year = [2024, 2024, 2024, 2025, 2025, 2025];
+string[] age = ["18-39", "40-64", "65+", "18-39", "40-64", "65+"];
+var years = GroupIndex.Create(Series.Create(year, name: "year"), levels: [2024, 2025]);
+var ages = GroupIndex.Create(Series.Create(age, name: "age"), levels: ["18-39", "40-64", "65+"]);
 
 var model = new Model();
 var average = model.Parameter("average", new Normal(0, 5));
-var yearEffect = model.ZeroSumEffects("year", 1, byYear);
-var ageEffect = model.ZeroSumEffects("age", 1, byAge);
-var scale = model.Parameter("scale", new HalfNormal(1));
-var both = model.ZeroSumTable("year and age", scale, byYear, byAge);
-var mean = average + yearEffect[years] + ageEffect[ages] + both[years, ages];
-model.Observe("y", new Normal(mean, 0.5), [2.1, 3.4, 2.9, 1.8, 3.9, 4.2]);
-
-var (nextYear, nextAge) = (years.Map([2024]), ages.Map(["old"]));
-var next = average + yearEffect[nextYear] + ageEffect[nextAge] + both[nextYear, nextAge];
-model.Outcome("next", new Normal(next, 0.5), 1);
+var yearEffect = model.ZeroSumEffects("year", 1, Dimension.ForGroups(years));
+var ageEffect = model.ZeroSumEffects("age", 1, Dimension.ForGroups(ages));
+var table = model.ZeroSumTable("year:age", 0.5, Dimension.ForGroups(years), Dimension.ForGroups(ages));
+var mean = average + yearEffect[years] + ageEffect[ages] + table[years, ages];
+model.Observe("y", new Normal(mean, 0.2), [3.1, 3.4, 4.0, 2.7, 3.3, 4.4]);
 ```
 
 ```fsharp
-let year = [| 2023; 2023; 2023; 2024; 2024; 2024 |]
-let age = [| "young"; "middle"; "old"; "young"; "middle"; "old" |]
-let years = GroupIndex.Create(Series.Create(year, name = "year"), levels = [| 2023; 2024 |])
-let ages = GroupIndex.Create(Series.Create(age, name = "age"), levels = [| "young"; "middle"; "old" |])
-let byYear, byAge = Dimension.ForGroups years, Dimension.ForGroups ages
-let readings = [| 2.1; 3.4; 2.9; 1.8; 3.9; 4.2 |]
-let nextYear, nextAge = years.Map(ReadOnlySpan [| 2024 |]), ages.Map(ReadOnlySpan [| "old" |])
+open Axiotypic.DataFrames
+
+let year = [| 2024; 2024; 2024; 2025; 2025; 2025 |]
+let age = [| "18-39"; "40-64"; "65+"; "18-39"; "40-64"; "65+" |]
+let years = GroupIndex.Create(Series.Create(year, name = "year"), levels = [| 2024; 2025 |])
+let ages = GroupIndex.Create(Series.Create(age, name = "age"), levels = [| "18-39"; "40-64"; "65+" |])
+let answers = [| 3.1; 3.4; 4.0; 2.7; 3.3; 4.4 |]
 
 let model =
     bayes {
         let! average = parameter "average" (normal 0. 5.)
-        let! yearEffect = zeroSumEffects "year" byYear 1.
-        let! ageEffect = zeroSumEffects "age" byAge 1.
-        let! scale = parameter "scale" (halfNormal 1.)
-        let! both = zeroSumTable "year and age" byYear byAge scale
-        let mean = average + yearEffect[years] + ageEffect[ages] + both[years, ages]
-        do! observeValues "y" (normal mean 0.5) readings
-
-        let next = average + yearEffect[nextYear] + ageEffect[nextAge] + both[nextYear, nextAge]
-        do! outcomeValues "next" (normal next 0.5) 1
+        let! yearEffect = zeroSumEffects "year" (Dimension.ForGroups years) 1.
+        let! ageEffect = zeroSumEffects "age" (Dimension.ForGroups ages) 1.
+        let! table = zeroSumTable "year:age" (Dimension.ForGroups years) (Dimension.ForGroups ages) 0.5
+        let mean = average + yearEffect[years] + ageEffect[ages] + table[years, ages]
+        do! observeValues "y" (normal mean 0.2) answers
     }
     |> build
 ```
 
-`both[years, ages]` gives the effect of the cell that each reading belongs to. It throws if you swap the two groupings.
-The draws hold the table row by row, from `year and age[2023, young]` to `year and age[2024, old]`. `both[1, 2]` gives
-one cell by position, and `both.Values` gives all of them. A saved posterior needs the same rows and columns in the same
-order.
+The draws hold `year:age[2024, 18-39]`, `year:age[2024, 40-64]` and so on, with the cells of each year together.
+`table[years, ages]` looks up the cell of each row of the data. `table[1, 2]` is one cell, here the last age group in the
+last year. To predict, pass a `Map` of each grouping, such as `table[years.Map([2025]), ages.Map(["65+"])]`. After a
+reload both groupings need their levels in the same order as in the fit.
 
-- **The table does not replace the effects of its rows and columns.** Without them, the model says that every year has
-  the same average and every age has the same average.
-- **A cell without readings has an effect too.** The other cells of its row and its column inform it, because each row and
-  column adds up to zero.
-- **Use it if the data hold every group of both groupings.** If one of them is a sample from a wider population, use
-  [`GroupEffects`](#declare-group-effects) instead. With a term such as `(age | school)`, each school has its own effect
-  of age.
+- **Keep the effects of the rows and the columns.** The table holds only what the year and the age group do not explain
+  together. Without `yearEffect`, the model would assume that both years have the same average.
+- **A cell without rows has an effect too.** The prior and the other cells of its row and column give it.
+- **A small table says little about its own scale.** With R rows and C columns the model samples (R − 1)(C − 1) values,
+  which is only two here. Two values tell you little about a standard deviation, so the prior of an estimated scale
+  matters a lot. This example sets the scale to a number instead.
+- **Many rows of data per cell can need the other form.** With estimated scales, the sampler can then be slow and fail its
+  checks. [Choose the form for a table](#choose-the-form-for-a-table) says when to change it.
 
-The scale is the standard deviation of independent normal effects before you subtract the average of each row and then of
-each column. The `ZeroSumNormal` of PyMC with two zero-sum axes gives it the same meaning. With R rows, C columns and
-scale s, the prior has these standard deviations.
+The scale is the standard deviation of independent normal effects before you subtract the average of each row and of
+each column, and add back the average of the table. `ZeroSumNormal` of PyMC gives it the same meaning if
+`n_zerosum_axes` is 2. With scale s the prior has these standard deviations.
 
 | Quantity | Standard deviation | With two rows, three columns and s = 1 |
 | --- | --- | ---: |
 | One effect | s√((1 − 1/R)(1 − 1/C)) | 0.577 |
-| Difference between two effects in a row | s√(2(1 − 1/R)) | 1 |
-| Difference between two effects in a column | s√(2(1 − 1/C)) | 1.155 |
-| How far a difference between two columns changes from one row to another | 2s, as for independent effects | 2 |
+| Difference between two columns in one row | s√(2(1 − 1/R)) | 1 |
+| That difference in one row less the same difference in another | 2s, as for independent effects | 2 |
 
-If your prior describes the standard deviation of one effect, multiply the scale by √(RC / ((R − 1)(C − 1))).
+If your prior describes the standard deviation of one effect, multiply the scale by √(R / (R − 1) × C / (C − 1)).
+
+The [C# tests][zero-sum-table-tests] run the example and check the standard deviations. The
+[F# tests][zero-sum-fsharp-tests] run the example too.
 
 #### Choose the form for a table
 
@@ -510,11 +507,20 @@ A table offers the same [two forms](#sample-the-effects-on-their-own-scale) as o
 rows, the columns and the table separately.
 
 ```csharp
-var both = model.ZeroSumTable("year and age", scale, byYear, byAge, ZeroSumCoordinates.EffectScale);
+var scale = model.Parameter("scale", new HalfNormal(1));
+var table = model.ZeroSumTable("year:age", scale, Dimension.ForGroups(years), Dimension.ForGroups(ages),
+    ZeroSumCoordinates.EffectScale);
 ```
 
 ```fsharp
-let! both = zeroSumTableWith "year and age" byYear byAge scale ZeroSumCoordinates.EffectScale
+let! scale = parameter "scale" (halfNormal 1.)
+let! table =
+    zeroSumTableWith
+        "year:age"
+        (Dimension.ForGroups years)
+        (Dimension.ForGroups ages)
+        scale
+        ZeroSumCoordinates.EffectScale
 ```
 
 We fitted tables with 4 rows and 6 columns to simulated readings with a known standard deviation of 1. The rows, the
@@ -538,8 +544,13 @@ the fits of 100 datasets that passed `CheckSampling` at the default settings.
 - **If a fit still fails its checks, make the run longer.** We set `TargetAcceptance` to 0.99, `Warmup` to 1,000 and
   `Draws` to 4,000, and kept the default form for all three. With 4 readings per cell, with 16, and with 1, 4, 16 and 64
   in turn, 119 of the 120 fits then passed.
+- **With 64 readings per cell, the default form needs a still longer run.** We also fitted 12 datasets for each of two
+  tables, 2 by 3 and 4 by 6. With the settings above, 11 and 6 of the 12 passed. All 24 passed with `TargetAcceptance`
+  at 0.999, `Warmup` at 3,000, `MaxDepth` at 12 and `Draws` at 4,000.
+- **If the scales are numbers, keep the default.** All 24 of those fits passed at the default settings when we fixed the
+  three scales at 1.
 
-The [C# tests][zero-sum-table-tests] and [F# tests][zero-sum-fsharp-tests] run the example.
+The [C# tests of the two forms][zero-sum-table-form-tests] compare them.
 
 [catch-rates]: samples/CatchRates/README.md
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
@@ -557,5 +568,6 @@ The [C# tests][zero-sum-table-tests] and [F# tests][zero-sum-fsharp-tests] run t
 [fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
 [zero-sum-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumEffectsTests.cs
 [zero-sum-table-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumTableTests.cs
+[zero-sum-table-form-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumTableFormTests.cs
 [zero-sum-fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/ZeroSumEffectsTests.fs
 [lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior

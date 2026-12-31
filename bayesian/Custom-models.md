@@ -74,6 +74,8 @@ log Jacobian once per parameter element. `LogPrior` and `LogLikelihood` report d
 | `DistributionSupport.Real` | Any finite value | The value |
 | `DistributionSupport.Positive` | Greater than zero | Natural logarithm |
 | `DistributionSupport.Unit` | Strictly between zero and one | Log odds |
+| `DistributionSupport.Above(a)` | Greater than a | ln(x − a) |
+| `DistributionSupport.Below(b)` | Less than b | −ln(b − x) |
 | `DistributionSupport.Between(a, b)` | From a to b, inclusive | Log odds of the fraction along the interval |
 
 The generator receives one number per input, in the same order, and the model's random stream. Use the stream only

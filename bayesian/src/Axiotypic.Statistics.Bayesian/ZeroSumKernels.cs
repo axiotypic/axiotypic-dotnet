@@ -1,108 +1,71 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Calculates a table in which every row and every column adds up to zero.</summary>
+/// <summary>Maps each row of a matrix to a column with one more value, so that the column adds up to zero.</summary>
 /// <remarks>
-/// A table with R rows and C columns has (R − 1)(C − 1) free values. The map takes C − 1 values to C along each row, and
-/// then R − 1 rows to R, each time in the way that <c>ZeroSum</c> in <see cref="Model"/> does for one set of groups. The
-/// matrix of the whole map has orthonormal columns too. So independent normal values with variance s² give the table the
-/// covariance s² (I − J/R) ⊗ (I − J/C). The map takes RC steps, where its matrix would take RC(R − 1)(C − 1).
+/// The rows of the input have K − 1 values each. The matrix of this map is the first K − 1 columns of the Householder
+/// reflection that takes the last axis to the direction −(1, …, 1). Its columns are orthonormal and each adds up to zero, so
+/// independent standard normal values give the covariance I − J/K, where J is a matrix of ones. With S the sum of a row,
+/// every result but the last is xᵢ − S / (K + √K), and the last is −S / √K. This takes K steps, where the full matrix would
+/// take K².
+/// <para>
+/// A row of the input becomes a column of the result, so a second map works on the other side of a table and turns it
+/// back. Each row of the second result is a weighted sum of columns that add up to zero, so it adds up to zero too.
+/// </para>
 /// </remarks>
 internal static class ZeroSumKernels
 {
-    /// <summary>Writes the table row by row, from the free values row by row.</summary>
-    internal static void Table(ReadOnlySpan<double> values, int columns, Span<double> output)
+    internal static void Effects(ReadOnlySpan<double> values, Span<double> result)
     {
-        var rows = output.Length / columns;
-        var free = columns - 1;
-        var last = output[^columns..];
-        last.Clear();
-        for (var i = 0; i < rows - 1; i++)
+        // Each row gains one value.
+        var rows = result.Length - values.Length;
+        var width = values.Length / rows;
+        var (shift, last) = Divisors(width);
+        for (var i = 0; i < rows; i++)
         {
-            var row = output.Slice(i * columns, columns);
-            var sum = 0.0;
-            for (var j = 0; j < free; j++)
+            var row = values.Slice(i * width, width);
+            var sum = InterleavedSums.Sum(row);
+            var change = sum / shift;
+            for (var j = 0; j < width; j++)
             {
-                row[j] = values[(i * free) + j];
-                sum += row[j];
+                result[(j * rows) + i] = row[j] - change;
             }
 
-            var shift = sum / (columns + Math.Sqrt(columns));
-            for (var j = 0; j < free; j++)
-            {
-                row[j] -= shift;
-                last[j] += row[j];
-            }
-
-            row[free] = -sum / Math.Sqrt(columns);
-            last[free] += row[free];
-        }
-
-        // The last row now holds the sum of the rows above it.
-        for (var i = 0; i < rows - 1; i++)
-        {
-            var row = output.Slice(i * columns, columns);
-            for (var j = 0; j < columns; j++)
-            {
-                row[j] -= last[j] / (rows + Math.Sqrt(rows));
-            }
-        }
-
-        for (var j = 0; j < columns; j++)
-        {
-            last[j] /= -Math.Sqrt(rows);
+            result[(width * rows) + i] = -sum / last;
         }
     }
 
-    /// <summary>Adds the derivatives of <see cref="Table"/> with respect to the free values.</summary>
-    /// <remarks>
-    /// Along one axis, the map puts a zero after the K − 1 values and subtracts their sum times w, where w repeats
-    /// 1/(K + √K) and ends in 1/√K. Its transpose subtracts from each value the total of its row, or of its column, weighted
-    /// by w. Doing both subtracts the two totals and adds back the total of the whole table.
-    /// </remarks>
-    internal static void AccumulateTableDerivatives(ReadOnlySpan<double> upstream, int columns, Span<double> target)
+    internal static void AccumulateDerivatives(ReadOnlySpan<double> upstream, Span<double> target)
     {
-        var rows = upstream.Length / columns;
-        var free = columns - 1;
-        var whole = 0.0;
+        var rows = upstream.Length - target.Length;
+        var width = target.Length / rows;
+        var (shift, last) = Divisors(width);
         for (var i = 0; i < rows; i++)
         {
-            var row = upstream.Slice(i * columns, columns);
-            var sum = 0.0;
-            for (var j = 0; j < free; j++)
+            // Every value of the row changes the sum by the same amount.
+            var total = 0.0;
+            for (var j = 0; j < width; j++)
             {
-                sum += row[j];
+                total += upstream[(j * rows) + i];
             }
 
-            var total = (sum / (columns + Math.Sqrt(columns))) + (row[free] / Math.Sqrt(columns));
-            if (i == rows - 1)
+            var change = (total / shift) + (upstream[(width * rows) + i] / last);
+            var row = target.Slice(i * width, width);
+            for (var j = 0; j < width; j++)
             {
-                whole += total / Math.Sqrt(rows);
-                break;
-            }
-
-            whole += total / (rows + Math.Sqrt(rows));
-            for (var j = 0; j < free; j++)
-            {
-                target[(i * free) + j] += row[j] - total;
+                row[j] += upstream[(j * rows) + i] - change;
             }
         }
+    }
 
-        for (var j = 0; j < free; j++)
-        {
-            var sum = 0.0;
-            for (var i = 0; i < rows - 1; i++)
-            {
-                sum += upstream[(i * columns) + j];
-            }
-
-            var total = (sum / (rows + Math.Sqrt(rows))) + (upstream[((rows - 1) * columns) + j] / Math.Sqrt(rows));
-            for (var i = 0; i < rows - 1; i++)
-            {
-                target[(i * free) + j] += whole - total;
-            }
-        }
+    private static (double Shift, double Last) Divisors(int width)
+    {
+        var count = width + 1;
+        var root = Math.Sqrt(count);
+        return (count + root, root);
     }
 }

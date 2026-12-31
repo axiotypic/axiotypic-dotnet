@@ -3,8 +3,6 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
-using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Bayesian.SavedPosteriorFiles;
 using static Axiotypic.Statistics.Bayesian.ZeroSumEffectsTests;
@@ -15,31 +13,41 @@ public sealed class ZeroSumTableTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // One reading for the first cell, two for the second, three for the third, one for the fourth and so on.
-    private static Model Declare(int rows, int columns, Func<Model, Expr, Expr> table)
+    // One count for the first cell, two for the second, three for the third, one for the fourth and so on.
+    private static (GroupIndex<string> Rows, GroupIndex<string> Columns, PoissonResponse Counts) Data(int rows, int columns)
     {
-        int[] cell = [.. Enumerable.Range(0, rows * columns).SelectMany(i => Enumerable.Repeat(i, 1 + (i % 3)))];
+        string[] rowNames = [.. Enumerable.Range(0, rows).Select(i => $"r{i}")];
+        string[] columnNames = [.. Enumerable.Range(0, columns).Select(i => $"c{i}")];
+        int[] cells = [.. Enumerable.Range(0, rows * columns).SelectMany(i => Enumerable.Repeat(i, 1 + (i % 3)))];
+        string[] first = [.. cells.Select(i => rowNames[i / columns])];
+        string[] second = [.. cells.Select(i => columnNames[i % columns])];
+        return (GroupIndex.Create(Series.Create(first, name: "row"), rowNames),
+            GroupIndex.Create(Series.Create(second, name: "column"), columnNames),
+            Response.Poisson([.. cells.Select((_, i) => (7 * i) % 11)]));
+    }
+
+    private static Model Declare(int rows, int columns, Func<Model, Expr, Dimension, Dimension, Expr> effects)
+    {
+        var (first, second, counts) = Data(rows, columns);
         var model = new Model();
         var average = model.Parameter("average", new Normal(0, 2));
         var scale = model.Parameter("scale", new HalfNormal(1));
-        var mean = average + Functions.Gather(table(model, scale), cell);
-        model.Observe("y", new Normal(mean, 0.8), [.. cell.Select((_, i) => Math.Cos(3.0 * i))]);
+        var effect = effects(model, scale, Dimension.ForGroups(first), Dimension.ForGroups(second));
+        int[] cells = [.. Enumerable.Range(0, first.RowCount).Select(i => (first.Codes[i] * columns) + second.Codes[i])];
+        model.Observe("y", new Poisson(Functions.Exp(average + Functions.Gather(effect, cells))), counts);
         return model;
     }
 
-    private static Model Declare(int rows, int columns, ZeroSumCoordinates coordinates) => Declare(rows, columns, (model, scale) =>
-        model.ZeroSumTable("table", scale, new Dimension("row", rows), new Dimension("column", columns), coordinates).Values);
+    private static Expr Table(Model model, Expr scale, Dimension rows, Dimension columns) =>
+        model.ZeroSumTable("table", scale, rows, columns).Values;
 
     [Theory]
-    [InlineData(2, 2, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(4, 6, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(30, 3, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(2, 2, ZeroSumCoordinates.EffectScale)]
-    [InlineData(4, 6, ZeroSumCoordinates.EffectScale)]
-    [InlineData(30, 3, ZeroSumCoordinates.EffectScale)]
-    public void EveryRowAndEveryColumnAddsUpToZero(int rows, int columns, ZeroSumCoordinates coordinates)
+    [InlineData(2, 2)]
+    [InlineData(2, 5)]
+    [InlineData(4, 6)]
+    public void EveryRowAndEveryColumnAddsUpToZero(int rows, int columns)
     {
-        var model = Declare(rows, columns, coordinates);
+        var model = Declare(rows, columns, Table);
         ParameterDraws[] sources =
         [
             model.SamplePrior(1000, 3, Token),
@@ -48,7 +56,7 @@ public sealed class ZeroSumTableTests
         foreach (var source in sources)
         {
             Assert.Equal(rows * columns, source["table"].Length);
-            Assert.Equal((rows - 1) * (columns - 1), source[Sampled("table", coordinates)].Length);
+            Assert.Equal((rows - 1) * (columns - 1), source["table.z"].Length);
             for (var chain = 0; chain < source.Chains; chain++)
             {
                 for (var draw = 0; draw < source.Draws; draw++)
@@ -57,48 +65,46 @@ public sealed class ZeroSumTableTests
                     double[] effects = [.. Enumerable.Range(0, rows * columns).Select(i => values["table", i])];
                     var limit = 1e-12 * effects.Max(Math.Abs);
                     Assert.True(limit > 0);
-                    Assert.All(Enumerable.Range(0, rows),
-                        row => Assert.InRange(effects.Skip(row * columns).Take(columns).Sum(), -limit, limit));
+                    Assert.All(effects.Chunk(columns), row => Assert.InRange(row.Sum(), -limit, limit));
                     Assert.All(Enumerable.Range(0, columns),
-                        column => Assert.InRange(effects.Where((_, i) => i % columns == column).Sum(), -limit, limit));
+                        j => Assert.InRange(effects.Where((_, i) => i % columns == j).Sum(), -limit, limit));
                 }
             }
         }
     }
 
-    // The products of two sets of orthonormal columns that each add up to zero, one for the rows and one for the columns.
-    // They span the same space as the matrix of the library, so the densities agree where the tables do.
+    // The product of a matrix for the rows and one for the columns gives the same table from other independent standard
+    // normal values, which a rotation relates to those of the library. So the densities agree where the effects do.
     [Theory]
     [InlineData(2, 2)]
+    [InlineData(2, 5)]
     [InlineData(4, 6)]
-    [InlineData(7, 3)]
+    [InlineData(12, 9)]
     public void TheDensityEqualsThatOfAnotherMatrix(int rows, int columns)
     {
-        var (left, right) = (Helmert(rows), Helmert(columns));
-        var free = (rows - 1) * (columns - 1);
-        var matrix = Tensor.CreateFromShape<double>([rows * columns, free]);
+        var (first, second) = (Helmert(rows), Helmert(columns));
+        var count = (rows - 1) * (columns - 1);
+        var matrix = Tensor.CreateFromShape<double>([rows * columns, count]);
         for (var i = 0; i < rows * columns; i++)
         {
-            for (var j = 0; j < free; j++)
+            for (var j = 0; j < count; j++)
             {
-                matrix[i, j] = left[i / columns, j / (columns - 1)] * right[i % columns, j % (columns - 1)];
+                matrix[i, j] = first[i / columns, j / (columns - 1)] * second[i % columns, j % (columns - 1)];
             }
         }
 
-        var actual = Declare(rows, columns, ZeroSumCoordinates.StandardNormal).Compile();
-        var expected = Declare(rows, columns, (m, scale) =>
+        var actual = Declare(rows, columns, Table).Compile();
+        var expected = Declare(rows, columns, (m, scale, _, _) =>
         {
-            var z = m.Parameter("z", new Normal(0, 1), new Dimension("column", free));
+            var z = m.Parameter("z", new Normal(0, 1), new Dimension("product", count));
             return m.Deterministic("table", scale * Functions.Dot(matrix.AsReadOnlyTensorSpan(), z));
         }).Compile();
         foreach (var scale in new[] { 0.05, 0.7, 3 })
         {
-            double[] position = [0.4, Math.Log(scale), .. Enumerable.Range(0, free).Select(j => Math.Sin(1 + (2.0 * j)))];
+            double[] position = [0.4, Math.Log(scale), .. Enumerable.Range(0, count).Select(j => Math.Sin(1 + (2.0 * j)))];
             var effects = EffectsAt(actual, position);
-
-            // Each column has length one, so its product with the effects gives back the value that it multiplies.
-            double[] other = [0.4, Math.Log(scale), .. Enumerable.Range(0, free)
-                .Select(j => Enumerable.Range(0, rows * columns).Sum(i => matrix[i, j] * effects[i]) / scale)];
+            double[] other = [0.4, Math.Log(scale), .. Enumerable.Range(0, count)
+                .Select(j => Enumerable.Range(0, effects.Length).Sum(i => matrix[i, j] * effects[i]) / scale)];
             Assert.All(EffectsAt(expected, other), (effect, i) => Assert.Equal(effect, effects[i], 1e-12));
             var gradient = new double[position.Length];
             Assert.Equal(expected.Evaluate(other, gradient), actual.Evaluate(position, gradient), 1e-10);
@@ -106,495 +112,311 @@ public sealed class ZeroSumTableTests
         }
     }
 
-    // The values of one form are the scale times those of the other. The change of variables subtracts the logarithm of the
-    // scale from the log density, once for each value.
+    // Two cells in the same row and column, in one of the two or in neither have different covariances. The mean of each
+    // effect is zero, so the average product of two effects estimates their covariance. For normal values with covariance C,
+    // one product has variance C[i, i] C[j, j] + C[i, j]².
     [Theory]
-    [InlineData(2, 2)]
-    [InlineData(4, 6)]
-    [InlineData(7, 3)]
-    public void BothFormsHaveTheSameDensityAfterTheChangeOfVariables(int rows, int columns)
-    {
-        var free = (rows - 1) * (columns - 1);
-        var standard = Declare(rows, columns, ZeroSumCoordinates.StandardNormal).Compile();
-        var scaled = Declare(rows, columns, ZeroSumCoordinates.EffectScale).Compile();
-        foreach (var scale in new[] { 0.05, 0.7, 3 })
-        {
-            double[] z = [.. Enumerable.Range(0, free).Select(j => Math.Sin(1 + (2.0 * j)))];
-            double[] first = [0.4, Math.Log(scale), .. z];
-            double[] second = [0.4, Math.Log(scale), .. z.Select(value => scale * value)];
-            var effects = EffectsAt(standard, first);
-            Assert.All(EffectsAt(scaled, second), (effect, i) => Assert.Equal(effects[i], effect, 1e-12));
-            var gradient = new double[first.Length];
-            Assert.Equal(standard.Evaluate(first, gradient) - (free * Math.Log(scale)), scaled.Evaluate(second, gradient), 1e-10);
-            GraphTests.CheckGradient(scaled, second, 1e-6);
-        }
-    }
-
-    // The mean of each effect is zero, so the average product of two effects estimates their covariance. For normal values
-    // with covariance C, one product has variance C[i, i] C[j, j] + C[i, j]².
-    [Theory]
-    [InlineData(2, 2, 0.5, false, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(4, 6, 2, false, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(4, 6, 2, true, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(2, 2, 0.5, false, ZeroSumCoordinates.EffectScale)]
-    [InlineData(4, 6, 2, false, ZeroSumCoordinates.EffectScale)]
-    [InlineData(4, 6, 2, true, ZeroSumCoordinates.EffectScale)]
-    public void PriorDrawsHaveTheDocumentedCovariance(int rows, int columns, double standardDeviation, bool perEffect,
-        ZeroSumCoordinates coordinates)
+    [InlineData(4, 6, 0.5, false)]
+    [InlineData(4, 6, 2, true)]
+    [InlineData(2, 3, 2, false)]
+    public void PriorDrawsHaveTheDocumentedCovariance(int rows, int columns, double standardDeviation, bool perEffect)
     {
         const int Draws = 40_000;
 
         // This factor gives each effect the standard deviation.
-        var factor = perEffect ? Math.Sqrt(rows * columns / ((rows - 1.0) * (columns - 1))) : 1;
+        var factor = perEffect ? rows / (rows - 1.0) * (columns / (columns - 1.0)) : 1;
         var model = new Model();
-        model.ZeroSumTable("table", standardDeviation * factor, new Dimension("row", rows), new Dimension("column", columns),
-            coordinates);
-        var draws = model.SamplePrior(Draws, 1596, Token)["table"];
-        double[][] values = [.. Enumerable.Range(0, rows * columns).Select(i => draws.Draws(i).ToArray())];
-        var square = standardDeviation * standardDeviation * factor * factor;
-        var variance = perEffect ? standardDeviation * standardDeviation : square * (1 - (1.0 / rows)) * (1 - (1.0 / columns));
-        var limit = 5 * Math.Sqrt(variance / Draws);
-        for (var i = 0; i < values.Length; i++)
+        model.ZeroSumTable("table", standardDeviation * Math.Sqrt(factor), new Dimension("row", rows), new Dimension("column", columns));
+        var values = model.SamplePrior(Draws, 1596, Token)["table"];
+        var scale = standardDeviation * standardDeviation * factor;
+        var variance = scale * (1 - (1.0 / rows)) * (1 - (1.0 / columns));
+        Assert.Equal(perEffect, Math.Abs(variance - (standardDeviation * standardDeviation)) < 1e-12);
+        for (var i = 0; i < rows * columns; i++)
         {
-            Assert.InRange(values[i].Average(), -limit, limit);
+            var left = values.Draws(i);
+            var limit = 5 * Math.Sqrt(variance / Draws);
+            Assert.InRange(left.Average(), -limit, limit);
             for (var j = 0; j <= i; j++)
             {
-                var expected = (i / columns == j / columns, i % columns == j % columns) switch
-                {
-                    (true, true) => variance,
-                    (true, false) => -square * (1 - (1.0 / rows)) / columns,
-                    (false, true) => -square * (1 - (1.0 / columns)) / rows,
-                    _ => square / (rows * columns),
-                };
+                var sameRow = i / columns == j / columns ? 1 : 0;
+                var sameColumn = i % columns == j % columns ? 1 : 0;
+                var expected = scale * (sameRow - (1.0 / rows)) * (sameColumn - (1.0 / columns));
                 var error = Math.Sqrt(((variance * variance) + (expected * expected)) / Draws);
-                Assert.InRange(TensorPrimitives.Dot(values[i], values[j]) / Draws, expected - (5 * error), expected + (5 * error));
+                Assert.InRange(left.Zip(values.Draws(j), (x, y) => x * y).Average(), expected - (5 * error), expected + (5 * error));
             }
         }
+
+        // The guide gives these two standard deviations. The standard error of a standard deviation is σ / √(2n).
+        var between = Difference(0);
+        CheckSpread(between, Math.Sqrt(2 * scale * (1 - (1.0 / rows))));
+        CheckSpread([.. between.Zip(Difference(1), (x, y) => x - y)], 2 * Math.Sqrt(scale));
+
+        double[] Difference(int row) =>
+            [.. values.Draws(row * columns).Zip(values.Draws((row * columns) + 1), (x, y) => x - y)];
+
+        static void CheckSpread(double[] draws, double expected) =>
+            Assert.InRange(Math.Sqrt(draws.Average(x => x * x)) / expected, 1 - (5 / Math.Sqrt(2 * Draws)), 1 + (5 / Math.Sqrt(2 * Draws)));
     }
 
-    // With two readings in every cell, the data on the average, the rows, the columns and the table separate. Each then has a
-    // normal posterior that a hand calculation gives.
-    [Theory]
-    [InlineData(ZeroSumCoordinates.StandardNormal)]
-    [InlineData(ZeroSumCoordinates.EffectScale)]
-    public void TheTableIsWhatTheEffectsOfTheRowsAndTheColumnsLeaveOut(ZeroSumCoordinates coordinates)
+    // With the same number of readings in every cell, the data on the average, the rows, the columns and the table
+    // separate. Each then has a normal posterior that a hand calculation gives.
+    [Fact]
+    public void TheTableHoldsWhatTheRowAndTheColumnDoNotExplain()
     {
-        string[] year = ["first", "first", "first", "second", "second", "second"];
-        string[] age = ["young", "middle", "old", "young", "middle", "old"];
-        double[] y = [2, 5, 9, 4, 6, 1, 4, 7, 11, 6, 10, 1];
-
-        // The cell means are 3, 6, 10 and 5, 8, 1. The rows then average 19/3 and 14/3, the columns 4, 7 and 5.5.
-        double[] left = [-1.0 - (5 / 6.0), -1.0 - (5 / 6.0), 4.5 - (5 / 6.0), 1.0 + (5 / 6.0), 1.0 + (5 / 6.0), -4.5 + (5 / 6.0)];
-        var years = GroupIndex.Create(Series.Create([.. year, .. year], name: "year"), ["first", "second"]);
-        var ages = GroupIndex.Create(Series.Create([.. age, .. age], name: "age"), ["young", "middle", "old"]);
+        const int Rows = 3;
+        const int Columns = 4;
+        const double Noise = 1.5;
+        double[] cellMeans = [3, 5, 4, 9, 2, 6, 5, 8, 4, 7, 3, 1];
+        string[] row = [.. Enumerable.Range(0, 24).Select(i => $"r{i % 12 / Columns}")];
+        string[] column = [.. Enumerable.Range(0, 24).Select(i => $"c{i % 12 % Columns}")];
+        var rows = GroupIndex.Create(Series.Create(row, name: "row"), ["r0", "r1", "r2"]);
+        var columns = GroupIndex.Create(Series.Create(column, name: "column"), ["c0", "c1", "c2", "c3"]);
+        double[] y = [.. Enumerable.Range(0, 24).Select(i => cellMeans[i % 12] + (i < 12 ? 0.5 : -0.5))];
         var model = new Model();
         var average = model.Parameter("average", new Normal(0, 10));
-        var yearEffect = model.ZeroSumEffects("year", 2, Dimension.ForGroups(years));
-        var ageEffect = model.ZeroSumEffects("age", 2, Dimension.ForGroups(ages));
-        var both = model.ZeroSumTable("both", 1.5, Dimension.ForGroups(years), Dimension.ForGroups(ages), coordinates);
-        model.Observe("y", new Normal(average + yearEffect[years] + ageEffect[ages] + both[years, ages], 1.2), y);
+        var rowEffect = model.ZeroSumEffects("row", 2, Dimension.ForGroups(rows));
+        var columnEffect = model.ZeroSumEffects("column", 3, Dimension.ForGroups(columns));
+        var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(rows), Dimension.ForGroups(columns));
+        model.Observe("y", new Normal(average + rowEffect[rows] + columnEffect[columns] + table[rows, columns], Noise), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
         var check = fit.CheckSampling();
         Assert.True(check.Passed, check.ToString());
 
-        // Two readings per cell give its mean the variance 0.72, against 2.25 for the scale.
-        const double Weight = 2.25 / (2.25 + 0.72);
-        var standardDeviation = Math.Sqrt(Weight * 0.72 * (1 - (1 / 2.0)) * (1 - (1 / 3.0)));
-        for (var i = 0; i < left.Length; i++)
-        {
-            var actual = fit["both"].Summary(i, 0.95, Token);
-            Assert.InRange(actual.Mean - (Weight * left[i]), -5 * actual.MonteCarloStandardError, 5 * actual.MonteCarloStandardError);
-            Assert.InRange(actual.StandardDeviation / standardDeviation, 0.9, 1.1);
-        }
-    }
+        var grandMean = cellMeans.Average();
+        double[] rowMeans = [.. cellMeans.Chunk(Columns).Select(cells => cells.Average() - grandMean)];
+        double[] columnMeans = [.. Enumerable.Range(0, Columns).Select(j => cellMeans.Where((_, i) => i % Columns == j).Average() - grandMean)];
+        double[] rest = [.. cellMeans.Select((mean, i) => mean - grandMean - rowMeans[i / Columns] - columnMeans[i % Columns])];
+        CheckEffects("row", rowMeans, 2, 8, 1 - (1.0 / Rows));
+        CheckEffects("column", columnMeans, 3, 6, 1 - (1.0 / Columns));
+        CheckEffects("table", rest, 1, 2, (1 - (1.0 / Rows)) * (1 - (1.0 / Columns)));
 
-    [Theory]
-    [InlineData(ZeroSumCoordinates.StandardNormal)]
-    [InlineData(ZeroSumCoordinates.EffectScale)]
-    public void ALookupGivesTheCellOfEachRow(ZeroSumCoordinates coordinates)
-    {
-        var years = GroupIndex.Create(Series.Create([2024, 2023, 2024, 2024], name: "year"), [2023, 2024]);
-        var ages = GroupIndex.Create(Series.Create(["old", "young", "young", "middle"], name: "age"), ["young", "middle", "old"]);
-        var (rows, columns) = (Dimension.ForGroups(years), Dimension.ForGroups(ages));
-        var model = new Model();
-        var table = model.Scope("survey").ZeroSumTable("both", 1, rows, columns, coordinates);
-        Assert.Same(rows, table.Rows);
-        Assert.Same(columns, table.Columns);
-        Assert.Equal(6, table.Values.Length);
-        model.Deterministic("groups", table[years, ages]);
-        model.Deterministic("map", table[years.Map([2023]), ages.Map(["old"])]);
-        model.Deterministic("positions", table[[1, 0], [0, 2]]);
-        model.Deterministic("cell", table[1, 2]);
-        Assert.Equal([Sampled("survey.both", coordinates)], model.Compile().Parameters.Select(p => p.Name));
-        var draws = model.SamplePrior(20, 5, Token);
-        Check("groups", 5, 0, 3, 4);
-        Check("map", 2);
-        Check("positions", 3, 2);
-        Check("cell", 5);
-        Assert.Equal(["survey.both[2023, young]", "survey.both[2023, middle]", "survey.both[2023, old]",
-            "survey.both[2024, young]", "survey.both[2024, middle]", "survey.both[2024, old]"],
-            Enumerable.Range(0, 6).Select(i => draws["survey.both"].Summary(i, 0.95, Token).Name));
-
-        void Check(string name, params int[] cells)
+        // Each deviation is an average over some readings, with the same constraint as the effects.
+        void CheckEffects(string name, double[] deviations, double scale, int readings, double share)
         {
-            Assert.Equal(cells.Length, draws[name].Length);
-            Assert.All(cells, (cell, i) => Assert.Equal(draws["survey.both"].Draws(cell), draws[name].Draws(i)));
+            var error = Noise * Noise / readings;
+            var weight = scale * scale / ((scale * scale) + error);
+            for (var i = 0; i < deviations.Length; i++)
+            {
+                var actual = fit[name].Summary(i, 0.95, Token);
+                Assert.InRange(actual.Mean - (weight * deviations[i]), -5 * actual.MonteCarloStandardError, 5 * actual.MonteCarloStandardError);
+                Assert.InRange(actual.StandardDeviation / Math.Sqrt(weight * error * share), 0.9, 1.1);
+            }
         }
     }
 
     [Fact]
-    public void ALookupThatDoesNotFitTheTableIsRefused()
+    public void TheCellsKeepTheOrderOfTheTwoDimensions()
     {
-        var years = GroupIndex.Create(Series.Create(["a", "b"], name: "year"), ["a", "b"]);
-        var ages = GroupIndex.Create(Series.Create(["a", "b"], name: "age"), ["a", "b"]);
+        var years = GroupIndex.Create(Series.Create([2025, 2024, 2025], name: "year"), [2025, 2024]);
+        var areas = GroupIndex.Create(Series.Create(["West", "Paris, France", "West"], name: "area"), ["West", "North", "Paris, France"]);
         var model = new Model();
-        var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(years), Dimension.ForGroups(ages));
+        var table = model.ZeroSumTable("year:area", 1, Dimension.ForGroups(years), Dimension.ForGroups(areas));
+        Assert.Same(years, table.Rows.Groups);
+        Assert.Same(areas, table.Columns.Groups);
+        model.Scope("survey").ZeroSumTable("item", 1, new Dimension("item", 2), new Dimension("wave", ["first", "second"]));
+        model.Deterministic("rows", table[years, areas]);
+        model.Deterministic("next", table[years.Map([2024, 2024]), areas.Map(["North", "West"])]);
+        model.Deterministic("cell", table[1, 2]);
+        Assert.Equal(["year:area.z", "survey.item.z"], model.Compile().Parameters.Select(p => p.Name));
+        var draws = model.SamplePrior(20, 5, Token);
+        Assert.Equal(["2025, West", "2025, North", "2025, \"Paris, France\"", "2024, West", "2024, North", "2024, \"Paris, France\""],
+            draws["year:area"].Dimension!.ElementNames);
+        Assert.Equal("year, area", draws["year:area"].Dimension!.Name);
+        Assert.Equal("year:area[2024, North]", draws["year:area"].Summary(4, 0.95, Token).Name);
+        Assert.Equal(["0, first", "0, second", "1, first", "1, second"], draws["survey.item"].Dimension!.ElementNames);
+        CheckCells("rows", 0, 5, 0);
+        CheckCells("next", 4, 3);
+        CheckCells("cell", 5);
 
-        // The two groupings have the same keys, so only their identity shows that these are the wrong way round.
-        Assert.Throws<ArgumentException>("rows", () => table[ages, years]);
-        Assert.Throws<ArgumentException>("columns", () => table[years, years]);
-        Assert.Throws<ArgumentException>("columns", () => table[years, ages.Map(["a"])]);
-        Assert.Throws<ArgumentNullException>("rows", () => table[null!, ages]);
-        Assert.Throws<ArgumentNullException>("columns", () => table[years, null!]);
-        Assert.Throws<ArgumentException>("columns", () => table[[0, 1], [0]]);
-        Assert.Throws<ArgumentOutOfRangeException>("rows", () => table[[], []]);
-        Assert.Throws<ArgumentOutOfRangeException>("rows", () => table[[2], [0]]);
-        Assert.Throws<ArgumentOutOfRangeException>("columns", () => table[[0], [-1]]);
+        void CheckCells(string name, params int[] cells) =>
+            Assert.All(cells, (cell, i) => Assert.Equal(draws["year:area"].Draws(cell), draws[name].Draws(i)));
+    }
+
+    [Fact]
+    public void ALookupNeedsTheGroupingsOfTheTable()
+    {
+        var rows = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "row"), ["a", "b"]);
+        var columns = GroupIndex.Create(Series.Create(["x", "y", "y"], name: "column"), ["x", "y"]);
+        var again = GroupIndex.Create(Series.Create(["a", "b", "a"], name: "row"), ["a", "b"]);
+        var model = new Model();
+        var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(rows), Dimension.ForGroups(columns));
+        var plain = model.ZeroSumTable("plain", 1, new Dimension("row", 2), Dimension.ForGroups(columns));
+        Assert.Throws<ArgumentNullException>("rows", () => table[null!, columns]);
+        Assert.Throws<ArgumentNullException>("columns", () => table[rows, null!]);
+        Assert.Throws<ArgumentException>("rows", () => table[columns, rows]);
+        Assert.Throws<ArgumentException>("rows", () => table[again, columns]);
+        Assert.Throws<ArgumentException>("columns", () => table[rows, again]);
+        Assert.Throws<ArgumentException>("columns", () => table[rows, columns.Map(["x"])]);
+        Assert.Throws<ArgumentException>("rows", () => plain[rows, columns]);
+        Assert.Throws<ArgumentOutOfRangeException>("row", () => table[2, 0]);
         Assert.Throws<ArgumentOutOfRangeException>("row", () => table[-1, 0]);
         Assert.Throws<ArgumentOutOfRangeException>("column", () => table[0, 2]);
-
-        // One axis without groups needs positions.
-        var mixed = model.ZeroSumTable("mixed", 1, Dimension.ForGroups(years), new Dimension("wave", 3));
-        Assert.Throws<ArgumentException>("columns", () => mixed[years, ages]);
-        Assert.Equal(2, mixed[years.Codes, [2, 0]].Length);
+        Assert.Throws<ArgumentOutOfRangeException>("column", () => table[0, -1]);
     }
 
     [Fact]
-    public void EveryCellHasItsOwnName()
+    public void AReloadedPosteriorPredictsAtTheFittedCells()
     {
-        Assert.Equal(["0, 0", "0, 1", "0, 2", "1, 0", "1, 1", "1, 2"], Names(new Dimension("row", 2), new Dimension("column", 3)));
-        Assert.Equal(["x, 0", "x, 1", "y, 0", "y, 1"], Names(new Dimension("row", ["x", "y"]), new Dimension("column", 2)));
-        Assert.Equal(["1,5, a", "1,5, b", "2, a", "2, b"],
-            Names(new Dimension("row", ["1,5", "2"]), new Dimension("column", ["a", "b"])));
-
-        // Without the backslashes, the first and the last of these would both be "a, b, c".
-        Assert.Equal([@"a, b\, c", "a, c", @"a\, b, b\, c", @"a\, b, c"],
-            Names(new Dimension("row", ["a", "a, b"]), new Dimension("column", ["b, c", "c"])));
-        Assert.Equal([@"a\\, b\, c", @"a\\, c", @"a\\\, b, b\, c", @"a\\\, b, c"],
-            Names(new Dimension("row", [@"a\", @"a\, b"]), new Dimension("column", ["b, c", "c"])));
-
-        static IReadOnlyList<string>? Names(Dimension rows, Dimension columns)
-        {
-            var model = new Model();
-            model.ZeroSumTable("table", 1, rows, columns);
-            return model.SamplePrior(1, 1, Token)["table"].Dimension?.ElementNames;
-        }
-    }
-
-    [Theory]
-    [InlineData(ZeroSumCoordinates.StandardNormal)]
-    [InlineData(ZeroSumCoordinates.EffectScale)]
-    public void AReloadedPosteriorPredictsAtTheFittedCells(ZeroSumCoordinates coordinates)
-    {
-        var fit = Fit(Declare());
+        var fit = Fit(Declare([2024, 2025], ["18-39", "40-64", "65+"]));
         var loaded = Reload(fit);
-        Assert.Equal(["average", "year.z", "age.z", "scale", Sampled("year and age", coordinates), "year", "age", "year and age"],
-            loaded.Variables.Select(v => v.Name));
-        Assert.Equal("year and age[2024, middle]", loaded["year and age"].Summary(4, 0.95, Token).Name);
-        Assert.Equal(fit["year and age"].Draws(), loaded["year and age"].Draws());
-        var means = Declare().PredictExpectedResponse(loaded, Token)["next"];
+        Assert.Equal("year:age[2025, 40-64]", loaded["year:age"].Summary(4, 0.95, Token).Name);
+        Assert.Equal(fit["year:age"].Draws(), loaded["year:age"].Draws());
+        var means = Declare([2024, 2025], ["18-39", "40-64", "65+"]).PredictExpectedResponse(loaded, Token)["next"];
         for (var chain = 0; chain < loaded.Chains; chain++)
         {
             for (var draw = 0; draw < loaded.Draws; draw++)
             {
                 var values = loaded.GetDraw(chain, draw);
-                var expected = values["average"] + values["year", 1] + values["age", 2] + values["year and age", 5];
+                var expected = values["average"] + values["year", 1] + values["age", 2] + values["year:age", 5];
                 Assert.Equal(expected, means.Draws(0)[(chain * loaded.Draws) + draw], 12);
             }
         }
 
-        // The example in the guide.
-        Model Declare()
+        // The example in the guide, with the levels in any order.
+        static Model Declare(int[] yearLevels, string[] ageLevels)
         {
-            int[] year = [2023, 2023, 2023, 2024, 2024, 2024];
-            string[] age = ["young", "middle", "old", "young", "middle", "old"];
-            var years = GroupIndex.Create(Series.Create(year, name: "year"), levels: [2023, 2024]);
-            var ages = GroupIndex.Create(Series.Create(age, name: "age"), levels: ["young", "middle", "old"]);
-            var (byYear, byAge) = (Dimension.ForGroups(years), Dimension.ForGroups(ages));
+            int[] year = [2024, 2024, 2024, 2025, 2025, 2025];
+            string[] age = ["18-39", "40-64", "65+", "18-39", "40-64", "65+"];
+            var years = GroupIndex.Create(Series.Create(year, name: "year"), levels: yearLevels);
+            var ages = GroupIndex.Create(Series.Create(age, name: "age"), levels: ageLevels);
 
             var model = new Model();
             var average = model.Parameter("average", new Normal(0, 5));
-            var yearEffect = model.ZeroSumEffects("year", 1, byYear);
-            var ageEffect = model.ZeroSumEffects("age", 1, byAge);
-            var scale = model.Parameter("scale", new HalfNormal(1));
-            var both = model.ZeroSumTable("year and age", scale, byYear, byAge, coordinates);
-            var mean = average + yearEffect[years] + ageEffect[ages] + both[years, ages];
-            model.Observe("y", new Normal(mean, 0.5), [2.1, 3.4, 2.9, 1.8, 3.9, 4.2]);
-
-            var (nextYear, nextAge) = (years.Map([2024]), ages.Map(["old"]));
-            var next = average + yearEffect[nextYear] + ageEffect[nextAge] + both[nextYear, nextAge];
-            model.Outcome("next", new Normal(next, 0.5), 1);
+            var yearEffect = model.ZeroSumEffects("year", 1, Dimension.ForGroups(years));
+            var ageEffect = model.ZeroSumEffects("age", 1, Dimension.ForGroups(ages));
+            var table = model.ZeroSumTable("year:age", 0.5, Dimension.ForGroups(years), Dimension.ForGroups(ages));
+            Expr Mean(GroupIndex years, GroupIndex ages) =>
+                average + yearEffect[years] + ageEffect[ages] + table[years, ages];
+            model.Observe("y", new Normal(Mean(years, ages), 0.2), [3.1, 3.4, 4.0, 2.7, 3.3, 4.4]);
+            model.Outcome("next", new Normal(Mean(years.Map([2025]), ages.Map(["65+"])), 0.2), 1);
             return model;
         }
     }
 
+    // The sampled values have no group, so only the names of the cells show which groups the draws in a file belong to.
     [Theory]
-    [InlineData(ZeroSumCoordinates.StandardNormal)]
-    [InlineData(ZeroSumCoordinates.EffectScale)]
-    public void SavedDrawsGiveNewCalculationsOfTheEffects(ZeroSumCoordinates coordinates)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReloadedPosteriorNeedsTheSameGroupsInTheSameOrder(bool grouped)
     {
-        var loaded = Reload(Fit(Declare(out _)));
-        var model = Declare(out var table);
-        var difference = model.Calculate(loaded, "difference", table[1, 2] - table[0, 2], cancellationToken: Token);
-        var copy = model.Calculate(loaded, "copy", table.Values, cancellationToken: Token);
-        for (var chain = 0; chain < loaded.Chains; chain++)
+        var loaded = Reload(Fit(Declare(["a", "b", "c"], ["x", "y", "z"])));
+        Declare(["a", "b", "c"], ["x", "y", "z"]).PredictExpectedResponse(loaded, Token);
+        foreach (var (rows, columns) in new (string[], string[])[]
+            { (["b", "a", "c"], ["x", "y", "z"]), (["a", "b", "c"], ["x", "z", "y"]), (["a", "b", "c"], ["x", "y", "w"]) })
         {
-            for (var draw = 0; draw < loaded.Draws; draw++)
-            {
-                var index = (chain * loaded.Draws) + draw;
-                var values = loaded.GetDraw(chain, draw);
-                Assert.Equal(values["table", 5] - values["table", 2], difference.Draws(0)[index], 12);
-                for (var i = 0; i < copy.Length; i++)
-                {
-                    Assert.Equal(values["table", i], copy.Draws(i)[index], 12);
-                }
-            }
-        }
-
-        Model Declare(out TableExpr table)
-        {
-            TableExpr? declared = null;
-            var model = ZeroSumTableTests.Declare(2, 3, (m, scale) => (declared = m.ZeroSumTable("table", scale,
-                new Dimension("row", 2), new Dimension("column", 3), coordinates)).Values);
-            table = declared!;
-            return model;
-        }
-    }
-
-    // Nothing else observes the cell of the first row, so the refit reads only some cells of the table.
-    [Theory]
-    [InlineData(ZeroSumCoordinates.StandardNormal)]
-    [InlineData(ZeroSumCoordinates.EffectScale)]
-    public void ARefitWithoutARowEqualsAModelOfTheOtherRows(ZeroSumCoordinates coordinates)
-    {
-        int[] row = [1, 0, 0, 0, 1, 1, 0, 1];
-        int[] column = [2, 0, 1, 2, 0, 1, 0, 1];
-        double[] y = [0.3, -1.1, 0.8, 0.2, 1.4, -0.6, -0.9, 0.1];
-        var model = Declare(row, column, y);
-        var score = model.LogLikelihood(Fit(model), "y", Token).Loo(Token);
-        for (var left = 0; left < 2; left++)
-        {
-            int[] kept = [.. Enumerable.Range(0, y.Length).Where(i => i != left)];
-            var refit = model.LeaveOut(score, left, HeldOutInputs.KeepAsFitted).Training;
-            var byHand = Declare([.. kept.Select(i => row[i])], [.. kept.Select(i => column[i])], [.. kept.Select(i => y[i])])
-                .Compile();
-            var position = Enumerable.Range(0, byHand.CoordinateCount).Select(i => Math.Sin(1 + (2.3 * i))).ToArray();
-            var (expected, actual) = (new double[position.Length], new double[refit.CoordinateCount]);
-            Assert.Equal(byHand.Evaluate(position, expected), refit.Evaluate(position, actual), 1e-12);
-            for (var i = 0; i < expected.Length; i++)
-            {
-                Assert.Equal(expected[i], actual[i], 1e-12);
-            }
-        }
-
-        Model Declare(int[] rows, int[] columns, double[] observed)
-        {
-            var target = new Model();
-            var average = target.Parameter("average", new Normal(0, 2));
-            var scale = target.Parameter("scale", new HalfNormal(1));
-            var table = target.ZeroSumTable("table", scale, new Dimension("row", 2), new Dimension("column", 3), coordinates);
-            target.Observe("y", new Normal(average + table[rows, columns], 0.8), observed);
-            return target;
-        }
-    }
-
-    // The sampled values belong to no cell, so only the effects show which rows and columns the draws in a file belong to.
-    [Theory]
-    [InlineData(true, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(false, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(true, ZeroSumCoordinates.EffectScale)]
-    [InlineData(false, ZeroSumCoordinates.EffectScale)]
-    public void AReloadedPosteriorNeedsTheSameTableInTheSameForm(bool grouped, ZeroSumCoordinates coordinates)
-    {
-        string[] rows = ["A", "B"];
-        string[] columns = ["x", "y", "z"];
-        var loaded = Reload(Fit(Declare(rows, columns, coordinates)));
-        Declare(rows, columns, coordinates).PredictExpectedResponse(loaded, Token);
-        foreach (var (otherRows, otherColumns) in new (string[], string[])[]
-            { (["B", "A"], columns), (rows, ["x", "z", "y"]), (["A", "C"], columns), (columns, rows) })
-        {
-            var error = Assert.Throws<ArgumentException>(
-                () => Declare(otherRows, otherColumns, coordinates).PredictExpectedResponse(loaded, Token));
+            var error = Assert.Throws<ArgumentException>(() => Declare(rows, columns).PredictExpectedResponse(loaded, Token));
             Assert.Contains("'table' have other names", error.Message, StringComparison.Ordinal);
         }
 
-        var form = coordinates == ZeroSumCoordinates.StandardNormal ? ZeroSumCoordinates.EffectScale : ZeroSumCoordinates.StandardNormal;
-        Assert.Contains($"'{Sampled("table", form)}' where the file has '{Sampled("table", coordinates)}'",
-            Assert.Throws<ArgumentException>(() => Declare(rows, columns, form).PredictExpectedResponse(loaded, Token)).Message,
-            StringComparison.Ordinal);
-
-        Model Declare(string[] left, string[] right, ZeroSumCoordinates form)
+        Model Declare(string[] rows, string[] columns)
         {
             var model = new Model();
-            var table = model.ZeroSumTable("table", 2, Create("row", left), Create("column", right), form);
-            model.Observe("y", new Normal(table.Values, 1), [-3, 0, 3, 2, 1, -4]);
-            model.Outcome("next", new Normal(table[0, 1], 1), 1);
+            var average = model.Parameter("average", new Normal(0, 5));
+            var table = model.ZeroSumTable("table", 2, Side("row", rows), Side("column", columns));
+            model.Observe("y", new Normal(average + table.Values, 1), [-3, 0, 3, -2, 1, 4, 5, 0, 1]);
+            model.Outcome("next", new Normal(average + table[0, 1], 1), 1);
             return model;
         }
 
-        Dimension Create(string name, string[] levels) => grouped
-            ? Dimension.ForGroups(GroupIndex.Create(Series.Create(levels, name: name), levels)) : new Dimension(name, levels);
+        Dimension Side(string name, string[] levels) =>
+            grouped ? Dimension.ForGroups(GroupIndex.Create(Series.Create(levels, name: name), levels)) : new Dimension(name, levels);
     }
 
-    // The scale is x + 1. A negative one would only change the signs, so nothing but the check refuses it.
-    [Theory]
-    [InlineData(ZeroSumCoordinates.StandardNormal)]
-    [InlineData(ZeroSumCoordinates.EffectScale)]
-    public void ACalculatedScaleMustBePositive(ZeroSumCoordinates coordinates)
+    // The two sets of rooms give the cells the same names, and so do the two types of year. Only the groups themselves differ.
+    [Fact]
+    public void ASavedTableKeepsTheIdentityOfItsGroups()
     {
-        var (model, _, table) = Declare();
-        CheckRejection(model.Compile());
+        SummaryNameTests.Room[] rooms = [new("A", 1), new("B", 1)];
+        var years = GroupIndex.Create(Series.Create([2024, 2025], name: "year"), [2024, 2025]);
+        var fit = Fit(Declare(GroupIndex.Create(new SummaryNameTests.Rooms(rooms), rooms), years));
+        Assert.Throws<NotSupportedException>(() => Save(fit));
+        fit = Fit(Declare(years, GroupIndex.Create(new SummaryNameTests.Rooms(rooms), rooms)));
+        Assert.Throws<NotSupportedException>(() => Save(fit));
+
+        var texts = GroupIndex.Create(Series.Create(["2024", "2025"], name: "year"), ["2024", "2025"]);
+        var areas = GroupIndex.Create(Series.Create(["x", "y"], name: "area"), ["x", "y"]);
+        foreach (var declare in new Func<GroupIndex, Model>[] { index => Declare(index, areas), index => Declare(areas, index) })
+        {
+            var loaded = Reload(Fit(declare(years)));
+            declare(years).PredictExpectedResponse(loaded, Token);
+            var error = Assert.Throws<ArgumentException>(() => declare(texts).PredictExpectedResponse(loaded, Token));
+            Assert.Contains("groups of 'table' have other keys", error.Message, StringComparison.Ordinal);
+        }
+
+        static Model Declare(GroupIndex rows, GroupIndex columns)
+        {
+            var model = new Model();
+            var table = model.ZeroSumTable("table", 2, Dimension.ForGroups(rows), Dimension.ForGroups(columns));
+            model.Observe("y", new Normal(table.Values, 1), [-3, 0, 3, -2]);
+            model.Outcome("next", new Normal(table[0, 1], 1), 1);
+            return model;
+        }
+    }
+
+    [Fact]
+    public void ACalculatedScaleMustBePositive()
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        var table = model.ZeroSumTable("table", x + 1, new Dimension("row", 2), new Dimension("column", 3));
+        CheckRejection();
         model.Outcome("next", new Normal(table.Values, 1), 6);
-        CheckRejection(model.Compile());
+        CheckRejection();
         model.Observe("y", new Normal(table.Values, 1), [1, 2, 3, 4, 5, 6]);
-        CheckRejection(model.Compile());
+        CheckRejection();
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(200, 1, Token));
 
-        // A best fit leaves the priors out. The data settle x here, and an observation of -2 would put the scale at -1.
-        Assert.Equal(1, Assert.IsType<BestFit>(FindBestFit(1).Value)["x"].Value, 1e-6);
-        Assert.IsType<SearchStopped>(FindBestFit(-2).Value);
-
-        BestFitResult FindBestFit(double observed)
+        void CheckRejection()
         {
-            var (fitted, x, effects) = Declare();
-            fitted.Observe("measured", new Normal(x, 1), [observed]);
-            fitted.Observe("y", new Normal(effects.Values, 1), [-1, 0, 1, 1, 0, -1]);
-            return fitted.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
-        }
-
-        (Model Model, Expr X, TableExpr Table) Declare()
-        {
-            var created = new Model();
-            var x = created.Parameter("x", new Normal(0, 1));
-            return (created, x, created.ZeroSumTable("table", x + 1, new Dimension("row", 2), new Dimension("column", 3), coordinates));
-        }
-
-        static void CheckRejection(CompiledModel compiled)
-        {
+            var compiled = model.Compile();
             GraphTests.CheckGradient(compiled, [0.25, 0.5, -1]);
-            var gradient = new double[3];
-            Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1, 0.5, -1], gradient));
-            Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1.5, 0.5, -1], gradient));
+            Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1, 0.5, -1], new double[3]));
+            Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1.5, 0.5, -1], new double[3]));
         }
     }
 
-    // Every effect depends on several of the sampled values, or shares its only one, so no value can stand for a new group.
+    // Every effect depends on all the sampled values, so no value can stand for a new group.
     [Theory]
-    [InlineData(2, 2, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(4, 6, ZeroSumCoordinates.StandardNormal)]
-    [InlineData(2, 2, ZeroSumCoordinates.EffectScale)]
-    [InlineData(4, 6, ZeroSumCoordinates.EffectScale)]
-    public void AnAverageOverANewGroupIsRefused(int rows, int columns, ZeroSumCoordinates coordinates)
+    [InlineData(2, 2, "table")]
+    [InlineData(2, 2, "table.z")]
+    [InlineData(3, 4, "table")]
+    [InlineData(3, 4, "table.z")]
+    public void AnAverageOverANewGroupIsRefused(int rows, int columns, string name)
     {
-        var model = Declare(rows, columns, coordinates);
+        var model = Declare(rows, columns, Table);
         var fit = Fit(model);
-        Assert.Throws<ArgumentException>("averageOver", () => model.LogLikelihood(fit, "y", "table", Token));
-        Assert.Throws<ArgumentException>("averageOver",
-            () => model.LogLikelihood(fit, "y", Sampled("table", coordinates), Token));
+        Assert.Throws<ArgumentException>("averageOver", () => model.LogLikelihood(fit, "y", name, Token));
     }
 
     [Fact]
     public void AnInvalidCallLeavesTheModelUnchanged()
     {
         var model = new Model();
-        var (rows, columns, one) = (new Dimension("row", 2), new Dimension("column", 3), new Dimension("one", 1));
-        var vector = model.Parameter("vector", new HalfNormal(1), columns);
+        var rows = new Dimension("row", 3);
+        var columns = new Dimension("column", 2);
+        var vector = model.Parameter("vector", new HalfNormal(1), rows);
         model.Parameter("taken.z", new Normal(0, 1));
         var foreign = new Model().Parameter("scale", new HalfNormal(1));
+        // Two keys give the same text.
+        SummaryNameTests.Room[] keys = [new("A", 1), new("A", 2)];
+        var unclear = Dimension.ForGroups(GroupIndex.Create(new SummaryNameTests.Rooms(keys), keys));
         Assert.Throws<ArgumentNullException>("name", () => model.ZeroSumTable(null!, 1, rows, columns));
         Assert.Throws<ArgumentException>("name", () => model.ZeroSumTable(" ", 1, rows, columns));
         Assert.Throws<ArgumentException>("name", () => model.ZeroSumTable("vector", 1, rows, columns));
         Assert.Throws<ArgumentException>("name", () => model.ZeroSumTable("taken", 1, rows, columns));
-        Assert.Throws<ArgumentException>("name", () => model.Root.ZeroSumTable("a.b", 1, rows, columns));
         Assert.Throws<ArgumentNullException>("scale", () => model.ZeroSumTable("table", (Expr)null!, rows, columns));
         Assert.Throws<ArgumentException>("scale", () => model.ZeroSumTable("table", vector, rows, columns));
         Assert.Throws<ArgumentException>("scale", () => model.ZeroSumTable("table", foreign, rows, columns));
         Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.ZeroSumTable("table", 0, rows, columns));
-        Assert.Throws<ArgumentOutOfRangeException>("scale", () => model.ZeroSumTable("table", double.NaN, rows, columns));
         Assert.Throws<ArgumentNullException>("rows", () => model.ZeroSumTable("table", 1, null!, columns));
         Assert.Throws<ArgumentNullException>("columns", () => model.ZeroSumTable("table", 1, rows, null!));
-        Assert.Throws<ArgumentException>("rows", () => model.ZeroSumTable("table", 1, one, columns));
-        Assert.Throws<ArgumentException>("columns", () => model.ZeroSumTable("table", 1, rows, one));
-        Assert.Throws<ArgumentOutOfRangeException>("coordinates",
-            () => model.ZeroSumTable("table", 1, rows, columns, (ZeroSumCoordinates)2));
-        Assert.Throws<OverflowException>(
-            () => model.ZeroSumTable("table", 1, new Dimension("row", 50_000), new Dimension("column", 50_000)));
+        Assert.Throws<ArgumentException>("rows", () => model.ZeroSumTable("table", 1, new Dimension("row", 1), columns));
+        Assert.Throws<ArgumentException>("columns", () => model.ZeroSumTable("table", 1, rows, new Dimension("column", 1)));
+        Assert.Throws<ArgumentException>("rows", () => model.ZeroSumTable("table", 1, unclear, columns));
+        Assert.Throws<ArgumentException>("columns", () => model.ZeroSumTable("table", 1, rows, unclear));
         Assert.Equal(["vector", "taken.z"], model.Compile().Parameters.Select(p => p.Name));
 
         // The failed calls leave the name free.
         model.ZeroSumTable("table", 1, rows, columns);
-    }
-
-    // Both forms have the same posterior, so the difference between two means is only Monte Carlo error.
-    [Fact]
-    [Trait("Tier", "Slow")]
-    public void BothFormsGiveTheSamePosterior()
-    {
-        var fits = new[] { ZeroSumCoordinates.StandardNormal, ZeroSumCoordinates.EffectScale }.Select((coordinates, i) =>
-        {
-            var fit = Simulated(4, 6, 8, 1728, coordinates).Sample(
-                new NutsOptions((ulong)(35 + i)) { Warmup = 1000, Draws = 4000, TargetAcceptance = 0.95 }, cancellationToken: Token);
-            var check = fit.CheckSampling();
-            Assert.True(check.Passed, $"{coordinates}. {check}");
-            return fit;
-        }).ToArray();
-        foreach (var name in new[] { "average", "scale", "table" })
-        {
-            for (var i = 0; i < fits[0][name].Length; i++)
-            {
-                var left = fits[0][name].Summary(i, 0.95, Token);
-                var right = fits[1][name].Summary(i, 0.95, Token);
-                var error = Math.Sqrt(Math.Pow(left.MonteCarloStandardError, 2) + Math.Pow(right.MonteCarloStandardError, 2));
-                Assert.True(Math.Abs(left.Mean - right.Mean) <= 5 * error, $"{left} {right}");
-            }
-        }
-    }
-
-    // One dataset can fail on one platform and pass on another, so the limit is for the total. The standard normal form
-    // fails far more of these fits.
-    [Fact]
-    [Trait("Tier", "Slow")]
-    public void TheEffectScalePassesTheChecksWithManyRowsPerCell()
-    {
-        var failed = new string?[20];
-        Parallel.For(0, failed.Length, new ParallelOptions { CancellationToken = Token }, i =>
-        {
-            var check = Simulated(4, 6, 16, (ulong)i, ZeroSumCoordinates.EffectScale)
-                .Sample(new NutsOptions((ulong)i) { MaxDegreeOfParallelism = 1 }, cancellationToken: Token).CheckSampling();
-            failed[i] = check.Passed ? null : $"Dataset {i}. {check}";
-        });
-        Assert.True(failed.Count(f => f is not null) <= 2, string.Join(Environment.NewLine, failed.Where(f => f is not null)));
-    }
-
-    // Readings around 2, with a standard deviation of 1 between rows, between columns, between cells and within a cell.
-    private static Model Simulated(int rows, int columns, int readings, ulong seed, ZeroSumCoordinates coordinates)
-    {
-        var rng = new Philox((1_596UL << 32) | seed);
-        double[] rowMeans = [.. Enumerable.Range(0, rows).Select(_ => Draw())];
-        double[] columnMeans = [.. Enumerable.Range(0, columns).Select(_ => Draw())];
-        double[] cellMeans = [.. Enumerable.Range(0, rows * columns).Select(_ => Draw())];
-        int[] row = [.. Enumerable.Range(0, rows * columns * readings).Select(i => i / readings / columns)];
-        int[] column = [.. Enumerable.Range(0, rows * columns * readings).Select(i => i / readings % columns)];
-        double[] y = [.. row.Select((r, i) => 2 + rowMeans[r] + columnMeans[column[i]] + cellMeans[i / readings] + Draw())];
-        var (left, right) = (new Dimension("row", rows), new Dimension("column", columns));
-        var model = new Model();
-        var average = model.Parameter("average", new Normal(0, 5));
-        var rowEffect = model.ZeroSumEffects("row", model.Parameter("rowScale", new HalfNormal(2)), left, coordinates);
-        var columnEffect = model.ZeroSumEffects("column", model.Parameter("columnScale", new HalfNormal(2)), right, coordinates);
-        var table = model.ZeroSumTable("table", model.Parameter("scale", new HalfNormal(2)), left, right, coordinates);
-        model.Observe("y", new Normal(average + rowEffect[row] + columnEffect[column] + table[row, column], 1), y);
-        return model;
-
-        double Draw() => NormalDistribution.Standard.Sample(rng);
     }
 }

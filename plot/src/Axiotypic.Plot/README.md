@@ -233,7 +233,7 @@ same key type, keys, order and labels. Declare the levels in advance if the pane
 
 `WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
 explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
-sample. The title, color override, opacity and line width must agree. A marker, its size, dashes and a pattern must
+sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
 agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
 layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
 restore local legends.
@@ -430,8 +430,8 @@ match Figure.tryPrepare figure with
         printfn $"{diagnostic.Code} {diagnostic.Layer} {diagnostic.Channel} {diagnostic.Row}"
 ```
 
-Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a calculated
-count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
+Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a rule, a
+calculated count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
 
 | In the data | What `Prepare` does |
 | --- | --- |
@@ -559,7 +559,9 @@ for bars, counts and histograms. A histogram's horizontal axis places the bin ed
 stay in data units. `Mark.FittedLine` requires linear axes and reports `AxisTypeMismatch` otherwise.
 To draw a curve, sample the fit at enough values and use `Mark.Line`.
 
-Logarithms and square roots use double precision. The two limits map exactly to the ends of the plot.
+The limits map exactly to the ends of the plot. Square-root scales keep nearby values in order. If distinct
+observations round to the same position on the page, layout reports `PrecisionLoss`.
+
 `FromPosition<T>` rounds the inverse to the nearest value of the requested type, with ties to even.
 Extrapolating below the zero of a square-root scale throws `ArgumentOutOfRangeException`. Extrapolating
 more than 1,024 decades past a log limit throws `OverflowException`.
@@ -664,11 +666,11 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
-- **Positions.** `ToPosition` takes any supported number type. On a linear axis it calculates the fraction of the axis
-  exactly, then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
-  position. The layout reports `PrecisionLoss` once per affected axis. `FromPosition<T>` maps a page coordinate back
-  to a value. It rounds integer results to the nearest whole number, with ties to even. `Axis.Reverse()` reverses the
-  direction without changing the limits.
+- **Positions.** `ToPosition` takes a supported number on a numeric axis, a zero-based category index on a category axis
+  or an instant on a UTC axis. A linear scale calculates the fraction exactly, then rounds to a `double`. If distinct
+  values round to the same position, layout reports `PrecisionLoss` once per affected axis. To read a page coordinate,
+  use `FromPositionUtc` for instants and `FromPosition<T>` otherwise. Integer results round to the nearest whole number,
+  with ties to even. `Axis.Reverse()` reverses the direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 
 ## Put a figure in a page
@@ -768,6 +770,7 @@ of [Draw a figure](#draw-a-figure). A scale of 2 makes a 1280 × 960 PNG from th
 the same ticks, labels and margins.
 
 ```csharp
+using Axiotypic.Plot;
 using Axiotypic.Plot.Raster;
 
 static void WritePng(PlotLayout layout)
@@ -778,6 +781,8 @@ static void WritePng(PlotLayout layout)
 ```
 
 ```fsharp
+open System.IO
+open Axiotypic.Plot
 open Axiotypic.Plot.Raster
 
 let writePng (layout: PlotLayout) =
@@ -794,9 +799,10 @@ avoid rendering a dense bitmap on the UI thread.
 
 A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
 the last interval includes both ends. Here the bins have widths 1 and 3. Their densities are 1/5 and 4/15, so the
-total area is one. Prepare once to read the counts and draw the bars with the [style above](#draw-a-figure).
+total area is one. Prepare once to read the counts and draw the bars.
 
 ```csharp
+using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
 double[] values = [0, 1, 1, 2, 4];
@@ -805,12 +811,13 @@ var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).Wit
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var prepared = figure.Prepare();
 var counts = prepared.GetTable("heights").Values<int>("count");
-var layout = prepared.Layout(new SizeD(640, 480), style);
+var layout = prepared.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
 using var output = File.Create("heights.svg");
 layout.WriteSvg(output);
 ```
 
 ```fsharp
+open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -825,7 +832,7 @@ let figure =
 
 let prepared = Figure.prepare figure
 let counts = prepared.GetTable("heights").Values<int>("count")
-let layout = prepared.Layout(SizeD(640., 480.), style)
+let layout = prepared.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
 
 let writeHistogram () =
     use output = System.IO.File.Create "heights.svg"
@@ -1295,21 +1302,24 @@ outliers of a box plot also get an outline 1.5 units wide in the background colo
 other markers. The outline covers none of an opaque marker. In a translucent layer some color shows through the inner
 half of the outline.
 
-A line and its points share a legend sample 24 units wide. A marker above the default size widens the samples, so that as
-much of the dashes shows beside it as in a sample without a marker. A large marker also keeps the plot area further from
-the edges of the page or grid cell, so that a point on a limit is drawn whole. The limits of the axes stay the same.
+A line and its points share a legend sample 24 units wide. Dashes beside a marker, a marker above the default size, or
+dashes on a line wider than 2 units can widen the samples, so that each part of the dashes shows. This leaves less room
+for the labels. A fill under the same title leaves a clear strip for the line, because the line has the color of the
+fill. A large marker also keeps the plot area further from the edges of the page or grid cell, so that a point on a
+limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
 it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each
 change only that part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
 
 In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an
-entry. Different settings get separate samples under the same title. A marker, dashes or a pattern part two layers only
-if both can use it, so a line with dashes and points with a marker share a sample. Line dashes, point shapes and fill
-patterns still distinguish series without color. There are six such styles by default. If two titled series with the
-same kinds of marks have the same one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once.
-Line widths and marker sizes do not count as a difference. Untitled layers other than rules count toward the six but are
-not checked.
+entry. Different settings get separate samples under the same title. A line width, a marker, dashes or a pattern part
+two layers only if both can use it, so a wide line with dashes and points with a marker share a sample. If two lines of
+different widths and points have one title, the points share the row of the line that comes first in the panel. Give the
+lines different titles to choose the row yourself. Line dashes, point shapes and fill patterns still distinguish series
+without color. There are six such styles by default. If two titled series with the same kinds of marks have the same
+one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once. Line widths and marker sizes do
+not count as a difference. Untitled layers other than rules count toward the six but are not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses
@@ -1513,7 +1523,7 @@ A series can have categories in a set that hides its comparer, such as a wrapper
 
 Plot treats each of the following as missing:
 
-- a null, or an F# `None` or `ValueNone`
+- a null, `None` in `Column.ofOptions` or `ValueNone` in `Column.ofValueOptions`
 - a floating-point NaN
 - the NA of a type such as `NaInt<int>`
 - a flag of false beside the value
@@ -1545,7 +1555,7 @@ let prepared = Mark.lineColumns day fromOptions |> Panel.single |> Figure.single
 let empty = prepared.IsEmpty // false
 ```
 
-`Plots.Points` and `Plots.Line` do not take an array of nullable values or of options. Make a column first, as above.
+For nullable values or F# options, make a column first so Plot sees the underlying type and the missing rows.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
