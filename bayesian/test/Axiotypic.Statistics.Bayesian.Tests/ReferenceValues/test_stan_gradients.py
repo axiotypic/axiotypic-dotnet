@@ -1,6 +1,6 @@
 """Checks for the comparison in stan_gradients.py. Run with uv run --locked --group stan python -m unittest.
 
-They need neither a C++ compiler nor a download.
+They need neither a C++ compiler nor a copy of Stan.
 """
 
 import copy

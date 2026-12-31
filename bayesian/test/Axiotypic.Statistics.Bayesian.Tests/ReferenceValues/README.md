@@ -672,7 +672,7 @@ the posteriordb commit, the seed and the number of points near the posterior. Ev
 can differ by 1e-9 of the largest one at the same point, or of 1 if that is larger, because another compiler or processor
 can round differently.
 
-After you change the comparison, run its own tests. They need neither a compiler nor a download:
+The comparison has its own tests, which CI runs. They need neither a compiler nor a copy of Stan:
 
 ```shell
 uv run --locked --group stan python -m unittest
