@@ -18,7 +18,11 @@ public sealed class PValueAdjustmentTests
 
     private static readonly JsonElement s_reference = s_document.GetProperty("cases");
 
+    private static readonly JsonElement s_holm = ReferenceFile.Load("holm.json").GetProperty("cases");
+
     public static TheoryData<string> References => ReferenceFile.Names(s_reference);
+
+    public static TheoryData<string> HolmReferences => ReferenceFile.Names(s_holm);
 
     [Fact]
     public void ThreePValuesMatchTheHandCalculation()
@@ -29,6 +33,9 @@ public sealed class PValueAdjustmentTests
 
         // The harmonic sum is 1 + 1/2 + 1/3.
         AssertClose([0.03 * 11 / 6, 0.04 * 11 / 6, 0.04 * 11 / 6], PValueAdjustment.BenjaminiYekutieli(values));
+
+        // Holm multiplies 0.01, 0.03 and 0.04 by 3, 2 and 1, and replaces the last product by the one before it.
+        AssertClose([0.03, 0.06, 0.06], PValueAdjustment.Holm(values));
         Assert.Equal([0.01, 0.04, 0.03], values);
     }
 
@@ -44,8 +51,31 @@ public sealed class PValueAdjustmentTests
             ReferenceFile.Doubles(entry.GetProperty("benjaminiYekutieli")), PValueAdjustment.BenjaminiYekutieli(values));
     }
 
+    [Theory]
+    [MemberData(nameof(HolmReferences))]
+    public void HolmMatchesR(string name)
+    {
+        var entry = ReferenceFile.Find(s_holm, name);
+        var adjusted = PValueAdjustment.Holm(ReferenceFile.Doubles(entry.GetProperty("pValues")));
+        var expected = ReferenceFile.Doubles(entry.GetProperty("adjusted"));
+        Assert.Equal(expected.Length, adjusted.Length);
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], adjusted[i], 1e-12);
+        }
+    }
+
     [Fact]
-    public void DecisionsMatchTheStepUpThresholds()
+    public void HolmGivesEqualPValuesEqualResultsAndStaysWithinOne()
+    {
+        var adjusted = PValueAdjustment.Holm([0.4, 0.004, 0.4, 0.004, 1, 0]);
+        AssertClose([1, 0.02, 1, 0.02, 1, 0], adjusted);
+        Assert.Equal(adjusted[1], adjusted[3]);
+    }
+
+    [Fact]
+    public void DecisionsMatchTheThresholds()
     {
         // Every ordered list of one to four of these thousandths, which include zeros, ones and repeats.
         int[] thousandths = [0, 5, 10, 20, 30, 50, 400, 1000];
@@ -60,6 +90,7 @@ public sealed class PValueAdjustmentTests
                 var values = Array.ConvertAll(list, v => v / 1000.0);
                 var independent = PValueAdjustment.BenjaminiHochberg(values);
                 var dependent = PValueAdjustment.BenjaminiYekutieli(values);
+                var holm = PValueAdjustment.Holm(values);
 
                 foreach (var level in new[] { 10, 50, 200 })
                 {
@@ -69,6 +100,7 @@ public sealed class PValueAdjustmentTests
                     Assert.Equal(expected, independent.Select(p => p <= threshold));
                     Assert.Equal(
                         Reject(list, (101 * level) + 1, isDependent: true), dependent.Select(p => p <= threshold));
+                    Assert.Equal(RejectInTurn(list, (101 * level) + 1), holm.Select(p => p <= threshold));
                     rejections += expected.Count(r => r);
                 }
             }
@@ -123,16 +155,17 @@ public sealed class PValueAdjustmentTests
         // The harmonic sum of two terms is 3/2.
         Assert.Equal([3 * double.Epsilon, 1.0], PValueAdjustment.BenjaminiYekutieli([double.Epsilon, 1.0]));
         Assert.Equal([0.0, 0.0], PValueAdjustment.BenjaminiYekutieli([0.0, 0.0]));
+
+        // Holm multiplies zero by 4, the smallest double by 3 and 3e-310 by 2.
+        Assert.Equal([3 * double.Epsilon, 0.0, 1.0, 2 * 3e-310], PValueAdjustment.Holm(values));
     }
 
     [Fact]
     public void HolmRejectsOneHypothesisWhereTheFalseDiscoveryRateRejectsThree()
     {
-        // Holm multiplies 0.01, 0.03 and 0.04 by 3, 2 and 1 and takes the running maximum, which gives 0.03, 0.06 and
-        // 0.06. At 0.05 it keeps two hypotheses that Benjamini and Hochberg's method rejects.
-        double[] holm = [0.03, 0.06, 0.06];
+        // Holm gives 0.03, 0.06 and 0.06. At 0.05 it keeps two hypotheses that Benjamini and Hochberg's method rejects.
         double[] values = [0.01, 0.04, 0.03];
-        Assert.Equal([true, false, false], holm.Select(p => p <= 0.05));
+        Assert.Equal([true, false, false], PValueAdjustment.Holm(values).Select(p => p <= 0.05));
         Assert.Equal([true, true, true], PValueAdjustment.BenjaminiHochberg(values).Select(p => p <= 0.05));
         Assert.Equal([false, false, false], PValueAdjustment.BenjaminiYekutieli(values).Select(p => p <= 0.05));
 
@@ -149,6 +182,7 @@ public sealed class PValueAdjustmentTests
     {
         Assert.Equal([value], PValueAdjustment.BenjaminiHochberg([value]));
         Assert.Equal([value], PValueAdjustment.BenjaminiYekutieli([value]));
+        Assert.Equal([value], PValueAdjustment.Holm([value]));
     }
 
     [Fact]
@@ -176,6 +210,7 @@ public sealed class PValueAdjustmentTests
         foreach (var adjust in new Func<double[], double[]>[]
         {
             v => PValueAdjustment.BenjaminiHochberg(v), v => PValueAdjustment.BenjaminiYekutieli(v),
+            v => PValueAdjustment.Holm(v),
         })
         {
             var expected = adjust(values);
@@ -196,6 +231,9 @@ public sealed class PValueAdjustmentTests
         Assert.Equal(
             PValueAdjustment.BenjaminiYekutieli(values),
             PValueAdjustment.BenjaminiYekutieli(new ReadOnlyTensorSpan<double>(spaced, [3], [2])));
+        Assert.Equal(PValueAdjustment.Holm(values), PValueAdjustment.Holm(Series.Create(values)));
+        Assert.Equal(
+            PValueAdjustment.Holm(values), PValueAdjustment.Holm(new ReadOnlyTensorSpan<double>(spaced, [3], [2])));
     }
 
     [Fact]
@@ -203,6 +241,7 @@ public sealed class PValueAdjustmentTests
     {
         Assert.Empty(PValueAdjustment.BenjaminiHochberg([]));
         Assert.Empty(PValueAdjustment.BenjaminiYekutieli([]));
+        Assert.Empty(PValueAdjustment.Holm([]));
         Assert.Empty(PValueAdjustment.BenjaminiHochberg(Series.Create(Array.Empty<double>())));
     }
 
@@ -217,6 +256,7 @@ public sealed class PValueAdjustmentTests
         double[] values = [0.2, value, 0.1];
         Assert.Throws<NumericsArgumentException>("pValues", () => PValueAdjustment.BenjaminiHochberg(values));
         Assert.Throws<NumericsArgumentException>("pValues", () => PValueAdjustment.BenjaminiYekutieli(values));
+        Assert.Throws<NumericsArgumentException>("pValues", () => PValueAdjustment.Holm(values));
     }
 
     [Fact]
@@ -225,6 +265,7 @@ public sealed class PValueAdjustmentTests
         IReadOnlySeries<double> missing = null!;
         Assert.Throws<ArgumentNullException>("pValues", () => PValueAdjustment.BenjaminiHochberg(missing));
         Assert.Throws<ArgumentNullException>("pValues", () => PValueAdjustment.BenjaminiYekutieli(missing));
+        Assert.Throws<ArgumentNullException>("pValues", () => PValueAdjustment.Holm(missing));
     }
 
     /// <summary>
@@ -241,6 +282,18 @@ public sealed class PValueAdjustmentTests
         var rank = Enumerable.Range(1, count)
             .LastOrDefault(i => 101 * sorted[i - 1] * count * twelfths <= (BigInteger)i * rate * 12);
         return Array.ConvertAll(thousandths, v => rank > 0 && v <= sorted[rank - 1]);
+    }
+
+    /// <summary>
+    /// Follows Holm's rule. From the smallest p-value up, it rejects while the p-value is at most the limit divided by
+    /// the number of tests left, and stops at the first that is not. The limit counts parts of 101,000.
+    /// </summary>
+    private static bool[] RejectInTurn(int[] thousandths, int limit)
+    {
+        var count = thousandths.Length;
+        var sorted = thousandths.Order().ToArray();
+        var rejected = sorted.TakeWhile((v, i) => 101 * v * (count - i) <= limit).Count();
+        return Array.ConvertAll(thousandths, v => rejected > 0 && v <= sorted[rejected - 1]);
     }
 
     private static void AssertClose(double[] expected, double[] actual)

@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -42,7 +42,7 @@ public sealed class ModelCriteria
 
         TableComparison.LikelihoodRatio(fit, largest);
         var distance = estimator == DispersionEstimator.Pearson
-            ? TensorPrimitives.SumOfSquares(largest.Poisson.PearsonResiduals) : largest.Deviance;
+            ? PinnedPrimitives.SumOfSquares(largest.Poisson.PearsonResiduals) : largest.Deviance;
         if (!FitsExactly(largest, distance))
         {
             Dispersion = distance / largest.DegreesOfFreedom;

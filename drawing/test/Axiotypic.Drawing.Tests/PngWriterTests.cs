@@ -37,7 +37,7 @@ public class PngWriterTests
     [Fact]
     public void IncompressibleRowsSpanChunksOfOneZlibStream()
     {
-        var size = new ImageSize(257, 129);
+        var size = new RasterSize(257, 129);
         var expected = new byte[size.RowBytes * size.Height];
         Fill(new(42), expected);
         using var file = new ForwardOnlyStream();

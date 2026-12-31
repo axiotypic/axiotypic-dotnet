@@ -136,10 +136,10 @@ public class DefaultGuardTests
     }
 
     [Fact]
-    public void String_json_uses_a_custom_formatter_for_a_default_that_is_not_guarded()
+    public void String_json_refuses_a_default_that_is_not_guarded_if_its_text_cannot_be_read()
     {
-        Assert.Equal("\"none\"", JsonSerializer.Serialize(default(UnguardedText)));
-        Assert.Equal("""{"none":1}""", JsonSerializer.Serialize(new Dictionary<UnguardedText, int> { [default] = 1 }));
+        Assert.False(UnguardedText.TryParse("none", CultureInfo.InvariantCulture, out _));
+        AssertStringJsonRefusesDefault(UnguardedText.FromValue(42));
     }
 
     [Fact]

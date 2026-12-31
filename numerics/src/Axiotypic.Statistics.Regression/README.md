@@ -2766,6 +2766,11 @@ intercept and a slope, and eight for an intercept and two slopes. More columns h
 then uses only the one with equal signs, and those where one column after the first has the opposite sign. This adds two
 searches for each column, and the result can depend on the order of the rows.
 
+The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
+the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never
+skips them if fewer than 10 rows are left as above, or with `UseSeveralStarts`. In 20,920 simulated fits, many of them
+difficult, 94 results were too low with this rule and 87 without it.
+
 The sizes above also miss some maxima where two terms both matter but have different sizes. So with several varying
 terms, the solver also looks at two points for each term. There, the group deviations of this term are 30 or 300
 residual standard deviations, and those of the other terms are 3. It searches from such a point only if the log

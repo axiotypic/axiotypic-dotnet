@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
@@ -72,7 +73,7 @@ public sealed class SamplingInference
         for (var row = 0; row < roots.Length; row++)
         {
             roots[row] = Math.Sqrt(means[row]);
-            TensorPrimitives.Multiply(design.RowSpan(row), roots[row], weighted.AsSpan(row * rank, rank));
+            PinnedPrimitives.Multiply(design.RowSpan(row), roots[row], weighted.AsSpan(row * rank, rank));
         }
 
         var factorization = QrFactorization.Create(new ReadOnlyTensorSpan<double>(weighted, [roots.Length, rank]));
@@ -142,7 +143,7 @@ public sealed class SamplingInference
                 if (second < 0)
                     continue;
 
-                var value = TensorPrimitives.Dot(Directions(first), Directions(second));
+                var value = PinnedPrimitives.Dot(Directions(first), Directions(second));
                 var size = _roots[first] * _roots[second];
                 result[i, j] = result[j, i] = scale == MeanScale.Count ? value * size : value / size;
             }
@@ -152,7 +153,7 @@ public sealed class SamplingInference
     }
 
     // The diagonal alone needs no covariance matrix, even for a table with many cells.
-    internal double CountStandardError(int row) => TensorPrimitives.Norm(Directions(row)) * _roots[row];
+    internal double CountStandardError(int row) => PinnedPrimitives.Norm(Directions(row)) * _roots[row];
 
     /// <summary>Estimates linear functions of the coefficients, such as one coefficient or the difference between two.</summary>
     /// <param name="contrast">A contrast on the schema of <see cref="TableBasis.ColumnRank"/>, which has every column of the
@@ -200,7 +201,7 @@ public sealed class SamplingInference
         for (var i = 0; i < count; i++)
         {
             values[i] = (values[i] - restriction.Targets[i]) / sizes[i];
-            TensorPrimitives.Divide(directions.AsSpan(i * width, width), sizes[i], directions.AsSpan(i * width, width));
+            PinnedPrimitives.Divide(directions.AsSpan(i * width, width), sizes[i], directions.AsSpan(i * width, width));
         }
 
         // The covariance is F Fᵀ for the rows F. With F = U S Vᵀ, the statistic is the squared length of S⁻¹ Uᵀ d.
@@ -211,9 +212,9 @@ public sealed class SamplingInference
         var scores = new double[count];
         var left = factors.GetU();
         for (var i = 0; i < count; i++)
-            TensorPrimitives.MultiplyAdd(left.RowSpan(i), values[i], scores, scores);
-        TensorPrimitives.Divide(scores, factors.SingularValues, scores);
-        var statistic = TensorPrimitives.SumOfSquares<double>(scores);
+            PinnedPrimitives.MultiplyAdd(left.RowSpan(i), values[i], scores, scores);
+        PinnedPrimitives.Divide(scores, factors.SingularValues, scores);
+        var statistic = PinnedPrimitives.SumOfSquares<double>(scores);
         if (!double.IsFinite(statistic))
             throw new OverflowException("The statistic is outside the range of a double.");
 
@@ -248,7 +249,7 @@ public sealed class SamplingInference
             for (var j = 0; j < row.Length; j++)
             {
                 var direction = _coefficients.AsSpan(j * width, width);
-                TensorPrimitives.MultiplyAdd(direction, row[j], target, target);
+                PinnedPrimitives.MultiplyAdd(direction, row[j], target, target);
             }
 
             functions[i] = LinearFunction.Linear(Fit.Poisson.Schema, row);
@@ -368,7 +369,7 @@ public sealed class SamplingInference
                 // The size is the standard error for independent cells. No direction can be longer.
                 var weight = scale == MeanScale.Count ? coefficient.High * _roots[row] : coefficient.High / _roots[row];
                 sizes[i] = double.Hypot(sizes[i], weight);
-                TensorPrimitives.MultiplyAdd(Directions(row), weight, target, target);
+                PinnedPrimitives.MultiplyAdd(Directions(row), weight, target, target);
             }
 
             if (sumLogs)

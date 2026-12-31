@@ -36,5 +36,34 @@ let ``A style takes a language and features`` () =
 let ``Features that contradict each other are refused`` () =
     let face = load ()
 
-    Assert.Throws<ArgumentException>(fun () ->
-        TextStyle(face, size = 16., Features = ImmutableArray.Create(FontFeature "tnum", FontFeature "pnum")) |> ignore)
+    Assert.Throws<ArgumentException>(
+        "value",
+        fun () ->
+            TextStyle(face, size = 16., Features = ImmutableArray.Create(FontFeature "tnum", FontFeature "pnum"))
+            |> ignore
+    )
+    |> ignore
+
+[<Fact>]
+let ``A style takes either choice for unsupported text`` () =
+    let face = load ()
+
+    Assert.Equal(UnsupportedText.Reject, TextStyle(face, size = 16.).UnsupportedText)
+
+    for choice in [ UnsupportedText.Reject; UnsupportedText.Replace ] do
+        Assert.Equal(choice, TextStyle(face, size = 16., UnsupportedText = choice).UnsupportedText)
+
+[<Theory>]
+[<InlineData(-1)>]
+[<InlineData(42)>]
+let ``Another number is not a choice for unsupported text`` (number: int) =
+    let face = load ()
+    let choice = enum<UnsupportedText> number
+
+    let error =
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "value",
+            fun () -> TextStyle(face, size = 16., UnsupportedText = choice) |> ignore
+        )
+
+    Assert.Equal(box choice, error.ActualValue)

@@ -284,15 +284,13 @@ public class TagTests
     }
 
     [Fact]
-    public void Empty_IsTheDefaultAndStillReads()
+    public void Empty_IsTheDefaultAndStillFormats()
     {
-        // Tag does not set RejectDefault, so its empty default formats and serializes as before.
+        // Tag does not set RejectDefault, so its default converts and formats. Only the JSON writer refuses it.
         Assert.Equal(default, Tag.Empty);
         Assert.Equal(string.Empty, Tag.Empty.ToString());
         Assert.Equal(default, (AsciiString)Tag.Empty);
-        Assert.Equal("\"\"", JsonSerializer.Serialize(Tag.Empty));
-
-        // Empty text is not a valid tag, so what was written cannot be read back.
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(Tag.Empty));
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Tag>("\"\""));
     }
 }

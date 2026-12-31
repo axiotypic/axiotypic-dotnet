@@ -20,6 +20,7 @@
     <Content Include="../ModelingReference/original.v1.run" Link="original.v1.run" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../ModelingReference/replication.v1.run" Link="replication.v1.run" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../ModelingReference/changed-plan.v1.run" Link="changed-plan.v1.run" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../ModelingReference/reanalysis.v2.run" Link="reanalysis.v2.run" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
   </ItemGroup>
 </Project>

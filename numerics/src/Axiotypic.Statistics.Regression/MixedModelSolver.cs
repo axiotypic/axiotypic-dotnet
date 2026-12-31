@@ -31,6 +31,9 @@ internal sealed partial class MixedModelSolver
     // With fewer degrees of freedom left for the residuals, their variance within the groups is too uncertain to judge a fit by.
     private const int FewDegrees = 10;
 
+    // With many rows, the variance of the residuals often exceeds the one within the groups by chance, but rarely by this factor.
+    private const double ClearExcess = 1.05;
+
     // Group effects of this size, in units of the residuals, are practically free to take any value. With a much larger size, the
     // system of the group effects can be too close to singular to factor.
     private const double FreeEffects = 1e6;
@@ -274,9 +277,10 @@ internal sealed partial class MixedModelSolver
         // Search a Gaussian likelihood for a higher peak. After most climbs, this takes only a few evaluations.
         IEnumerable<Peak> ClimbAgain(Peak first)
         {
-            if (useSeveralStarts || MayBeLower(first.Dispersion))
+            var excess = useSeveralStarts ? double.PositiveInfinity : Excess(first.Dispersion);
+            if (excess > 1)
             {
-                foreach (var next in ClimbWidely(first))
+                foreach (var next in ClimbWidely(first, excess > ClearExcess))
                 {
                     yield return next;
                 }
@@ -296,9 +300,10 @@ internal sealed partial class MixedModelSolver
         }
 
         // The points of a ladder have no correlations, and equal or small effects. The likelihood along it may not show a peak with a
-        // strong correlation or with different sizes. So also climb from fixed points of both kinds.
-        IEnumerable<Peak> ClimbWidely(Peak first) =>
-            ClimbLadders().Concat(_design.Correlated().Select(start => Climb(start)))
+        // strong correlation or with different sizes. So also climb from fixed points of both kinds. The climbs from correlated points
+        // take long with many rows, so make them only if the variance of the residuals is clearly too large.
+        IEnumerable<Peak> ClimbWidely(Peak first, bool correlated) =>
+            ClimbLadders().Concat((correlated ? _design.Correlated() : []).Select(start => Climb(start)))
                 .Concat(_design.Unequal().Where(start => !first.Found || IsNear(start, first)).Select(start => Climb(start)));
 
         bool IsNear(double[] start, Peak peak)
@@ -398,19 +403,19 @@ internal sealed partial class MixedModelSolver
         }
 
         // At a lower peak, the residuals hold variation that belongs to the groups. Their variance is then larger than within the
-        // groups.
-        bool MayBeLower(double dispersion)
+        // groups. Return the ratio of the two, or infinity if the variance within the groups cannot tell.
+        double Excess(double dispersion)
         {
             var degrees = _n - _p - _d;
             if (degrees < FewDegrees)
             {
-                return true;
+                return double.PositiveInfinity;
             }
 
             units.CopyTo(scales, 0);
             var value = Objective(_design.Uncorrelated(FreeEffects), gradient);
             var squares = _dispersion * (_method == MixedModelMethod.RestrictedMaximumLikelihood ? _n - _p : _n);
-            return !double.IsFinite(value) || dispersion > squares / degrees;
+            return double.IsFinite(value) ? dispersion / (squares / degrees) : double.PositiveInfinity;
         }
 
         best.Point.CopyTo(point, 0);

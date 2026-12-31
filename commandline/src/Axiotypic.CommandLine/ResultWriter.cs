@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -102,9 +103,22 @@ public sealed class ResultWriter<T>
         {
             Description = "How to write the result.",
             DefaultValueFactory = _ => defaultFormat,
-            // The option reports any other value, but a validator of the command can read the option before that.
-            CustomParser = result => formats.FirstOrDefault(format => format.ToString() == result.Tokens[0].Value, defaultFormat),
+            CustomParser = Parse,
         }.AcceptOnlyFromAmong([.. formats.Select(format => format.ToString())]);
+
+        OutputFormat? Parse(ArgumentResult result)
+        {
+            var value = result.Tokens[0].Value;
+            var format = formats.FirstOrDefault(format => format.ToString() == value);
+            if (format is null)
+            {
+                // A validator of the command can read the option before the option checks its value. The default would then
+                // hide the error. This is the message that the option's own check gives.
+                result.AddError($"Argument '{value}' not recognized. Must be one of:{string.Concat(formats.Select(choice => $"\n\t'{choice}'"))}");
+            }
+
+            return format;
+        }
     }
 
     /// <summary>Writes a result.</summary>

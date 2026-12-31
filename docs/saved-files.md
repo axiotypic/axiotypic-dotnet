@@ -190,10 +190,10 @@ it.
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population, [boosted trees](#the-fields-of-boosted-trees) without categories, a
-  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) without pairs of
-  words, and a sampling record that names no target keep the version before, because the newest one only adds a part
-  that they do not have.
+  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a sampling record that names no
+  target keep the version before, because the newest one only adds a part that they do not have. A
+  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) gets the oldest
+  version that has its steps.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -964,9 +964,10 @@ without. Each fails with `UnsupportedContent` for the other kind.
 
 MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. It has the same three fields as a
 sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
-[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2 counts
-[pairs of words](#pairs-of-words) too, and changes nothing else. The library writes version 2 for a pipeline that counts
-pairs and version 1 for any other, and reads both.
+[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2
+counts [pairs of words](#pairs-of-words) too, and changes nothing else. Version 3 has [word weights](#word-weights). The
+library writes version 3 for a pipeline with weights, version 2 for any other pipeline that counts pairs and version 1
+for the rest. It reads all three.
 
 ```json
 {
@@ -1022,8 +1023,8 @@ training documents and can include names.
 
 **What cannot be saved.** The rules are those of a sparse pipeline.
 
-**Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
-`UnknownFormat`.
+**Loading.** `TextPipeline.Load<TModel>` reads a file with a scaler, with word weights or with neither. The other `Load`
+methods fail with `UnknownFormat`.
 
 ### Pairs of words
 
@@ -1045,13 +1046,42 @@ is not in the list still stands between its neighbors, so they form no pair.
 the list too, as they are after every fit. The error for a wrong pair gives its place and not the pair.
 
 **One first step for each version.** Version 1 has only a `wordCounter` and version 2 only a `wordAndPairCounter`. The
-other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file is still
-version 2, so `FittedWordCounter.IncludesPairs` is the same after loading.
+other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file still
+has a `wordAndPairCounter`, so `FittedWordCounter.IncludesPairs` is the same after loading. Without word weights, that
+file is version 2.
 
 | Option for pairs | Result |
 | --- | --- |
 | **As text among the words** (chosen) | One list gives the name of each column. A word is repeated in each of its pairs. |
 | As the places of the two words, in an array | A shorter file, but the order of the columns needs a rule of its own |
+
+### Word weights
+
+`Transforms.WeightWords` gives rare words more weight. Version 3 of a text pipeline and of a
+[text classifier](#the-fields-of-a-text-classifier) saves such a pipeline. Its first step is a `wordCounter` or a
+`wordAndPairCounter`, with the fields and checks above. The second is a `wordWeighter`, and then comes the model:
+
+```json
+{ "kind": "wordWeighter", "weights": { "array": "weights" } }
+```
+
+**Weights.** `weights` has one number for each feature, in column order. It is ln((1 + n) / (1 + d)) + 1 for a word or
+pair in d of the n training documents.
+
+**Prediction.** For a word that occurs k times in a document, the value is (1 + ln k) times its weight. The row is then
+divided by the square root of the sum of its squares. A row of zeros stays as it is.
+
+**Checks.** Each weight is from 1, for a word in every training document, to 1 + ln 2³⁰, which is about 21.79. No fit
+gives a larger one, because d is at least 1 and n is at most 2³¹ − 1. The file does not hold n, so the reader cannot
+check that all the weights come from the same number of documents.
+
+**Always weights, and never scales.** Version 3 without a `wordWeighter`, or with a `sparseScaler`, gives
+`UnsupportedContent`. So does a `wordWeighter` in version 1 or 2.
+
+| Option for weights | Result |
+| --- | --- |
+| **The weight of each word** (chosen) | The same kind of array as the scales. A loaded pipeline predicts from the same numbers. |
+| The numbers of documents, n and d | Whole numbers that say more about the training data. Each load must calculate the logarithms again, and another machine can round them differently. |
 
 ## The fields of a classifier
 
@@ -1131,8 +1161,8 @@ for the other two kinds, and the message names the right method.
 
 MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. It has the
 same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All fields are
-always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. The library writes
-version 2 for a pipeline that counts pairs and version 1 for any other, and reads both.
+always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. Version 3 has
+[word weights](#word-weights). The library chooses the version as for a text pipeline, and reads all three.
 
 ```json
 {
@@ -1157,18 +1187,19 @@ version 2 for a pipeline that counts pairs and version 1 for any other, and read
 }
 ```
 
-**Steps.** There is one `wordCounter`, then one `sparseScaler` if the pipeline scales the counts, and then one `logistic`
-or `positiveShare` step. The word counter has the fields and checks of [a text pipeline](#the-fields-of-a-text-pipeline),
-and follows the same rules for a file from another version of Unicode. The label rule, the scaler and the classifier have
-the fields and checks of [a classifier](#the-fields-of-a-classifier).
+**Steps.** In version 1 there is one `wordCounter`, then one `sparseScaler` if the pipeline scales the counts, and then
+one `logistic` or `positiveShare` step. The word counter has the fields and checks of
+[a text pipeline](#the-fields-of-a-text-pipeline), and follows the same rules for a file from another version of
+Unicode. The label rule, the scaler and the classifier have the fields and checks of
+[a classifier](#the-fields-of-a-classifier).
 
 **A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) on
 documents, call `Save` on the selection. It writes the refitted pipeline with the chosen `labelRule` in the same
 format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
 
-**Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
-Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
-repeated or out of order, and any list of words or numbers whose length is not `features`.
+**Columns.** The file holds no column numbers. The first word belongs to the first scale or weight, center and slope,
+and so on. Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word
+that is repeated or out of order, and any list of words or numbers whose length is not `features`.
 
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
 that a prediction needs. `minDocuments` only decides which words and pairs are in the list, so the file leaves it out.
@@ -1889,7 +1920,9 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 `axiotypic.run-record` says what a program asked of one study and what each method of the plan answered. Modeling owns
 the format. It uses the [layout](#the-file) with a checksum. The array `plan` holds the text of
 [the plan's own file](#the-fields-of-an-analysis-plan) as `uint8` values. A second array can hold the plan of
-[an earlier run](#a-run-that-replicates-another). The rest is in the manifest:
+an earlier run, which [the study replicates](#a-run-that-replicates-another) or [the run analyzes
+again](#a-run-that-analyzes-a-study-again). Only the last kind of run needs version 2. Every other record has version 1.
+The rest is in the manifest:
 
 ```json
 {
@@ -1939,6 +1972,7 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `study` | The name of the study and of its version of the data, the number of rows, and the fingerprints. `observedCellFingerprint` is present only if the plan has a grid. |
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
+| `reanalysis` | Part of `request`, and present only if the run analyzes the study of an earlier run again. [Its fields](#a-run-that-analyzes-a-study-again) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
 | `environment` | The version of Axiotypic.Statistics.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor and the widest vector in bits that .NET reports as hardware accelerated, or 0 for none. |
 | `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study or comes from a comparison of two records. |
@@ -1981,7 +2015,7 @@ is what the check compares with a grid.
   Check text from other sources before sharing it.
 - **A replay does not name the run that it repeats.** That run had the same plan, study, version, rows, seed and grid, so
   the file has what a new check needs. Binding a replay checks the row count and both applicable fingerprints against
-  the supplied study. A replay of a replication keeps its `parent`.
+  the supplied study. A replay of a replication keeps its `parent`, and one of a reanalysis keeps its `reanalysis`.
 
 ### A run that replicates another
 
@@ -2037,6 +2071,48 @@ A changed plan adds this to `parent`:
   the status `blocked` or `notAttempted`.
 - **The file has no estimate from the earlier run.** A comparison checks the earlier study, revision, plan, seed,
   fingerprints and methods that started. These can match more than one run.
+
+### A run that analyzes a study again
+
+A record of version 2 has a `reanalysis` in its `request`. It names the earlier record of the same study, and says why
+there is another analysis:
+
+```json
+"reanalysis": {
+  "runFingerprint": "run-v1:b2d7159081bbc6cdac7fec7640c0268487d401d1458c2d562964e00a629eab42",
+  "seed": "4101",
+  "rowFingerprint": "rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
+  "plan": { "array": "earlierPlan" },
+  "kind": "exploratory",
+  "reason": "The sampler did not run"
+}
+```
+
+| Field | Content |
+| --- | --- |
+| `runFingerprint` | `run-v1:`, and then the SHA-256 hash of the whole file that `Save` writes for the earlier record |
+| `seed` | The seed of the earlier run |
+| `rowFingerprint` | The fingerprint of the rows in the earlier record, which covers the columns of the earlier plan |
+| `plan` | The array with the text of the earlier plan, as `uint8` values. It is present only if the two plans differ. |
+| `kind` | `planned` if someone chose the analysis before anyone saw an outcome of the study, or else `exploratory`. Nothing checks it. |
+| `reason` | Why there is another analysis, in the words of a person |
+| `olderRows` | The rows of the runs before the earlier one, from the last to the first. It is present only if one of them used other columns than each run after it, up to the earlier run. Each item has a `plan`, as above, in an array named `olderPlan1`, `olderPlan2` and so on, and the `rowFingerprint` of the study under that plan. |
+
+- **The study is the same, so the file does not name it twice.** `study` has the name and the version of both runs.
+- **A change to the earlier record shows.** Its hash then differs from `runFingerprint`. The hash does not say what
+  changed or who made the record. The program `sha256sum` gives the same digits for the file that `Save` wrote.
+- **The hash is that of the usual layout.** Another program can write the same content with more spaces, for example, and
+  the reader accepts that file. `sha256sum` then gives other digits than `runFingerprint`. Load the record and save it to
+  get the file that has this hash.
+- **A later library must write the same bytes.** If a record is loaded from a file that `Save` wrote and saved again, it
+  keeps its version, its bytes and its hash. If it did not, a link to it would break.
+- **A column that one plan left out is still checked.** The earlier plan can leave out a column that a run before it used.
+  `rowFingerprint` does not cover that column, and `olderRows` does.
+- **The reader checks what one file can show.** Without `plan`, the two seeds must differ. A `plan` must differ from
+  that of the record. If the plan of the record and another plan use the same columns, the two row fingerprints must be
+  equal. No two of the earlier plan and those in `olderRows` can use the same columns. A record cannot have both a
+  `parent` and a `reanalysis`.
+- **The file has no estimate or status from the earlier run.** Keep that record too.
 
 ## The fields of a public report
 

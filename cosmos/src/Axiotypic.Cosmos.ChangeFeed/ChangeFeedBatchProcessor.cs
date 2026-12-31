@@ -22,6 +22,10 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// uses this class, so an application does not need to. It is public so that you can test an
 /// <see cref="IChangeFeedItemProcessor"/> with it, without a Cosmos account.
 /// </para>
+/// <para>
+/// It keeps a reference to the options and does not copy them. A change to them applies from the next batch, which
+/// checks them again. Do not change them while a batch is running.
+/// </para>
 /// </remarks>
 public sealed class ChangeFeedBatchProcessor
 {
@@ -38,12 +42,20 @@ public sealed class ChangeFeedBatchProcessor
     /// Initializes a new instance.
     /// </summary>
     /// <param name="processorName">The processor name to use in quarantine records, metrics and logs.</param>
-    /// <param name="options">The processor's options.</param>
+    /// <param name="options">The processor's options. Only the settings that apply to a batch are checked:
+    /// <see cref="ChangeFeedHostOptions.MaxAttempts"/>, <see cref="ChangeFeedHostOptions.RetryDelay"/>,
+    /// <see cref="ChangeFeedHostOptions.MaxRetryDelay"/>,
+    /// <see cref="ChangeFeedHostOptions.MaxQuarantinedDocumentBytes"/> and
+    /// <see cref="ChangeFeedHostOptions.QuarantineTimeToLive"/>. They have the same limits as in a host. For a single
+    /// attempt, set <see cref="ChangeFeedHostOptions.MaxAttempts"/> to 1.</param>
     /// <param name="quarantineStore">The quarantine store.</param>
     /// <param name="classifier">The failure classifier.</param>
     /// <param name="metrics">The metrics.</param>
     /// <param name="timeProvider">The time provider, which also times the retry delays.</param>
     /// <param name="logger">The logger.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="processorName"/> is empty or white space, or a setting in
+    /// <paramref name="options"/> is outside its limits. The message names each such setting.</exception>
     public ChangeFeedBatchProcessor(
         string processorName,
         ChangeFeedHostOptions options,
@@ -60,6 +72,11 @@ public sealed class ChangeFeedBatchProcessor
         ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
+
+        if (BatchSettingsValidation.FindFailures(options) is { } failures)
+        {
+            throw new ArgumentException(string.Join(' ', failures), nameof(options));
+        }
 
         _processorName = processorName;
         _options = options;
@@ -85,6 +102,9 @@ public sealed class ChangeFeedBatchProcessor
     /// interrupts the quarantine store, whatever the store throws is thrown instead.</exception>
     /// <exception cref="ChangeFeedBatchFailedException">An item still failed transiently after
     /// <see cref="ChangeFeedHostOptions.MaxAttempts"/> attempts.</exception>
+    /// <exception cref="InvalidOperationException">The options were changed after the constructor checked them, and a
+    /// setting is now outside its limits. No item was processed or quarantined. A quarantine store can also throw this
+    /// exception.</exception>
     public async Task ProcessBatchAsync(
         IChangeFeedItemProcessor itemProcessor,
         string leaseToken,
@@ -97,6 +117,11 @@ public sealed class ChangeFeedBatchProcessor
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            if (BatchSettingsValidation.FindFailures(_options) is { } failures)
+            {
+                throw new InvalidOperationException(string.Join(' ', failures));
+            }
 
             foreach (var document in changes)
             {
