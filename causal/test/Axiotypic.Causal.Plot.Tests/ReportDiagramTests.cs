@@ -151,7 +151,8 @@ public sealed class ReportDiagramTests
         Assert.Same(side, Assert.Single(intervention.Arrows).To);
         Assert.Throws<ArgumentException>("question", () => _diagram.AdjustmentView(question));
         Assert.Throws<ArgumentException>("report", () => _diagram.Highlight(question.CheckAdjustment()));
-        Assert.Throws<ArgumentException>(() => _diagram.Intervene(treatment, 1));
+        Assert.Throws<ArgumentException>("treatment", () => _diagram.Intervene(treatment, 1));
+        Assert.Throws<ArgumentNullException>("treatment", () => _diagram.Intervene(null!, 1));
         Assert.Throws<ArgumentOutOfRangeException>("value", () => diagram.Intervene(treatment, double.NaN));
         Assert.Throws<InvalidOperationException>(() => diagram.AdjustmentView());
     }
