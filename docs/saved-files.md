@@ -1045,8 +1045,9 @@ is not in the list still stands between its neighbors, so they form no pair.
 the list too, as they are after every fit. The error for a wrong pair gives its place and not the pair.
 
 **One first step for each version.** Version 1 has only a `wordCounter` and version 2 only a `wordAndPairCounter`. The
-other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file is still
-version 2, so `FittedWordCounter.IncludesPairs` is the same after loading.
+other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file still
+has a `wordAndPairCounter`, so `FittedWordCounter.IncludesPairs` is the same after loading. Without word weights, that
+file is version 2.
 
 | Option for pairs | Result |
 | --- | --- |
@@ -1069,8 +1070,8 @@ pair in d of the n training documents.
 **Prediction.** For a word that occurs k times in a document, the value is (1 + ln k) times its weight. The row is then
 divided by the square root of the sum of its squares. A row of zeros stays as it is.
 
-**Checks.** Each weight is from 1, for a word in every training document, to 1 + ln 2³¹, which is about 22.49. No fit
-gives a larger one, because the number of documents is at most 2³¹ − 1. The file does not hold n, so the reader cannot
+**Checks.** Each weight is from 1, for a word in every training document, to 1 + ln 2³⁰, which is about 21.79. No fit
+gives a larger one, because d is at least 1 and n is at most 2³¹ − 1. The file does not hold n, so the reader cannot
 check that all the weights come from the same number of documents.
 
 **Always weights, and never scales.** Version 3 without a `wordWeighter`, or with a `sparseScaler`, gives

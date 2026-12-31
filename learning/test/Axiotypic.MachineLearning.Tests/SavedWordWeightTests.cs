@@ -131,6 +131,18 @@ public sealed class SavedWordWeightTests
     }
 
     [Fact]
+    public void APlanThatKeepsNoPairsStillGivesVersionThree()
+    {
+        string[] documents = ["red blue", "blue red"];
+        var fitted = TextPipeline.Start(Transforms.CountWordsAndPairs(2)).Then(Transforms.WeightWords())
+            .Then(Regressors.SparseRidge(1)).Fit(documents, [1, 2], cancellationToken: Token);
+        Assert.Equal(["blue", "red"], fitted.WordCounter.Words);
+        var bytes = Save(fitted.Save);
+        Assert.Equal(3, VersionOf(bytes));
+        Assert.True(LoadRegression(bytes).WordCounter.IncludesPairs);
+    }
+
+    [Fact]
     public void AChosenThresholdStaysWithTheWeights()
     {
         string[] documents = ["cheap seat", "quiet seat", "cheap", "quiet room"];
@@ -149,13 +161,14 @@ public sealed class SavedWordWeightTests
     [Fact]
     public void EveryWeightThatAFitCanGiveIsRead()
     {
-        // A word in every document, and one in none of the largest possible number of them
-        var largest = Math.Log(1.0 + int.MaxValue) + 1;
-        Assert.InRange(largest, 22.48, 22.49);
+        // A word in every document, and one in a single document of the largest possible number of them. The counter keeps
+        // no word that is in none.
+        var largest = Math.Log((1.0 + int.MaxValue) / 2) + 1;
+        Assert.InRange(largest, 21.79, 21.80);
         var bytes = Wrap("none", RegressionStart + WordsStep + WeighterStep + RidgeStep, [Vector("weights", 1, largest, 1), s_slopes]);
         Assert.Equal([1, largest, 1], LoadRegression(bytes).Weighter!.Weights);
 
-        foreach (var weight in new[] { Math.BitDecrement(1.0), Math.BitIncrement(largest), 0, -3, 1e200, double.NaN, double.PositiveInfinity })
+        foreach (var weight in new[] { Math.BitDecrement(1.0), Math.BitIncrement(largest), 22, 0, -3, 1e200, double.NaN, double.PositiveInfinity })
         {
             foreach (var load in Loads(3, WordsStep + WeighterStep, Vector("weights", 3, weight, 4)))
             {

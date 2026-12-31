@@ -319,6 +319,7 @@ public sealed class SavedTextClassifierTests
             .Then(SparsePipeline.Start(Transforms.ScaleSparse()).Then(Classifiers.Logistic(1)))
             .Fit(s_notes, s_noteLabels, cancellationToken: Token);
         AssertNoBytes("UnknownStep. ", nested.Save);
+        Assert.Throws<ArgumentNullException>("destination", () => nested.Save(null!));
         Assert.Throws<NotSupportedException>(() => nested.TrainingData);
 
         static void AssertNotSaved(string start, FittedTextClassificationPipeline<LogisticClassificationModel> pipeline) =>

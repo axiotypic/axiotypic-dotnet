@@ -20,8 +20,8 @@ internal static class SparsePipelineFormat
     private static readonly SavedFormat s_format = new("axiotypic.sparse-pipeline", 1, SavedElementType.Float64);
     private static readonly SavedFormat[] s_textFormats = TextFormats("axiotypic.text-pipeline");
 
-    // No fit gives a larger weight. It is that of a word in none of the largest possible number of documents.
-    private static readonly double s_largestWeight = WordWeighter.WeightOf(int.MaxValue, 0);
+    // No fit gives a larger weight, because each word that the counter keeps is in at least one document.
+    private static readonly double s_largestWeight = WordWeighter.WeightOf(int.MaxValue, 1);
 
     /// <summary>Gets the three versions of a format for documents, oldest first.</summary>
     /// <remarks>Version 2 counts pairs of words too, and version 3 weights the words. A pipeline with neither still gives a
@@ -240,7 +240,7 @@ internal static class SparsePipelineFormat
         var weights = PipelineFormat.Finite(file, field, features);
         return Array.TrueForAll(weights, weight => weight >= 1 && weight <= s_largestWeight)
             ? new FittedWordWeighter(weights)
-            : throw field.Invalid("numbers from 1 to 22.49");
+            : throw field.Invalid("numbers from 1 to about 21.79");
     }
 
     public static void Write(StepWriter writer, FittedSparseScaler scaler)
