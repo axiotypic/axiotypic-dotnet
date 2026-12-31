@@ -28,6 +28,8 @@ this page. Most commands take one to four minutes on four cores. `published`, `c
 | `pilot 201 8 golf_data_new.txt` | [pilot.csv](pilot.csv) |
 | `forms 1 6` and `forms 101 6` | [forms-first.csv](forms-first.csv) and [forms-fresh.csv](forms-fresh.csv) |
 | `refits 101 6` | [refits.csv](refits.csv) |
+| `repairs 201 12` | [repairs.csv](repairs.csv) |
+| `depth 201 8` | [depth.csv](depth.csv) |
 | `library 1 6` | [library.csv](library.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
 
@@ -45,6 +47,9 @@ The files come from .NET 11.0.1, Release build, on Linux x64 with an Intel Xeon 
 differently, so a fit near a limit can pass on one and fail on the other. A reviewer ran one dataset on Windows x64. The
 fit with a Cauchy prior on dataset 201 passed there and failed here. Compare totals across datasets, and not single
 fits.
+
+The files `repairs.csv` and `depth.csv` came later, after a [change to the sampler][sampler-change]. The same seed now gives
+other draws, so compare fits within one of these files, and not with the older ones.
 
 The trial reads the model graph through library internals, because no public call returns it.
 
@@ -159,6 +164,24 @@ the observed one.
 [Power-scaling sensitivity](../../bayesian/Priors.md) alone would not find a conflict between prior and data. Both of
 its numbers were above 0.05 in 49 of the 143 sound fits that had them, because many small models depend on their priors.
 The rule also asks whether the observed mean is extreme under the prior.
+
+## A higher depth limit
+
+A trajectory stops after 10 doublings by default, which allows 1,023 steps. We fitted six faults that had reached this
+limit again, with a limit of 10 and of 12. The higher one allows 4,095 steps. The table covers the fits that reached the
+limit of 10. The noncentered groups with strong data no longer did. We left out the golf model and the one with two faults.
+
+| Fault | Fits | Passed with 12 | Passed with the intended fix | Steps per draw, limit 10 | Limit 12 | Fix |
+| --- | --- | --- | --- | --- | --- | --- |
+| Year not centered | 8 | 6 | 8 | 634 | 1,030 | 5.83 |
+| Two predictors that are nearly equal | 8 | 8 | 8 | 726 | 896 | 5.65 |
+| Only the sum of two parameters matters | 8 | 1 | 8 | 378 | 568 | 3.22 |
+| A predictor separates all outcomes, Cauchy priors | 6 | 0 | 6 | 45.2 | 40.1 | 5.63 |
+| 100 rows in each group, noncentered | 1 | 0 | 1 | 132 | 135 | 7 |
+
+The higher limit repaired 15 of 31 fits, and the intended fix repaired all 31. A longer path can cross a narrow posterior,
+so a higher limit can help, but it costs much more. With the year, each draw took 1,030 steps, against 6 after centering.
+So the advice names the change to the model first, and the depth limit last.
 
 ## Examples from "Bayesian workflow"
 
@@ -534,6 +557,38 @@ Both forms have the same posterior. In the 68 pairs of both sets where both pass
 gap had a root mean square of 0.89 Monte Carlo standard errors, and the largest was 2.4. Chance predicts about 1. The
 two fits of a pair share the data and not the sampler's random numbers.
 
+### Which change repairs a hierarchy?
+
+The tables above suggest that the warnings of a failed fit show which form to try. Of the 81 centered fits that failed,
+75 had divergences, and the noncentered form passed for 70 of those. Of the 72 noncentered fits that failed, 70 had only
+R-hat or ESS warnings, and the centered form passed for 67 of those.
+
+We saw this after the fact, so we set a limit and ran 12 new datasets for each setting. In each of the two groups, at
+least 80% had to pass in the other form. We also tried four changes to the settings of each failed fit. *Another seed*
+changes only the sampler's random numbers. It is the control, because some failures would pass a second time anyway.
+
+| Failed form | Warnings | Fits | Another seed | Target 0.95 | Target 0.99 | Four times longer | Other form |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Centered | Divergences and others | 58 | 0 | 2 | 1 | 1 | 57 |
+| Centered | Divergences only | 14 | 3 | 5 | 7 | 3 | 14 |
+| Centered | Low E-BFMI, without divergences | 3 | 0 | 1 | 0 | 0 | 3 |
+| Centered | Only R-hat or ESS | 3 | 0 | 2 | 0 | 0 | 3 |
+| Noncentered | Only R-hat or ESS | 61 | 5 | 5 | 6 | 43 | 61 |
+| Noncentered | Divergences only | 4 | 4 | 4 | 4 | 3 | 0 |
+
+- **Both predictions held.** The other form passed for 71 of 72 centered fits with divergences, and for all 61
+  noncentered fits with only R-hat or ESS warnings.
+- **A higher target did little for the centered form.** With divergences, 0.99 repaired 8 of 72 and another seed
+  repaired 3. Even when divergences were the only warning, the noncentered form did better.
+- **Running longer helps a noncentered fit that is slow.** It repaired 43 of 61, at four times the cost.
+- **A few divergences in the noncentered form need another answer.** The centered form passed for none of these 4 fits.
+  Every one passed with another seed, so they cannot show that a higher target helped. An [older study][acceptance] can.
+  In 144 fits of a noncentered model, 15 had divergences at a target of 0.9, and 3 at 0.95.
+
+The advice of `CheckSampling` follows these results. All the fits in this test have normal data and one level of groups.
+Two of the [unseen models](#unseen-models) agree. All 8 centered fits of success rates had divergences, and 7 passed in the
+noncentered form. No noncentered fit with 100 rows in each group had one, and all 8 passed in the centered form.
+
 ## `GroupEffects`
 
 A group effect can be sampled in three ways, and the choice of words matters here. Call the population intercept β and
@@ -602,11 +657,13 @@ tries, the better the winner looks and the worse it is.
   no other there has more than 32. The test on models from other people goes up to 175.
 - Two fixes, for the year and for the mixture, also change a prior. They do not show that new coordinates alone suffice.
 
+[acceptance]: ../../notes/performance/nuts-target-acceptance/README.md
 [article]: https://arxiv.org/abs/2011.01808
 [book]: https://avehtari.github.io/Bayesian-Workflow/
 [chain-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8221536128
 [second-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8224751835
 [third-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8227334171
+[sampler-change]: https://github.com/axiotypic/axiotypic-dotnet/pull/1569
 [test-programs]: https://github.com/axiotypic/axiotypic-dotnet/commit/f70bd77a64d5292fc6c5c084a7359ada3b8b145e2245147095d45e5a34f387cb
 [golf]: https://mc-stan.org/learn-stan/case-studies/golf.html
 [posteriordb]: https://github.com/stan-dev/posteriordb
