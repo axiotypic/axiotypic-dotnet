@@ -81,6 +81,9 @@ public sealed partial class Model
             values[i] = supports[i].Values(Functions.Gather(coordinates, [i]));
         }
 
-        return Functions.Concat(values);
+        var joined = Functions.Concat(values);
+        // Reassembling a parameter with different bounds must keep its group keys and element order.
+        return coordinates.Dimension is null ? joined
+            : new Expr(Operation.Concat, joined.Length, joined.Left, joined.Right, dimension: coordinates.Dimension);
     }
 }

@@ -371,6 +371,71 @@ public sealed class ProcessEndingTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
+    // A disk can hold up a process while it starts another, which then first shows up after the last look at the tree. The
+    // system passes a signal on to that one, but only a signal for the whole group. No test can hold a process there, so the
+    // next two use one whose starter has ended. The tree does not show that either, and only such a signal reaches it.
+    [Fact]
+    public async Task What_the_tree_does_not_show_starts_nothing_during_the_stop()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var directory = new TestDirectory();
+        var (go, late) = (Path.Combine(directory.FullName, "go"), Path.Combine(directory.FullName, "late"));
+        const string Hidden = "echo $$; until [ -e \"$0\" ]; do sleep 0.01; done; setsid sleep 30 & echo $! > \"$1\"";
+        using var program = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "sh -c 'sh -c \"$0\" \"$1\" \"$2\" &' \"$0\" \"$1\" \"$2\"; exec sleep 30", Hidden, go, late])
+        {
+            StartDetached = true,
+            RedirectStandardOutput = true,
+        })!;
+        var hidden = int.Parse((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
+
+        var isInReach = LinuxProcessTree.Kill(program, [], Progress, limit: TimeSpan.FromSeconds(20));
+
+        Assert.True(isInReach);
+        await TestProgram.AssertEndedAsync(program.Id, hidden);
+        Assert.False(File.Exists(late), "It started a program that nothing links to the run.");
+
+        // The stop takes long enough for the hidden one to go on, if it can.
+        StopProgress Progress(int id)
+        {
+            if (!File.Exists(go))
+            {
+                File.Create(go).Dispose();
+                _ = SpinWait.SpinUntil(() => File.Exists(late), TimeSpan.FromMilliseconds(500));
+            }
+
+            return LinuxProcess.GetStopProgress(id);
+        }
+    }
+
+    // It is in another session, so a signal for the program's own session does not reach it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cancellation_reaches_what_the_tree_does_not_show_in_another_session(bool isAsked)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var directory = new TestDirectory();
+        using var cancellation = new CancellationTokenSource();
+        var asked = Path.Combine(directory.FullName, "asked");
+        const string Hidden = "trap \"echo asked > \\\"$0\\\"; exit\" TERM; echo id $$; while :; do sleep 0.05; done";
+        // The run waits for this one, so the hidden one has the time to answer.
+        const string Leader = "trap 'until [ -e \"$1\" ]; do sleep 0.05; done; exit' TERM; sh -c 'sh -c \"$0\" \"$1\" &' \"$0\" \"$1\"; while :; do sleep 0.05; done";
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(
+            new ProcessCommand("/bin/sh", ["-c", "setsid sh -c \"$0\" \"$1\" \"$2\" & wait", Leader, Hidden, asked])
+            {
+                GracePeriod = isAsked ? TimeSpan.FromSeconds(10) : TimeSpan.Zero,
+                StopTimeout = s_longStop,
+                // Its number, so it is ready.
+                OnLine = _ => cancellation.Cancel(),
+            },
+            cancellation.Token).InTime());
+
+        await TestProgram.AssertEndedAsync(Assert.Single(TestProgram.Ids(exception.Result)));
+        Assert.Equal(isAsked, File.Exists(asked));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
     [Fact]
     public void A_process_is_at_rest_once_all_of_its_threads_have_stopped()
     {
@@ -396,7 +461,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var blocked, out var starved);
         var progress = new SlowProgress { [blocked] = (StopProgress.Blocked, Timeout.InfiniteTimeSpan), [starved] = (StopProgress.Running, TimeSpan.FromMilliseconds(500)) };
 
-        var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromSeconds(20), LinuxProcess.Running);
+        var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromSeconds(20));
 
         Assert.True(isInReach);
         Assert.Contains(starved, progress.AtRest);
@@ -409,7 +474,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var blocked, out var other);
         var checks = 0;
 
-        var isInReach = LinuxProcessTree.Kill(program, [], Progress, limit: TimeSpan.FromSeconds(20), LinuxProcess.Running);
+        var isInReach = LinuxProcessTree.Kill(program, [], Progress, limit: TimeSpan.FromSeconds(20));
 
         Assert.True(isInReach);
         Assert.Equal(3, checks);
@@ -428,61 +493,6 @@ public sealed class ProcessEndingTests
         }
     }
 
-    // A process that is blocked while it starts another one finishes that before it stops. Here it does so just after a look
-    // that found nothing, once the time to wait for it is used up.
-    [Fact]
-    public async Task A_kill_finds_what_a_blocked_process_started_after_a_look()
-    {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
-        const int StopSignal = 19;
-        const int ContinueSignal = 18;
-        // It is in the session of this test, as in the terminal, so the kill cannot use its process group.
-        using var program = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "read line; setsid sh -c 'echo $$; exec sleep 30' & wait"])
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-        })!;
-        int? started = null;
-
-        var isInReach = LinuxProcessTree.Kill(
-            program, [], id => started is null ? StopProgress.Blocked : LinuxProcess.GetStopProgress(id), limit: TimeSpan.FromSeconds(20), Look);
-
-        Assert.True(isInReach);
-        await TestProgram.AssertEndedAsync(program.Id, Assert.NotNull(started));
-
-        IEnumerable<LinuxProcess> Look()
-        {
-            List<LinuxProcess> found = [.. LinuxProcess.Running()];
-            if (started is null)
-            {
-                Assert.True(UnixSignal.Send(program.Id, ContinueSignal));
-                program.StandardInput.WriteLine();
-                started = int.Parse(program.StandardOutput.ReadLine()!, CultureInfo.InvariantCulture);
-                Assert.True(UnixSignal.Send(program.Id, StopSignal));
-            }
-
-            return found;
-        }
-    }
-
-    // Linux gives a signal for a process group also to a child that one of the group is just starting. No look can find that
-    // child yet. A test cannot block a process at that point, so this checks that the signal is for the whole group.
-    [Fact]
-    public async Task A_kill_reaches_a_whole_process_group_in_another_session()
-    {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
-        // The parent of the first "sleep" has ended, so only the group links it to the program.
-        const string Group = "(sleep 30 & echo $!); echo $$; exec sleep 30";
-        using var program = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "setsid sh -c \"$0\" & wait", Group]) { RedirectStandardOutput = true })!;
-        var other = int.Parse((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
-        var leader = int.Parse((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
-
-        var isInReach = LinuxProcessTree.Kill(program, [], LinuxProcess.GetStopProgress, limit: TimeSpan.FromSeconds(20), LinuxProcess.Running);
-
-        Assert.True(isInReach);
-        await TestProgram.AssertEndedAsync(program.Id, leader, other);
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -491,7 +501,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var first, out var second);
         var denied = denyParent ? program.Id : first;
 
-        var isInReach = LinuxProcessTree.Kill(program, [], Inspect, limit: TimeSpan.FromSeconds(20), LinuxProcess.Running);
+        var isInReach = LinuxProcessTree.Kill(program, [], Inspect, limit: TimeSpan.FromSeconds(20));
 
         Assert.False(isInReach);
         await TestProgram.AssertEndedAsync(program.Id, first, second);
@@ -505,7 +515,7 @@ public sealed class ProcessEndingTests
         using var program = StartWithTwoChildren(out var running, out var other);
         var progress = new SlowProgress { [running] = (StopProgress.Running, Timeout.InfiniteTimeSpan) };
 
-        var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromMilliseconds(50), LinuxProcess.Running);
+        var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromMilliseconds(50));
 
         Assert.False(isInReach);
         await TestProgram.AssertEndedAsync(program.Id, running, other);

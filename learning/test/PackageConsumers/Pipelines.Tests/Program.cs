@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics.Tensors;
+using System.Threading;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning;
 using Axiotypic.Numerics.LinearAlgebra;
@@ -168,10 +169,47 @@ using (var file = new MemoryStream())
     Console.WriteLine("text classifier: the saved selection keeps its decisions");
 }
 
+// Three classes with the shares 1/2, 1/4 and 1/4. The loss is 1.5 ln 2, and every prediction is A.
+var classes = new ClassLabels("A", "B", "C");
+string[] observed = ["A", "A", "B", "C"];
+var classRows = Matrix([1d, 2, 3, 4], 1);
+var shares = Classifiers.ClassShares(classes);
+var fittedShares = shares.Fit(classRows, observed);
+var classChances = fittedShares.PredictProbabilities(classRows);
+Near("class share", 0.25, classChances[3, 2]);
+Near("class log loss", 1.5 * Math.Log(2), Metrics.MulticlassLogLoss(observed, classChances, classes));
+var decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.PredictLabels(classRows), classes);
+Near("class accuracy", 0.5, decisions.Accuracy);
+Near("B predicted as A", 1, decisions.GetCount("B", "A"));
+
+// Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
+var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), shares, Matrix([1d, 2, 3, 4, 5], 1),
+    ["A", "B", "A", "C", "B"], Splits.FromAssignments([0, 1, -1, -1, -1]));
+Near("held-out class share", 0.25, folds.Probabilities[1, 1]);
+Near("held-out class log loss", 2 * Math.Log(2), folds.PooledScore);
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);
 Near("decimal query", 4.5, numeric.Predict(Matrix([2m], 1))[0]);
+
+// Two clusters with the means 1 and 9, from a seed and from given centers. The row 5 is halfway, so the first center wins.
+var visits = Matrix([0d, 2, 8, 10], 1);
+var clusters = Clusterers.KMeans(clusters: 2).Fit(visits, new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 });
+Near("k-means sum", 4, clusters.SumOfSquaredDistances);
+Near("k-means centers", 9, Math.Max(clusters.Centers[0, 0], clusters.Centers[1, 0]));
+var given = Clusterers.KMeansFrom(Matrix([0d, 10], 1)).Fit(visits);
+Near("first given center", 1, given.Centers[0, 0]);
+Near("cluster of a tie", 0, given.Assign(Matrix([5d], 1))[0]);
+Near("cluster of a float query", 1, given.AssignNumeric(Matrix([6f], 1))[0]);
+CheckClusters("k-means", Matrix([4d, 5, 6], 1), given.Assign, given.Save, file => KMeansModel.Load(file).Assign);
+
+// The rows lie on a line, so one component keeps everything. The new row (5, 5) is their mean, which is halfway.
+var projected = ProjectionPipeline.Start(Transforms.PrincipalComponents(count: 1)).Then(Clusterers.KMeansFrom(Matrix([-6d, 6], 1)))
+    .Fit(Matrix([0d, 0, 2, 2, 8, 8, 10, 10], 2));
+Near("projected center", Math.Sqrt(32), projected.Model.Centers[1, 0]);
+CheckClusters("clusters after a projection", Matrix([4d, 4, 5, 5, 6, 6], 2), projected.Assign, projected.Save,
+    file => FittedKMeansPipeline.Load(file).Assign);
 
 // Leave one row out. The other two targets have means 4, 2.5 and 2.5.
 var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
@@ -228,6 +266,23 @@ static void CheckClassifier(string label, double[] probabilities, double[] label
     {
         throw new InvalidOperationException($"{label}: the loaded classifier differs from the saved one.");
     }
+}
+
+// The new rows must get the clusters 0, 0 and 1.
+static void CheckClusters(string label, Tensor<double> rows, Func<Tensor<double>, CancellationToken, int[]> assign,
+    Action<Stream, SavedFileLimits?> save, Func<Stream, Func<Tensor<double>, CancellationToken, int[]>> load)
+{
+    using var file = new MemoryStream();
+    save(file, null);
+    file.Position = 0;
+    var loaded = load(file);
+    if (!assign(rows, CancellationToken.None).AsSpan().SequenceEqual([0, 0, 1]) ||
+        !loaded(rows, CancellationToken.None).AsSpan().SequenceEqual([0, 0, 1]))
+    {
+        throw new InvalidOperationException($"{label}: a row has the wrong cluster.");
+    }
+
+    Console.WriteLine($"{label}: 0 0 1");
 }
 
 static void Check<TModel>(string label, FittedPipeline<TModel> model, Tensor<double> rows, double expected,

@@ -418,6 +418,9 @@ let readJsonLines path ct =
   `bigint`. Declare the type that the numbers have, and convert it in the schema.
 - **A broken line stops the read.** So does a value that DuckDB cannot convert, such as `"oops"` for a number. DuckDB
   finds the error before Import sees the row, so `ReadWithReport` cannot skip it.
+- **An ordered category arrives as text.** DuckDB does not read the levels, their order or the value labels. Declare them
+  again in .NET, or exchange an Arrow file. The [Parquet study](../numerics/benchmarks/ParquetExchange/README.md) compares
+  the two routes to and from Python.
 
 ## Excel
 

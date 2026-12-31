@@ -31,12 +31,6 @@ how each system asks. This changes what a caller can see on Linux and macOS:
 After Ctrl+C, a program that `RunInTerminalAsync` started gets the same time, on Windows too. The run used to kill it
 while it was still dealing with Ctrl+C.
 
-### Programs that a stop missed on Linux
-
-A run that was canceled or timed out could leave a program running if another one was starting it at that moment. The run
-then waited until `StopTimeout`, and `IsStopIncomplete` was `true`. The stop now finds such a program. It also stops what
-shares a process group with a program that it finds, even in another session.
-
 ### Messages while progress shows
 
 A command can write to `parsed.InvocationConfiguration.Error` while a `ProgressDisplay` runs. The text used to end up in

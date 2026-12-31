@@ -77,20 +77,6 @@ public sealed class GracePeriodTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
-    // It is in another session and its parent has ended, so only the process group links it to the program.
-    [Fact]
-    public async Task What_shares_a_group_with_a_program_that_the_run_finds_can_clean_up_too()
-    {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
-        const string Group = "(\"$0\" clean-up:300 &); exec sleep 30";
-
-        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
-            new ProcessCommand("/bin/sh", ["-c", "setsid sh -c \"$0\" \"$1\" & wait", Group, TestProgram.FullPath]), s_long));
-
-        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
-        Assert.False(exception.Result.IsStopIncomplete);
-    }
-
     // The shell ends at once, and each job is then in a process group without a parent in the session. If a job is still paused
     // at that time, Linux sends it SIGHUP, which ends most programs. With many jobs, one of them would be.
     [Fact]
@@ -201,7 +187,9 @@ public sealed class GracePeriodTests
     [Fact]
     public async Task Ctrl_C_lets_a_program_in_the_terminal_clean_up_and_asks_it_once()
     {
-        using var tool = StartTool("stop-in-terminal:20000", "press-and-clean-up:300");
+        // The tool must notice the Ctrl+C before the program has cleaned up and ended with 0. Otherwise the run succeeds, and is
+        // not canceled. On a busy computer that can take a second.
+        using var tool = StartTool("stop-in-terminal:20000", "press-and-clean-up:3000");
 
         Assert.Equal(["ready", "asked by SIGINT", "clean", "canceled, exit code 0, complete"], await ReadToEndAsync(tool));
     }
