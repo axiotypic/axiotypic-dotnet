@@ -14,7 +14,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// choice of values explains the observations. To obtain the posterior density, multiply the prior density
 /// by the likelihood and divide by the integral of that product over all parameter values.
 /// The integral must be positive and finite. This division makes the total probability one.
-/// <see cref="Sample"/> generates approximate posterior draws.
+/// <see cref="Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/> generates approximate posterior draws.
 /// <para>
 /// A declaration builds a calculation. For example, <see cref="Parameter(string, RealDistribution, Dimension?)"/>
 /// returns an <see cref="Expr"/> that stands for the unknown value. Read its draws by name from the resulting
@@ -550,7 +550,8 @@ public sealed partial class Model
     /// <param name="options">The seed, number of chains and settings for each chain.</param>
     /// <param name="initialPositions">
     /// One starting vector per chain, copied in unconstrained coordinate order, or null for random starts.
-    /// For example, start a probability at 0.5 by supplying its log odds, zero.
+    /// For example, start a probability at 0.5 by supplying its log odds, zero. To give the probability itself, use
+    /// <see cref="Sample(NutsOptions, ReadOnlySpan{IReadOnlyDictionary{string, double[]}}, CancellationToken)"/>.
     /// </param>
     /// <param name="cancellationToken">Cancels the fit without returning partial chains.</param>
     /// <returns>One joint draw of the parameters and named calculations per retained step of each chain.</returns>
@@ -564,6 +565,72 @@ public sealed partial class Model
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
         => Compile().Sample(options, initialPositions, cancellationToken);
+
+    /// <summary>Fits the model with chains that start at values on the scales of the model.</summary>
+    /// <remarks>
+    /// Name only the parameters that need a start. The library converts each value to the scale of the sampler. It draws the
+    /// other parameters at random, as <see cref="Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/> does. If the
+    /// density is not finite at a start, the chain keeps your values and draws the others again, up to 100 times in all. A set
+    /// that names every parameter gets one try.
+    /// <para>
+    /// R-hat compares chains that began apart. If you give every chain the same values, it is less able to show that they all
+    /// missed a region. Give each chain its own values if you can.
+    /// </para>
+    /// <para>
+    /// Give an array with one number for a single parameter. Give a vector in the order of its elements, coefficients in the
+    /// order of the columns, and proportions as shares that add up to one. These are the scales and the order of the draws.
+    /// </para>
+    /// </remarks>
+    /// <param name="options">The seed, number of chains and settings for each chain.</param>
+    /// <param name="startingValues">
+    /// One set of values for all chains, or one set per chain. A set pairs the names of parameters with their values.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the fit without returning partial chains.</param>
+    /// <returns>One joint draw of the parameters and named calculations per retained step of each chain.</returns>
+    /// <example>
+    /// Five groups of 60 people recalled a list after 0 to 14 days. Every chain starts with a recall of 0.85 on day 0 and a
+    /// loss rate of 0.1 per day.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    /// double[] days = [0, 1, 3, 7, 14];
+    /// var model = new Model();
+    /// var start = model.Parameter("start", new Uniform(0, 1));
+    /// var rate = model.Parameter("rate", new Exponential(1));
+    /// model.Observe("recalled", new Binomial(start * Functions.Exp(-rate * days)), Response.Binomial([51, 44, 35, 22, 12], 60));
+    /// var first = new Dictionary&lt;string, double[]&gt; { ["start"] = [0.85], ["rate"] = [0.1] };
+    /// var fit = model.Sample(new NutsOptions(1), [first]);
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let days = [| 0.; 1.; 3.; 7.; 14. |]
+    /// let model = Model()
+    /// let start = model.Parameter("start", Uniform(0., 1.))
+    /// let rate = model.Parameter("rate", Exponential 1.)
+    /// let recall = start * Functions.Exp(-rate * days)
+    /// model.Observe("recalled", Binomial recall, Response.Binomial([| 51; 44; 35; 22; 12 |], 60))
+    /// let first = readOnlyDict [ "start", [| 0.85 |]; "rate", [| 0.1 |] ]
+    /// let fit = model.Sample(NutsOptions 1UL, [| first |])
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The options are null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The settings are invalid, or a chain finds no valid start. A set names something that is not a parameter, or gives a
+    /// parameter the wrong number of values or a value outside its range. The number of sets is neither one nor the number of
+    /// chains.
+    /// </exception>
+    /// <exception cref="ArithmeticException">A named calculation gives a nonfinite result on a retained draw.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit.</exception>
+    /// <exception cref="InvalidOperationException">The graph cannot compile or the density leaves an element of a
+    /// <see cref="FreeParameter"/> unused in direct gathers.</exception>
+#pragma warning disable RS0026 // The required starting values separate the overloads. No call without them can select this one.
+    [OverloadResolutionPriority(-1)] // A null or an empty list by position keeps the meaning that it had before.
+    public Posterior Sample(NutsOptions options, ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues,
+        CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+        => Compile().Sample(options, startingValues, cancellationToken);
 
     /// <summary>Captures the current graph and parameter order for concurrent evaluation.</summary>
     /// <remarks>Later declarations affect only new compilations. Reuse the result to fit the same model again.</remarks>

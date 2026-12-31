@@ -1,8 +1,8 @@
 # Control the sampler
 
-Start with the default settings. The first five sections change the target acceptance, explain chains that disagree, keep
-a record of a run, follow its progress and refit a failed model to simulated data. The next four use the parts of the
-No-U-Turn Sampler (NUTS) directly. The last says which random numbers each operation uses.
+Start with the default settings. The first sections change the target acceptance, explain chains that disagree, choose
+where the chains start, keep a record of a run, follow its progress and refit a failed model to simulated data. The next
+four use the parts of the No-U-Turn Sampler (NUTS) directly. The last says which random numbers each operation uses.
 
 ## Choose a target acceptance
 
@@ -74,7 +74,7 @@ printfn "%O" comparison              // The measures, their limits and the advic
 | --- | --- | --- |
 | `None` | The largest R-hat is at most 1.1 | Read the warnings from `CheckSampling`, whose limit is stricter |
 | `RowsAgree` | The chains stayed apart, and they fit every observed row equally well | Run longer first, then see below |
-| `Stuck` | At least one chain stayed in a region that is far less probable than another | Start from better points, or use a prior that rules the region out |
+| `Stuck` | At least one chain stayed in a region that is far less probable than another | [Start from better points](#choose-where-the-chains-start), or use a prior that rules the region out |
 | `RowsDiffer` | The chains stayed apart, and their regions explain the rows differently | Report each answer, or add what the model leaves out |
 | `Unknown` | The measures do not show why, or they conflict | Check for slow movement first. Run longer, or write the model in another form |
 
@@ -121,6 +121,86 @@ Five cautions apply:
 - **Look at a chain that was left out.** Its value in `LogProbabilities` is NaN, because its two halves disagree. It can
   be the only chain that found the most probable region.
 - **It never drops or reweights a chain.** Neither should you, unless you know why the chain is wrong.
+
+## Choose where the chains start
+
+Each chain starts at its own random point. If the answer lies far from all of these points, a chain can stop in a region
+that explains the data badly and never leave it. `CompareChains` then says `Stuck`. If you know roughly what a parameter
+must be, give the chains that value.
+
+Suppose 60 people try to recall a list on each of five days. A share `start` of them recall it at once, and the share
+then falls at a constant `rate` per day. The counts are invented. On day 0, 51 of 60 people recalled the list, which is
+0.85. After a week 22 did, which is fewer than half of the 51. So the share falls by about a tenth per day.
+
+```csharp
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Bayesian.Functions;
+
+double[] days = [0, 1, 3, 7, 14];
+var model = new Model();
+var start = model.Parameter("start", new Uniform(0, 1));
+var rate = model.Parameter("rate", new Exponential(1));
+model.Observe("recalled", new Binomial(start * Exp(-rate * days)), Response.Binomial([51, 44, 35, 22, 12], 60));
+
+var first = new Dictionary<string, double[]> { ["start"] = [0.85], ["rate"] = [0.1] };
+var fit = model.Sample(new NutsOptions(1), [first]);
+```
+
+```fsharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Bayesian.Functions
+
+let days = [| 0.; 1.; 3.; 7.; 14. |]
+let model = Model()
+let start = model.Parameter("start", Uniform(0., 1.))
+let rate = model.Parameter("rate", Exponential 1.)
+let share = start * Exp(-rate * days)
+model.Observe("recalled", Binomial share, Response.Binomial([| 51; 44; 35; 22; 12 |], 60))
+
+let first = readOnlyDict [ "start", [| 0.85 |]; "rate", [| 0.1 |] ]
+let fit = model.Sample(NutsOptions 1UL, [| first |])
+```
+
+**Give each chain its own values if you can.** One set, as here, starts every chain at the same point. R-hat compares
+chains that began apart. If they all begin together, it is less able to show that they missed a region. To give each
+chain its own set, pass one per chain:
+
+```csharp
+var apart = new[] { 0.05, 0.1, 0.15, 0.2 }
+    .Select(value => new Dictionary<string, double[]> { ["rate"] = [value] }).ToArray();
+var spread = model.Sample(new NutsOptions(1) { Chains = 4 }, apart);
+```
+
+```fsharp
+let apart = [| for value in [ 0.05; 0.1; 0.15; 0.2 ] -> readOnlyDict [ "rate", [| value |] ] |]
+let spread = model.Sample(NutsOptions(1UL, Chains = 4), apart)
+```
+
+**Name only the parameters that need a start.** Here the sampler draws `start` at random. If the density is not finite at
+a start, the chain keeps your values and draws the others again, up to 100 times. A set that names every parameter gets
+one try.
+
+**Write each value as you would read it from the draws.** The library converts it to the scale of the sampler.
+
+| Parameter | Values |
+| --- | --- |
+| A single number | An array with that number |
+| A vector, or one value per group | One value for each element, in the order of its dimension |
+| Coefficients | One value for each column of the design, on the scale of the prior |
+| Proportions | Shares above 0 that add up to 1, one group after another |
+
+A calculation has no start of its own. Group effects are often calculations. Set the parameters that they come from, which
+the `Parameters` of a compiled model list. A name that is not a parameter, a wrong number of values or a value outside the
+range of the parameter throws before sampling.
+
+**Use what you know, not a random range.** The library has no setting for a narrower range of random starts. In our
+[trial][start-trial], a narrower range repaired the fit of a planet's orbit in one unit of time, and never in two other
+units. Values near the answer repaired it in all three.
+
+To keep the starts, use `NutsSampler.SampleRecorded(model.Compile(), options, apart)` and read the first position of each
+chain in the [record](#record-starts-and-tuning). The record shows them on the scale of the sampler.
 
 ## See what warm-up learned
 
@@ -246,7 +326,8 @@ checks the target first. The record of such a run has a hash of its rows, its fo
 says `derived` in [`trainingData`](../docs/saved-files.md#training-data).
 
 A replay regenerates random starts so that warm-up continues at the same point in the stream. It copies supplied
-positions without drawing any random numbers for them.
+positions without drawing any random numbers for them. If you [named only some parameters](#choose-where-the-chains-start),
+the record says which coordinates the sampler drew, and a replay draws them again.
 
 Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
 starting positions leaves the assignment unchanged.
@@ -520,20 +601,21 @@ retained transition has a log density, energy, termination reason, depth, leapfr
 energy increase. Inspect divergences and depth limits separately during warm-up and sampling. These diagnostics
 alone cannot establish convergence.
 
-[NutsSampler][sampler] starts each chain at its own random point, so that R-hat can show when chains
-disagree. It draws every unconstrained coordinate uniformly between −2 and 2. If the log density or its gradient is not
-finite there, the chain tries another point. After 100 tries, sampling stops with an error that names the chain and says
-which of the two was not finite. To choose the starting points yourself, pass one finite vector per chain as
-`initialPositions`. They are used exactly as given. Do so when the posterior lies far outside this range on the
-unconstrained scale. A compiled model supports concurrent evaluation. Use a worker limit of one for a custom target that
-requires serial evaluation. The seed and chain index determine each Philox stream. One stream per chain supplies its
-random start, its warm-up and its draws, in that order. Each chain takes one worker. If the limit is higher than the
-number of running chains, a compiled model with many rows shares the other workers between the chains and uses them
-inside each evaluation. By default the scheduler decides how many chains run at once, which can be more than the number
-of processors. The number of processors then sets how many workers the rows can use. Set a positive limit to cap both.
-Changing the worker limit preserves chain ordering and results for a deterministic target on the same runtime and
-hardware. Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample. An
-exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
+[NutsSampler][sampler] starts each chain at its own random point, so that R-hat can show when chains disagree. It draws
+every unconstrained coordinate uniformly between −2 and 2. If the log density or its gradient is not finite there, the
+chain tries another point. After 100 tries, sampling stops with an error that names the chain and says which of the two
+was not finite. To choose the starting points yourself, [name values on the scale of the
+model](#choose-where-the-chains-start), or pass one finite vector per chain as `initialPositions`. Vectors are used
+exactly as given. Do so when the posterior lies far outside this range on the unconstrained scale. A compiled model
+supports concurrent evaluation. Use a worker limit of one for a custom target that requires serial evaluation. The seed
+and chain index determine each Philox stream. One stream per chain supplies its random start, its warm-up and its draws,
+in that order. Each chain takes one worker. If the limit is higher than the number of running chains, a compiled model
+with many rows shares the other workers between the chains and uses them inside each evaluation. By default the
+scheduler decides how many chains run at once, which can be more than the number of processors. The number of processors
+then sets how many workers the rows can use. Set a positive limit to cap both. Changing the worker limit preserves chain
+ordering and results for a deterministic target on the same runtime and hardware. Pass a cancellation token to stop
+between leapfrog steps. A canceled run returns no partial sample. An exception thrown while a chain runs stops the other
+chains and arrives inside an `AggregateException`.
 
 During warm-up and sampling, each active chain can reuse up to 16 states between transitions. Each state needs
 48 bytes per unconstrained coordinate for numeric buffers. The sampler allocates states as needed and keeps only
@@ -574,11 +656,12 @@ least significant bit. Pack the fields numerically, independent of machine byte 
 | Operation | Bits 96–127 | Fit 1, update 2, move 3, prior 4, prediction 5, resample 6, update prediction 7, new groups 8, new group observations 9, Gaussian process prediction 10 |
 | Stream | Philox child index | Unsigned 32-bit zero-based chain or joint draw index |
 
-A chain's fit stream, operation 1, supplies its random starting point before its warm-up. Each try takes one
-64-bit word u per unconstrained coordinate, in position order, and gives 4(u >> 11)/2⁵³ − 2. A rejected point uses up
-its words. Chains with given `initialPositions` take no words for a start, so warm-up begins at the first word.
-Record the library version, or the commit if you build from source, with the scheme and the seed. The scheme does not
-identify the rule for starting points, and a change to that rule changes the draws.
+A chain's fit stream, operation 1, supplies its random starting point before its warm-up. Each try takes one 64-bit word
+u per unconstrained coordinate, in position order, and gives 4(u >> 11)/2⁵³ − 2. A rejected point uses up its words. A
+coordinate of a named starting value uses up its word too, so the other parameters start where they would without it. A
+chain with a value for every parameter, or with given `initialPositions`, takes no words for a start, so warm-up begins
+at the first word. Record the library version, or the commit if you build from source, with the scheme and the seed. The
+scheme does not identify the rule for starting points, and a change to that rule changes the draws.
 
 Prior draws and the new parameters of an update take their words in declaration order, then element order. A normal,
 half-normal or log-normal element takes one normal value. A `Uniform` element takes one uniform value, redrawing zero.
@@ -618,6 +701,7 @@ same tuple replays the words from the start. Reject unknown operations and indic
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
+[start-trial]: ../docs/bayesian-diagnosis/README.md#a-value-or-a-narrower-range
 [acceptance-first]: ../notes/performance/nuts-target-acceptance/README.md
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
 [chain-test]: ../docs/bayesian-diagnosis/README.md#a-test-on-models-from-other-people

@@ -27,6 +27,44 @@ internal readonly record struct Support(ParameterTransform Transform, Interval? 
             data: [Bounds!.Value.Lower, Bounds.Value.Upper], dimension: coordinates.GroupDimension),
         _ => throw new InvalidOperationException("Unknown support."),
     };
+
+    // Whether a chain can start at the value. A bound itself has no finite coordinate.
+    internal bool Allows(double value) => double.IsFinite(value) && Transform switch
+    {
+        ParameterTransform.Identity => true,
+        ParameterTransform.Log => value > 0,
+        ParameterTransform.LowerLog => value > Bounds!.Value.Lower,
+        ParameterTransform.UpperLog => value < Bounds!.Value.Upper,
+        _ => value > Between.Lower && value < Between.Upper,
+    };
+
+    // The inverse of Values, for a value that the support allows.
+    internal double Coordinate(double value) => Transform switch
+    {
+        ParameterTransform.Identity => value,
+        ParameterTransform.Log => Math.Log(value),
+        ParameterTransform.LowerLog => new Interval(Bounds!.Value.Lower, value).LogWidth,
+        ParameterTransform.UpperLog => -new Interval(value, Bounds!.Value.Upper).LogWidth,
+        // Neither the width nor the ratio of the two distances has to fit in a double.
+        _ => new Interval(Between.Lower, value).LogWidth - new Interval(value, Between.Upper).LogWidth,
+    };
+
+    // Completes "Use a value …".
+    internal string Range => Transform switch
+    {
+        ParameterTransform.Identity => "that is finite",
+        ParameterTransform.Log => "above 0",
+        ParameterTransform.LowerLog => $"above {Bounds!.Value.Lower}",
+        ParameterTransform.UpperLog => $"below {Bounds!.Value.Upper}",
+        _ => $"strictly between {Between.Lower} and {Between.Upper}",
+    };
+
+    private Interval Between => Transform switch
+    {
+        ParameterTransform.Logit => new(0, 1),
+        ParameterTransform.ScaledLogit => Bounds!.Value,
+        _ => throw new InvalidOperationException("Unknown support."),
+    };
 }
 
 /// <summary>A fixed interval for the scaled logit, shared by the graph and the projection of draws.</summary>

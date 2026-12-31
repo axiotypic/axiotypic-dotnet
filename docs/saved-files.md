@@ -192,8 +192,8 @@ it.
   format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
   population, [boosted trees](#the-fields-of-boosted-trees) without categories, a
   [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) without pairs of
-  words, and a sampling record that names no target keep the version before, because the newest one only adds a part
-  that they do not have.
+  words, and a sampling record that names no target and no starting values for only some parameters keep the version
+  before, because the newest one only adds a part that they do not have.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.

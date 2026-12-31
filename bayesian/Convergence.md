@@ -64,7 +64,7 @@ in our [trial][trial], and then the next one to try.
 | Divergences | Group effects in noncentered form, or lighter tails for a prior such as the Cauchy | Raise the [target acceptance](Sampling.md#choose-a-target-acceptance) |
 | Low E-BFMI | The same two changes | [See what else can cause it](#check-that-the-chains-reach-the-edges) |
 | Depth limit hits | Center a predictor that is far from zero, or merge parameters that the data cannot tell apart | Raise `MaxDepth` |
-| High R-hat | Run longer | Compare the chains and their starting points |
+| High R-hat | Run longer | [Compare the chains](Sampling.md#find-out-why-chains-disagree) and [their starting points](Sampling.md#choose-where-the-chains-start) |
 | Low ESS | Run longer | The other form of group effects |
 
 Change one thing at a time. For divergences and depth limit hits, look at the model before you raise a setting. Running
