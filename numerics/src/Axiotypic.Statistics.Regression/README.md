@@ -2200,7 +2200,7 @@ let spread = sqrt better.Varying[0].Covariance[ReadOnlySpan<nativeint> [| 0n; 0n
 
 If groups differ a lot, many of them have only yes answers, only no answers, or only zero counts. The Laplace
 approximation can then give a standard deviation that is much too large. `IsVariationOverestimated` is true if this
-happened. The printed fit then has a warning.
+probably happened. The printed fit then has a warning.
 
 Here twelve people each answer four questions. Four people get all of them right and six get none right. One gets two
 right, and one gets one right.
@@ -2231,9 +2231,9 @@ let quick = GeneralizedLinearMixedModel.Fit(exam).GetFitOrThrow()
 let isTooLarge = quick.IsVariationOverestimated = Nullable true // true
 ```
 
-- **What it checks.** It calculates the likelihood without the approximation, for the estimated standard deviation and
-  for a value 1.25 times smaller. Each value gets the coefficients that are best for it. The property is true if the
-  smaller standard deviation is more likely.
+- **What it checks.** It calculates the likelihood more accurately than the fit does, for the estimated standard
+  deviation and for a value 1.25 times smaller. Each value gets the coefficients that are best for it. The property is
+  true if the smaller standard deviation is more likely.
 - **How well it works.** We simulated 822 fits without separation, and calculated the best standard deviation of each
   with another method. In 293 fits, the Laplace value was more than 1.25 times too large. The check found all of them.
   It also flagged 55 others, whose values were about 1.1 to 1.25 times too large.
@@ -2245,19 +2245,19 @@ let isTooLarge = quick.IsVariationOverestimated = Nullable true // true
   so check that twice as many give a similar result. Compare the coefficients too. They can be wrong in either direction.
 - **Two deviations in a row.** A model can have an intercept and a slope that vary, or two groupings. The check then tests
   each standard deviation in turn, with the best size of the other one, and the warning names those that are too large.
-  We simulated 596 such fits, and found their best standard deviations with other methods. In 43 fits, a Laplace value was
-  more than 1.25 times too large. The check found 41 of them, and flagged 5 others. Adaptive quadrature cannot fit these
-  models. Compare the fit with a simpler model, or use a
+  Adaptive quadrature cannot fit these models. Compare the fit with a simpler model, or use a
   [Bayesian model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models).
 - **Crossed groupings.** Groupings cross if a group of one has rows in several groups of the other. The check then
-  drops the approximation for the grouping with more groups only. It keeps it for the other one, whose groups usually
-  have more rows.
+  drops the approximation for the grouping with more groups only. It makes the comparison in two ways, and gives an
+  answer only if they agree. If the groupings have few groups, the property is often null. We simulated 510 yes/no fits
+  with 5 to 9 groups crossed with 5 or 6 and one answer for each pair. In 97, a Laplace value was more than 1.25 times
+  too large. The check flagged 46 of these and had no answer for the other 51. It also flagged 4 of the other 413.
 - **More deviations in a row.** The property is null, and there is no warning. The approximation can overestimate there
   too.
 - **Time.** Printing the fit uses the check, and the first use can take longer than the fit. With 10,000 groups of five
   yes/no answers, a fit with varying intercepts and slopes took 1.5 s and the check 3.1 s. If the integrals need too much
-  work, the check starts from smaller standard deviations. If it still finds no answer, the property is null and there is
-  no warning. This happened with 100 groups of six answers and estimates of 29 and 40.
+  work, the check compares two smaller standard deviations. If it still finds no answer, the property is null and there
+  is no warning. This happened with 100 groups of six answers and estimates of 29 and 40.
 - **Fits from a file.** The check needs the training rows, so it is null for a loaded Laplace fit. A note in the printed
   text says so.
 

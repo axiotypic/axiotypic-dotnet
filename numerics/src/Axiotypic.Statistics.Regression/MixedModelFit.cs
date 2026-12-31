@@ -225,23 +225,25 @@ public sealed partial class MixedModelFit : IContentSource
         }
     }
 
-    /// <summary>Whether the Laplace approximation made a standard deviation of the groups too large, or null if this fit cannot
-    /// tell.</summary>
+    /// <summary>Whether the Laplace approximation probably made a standard deviation of the groups too large, or null if this fit
+    /// cannot tell.</summary>
     /// <remarks>
     /// <para>
-    /// This compares two likelihoods, both without the approximation. One is for the estimated standard deviation, and one is for a
-    /// value 1.25 times smaller. Each has the coefficients that are best for it. This is true if the smaller value is more likely.
-    /// The estimated standard deviation is then too large. The coefficients can be wrong too, in either direction. If each row has
-    /// one deviation, <see cref="MixedModelMethod.AdaptiveQuadrature"/> with enough nodes gives better estimates of both.
+    /// This compares two likelihoods, from a more accurate calculation than that of the fit. One is for the estimated standard
+    /// deviation, and one is for a value 1.25 times smaller. Each has the coefficients that are best for it. This is true if the
+    /// smaller value is more likely. If the calculation needs too much work at the estimate, this compares two smaller values, and is
+    /// true if the smaller of them is more likely. The coefficients can be wrong too, in either direction. If each row has one
+    /// deviation, <see cref="MixedModelMethod.AdaptiveQuadrature"/> with enough nodes gives better estimates of both.
     /// </para>
     /// <para>
     /// A model with two deviations in each row has an intercept and a slope that vary, or two groupings. This then tests each
-    /// standard deviation in turn, with the best size of the other one. If the two groupings cross, the likelihood still
-    /// approximates the integrals over the grouping with fewer groups.
+    /// standard deviation in turn, with the best size of the other one. If the two groupings cross, the calculation still
+    /// approximates the integral over the grouping with fewer groups. It then does the comparison in two ways, and gives an answer
+    /// only if they agree. So it often has none when the groupings have few groups.
     /// </para>
     /// <para>
     /// This is null for a Laplace fit in three cases: it has more than two deviations in each row, <see cref="HasTrainingRows"/> is
-    /// false, or the calculation fails or needs too much work. It is false for a Gaussian fit and for a fit with several quadrature
+    /// false, or the calculation gives no clear answer. It is false for a Gaussian fit and for a fit with several quadrature
     /// nodes, because they do not use the approximation. The first use can take several times as long as the fit did.
     /// </para>
     /// </remarks>
@@ -371,7 +373,7 @@ public sealed partial class MixedModelFit : IContentSource
     /// </para>
     /// <para>
     /// A warning says if the fit is singular, if it <see cref="IsSeparated">separates</see> the answers, if the
-    /// Laplace approximation overestimated how much the groups vary, or why a Gaussian fit has
+    /// Laplace approximation probably overestimated how much the groups vary, or why a Gaussian fit has
     /// no tests. No number needs the training rows, so a fit from a file has the same tables. A binomial fit from a file has no
     /// warning about separation, and a Laplace fit from a file has none about an <see cref="IsVariationOverestimated">
     /// overestimated</see> variation. Notes say so.

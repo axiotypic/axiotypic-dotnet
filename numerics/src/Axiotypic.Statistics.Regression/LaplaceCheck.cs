@@ -25,11 +25,15 @@ namespace Axiotypic.Statistics.Regression;
 // - The rows have no second deviation.
 // - Each inner group has only one v, as for a slope or for groups inside other groups. Then each v has an integral of its own too.
 // - The groupings cross, so an inner group links several v, and their integral does not split. The Laplace approximation replaces
-//   this integral only. It is better there than for the whole model, because each v usually has more rows than each u.
+//   this integral only. It is better there than for the whole model, because each v usually has more rows than each u. But its
+//   error can still decide the answer. So the check makes the comparison in two ways, which choose b differently. One takes the b of
+//   the highest joint density of the data and v, and the other the b of the highest likelihood. There is an answer only if both
+//   agree. The first usually finds too large a value but gives more false warnings. The second has part of the error of the fit, so
+//   it misses many.
 internal sealed class LaplaceCheck
 {
     // An estimate is too large if a value this many times smaller is more likely.
-    private const double Factor = 1.25;
+    private const double Ratio = 1.25;
 
     // The log likelihood of the smaller value must be higher by more than this. With two deviations, the other one moves only in
     // steps, so a small difference means nothing.
@@ -54,6 +58,15 @@ internal sealed class LaplaceCheck
     private const double MostWork = 1e7;
     private const double MostWorkPerRow = 2000;
     private const int MostUnknowns = 1000;
+
+    // The accuracy of the likelihood that a crossed model maximizes.
+    private const double ProfileError = 1e-5;
+
+    // The log determinant for a crossed model changes in proportion to the distance from the peak, and the density only to its square.
+    // So this limit is the square of the accuracy. The other value allows for the error of the integrals at one point, which changes
+    // a little with the start of the search for their peaks.
+    private const double PeakError = ProfileError * ProfileError;
+    private const double PeakRounding = 1e-4;
 
     private readonly RegressionSpec _spec;
     private readonly int _n;
@@ -92,8 +105,16 @@ internal sealed class LaplaceCheck
     private readonly double[] _rowInformation;
     private readonly double[] _atPeak;
 
+    // For crossed groupings, C is the inverse of the negative second derivatives with respect to v. If it is not null, a pass also
+    // sets the derivatives of a trace, which are twice those of minus half the log determinant.
+    private double[]? _inverse;
+    private readonly double[] _traces;
+    private readonly double[] _groupTraces;
+    private readonly double[] _products;
+    private double _traceSum;
+
     // The population design has orthonormal columns, so the units and the location of a predictor do not matter.
-    private LaplaceCheck(MixedModelFit fit, PopulationColumns population)
+    private LaplaceCheck(MixedModelFit fit, PopulationColumns population, bool startsWithSecond = false)
     {
         _spec = fit.Specification;
         (_n, _p) = (_spec.Response.Count, _spec.Design.ColumnCount);
@@ -121,7 +142,8 @@ internal sealed class LaplaceCheck
         var (first, second) = Load(_factors);
         var hasFirst = first.AsSpan().ContainsAnyExcept(0.0);
         var hasSecond = second.AsSpan().ContainsAnyExcept(0.0);
-        _inner = hasSecond && (!hasFirst || _deviations[1].Count > _deviations[0].Count) ? 1 : 0;
+        _inner = hasSecond && (!hasFirst || _deviations[1].Count > _deviations[0].Count
+            || (startsWithSecond && _deviations[1].Count == _deviations[0].Count)) ? 1 : 0;
         if (hasFirst && hasSecond)
         {
             _outer = 1 - _inner;
@@ -161,6 +183,7 @@ internal sealed class LaplaceCheck
         _information = new double[unknowns <= MostUnknowns ? unknowns * unknowns : 0];
         var width = _p + _touched.Max(levels => levels.Length);
         (_mean, _nodeScores) = (new double[width], new double[width]);
+        (_traces, _groupTraces, _products) = (new double[unknowns], new double[width], new double[width]);
         _curvature = new double[unknowns <= MostUnknowns ? width * width : 0];
         var most = _groups.Max(rows => rows.Length);
         (_rowScores, _rowInformation, _atPeak) = (new double[most], new double[most], new double[most]);
@@ -170,6 +193,9 @@ internal sealed class LaplaceCheck
     }
 
     private bool IsCrossed { get; }
+
+    // For crossed groupings, whether b is the one of the highest joint density.
+    private bool _usesJointPeak;
 
     /// <summary>Whether a smaller standard deviation is more likely, for each deviation in the order of the blocks and their columns.
     /// Null if the model has more than two deviations in each row, or if the calculation fails or needs too much work.</summary>
@@ -181,33 +207,65 @@ internal sealed class LaplaceCheck
             return null;
         }
 
-        var result = new bool?[count];
         if (!fit.Factors.ContainsAnyExcept(0.0))
         {
-            Array.Fill(result, false);
-            return result;
+            return [.. Enumerable.Repeat<bool?>(false, count)];
         }
 
         var population = new PopulationColumns(fit.Specification.Design, dimension: 0);
         var check = new LaplaceCheck(fit, population);
-        if (check._gradient.Length > MostUnknowns)
+        var found = check.Decide(fit, population, usesJointPeak: false);
+        if (found is null || !check.IsCrossed)
+        {
+            return found;
+        }
+
+        Combine(check);
+        if (check._deviations[0].Count == check._deviations[1].Count)
+        {
+            // Either grouping can be the inner one. The answer must not depend on the order of the blocks.
+            var other = new LaplaceCheck(fit, population, startsWithSecond: true);
+            Combine(other);
+            Keep(other.Decide(fit, population, usesJointPeak: false)!);
+        }
+
+        return found;
+
+        void Combine(LaplaceCheck one) => Keep(one.Decide(fit, population, usesJointPeak: true)!);
+
+        void Keep(bool?[] others)
+        {
+            for (var d = 0; d < found.Length; d++)
+            {
+                found[d] = found[d] == others[d] ? found[d] : null;
+            }
+        }
+    }
+
+    // Returns null only if there are too many unknowns.
+    private bool?[]? Decide(MixedModelFit fit, PopulationColumns population, bool usesJointPeak)
+    {
+        _usesJointPeak = usesJointPeak;
+        var count = _deviations.Length;
+        var result = new bool?[count];
+        if (_gradient.Length > MostUnknowns)
         {
             return null;
         }
 
-        var unknowns = new double[check._gradient.Length];
+        var unknowns = new double[_gradient.Length];
         population.Rotate(fit.Coefficients.AsReadOnlySpan()).CopyTo(unknowns, 0);
-        if (check.IsCrossed)
+        if (IsCrossed)
         {
-            check._outerPeaks.CopyTo(unknowns, check._p);
+            _outerPeaks.CopyTo(unknowns, _p);
         }
 
         var values = new Dictionary<(int, int), double?>();
-        var isActive = Enumerable.Range(0, count).Select(d => check.Parameters(d).Any(t => check._factors[t] != 0)).ToArray();
+        var isActive = Enumerable.Range(0, count).Select(d => Parameters(d).Any(t => _factors[t] != 0)).ToArray();
 
         // With very large deviations, the integrals need too much work. Then the check starts from smaller ones. If the likelihood
         // still increases below them, the estimate is too large. Otherwise there is no answer.
-        check._rule = check._units is null ? s_fine : s_coarse;
+        _rule = _units is null ? s_fine : s_coarse;
         var start = 0;
         while (!CanStart(start))
         {
@@ -223,9 +281,9 @@ internal sealed class LaplaceCheck
             result[d] = isActive[d] ? Compare(d) : false;
         }
 
-        if (result.Contains(null) && start == 0 && check._rule == s_coarse)
+        if (result.Contains(null) && start == 0 && _rule == s_coarse)
         {
-            check._rule = s_fine;
+            _rule = s_fine;
             values.Clear();
             for (var d = 0; d < count && CanStart(0); d++)
             {
@@ -236,17 +294,17 @@ internal sealed class LaplaceCheck
         return result;
 
         // The other deviation can then move up by a step.
-        bool CanStart(int steps) => check.IsFeasible(Scale(-steps, -steps))
-            && (count == 1 || (check.IsFeasible(Scale(1 - steps, -steps)) && check.IsFeasible(Scale(-steps, 1 - steps))));
+        bool CanStart(int steps) => IsFeasible(Scale(-steps, -steps))
+            && (count == 1 || (IsFeasible(Scale(1 - steps, -steps)) && IsFeasible(Scale(-steps, 1 - steps))));
 
         double[] Scale(int first, int second)
         {
-            var factors = check._factors.ToArray();
+            var factors = _factors.ToArray();
             for (var d = 0; d < count; d++)
             {
-                foreach (var t in check.Parameters(d))
+                foreach (var t in Parameters(d))
                 {
-                    factors[t] *= Math.Pow(Factor, d == 0 ? first : second);
+                    factors[t] *= Math.Pow(Ratio, d == 0 ? first : second);
                 }
             }
 
@@ -256,7 +314,7 @@ internal sealed class LaplaceCheck
         // Whether the smaller deviation is more likely, or null if the calculation does not decide it.
         bool? Compare(int deviation)
         {
-            var error = check._rule == s_coarse ? s_coarse.Error * check._groups.Length : count == 1 ? SmallestGain : SmallestGainOfTwo;
+            var error = _rule == s_coarse ? s_coarse.Error * _groups.Length : count == 1 ? SmallestGain : SmallestGainOfTwo;
             if (Evaluate(-start, -start) is not { } here || Profile(deviation, -start - 1) is not { } smaller)
             {
                 return null;
@@ -274,7 +332,7 @@ internal sealed class LaplaceCheck
             }
 
             var difference = smaller - best;
-            return difference > error ? true : start == 0 && (difference < -error || check._rule == s_fine) ? false : null;
+            return difference > error ? true : start == 0 && (difference < -error || _rule == s_fine) ? false : null;
         }
 
         // The log likelihood for a deviation that is multiplied by this power of the factor. The other deviation also moves in
@@ -311,7 +369,7 @@ internal sealed class LaplaceCheck
             if (!values.TryGetValue((first, second), out var found))
             {
                 var factors = Scale(first, second);
-                found = check.IsFeasible(factors) ? check.Maximize(unknowns, factors) : null;
+                found = IsFeasible(factors) ? Maximize(unknowns, factors) : null;
                 values.Add((first, second), found);
             }
 
@@ -328,16 +386,33 @@ internal sealed class LaplaceCheck
     {
         SetLoadings(factors);
         var work = 0.0;
-        for (var g = 0; g < _groups.Length; g++)
+        if (_units is null)
         {
-            var width = _p + _touched[g].Length;
-            work += (_groups[g].Length + width * width / 16.0) * Terms(_innerLoadings, _groups[g])
-                * (_units is null ? 1 : Terms(_outerLoadings, _groups[g]));
+            foreach (var rows in _groups)
+            {
+                work += Inner(rows);
+            }
+        }
+        else
+        {
+            // All groups of an outer deviation share its terms, and the steepest row of them sets the step.
+            foreach (var unit in _units)
+            {
+                work += Terms(_outerLoadings, unit.SelectMany(g => _groups[g])) * unit.Sum(g => Inner(_groups[g]));
+            }
         }
 
         return work < Math.Max(MostWork, MostWorkPerRow * _n);
 
-        double Terms(double[] loadings, int[] rows) => 3 + 2 * Math.Sqrt(2 * _rule.Drop)
+        double Inner(int[] rows)
+        {
+            var width = _p + (_outer < 0 ? 0 : _touched[Group(rows)].Length);
+            return (rows.Length + width * width / 16.0) * Terms(_innerLoadings, rows);
+        }
+
+        int Group(int[] rows) => _deviations[_inner].Levels[rows[0]];
+
+        double Terms(double[] loadings, IEnumerable<int> rows) => 3 + 2 * Math.Sqrt(2 * _rule.Drop)
             * Math.Max(1 / _rule.Step, rows.Max(i => Math.Abs(loadings[i])) / LongestChange);
     }
 
@@ -401,31 +476,40 @@ internal sealed class LaplaceCheck
     private double? Maximize(double[] unknowns, double[] factors)
     {
         SetLoadings(factors);
-        var size = unknowns.Length;
-        var next = new double[size];
+        return !IsCrossed ? Climb(unknowns, 0, 1e-3)
+            : !_usesJointPeak ? MaximizeProfile(unknowns)
+            : Climb(unknowns, 0, PeakError) is { } joint && Factor(_p) is { } factor ? joint - HalfLogDeterminant(factor) : null;
+    }
+
+    // Moves the unknowns from this one on to their peak with Newton's method. Returns the value there, or null if it fails.
+    private double? Climb(double[] unknowns, int first, double tolerance)
+    {
+        var count = unknowns.Length - first;
+        var next = unknowns.ToArray();
         var value = Evaluate(unknowns);
+        var rounding = Math.Max(_rule.Error * _groups.Length, IsCrossed ? PeakRounding : 0);
         for (var iteration = 0; iteration < 100 && double.IsFinite(value); iteration++)
         {
-            if (_information.AsSpan().ContainsAnyExceptInRange(double.MinValue, double.MaxValue)
-                || !CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(_information, [size, size]), out var factor))
+            if (Factor(first) is not { } factor)
             {
                 return null;
             }
 
-            var step = factor.Solve(_gradient);
-            var slope = PinnedPrimitives.Dot(step, _gradient);
-            if (slope < (IsCrossed ? 1e-6 : 1e-3))
+            var gradient = _gradient.AsSpan(first);
+            var step = factor.Solve(gradient);
+            var slope = PinnedPrimitives.Dot<double>(step, gradient);
+            if (slope < tolerance)
             {
                 // The peak is higher by about half of this.
-                return value + 0.5 * slope - (IsCrossed ? HalfLogDeterminant() : 0);
+                return value + 0.5 * slope;
             }
 
             var length = 1.0;
             while (true)
             {
-                PinnedPrimitives.MultiplyAdd(step, length, unknowns, next);
+                PinnedPrimitives.MultiplyAdd<double>(step, length, unknowns.AsSpan(first, count), next.AsSpan(first));
                 var other = Evaluate(next);
-                if (other >= value + 1e-4 * length * slope - _rule.Error * _groups.Length)
+                if (other >= value + 1e-4 * length * slope - rounding)
                 {
                     value = other;
                     next.CopyTo(unknowns, 0);
@@ -443,19 +527,158 @@ internal sealed class LaplaceCheck
         return null;
     }
 
-    // For the Laplace approximation of the integral over crossed outer deviations.
-    private double HalfLogDeterminant()
+    private static double HalfLogDeterminant(CholeskyFactorization factor) => Enumerable.Range(0, factor.Order).Sum(j => Math.Log(factor.GetLDiagonal(j)));
+
+    // The factor of the negative second derivatives for the unknowns from this one on, or null if there is none.
+    private CholeskyFactorization? Factor(int first)
     {
         var size = _gradient.Length;
-        var count = size - _p;
+        var count = size - first;
         var matrix = new double[count * count];
         for (var j = 0; j < count; j++)
         {
-            _information.AsSpan((_p + j) * size + _p, count).CopyTo(matrix.AsSpan(j * count));
+            _information.AsSpan((first + j) * size + first, count).CopyTo(matrix.AsSpan(j * count));
         }
 
-        var factor = CholeskyFactorization.Create<double>(new ReadOnlyTensorSpan<double>(matrix, [count, count]));
-        return Enumerable.Range(0, count).Sum(j => Math.Log(factor.GetLDiagonal(j)));
+        return !matrix.AsSpan().ContainsAnyExceptInRange(double.MinValue, double.MaxValue)
+            && CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(matrix, [count, count]), out var factor) ? factor : null;
+    }
+
+    // For crossed groupings, the Laplace approximation of the integral over v is the joint density at the best v for b, less half
+    // the log determinant of its negative second derivatives. This finds the best b for that likelihood, by the BFGS method. See
+    // section 6.1 of Nocedal and Wright (2006), Numerical Optimization, https://doi.org/10.1007/978-0-387-40065-5.
+    private double? MaximizeProfile(double[] unknowns)
+    {
+        if (ProfileAt(unknowns) is not { } here || here.Metric is not { } inverse)
+        {
+            return null;
+        }
+
+        var step = new double[_p];
+        for (var iteration = 0; iteration < 100; iteration++)
+        {
+            for (var j = 0; j < _p; j++)
+            {
+                step[j] = PinnedPrimitives.Dot<double>(inverse.AsSpan(j * _p, _p), here.Gradient);
+            }
+
+            var slope = PinnedPrimitives.Dot(step, here.Gradient);
+            if (slope < ProfileError)
+            {
+                return here.Value;
+            }
+
+            var length = 1.0;
+            var next = Move(length);
+            while (next is null || next.Value < here.Value + 1e-4 * length * slope - ProfileError)
+            {
+                length /= 2;
+                if (length < 1e-6)
+                {
+                    return null;
+                }
+
+                next = Move(length);
+            }
+
+            // Update the inverse of the second derivatives from the change of the gradient.
+            var change = new double[_p];
+            PinnedPrimitives.Subtract<double>(here.Gradient, next.Gradient, change);
+            var curvature = length * PinnedPrimitives.Dot(step, change);
+            if (curvature > 0.01 * length * length * slope)
+            {
+                var product = new double[_p];
+                for (var j = 0; j < _p; j++)
+                {
+                    product[j] = PinnedPrimitives.Dot<double>(inverse.AsSpan(j * _p, _p), change);
+                }
+
+                var scale = 1 + PinnedPrimitives.Dot(product, change) / curvature;
+                for (var j = 0; j < _p; j++)
+                {
+                    for (var k = 0; k < _p; k++)
+                    {
+                        inverse[j * _p + k] += length * (scale * length * step[j] * step[k] - product[j] * step[k] - step[j] * product[k]) / curvature;
+                    }
+                }
+            }
+            else
+            {
+                // The slope hardly fell, so the peak is much farther away.
+                PinnedPrimitives.Multiply(inverse, 4, inverse);
+            }
+
+            next.Unknowns.CopyTo(unknowns, 0);
+            here = next;
+        }
+
+        return null;
+
+        // The best v moves with b.
+        ProfilePoint? Move(double length)
+        {
+            var moved = unknowns.ToArray();
+            for (var j = 0; j < _p; j++)
+            {
+                moved[j] += length * step[j];
+                for (var k = _p; k < moved.Length; k++)
+                {
+                    moved[k] += length * step[j] * here.Moves[(k - _p) * _p + j];
+                }
+            }
+
+            return ProfileAt(moved);
+        }
+    }
+
+    // Moves v to its best value for b, and returns the likelihood and its derivatives with respect to b.
+    private ProfilePoint? ProfileAt(double[] unknowns)
+    {
+        if (Climb(unknowns, _p, PeakError) is not { } joint || Factor(_p) is not { } factor)
+        {
+            return null;
+        }
+
+        var size = unknowns.Length;
+        var count = size - _p;
+        _inverse = factor.CopyInverse();
+        Array.Clear(_traces);
+        _ = Evaluate(unknowns);
+        var inverse = _inverse;
+        _inverse = null;
+
+        var moves = new double[count * _p];
+        var gradient = _gradient.AsSpan(0, _p).ToArray();
+        var metric = new double[_p * _p];
+        for (var j = 0; j < _p; j++)
+        {
+            var mixed = _information.AsSpan(j * size + _p, count);
+            var trace = _traces[j];
+            for (var k = 0; k < count; k++)
+            {
+                var move = -PinnedPrimitives.Dot<double>(inverse.AsSpan(k * count, count), mixed);
+                moves[k * _p + j] = move;
+                trace += move * _traces[_p + k];
+            }
+
+            gradient[j] += 0.5 * trace;
+            for (var k = 0; k <= j; k++)
+            {
+                var entry = _information[k * size + j];
+                for (var l = 0; l < count; l++)
+                {
+                    entry += _information[k * size + _p + l] * moves[l * _p + j];
+                }
+
+                metric[j * _p + k] = metric[k * _p + j] = entry;
+            }
+        }
+
+        // Without the determinant, this is the matrix of the negative second derivatives with respect to b.
+        var start = CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(metric, [_p, _p]), out var found) ? found.CopyInverse() : null;
+        var value = joint - HalfLogDeterminant(factor);
+        return double.IsFinite(value) && !gradient.AsSpan().ContainsAnyExceptInRange(double.MinValue, double.MaxValue)
+            ? new(unknowns, value, gradient, start, moves) : null;
     }
 
     // Returns the log likelihood, less a constant. Sets the gradient and the negative of the second derivatives. For crossed
@@ -710,6 +933,10 @@ internal sealed class LaplaceCheck
 
                 sum += weight;
                 AddNode(rows, first, weight, mean, curvature, information);
+                if (_inverse is not null)
+                {
+                    AddTraces(group, weight, width);
+                }
             }
         }
 
@@ -727,7 +954,76 @@ internal sealed class LaplaceCheck
             AddInformation(rows[r], first, information[r] / sum, curvature, width);
         }
 
+        if (_inverse is not null)
+        {
+            FinishTraces(group, sum, width);
+        }
+
         return top + Math.Log(sum * step / Math.Sqrt(2 * Math.PI));
+    }
+
+    // Adds one node to the derivatives of the trace of C H, for a fixed C. H has the second derivatives of the log integral of a
+    // group with respect to its v. If s has the scores for v, and J the derivatives of the scores, H is E[s s' + J] - E[s] E[s]'.
+    // The mean is over the nodes.
+    private void AddTraces(int group, double weight, int width)
+    {
+        var levels = _touched[group];
+        var scores = _nodeScores.AsSpan(_p, levels.Length);
+        var products = _products.AsSpan(0, levels.Length);
+        Multiply(levels, scores, products);
+        var trace = PinnedPrimitives.Dot<double>(scores, products);
+        var rows = _groups[group];
+        for (var r = 0; r < rows.Length; r++)
+        {
+            var i = rows[r];
+            var (loading, position) = (_outerLoadings[i], _positions[i]);
+            var information = Information(i, _rowScores[r]);
+            var share = loading * loading * _inverse![levels[position] * (_outerPeaks.Length + 1)];
+            trace -= information * share;
+
+            // The derivative with respect to the linear predictor of the row. The information of a Poisson row is its mean.
+            var skew = _spec.Response is BinomialResponse binomial
+                ? information * (1 - 2 * (binomial.Successes[i] - _rowScores[r]) / binomial.Trials[i]) : information;
+            var change = -weight * (2 * information * loading * products[position] + skew * share);
+            PinnedPrimitives.MultiplyAdd<double>(_columns.AsSpan(i * _p, _p), change, _groupTraces.AsSpan(0, _p), _groupTraces.AsSpan(0, _p));
+            _groupTraces[_p + position] += change * loading;
+        }
+
+        _traceSum += weight * trace;
+        PinnedPrimitives.MultiplyAdd<double>(_nodeScores.AsSpan(0, width), weight * trace, _groupTraces.AsSpan(0, width), _groupTraces.AsSpan(0, width));
+    }
+
+    private void FinishTraces(int group, double sum, int width)
+    {
+        var levels = _touched[group];
+        var products = _products.AsSpan(0, levels.Length);
+        Multiply(levels, _mean.AsSpan(_p, levels.Length), products);
+        for (var j = 0; j < width; j++)
+        {
+            var trace = (_groupTraces[j] - _traceSum * _mean[j]) / sum;
+            for (var k = 0; k < levels.Length; k++)
+            {
+                trace += 2 * products[k] * _curvature[Math.Max(_p + k, j) * width + Math.Min(_p + k, j)];
+            }
+
+            _traces[Unknown(group, j)] += trace;
+        }
+
+        _groupTraces.AsSpan(0, width).Clear();
+        _traceSum = 0;
+    }
+
+    // Multiplies a vector by the rows and columns of C for these levels.
+    private void Multiply(int[] levels, ReadOnlySpan<double> vector, Span<double> result)
+    {
+        for (var j = 0; j < levels.Length; j++)
+        {
+            result[j] = 0;
+            for (var k = 0; k < levels.Length; k++)
+            {
+                result[j] += _inverse![levels[j] * _outerPeaks.Length + levels[k]] * vector[k];
+            }
+        }
     }
 
     // Returns the integrand relative to the one at the peak, or zero if it is negligible. Sets the scores of the rows.
@@ -871,6 +1167,10 @@ internal sealed class LaplaceCheck
         var failures = binomial.Trials[index] - y;
         return (y * q - failures * p, y * logP + failures * logQ);
     }
+
+    // A likelihood with the best v for b, its derivatives with respect to b, and the derivatives of v. The metric is a first estimate
+    // of the inverse of the second derivatives.
+    private sealed record ProfilePoint(double[] Unknowns, double Value, double[] Gradient, double[]? Metric, double[] Moves);
 
     private sealed record Rule(double Step, double LogitStep, double LogStep, double Drop, double Error);
 }

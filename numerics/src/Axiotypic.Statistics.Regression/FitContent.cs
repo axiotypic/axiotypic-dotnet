@@ -136,7 +136,7 @@ internal static class FitContent
         }
         else if (fit.IsVariationOverestimated == true)
         {
-            warnings = [.. warnings, new CalloutBlock(CalloutKind.Warning, "The Laplace approximation overestimated how much the groups vary. Without the approximation, a standard deviation 1.25 times smaller is more likely"
+            warnings = [.. warnings, new CalloutBlock(CalloutKind.Warning, "The Laplace approximation probably overestimated how much the groups vary. A more accurate calculation of the likelihood prefers a smaller standard deviation"
                 + (fit.DeviationCount == 1
                     ? ". Fit the model again with adaptive quadrature, and check that twice as many nodes give a similar result."
                     : $" for {OverestimatedTerms()}. Do not rely on the size of the standard deviations or the coefficients. Adaptive quadrature cannot fit a model with several deviations in each row, so compare this fit with a simpler model or a Bayesian model."))];

@@ -196,8 +196,8 @@ approximation with 3 to 9 answers.
 - **Large SDs.** If the groups differ a lot, the Laplace approximation can give an SD that is much too large. For a model
   with one or two deviations in each row, the code checks this. It integrates the likelihood numerically for the
   estimated SD and for one 1.25 times smaller, each with its best $\beta$. With two deviations, it tests each SD at the
-  best size of the other one. If two groupings cross, it keeps the approximation for the grouping with fewer groups. If
-  the smaller SD is more likely, the fit has a
+  best size of the other one. If two groupings cross, it keeps the approximation for the grouping with fewer groups, and
+  makes the comparison in two ways that must agree. If the smaller SD is more likely, the fit has a
   [warning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#standard-deviations-that-laplace-overestimates).
 - **Nodes.** Groups that differ widely need more nodes. The guide has [a table of the
   errors](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#counts-with-few-observations-per-group).

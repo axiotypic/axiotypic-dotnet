@@ -113,6 +113,37 @@ public sealed class LaplaceCheckTests
     }
 
     [Fact]
+    public void CrossedGroupingsCanHaveAPredictor()
+    {
+        // The predictor differs between the three outer groups. By importance sampling over the outer deviations, the most likely
+        // standard deviations are 16.2 and 0.12. The Laplace fit gives 26.5 and 0.86.
+        const string Answers = "111111000000111111000000101111111111000000";
+        var ones = new DesignMatrixBuilder(Answers.Length).Intercept().Build();
+        var line = new DesignMatrixBuilder(Answers.Length).Intercept().Continuous("x", [.. Enumerable.Range(0, Answers.Length).Select(i => i % 3 - 1.0)]).Build();
+        var fit = Fit(new RegressionSpec(line, Response.Binomial([.. Answers.Select(answer => answer - '0')], 1), Link.Logit)
+            .WithVarying(Group([.. Enumerable.Range(0, Answers.Length).Select(i => i / 3)]), ones)
+            .WithVarying(Group([.. Enumerable.Range(0, Answers.Length).Select(i => i % 3)], "outer"), ones));
+        Assert.Equal([true, true], fit.OverestimatedDeviations!);
+    }
+
+    // By importance sampling over the deviations of the columns, only the second standard deviation of the first example is too
+    // large, and none of the second. The two calculations of the check disagree, so it must not decide. The groupings of the second
+    // have the same number of groups, so either can be the inner one.
+    [Theory]
+    [InlineData("111101111101110101110111110101111111110101")]
+    [InlineData("000000100000111111000000111110000000")]
+    public void CrossedGroupingsHaveNoAnswerIfTheCalculationsDisagree(string answers)
+    {
+        ArgumentNullException.ThrowIfNull(answers);
+        var ones = new DesignMatrixBuilder(answers.Length).Intercept().Build();
+        var spec = new RegressionSpec(ones, Response.Binomial([.. answers.Select(answer => answer - '0')], 1), Link.Logit);
+        var rows = Group([.. Enumerable.Range(0, answers.Length).Select(i => i / 6)]);
+        var columns = Group([.. Enumerable.Range(0, answers.Length).Select(i => i % 6)], "columns");
+        Assert.Equal([null, null], Fit(spec.WithVarying(rows, ones).WithVarying(columns, ones)).OverestimatedDeviations!);
+        Assert.Equal([null, null], Fit(spec.WithVarying(columns, ones).WithVarying(rows, ones)).OverestimatedDeviations!);
+    }
+
+    [Fact]
     public void AVeryLargeEstimateIsTestedFromASmallerValue()
     {
         // The integral for the first group is too much work at the estimate, but not at a value that is still too large.
@@ -191,6 +222,31 @@ public sealed class LaplaceCheckTests
     }
 
     [Fact]
+    public void ASteepRowMakesTheWholeOuterGroupNeedTooMuchWork()
+    {
+        // Each outer group has four inner groups of one row, whose answers follow two waves. The last outer group has one row that
+        // changes 1,000 times as fast as the others with the outer deviation, and an inner group of many rows that do not change.
+        const int Inner = 80;
+        const int Rows = 2000;
+        const int Trials = 10;
+        int[] successes =
+        [
+            .. Enumerable.Range(0, Inner).Select(k => (int)Math.Round(Trials / (1 + Math.Exp(-2.5 * Math.Sin(k / 4 * 2.0) - 2 * Math.Sin(k * 1.7))))),
+            Trials,
+            .. Enumerable.Repeat(Trials / 2, Rows),
+        ];
+        int[] groups = [.. Enumerable.Range(0, Inner + 1), .. Enumerable.Repeat(Inner + 1, Rows)];
+        double[] column = [.. Enumerable.Repeat(1.0, Inner), 1000, .. new double[Rows]];
+        var ones = new DesignMatrixBuilder(groups.Length).Intercept().Build();
+        var spec = new RegressionSpec(ones, Response.Binomial(successes, Trials), Link.Logit)
+            .WithVarying(Group(groups), ones)
+            .WithVarying(Group([.. groups.Select(group => group / 4)], "outer"), new DesignMatrixBuilder().Continuous("column", column).Build());
+        var fit = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions { UseSeveralStarts = true }, TestContext.Current.CancellationToken).GetFitOrThrow();
+        Assert.DoesNotContain(0.0, fit.Factors.ToArray());
+        Assert.Equal([null, null], fit.OverestimatedDeviations!);
+    }
+
+    [Fact]
     public void OnlyALaplaceFitWithOneOrTwoDeviationsHasTheCheck()
     {
         Assert.False(MixedFitExamples.All["reml"]().IsVariationOverestimated);
@@ -213,7 +269,7 @@ public sealed class LaplaceCheckTests
     [Fact]
     public void ThePrintedFitHasAWarning()
     {
-        const string Warning = "The Laplace approximation overestimated how much the groups vary.";
+        const string Warning = "The Laplace approximation probably overestimated how much the groups vary.";
         const string Note = "This fit is from a file, so it cannot show whether the Laplace approximation overestimated how much the groups vary.";
         var fit = Fit(Specify(s_scores, 4));
         Assert.StartsWith(Warning, Assert.Single(Warnings(fit)), StringComparison.Ordinal);
