@@ -617,7 +617,8 @@ public sealed partial class Model
             ? dimension!.Length - (proportionGroups?.Count ?? 1) : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
-        dimension = Dimension.ForOtherValues(dimension);
+        // ProportionsBy makes a dimension of its own, and only that one can have groups of categories.
+        dimension = proportionGroups is null ? Dimension.ForOtherValues(dimension) : dimension;
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count,
             dimension: length == dimension?.Length ? dimension : null);
         _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema)
