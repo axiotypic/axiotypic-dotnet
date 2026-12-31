@@ -267,6 +267,7 @@
     {"name": "na_datetime: \"NA\"", "json": "{\"vec\":{\"d\":\"na_datetime\",\"l\":1,\"v\":[\"NA\"]}}", "rejected": true},
     {"name": "na_bool: \"NA\"", "json": "{\"vec\":{\"d\":\"na_bool\",\"l\":1,\"v\":[\"NA\"]}}", "rejected": true},
     {"name": "missing values and an empty set of categories", "json": "{\"cat\":{\"d\":\"na_int32\",\"l\":0,\"v\":[]},\"vec\":{\"d\":\"na_int32\",\"l\":1,\"v\":[null]}}", "writes": "{\"vec\":{\"d\":\"na_int32\",\"l\":1,\"v\":[null]}}"},
+    {"name": "not a number and an empty set of categories", "json": "{\"cat\":{\"d\":\"float64\",\"l\":0,\"v\":[]},\"vec\":{\"d\":\"float64\",\"l\":1,\"v\":[\"NaN\"]}}", "writes": "{\"vec\":{\"d\":\"float64\",\"l\":1,\"v\":[\"NaN\"]}}"},
     {"name": "a property in another case", "json": "{\"Vec\":{\"d\":\"int32\",\"l\":1,\"v\":[1]}}", "rejected": true},
     {"name": "a zero with another sign than its category", "json": "{\"cat\":{\"d\":\"float64\",\"l\":1,\"v\":[0]},\"vec\":{\"d\":\"float64\",\"l\":1,\"v\":[-0]}}"},
     {"name": "a repeated zero category with another sign", "json": "{\"cat\":{\"d\":\"float64\",\"l\":2,\"v\":[0,-0]},\"vec\":{\"d\":\"float64\",\"l\":1,\"v\":[0]}}", "rejected": true},

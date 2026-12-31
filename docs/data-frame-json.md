@@ -107,6 +107,7 @@ it, use a wider type.
 ### Floating-point numbers
 
 JSON has no number for these three values, so they are text: `"NaN"` (not a number), `"Infinity"` and `"-Infinity"`.
+A writer uses these capital letters. A reader accepts any, such as `"nan"` or `"INFINITY"`.
 
 - A reader rounds a number to the nearest one that the type holds. It refuses a finite number that would round to an
   infinity, such as `1e39` in a `float32`. A number too close to zero becomes 0.
@@ -170,10 +171,10 @@ text.
 | `v` | Yes | An array of the categories |
 
 - Every value in the column must be in the list, unless it is missing or NaN.
-- The list can have categories that no value uses. It can also have a missing value, but not if `ord` is `true`.
+- The list can have categories that no value uses. It can also have a missing value or NaN, but not if `ord` is `true`.
 - No category occurs twice. [Equal values](#equal-values) count as the same.
-- An empty list means that the column has no categories, and every value must then be missing. A writer leaves out an
-  empty `cat`, so `ord` is lost with it.
+- An empty list means that the column has no categories, and every value must then be missing or NaN. A writer
+  leaves out an empty `cat`, so `ord` is lost with it.
 
 ## Labels
 
