@@ -296,6 +296,16 @@ internal sealed partial class FigureLayout
         return Room(ticks, _ => _lineHeight, 0);
     }
 
+    /// <summary>Writes automatic ticks for the reader.</summary>
+    private ImmutableArray<Tick> Write(ImmutableArray<Tick> ticks, PreparedScale scale) =>
+        scale.TickFormat is { } format ? Write(ticks, format, [.. ticks.Select(tick => tick.Value)]) : Localize(ticks);
+
+    private ImmutableArray<Tick> Write(ImmutableArray<Tick> ticks, TickFormat format, ExactNumber[] values)
+    {
+        var labels = format.Write(values, _text.Culture);
+        return [.. ticks.Select((tick, i) => tick with { Label = labels[i] })];
+    }
+
     private ImmutableArray<Tick> Localize(ImmutableArray<Tick> ticks)
     {
         var format = _text.Culture.NumberFormat;
@@ -314,10 +324,25 @@ internal sealed partial class FigureLayout
         return localized.Select(tick => tick.Label).Distinct(StringComparer.Ordinal).Count() == ticks.Length ? localized : ticks;
     }
 
-    private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale) =>
-        scale.Kind == ScaleKind.Utc
-            ? UtcTicks.Choices(domain, MaxIntervals, _text.Culture).Reverse()
-            : Ticks.ListSparse(domain, scale.Kind, scale.WholeNumbers).Select(Localize);
+    private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale)
+    {
+        if (scale.Kind == ScaleKind.Utc)
+        {
+            return UtcTicks.Choices(domain, MaxIntervals, _text.Culture).Reverse();
+        }
+
+        if (scale.TickFormat is { } format && ListExact(domain, scale, format) is { IsEmpty: false } exact)
+        {
+            return exact.Reverse();
+        }
+
+        // If the format rounds a tick of every choice, keep them all. FindFaults then reports one of those ticks.
+        return Ticks.ListSparse(domain, scale.Kind, scale.WholeNumbers).Select(ticks => Write(ticks, scale));
+    }
+
+    // Rounded labels on evenly spaced ticks look uneven, such as 0, 3, 5 and 8 for steps of 2.5.
+    private ImmutableArray<ImmutableArray<Tick>> ListExact(PreparedDomain domain, PreparedScale scale, TickFormat format) =>
+        [.. Ticks.ListExact(domain, MaxIntervals, scale.Kind, scale.WholeNumbers, format.IsExact).Select(ticks => Write(ticks, scale))];
 
     /// <summary>
     /// Keeps every requested tick. For automatic ticks, tries fewer ticks each time until the labels fit.
@@ -347,6 +372,12 @@ internal sealed partial class FigureLayout
             }
 
             var ticks = ImmutableArray.CreateRange(requested, tick => new Tick(tick.Value, tick.Fraction, tick.Label!));
+            if (scale.TickFormat is { } format)
+            {
+                // Round what a reader would see without a format. The exact value of a double can be on the other side of a half.
+                return arrange(Write(ticks, format, [.. ticks.Select(tick => ExactNumber.FromText(tick.Label))]));
+            }
+
             return arrange(scale.LiteralTickLabels ? ticks : Localize(ticks));
         }
 
@@ -372,6 +403,13 @@ internal sealed partial class FigureLayout
             }
 
             return arrange(chooseLast(domain));
+        }
+
+        if (scale.TickFormat is { } chosen)
+        {
+            // A format can rule out steps in the middle, so try each one that is left from fine to coarse.
+            return ListExact(domain, scale, chosen).Where(ticks => ticks.Length <= intervals + 1)
+                .Select(arrange).FirstOrDefault(candidate => candidate.Fits) ?? arrange(chooseLast(domain));
         }
 
         var fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind, scale.WholeNumbers)));
@@ -502,8 +540,8 @@ internal sealed partial class FigureLayout
             x = FitX(XTitleRow.Start, Math.Max(_edge, XTitleRow.Start));
         }
 
-        CheckAxis("x", "width", x);
-        CheckAxis("y", "height", margins.Y);
+        CheckAxis("x", "width", x, _panel.X);
+        CheckAxis("y", "height", margins.Y, _panel.Y);
         return faults.DrainToImmutable();
 
         void CheckTitle(string name, string? title, TitleLines lines, bool isColumnName, string? channel, string direction, double room)
@@ -518,7 +556,7 @@ internal sealed partial class FigureLayout
             }
         }
 
-        void CheckAxis(string channel, string direction, AxisFit axis)
+        void CheckAxis(string channel, string direction, AxisFit axis, PreparedScale scale)
         {
             if (!axis.Fits)
             {
@@ -532,7 +570,19 @@ internal sealed partial class FigureLayout
                         return;
                     }
                 }
+            }
 
+            if (scale.TickFormat is { } format && FindMisleadingLabel(axis.Ticks, format, scale.RequestedTicks is null) is { } problem)
+            {
+                faults.Add(new(
+                    PlotDiagnosticCode.InvalidData,
+                    $"{problem} on the {channel} axis of panel '{_panel.Key}'. Use a tick format with more decimal places, or choose other ticks.",
+                    _panel.Key, null, channel));
+                return;
+            }
+
+            if (!axis.Fits)
+            {
                 var reason = axis.Ticks.IsEmpty ? "" : $" to show {axis.Ticks.Length} tick labels";
                 Report(channel, $"The {channel} axis of panel '{_panel.Key}'", axis.Room, $"{direction}{reason}", axis.Length);
             }
@@ -547,6 +597,26 @@ internal sealed partial class FigureLayout
                 null,
                 channel));
         }
+    }
+
+    /// <summary>Describes two ticks with one label or, if there are none, an automatic tick whose label is rounded.</summary>
+    private static string? FindMisleadingLabel(ImmutableArray<Tick> ticks, TickFormat format, bool automatic)
+    {
+        const string rounding = "No automatic ticks fit the format without rounding. ";
+
+        // Rounding keeps the order, so equal labels are neighbors.
+        for (var i = 1; i < ticks.Length; i++)
+        {
+            if (ticks[i].Label == ticks[i - 1].Label)
+            {
+                var label = MessageText.Describe(ticks[i].Label);
+                return automatic ? $"{rounding}Two ticks would both read '{label}'" : $"Two chosen ticks both read '{label}'";
+            }
+        }
+
+        return !automatic ? null : ticks.Where(tick => !format.IsExact(tick.Value))
+            .Select(tick => $"{rounding}The tick at {tick.Value} would read '{MessageText.Describe(tick.Label)}'")
+            .FirstOrDefault();
     }
 
     private static string DescribeRoom(string direction, TitleLines lines) =>

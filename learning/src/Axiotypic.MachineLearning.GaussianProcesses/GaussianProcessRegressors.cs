@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Optimization;
 using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
@@ -14,7 +15,8 @@ namespace Axiotypic.MachineLearning.GaussianProcesses;
 /// then predict both the function and the uncertainty about it at new inputs.
 /// <para>
 /// Choose <see cref="Exact(Kernel, double)"/> when the kernel and noise variance are fixed.
-/// Add a <see cref="LinearTrend"/> for a known or uncertain baseline. Use <see cref="UnknownScale"/>
+/// Add a <see cref="LinearTrend"/> for a known or uncertain baseline. Use <see cref="EstimatedLengthScale"/>
+/// to choose one length scale from the training data. Use <see cref="UnknownScale"/>
 /// when the variances share an unknown multiplier. It also lets you average predictions over
 /// a finite set of possible kernels.
 /// </para>
@@ -100,6 +102,71 @@ public static class GaussianProcessRegressors
     {
         ArgumentNullException.ThrowIfNull(trend);
         return Configure(kernel, noiseVariance, trend);
+    }
+
+    /// <summary>Configures Gaussian process regression that chooses one length scale from the training data.</summary>
+    /// <param name="initialKernel">A <see cref="Kernels.SquaredExponential"/> or <see cref="Kernels.Exponential"/> kernel
+    /// with a positive variance. Its length scale is where the search starts. Its variance stays fixed.</param>
+    /// <param name="noiseVariance">The finite, nonnegative variance of the measurement error in each response. It stays
+    /// fixed.</param>
+    /// <param name="trend">The prior for a linear trend, or null for a prior mean of zero. It stays fixed. A fit throws
+    /// <see cref="ArgumentException"/> if the features have another number of columns than the trend.</param>
+    /// <param name="options">The limits and the tolerance of the search, or null for the defaults of
+    /// <see cref="LbfgsOptions"/>. The gradient tolerance applies to the derivative of the log marginal likelihood with
+    /// respect to the natural logarithm of the length scale.</param>
+    /// <returns>A reusable regressor. Call <c>Fit</c> on it with training features and responses to obtain an
+    /// <see cref="ExactGaussianProcessModel"/> whose <see cref="ExactGaussianProcessModel.LengthScaleEstimate"/>
+    /// reports on the search.</returns>
+    /// <remarks>
+    /// <para>
+    /// A length scale says how far apart two inputs can be before their function values have little to do with each
+    /// other. The fit looks for the length scale that gives the training responses the highest log marginal likelihood.
+    /// The likelihood can have more than one peak, and the search climbs from where it starts. Start near the typical
+    /// distance between rows, and compare fits from more than one start.
+    /// </para>
+    /// <para>
+    /// The predictions treat the length scale that the search found as if you had known it. Their intervals leave out the
+    /// uncertainty about it, which can be large with few rows. <see cref="UnknownScale"/> can average over a list
+    /// of length scales instead.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// The responses follow a sine wave, so rows close together have similar values. The search moves from a length scale
+    /// of 1 to one that suits the wave.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Linq;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.GaussianProcesses;
+    /// using Axiotypic.Statistics.GaussianProcesses;
+    ///
+    /// double[] hours = [0, 1, 2, 3, 4, 5, 6, 7];
+    /// var x = Tensor.Create(hours, [8, 1]);
+    /// var y = hours.Select(Math.Sin).ToArray();
+    /// var start = Kernels.SquaredExponential(variance: 1, lengthScale: 1);
+    /// var model = GaussianProcessRegressors.EstimatedLengthScale(start, noiseVariance: 0.01).Fit(x, y);
+    /// var estimate = model.LengthScaleEstimate!;
+    /// Console.WriteLine(estimate.Converged); // True
+    /// Console.WriteLine(estimate.LengthScale); // About 1.80
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="initialKernel"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="initialKernel"/> is another kind of kernel, a sum or product,
+    /// or has zero variance.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The noise variance is negative or not finite, the gradient tolerance
+    /// is negative or not finite, or a limit in <paramref name="options"/> is not positive.</exception>
+    public static EstimatedLengthScaleGaussianProcessRegressor EstimatedLengthScale(Kernel initialKernel,
+        double noiseVariance, LinearTrend? trend = null, LbfgsOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(initialKernel);
+        CheckNoise(noiseVariance, nameof(noiseVariance));
+        if (initialKernel is not DistanceKernel start)
+        {
+            throw new ArgumentException(
+                "Supply one squared exponential or exponential kernel with a positive variance.", nameof(initialKernel));
+        }
+
+        return new EstimatedLengthScaleGaussianProcessRegressor(start, noiseVariance, trend, Lbfgs.Check(options));
     }
 
     /// <summary>Configures Gaussian process regression that averages over an unknown overall variance and a list

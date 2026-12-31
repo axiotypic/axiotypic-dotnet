@@ -55,12 +55,14 @@ internal static class RunFormat
                 throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The array at {field.Path} has the wrong shape.");
             }
 
-            // A plan of its own can be incomplete, but no study can be bound to one.
-            var plan = PlanFormat.Load(bytes.Values.Span, limits);
-            return plan is { Sample: not null, Methods.Count: > 0 } && !plan.InputsWithoutUnit.Any() ? plan
-                : throw field.Invalid("a plan with a sample rule, a method and a unit for each number");
+            return RequireComplete(PlanFormat.Load(bytes.Values.Span, limits), field);
         }
     }
+
+    /// <summary>Requires a plan that can start a run. A plan of its own can be incomplete, but no study can be bound to one.</summary>
+    public static AnalysisPlan RequireComplete(AnalysisPlan plan, SavedField field) =>
+        plan is { Sample: not null, Methods.Count: > 0 } && !plan.InputsWithoutUnit.Any() ? plan
+            : throw field.Invalid("a plan with a sample rule, a method and a unit for each number");
 
     private static void Write(Utf8JsonWriter writer, RunRecord record, long limit)
     {
@@ -81,26 +83,10 @@ internal static class RunFormat
         writer.WriteEndObject();
         writer.WriteStartObject("request");
 
-        WriteSeed(record.Request.Seed);
+        WriteSeed(writer, record.Request.Seed);
         if (record.Request.ExpectedGrid is { } grid)
         {
-            writer.WriteStartObject("grid");
-            writer.WriteStartArray("groups");
-            foreach (var group in grid.Groups)
-            {
-                writer.WriteStringValue(group);
-            }
-
-            writer.WriteEndArray();
-            writer.WriteStartArray("values");
-            foreach (var value in grid.Values)
-            {
-                writer.WriteNumberValue(value + 0.0);
-            }
-
-            writer.WriteEndArray();
-            writer.WriteNumber("trialsPerCell", grid.TrialsPerCell);
-            writer.WriteEndObject();
+            WriteGrid(writer, grid);
         }
 
         if (record.Request.Parent is { } parent)
@@ -108,16 +94,10 @@ internal static class RunFormat
             writer.WriteStartObject("parent");
             writer.WriteString("study", parent.StudyId);
             writer.WriteString("revision", parent.Revision);
-            WriteSeed(parent.Seed);
+            WriteSeed(writer, parent.Seed);
             writer.WriteString("rowFingerprint", parent.RowFingerprint);
-            WriteText("observedCellFingerprint", parent.ObservedCellFingerprint);
-            writer.WriteStartArray("startedMethods");
-            foreach (var method in parent.StartedMethodIds)
-            {
-                writer.WriteStringValue(method);
-            }
-
-            writer.WriteEndArray();
+            WriteText(writer, "observedCellFingerprint", parent.ObservedCellFingerprint);
+            WriteTexts(writer, "startedMethods", parent.StartedMethodIds);
             writer.WriteString("evidence", parent.Evidence);
             if (parent.PlanChange is { } change)
             {
@@ -137,22 +117,16 @@ internal static class RunFormat
         }
 
         writer.WriteEndObject();
-        writer.WriteStartObject("environment");
-        writer.WriteString("library", record.Environment.LibraryVersion);
-        writer.WriteString("runtime", record.Environment.Runtime);
-        writer.WriteString("operatingSystem", record.Environment.OperatingSystem);
-        writer.WriteString("architecture", record.Environment.Architecture);
-        writer.WriteNumber("vectorBits", record.Environment.VectorBits);
-        writer.WriteEndObject();
+        WriteEnvironment(writer, record.Environment);
         writer.WriteStartArray("notes");
         foreach (var note in record.Notes)
         {
             writer.WriteStartObject();
             writer.WriteString("code", SavedWord.Of(note.Code));
             writer.WriteString("message", note.Message);
-            WriteText("column", note.Column);
-            WriteText("estimand", note.EstimandId);
-            WriteText("method", note.MethodId);
+            WriteText(writer, "column", note.Column);
+            WriteText(writer, "estimand", note.EstimandId);
+            WriteText(writer, "method", note.MethodId);
             writer.WriteEndObject();
 
             // Each cell can repeat one long population ID. Stop before building an oversized manifest in memory.
@@ -169,41 +143,85 @@ internal static class RunFormat
             writer.WriteStartObject();
             writer.WriteString("method", outcome.MethodId);
             writer.WriteString("status", SavedWord.Of(outcome.Status));
-            WriteText("reason", outcome.Reason);
-            writer.WriteStartArray("effects");
-            foreach (var effect in outcome.Effects)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("estimand", effect.EstimandId);
-                writer.WriteString("kind", SavedWord.Of(effect.Kind));
-                writer.WriteNumber("estimate", effect.Estimate);
-                writer.WriteNumber("level", effect.Level);
-                writer.WriteNumber("lower", effect.Lower);
-                writer.WriteNumber("upper", effect.Upper);
-                WriteDetails(effect.Details);
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndArray();
-            WriteDetails(outcome.Details);
+            WriteText(writer, "reason", outcome.Reason);
+            WriteAnswers(writer, outcome);
             writer.WriteEndObject();
         }
 
         writer.WriteEndArray();
         writer.WriteEndObject();
+    }
 
-        // Many tools hold a JSON number as a double, which would change a large seed.
-        void WriteSeed(ulong seed) => writer.WriteString("seed", seed.ToString(CultureInfo.InvariantCulture));
+    // Many tools hold a JSON number as a double, which would change a large seed.
+    public static void WriteSeed(Utf8JsonWriter writer, ulong seed) =>
+        writer.WriteString("seed", seed.ToString(CultureInfo.InvariantCulture));
 
-        void WriteText(string name, string? text)
+    public static void WriteText(Utf8JsonWriter writer, string name, string? text)
+    {
+        if (text is not null)
         {
-            if (text is not null)
-            {
-                writer.WriteString(name, text);
-            }
+            writer.WriteString(name, text);
+        }
+    }
+
+    public static void WriteTexts(Utf8JsonWriter writer, string name, IEnumerable<string> texts)
+    {
+        writer.WriteStartArray(name);
+        foreach (var text in texts)
+        {
+            writer.WriteStringValue(text);
         }
 
-        // A list, because the file gives an object with a field named "array" a meaning of its own.
+        writer.WriteEndArray();
+    }
+
+    public static void WriteGrid(Utf8JsonWriter writer, BinomialGrid grid)
+    {
+        writer.WriteStartObject("grid");
+        WriteTexts(writer, "groups", grid.Groups);
+        writer.WriteStartArray("values");
+        foreach (var value in grid.Values)
+        {
+            writer.WriteNumberValue(value + 0.0);
+        }
+
+        writer.WriteEndArray();
+        writer.WriteNumber("trialsPerCell", grid.TrialsPerCell);
+        writer.WriteEndObject();
+    }
+
+    public static void WriteEnvironment(Utf8JsonWriter writer, RunEnvironment environment)
+    {
+        writer.WriteStartObject("environment");
+        writer.WriteString("library", environment.LibraryVersion);
+        writer.WriteString("runtime", environment.Runtime);
+        writer.WriteString("operatingSystem", environment.OperatingSystem);
+        writer.WriteString("architecture", environment.Architecture);
+        writer.WriteNumber("vectorBits", environment.VectorBits);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>Writes the estimates of a method and its other values.</summary>
+    public static void WriteAnswers(Utf8JsonWriter writer, MethodOutcome outcome)
+    {
+        writer.WriteStartArray("effects");
+        foreach (var effect in outcome.Effects)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("estimand", effect.EstimandId);
+            writer.WriteString("kind", SavedWord.Of(effect.Kind));
+            writer.WriteNumber("estimate", effect.Estimate);
+            writer.WriteNumber("level", effect.Level);
+            writer.WriteNumber("lower", effect.Lower);
+            writer.WriteNumber("upper", effect.Upper);
+            WriteDetails(effect.Details);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        WriteDetails(outcome.Details);
+
+        // A list, because a run record gives an object with a field named "array" a meaning of its own.
         void WriteDetails(MethodValues details)
         {
             writer.WriteStartArray("details");
@@ -275,12 +293,16 @@ internal static class RunFormat
         }
 
         var position = 0;
-        var outcomes = outcomesField.Items(field => ReadOutcome(field, plan.Methods[position++], request.Seed, blocked));
+        var outcomes = outcomesField.Items(field =>
+        {
+            field.CheckObject("method", "status", "reason", "effects", "details");
+            return ReadOutcome(field, plan.Methods[position++], request.Seed, blocked, mustGiveReason: true);
+        });
         return new RunRecord(plan, studyId, revision, request, fingerprint, ReadEnvironment(root.Required("environment")), notes, outcomes);
     }
 
     /// <summary>Reads text and a number that only describe a system, so a later one can have values that are new here.</summary>
-    private static RunEnvironment ReadEnvironment(SavedField field)
+    public static RunEnvironment ReadEnvironment(SavedField field)
     {
         field.CheckObject("library", "runtime", "operatingSystem", "architecture", "vectorBits");
         var bitsField = field.Required("vectorBits");
@@ -297,11 +319,11 @@ internal static class RunFormat
         field.CheckObject("seed", "grid", "parent", "replay");
         var request = RunRequest.Create(ReadSeed(field.Required("seed")),
             field.Optional("parent") is { } parentField ? ReadParent(parentField, plan, readPlan) : null);
-        if (field.Optional("grid") is not { } gridField)
-        {
-            return request;
-        }
+        return field.Optional("grid") is { } gridField ? request.WithExpectedGrid(ReadGrid(gridField, plan)) : request;
+    }
 
+    public static BinomialGrid ReadGrid(SavedField gridField, AnalysisPlan plan)
+    {
         if (plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
         {
             throw gridField.Invalid("no grid, because the plan has no rule that uses one");
@@ -350,10 +372,10 @@ internal static class RunFormat
             throw trialsField.Invalid("a count that the trials column can hold exactly");
         }
 
-        return request.WithExpectedGrid(Valid(gridField, () => BinomialGrid.Create(groups, values, trials)));
+        return Valid(gridField, () => BinomialGrid.Create(groups, values, trials));
     }
 
-    private static ulong ReadSeed(SavedField field) =>
+    public static ulong ReadSeed(SavedField field) =>
         ulong.TryParse(field.Text(), NumberStyles.None, CultureInfo.InvariantCulture, out var seed) &&
         seed.ToString(CultureInfo.InvariantCulture) == field.Text() ? seed : throw field.Invalid("a whole number from 0 to 2^64 - 1 as text");
 
@@ -376,15 +398,20 @@ internal static class RunFormat
             throw field.Invalid("a fingerprint of the observed cells if the earlier plan has a grid, and none if it does not");
         }
 
-        var namesField = field.Required("startedMethods");
-        var names = namesField.Items(item => item.NonblankText());
+        var methods = ReadStartedMethods(field.Required("startedMethods"), earlier);
+        return new ParentRun(earlier, field.Required("study").NonblankText(), field.Required("revision").NonblankText(), ReadSeed(field.Required("seed")),
+            ReadFingerprint(field.Required("rowFingerprint"), isRows: true), cells is { } text ? ReadFingerprint(text, isRows: false) : null,
+            methods, field.Required("evidence").NonblankText(), change);
+    }
+
+    /// <summary>Reads the names of the methods of the earlier run that started.</summary>
+    public static MethodSpec[] ReadStartedMethods(SavedField field, AnalysisPlan earlier)
+    {
+        var names = field.Items(item => item.NonblankText());
         var known = names.ToHashSet(StringComparer.Ordinal);
         var methods = earlier.Methods.Where(method => known.Contains(method.Id)).ToArray();
-        return methods.Select(method => method.Id).SequenceEqual(names, StringComparer.Ordinal)
-            ? new ParentRun(earlier, field.Required("study").NonblankText(), field.Required("revision").NonblankText(), ReadSeed(field.Required("seed")),
-                ReadFingerprint(field.Required("rowFingerprint"), isRows: true), cells is { } text ? ReadFingerprint(text, isRows: false) : null,
-                methods, field.Required("evidence").NonblankText(), change)
-            : throw namesField.Invalid("methods of the earlier plan, in the order of that plan");
+        return methods.Select(method => method.Id).SequenceEqual(names, StringComparer.Ordinal) ? methods
+            : throw field.Invalid("methods of the earlier plan, in the order of that plan");
     }
 
     /// <summary>Requires the issues that the binder gives for this earlier run, because the file has all that it compares.</summary>
@@ -426,8 +453,15 @@ internal static class RunFormat
         }
     }
 
+    /// <summary>Whether a note with this code stops a method or the comparison with the earlier run.</summary>
+    private static bool Blocks(RunIssueCode code) =>
+        code is RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.StreamOverlap or RunIssueCode.StreamIdentityUnknown;
+
     /// <summary>Reads the notes, and accepts only those that the binder can give for this plan.</summary>
-    private static RunIssue[] ReadNotes(SavedField field, AnalysisPlan plan)
+    /// <param name="field">The list.</param>
+    /// <param name="plan">The plan of the study.</param>
+    /// <param name="describe">Gives the text for each code if the file has none, or null if the file has the text.</param>
+    public static RunIssue[] ReadNotes(SavedField field, AnalysisPlan plan, Func<RunIssueCode, string>? describe = null)
     {
         var canExtrapolate = plan.Estimands.Where(estimand => estimand.AllowsExtrapolation).Select(estimand => estimand.Id).ToHashSet(StringComparer.Ordinal);
         if (plan.Population is { AllowsExtrapolation: true } population)
@@ -435,12 +469,12 @@ internal static class RunFormat
             canExtrapolate.Add(population.Id);
         }
 
+        string[] fields = describe is null ? ["code", "column", "estimand", "method", "message"] : ["code", "column", "estimand", "method"];
         var notes = field.Items(item =>
         {
-            item.CheckObject("code", "message", "column", "estimand", "method");
+            item.CheckObject(fields);
             var code = SavedWord.Read<RunIssueCode>(item.Required("code"));
-            var note = new RunIssue(code, item.Required("message").NonblankText(),
-                code is RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.StreamOverlap or RunIssueCode.StreamIdentityUnknown)
+            var note = new RunIssue(code, describe is null ? item.Required("message").NonblankText() : describe(code), Blocks(code))
             {
                 Column = item.Optional("column")?.NonblankText(),
                 EstimandId = item.Optional("estimand")?.NonblankText(),
@@ -465,9 +499,14 @@ internal static class RunFormat
             ? notes : throw field.Invalid("one note for each input that learns a center or a divisor, in the order of the plan");
     }
 
-    private static MethodOutcome ReadOutcome(SavedField field, MethodSpec method, ulong seed, HashSet<string> blocked)
+    /// <summary>Reads what one method did. The caller checks the names of the fields.</summary>
+    /// <param name="field">The outcome.</param>
+    /// <param name="method">The method at this position in the plan.</param>
+    /// <param name="seed">The seed of the run.</param>
+    /// <param name="blocked">The methods that a note blocks.</param>
+    /// <param name="mustGiveReason">Whether a method that failed or was blocked must have a reason.</param>
+    public static MethodOutcome ReadOutcome(SavedField field, MethodSpec method, ulong seed, HashSet<string> blocked, bool mustGiveReason)
     {
-        field.CheckObject("method", "status", "reason", "effects", "details");
         var name = field.Required("method");
         if (name.Text() != method.Id)
         {
@@ -483,7 +522,8 @@ internal static class RunFormat
         var reason = field.Optional("reason")?.NonblankText();
         var effects = field.Required("effects").Items(ReadEffect);
         var details = ReadDetails(field.Required("details"));
-        if ((reason is not null) != (status is MethodStatus.Failed or MethodStatus.Blocked))
+        var canHaveReason = status is MethodStatus.Failed or MethodStatus.Blocked;
+        if (reason is null ? canHaveReason && mustGiveReason : !canHaveReason)
         {
             throw field.Invalid("a reason for a method that failed or was blocked, and none for another");
         }
@@ -501,7 +541,7 @@ internal static class RunFormat
         return Valid(field, () => MethodOutcome.ForRecord(method, seed, status, reason, effects, details));
     }
 
-    private static ReportedEffect ReadEffect(SavedField field)
+    public static ReportedEffect ReadEffect(SavedField field)
     {
         field.CheckObject("estimand", "kind", "estimate", "level", "lower", "upper", "details");
         var kind = SavedWord.Read<EstimateKind>(field.Required("kind"));
@@ -512,7 +552,7 @@ internal static class RunFormat
         return Valid(field, () => ReportedEffect.Create(estimand, kind, estimate, level, lower, upper, details));
     }
 
-    private static MethodValues ReadDetails(SavedField field)
+    public static MethodValues ReadDetails(SavedField field)
     {
         var details = MethodValues.Empty;
         foreach (var (name, value) in field.Items(item =>
@@ -527,7 +567,7 @@ internal static class RunFormat
         return details;
     }
 
-    private static T Valid<T>(SavedField field, Func<T> create)
+    public static T Valid<T>(SavedField field, Func<T> create)
     {
         try
         {
