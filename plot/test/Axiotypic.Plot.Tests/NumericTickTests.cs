@@ -299,13 +299,21 @@ public class NumericTickTests
     }
 
     [Fact]
-    public void DecreasingProjectedFractionsReportPrecisionLoss()
+    public void AdjacentSquareRootTicksStayInOrderEvenWhenTheirLabelsOverlap()
     {
         var x = Axis.SquareRoot(new Range<int>(1, 9))
             .WithTicks([4.0000000000000013m, 4.0000000000000014m], ["A", "B"]);
-        var fault = Assert.Single(LayoutFaults(Figure.Single(Panel.Create().WithX(x)), _size));
-        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, fault.Code);
+        var figure = Figure.Single(Panel.Create().WithX(x));
+        var ticks = figure.Prepare().Panels[0].X.RequestedTicks!.Value;
+        Assert.Equal(Math.BitIncrement(0.5), ticks[0].Fraction);
+        Assert.Equal(Math.BitIncrement(ticks[0].Fraction), ticks[1].Fraction);
+        var fault = Assert.Single(LayoutFaults(figure, _size));
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
         Assert.Equal("x", fault.Channel);
+
+        var closer = x.WithTicks([4m, 4.00000000000000000001m], ["A", "B"]);
+        var collision = Assert.Single(LayoutFaults(Figure.Single(Panel.Create().WithX(closer)), _size));
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, collision.Code);
     }
 
     [Fact]

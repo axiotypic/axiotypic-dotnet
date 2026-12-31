@@ -12,6 +12,7 @@ internal sealed class NonlinearScale
     private readonly PreparedDomain _domain;
     private readonly ExactNumber _midpoint;
     private readonly ExactNumber? _decades;
+    private readonly ExactNumber _span;
     private readonly ExactNumber _rootChange;
     private readonly ExactNumber _rootSpanAtEnd;
 
@@ -23,31 +24,41 @@ internal sealed class NonlinearScale
     public NonlinearScale(PreparedDomain domain, ScaleKind kind)
     {
         _domain = domain;
-        _midpoint = (domain.Start + domain.End) / ExactNumber.FromInteger(2);
         _startDouble = domain.Start.ToShort().Double;
         _endDouble = domain.End.ToShort().Double;
         if (kind == ScaleKind.Log10)
         {
+            _midpoint = (domain.Start + domain.End) / ExactNumber.FromInteger(2);
             var decades = LogRatio(domain.End, domain.Start);
             _decades = decades;
             _decadesDouble = decades.ToShort().Double;
         }
         else if (!domain.Start.IsZero)
         {
-            _rootChange = RelativeRootChange(domain.End, domain.Start);
+            _span = domain.End.RootRatio(domain.Start) - ExactNumber.FromInteger(1);
+
+            // Invert with the product of the limits. Its root can be exact even when the
+            // ratio of the roots is not binary, and rounding it can change an integer tie.
+            var productRoot = Root(domain.Start * domain.End);
+            _rootChange = (domain.End - domain.Start) / (domain.Start + productRoot);
             // The final root is 1 + _rootChange times the first root.
             _rootSpanAtEnd = _rootChange / (ExactNumber.FromInteger(1) + _rootChange);
-        }
-        else
-        {
-            _rootSpanAtEnd = ExactNumber.FromInteger(1);
         }
     }
 
     public bool IsSquareRoot => _decades is null;
 
     /// <summary>Returns the share of the axis, rounded once more to double.</summary>
-    public double Share(ExactNumber value) => ExactShare(value, forCut: false).ToDouble();
+    public double Share(ExactNumber value)
+    {
+        if (IsSquareRoot && !_domain.Start.IsZero)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value.Sign, nameof(value));
+            return value.ToRootShare(_domain.Start, _span);
+        }
+
+        return ExactShare(value, forCut: false).ToDouble();
+    }
 
     /// <summary>
     /// Finds the same share as <see cref="Share"/> without fractions. It returns false when it cannot, which includes every value
@@ -95,23 +106,11 @@ internal sealed class NonlinearScale
     }
 
     /// <summary>
-    /// Returns the share of the axis as a fraction. The logarithms and roots in it are rounded, but the division is not. The start
-    /// of the axis is exactly zero and its end is exactly one.
+    /// Returns the share of the axis as a fraction. The start is exactly zero and the end is exactly one.
     /// </summary>
     public ExactNumber ExactShare(ExactNumber value, bool forCut)
     {
         var (start, end) = _domain;
-        // A cut needs the distance to the limit even when both ends of a line round to the same
-        // position. Measure from the nearer limit in data units. Do this for ordinary positions
-        // on a nonzero square-root axis too, where two rounded roots can reverse the distance.
-        if ((forCut || (IsSquareRoot && !start.IsZero)) && value.CompareTo(_midpoint) > 0)
-        {
-            var distance = _decades is { } span
-                ? LogRatio(value, end) / span
-                : RelativeRootChange(value, end) / _rootSpanAtEnd;
-            return ExactNumber.FromInteger(1) + distance;
-        }
-
         if (_decades is { } decades)
         {
             if (value.Sign <= 0)
@@ -119,11 +118,19 @@ internal sealed class NonlinearScale
                 throw new ArgumentOutOfRangeException(nameof(value), "A logarithmic axis needs a positive value.");
             }
 
-            return LogRatio(value, start) / decades;
+            // A cut needs the distance to the nearer limit even if both ends round to it.
+            return forCut && value.CompareTo(_midpoint) > 0
+                ? ExactNumber.FromInteger(1) + (LogRatio(value, end) / decades)
+                : LogRatio(value, start) / decades;
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(value.Sign, nameof(value));
-        return start.IsZero ? Root(value / end) : RelativeRootChange(value, start) / _rootChange;
+        if (start.IsZero)
+        {
+            return forCut ? value.RootRatio(end) : Root(value / end);
+        }
+
+        return (value.RootRatio(start) - ExactNumber.FromInteger(1)) / _span;
     }
 
     /// <summary>Moves the limits apart by shares of the axis, and never below zero on a square-root axis.</summary>
@@ -228,12 +235,7 @@ internal sealed class NonlinearScale
         return origin * ExactNumber.PowerOfTen(whole) * ExactNumber.FromDouble(Math.Pow(10, exponent - whole));
     }
 
-    // Rationalize sqrt(value / start) - 1 before rounding. This keeps adjacent large integers apart
-    // and avoids rounding two irrational roots separately when their ratio is exact.
-    private static ExactNumber RelativeRootChange(ExactNumber value, ExactNumber start) =>
-        (value - start) / (start + Root(value * start));
-
-    // Scale by an even power of ten when the value itself is outside the normal range of a double.
+    // Use the same binary interpolation across exponents when a double would lose the input.
     internal static ExactNumber Root(ExactNumber value)
     {
         if (value.IsZero)
@@ -242,14 +244,9 @@ internal sealed class NonlinearScale
         }
 
         var number = value.ToDouble();
-        if (double.IsNormal(number))
-        {
-            return ExactNumber.FromDouble(Math.Sqrt(number));
-        }
-
-        var power = value.FloorLog10() / 2;
-        var scaled = (value / ExactNumber.PowerOfTen(2 * power)).ToDouble();
-        return ExactNumber.FromDouble(Math.Sqrt(scaled)) * ExactNumber.PowerOfTen(power);
+        return double.IsNormal(number)
+            ? ExactNumber.FromDouble(Math.Sqrt(number))
+            : value.RootRatio(ExactNumber.FromInteger(1));
     }
 
     private static double LogFromFraction(double fraction) => 2 * Math.Atanh(fraction) / Math.Log(10);
