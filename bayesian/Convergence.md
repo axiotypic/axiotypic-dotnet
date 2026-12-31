@@ -35,7 +35,8 @@ the ends of an interval.
 
 A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
 element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
-For example, constant energy gives an E-BFMI of `NaN`. To change a limit for one call, use
+For example, constant energy gives an E-BFMI of `NaN`. The printed text rounds the value, but keeps enough digits to show
+which side of the limit it is on. `Value` holds every digit. To change a limit for one call, use
 `posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.005))` in C# or
 `posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.005))` in F#.
 
