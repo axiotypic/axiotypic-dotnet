@@ -657,6 +657,8 @@ internal sealed partial class FigureLayout
         CheckPositions(_panel, pageX, pageY, diagnostics, cancellationToken);
         CheckStyles(_legend, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
+        CheckOverlaps(texts, labels, diagnostics, cancellationToken);
+        var textsByLayer = texts.ToLookup(text => text.Layer, text => text.Label, StringComparer.Ordinal);
         var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme, DrawTexts, cancellationToken);
         foreach (var label in labels)
         {
@@ -671,12 +673,12 @@ internal sealed partial class FigureLayout
         }
 
         return new(
-            builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
+            builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Select(text => text.Label)],
             diagnostics.DrainToImmutable());
 
         void DrawTexts(PictureBuilder picture, string layer, Rgba32 color)
         {
-            foreach (var label in texts[layer])
+            foreach (var label in textsByLayer[layer])
             {
                 measurer.Draw(picture, label, color);
             }

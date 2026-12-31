@@ -170,6 +170,10 @@ public sealed class PlotSampleTests
         CheckBothAsync("MarkersAndDashes", Gallery.marked(), "Plot", "Planned (Line), 3 rows. Measured (Line), 3 rows.");
 
     [Fact]
+    public Task NamedPoints() =>
+        CheckBothAsync("NamedPoints", Gallery.named(), "Stops on a walk", "names (text), 10 labels, 1 omitted.");
+
+    [Fact]
     public Task SharedLegend() =>
         CheckBothAsync("SharedLegend", Gallery.shared(), "Plot", "Sales by region");
 

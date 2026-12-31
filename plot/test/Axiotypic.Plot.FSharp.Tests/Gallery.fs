@@ -308,6 +308,21 @@ let marked () =
 
     Panel.create [ tolerance; planned; measured; readings ] |> Figure.single
 
+let named () =
+    let east = [| 0.4; 1.2; 2.9; 3.6; 4.1; 5.5; 6.2; 7.4; 8.3; 9.1; 9.6 |]
+    let north = [| 1.1; 3.8; 2.2; 4.9; 0.7; 3.1; 1.6; 4.2; 2.6; 0.9; 3.7 |]
+
+    // The sixth stop has no name.
+    let names: (string | null) array =
+        [| "Ashby"; "Brook"; "Castle Hill"; "Dale"; "Elm Row"; null; "Ford"; "Grange"; "Heath"; "Inn"; "Junction" |]
+
+    Plots.points east north
+    |> Panel.add (Mark.text east north names |> Mark.withKey "names")
+    |> Panel.withX (Axis.linear |> Axis.withTitle "East (km)")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "North (km)" |> Axis.withMargin 0.1)
+    |> Figure.single
+    |> Figure.withTitle "Stops on a walk"
+
 let shared () =
     let categories = [| "West"; "East" |]
     let points = Mark.pointsColumns (Column.ofArray categories) (Column.ofArray [| 1; 2 |])

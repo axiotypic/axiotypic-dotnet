@@ -26,4 +26,7 @@ public enum PlotDiagnosticCode
 
     /// <summary>Two titled series use the same kinds of marks and the same dashes, markers or fill patterns.</summary>
     IndistinctSeries,
+
+    /// <summary>A label of a text layer covers another label, a tick label, a title or a legend entry. Both are drawn.</summary>
+    OverlappingLabels,
 }

@@ -27,6 +27,9 @@ Axiotypic.Plot.MarkerShape.Disc = 0 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.PlotDiagnostic.OtherLayer.get -> string?
+Axiotypic.Plot.PlotDiagnostic.OtherRow.get -> int?
+Axiotypic.Plot.PlotDiagnosticCode.OverlappingLabels = 6 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Above = 0 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Below = 1 -> Axiotypic.Plot.TextPlacement

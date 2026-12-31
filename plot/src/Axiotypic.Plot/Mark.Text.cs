@@ -35,7 +35,8 @@ public static partial class Mark
     /// <para>
     /// A label can go past the plot area. If it would leave the page, or its cell in a grid, layout reports
     /// <see cref="PlotDiagnosticCode.NotEnoughSpace"/> with its row. Labels have the color of the axes by default. The layer is no
-    /// series, so it takes no series color and has no legend entry, even with a title.
+    /// series, so it takes no series color and has no legend entry, even with a title. A label that covers another text is drawn, and
+    /// the layout lists it with <see cref="PlotDiagnosticCode.OverlappingLabels"/>.
     /// </para>
     /// </remarks>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>

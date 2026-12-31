@@ -1417,7 +1417,10 @@ Positions take the same types as points. For columns, use the same `Mark.Text` i
 - **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
   that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
   series color and has no legend entry, even with a title.
-- **Overlaps.** Labels stay where you put them, even if they overlap.
+- **Overlaps.** Labels stay where you put them. If one covers another label, a tick label, a title or a legend entry,
+  both are drawn and `PlotLayout.Diagnostics` has a warning with the code `OverlappingLabels`. For two labels, `Layer`
+  and `Row` give the later one, and `OtherLayer` and `OtherRow` give the earlier one. Each panel lists at most ten
+  overlaps, then one more warning if there are others.
 
 ## Fill an area to a baseline
 

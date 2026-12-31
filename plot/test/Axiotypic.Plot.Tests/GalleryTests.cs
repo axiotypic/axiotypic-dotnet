@@ -378,6 +378,28 @@ public class GalleryTests
     }
 
     [Fact]
+    public void NamedPoints()
+    {
+        double[] east = [0.4, 1.2, 2.9, 3.6, 4.1, 5.5, 6.2, 7.4, 8.3, 9.1, 9.6];
+        double[] north = [1.1, 3.8, 2.2, 4.9, 0.7, 3.1, 1.6, 4.2, 2.6, 0.9, 3.7];
+        // The sixth stop has no name.
+        string?[] names =
+            ["Ashby", "Brook", "Castle Hill", "Dale", "Elm Row", null, "Ford", "Grange", "Heath", "Inn", "Junction"];
+        var panel = Plots.Points(east, north)
+            .Add(Mark.Text(east, north, names).WithKey("names"))
+            .WithX(Axis.Linear().WithTitle("East (km)"))
+            .WithY(Axis.Linear().WithTitle("North (km)").WithMargin(0.1));
+        var figure = Figure.Single(panel).WithTitle("Stops on a walk");
+
+        Compare("named", figure, Gallery.named());
+        var table = figure.Prepare().GetTable("names");
+        Assert.Equal((10, 5), (table.Values<string>("label").Length, Assert.Single(table.OmittedRows)));
+
+        // No two names overlap in the sample.
+        Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
+    }
+
+    [Fact]
     public void SharedLegend()
     {
         string[] regions = ["West", "East"];

@@ -18,7 +18,7 @@ internal sealed partial class FigureLayout
     /// Text layers have a line height of their own. A tall letter in a label would otherwise move the ticks and the axes, although the
     /// layout keeps no room for these labels. A layer that the painter leaves out needs no place, so its labels cannot stop the layout.
     /// </remarks>
-    private Dictionary<string, ImmutableArray<PlacedLabel>>? PlaceTexts(
+    private ImmutableArray<PlacedText>? PlaceTexts(
         TextMeasurer text, PlotScale? x, PlotScale? y, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder problems, CancellationToken cancellationToken)
     {
         var visible = new List<(PreparedLayer Layer, List<(int Row, string Label, PointD Position)> Rows)>();
@@ -56,14 +56,13 @@ internal sealed partial class FigureLayout
         }
 
         // Every label is measured now, so they all get the same height and labels side by side have one baseline.
-        var placed = new Dictionary<string, ImmutableArray<PlacedLabel>>(StringComparer.Ordinal);
+        var placed = ImmutableArray.CreateBuilder<PlacedText>(visible.Sum(item => item.Rows.Count));
         foreach (var (layer, rows) in visible)
         {
-            var labels = ImmutableArray.CreateBuilder<PlacedLabel>(rows.Count);
             foreach (var (row, label, position) in rows)
             {
                 var box = PlaceText(layer.Style, position, new(text.Measure(label), text.Ascent + text.Descent));
-                labels.Add(new(LabelRole.Text, label, new(box.X, box.Y + text.Ascent), box));
+                placed.Add(new(layer.Key, row, new(LabelRole.Text, label, new(box.X, box.Y + text.Ascent), box)));
                 if (DescribeOverhang(box) is { } overhang)
                 {
                     valid = false;
@@ -75,11 +74,9 @@ internal sealed partial class FigureLayout
                         _panel.Key, layer.Key, TextSource.Channel, row));
                 }
             }
-
-            placed.Add(layer.Key, labels.MoveToImmutable());
         }
 
-        return valid ? placed : null;
+        return valid ? placed.MoveToImmutable() : null;
     }
 
     private static RectD PlaceText(LayerStyle style, PointD position, SizeD size)

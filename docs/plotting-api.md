@@ -396,6 +396,8 @@ Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../p
 Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
 setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
 series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+Overlaps are warnings with the code `OverlappingLabels`. `OtherLayer` and `OtherRow` name the second label, so that no
+caller has to read the message.
 
 ### Bands
 

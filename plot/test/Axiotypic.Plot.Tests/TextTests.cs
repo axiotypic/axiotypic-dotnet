@@ -210,6 +210,149 @@ public class TextTests
     }
 
     [Fact]
+    public void TwoLabelsThatOverlapAreBothDrawnWithOneWarning()
+    {
+        // Rows 1 and 3 share a position. Row 2 has no label, and row 0 is far away.
+        var layer = Mark.Text([1, 5, 5, 5], [1, 5, 5, 5], ["far", "first", null, "second"]).WithKey("names");
+        var layout = FigureLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(), _page, _text, out var problems, Token)!;
+
+        Assert.Equal(["far", "first", "second"], Texts(layout).Select(label => label.Text));
+        var problem = Assert.Single(problems);
+        Assert.Equal(problem, Assert.Single(layout.Diagnostics));
+        Assert.Equal((PlotDiagnosticCode.OverlappingLabels, "panel-1", "names", 3, "label"),
+            (problem.Code, problem.Panel, problem.Layer, problem.Row, problem.Channel));
+        Assert.Equal(("names", 1), (problem.OtherLayer, problem.OtherRow));
+        Assert.Contains("'second' in row 3 of layer 'names' overlaps the label 'first' in row 1 of layer 'names'", problem.Message, StringComparison.Ordinal);
+
+        // Another placement removes the overlap.
+        var apart = Panel.Create(
+            Mark.Text([5], [5], ["first"]).WithTextPlacement(TextPlacement.Above), Mark.Text([5], [5], ["second"]).WithTextPlacement(TextPlacement.Below));
+        Layout(apart);
+    }
+
+    [Fact]
+    public void LabelsThatTouchDoNotOverlap()
+    {
+        // Two labels of 30 units side by side, at a distance of 0 from one position. A little less room is an overlap.
+        Panel Pair(double right) => Panel.Create(
+            Mark.Text([5.0], [5.0], ["12345"]).WithTextPlacement(TextPlacement.Left, 0),
+            Mark.Text([right], [5.0], ["67890"]).WithTextPlacement(TextPlacement.Right, 0))
+            .WithX(Axis.Linear(new Range<int>(0, 10))).WithY(Axis.Linear(new Range<int>(0, 10)));
+        Layout(Pair(5));
+        FigureLayout.Create(Figure.Single(Pair(4.99)).Prepare(), _page, _text, out var problems, Token);
+        var problem = Assert.Single(problems);
+        Assert.Equal(("layer-2", 0, "layer-1", 0), (problem.Layer, problem.Row, problem.OtherLayer, problem.OtherRow));
+    }
+
+    [Theory]
+    [InlineData("x", 0, 0, TextPlacement.Below, 9, "the tick label '0' of the x axis")]
+    [InlineData("y", 0, 5, TextPlacement.Left, 9, "the tick label '5' of the y axis")]
+    [InlineData("x", 5, 0, TextPlacement.Below, 23, "the title 'East' of the x axis")]
+    [InlineData("y", 0, 5, TextPlacement.Left, 20, "the title 'North' of the y axis")]
+    [InlineData("legend", 0, 0, TextPlacement.Below, 40, "the legend entry 'Walk'")]
+    [InlineData(null, 5, 10, TextPlacement.Above, 0, "the title of the figure 'Map'")]
+    public void ALabelOverAnotherTextOfThePanelGivesAWarning(
+        string? channel, int x, int y, TextPlacement placement, double distance, string below)
+    {
+        var panel = Panel.Create(
+            Mark.Line(Column.Copy([1, 2]), Column.Copy([1, 2])).WithTitle("Walk"),
+            Mark.Text([x], [y], ["a"]).WithTextPlacement(placement, distance).WithKey("names"))
+            .WithX(Axis.Linear(new Range<int>(0, 10)).WithTitle("East").WithTicks<int>(x == 5 ? [0, 10] : [0, 5, 10]))
+            .WithY(Axis.Linear(new Range<int>(0, 10)).WithTitle("North").WithTicks<int>(distance == 20 ? [0, 10] : [0, 5, 10]));
+        var figure = Figure.Single(panel).WithTitle("Map").Prepare();
+        Assert.NotNull(FigureLayout.Create(figure, _page, _text, out var problems, Token));
+
+        var problem = Assert.Single(problems);
+        Assert.Equal((PlotDiagnosticCode.OverlappingLabels, "names", 0, channel), (problem.Code, problem.Layer, problem.Row, problem.Channel));
+        Assert.Equal((null, null), (problem.OtherLayer, problem.OtherRow));
+        Assert.Contains(below, problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OverlapsAreListedInOrder()
+    {
+        // The last label covers both earlier ones and the tick labels of both axes.
+        var axis = Axis.Linear(new Range<int>(0, 10)).WithTicks([0, 10]);
+        var panel = Panel.Create(
+            Mark.Text([0, 0], [0, 0], ["b", "c"]).WithTextPlacement(TextPlacement.Center).WithKey("small"),
+            Mark.Text([0], [0], ["wide"]).WithTextPlacement(TextPlacement.Below, 0).WithKey("wide")).WithX(axis).WithY(axis);
+        Assert.NotNull(FigureLayout.Create(Figure.Single(panel).Prepare(), _page, new FixedTextMeasurer(12, 16, 4), out var problems, Token));
+        Assert.Equal(
+            [("small", 1, "label", "small", 0), ("wide", 0, "label", "small", 0), ("wide", 0, "label", "small", 1), ("wide", 0, "x", null, null), ("wide", 0, "y", null, null)],
+            problems.Select(problem => (problem.Layer, problem.Row!.Value, problem.Channel, problem.OtherLayer, problem.OtherRow)));
+    }
+
+    [Fact]
+    public void EachPanelListsTenOverlapsAndThenStops()
+    {
+        PreparedFigure Same(int count) => Figure.Grid(1, 2, Stack(count), Stack(2)).Prepare();
+        static Panel Stack(int count) => Panel.Create(Mark.Text(
+            Enumerable.Repeat(5, count).ToArray(), Enumerable.Repeat(5, count).ToArray(), Enumerable.Repeat("same", count).ToArray()));
+
+        // Five labels at one position make ten pairs.
+        FigureLayout.Create(Same(5), _page, _text, out var problems, Token);
+        Assert.Equal(10, problems.Count(problem => problem is { Panel: "panel-1", Row: not null }));
+        Assert.Equal(11, problems.Length);
+
+        FigureLayout.Create(Same(10_000), _page, _text, out problems, Token);
+        Assert.Equal(12, problems.Length);
+        Assert.Equal((PlotDiagnosticCode.OverlappingLabels, "panel-1", null, null), (problems[10].Code, problems[10].Panel, problems[10].Layer, problems[10].Row));
+        Assert.Equal("panel-2", problems[11].Panel);
+    }
+
+    [Fact]
+    public void ManyLabelsApartAreCheckedAndTheWorkCanStop()
+    {
+        // 100 columns and 100 rows of labels with a gap between them.
+        var x = Enumerable.Range(0, 10_000).Select(i => i % 100).ToArray();
+        var y = Enumerable.Range(0, 10_000).Select(i => i / 100).ToArray();
+        var figure = Figure.Single(Panel.Create(Mark.Text(x, y, [.. x.Select(_ => "ab")]).WithTextPlacement(TextPlacement.Center))).Prepare();
+        var page = new SizeD(2000, 2000);
+        Assert.NotNull(FigureLayout.Create(figure, page, _text, out var problems, Token));
+        Assert.Empty(problems);
+
+        // The columns are 18 units apart. A label of 72 units reaches over two columns on each side.
+        var closer = Figure.Single(Panel.Create(
+            Mark.Text(x, y, [.. x.Select((_, i) => i == 7050 ? "a wide label" : "ab")]).WithTextPlacement(TextPlacement.Center))).Prepare();
+        Assert.NotNull(FigureLayout.Create(closer, page, _text, out problems, Token));
+        Assert.Equal(
+            [(7050, 7048), (7050, 7049), (7051, 7050), (7052, 7050)],
+            problems.Select(problem => (problem.Row!.Value, problem.OtherRow!.Value)));
+
+        // Each label is measured once, so this cancels when the labels have their places.
+        using var source = new CancellationTokenSource();
+        var text = new StoppingMeasurer(source, 10_000);
+        Assert.Throws<OperationCanceledException>(() => FigureLayout.Create(figure, page, text, out _, source.Token));
+    }
+
+    [Fact]
+    public void AHiddenLabelCoversNothing()
+    {
+        var layer = Mark.Text([5], [5], ["a"]);
+        Layout(Panel.Create(layer, layer.WithOpacity(0), layer.WithOpacity(0)));
+    }
+
+    /// <summary>Cancels after some measurements.</summary>
+    private sealed class StoppingMeasurer(CancellationTokenSource source, int stopAt) : TextMeasurer
+    {
+        private int _calls;
+
+        public override double Ascent => 8;
+
+        public override double Descent => 2;
+
+        public override double Measure(string text)
+        {
+            if (++_calls == stopAt)
+            {
+                source.Cancel();
+            }
+
+            return text.Length * 6;
+        }
+    }
+
+    [Fact]
     public void ALabelCanEnterTheMarginUpToTheEdgeOfThePage()
     {
         // The position is 8 units from the right edge, and the label is 6 units wide.
