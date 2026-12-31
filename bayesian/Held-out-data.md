@@ -152,7 +152,21 @@ that were fitted to the same scores, so it makes the model look better than it i
 - **Three or more effects.** The number of points grows quickly with each effect, so the call takes at most two.
 - **Accuracy.** The call adds up points at equal distances around the peak of each group. It puts more points between
   them until that changes the logarithm by no more than 1e-6. If it cannot reach that, it throws an exception that names
-  the draw and the group. It looks for one peak, so it can miss a second one that is far away.
+  the draw and the group.
+- **More checks for one effect.** A shifted set of points must give the same result, and what lies beyond the last point
+  must be too small to matter. So a likelihood with a jump throws an exception, and so does one with a very narrow peak
+  on top of a wide one. The call does not make these checks for two effects. If a mixture has a very narrow part, the
+  average over two effects can be wrong with no error.
+- **Mixtures.** A mixture of precise and coarse measurements can have a narrow peak on the side of a wide one. With one
+  effect, the call checks each part of a mixture that you add up with `Functions.LogAddExp` or `Functions.LogSumExp`, so
+  it does not miss such a peak. The steps must then fit the narrow peak. That takes about 2,300 points for a peak 70
+  times as narrow as the wide one, and 21,000 for one 700 times as narrow. Beyond about 1,000 times, the call throws an
+  exception, unless the narrow part holds too little of the average to matter. It counts the narrow parts of several
+  rows together where they overlap. A part with long tails, such as a Student t distribution, needs a search of its own
+  for each row that is far from the rest, so a mixture with such outliers takes more points.
+- **Its limit.** It looks for one peak, and gives no error if it misses another that is far away, with almost nothing
+  between them. It can also miss a narrow peak on the side of a wide one if you average over two effects, or if you
+  calculate the likelihood in another way, such as `Log(Exp(x) + Exp(y))`.
 - **Corners.** Some likelihoods have corners, such as that of Laplace noise. They need many more points. With two
   effects, a group then usually needs more than the limit of 65,536 points, and the call throws an exception. This
   happened for 269 of 300 simulated groups. For the other 31, the error was at most 3e-6.
@@ -168,6 +182,8 @@ a cloud machine with four cores at 2.1 GHz.
 | Normal | 2 | 61 | 26 | 14 |
 
 With two effects the points cover a plane instead of a line, so on one thread the call took about 20 times as long.
+We timed one effect before the call also checked a shifted set of points. That check adds about half as much work for
+yes or no answers, and none for normal ones.
 Beta-binomial answers take longer again. We timed 50 people and 50 draws. In proportion, the case in the table would
 take about 6 minutes for two effects on four threads. The call checks the cancellation token at least once per draw.
 
