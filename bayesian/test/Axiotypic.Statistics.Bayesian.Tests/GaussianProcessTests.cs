@@ -13,6 +13,49 @@ public sealed class GaussianProcessTests
     private static double Scale => 1 / Math.Sqrt(2 * Math.Log(2));
 
     [Fact]
+    public void ALengthScaleDerivativeSurvivesAnUnderflowingCorrelation()
+    {
+        const double Scale = 1e-240;
+        var node = new GaussianProcessNode("f", [0, 9e-238], GaussianProcessKernel.Exponential, 0, latent: true);
+        double[] x = [1, 0];
+        double[] parameters = [Scale, 1e300];
+        var work = new double[node.WorkspaceLength];
+        var output = new double[2];
+        node.Forward(x, parameters, work, output);
+        var dp = new double[2];
+        node.Reverse(x, parameters, work, [0, 1], new double[node.WorkspaceLength], new double[2], dp);
+
+        var expected = 900 * output[1] / Scale;
+        Assert.InRange(expected, 122.80, 122.81);
+        Assert.Equal(expected, dp[0], expected * 1e-13);
+
+        const double Step = Scale * 1e-8;
+        node.Forward(x, [Scale + Step, parameters[1]], work, output);
+        var above = output[1];
+        node.Forward(x, [Scale - Step, parameters[1]], work, output);
+        var difference = (above - output[1]) / (2 * Step);
+        Assert.Equal(difference, dp[0], expected * 1e-7);
+    }
+
+    [Fact]
+    public void AVarianceDerivativeSurvivesAnUnderflowingCorrelation()
+    {
+        var node = new GaussianProcessNode("f", [0, 800], GaussianProcessKernel.Exponential, 0, latent: true);
+        double[] x = [1, 0];
+        double[] parameters = [1, 1e-200];
+        var work = new double[node.WorkspaceLength];
+        var output = new double[2];
+        node.Forward(x, parameters, work, output);
+        var dp = new double[2];
+        node.Reverse(x, parameters, work, [0, 1], new double[node.WorkspaceLength], new double[2], dp);
+
+        Assert.Equal(0, output[1]);
+        var half = Math.Exp(-400);
+        var expected = half * (half / Math.Sqrt(parameters[1]));
+        Assert.Equal(expected, dp[1], expected * 1e-14);
+    }
+
+    [Fact]
     public void OnlyJointPredictionsProvideCovarianceAndSamples()
     {
         var fit = GaussianProcess.Condition([0, 1], [1, -1], Scale, 1, 0.5);

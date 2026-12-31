@@ -228,6 +228,31 @@ public sealed class StationaryCovariance
         return variance * root * Polynomial(kernel, t) * root * root * root;
     }
 
+    // In the tail, even the sensitivity times the correlation can underflow before
+    // the variance and inverse length scale enter the derivative. Keep the powers
+    // of two separate until each derivative has all its factors.
+    internal static (double LengthScale, double Variance) TailDerivatives(GaussianProcessKernel kernel,
+        double x, double y, double scale, double variance, double sensitivity)
+    {
+        var t = Exponent(kernel, x, y, scale, out var r);
+        // Eight factors cover the range of three doubles and a subnormal result.
+        // If even this root rounds to zero, no finite factors can restore the tail.
+        var root = new Scaled(Math.Exp(-t / 8), 0).Normalize();
+        if (root.Value == 0 || sensitivity == 0)
+        {
+            return default;
+        }
+
+        var square = root.Value * root.Value;
+        var fourth = square * square;
+        var weight = new Scaled(sensitivity, 0).Normalize();
+        var decay = weight.Value * (fourth * fourth);
+        var power = weight.Exponent + 8 * root.Exponent;
+        var amplitude = new Scaled(variance, 0).Normalize();
+        var slope = new Scaled(Slope(kernel, r, t, decay) * amplitude.Value, power + amplitude.Exponent);
+        return (slope.Ratio(new Scaled(scale, 0)), Math.ScaleB(Polynomial(kernel, t) * decay, power));
+    }
+
     private static void CheckInput(double value, string name)
     {
         if (!double.IsFinite(value))

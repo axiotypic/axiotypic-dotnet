@@ -165,6 +165,15 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
                     // Above the diagonal the factor holds the exponential, or NaN for the tail calculation.
                     var sensitivity = adjoint[i * n + j];
                     var decay = i == j ? 1 : lower[j * n + i];
+                    if (double.IsNaN(decay))
+                    {
+                        var tail = StationaryCovariance.TailDerivatives(kernel, inputs[i], inputs[j], parameters[0],
+                            parameters[1], sensitivity);
+                        dp[0] += tail.LengthScale;
+                        dp[1] += tail.Variance;
+                        continue;
+                    }
+
                     var correlation = StationaryCovariance.Correlation(kernel, inputs[i], inputs[j], parameters[0], ref decay,
                         out var slope);
                     dp[0] += sensitivity * slope * parameters[1] / parameters[0];
