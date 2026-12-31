@@ -56,13 +56,33 @@ internal sealed class Layer
     /// <summary>Gets the height of the tallest item that the caller did not place.</summary>
     internal double FreeHeight => Free.Select(item => item.Height).DefaultIfEmpty().Max();
 
-    /// <summary>Puts the free items at this height. The layer covers them and the pinned items.</summary>
-    internal void MoveTo(double middle)
+    /// <summary>Fits the free items beside the pins, leaving room for the layers above.</summary>
+    internal void Place(double earliestTop)
     {
-        Middle = middle;
         double half = FreeHeight / 2;
-        Top = Pinned.Select(item => item.Pin!.Value.Y - item.Height / 2).Append(middle - half).Min();
-        Bottom = Pinned.Select(item => item.Pin!.Value.Y + item.Height / 2).Append(middle + half).Max();
+        double first = double.PositiveInfinity;
+        Top = double.PositiveInfinity;
+        Bottom = double.NegativeInfinity;
+        foreach (var item in Items)
+        {
+            if (item.Pin is { } pin)
+            {
+                first = Math.Min(first, pin.Y);
+                Top = Math.Min(Top, pin.Y - item.Height / 2);
+                Bottom = Math.Max(Bottom, pin.Y + item.Height / 2);
+            }
+        }
+
+        // Align with the first pin where possible. The center of a taller label can move up to keep the gap below
+        // or down to clear the preceding layer. The pins themselves must still fit.
+        Middle = earliestTop + half;
+        if (double.IsFinite(first))
+        {
+            Middle = Math.Max(Middle, Math.Min(first, Bottom - half));
+        }
+
+        Top = Math.Min(Top, Middle - half);
+        Bottom = Math.Max(Bottom, Middle + half);
     }
 
     /// <summary>Gives the spaces for free items between the pinned items and the page edges.</summary>

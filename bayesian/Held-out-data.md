@@ -89,7 +89,9 @@ var revised = loo.WithExactRefits(new Dictionary<int, double> { [0] = exact });
 
 Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recalculates totals and standard errors,
 and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
-on the score and `HasExactRefits` on a comparison.
+on the score and `HasExactRefits` on a comparison. If the score is from [an analysis
+plan](Analysis-plans.md#compare-two-models-of-one-study), no comparison accepts the new score, because nothing shows which
+rows your values are for. `RefitFlagged` in the next section has no such limit.
 
 ## Refit warned LOO units
 

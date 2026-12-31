@@ -291,17 +291,18 @@ The graph implies an independence for 3 pairs of observed variables.
 - practice and reply given tutoring, passed
 ```
 
-- **Each pair has one statement.** `Given` is a smallest set of observed variables to hold fixed. If it is empty, the
-  text says that the pair is unconditionally independent. If several sets are smallest, it is the first in declaration
-  order. In `A -> B -> C -> D`, both B and C separate A and D, and the statement has B.
+- **Each listed pair has one statement.** `Given` is a smallest set of observed variables to hold fixed. An empty set
+  means the pair is unconditionally independent. Declaration order breaks ties. In `A -> B -> C -> D`, both B and C
+  separate A and D, and the statement has B.
 - **Some pairs have no statement.** An arrow joins them, or every separating set needs a latent variable.
 - **`IsComplete` says whether the list has every pair.** If exactly ten pairs have a statement, a limit of ten gives a
   complete list. To stop a long search, pass a token, as you can in a [search for adjustment sets](#cancel-a-search).
 - **The text shows up to 20 pairs by default.** It says how many it leaves out. Set `MaxRows` in the options to change that.
 
-For each first variable, the search follows arrows backward to its ancestors and then forward from them and the
-variable itself. Any partner it misses is independent without conditioning. For other pairs, finding a smallest
-set can take quadratic time in the number of variables and arrows.
+For each first variable, the search follows arrows backward and then forward. It first stops at observed variables.
+Any partner it reaches this way has a path that no observed set can block. Repeating the search through all variables
+identifies the pairs that are independent without conditioning. For other pairs, finding a smallest set can take
+quadratic time in the number of variables and arrows.
 
 The library does not test the statements. If your test rejects one, that is evidence against the graph, the measurements
 or the assumptions of the test. It is not proof, because a valid test can also reject a true statement by chance. The

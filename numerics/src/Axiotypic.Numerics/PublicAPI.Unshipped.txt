@@ -23,6 +23,7 @@ Axiotypic.Numerics.RandomNumbers.HaltonSequence.Dimension.get -> int
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.Fill(System.Span<double> destination) -> void
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.HaltonSequence(int dimension, long startIndex = 0) -> void
 Axiotypic.Numerics.RandomNumbers.HaltonSequence.NextIndex.get -> long?
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsItemResponses = 517 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.SobolSequence
 Axiotypic.Numerics.RandomNumbers.SobolSequence.Dimension.get -> int
 Axiotypic.Numerics.RandomNumbers.SobolSequence.Fill(System.Span<double> destination) -> void

@@ -32,12 +32,12 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
     public SavedTrainingData TrainingData => SparsePipelineFormat.TrainingDataOf(Model);
 
     /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
-    /// <remarks>The file holds every word of the list as readable text.</remarks>
+    /// <remarks>The file holds every word and pair of the list as readable text.</remarks>
     /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults. The words count toward
     /// <see cref="SavedFileLimits.MaxManifestBytes"/>.</param>
-    /// <exception cref="NotSupportedException">The word counter includes pairs, the final model is not from this library or
-    /// has no saved form, the steps have different numbers of features, or the file exceeds a limit.</exception>
+    /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the steps have
+    /// different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         SparsePipelineFormat.Save(destination, Scaler, Model, limits ?? SavedFileLimits.Default, WordCounter);
 

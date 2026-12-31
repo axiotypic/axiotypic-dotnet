@@ -35,6 +35,36 @@ and the test checks that the distance is within that bound, for tolerances from 
 rounding in the predictions, which are about 40. That bound does not cover held-out rows, so the test of cross-validation
 allows 10⁻⁹.
 
+## Lasso and elastic net
+
+[`ElasticNetTests`](../ElasticNetTests.cs) compares our lasso and elastic net with `elastic_net.json`.
+
+If we know which slopes are zero and the signs of the others, the rest follow from linear equations. The script searches
+for that pattern and solves the equations with 60 digits. It then checks the conditions that only a best fit meets, so a
+mistake in the search cannot go unnoticed. It also compares the training and held-out predictions with scikit-learn's
+[`ElasticNet`](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.ElasticNet.html), `Lasso` and
+`Ridge`. scikit-learn divides the squared residuals by the number of rows, so the script divides the penalty by it too.
+
+The example data is made up, from a fixed seed. Each problem has a ratio of 0, 0.25 and 1. The six problems have:
+
+- correlated columns;
+- more columns than rows;
+- columns on scales from 0.001 to 1,000;
+- a constant column and a column of years;
+- a repeated column and a multiple of another;
+- columns with a correlation of 0.9999.
+
+With a ratio of 1 and a repeated column, many slopes give the same best fit. The file marks that case. The tests then
+compare the predictions, the loss, the conditions for a best fit and the sum of the two slopes.
+
+The script also runs cross-validation with four folds of neighboring rows, with and without standardized columns. It
+learns the means and scales from the training rows of each fold.
+
+As for ridge, the test of a single fit checks that the error is within the bound that the fit reports, for tolerances
+of 0.1, 0.001 and 10⁻⁶. It allows 10⁻¹² for rounding in the predictions, which are about 40. The bound also limits the
+loss and, for a ratio below 1, the slopes. The test of cross-validation uses the default tolerance of 10⁻⁶ and allows
+10⁻⁴, because the bound does not cover held-out rows.
+
 ## Logistic regression
 
 [`LogisticClassifierTests`](../LogisticClassifierTests.cs) and [`SparseLogisticTests`](../SparseLogisticTests.cs)
@@ -182,6 +212,7 @@ Install [uv](https://docs.astral.sh/uv/), then run the scripts from this directo
 
 ```shell
 uv run --locked sparse_ridge.py
+uv run --locked elastic_net.py
 uv run --locked logistic.py
 uv run --locked multinomial.py
 uv run --locked classification.py

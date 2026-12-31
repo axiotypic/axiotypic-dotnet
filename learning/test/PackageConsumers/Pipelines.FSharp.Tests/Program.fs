@@ -67,6 +67,15 @@ let large = Math.ScaleB(1., 100)
 start.Then(Regressors.Ridge(penalty = 4.)).Fit(factorial, [| -3.; -1.; 3.; 5.; -3.; -1.; 3.; 5. |])
 |> check "ridge with cancellation" 1. SavedTrainingData.Derived (matrix 2 [| large; -3. * large |])
 
+// Both columns have Σx² = 4 and mean 0, and Σxy is 12 and 4. So the lasso slopes are (12 − 6) / 4 and 0. With a ratio of
+// 0.5, they are (12 − 6) / (4 + 6) and 0. The mean of the targets is 5.
+let factors = matrix 2 [| -1.; -1.; -1.; 1.; 1.; -1.; 1.; 1. |]
+let corner = matrix 2 [| 1.; 1. |]
+let lasso = Regressors.Lasso(penalty = 6.).Fit(factors, [| 1.; 3.; 7.; 9. |])
+lasso.Predict(corner)[0] |> near "lasso" 6.5
+let net = Regressors.ElasticNet(penalty = 12., l1Ratio = 0.5).Fit(factors, [| 1.; 3.; 7.; 9. |])
+net.Predict(corner)[0] |> near "elastic net" 5.6
+
 // Rows wide enough to use vector instructions. The targets are 1 + Σ(j + 1)xⱼ with no noise, so least squares finds that
 // rule. A new row of ones gives 1 + 45.
 let width = 9

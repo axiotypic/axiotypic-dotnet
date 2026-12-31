@@ -36,8 +36,8 @@ checks.
 
 - Write `graphs.R`, which runs [DAGitty](https://github.com/jtextor/dagitty) and writes `graphs.json`. For each graph,
   record the variables, which of them are latent, and the arrows, as plain records. The oracles of this stage read those
-  records directly, so nothing here waits for `DagBuilder`. From stage 1 the tests build each graph with `DagBuilder`
-  from the same records, and no test reads DAGitty text. Record the ancestors and descendants, separation for every pair
+  records directly. Build each graph with `DagBuilder` from the same records so the reference checks do not depend on
+  the DAGitty reader. Record the ancestors and descendants, separation for every pair
   given every set of the other variables on graphs of up to seven variables, the minimal adjustment sets for each pair
   of observed variables, the validity of every set of observed variables as an adjustment set, and the implied
   independencies. DAGitty can list more than one statement for a pair, so record every minimal separating set that it
@@ -107,8 +107,8 @@ integral, and the multiplier for the comparison is fixed.
 - Implement `DagLayout.Layered` with pinned positions. Put causes before effects, measure each label with the caller's
   `TextStyle`, and break every tie by declaration order. Report an overlap or a page that is too small.
 
-- Implement `CausalPlot.Diagram`, which returns a Drawing picture. Give observed and latent nodes different outlines,
-  highlight one trail, and write a text summary of the nodes and arrows. No meaning may depend on color alone.
+- Use `CausalPlot.Diagram` to specify the diagram and `Layout` to produce a Drawing picture, geometry and text summary.
+  Give observed and latent nodes different outlines and highlight one trail. No meaning may depend on color alone.
 
 - Draft the public API in `PublicAPI.Unshipped.txt`, and keep `IsPackable` at `false`.
 

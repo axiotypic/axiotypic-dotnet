@@ -12,33 +12,16 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>It owns its state, so several threads can predict at once. It keeps no training rows.</remarks>
 public sealed class LogisticClassificationModel : BinaryClassificationModel, ISparseBinaryClassificationModel, ISaveWithLabelRule
 {
-    // The log odds of a row are _centerLogOdds + Σ (xⱼ − cⱼ) wⱼ. With centers cⱼ near the means, this keeps the digits
-    // that Intercept + Σ xⱼ wⱼ would lose if a column varies little around a large value, such as a year.
-    private readonly double _centerLogOdds;
-    private readonly double[] _centers;
+    private readonly CenteredLinearFunction _logOdds;
     private readonly double[] _slopes;
-
-    // What the intercept loses when it is rounded to a double.
-    private readonly double _interceptRemainder;
 
     // Takes over both arrays, so the caller must not change them later.
     internal LogisticClassificationModel(double centerLogOdds, double[] centers, double[] slopes, LabelRule labelRule,
         double penalty, int iterations, double errorBound) : base(slopes.Length, labelRule)
     {
-        _centerLogOdds = centerLogOdds;
-        _centers = centers;
+        _logOdds = new CenteredLinearFunction(centerLogOdds, centers, slopes);
         _slopes = slopes;
-        var sum = CenteredSum();
-        Intercept = sum.GetSum();
-
-        // An exact sum takes finite numbers only. Infinity would shift its integer by about 2³¹ bits. No fit gives an infinite
-        // intercept, and the reader of saved files refuses one.
-        if (double.IsFinite(Intercept))
-        {
-            sum.AddProduct(Intercept, -1);
-            _interceptRemainder = sum.GetSum();
-        }
-
+        Intercept = _logOdds.Intercept;
         Penalty = penalty;
         Iterations = iterations;
         ErrorBound = errorBound;
@@ -73,7 +56,8 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     public SavedTrainingData TrainingData => BinaryClassifierFormat.TrainingDataOf(this);
 
     // The constructor makes the same model from these values.
-    internal (double CenterLogOdds, double[] Centers, double[] Slopes) State => (_centerLogOdds, _centers, _slopes);
+    internal (double CenterLogOdds, double[] Centers, double[] Slopes) State =>
+        (_logOdds.CenterValue, _logOdds.Centers, _slopes);
 
     /// <summary>Reads one saved model to the end of a stream, and leaves the stream open.</summary>
     /// <remarks>
@@ -172,45 +156,8 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
         double[]? buffer = null;
         for (var row = 0; row < destination.Length; row++)
         {
-            destination[row] = PredictDense(DenseData.ReadRow(features, row, ref buffer));
+            destination[row] = _logOdds.Evaluate(DenseData.ReadRow(features, row, ref buffer));
         }
-    }
-
-    private double PredictDense(ReadOnlySpan<double> values)
-    {
-        var sum = CenteredSums.Compute(values, _centers, _slopes, out var magnitude);
-
-        // As in ScaledLinearSolution, retry when cancellation costs about half the significand. Start from
-        // the original values because subtracting the centers can itself have lost the decisive digits.
-        sum += _centerLogOdds;
-        magnitude += Math.Abs(_centerLogOdds);
-        return !double.IsFinite(sum) || (magnitude > 0 && Math.Abs(sum) <= magnitude * (1.0 / (1 << 26)))
-            ? PredictExactly(values) : sum;
-    }
-
-    // Rounds once, at the end. This is far slower than an ordinary sum.
-    private double PredictExactly(ReadOnlySpan<double> values)
-    {
-        var sum = CenteredSum();
-        for (var j = 0; j < _slopes.Length; j++)
-        {
-            sum.AddProduct(values[j], _slopes[j]);
-        }
-
-        return sum.GetSum();
-    }
-
-    // The log odds for a row of zeros.
-    private ExactProductSum CenteredSum()
-    {
-        var sum = new ExactProductSum();
-        sum.AddProduct(_centerLogOdds, 1);
-        for (var j = 0; j < _slopes.Length; j++)
-        {
-            sum.AddProduct(-_centers[j], _slopes[j]);
-        }
-
-        return sum;
     }
 
     // Subtracting the centers would fill in the zeros, so this starts from the intercept. If a column varies little around a
@@ -222,7 +169,7 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
         {
             var columns = features.RowColumns(row);
             var values = features.RowValues(row)[..columns.Length];
-            var (sum, lost) = (Intercept, _interceptRemainder);
+            var (sum, lost) = (Intercept, _logOdds.InterceptRemainder);
             for (var k = 0; k < columns.Length; k++)
             {
                 var slope = _slopes[columns[k]];
@@ -242,7 +189,7 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     {
         var sum = new ExactProductSum();
         sum.AddProduct(Intercept, 1);
-        sum.AddProduct(_interceptRemainder, 1);
+        sum.AddProduct(_logOdds.InterceptRemainder, 1);
         for (var k = 0; k < columns.Length; k++)
         {
             sum.AddProduct(values[k], _slopes[columns[k]]);

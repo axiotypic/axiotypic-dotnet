@@ -99,6 +99,9 @@ public sealed class Axis
         return new(Domain.Create(domain, nameof(domain)), null);
     }
 
+    /// <summary>Makes the linear axis whose limits a color scale uses. Colors have no margin.</summary>
+    internal static Axis ForColors(string? title, Domain? limits) => new(limits, title, margin: ExactNumber.FromInteger(0));
+
     /// <summary>Makes a base-10 logarithmic axis that takes its limits from positive data.</summary>
     public static Axis Log10() => new(null, null, kind: ScaleKind.Log10);
 

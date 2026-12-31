@@ -11,10 +11,10 @@ public sealed partial class Dag
     /// </summary>
     /// <remarks>
     /// The pairs are in declaration order. If several sets are smallest, the statement has the first in declaration order, so
-    /// a set with an earlier variable precedes one without it. A pair has no statement if an arrow joins it, or if only a
-    /// latent variable could separate it. Two linear passes per first endpoint identify all its unconditionally
-    /// independent partners. Other pairs can take quadratic time each in the size of the graph. The search checks for
-    /// one pair beyond the limit without minimizing its set. A limit of zero tests whether there is any statement.
+    /// a set with an earlier variable precedes one without it. Linear passes per first endpoint identify partners that
+    /// are independent without conditioning and those joined by a path with no collider and only latent internal variables.
+    /// Other pairs can take quadratic time each in the size of the graph. The search checks for one pair beyond the
+    /// limit without minimizing its set. A limit of zero tests whether there is any statement.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
     public IndependenceReport ImpliedIndependencies(int maxResults) =>
@@ -39,13 +39,28 @@ public sealed partial class Dag
         SeparatorSearch? search = null;
         var connected = new bool[Variables.Count];
 
-        // For each variable, the last member of a pair that an arrow joins to it.
+        // An arrow, or a path with only latent noncolliders inside it, stays open under any observed conditioning set.
+        // Use the first endpoint as the mark so that we need not clear the array between searches.
         var joinedTo = new DagVariable?[Variables.Count];
-        for (var i = 0; i < observed.Length; i++)
+        List<DagVariable> latent = [];
+        for (var i = 0; i + 1 < observed.Length; i++)
         {
             var first = observed[i];
+
+            // Go up to latent ancestors before going down. Going back up from a child would cross a collider.
+            latent.Clear();
             Mark(Parents(first), first);
+            for (var j = 0; j < latent.Count; j++)
+            {
+                Mark(Parents(latent[j]), first);
+            }
+
             Mark(Children(first), first);
+            for (var j = 0; j < latent.Count; j++)
+            {
+                Mark(Children(latent[j]), first);
+            }
+
             var markedConnections = false;
             foreach (var second in observed.AsSpan(i + 1))
             {
@@ -98,7 +113,13 @@ public sealed partial class Dag
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                joinedTo[neighbors[i].Index] = first;
+                var neighbor = neighbors[i];
+                if (neighbor.IsLatent && joinedTo[neighbor.Index] != first)
+                {
+                    latent.Add(neighbor);
+                }
+
+                joinedTo[neighbor.Index] = first;
             }
         }
     }

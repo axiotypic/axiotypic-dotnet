@@ -54,6 +54,8 @@ public enum RandomStreamOperation
     NumericsForecast = 515,
     /// <summary>Simulating studies. The run is the size of the study and the job is its zero-based number.</summary>
     NumericsStudySimulation = 516,
+    /// <summary>Simulating people who answer a test. The job is the zero-based person.</summary>
+    NumericsItemResponses = 517,
     /// <summary>Regression block bootstrap replicates.</summary>
     RegressionBlockBootstrap = 0x424C4F4B,
     /// <summary>Fixed-effect parametric bootstrap replicates.</summary>
