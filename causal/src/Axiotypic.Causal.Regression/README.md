@@ -105,8 +105,9 @@ in `Lower` and `Upper`. The normal approximation assumes independent students an
 Its limits can extend beyond the range of possible differences.
 
 For probability `p` and design row `x`, the derivative is `p(1 - p) x`. The [delta method][uncertainty] averages the
-paired differences of these derivatives. Using that average in `Contrast.Linear` accounts for covariance between
-predictions. The contrast gives the standard error. The probability difference gives the center of the interval.
+paired differences of these derivatives. For close treatment levels, the two slopes can round to the same value.
+`FitGlm` uses the paired probability change to retain their difference. Using the average derivative difference in
+`Contrast.Linear` accounts for covariance between predictions. The probability difference is the center of the interval.
 
 ## Inspect a failed fit
 
