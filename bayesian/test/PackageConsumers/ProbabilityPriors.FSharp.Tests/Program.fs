@@ -28,10 +28,14 @@ near "first shape" 2. elicited.Distribution.Alpha
 near "second shape" 1. elicited.Distribution.Beta
 
 let design = DesignMatrixBuilder().Intercept().Continuous<float>("group", [| 0.; 1. |]).Build()
-let prior =
-    let chances = ReadOnlySpan [| elicited.Distribution; BetaDistribution(3., 3.) |]
-    InducedPrior.Logit(ProfileProbabilityPrior.Create(design, chances))
+let chances = ProfileProbabilityPrior.Create(design, ReadOnlySpan [| elicited.Distribution; BetaDistribution(3., 3.) |])
+let prior = InducedPrior.Logit chances
 near "log density of the prior" (log (15. / 128.)) (prior.LogDensity(ReadOnlySpan [| 0.; 0. |]))
+
+let probit = InducedPrior.Probit(chances).LogDensity(ReadOnlySpan [| 0.; 0. |])
+near "log density of the probit prior" (log (15. / (16. * Math.PI))) probit
+let cloglog = InducedPrior.Cloglog(chances).LogDensity(ReadOnlySpan [| log (log 2.); 0. |])
+near "log density of the complementary log-log prior" (log (15. * log 2. ** 2. / 32.)) cloglog
 
 let solved = prior.Solve(ReadOnlySpan [| 0.5; 0.75 |])
 near "intercept" 0. solved[0]

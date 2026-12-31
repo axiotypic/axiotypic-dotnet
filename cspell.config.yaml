@@ -298,6 +298,7 @@ words:
   - gemv
   - geomspace
   - gesvd
+  - Geweke
   - geyer
   - Giesbrecht
   - Gilby
@@ -422,6 +423,7 @@ words:
   - kronrod
   - Kruschke
   - Kruskal
+  - Kullback
   - Kunzmann
   - Kurowicka
   - Kutta
@@ -437,6 +439,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - Leibler
   - lemire
   - levenberg
   - Lewandowski
@@ -913,6 +916,7 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xlogy
   - xorshift
   - xoshiro
   - xrefmap

@@ -116,6 +116,8 @@ static Axiotypic.Statistics.Bayesian.DistributionSupport.Above(double lower) -> 
 static Axiotypic.Statistics.Bayesian.DistributionSupport.Below(double upper) -> Axiotypic.Statistics.Bayesian.DistributionSupport!
 static Axiotypic.Statistics.Bayesian.Functions.InverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.LogInverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.InducedPrior.Cloglog(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
+static Axiotypic.Statistics.Bayesian.InducedPrior.Probit(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
 static Axiotypic.Statistics.Bayesian.Truncated.ByRow(Axiotypic.Statistics.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<double> lower = default(System.ReadOnlySpan<double>), System.ReadOnlySpan<double> upper = default(System.ReadOnlySpan<double>)) -> Axiotypic.Statistics.Bayesian.Truncated!
 static Axiotypic.Statistics.Bayesian.ValueRange.Above(double lower) -> Axiotypic.Statistics.Bayesian.ValueRange
 static Axiotypic.Statistics.Bayesian.ValueRange.Below(double upper) -> Axiotypic.Statistics.Bayesian.ValueRange
