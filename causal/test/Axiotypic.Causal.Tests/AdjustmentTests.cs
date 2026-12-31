@@ -70,6 +70,36 @@ public sealed class AdjustmentTests
     }
 
     [Fact]
+    public void AFormulaTellsAnUnavailableSetFromAnAcceptedEmptySetAndARejectedOne()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var d = builder.Observed("D");
+        var y = builder.Observed("Y");
+        var question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y);
+
+        // Without a causal path there is no optimal set to check, so the report is the one that describes the endpoints.
+        var unavailable = question.OptimalAdjustmentSet();
+        Assert.False(unavailable.HasFormula);
+        Assert.Empty(unavailable.Variables);
+        Assert.Same(question.Report, unavailable.Report);
+        Assert.True(unavailable.Report.Passed);
+
+        var rejected = question.CheckAdjustment();
+        Assert.False(rejected.HasFormula);
+        Assert.Empty(rejected.Variables);
+        Assert.False(rejected.Report.Passed);
+
+        var direct = new DagBuilder();
+        var cause = direct.Observed("T");
+        var effect = direct.Observed("Y");
+        var accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).OptimalAdjustmentSet();
+        Assert.True(accepted.HasFormula);
+        Assert.Empty(accepted.Formula.Variables);
+        Assert.True(accepted.Report.Passed);
+    }
+
+    [Fact]
     public void TheTutoringQuestionDistinguishesConfoundingMediationAndSelection()
     {
         var builder = new DagBuilder();
