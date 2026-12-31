@@ -47,6 +47,7 @@ expects `FailureExitCode` here sees the other code.
 
 A validator that throws, for example because a required option is missing, no longer stops help, the version or completion.
 They used to return `FailureExitCode` and now return 0. In any other run, a validator that throws is still a failure.
+The runner then skips any action of an option or a directive that would have run first.
 
 ### A token that is already canceled
 
