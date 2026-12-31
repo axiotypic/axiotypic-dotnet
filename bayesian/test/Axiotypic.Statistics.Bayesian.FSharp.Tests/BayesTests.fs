@@ -1161,6 +1161,27 @@ let ``Rows for the same child share proportions`` () =
     Assert.Equal<float>(draws["p"].Draws(3) |> Array.map ((*) 5.), expected.Draws(3))
 
 [<Fact>]
+let ``Saved proportions refuse categories with other keys`` () =
+    let children = GroupIndex.Create(Series.Create([| "A"; "B" |], name = "child"), [| "A"; "B" |])
+    let counts = Response.Multinomial(ReadOnlySpan<int array>([| [| 1; 2 |]; [| 3; 1 |] |]))
+    let program categories =
+        bayes {
+            let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3. |])
+            let! p = proportionsBy "p" children (Dimension.ForGroups categories) prior
+            do! observeMultinomial "counts" (Multinomial(p, children)) counts
+        }
+        |> build
+    let numbers = program (GroupIndex.Create(Series.Create([| 1; 2 |], name = "mode"), [| 1; 2 |]))
+    let texts = program (GroupIndex.Create(Series.Create([| "1"; "2" |], name = "mode"), [| "1"; "2" |]))
+    use stream = new MemoryStream()
+    numbers.SamplePrior(10, 42UL).Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<PriorDraws> stream
+    let same = numbers.PredictExpectedResponse(loaded)
+    Assert.Equal(10, same.Draws)
+    Assert.Throws<ArgumentException>(fun () -> texts.PredictExpectedResponse(loaded) |> ignore) |> ignore
+
+[<Fact>]
 let ``Category counts keep rows together for fitting and prediction`` () =
     let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
     let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))

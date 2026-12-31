@@ -233,6 +233,11 @@ def test_grouped_shares_need_one_total_per_child(path):
     assert_refused(file.write(path), "InvalidValue")
 
 
+def test_categories_with_keys_have_the_same_labels_as_named_ones():
+    shares = read_draws(FILES / "categories.axiotypic")["posterior/p"]
+    assert shares["child, stage"].values.tolist() == ["A, 1", "A, 2", "A, 3", "B, 1", "B, 2", "B, 3"]
+
+
 def test_three_shares_need_a_valid_total_and_the_right_number_of_coordinates(path):
     file = SavedFile("shares")
     file.arrays["coordinates.0"][1] = [2, 20, 3]
@@ -680,7 +685,9 @@ def test_only_the_numbers_1_to_5_are_versions(path, version):
 @pytest.mark.parametrize("name", ACCEPTED)
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
-    first = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5}.get(name, 1)
+    newer = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5}
+    newer["categories"] = 5
+    first = newer.get(name, 1)
     assert file.content["version"] == first
     for version in range(first, 6):
         file.content["version"] = version
@@ -1030,6 +1037,13 @@ def remove_energy(content):
         ("prior", set_field("parameters", 0, "lower", value=0), "UnknownField"),
         ("grouped", set_field("parameters", 0, "proportionGroups", value=1), "InvalidReference"),
         ("grouped", set_field("parameters", 0, "transform", value="identity"), "InvalidReference"),
+        ("categories", set_field("version", value=4), "UnknownField"),
+        ("categories", set_field("dimensions", 0, "trainingRows", value=True), "InvalidValue"),
+        ("categories", lambda content: content["dimensions"][0].pop("elementNames"), "InvalidValue"),
+        ("categories", set_field("dimensions", 0, "columnSchema", value=9), "InvalidReference"),
+        ("categories", set_field("dimensions", 0, "columnSchema", value=1), "DimensionMismatch"),
+        ("categories", set_field("schemas", 0, "groups", 0, "keys", value=[1, 2, 3, 4]), "DimensionMismatch"),
+        ("categories", set_field("schemas", 0, "groups", 0, "keys", value=[]), "DimensionMismatch"),
         ("shares", set_field("version", value=3), "UnknownType"),
         ("shares", set_field("parameters", 0, "length", value=3), "DimensionMismatch"),
         ("shares", set_field("parameters", 0, "lower", value=0), "InvalidValue"),

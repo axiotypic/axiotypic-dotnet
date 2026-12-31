@@ -64,7 +64,7 @@ public sealed partial class Model
             names[i] = $"{Component(key)}, {Component(label)}";
         }
 
-        var cells = new Dimension($"{groups.Name}, {dimension.Name}", names);
+        var cells = new Dimension($"{groups.Name}, {dimension.Name}", names) { ColumnGroups = dimension.Groups };
         var values = DeclareProportions(name, prior, cells, groupDimension);
         return new GroupedProportions(values, groups, dimension);
 

@@ -24,6 +24,7 @@ internal static class SavedPosteriorFiles
         ["posterior"] = () => Fit(Mixed()),
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
         ["named"] = () => Fit(Named()),
+        ["categories"] = () => Fit(Categories()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(RegressionModel()),
         ["counts"] = () => Fit(Counts()),
@@ -91,6 +92,17 @@ internal static class SavedPosteriorFiles
         var rate = model.Parameter("rate", new Beta(2, 3), site);
         model.Deterministic("double", 2 * rate, site);
         model.Observe("y", new Normal(rate, 1), [0.4, 0.7]);
+        return model;
+    }
+
+    // Proportions of three modes for each of two children. Both have groups, and the modes have numbers for keys.
+    internal static Model Categories()
+    {
+        var children = GroupIndex.Create(Series.Create(["A", "B"], name: "child"), ["A", "B"]);
+        var modes = GroupIndex.Create(Series.Create([1, 2, 3], name: "mode"), [1, 2, 3]);
+        var model = new Model();
+        var shares = model.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(modes));
+        model.Observe("counts", new Multinomial(shares, children), Response.Multinomial([[1, 2, 0], [3, 1, 2]]));
         return model;
     }
 

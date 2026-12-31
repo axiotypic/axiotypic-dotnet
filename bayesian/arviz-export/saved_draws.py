@@ -503,6 +503,9 @@ class _Posterior:
         dimension = self._dimension_of(item, where, extra=sets)
         if splits and item["length"] % sets != 0:
             raise SavedDrawsError("DimensionMismatch", f"{where} needs the same number of shares in each group.")
+        categories = self._content["dimensions"][item["dimension"]].get("columnSchema") if splits else None
+        if categories is not None and len(self._schemas[categories]["keys"].values) * sets != dimension.length:
+            raise SavedDrawsError("DimensionMismatch", f"{where} and its categories have different numbers of shares.")
         # A model calculates the coefficients of a curve, and never samples them.
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
@@ -594,6 +597,8 @@ class _Posterior:
         where = f"dimensions[{index}]"
         # Version 1 has no approximate curves.
         added = {"curve"} if self._content["version"] >= 2 else set()
+        if self._content["version"] >= 5:
+            added.add("columnSchema")
         _fields(item, where, {"name", "length"}, {"schema", "elementNames", "trainingRows"} | added)
         name = _text(item["name"], where)
         length = _integer(item["length"], where, 1)
@@ -604,6 +609,8 @@ class _Posterior:
             raise SavedDrawsError("InvalidValue", f"{where} has groups and something else that describes its elements.")
         if "curve" in item and {"schema", "trainingRows"} & item.keys():
             raise SavedDrawsError("InvalidValue", f"{where} has a curve, and groups or training rows.")
+        if "columnSchema" in item and ("elementNames" not in item or {"curve", "trainingRows"} & item.keys()):
+            raise SavedDrawsError("InvalidValue", f"{where} has groups of categories that it does not allow.")
         curve = _curve(item["curve"], where) if "curve" in item else None
         if "schema" in item:
             labels = _at(self._schemas, item["schema"], where)["keys"]
@@ -619,6 +626,9 @@ class _Posterior:
                 _text(text, where)
             if len(set(names)) != len(names):
                 raise SavedDrawsError("RepeatedKey", f"{where} repeats an element name.")
+            # The names already join the keys of the groups and the categories, so the tree does not need the keys.
+            if "columnSchema" in item and _at(self._schemas, item["columnSchema"], where)["keys"] is None:
+                raise SavedDrawsError("InvalidReference", f"The categories of {where} have no groups.")
             labels = _text_labels(names)
         else:
             # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.

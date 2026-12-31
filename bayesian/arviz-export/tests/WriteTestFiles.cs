@@ -62,6 +62,12 @@ var grouped = new Model();
 var children = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B"]);
 var byChild = grouped.ProportionsBy("p", new Dirichlet(2, 3, 4), children, mode);
 grouped.Observe("words", new Multinomial(byChild, children), Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]));
+
+// The categories have numbers for keys, and the file keeps those keys as well as the names.
+var categories = new Model();
+var stages = GroupIndex.Create(Series.Create([1, 2, 3], name: "stage"), [1, 2, 3]);
+var byStage = categories.ProportionsBy("p", new Dirichlet(2, 3, 4), children, Dimension.ForGroups(stages));
+categories.Observe("words", new Multinomial(byStage, children), Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]));
 var draws = new Dictionary<string, ParameterDraws>
 {
     ["prior"] = Mixed().SamplePrior(60, 11),
@@ -83,6 +89,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["curve"] = Curve().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["counts"] = Counts().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["limited"] = selected.WithLogLikelihoods(likelihoods["limited"]),
+    ["categories"] = categories.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
 };
 
 var names = args.Skip(1).ToHashSet();

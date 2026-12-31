@@ -79,6 +79,10 @@ public sealed partial class Dimension
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
 
+    // The groups of the categories, for the shares of several groups. The element names join the text of two keys. They do
+    // not show the type of a key or how two keys compare.
+    internal GroupIndex? ColumnGroups { get; init; }
+
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }
 

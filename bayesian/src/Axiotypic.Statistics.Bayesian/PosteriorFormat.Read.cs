@@ -465,8 +465,8 @@ internal static partial class PosteriorFormat
 
         private Dimension ReadDimension(SavedField field, ModelSchema[] schemas)
         {
-            // Version 1 has no approximate curves.
-            string[] added = version >= 2 ? ["curve"] : [];
+            // Version 1 has no approximate curves, and only version 5 has the groups of categories.
+            string[] added = version >= 5 ? ["curve", "columnSchema"] : version >= 2 ? ["curve"] : [];
             field.CheckObject(["name", "length", "elementNames", "schema", "trainingRows", .. added]);
             var name = field.Required("name").NonblankText();
             var length = Whole(field.Required("length"), 1);
@@ -482,9 +482,15 @@ internal static partial class PosteriorFormat
                 throw settings.Invalid("no groups and no training rows for the functions of a curve");
             }
 
+            var columns = field.Optional("columnSchema");
+            if (columns is { } side && (field.Optional("elementNames") is null || trainingRows is not null || curve is not null))
+            {
+                throw side.Invalid("groups only for categories whose dimension names its elements");
+            }
+
             if (field.Optional("elementNames") is { } names)
             {
-                return WithCurve(ReadElementNames(field, names, name, length));
+                return WithCurve(ReadElementNames(field, names, name, length, columns is { } item ? ReadGroups(item) : null));
             }
 
             if (field.Optional("schema") is not { } reference)
@@ -492,14 +498,13 @@ internal static partial class PosteriorFormat
                 return WithCurve(new Dimension(name, length) { HasTrainingRows = trainingRows is not null });
             }
 
-            if (Position(reference, schemas) is not { Population: null } schema)
-            {
-                throw reference.Invalid("the position of a set of groups");
-            }
-
-            var dimension = Dimension.ForGroups(schema.Groups[0]);
+            var dimension = Dimension.ForGroups(ReadGroups(reference));
             return dimension.Name == name && dimension.Length == length ? dimension
                 : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the dimension at {field.Path}.");
+
+            GroupIndex ReadGroups(SavedField position) => Position(position, schemas) is { Population: null } schema
+                ? schema.Groups[0]
+                : throw position.Invalid("the position of a set of groups");
 
             Dimension WithCurve(Dimension plain) =>
                 curve is { } item ? Dimension.ForRecord(plain, ReadCurve(item, length))! : plain;
@@ -516,7 +521,7 @@ internal static partial class PosteriorFormat
         }
 
         // Groups already have keys. Other dimensions can give each element a name, even on training rows.
-        private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length)
+        private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length, GroupIndex? columns)
         {
             if (field.Optional("schema") is not null)
             {
@@ -530,7 +535,7 @@ internal static partial class PosteriorFormat
 
             var names = ReadItems(list, item => item.NonblankText());
             return names.Distinct(StringComparer.Ordinal).Count() == names.Length
-                ? new Dimension(name, names) { HasTrainingRows = field.Optional("trainingRows") is not null }
+                ? new Dimension(name, names) { HasTrainingRows = field.Optional("trainingRows") is not null, ColumnGroups = columns }
                 : throw list.Invalid("a different name for each element");
         }
 
@@ -1076,7 +1081,8 @@ internal static partial class PosteriorFormat
             var dimension = field.Optional("dimension") is { } reference ? Position(reference, dimensions) : null;
             var sets = groups?.Count ?? 1;
             var valid = transform == ParameterTransform.StickBreaking
-                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0
+                ? dimension is not null && sets > 0 && dimension.Length - sets == length && length % sets == 0 &&
+                    (dimension.ColumnGroups is not { } categories || categories.Count == dimension.Length / sets)
                 : dimension is null || dimension.Length == length;
             return valid
                 ? new ModelParameter(name, 0, length, dimension, transform, null) { ProportionGroups = groups }

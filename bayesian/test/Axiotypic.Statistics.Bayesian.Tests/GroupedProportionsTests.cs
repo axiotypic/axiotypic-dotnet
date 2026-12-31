@@ -108,6 +108,57 @@ public sealed class GroupedProportionsTests
         }
     }
 
+    // The categories have the same text in each model, so only the type and the order of their keys can tell them apart.
+    [Fact]
+    public void SavedDrawsKeepTheKeysOfTheCategories()
+    {
+        var numbers = GroupIndex.Create(Series.Create([1, 2], name: "mode"), [1, 2]);
+        var model = Counts(Dimension.ForGroups(numbers));
+        var fit = Fit(model);
+        var loaded = Reload(fit);
+        var same = Counts(Dimension.ForGroups(GroupIndex.Create(Series.Create([2], name: "mode"), [1, 2])));
+        Assert.Equal(model.PredictExpectedResponse(fit, Token)["counts"].Draws(1), same.PredictExpectedResponse(loaded, Token)["counts"].Draws(1));
+
+        Refuses(GroupIndex.Create(Series.Create(["1", "2"], name: "mode"), ["1", "2"]));
+        Refuses(GroupIndex.Create(Series.Create([1L, 2], name: "mode"), [1L, 2]));
+        Refuses(GroupIndex.Create(Series.Create([1, 2], name: "mode"), [2, 1]));
+
+        // Names alone do not show which keys they stand for.
+        var named = Counts(new Dimension("mode", ["1", "2"]));
+        AssertDiffers(named, loaded);
+        AssertDiffers(model, Reload(Fit(named)));
+
+        void Refuses(GroupIndex categories) => AssertDiffers(Counts(Dimension.ForGroups(categories)), loaded);
+
+        static void AssertDiffers(Model model, ParameterDraws draws)
+        {
+            var errors = new[]
+            {
+                Assert.Throws<ArgumentException>(() => model.Simulate(draws, 1, Token)),
+                Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(draws, Token)),
+            };
+            Assert.All(errors, error => Assert.Contains("'p'", error.Message, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void ASaveNeedsCategoryKeysThatAFileCanHold()
+    {
+        var categories = GroupIndex.Create(Series.Create([0.5, 1.5], name: "dose"), [0.5, 1.5]);
+        var draws = Counts(Dimension.ForGroups(categories)).SamplePrior(5, 1, Token);
+        var error = Assert.Throws<NotSupportedException>(() => Save(draws));
+        Assert.StartsWith("UnknownType. ", error.Message, StringComparison.Ordinal);
+    }
+
+    private static Model Counts(Dimension categories)
+    {
+        var children = GroupIndex.Create(Series.Create(["A", "B"], name: "child"), ["A", "B"]);
+        var model = new Model();
+        var shares = model.ProportionsBy("p", new Dirichlet(2, 3), children, categories);
+        model.Observe("counts", new Multinomial(shares, children), Response.Multinomial([[1, 2], [3, 1]]));
+        return model;
+    }
+
     [Fact]
     public void PairsWithCommasKeepDistinctNamesAfterReloading()
     {

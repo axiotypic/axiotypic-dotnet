@@ -140,10 +140,7 @@ internal static partial class PosteriorFormat
             foreach (var block in draws.Parameters)
             {
                 Add(block.Schema, block.Dimension);
-                if (block.ProportionGroups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
-                {
-                    Schemas.Add(new ModelSchema(null, [groups]));
-                }
+                Add(block.ProportionGroups);
             }
 
             foreach (var variable in draws.Variables)
@@ -175,7 +172,13 @@ internal static partial class PosteriorFormat
             }
 
             Dimensions.Add(dimension);
-            if (dimension.Groups is { } groups && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
+            Add(dimension.Groups);
+            Add(dimension.ColumnGroups);
+        }
+
+        private void Add(GroupIndex? groups)
+        {
+            if (groups is not null && _positions.TryAdd(groups.LevelsIdentity, Schemas.Count))
             {
                 Schemas.Add(new ModelSchema(null, [groups]));
             }
@@ -285,6 +288,11 @@ internal static partial class PosteriorFormat
                     if (dimension.Groups is { } groups)
                     {
                         json.WriteNumber("schema", labels.PositionOf(groups));
+                    }
+
+                    if (dimension.ColumnGroups is { } columns)
+                    {
+                        json.WriteNumber("columnSchema", labels.PositionOf(columns));
                     }
 
                     if (dimension.HasTrainingRows)
