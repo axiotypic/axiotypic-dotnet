@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.FSharp.Tests.StudySimulationTests
 
 open System
+open Axiotypic.Content
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Distributions
@@ -53,6 +54,35 @@ let ``a goal can read the truth, and a failed study leaves bounds`` () =
     Assert.Equal(0.39, rate.LowestRate, 1e-12)
     Assert.Equal(0.40, rate.HighestRate, 1e-12)
     Assert.Contains("Study 3 failed first with Exception.", report.ToString())
+
+// The guide shows this call.
+[<Fact>]
+let ``a study without a gain cannot be missing from the claims that are right`` () =
+    // The studies with an odd number have no gain. Studies 2 and 3 fail.
+    let gains = [| 5.; -5.; 5.; -5.; 5.; -5. |]
+    let mutable next = -1
+
+    let generate _ _ =
+        next <- next + 1
+        SimulatedStudy((), gains[next])
+
+    let report =
+        StudySimulation.Run(
+            [| 10 |],
+            gains.Length,
+            1UL,
+            generate,
+            (fun () study _ -> if study.Index = 2 || study.Index = 3 then failwith "No fit." else study.Index),
+            maxDegreeOfParallelism = 1
+        )
+        |> Seq.exactlyOne
+
+    let claims index = index < 5
+    let right = report.GetRate(claims, truth = fun gain -> gain > 0.)
+    Assert.Equal((2, 1, 6), (right.Met, right.Missing, right.Studies))
+    Assert.Equal(right, report.GetRate(claims, (fun gain -> gain > 0.), 0.95))
+    Assert.Equal(2, report.GetRate(fun index gain -> claims index && gain > 0.).Missing)
+    Assert.Equal("33.3-50.0% (9.7 to 81.2)\n", TextContentWriter.Render right)
 
 // The guide shows these calls.
 [<Fact>]

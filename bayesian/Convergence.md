@@ -49,6 +49,18 @@ which side of the limit it is on. `Value` holds every digit. To change a limit f
 `posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.005))` in C# or
 `posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.005))` in F#.
 
+If a fit that did not pass must stop the work, call `ThrowIfFailed()`. It does nothing after a pass. Otherwise it throws
+a `SamplingCheckException` with the text above. This suits a program that runs many fits, such as [a simulation of many
+studies](samples/StudyPlanning/README.md), where a study without a sound fit counts as missing:
+
+```csharp
+posterior.CheckSampling().ThrowIfFailed();
+```
+
+```fsharp
+posterior.CheckSampling().ThrowIfFailed()
+```
+
 Each check that lacks data appears in `Unavailable` with its `Reason`. For example, a NetMC file records divergences
 but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
 Check the original fit before an importance update. Weights change the target, and selection by importance loses the

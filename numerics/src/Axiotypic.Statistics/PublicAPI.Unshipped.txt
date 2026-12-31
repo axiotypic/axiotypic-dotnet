@@ -94,10 +94,12 @@ Axiotypic.Statistics.SimulatedMean.StandardError.get -> double
 Axiotypic.Statistics.SimulatedMean.Studies.get -> int
 Axiotypic.Statistics.SimulatedMean.Upper.get -> double
 Axiotypic.Statistics.SimulatedMean.Value.get -> double
+Axiotypic.Statistics.SimulatedRate.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetBias(System.Func<TResult, double>! estimate, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetCoverage(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
+Axiotypic.Statistics.StudySimulationReport<TResult>.GetRate(System.Func<TResult, bool>! goal, System.Func<double, bool>! truth, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 override Axiotypic.Statistics.BinomialTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.get -> double

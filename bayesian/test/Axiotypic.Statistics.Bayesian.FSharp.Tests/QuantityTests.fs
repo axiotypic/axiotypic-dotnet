@@ -117,6 +117,8 @@ let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     Assert.Equal(check.Findings.Count, callouts.Length)
     Assert.Contains(callouts, fun text -> text.StartsWith("mu: bulk ESS ", StringComparison.Ordinal))
     Assert.Equal(TextContentWriter.Render check, sprintf "%O" check)
+    let error = Assert.Throws<SamplingCheckException>(fun () -> check.ThrowIfFailed())
+    Assert.Contains("mu: bulk ESS ", error.Message)
 
 [<Fact>]
 let ``Trace locates the shifted prediction even without energy or termination reasons`` () =

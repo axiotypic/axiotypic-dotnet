@@ -136,6 +136,22 @@ public sealed class SamplingCheck : IContentSource
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
     public override string ToString() => TextContentWriter.Render(this);
 
+    /// <summary>Throws an exception that describes the result, unless the check passed.</summary>
+    /// <remarks>
+    /// Use this where a fit that did not pass must stop the work, such as the analysis of one simulated study. The study then counts
+    /// as failed.
+    /// </remarks>
+    /// <exception cref="SamplingCheckException">
+    /// The check found a problem, or part of it could not run. The message has the text from <see cref="ToString"/>.
+    /// </exception>
+    public void ThrowIfFailed()
+    {
+        if (!Passed)
+        {
+            throw new SamplingCheckException(this);
+        }
+    }
+
     private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options)
     {
         if (sampler.Options.Draws < 2)
