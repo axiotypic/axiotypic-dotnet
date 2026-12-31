@@ -445,13 +445,24 @@ public static partial class ColumnStatistics
             var destination = this[column];
             Exponents[column] = center.Exponent;
 
+            // Scaling can lose digits only below the smallest normal number. Centering can lose a small
+            // offset beside the mean. One comparison rules out both for most values. At the origin the
+            // offset is exactly zero, even if another value in the column rounds to zero.
             var saveOffsets = keepSmallOffsets && Stats.HasSmallSum(center.MeanOffset, length);
+            var checkBelow = keepSmallOffsets
+                ? double.MaxNumber(DoubleConstants.SmallestNormal, Stats.SmallOffsetLimit(center.MeanOffset))
+                : 0.0;
+
             for (var i = 0; i < destination.Length; i++)
             {
                 var offset = center.GetValue(source[i]);
                 destination[i] = offset - center.MeanOffset;
-                saveOffsets |= keepSmallOffsets && (center.Underflows(source[i], offset)
-                    || Stats.LostSmallOffset(offset, center.MeanOffset, destination[i]));
+                if (Math.Abs(offset) < checkBelow && source[i] != center.Origin
+                    && (center.Underflows(source[i], offset)
+                        || Stats.LostSmallOffset(offset, center.MeanOffset, destination[i])))
+                {
+                    saveOffsets = true;
+                }
             }
 
             if (saveOffsets)

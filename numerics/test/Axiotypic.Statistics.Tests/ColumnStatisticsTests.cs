@@ -133,6 +133,23 @@ public sealed class ColumnStatisticsTests
     }
 
     [Theory]
+    [InlineData(1.0)]
+    [InlineData(double.Epsilon)]
+    [InlineData(3 * double.Epsilon)]
+    public void Covariance_DistinguishesZerosFromOffsetsRoundedByScaling(double small)
+    {
+        // Both means are zero. Scaling x divides by two, which can round a small offset to zero
+        // or to a nearby nonzero value. The last two rows alone determine the covariance.
+        var large = Math.ScaleB(1.0, 1022);
+        double[] x = [2, -2, small, -small];
+        double[] y = [0, 0, large, -large];
+        var expected = 2 * (small * large) / 3;
+
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(CreateTable(x, y))[0, 1]);
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix([Series.Create(x), Series.Create(y)])[1, 0]);
+    }
+
+    [Theory]
     [InlineData(20)]
     [InlineData(53)]
     [InlineData(300)]

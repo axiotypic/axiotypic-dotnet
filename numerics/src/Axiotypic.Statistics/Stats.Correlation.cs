@@ -17,9 +17,11 @@ public static partial class Stats
     internal static bool HasSmallSum(double meanOffset, int length) =>
         Math.Abs(meanOffset * length) is > 0 and < SmallOffset;
 
+    internal static double SmallOffsetLimit(double mean) => Math.Abs(mean) * SmallOffset;
+
     // If adding the mean back recovers the offset, even a very small value needs no extra work.
     internal static bool LostSmallOffset(double offset, double mean, double deviation) =>
-        Math.Abs(offset) < Math.Abs(mean) * SmallOffset && deviation + mean != offset;
+        Math.Abs(offset) < SmallOffsetLimit(mean) && deviation + mean != offset;
 
     /// <summary>
     /// Gets the Pearson correlation of two sequences of the same length, with at least two pairs.
