@@ -41,6 +41,13 @@ public class RasterSizeTests
                 () => Rasterizer.RenderInto(picture, pixels.AsSpan(1), stride, 2, cancellationToken: Token));
             Assert.Throws<ArgumentException>("destination", () => bitmap.CopyPixelsTo(copy.AsSpan(1), stride));
         }
+
+        var untouched = new byte[66];
+        Assert.Throws<ArgumentOutOfRangeException>("stride", () => bitmap.CopyPixelsTo(untouched, 19));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "stride",
+            () => Rasterizer.RenderInto(picture, untouched, 19, 2, cancellationToken: Token));
+        Assert.Equal(new byte[66], untouched);
     }
 
     [Theory]
@@ -85,6 +92,7 @@ public class RasterSizeTests
     [InlineData(65_536.5, 1, 1)]
     [InlineData(1, 32_768.25, 2)]
     [InlineData(8000, 8000.5, 1)]
+    [InlineData(5213, 12_277, 1)] // One pixel more than 64 million.
     [InlineData(3, 2, double.MaxValue)]
     public void AnEmptyOrOversizedPageHasNoPixelSize(double width, double height, double scale)
     {
@@ -121,6 +129,11 @@ public class RasterSizeTests
         Assert.Equal(2_147_483_646, size.GetRequiredByteCount(1_073_741_813));
         _ = Assert.Throws<ArgumentOutOfRangeException>("stride", () => size.GetRequiredByteCount(1_073_741_814));
         _ = Assert.Throws<ArgumentOutOfRangeException>("stride", () => size.GetRequiredByteCount(int.MaxValue));
+
+        // With two rows of 20 bytes, one stride can bring the total to exactly the longest span.
+        var two = Rasterizer.GetPixelSize(new PictureBuilder(new(5, 2)).Build());
+        Assert.Equal(int.MaxValue, two.GetRequiredByteCount(int.MaxValue - 20));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("stride", () => two.GetRequiredByteCount(int.MaxValue - 19));
 
         // A single row needs no padding at any stride.
         var row = Rasterizer.GetPixelSize(new PictureBuilder(new(5, 1)).Build());
