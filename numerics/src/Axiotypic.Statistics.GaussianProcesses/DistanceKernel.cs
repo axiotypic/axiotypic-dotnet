@@ -208,6 +208,42 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         return sum;
     }
 
+    // For n copies of v exp(-t), a sum is (n v) exp(-t) and a product is v^n exp(-n t).
+    // When n and v are powers of two, the only rounding needed is in the exponential.
+    // Use the shortcut only if the distance in length-scale units is exact too.
+    internal bool TryRepeated(double x, double y, int count, bool product, out double value)
+    {
+        value = 0;
+        if (!double.IsPow2(variance))
+        {
+            return false;
+        }
+
+        var difference = x - y;
+        var d = difference / lengthScale;
+        if (FloatingPointSummation<double>.RoundingError(x, -y, difference) != 0 ||
+            !IsExactProduct(d, lengthScale, difference))
+        {
+            return false;
+        }
+
+        var t = Math.Abs(d);
+        if (squared)
+        {
+            var square = d * d;
+            if (!IsExactProduct(d, d, square))
+            {
+                return false;
+            }
+
+            t = 0.5 * square;
+        }
+
+        var power = Math.ILogB(variance);
+        var scale = product ? (long)power * count : power + int.Log2(count);
+        return ExponentialArgument.TryExpNegative(product ? t * count : t, scale, out value);
+    }
+
     internal override KernelInterval LeafValue(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int bits, int precision)
     {
         TryGetVariance(out var diagonal);

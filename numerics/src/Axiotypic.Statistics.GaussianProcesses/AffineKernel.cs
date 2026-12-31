@@ -16,9 +16,6 @@ internal sealed class AffineKernel : Kernel
     // Column 0 is the intercept and column k + 1 is feature k. A pair of two columns stands for both orders.
     private readonly record struct CoefficientPair(int First, int Second, double Covariance);
 
-    // The error of a rounded product is a double if the product is at least this large: 2^-969.
-    internal const double ExactErrorLimit = 2.0041683600089728E-292;
-
     // The sum of several variances can need more bits, or more range, than a double.
     private readonly ExactProductSum _exactLinear;
     private readonly ExactProductSum _exactConstant;

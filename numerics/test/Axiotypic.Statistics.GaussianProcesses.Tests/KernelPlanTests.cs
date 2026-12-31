@@ -200,6 +200,65 @@ public sealed class KernelPlanTests
         Assert.Equal(((kernel + small) + small).Evaluate(x, y), (kernel + (small + small)).Evaluate(x, y));
     }
 
+    [Theory]
+    [InlineData(false, false, false, 1.00001)]
+    [InlineData(true, false, false, 1.00001)]
+    [InlineData(false, false, true, 3)]
+    [InlineData(false, true, true, 1.25)]
+    [InlineData(true, true, true, 1.00390625)]
+    public void RepeatedDistancesAvoidAllocatingWhenTheBoundsAgree(bool product, bool squared, bool selected, double y)
+    {
+        var term = squared ? Kernels.SquaredExponential(1, 1) : Kernels.Exponential(1, 1);
+        var kernel = selected ? term.OnColumns([1]) : term;
+        for (var i = 0; i < 16; i++)
+        {
+            kernel = product ? kernel * kernel : kernel + kernel;
+        }
+
+        double[] a = selected ? [7, 1] : [1];
+        double[] b = selected ? [0, y] : [y];
+        var expected = kernel.ExactCovariance(a, b).GetSum();
+        var result = new double[1];
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            kernel.Cross(new(a, [1, a.Length]), new(b, [1, b.Length]), result);
+            return result;
+        });
+
+        Assert.Equal(expected, result[0]);
+        Assert.Equal(0, bytes);
+    }
+
+    [Theory]
+    [InlineData(false, 1, 1, 0.0048828125)] // exp(-5/1024) is close to a rounding midpoint.
+    [InlineData(true, 1, 1, 0.0048828125)]
+    [InlineData(true, 1, 3, 1)] // The division by the length scale rounds.
+    [InlineData(false, 1.25, 1, 2)]
+    [InlineData(true, 1, 1, 744)] // The result is subnormal.
+    [InlineData(true, 2, 1, 1420)] // The variance rescales an exponential that would underflow.
+    public void RepeatedDistancesRoundOnceAcrossGroupings(bool product, double variance, double lengthScale, double t)
+    {
+        const int Count = 2048;
+        var term = Kernels.Exponential(variance, lengthScale);
+        var doubled = term;
+        for (var i = 1; i < Count; i *= 2)
+        {
+            doubled = product ? doubled * doubled : doubled + doubled;
+        }
+
+        var chain = term;
+        for (var i = 1; i < Count; i++)
+        {
+            chain = product ? chain * term : chain + term;
+        }
+
+        double[] x = [0];
+        double[] y = [product ? t / Count : t];
+        var expected = doubled.ExactCovariance(x, y).GetSum();
+        Assert.Equal(expected, doubled.Evaluate(x, y));
+        Assert.Equal(expected, chain.Evaluate(x, y));
+    }
+
     [Fact]
     public void ReusingASharedDiagonalDoesNotAllocate()
     {

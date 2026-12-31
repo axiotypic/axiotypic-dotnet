@@ -64,6 +64,10 @@ internal enum CrossRefinement : byte
 /// </example>
 public abstract class Kernel
 {
+    // For a rounded product of magnitude at least 2^-969, even its lowest
+    // possible error bit fits in a double.
+    internal const double ExactErrorLimit = 2.0041683600089728E-292;
+
     private protected Kernel(int depth = 0, int work = 1)
     {
         Depth = depth;
@@ -73,6 +77,10 @@ public abstract class Kernel
     // Estimates for selecting an evaluation strategy. Neither can overflow for shared expressions.
     internal int Depth { get; }
     internal int Work { get; }
+
+    // A nonzero product below the threshold can have a residual that rounds to zero.
+    internal static bool IsExactProduct(double a, double b, double product) =>
+        Math.Abs(product) >= ExactErrorLimit && Math.FusedMultiplyAdd(a, b, -product) == 0;
 
     /// <summary>Combines independent contributions to a random function by adding their kernels.</summary>
     /// <param name="left">The first kernel.</param>

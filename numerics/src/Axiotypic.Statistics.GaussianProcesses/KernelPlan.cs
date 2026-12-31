@@ -16,14 +16,15 @@ internal sealed class KernelPlan
     private readonly int _growth;
     private readonly Kernel[]? _distances;
     private readonly bool _product;
+    private readonly int _copies;
     private readonly bool _alternating;
 
     internal KernelPlan(CompositeKernel root)
     {
         var steps = Compile(root);
-        // When every term is a different distance kernel, the leaves appear in input
-        // order for any grouping. Preserve the direct calculation for that flat sequence.
-        var flat = steps.Count == 2L * root.Work - 1;
+        // Check for a sum or product of distance kernels with no other operations.
+        var distances = true;
+        _product = root.IsProduct;
         var alternating = root.Work <= CompositeKernel.DirectWork;
         var operations = 0;
         var bounds = new (double Maximum, int Growth)[steps.Count];
@@ -34,13 +35,13 @@ internal sealed class KernelPlan
             {
                 CanBeNegative |= leaf.CanBeNegative;
                 var inner = leaf is ColumnsKernel columns ? columns.Inner : leaf;
-                flat &= inner is DistanceKernel;
+                distances &= inner is DistanceKernel;
                 // Allow a factor of two per exponential for repeated use in products.
                 bounds[i] = (leaf.Maximum, inner is AffineKernel affine ? affine.Growth : Kernel.BoundPower(leaf.Maximum) + 1);
             }
             else
             {
-                flat &= step.Product == root.IsProduct;
+                distances &= step.Product == _product;
                 operations++;
                 alternating &= ChangesOperation(steps[step.Left], step) && ChangesOperation(steps[step.Right], step);
                 var a = bounds[step.Left];
@@ -50,10 +51,15 @@ internal sealed class KernelPlan
             }
         }
 
-        if (flat)
+        if (distances && steps.Count == 2L * root.Work - 1)
         {
+            // With no shared terms the leaves appear in input order for any grouping.
             _distances = [.. steps.Select(step => step.Leaf).OfType<Kernel>()];
-            _product = root.IsProduct;
+        }
+        else if (distances && steps.Count == operations + 1 && int.IsPow2(root.Work))
+        {
+            // Only one distinct leaf. A saturated count (int.MaxValue) is never a power of two.
+            _copies = root.Work;
         }
 
         // With no adjacent like operations, there is only one grouping. Counting
@@ -91,6 +97,11 @@ internal sealed class KernelPlan
             }
         }
 
+        if (_copies != 0 && scale == 0 && TryRepeated(x, y, out var repeated))
+        {
+            return repeated;
+        }
+
         if (TryDouble(x, y, _alternating && scale == 0, out var resultInRange))
         {
             return scale == 0 ? resultInRange : Math.ScaleB(resultInRange, scale);
@@ -107,6 +118,19 @@ internal sealed class KernelPlan
                 return value;
             }
         }
+    }
+
+    private bool TryRepeated(ReadOnlySpan<double> x, ReadOnlySpan<double> y, out double result)
+    {
+        var leaf = _steps[0].Leaf;
+        if (leaf is ColumnsKernel { Inner: DistanceKernel selected, Columns: [var column] })
+        {
+            return selected.TryRepeated(x[column], y[column], _copies, _product, out result);
+        }
+
+        result = 0;
+        return x.Length == 1 && leaf is DistanceKernel distance &&
+            distance.TryRepeated(x[0], y[0], _copies, _product, out result);
     }
 
     // A short alternating sequence of positive terms can use ordinary arithmetic
@@ -154,8 +178,7 @@ internal sealed class KernelPlan
                 if (step.Product)
                 {
                     value = a * b;
-                    if (a != 0 && b != 0 && (Math.Abs(value) < AffineKernel.ExactErrorLimit ||
-                        Math.FusedMultiplyAdd(a, b, -value) != 0))
+                    if (a != 0 && b != 0 && !Kernel.IsExactProduct(a, b, value))
                     {
                         return false;
                     }
