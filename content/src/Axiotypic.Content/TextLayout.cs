@@ -44,6 +44,10 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 StartBlock();
                 WriteCode(code);
                 break;
+            case EquationBlock { Equation: var equation }:
+                StartBlock();
+                WriteText(equation.ToString());
+                break;
             case CalloutBlock callout:
                 StartBlock();
                 WriteText(RichText.Strong(callout.Kind + ":") + " " + callout.Text);
@@ -251,6 +255,7 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
     // A terminal need not support italic, so stressed text is underlined, as it was on a typewriter.
     private static TerminalStyles Style(TextRun run) => run.Style switch
     {
+        _ when run.Equation is not null => TerminalStyles.None,
         RunStyle.Strong => TerminalStyles.Bold,
         RunStyle.Emphasis => TerminalStyles.Underline,
         _ => TerminalStyles.None,
