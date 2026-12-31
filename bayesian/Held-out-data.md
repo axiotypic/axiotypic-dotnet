@@ -250,6 +250,9 @@ As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, cance
 omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
 `row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
 
+A mean can stay the same while the rest of the posterior changes. The [LaunchRisk sample](samples/LaunchRisk/README.md)
+refits without each row and measures the change in the whole posterior and in the predictions.
+
 ## Predict new participants with grouped cross-validation
 
 Cross-validation and forecast validation require one scalar response per row. A row of category counts is a joint

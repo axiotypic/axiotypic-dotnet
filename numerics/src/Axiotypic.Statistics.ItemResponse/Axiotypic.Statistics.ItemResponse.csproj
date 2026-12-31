@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Scores with errors for the answers to a test, from items whose values are known.</Description>
+    <Description>Values with errors for the items of a test, and scores with errors for the people who took it.</Description>
     <!-- In development. The build checks the draft of its API and its documentation as it would for a package. -->
     <IsPackable>false</IsPackable>
     <TrackPublicApi>true</TrackPublicApi>

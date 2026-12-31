@@ -57,3 +57,27 @@ let ``one person can be scored with another method and prior`` () =
 
     Assert.True score.HasValue
     Assert.False likeliest.HasValue
+
+[<Fact>]
+let ``simulated answers can be fitted`` () =
+    let sample = bank.Simulate(people = 1_000, seed = 42UL)
+
+    let text =
+        match ItemResponseModel.Fit(sample, ItemModel.TwoParameter) with
+        | :? ItemFitResult.Fitted as result -> string result.Fit.Items[2]
+        | :? ItemFitResult.Failure as failure -> string failure.Error
+        | _ -> ""
+
+    Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", text)
+
+[<Fact>]
+let ``answers that give no fit name the reason`` () =
+    let child = Series.Create [| "Zoe"; "Zoe"; "Adam"; "Adam" |]
+    let word = Series.Create [| "milk"; "jump"; "milk"; "jump" |]
+    let answers = ItemResponses.Create(child, word, Series.Create [| 1; 0; 1; 1 |])
+
+    match ItemResponseModel.Fit(answers, ItemModel.Rasch) with
+    | :? ItemFitResult.Failure as failure ->
+        Assert.Equal(ItemFitError.TooFewItems, failure.Error)
+        Assert.Equal<string>([ "milk"; "jump" ], failure.Unresolved |> Seq.map _.Name)
+    | _ -> Assert.Fail "Two people cannot place an item."
