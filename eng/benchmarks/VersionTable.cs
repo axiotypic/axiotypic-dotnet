@@ -14,7 +14,8 @@ internal sealed record Ratios(string Part, string Measure, List<double> Values, 
 
 /// <summary>
 /// Returns the ratios of a row for each column, which are empty for a part that was not asked for. Returns null when the
-/// older version does not have it. Throws <see cref="InvalidDataException"/> when the versions do not compare.
+/// older version does not have it. Throws <see cref="InvalidDataException"/> when the versions do not compare. Any other
+/// exception, such as a <see cref="WorkerEndedException"/>, stops the table, so that it does not count as finished.
 /// </summary>
 /// <param name="name">The name of the row.</param>
 /// <param name="parts">The parts to measure.</param>

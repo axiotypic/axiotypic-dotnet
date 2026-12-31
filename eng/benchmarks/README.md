@@ -16,10 +16,11 @@ or cannot be compared.
 The [workflow](../../.github/workflows/benchmarks.yml) runs every Sunday on five runners. On each one it compares `main`
 with an older commit. `Weekly.cs` in the `weekly` directory chooses that commit and sums up the result.
 
-- **The baseline** is the commit that the last complete weekly run timed, so no change falls between two runs. Without
-  such a run, it is the last commit that is a week old. The report names it and says which of the two it is.
-- **A run is complete** when every job finished its comparison, even if something was slower. If a job broke, the next
-  run keeps the older baseline.
+- **The baseline** is the commit that the last complete weekly run timed, so no change falls between two runs. Until
+  there is such a run, it is the last commit that was a week old when the first weekly run started. The report names it
+  and says which of the two it is.
+- **A run is complete** when every job finished its comparison, even if something was slower. If a job broke, for example
+  because a process crashed, the next run keeps the older baseline.
 - **Nothing is timed** when no file under a `src` directory of a family changed since the baseline, nor a
   `Directory.*` file at the root, which sets packages and compiler options.
 - **The report** starts with one row for each job. It says whether something was slower, whether something could not be

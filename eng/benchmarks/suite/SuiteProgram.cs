@@ -141,7 +141,7 @@ internal sealed class SuiteProgram(string directory, string other)
                     results.Add(rows.Select(r => r.ToJsonString()));
                     Console.Error.WriteLine($"{clock.Elapsed:hh\\:mm\\:ss} {part} {item.Name} {size}: {string.Join(", ", rows.Where(r => r.ContainsKey("seconds")).GroupBy(r => (string)r["engine"]!).Select(g => $"{g.Key} {ReportTables.Digits(1e6 * g.Min(r => (double)r["seconds"]!))} µs"))}");
                 }
-                catch (InvalidDataException error)
+                catch (Exception error) when (error is InvalidDataException or WorkerEndedException)
                 {
                     failures.Add($"{part} {item.Name} {size} ({error.Message})");
                     Console.Error.WriteLine($"{clock.Elapsed:hh\\:mm\\:ss} {failures[^1]}");

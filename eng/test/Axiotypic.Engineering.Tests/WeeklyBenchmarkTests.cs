@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using Axiotypic.Benchmarking;
 using Axiotypic.Benchmarking.Weekly;
+using Axiotypic.Processes.Tests;
 
 namespace Axiotypic.Engineering;
 
@@ -12,17 +13,21 @@ namespace Axiotypic.Engineering;
 public sealed class WeeklyBenchmarkTests
 {
     [Fact]
-    public void TheBaselineComesFromTheNewestCompleteRunOnMain()
+    public void TheBaselineComesFromTheLastCompleteRunOnMainBeforeThisOne()
     {
+        // GitHub lists the newest upload first. The first run was repeated after the second one, so its marker is newer.
         var artifacts = Artifacts(
-            ("older", "main", 1, "2027-01-03T05:00:00Z", WeeklyRun.Marker),
-            ("newest", "main", 1, "2027-01-10T05:00:00Z", WeeklyRun.Marker),
-            ("branch", "topic", 1, "2027-01-11T05:00:00Z", WeeklyRun.Marker),
-            ("fork", "main", 2, "2027-01-12T05:00:00Z", WeeklyRun.Marker),
-            ("incomplete", "main", 1, "2027-01-17T05:00:00Z", "benchmarks"));
+            ("incomplete", "main", 1, 50, "benchmarks"),
+            ("fork", "main", 2, 40, WeeklyRun.Marker),
+            ("branch", "topic", 1, 30, WeeklyRun.Marker),
+            ("first", "main", 1, 10, WeeklyRun.Marker),
+            ("second", "main", 1, 20, WeeklyRun.Marker));
 
-        Assert.Equal("newest", WeeklyRun.LastComplete(artifacts));
-        Assert.Null(WeeklyRun.LastComplete(Artifacts()));
+        Assert.Equal("second", WeeklyRun.LastComplete(artifacts, 60));
+        // A run that starts again does not compare with itself or with a later run.
+        Assert.Equal("first", WeeklyRun.LastComplete(artifacts, 20));
+        Assert.Null(WeeklyRun.LastComplete(artifacts, 10));
+        Assert.Null(WeeklyRun.LastComplete(Artifacts(), 60));
     }
 
     [Fact]
@@ -40,7 +45,7 @@ public sealed class WeeklyBenchmarkTests
             var tools = Commit(root, "eng/src/Tool.cs", 2);
 
             // No run is complete yet.
-            var baseline = WeeklyRun.ChooseBaseline(Artifacts(), root);
+            var baseline = WeeklyRun.ChooseBaseline(Artifacts(), Runs(), 60, root);
             Assert.Equal((second, false), (baseline.Commit, baseline.LibraryChanged));
             Assert.Contains("a week old", baseline.Origin, StringComparison.Ordinal);
 
@@ -52,20 +57,60 @@ public sealed class WeeklyBenchmarkTests
 
             (string, bool) Choose(string timed)
             {
-                var chosen = WeeklyRun.ChooseBaseline(Artifacts((timed, "main", 1, "2027-01-10T05:00:00Z", WeeklyRun.Marker)), root);
+                var chosen = WeeklyRun.ChooseBaseline(Artifacts((timed, "main", 1, 10, WeeklyRun.Marker)), Runs(), 60, root);
                 return (chosen.Commit, chosen.LibraryChanged);
             }
         }
         finally
         {
-            // Git makes the files of its objects read-only, and Windows refuses to delete those.
-            foreach (var file in directory.EnumerateFiles("*", SearchOption.AllDirectories))
-            {
-                file.Attributes = FileAttributes.Normal;
-            }
-
-            directory.Delete(recursive: true);
+            DeleteRepository(directory);
         }
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void TheFirstBaselineStaysUntilARunIsComplete()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var root = directory.FullName;
+            Git(root, null, "init", "--quiet", "--initial-branch=main");
+            var before = Commit(root, "numerics/src/Library/One.cs", 19);
+            var timed = Commit(root, "numerics/src/Library/Two.cs", 12);
+            // The first run started a week ago and broke. The change is now a week old itself.
+            var runs = Runs((20, timed, 0), (10, timed, 7));
+
+            var baseline = WeeklyRun.ChooseBaseline(Artifacts(), runs, 20, root);
+
+            Assert.Equal((before, true), (baseline.Commit, baseline.LibraryChanged));
+            // Without the list of runs, the change would count as compared.
+            var moved = WeeklyRun.ChooseBaseline(Artifacts(), Runs(), 20, root);
+            Assert.Equal((timed, false), (moved.Commit, moved.LibraryChanged));
+        }
+        finally
+        {
+            DeleteRepository(directory);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void AProcessThatEndsEarlyBreaksTheJob()
+    {
+        using var output = new StringWriter();
+
+        var error = Assert.Throws<WorkerEndedException>(() => VersionTable.Write(("old", "new"), "case", ["Time"], ["one", "two"],
+            ["time"], 6, 1.1, (_, _, _) =>
+            {
+                using var worker = new WorkerProcess("new", new(TestProgram.FullPath, ["exit:7"]));
+                _ = worker.Send(new { command = "time" });
+                return null;
+            }, output));
+
+        Assert.Contains("the new process ended", error.Message, StringComparison.Ordinal);
+        Assert.False(WeeklyRun.Read(output.ToString()).Finished);
+        Assert.True(WeeklyRun.Read(Table(_ => throw new InvalidDataException("different answers"))).Finished);
     }
 
     [Fact]
@@ -119,16 +164,32 @@ public sealed class WeeklyBenchmarkTests
         return output.ToString();
     }
 
-    private static JsonElement Artifacts(params (string Commit, string Branch, int Repository, string Created, string Name)[] items) =>
+    private static JsonElement Artifacts(params (string Commit, string Branch, int Repository, long Run, string Name)[] items) =>
         JsonSerializer.SerializeToElement(new
         {
             artifacts = items.Select(i => new
             {
                 name = i.Name,
-                created_at = i.Created,
-                workflow_run = new { head_sha = i.Commit, head_branch = i.Branch, head_repository_id = i.Repository, repository_id = 1 },
+                workflow_run = new { id = i.Run, head_sha = i.Commit, head_branch = i.Branch, head_repository_id = i.Repository, repository_id = 1 },
             }),
         });
+
+    private static JsonElement Runs(params (long Run, string Commit, int DaysAgo)[] items) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            workflow_runs = items.Select(i => new { id = i.Run, head_sha = i.Commit, created_at = DateTimeOffset.UtcNow.AddDays(-i.DaysAgo) }),
+        });
+
+    private static void DeleteRepository(DirectoryInfo directory)
+    {
+        // Git makes the files of its objects read-only, and Windows refuses to delete those.
+        foreach (var file in directory.EnumerateFiles("*", SearchOption.AllDirectories))
+        {
+            file.Attributes = FileAttributes.Normal;
+        }
+
+        directory.Delete(recursive: true);
+    }
 
     private static string Commit(string root, string file, int daysAgo)
     {

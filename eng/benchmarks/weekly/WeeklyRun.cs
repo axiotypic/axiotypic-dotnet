@@ -27,37 +27,53 @@ internal static class WeeklyRun
     private static readonly string[] s_sources = [":(top,glob)*/src/**", ":(top,exclude)eng", ":(top,glob)Directory.*"];
 
     /// <summary>
-    /// Chooses the commit of the last complete weekly run. Before the first one, it is the last commit that is a week old.
+    /// Chooses the commit of the last complete weekly run before this one. Until there is one, it is the last commit that
+    /// was a week old when the first weekly run started. That commit stays the same however many runs break.
     /// </summary>
     /// <param name="artifacts">The answer of GitHub, which lists the markers.</param>
+    /// <param name="runs">The answer of GitHub, which lists the scheduled runs of the workflow.</param>
+    /// <param name="run">The number that identifies this run. A second attempt keeps it.</param>
     /// <param name="directory">A directory in the repository, with the whole history of the branch.</param>
-    internal static Baseline ChooseBaseline(JsonElement artifacts, string directory)
+    internal static Baseline ChooseBaseline(JsonElement artifacts, JsonElement runs, long run, string directory)
     {
-        var commit = LastComplete(artifacts);
+        var commit = LastComplete(artifacts, run);
         var origin = "the commit that the last complete weekly run timed";
         // After a change of history, the commit of an earlier run can be gone.
-        if (commit is null || Git("merge-base", "--is-ancestor", commit, "HEAD") is null)
+        if (commit is null || !IsInHistory(commit))
         {
-            commit = Git("rev-list", "-1", "--before=7 days ago", "HEAD") is { Length: > 0 } old ? old
+            var (start, time) = FirstScheduled(runs) is { } first && IsInHistory(first.Commit) ? first : ("HEAD", DateTimeOffset.UtcNow);
+            commit = Git("rev-list", "-1", $"--before={time.AddDays(-7).ToUnixTimeSeconds()}", start) is { Length: > 0 } old ? old
                 : throw new InvalidOperationException("The history has no commit that is a week old. Fetch all of it.");
-            origin = "the last commit that is a week old, because no earlier weekly run is complete";
+            origin = "the last commit that was a week old at the first weekly run, because no earlier weekly run is complete";
         }
 
         return new(commit, origin, Git(["diff", "--quiet", commit, "HEAD", "--", .. s_sources]) is null);
 
+        bool IsInHistory(string hash) => Git("merge-base", "--is-ancestor", hash, "HEAD") is not null;
+
         string? Git(params string[] arguments) => Machine.Output("git", ["-C", directory, .. arguments]);
     }
 
-    /// <summary>The commit of the newest marker from the main branch of the repository itself, or null.</summary>
-    internal static string? LastComplete(JsonElement artifacts) =>
+    /// <summary>
+    /// The commit of the last run before this one with a marker, on the main branch of the repository itself, or null.
+    /// GitHub gives later runs higher numbers, and a repeated run keeps its number and commit. So the order does not depend
+    /// on when a marker was uploaded.
+    /// </summary>
+    internal static string? LastComplete(JsonElement artifacts, long before) =>
         (from artifact in artifacts.GetProperty("artifacts").EnumerateArray()
          let run = artifact.GetProperty("workflow_run")
          where artifact.GetProperty("name").GetString() == Marker && run.ValueKind == JsonValueKind.Object
              && run.GetProperty("head_branch").GetString() == "main"
              // A fork can call its branch main too.
              && run.GetProperty("head_repository_id").GetInt64() == run.GetProperty("repository_id").GetInt64()
-         orderby artifact.GetProperty("created_at").GetDateTimeOffset() descending
+             && run.GetProperty("id").GetInt64() < before
+         orderby run.GetProperty("id").GetInt64() descending
          select run.GetProperty("head_sha").GetString()).FirstOrDefault();
+
+    private static (string Commit, DateTimeOffset Time)? FirstScheduled(JsonElement runs) =>
+        runs.GetProperty("workflow_runs").EnumerateArray().OrderBy(run => run.GetProperty("id").GetInt64())
+            .Select(run => ((string, DateTimeOffset)?)(run.GetProperty("head_sha").GetString()!, run.GetProperty("created_at").GetDateTimeOffset()))
+            .FirstOrDefault();
 
     /// <summary>Reads what a job found from its table. A job that broke left no table, or one without its last lines.</summary>
     internal static Outcome Read(string? table)
