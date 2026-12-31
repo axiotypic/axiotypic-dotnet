@@ -16,7 +16,8 @@ dotnet run --file docs/bayesian-diagnosis/Trial.cs -c Release -- known 201 8
 ```
 
 Replace `known 201 8` with one of these to write the other files. `tables docs/bayesian-diagnosis` prints the tables on
-this page. Most commands take one to four minutes on four cores. `published`, `chains` and `pilot` take longer.
+this page. Most commands take one to four minutes on four cores. `published`, `chains`, `pilot`,
+`calibration` and `faults` take longer.
 
 | Arguments | File |
 | --- | --- |
@@ -28,6 +29,10 @@ this page. Most commands take one to four minutes on four cores. `published`, `c
 | `pilot 201 8 golf_data_new.txt` | [pilot.csv](pilot.csv) |
 | `forms 1 6` and `forms 101 6` | [forms-first.csv](forms-first.csv) and [forms-fresh.csv](forms-fresh.csv) |
 | `refits 101 6` | [refits.csv](refits.csv) |
+| `repairs 201 12` | [repairs.csv](repairs.csv) |
+| `depth 201 8` | [depth.csv](depth.csv) |
+| `calibration` | [calibration.csv](calibration.csv) |
+| `faults 2001 10` | [faults.csv](faults.csv) |
 | `library 1 6` | [library.csv](library.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
 
@@ -45,6 +50,9 @@ The files come from .NET 11.0.1, Release build, on Linux x64 with an Intel Xeon 
 differently, so a fit near a limit can pass on one and fail on the other. A reviewer ran one dataset on Windows x64. The
 fit with a Cauchy prior on dataset 201 passed there and failed here. Compare totals across datasets, and not single
 fits.
+
+The files `repairs.csv` and `depth.csv` came later, after a [change to the sampler][sampler-change]. The same seed now gives
+other draws, so compare fits within one of these files, and not with the older ones.
 
 The trial reads the model graph through library internals, because no public call returns it.
 
@@ -159,6 +167,24 @@ the observed one.
 [Power-scaling sensitivity](../../bayesian/Priors.md) alone would not find a conflict between prior and data. Both of
 its numbers were above 0.05 in 49 of the 143 sound fits that had them, because many small models depend on their priors.
 The rule also asks whether the observed mean is extreme under the prior.
+
+## A higher depth limit
+
+A trajectory stops after 10 doublings by default, which allows 1,023 steps. We fitted six faults that had reached this
+limit again, with a limit of 10 and of 12. The higher one allows 4,095 steps. The table covers the fits that reached the
+limit of 10. The noncentered groups with strong data no longer did. We left out the golf model and the one with two faults.
+
+| Fault | Fits | Passed with 12 | Passed with the intended fix | Steps per draw, limit 10 | Limit 12 | Fix |
+| --- | --- | --- | --- | --- | --- | --- |
+| Year not centered | 8 | 6 | 8 | 634 | 1,030 | 5.83 |
+| Two predictors that are nearly equal | 8 | 8 | 8 | 726 | 896 | 5.65 |
+| Only the sum of two parameters matters | 8 | 1 | 8 | 378 | 568 | 3.22 |
+| A predictor separates all outcomes, Cauchy priors | 6 | 0 | 6 | 45.2 | 40.1 | 5.63 |
+| 100 rows in each group, noncentered | 1 | 0 | 1 | 132 | 135 | 7 |
+
+The higher limit repaired 15 of 31 fits, and the intended fix repaired all 31. A longer path can cross a narrow posterior,
+so a higher limit can help, but it costs much more. With the year, each draw took 1,030 steps, against 6 after centering.
+So the advice names the change to the model first, and the depth limit last.
 
 ## Examples from "Bayesian workflow"
 
@@ -534,6 +560,38 @@ Both forms have the same posterior. In the 68 pairs of both sets where both pass
 gap had a root mean square of 0.89 Monte Carlo standard errors, and the largest was 2.4. Chance predicts about 1. The
 two fits of a pair share the data and not the sampler's random numbers.
 
+### Which change repairs a hierarchy?
+
+The tables above suggest that the warnings of a failed fit show which form to try. Of the 81 centered fits that failed,
+75 had divergences, and the noncentered form passed for 70 of those. Of the 72 noncentered fits that failed, 70 had only
+R-hat or ESS warnings, and the centered form passed for 67 of those.
+
+We saw this after the fact, so we set a limit and ran 12 new datasets for each setting. In each of the two groups, at
+least 80% had to pass in the other form. We also tried four changes to the settings of each failed fit. *Another seed*
+changes only the sampler's random numbers. It is the control, because some failures would pass a second time anyway.
+
+| Failed form | Warnings | Fits | Another seed | Target 0.95 | Target 0.99 | Four times longer | Other form |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Centered | Divergences and others | 58 | 0 | 2 | 1 | 1 | 57 |
+| Centered | Divergences only | 14 | 3 | 5 | 7 | 3 | 14 |
+| Centered | Low E-BFMI, without divergences | 3 | 0 | 1 | 0 | 0 | 3 |
+| Centered | Only R-hat or ESS | 3 | 0 | 2 | 0 | 0 | 3 |
+| Noncentered | Only R-hat or ESS | 61 | 5 | 5 | 6 | 43 | 61 |
+| Noncentered | Divergences only | 4 | 4 | 4 | 4 | 3 | 0 |
+
+- **Both predictions held.** The other form passed for 71 of 72 centered fits with divergences, and for all 61
+  noncentered fits with only R-hat or ESS warnings.
+- **A higher target did little for the centered form.** With divergences, 0.99 repaired 8 of 72 and another seed
+  repaired 3. Even when divergences were the only warning, the noncentered form did better.
+- **Running longer helps a noncentered fit that is slow.** It repaired 43 of 61, at four times the cost.
+- **A few divergences in the noncentered form need another answer.** The centered form passed for none of these 4 fits.
+  Every one passed with another seed, so they cannot show that a higher target helped. An [older study][acceptance] can.
+  In 144 fits of a noncentered model, 15 had divergences at a target of 0.9, and 3 at 0.95.
+
+The advice of `CheckSampling` follows these results. All the fits in this test have normal data and one level of groups.
+Two of the [unseen models](#unseen-models) agree. All 8 centered fits of success rates had divergences, and 7 passed in
+the noncentered form. No noncentered fit with 100 rows in each group had one, and all 8 passed in the centered form.
+
 ## `GroupEffects`
 
 A group effect can be sampled in three ways, and the choice of words matters here. Call the population intercept β and
@@ -592,6 +650,79 @@ scaled to 40.
 The numbers after ± are standard errors over 120 searches. With one predictor the score is honest. The more the search
 tries, the better the winner looks and the worse it is.
 
+## The faults as slow tests
+
+[KnownFaultTests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/KnownFaultTests.cs) fits 18 of the models on
+this page, and the same models with their fix, to many datasets. It asks two questions about each fault:
+
+- **Does the fault show its sign?** For 12 faults the sign is one warning of `CheckSampling` that most of the faulty
+  fits raise. An undefined value does not count, because it has another cause. The other 6 models sample well but do not
+  suit the data. For 5 of them the sign is an unusual spread, largest or smallest value, compared with data simulated
+  from the fit. For the prior far from the data it is an unusual mean, compared with data simulated from the prior.
+- **Is the fit clean with the fix?** It must pass `CheckSampling` and not show the sign.
+
+The advice of `CheckSampling` rests on both answers. If a later change to the sampler alters them, the test fails and
+the advice needs another look.
+
+Each platform rounds differently, so a single fit is not a safe test. The test counts fits instead. We set its limits
+before the run that confirmed them:
+
+1. We counted how often each fault shows its sign and each fit is clean with the fix. The counts are in
+   [calibration.csv](calibration.csv). No dataset was fitted twice with the same model:
+
+   | Faults | Datasets with the fault | Datasets with the fix |
+   | --- | --- | --- |
+   | The three that reach the depth limit, which are slow | 1001 to 1050 and 1101 to 1130 | 1001 to 1050 and 1101 to 1260 |
+   | All others | 1001 to 1200 | 1001 to 1200 |
+
+   The slow faults got datasets 1001 to 1050 first. We then added the others, to allow a higher limit. We chose how many
+   to add before we fitted them.
+
+2. A count only estimates the true rate. So we took a cautious rate, the lower end of a one-sided 95% exact interval.
+   For 200 of 200 it is 98.5%.
+3. Each limit is the highest one that a model with the cautious rate would miss at most once in 3,600 runs.
+
+There are 36 limits. If every true rate were as low as its cautious rate, at least one limit would fail by chance in
+about 4 runs of 1,000. The test always uses the same datasets, so on one platform its result changes only when the code
+does.
+
+| Fault | Sign | Fits that showed it | Limit | Clean with the fix | Limit |
+| --- | --- | --- | --- | --- | --- |
+| Centered groups, weak data | Divergences | 200 of 200 | 7 of 10 | 198 of 200 | 15 of 20 |
+| Success rates in 12 small groups, centered | Divergences | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| A predictor separates all outcomes, Cauchy priors | Divergences | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| Two values for a mean and a spread | Divergences | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| An effect for each row | Low E-BFMI | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| Year as a predictor, not centered | Depth limit | 80 of 80 | 2 of 4 | 210 of 210 | 17 of 20 |
+| Only the sum of two parameters matters | Depth limit | 80 of 80 | 2 of 4 | 210 of 210 | 17 of 20 |
+| Two predictors that are nearly equal | Depth limit | 80 of 80 | 2 of 4 | 210 of 210 | 17 of 20 |
+| Noncentered groups, strong data | Low bulk ESS | 200 of 200 | 7 of 10 | 199 of 200 | 16 of 20 |
+| 100 steps and 100 draws | Low bulk ESS | 200 of 200 | 7 of 10 | 199 of 200 | 16 of 20 |
+| Mixture of two groups with free labels | High R-hat | 180 of 200 | 11 of 20 | 199 of 200 | 16 of 20 |
+| Cauchy prior, little data | High R-hat | 139 of 200 | 5 of 20 | 200 of 200 | 17 of 20 |
+| Poisson for counts that vary more | Unusual values | 200 of 200 | 7 of 10 | 192 of 200 | 13 of 20 |
+| Poisson for counts with extra zeros | Unusual values | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| One rate for batches that vary | Unusual values | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| Normal for data with four outliers | Unusual values | 189 of 200 | 5 of 10 | 200 of 200 | 17 of 20 |
+| Normal for skewed values | Unusual values | 182 of 200 | 4 of 10 | 200 of 200 | 17 of 20 |
+| Prior ten standard deviations from the data | Unusual mean under the prior | 200 of 200 | 7 of 10 | 199 of 200 | 16 of 20 |
+
+We then ran the test ten times on datasets 2001 to 2200, which nothing had used before. All 360 counts were within their
+limits. They are in [faults.csv](faults.csv).
+
+- **What the test can notice.** Suppose that a fix came to work for only half of the datasets. The test would then fail
+  with a chance of 87% for the first negative binomial, and at least 97% for any other fix. If a sign came to show in
+  only one fit in ten, the chance would be at least 94%.
+- **What it cannot notice.** A small loss mostly stays hidden. If a fix came to work for 90% of datasets, its test would
+  fail with a chance of 13% at most. More datasets would help, but CI runs the test on five builds for each pull request.
+- **Two deliberate errors.** Without the scale of each coordinate that the warm-up learns, the fix for groups with
+  strong data passed for 0 of 20 datasets. With a limit on the energy error 10¹² times as high, 0 of 10 fits with a
+  separating predictor had a divergence. Each error made one of the 18 tests fail. The other three models whose sign
+  is a divergence still showed it after the second error.
+- **What it leaves out.** Two faults have a fix that does not work, and one has no fix here. The missed curve and the
+  omitted groups pass every check in the test. The groups with 100 rows, the model with two faults and the planet are too
+  slow. The published putts are not in this repository, and the two models of simulated putts add no new kind of sign.
+
 ## Limits
 
 - One author wrote the rules, the code and most faults. That favors the rules.
@@ -602,11 +733,13 @@ tries, the better the winner looks and the worse it is.
   no other there has more than 32. The test on models from other people goes up to 175.
 - Two fixes, for the year and for the mixture, also change a prior. They do not show that new coordinates alone suffice.
 
+[acceptance]: ../../notes/performance/nuts-target-acceptance/README.md
 [article]: https://arxiv.org/abs/2011.01808
 [book]: https://avehtari.github.io/Bayesian-Workflow/
 [chain-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8221536128
 [second-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8224751835
 [third-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8227334171
+[sampler-change]: https://github.com/axiotypic/axiotypic-dotnet/pull/1569
 [test-programs]: https://github.com/axiotypic/axiotypic-dotnet/commit/f70bd77a64d5292fc6c5c084a7359ada3b8b145e2245147095d45e5a34f387cb
 [golf]: https://mc-stan.org/learn-stan/case-studies/golf.html
 [posteriordb]: https://github.com/stan-dev/posteriordb

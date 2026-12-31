@@ -5,6 +5,10 @@ DACPAC without connecting to a database or running a migration. It targets .NET 
 
 ## Compare a context with a DACPAC
 
+Use `SqlProjectComparisonOptions.Strict` to fail the test on every difference the comparison detects.
+With the default options, [four rules](#what-is-compared) report differences without failing the test.
+For example, the default check can pass when EF Core omits a required column and an insert would fail.
+
 ```csharp
 using Axiotypic.Sql.EntityFrameworkCore.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -15,12 +19,22 @@ public void The_model_matches_the_SQL_project()
     var options = new DbContextOptionsBuilder<ShopContext>().UseSqlServer().Options;
     using var context = new ShopContext(options);
 
-    SqlProjectComparison.Create(context, "Shop.Database.dacpac").ThrowIfDifferent();
+    var comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac", SqlProjectComparisonOptions.Strict);
+    comparison.ThrowIfDifferent();
 }
 ```
 
+```fsharp
+open Axiotypic.Sql.EntityFrameworkCore.Testing
+open Microsoft.EntityFrameworkCore
+
+let checkProject (context: DbContext) =
+    let comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac", SqlProjectComparisonOptions.Strict)
+    comparison.ThrowIfDifferent()
+```
+
 Build the context with every option and service that changes its model. It needs no connection string.
-If the comparison fails, the exception lists the differences.
+If the comparison fails, `SqlProjectMismatchException.Comparison` holds the result. The message lists the differences.
 
 ```text
 The model of ShopContext does not match the SQL project.
@@ -36,21 +50,44 @@ To build the DACPAC with the tests, reference the SQL project from the test proj
                   OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
 ```
 
+## Inspect the differences
+
+To keep the default rules, omit the options. Print the comparison to see the reported differences even when the
+test passes.
+
+```csharp
+var comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac");
+Console.WriteLine(comparison);
+comparison.ThrowIfDifferent();
+```
+
+```fsharp
+let comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac")
+printfn "%O" comparison
+comparison.ThrowIfDifferent()
+```
+
+`Differences` lists every difference the comparison found, ordered by object name and rule. This includes
+[accepted differences](#accept-a-difference). The comparison splits all other differences into `Unexpected`
+(which fail the test) and `Reported` (which only appear in the report). `Matches` is true if `Unexpected`
+is empty and the list of accepted differences has no stale, duplicate or ambiguous entries.
+
 ## Compare a DACPAC from a stream
 
-If the DACPAC is not a file, such as an embedded resource, pass a stream to `CreateFromStream`. It uses the default options.
+For a DACPAC in an embedded resource, pass a stream to `CreateFromStream`.
 
 ```csharp
 using var dacpac = typeof(ShopTests).Assembly.GetManifestResourceStream("Shop.Database.dacpac")!;
-SqlProjectComparison.CreateFromStream(context, dacpac).ThrowIfDifferent();
+SqlProjectComparison.CreateFromStream(context, dacpac, SqlProjectComparisonOptions.Strict).ThrowIfDifferent();
 ```
 
 ```fsharp
 use dacpac = typeof<ShopTests>.Assembly.GetManifestResourceStream "Shop.Database.dacpac" |> nonNull
-SqlProjectComparison.CreateFromStream(context, dacpac).ThrowIfDifferent()
+SqlProjectComparison.CreateFromStream(context, dacpac, SqlProjectComparisonOptions.Strict).ThrowIfDifferent()
 ```
 
-The stream stays open, and its position can change. To choose the options, call `Create(context, dacpac, options)`.
+The stream stays open, and its position can change. Omit the options to use the defaults.
+The existing call `Create(context, dacpac, options)` also works.
 
 ## What is compared
 
@@ -85,22 +122,42 @@ It accepts an `nvarchar` property over a `varchar` column even if the column's e
 Record a difference that you mean to keep and explain why.
 
 ```csharp
-var comparison = SqlProjectComparison.Create(context, "Shop.Database.dacpac", new SqlProjectComparisonOptions
+var options = SqlProjectComparisonOptions.Strict with
 {
     KnownDifferences =
     [
         new KnownDifference(ModelDifferenceRule.Precision, "shop.order.total", "The column narrows in the next release."),
     ],
-});
-comparison.ThrowIfDifferent();
+};
+SqlProjectComparison.Create(context, "Shop.Database.dacpac", options).ThrowIfDifferent();
 ```
 
-A foreign key name includes its table, columns and the table it references, as in `shop.order(customer_id) -> shop.customer`.
-Use the exact object name from `ModelDifference.ObjectName`. Identifiers containing dots, brackets, commas or
-parentheses appear in brackets, as in `shop.[online.order].total`.
+```fsharp
+let accepted = KnownDifference(ModelDifferenceRule.Precision, "shop.order.total", "The column narrows in the next release.")
+let options =
+    SqlProjectComparisonOptions(
+        ReportedRules = SqlProjectComparisonOptions.Strict.ReportedRules,
+        KnownDifferences = [| accepted |])
+SqlProjectComparison.Create(context, "Shop.Database.dacpac", options).ThrowIfDifferent()
+```
 
-The comparison fails if you record the same rule and object twice or if a known difference no longer occurs.
-`ReportedRules` replaces the set of rules that are only reported. An empty set makes every unexpected difference fail.
+The comparison matches an accepted difference by rule and object name. It ignores changes to the detail, so the
+example accepts any difference in precision or scale on that column. Check `Differences` to see the current values.
+An entry that no longer matches appears in `Stale`. A repeated entry appears in `Duplicates`. Both fail the test.
+
+`ReportedRules` replaces the set of rules that are only reported. The strict preset uses an empty set.
+Each comparison copies both collections before it reads the DACPAC.
+
+### Update accepted foreign keys
+
+Foreign key names now include the referenced columns. For example, `shop.order(customer_id) -> shop.customer(id)`
+and `shop.order(customer_id) -> shop.customer(legacy_id)` identify different relationships. Use the exact name from
+`ModelDifference.ObjectName`. Identifiers containing dots, brackets, commas or parentheses appear in brackets,
+as in `shop.[online.order].total`.
+
+An older name such as `shop.order(customer_id) -> shop.customer` still works if it matches a single relationship
+for that rule. If it matches several, the entry appears in `Ambiguous` and the test fails. Replace the entry with
+the full name of each relationship you want to accept.
 
 ## Other packages
 

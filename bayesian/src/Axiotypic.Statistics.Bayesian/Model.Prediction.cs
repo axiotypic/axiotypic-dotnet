@@ -7,23 +7,29 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>How to draw the rows of a response.</summary>
 /// <remarks>
-/// Category counts use one output per cell and get their means directly from the probabilities or shapes.
-/// Ordered answers have one simulated value per row, and one probability per answer in place of a mean.
+/// Category counts use one output per cell. Individual answers have one simulated
+/// value per row, and one probability per answer in place of a mean.
 /// </remarks>
 internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool UseDrawStream = false, Expr? ProcessTerms = null,
     RealDistribution? Distribution = null, SuccessDistribution? Successes = null, int[]? Trials = null,
     CountDistribution? Counts = null, DirichletMultinomial? Categories = null, MultivariateNormal? Multivariate = null,
-    bool ScoresOnly = false, Offset? Offset = null, Multinomial? Multinomial = null, OrderedLogistic? Answers = null)
+    bool ScoresOnly = false, Offset? Offset = null, Multinomial? Multinomial = null, OrderedLogistic? Answers = null,
+    Categorical? Categorical = null, string[]? Labels = null)
 {
     /// <summary>Gets the inputs of the distribution, in its own order, for the rows of this response.</summary>
     internal Expr[] Inputs { get; private init; } = Distribution?.Inputs ?? Successes?.Inputs ?? Counts?.Inputs
-        ?? Categories?.Inputs ?? Answers?.Inputs ?? [];
+        ?? Categories?.Inputs ?? Answers?.Inputs ?? Categorical?.Inputs ?? [];
+
+    internal string[]? AnswerLabels => Answers?.Thresholds.LabelArray ?? Labels;
 
     // An observation with several values has one cell for each.
-    private int Columns => Categories?.Inputs.Length ?? Multinomial?.Categories ?? Multivariate?.Columns ?? 1;
+    private int Columns => Categories?.Inputs.Length ?? Multinomial?.Categories ?? Multivariate?.Columns
+        ?? CountLabels?.Length ?? 1;
+
+    private string[]? CountLabels => Trials is null ? null : Labels;
 
     internal Dimension Dimension => Columns == 1 ? new("observation", Length)
-        : new("cell", Length) { RowLength = Columns };
+        : new("cell", Length) { RowLength = Columns, CellNames = CountLabels };
 
     /// <summary>
     /// Keeps some rows of a response that has one value per row. The distribution itself still has the inputs of every row,
@@ -46,11 +52,11 @@ internal sealed record OutcomeSpec(string Name, int Length, Expr? Mean, bool Use
     }
 
     /// <summary>Gets the dimension of simulated values or, if not simulated, of expected responses.</summary>
-    internal Dimension DimensionOf(bool simulated) => simulated || Answers is not { } answers ? Dimension
-        : new("cell", checked(Length * answers.AnswerCount))
+    internal Dimension DimensionOf(bool simulated) => simulated || Trials is not null || AnswerLabels is not { } labels ? Dimension
+        : new("cell", checked(Length * labels.Length))
         {
-            RowLength = answers.AnswerCount,
-            CellNames = answers.Thresholds.LabelArray,
+            RowLength = labels.Length,
+            CellNames = labels,
         };
 }
 

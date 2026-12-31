@@ -217,7 +217,9 @@ internal static class ElementDependencies
     {
         foreach (var (operand, reading, start) in Operands(node))
         {
-            var values = Values(node, operand, left, right);
+            var values = node.Operation == Operation.Categorical
+                ? left.Slice(start, operand.Length)
+                : Values(node, operand, left, right);
             var found = reading switch
             {
                 Reading.Element => double.IsInfinity(values[element]),
@@ -529,6 +531,16 @@ internal static class ElementDependencies
                 yield return (node.Right!, Reading.Lookup, node.Length);
                 yield return (node.Right!, Reading.Lookup, 2 * node.Length);
                 yield break;
+            case Operation.Categorical:
+                // The left operand joins predictors of different lengths. Each one supplies a scalar or a row.
+                var offset = 0;
+                foreach (var predictor in node.Categorical!.Inputs)
+                {
+                    yield return Row(predictor.Unnamed, offset);
+                    offset += predictor.Length;
+                }
+
+                yield break;
             case Operation.Concat:
                 yield return (node.Left!, Reading.Part, 0);
                 yield return (node.Right!, Reading.Part, node.Left!.Length);
@@ -553,7 +565,8 @@ internal static class ElementDependencies
             case Operation.Multinomial or Operation.MultinomialOfLog:
                 yield return (node.Left!, Reading.Product, 0);
                 yield break;
-            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights:
+            case Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                Operation.Custom:
                 yield return (node.Left!, Reading.Whole, 0);
                 if (node.Right is { } other)
                 {
@@ -562,7 +575,8 @@ internal static class ElementDependencies
 
                 yield break;
             // The right operand joins the inputs of the distribution, each with one value or one per row.
-            case Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData:
+            case Operation.BetaLogit or Operation.BetaProbit or Operation.BetaCloglog or Operation.GammaLog or
+                Operation.GammaData or Operation.InverseGammaData:
                 yield return Row(node.Left!);
                 yield return Row(node.Right!.Left!);
                 yield return Row(node.Right.Right!);
@@ -596,7 +610,7 @@ internal static class ElementDependencies
                 throw new InvalidOperationException("Unknown graph operation.");
         }
 
-        (Expr, Reading, int) Row(Expr operand) =>
-            (operand, operand.Length == node.Length ? Reading.Element : Reading.Whole, 0);
+        (Expr, Reading, int) Row(Expr operand, int start = 0) =>
+            (operand, operand.Length == node.Length ? Reading.Element : Reading.Whole, start);
     }
 }

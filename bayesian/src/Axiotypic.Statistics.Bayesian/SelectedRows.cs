@@ -64,8 +64,8 @@ internal static class SelectedRows
                 // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
                 // whichever results the rows use.
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
-                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights =>
-                    (Whole(node), null),
+                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                    Operation.Custom => (Whole(node), null),
                 Operation.Thresholds => Sets(node, elements, node.Left!.Length),
                 // Each group has one more share than it has coordinates. The coordinates are a parameter, which stays whole.
                 Operation.LogProportions => Sets(node, elements, node.Length - node.Left!.Length),
@@ -102,6 +102,7 @@ internal static class SelectedRows
             {
                 Process = node.Process,
                 Weights = node.Weights,
+                Function = node.Function?.WithInputs(input => _kept[input].Value),
             };
         }
 
@@ -142,10 +143,11 @@ internal static class SelectedRows
             Operation.Concat => Parts(node, elements),
             Operation.MultivariateNormal => Vectors(node, elements),
             Operation.OrderedLogistic => Answers(node, elements),
+            Operation.Categorical => Unordered(node, elements),
             Operation.Multinomial or Operation.MultinomialOfLog => Categories(node, elements),
             Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog => Counts(node, elements),
-            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData =>
-                ByElement(node, elements, joins: 1),
+            Operation.BetaLogit or Operation.BetaProbit or Operation.BetaCloglog or Operation.GammaLog or
+                Operation.GammaData or Operation.InverseGammaData => ByElement(node, elements, joins: 1),
             Operation.StudentT or Operation.HalfStudentTLog => ByElement(node, elements, joins: 2),
             // These data are the bounds or the inputs of a prior, common to all elements.
             Operation.ScaledLogistic or Operation.NormalPrior => ByElement(node, elements, hasCommonData: true),
@@ -232,6 +234,25 @@ internal static class SelectedRows
             var indices = Columns(node.Indices!, node.Length, elements);
             return new Expr(node.Operation, elements.Length, predictor, bounds, indices: kept is null ? indices
                 : Array.ConvertAll(indices, i => i < 0 ? i : Array.BinarySearch(kept, i)));
+        }
+
+        // Each predictor is shared or has one value per row. Keep the original order of the answer labels.
+        private Expr Unordered(Expr node, int[] elements)
+        {
+            var predictors = Array.ConvertAll(node.Categorical!.Inputs, input => DistributionInput.FromExpr(
+                input.Length == 1 ? _kept[input.Unnamed].Value : Read(input.Unnamed, elements)));
+            var law = new Categorical(predictors);
+            if (node.Data is null)
+            {
+                return law.LogTerms(Take(node.Indices!, elements));
+            }
+
+            // A grouped row has one constant and one count per answer, including the reference.
+            var size = predictors.Length + 1;
+            int[] cells = [.. elements.SelectMany(row => Enumerable.Range(row * size, size))];
+            return new Expr(node.Operation, elements.Length, Functions.Concat(law.Inputs),
+                data: Take(node.Data, elements), indices: Take(node.Indices!, cells))
+            { Categorical = law };
         }
 
         private Expr Lookup(Expr node, int[] elements)

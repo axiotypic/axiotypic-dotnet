@@ -579,6 +579,31 @@ public sealed class LinearRegressionTests
         Assert.Equal((1.0, 0.0, 1.0), (fit.Slope, fit.Intercept, fit.Correlation));
     }
 
+    [Theory]
+    [InlineData(53)]
+    [InlineData(300)]
+    public void AResponseLostWhenCenteringCanDetermineTheSlope(int exponent)
+    {
+        // The predictor sums to zero. Its dot product with the response is 1.
+        var large = Math.ScaleB(1.0, exponent);
+        double[] x = [large, -large, 0];
+        double[] y = [1 / large, 0, 4];
+        var fit = LinearRegression.Fit(x, y);
+        Assert.Equal(0.5, fit.Slope * large * large, 1e-15);
+    }
+
+    [Fact]
+    public void AWeakAssociationCanStillGiveANonzeroSlope()
+    {
+        // The two large responses cancel. Centered x is [-1, -1, 2], so its product with y is 2
+        // and its sum of squares is 6. The line passes through the means (2, 1/3).
+        double[] x = [1, 1, 4];
+        double[] y = [1e100, -1e100, 1];
+        var fit = LinearRegression.Fit(x, y);
+        Assert.Equal(1.0 / 3, fit.Slope, 1e-15);
+        Assert.Equal(-1.0 / 3, fit.Intercept, 1e-15);
+    }
+
     [Fact]
     public void FitThroughTheOrigin_KeepsAProductThatUnderflows()
     {

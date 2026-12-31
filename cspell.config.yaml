@@ -99,6 +99,7 @@ words:
   - baydin
   - bcaboot
   - bdiag
+  - Benjamini
   - Bera
   - betabinom
   - betainc
@@ -267,6 +268,7 @@ words:
   - fftfreq
   - fftshift
   - Fieller
+  - Fienberg
   - filip
   - findroot
   - finfo
@@ -288,6 +290,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaincc
   - gammaln
   - gammaprod
   - Garbow
@@ -298,6 +301,7 @@ words:
   - gemv
   - geomspace
   - gesvd
+  - Geweke
   - geyer
   - Giesbrecht
   - Gilby
@@ -347,6 +351,7 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hochberg
   - Hoenig
   - hormann
   - Hotelling
@@ -423,6 +428,7 @@ words:
   - kronrod
   - Kruschke
   - Kruskal
+  - Kullback
   - Kunzmann
   - Kurowicka
   - Kutta
@@ -438,7 +444,9 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - Leibler
   - lemire
+  - Lentz
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -731,6 +739,7 @@ words:
   - rgba
   - rhat
   - rhoend
+  - Rinaldo
   - rint
   - Riutort
   - Rizzo
@@ -766,6 +775,7 @@ words:
   - stepanov
   - Stieltjes
   - Stigler
+  - studentized
   - subnamespace
   - Säilynoja
   - samp
@@ -837,6 +847,7 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - tfidf
   - Thoemmes
   - tibshirani
   - toarray
@@ -916,11 +927,13 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xlogy
   - xorshift
   - xoshiro
   - xrefmap
   - xtol
   - ybar
+  - Yekutieli
   - Ying
   - YMDHMS
   - zammitmangion

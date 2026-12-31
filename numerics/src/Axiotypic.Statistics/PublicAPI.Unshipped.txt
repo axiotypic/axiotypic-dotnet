@@ -9,9 +9,26 @@ Axiotypic.Statistics.BinomialTestResult.Proportion.get -> double
 Axiotypic.Statistics.BinomialTestResult.Successes.get -> int
 Axiotypic.Statistics.BinomialTestResult.Tail.get -> Axiotypic.Statistics.ExactTail
 Axiotypic.Statistics.BinomialTestResult.Trials.get -> int
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Count.get -> int
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Distribution.get -> TDistribution!
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.LogLikelihood.get -> double
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Status.get -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFit<TDistribution>.Succeeded.get -> bool
+Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.Boundary = 1 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.NoMaximum = 3 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.NotConverged = 5 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.OutOfRange = 4 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.OutsideSupport = 2 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
+Axiotypic.Statistics.Distributions.DistributionFitStatus.Success = 0 -> Axiotypic.Statistics.Distributions.DistributionFitStatus
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.NegativeBinomialDistribution(double mean, double precision) -> void
 Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Precision.get -> double
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.DegreesOfFreedom.get -> double
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Groups.get -> int
+Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.StudentizedRangeDistribution(int groups, double degreesOfFreedom) -> void
 Axiotypic.Statistics.Distributions.WeibullDistribution
 Axiotypic.Statistics.Distributions.WeibullDistribution.Scale.get -> double
 Axiotypic.Statistics.Distributions.WeibullDistribution.Shape.get -> double
@@ -43,12 +60,13 @@ Axiotypic.Statistics.MannWhitneyTestResult.Statistic.get -> double
 Axiotypic.Statistics.MannWhitneyTestResult.Statistic.init -> void
 Axiotypic.Statistics.MultivariateKernelDensity
 Axiotypic.Statistics.MultivariateKernelDensity.BandwidthFactor.get -> double
-Axiotypic.Statistics.MultivariateKernelDensity.Density(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.Density(System.ReadOnlySpan<double> point) -> double
+Axiotypic.Statistics.MultivariateKernelDensity.Density(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.Dimension.get -> int
-Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(System.ReadOnlySpan<double> point) -> double
+Axiotypic.Statistics.MultivariateKernelDensity.LogDensity(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> points, System.Span<double> destination) -> void
 Axiotypic.Statistics.MultivariateKernelDensity.ObservationCount.get -> int
+Axiotypic.Statistics.PValueAdjustment
 Axiotypic.Statistics.RankTestMethod
 Axiotypic.Statistics.RankTestMethod.Automatic = 0 -> Axiotypic.Statistics.RankTestMethod
 Axiotypic.Statistics.RankTestMethod.Exact = 1 -> Axiotypic.Statistics.RankTestMethod
@@ -74,6 +92,10 @@ override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.ge
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.StandardDeviation.get -> double
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Variance.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Maximum.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Mean.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Minimum.get -> double
+override Axiotypic.Statistics.Distributions.StudentizedRangeDistribution.Variance.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Maximum.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> double
@@ -85,6 +107,10 @@ override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
 static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
 static Axiotypic.Statistics.BinomialTestResult.operator ==(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
+static Axiotypic.Statistics.Distributions.ExponentialDistribution.Fit(System.ReadOnlySpan<double> values) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.ExponentialDistribution!>!
+static Axiotypic.Statistics.Distributions.NormalDistribution.Fit(System.ReadOnlySpan<double> values) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.NormalDistribution!>!
+static Axiotypic.Statistics.Distributions.PoissonDistribution.Fit(System.ReadOnlySpan<double> counts) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.PoissonDistribution!>!
+static Axiotypic.Statistics.Distributions.PoissonDistribution.Fit(System.ReadOnlySpan<int> counts) -> Axiotypic.Statistics.Distributions.DistributionFit<Axiotypic.Statistics.Distributions.PoissonDistribution!>!
 static Axiotypic.Statistics.GrowthRate.Estimate(System.ReadOnlySpan<int> gains, System.ReadOnlySpan<double> times) -> Axiotypic.Statistics.GrowthRateResult
 static Axiotypic.Statistics.GrowthRateResult.operator !=(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
 static Axiotypic.Statistics.GrowthRateResult.operator ==(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
@@ -95,6 +121,12 @@ static Axiotypic.Statistics.MannWhitneyTestResult.operator !=(Axiotypic.Statisti
 static Axiotypic.Statistics.MannWhitneyTestResult.operator ==(Axiotypic.Statistics.MannWhitneyTestResult left, Axiotypic.Statistics.MannWhitneyTestResult right) -> bool
 static Axiotypic.Statistics.MultivariateKernelDensity.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations) -> Axiotypic.Statistics.MultivariateKernelDensity!
 static Axiotypic.Statistics.MultivariateKernelDensity.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, double bandwidthFactor) -> Axiotypic.Statistics.MultivariateKernelDensity!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(Axiotypic.DataFrames.IReadOnlySeries<double>! pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(System.Numerics.Tensors.ReadOnlyTensorSpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(System.ReadOnlySpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(Axiotypic.DataFrames.IReadOnlySeries<double>! pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.Numerics.Tensors.ReadOnlyTensorSpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.ReadOnlySpan<double> pValues) -> double[]!
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.Equals(object obj) -> bool

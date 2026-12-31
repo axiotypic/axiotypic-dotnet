@@ -135,7 +135,7 @@ public static partial class Stats
     }
 
     // Only signed types whose values can round on conversion to double need the original pair.
-    private static bool NeedsOriginalMidpoint<T>() =>
+    private static bool NeedsOriginalPair<T>() =>
         typeof(T) == typeof(long) || typeof(T) == typeof(NaInt<long>)
         || typeof(T) == typeof(Int128) || typeof(T) == typeof(NaInt<Int128>)
         || (IntPtr.Size == 8 && (typeof(T) == typeof(nint) || typeof(T) == typeof(NaInt<nint>)))
@@ -145,7 +145,7 @@ public static partial class Stats
     private static double MidpointAsDouble<T>(T a, T b)
         where T : struct, INumberBase<T>
     {
-        if (NeedsOriginalMidpoint<T>() && T.IsNegative(a) != T.IsNegative(b) && T.IsFinite(a) && T.IsFinite(b))
+        if (NeedsOriginalPair<T>() && T.IsNegative(a) != T.IsNegative(b) && T.IsFinite(a) && T.IsFinite(b))
         {
             // A sum of opposite signs stays between its terms, even for integers with a reserved NA value.
             if (NumericsNumberHelper.IsDecimalFloatingPoint<T>())

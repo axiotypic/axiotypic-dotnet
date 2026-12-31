@@ -35,6 +35,9 @@ public abstract class ReadOnlySeries : SeriesBase, IReadOnlySeries, IContentSour
     /// </summary>
     public string? Name { get; }
 
+    // A subclass can implement IReadOnlySeries again with different names, lengths or types.
+    internal virtual bool IsBuiltIn => false;
+
 #pragma warning disable CA1033 // Interface methods should be callable by child types
 
     IReadOnlyCategorySet IReadOnlySeries.Categories => GetReadOnlyCategorySet();

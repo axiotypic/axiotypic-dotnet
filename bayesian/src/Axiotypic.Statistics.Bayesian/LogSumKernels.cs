@@ -15,8 +15,6 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 internal static class LogSumKernels
 {
-    private const double SmallestNormal = 2.2250738585072014e-308;
-
     // Scratch for exponentials, small enough for the stack.
     private const int Chunk = 256;
 
@@ -57,7 +55,8 @@ internal static class LogSumKernels
             for (var i = 0; i < weights.Length; i++)
             {
                 var share = weights[i] / total;
-                output[i] += share < SmallestNormal ? ScaledExp(upstream, x[start + i] - x[largest]) / total : upstream * share;
+                output[i] += share < DoubleConstants.SmallestNormal
+                    ? GammaFunctions.ScaledExp(x[start + i] - x[largest], upstream, total) : upstream * share;
             }
         }
     }
@@ -87,6 +86,13 @@ internal static class LogSumKernels
     public static void AccumulateLogAddExpDerivatives(ReadOnlySpan<double> upstream, ReadOnlySpan<double> x,
         ReadOnlySpan<double> y, Span<double> dx, Span<double> dy)
     {
+        // ln(exp(x) + exp(x)) = x + ln(2). Splitting the weight in two can lose a tiny derivative.
+        if (dx == dy && !dx.IsEmpty)
+        {
+            VectorKernels.Accumulate(dx, upstream);
+            return;
+        }
+
         Span<double> scratch = stackalloc double[2 * Math.Min(Chunk, upstream.Length)];
         for (var start = 0; start < upstream.Length; start += Chunk)
         {
@@ -109,30 +115,8 @@ internal static class LogSumKernels
             Difference(Rows(own, start, weights.Length), Rows(other, start, weights.Length), differences);
             VectorFunctions.Logistic(differences, weights);
             var output = target.Length == 1 ? target : target.Slice(start, weights.Length);
-            if (TensorPrimitives.Min(weights) < SmallestNormal)
-            {
-                for (var i = 0; i < weights.Length; i++)
-                {
-                    // The other share is then 1.
-                    if (weights[i] < SmallestNormal)
-                    {
-                        output[output.Length == 1 ? 0 : i] += ScaledExp(upstream[i], differences[i]);
-                        weights[i] = 0;
-                    }
-                }
-            }
-
-            VectorKernels.AccumulateProduct(output, upstream, weights);
+            VectorFunctions.AccumulateExponentialSlopes(output, upstream, differences, weights);
         }
-    }
-
-    // Returns upstream × exp(difference) where the exponential alone is too small for a normal number. The scale can bring
-    // the product back into range, and a later division by a tiny probability needs its digits. The difference is minus
-    // infinity for a log of zero, which stays zero.
-    internal static double ScaledExp(double upstream, double difference)
-    {
-        var root = Math.Exp(difference / 4);
-        return upstream * root * root * root * root;
     }
 
     // Writes x − y, or 0 for equal values. The difference of two equal infinities is NaN.

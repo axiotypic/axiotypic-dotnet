@@ -21,6 +21,34 @@ public sealed class SamplingCheckTests
         Assert.True(check.Passed);
     }
 
+    // The trial in docs/bayesian-diagnosis compares these changes. A higher target acceptance or depth limit repaired fewer fits
+    // than a change to the model, so it comes last.
+    [Theory]
+    [InlineData(Divergences, "noncentered form", "raise target acceptance")]
+    [InlineData(MaximumDepthHits, "Center predictors", "raise the depth limit")]
+    [InlineData(Ebfmi, "noncentered form", null)]
+    [InlineData(BulkEffectiveSampleSize, "Run longer", "try their other form")]
+    [InlineData(TailEffectiveSampleSize, "Run longer", "try their other form")]
+    [InlineData(RankNormalizedRHat, "Run longer first", "compare the chains")]
+    public void AdviceNamesAChangeAndThenTheNextOneToTry(SamplingDiagnostic diagnostic, string first, string? next)
+    {
+        var advice = new SamplingFinding(diagnostic, 1, 1, null, 0).Advice;
+        var start = advice.IndexOf(first, StringComparison.Ordinal);
+        Assert.True(start >= 0, advice);
+        Assert.True(next is null || advice.IndexOf(next, StringComparison.Ordinal) > start, advice);
+    }
+
+    [Fact]
+    public void AnUndefinedValueHasItsOwnAdvice()
+    {
+        foreach (var diagnostic in new[] { Ebfmi, RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize })
+        {
+            var advice = new SamplingFinding(diagnostic, double.NaN, 1, null, 0).Advice;
+            Assert.StartsWith("Check", advice, StringComparison.Ordinal);
+            Assert.NotEqual(new SamplingFinding(diagnostic, 1, 1, null, 0).Advice, advice);
+        }
+    }
+
     [Fact]
     public void AShiftedChainRaisesRankRHat()
     {

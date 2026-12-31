@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Serialization;
+
 namespace Axiotypic.Sql.Deployment;
 
 /// <summary>The release that was checked, and how it orders against what the database has applied.</summary>
@@ -10,7 +12,8 @@ public sealed record ReleaseSection
     public required string Repository { get; init; }
 
     /// <summary>The release's tag.</summary>
-    public required string Release { get; init; }
+    [JsonPropertyName("release")]
+    public required string Tag { get; init; }
 
     /// <summary>The release's commit.</summary>
     public required string Commit { get; init; }

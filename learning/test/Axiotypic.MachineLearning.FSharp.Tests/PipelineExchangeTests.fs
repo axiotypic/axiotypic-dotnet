@@ -69,6 +69,13 @@ let private bits (values: double[]) = values |> Array.collect (fun value -> BitC
 
 let private rule = LabelRule(positiveLabel = 3., negativeLabel = -2., threshold = 0.4, tieIsPositive = false)
 
+// Not in alphabetical order, and two of them differ only in case.
+let private classes = ClassLabels("b", "a", "\u00e9 \"1\"", "B")
+
+let private multiclassOutputs (model: IMulticlassClassificationModel) =
+    let positions = model.PredictLabels newRows |> Array.map (fun label -> double (classes.IndexOf label))
+    Array.append (Array.ofSeq (model.PredictProbabilities newRows)) positions
+
 let private outputs (model: IBinaryClassificationModel) =
     Array.concat [ model.PredictLogOdds newRows; model.PredictProbabilities newRows; model.PredictLabels newRows ]
 
@@ -194,6 +201,15 @@ let private saveAll folder =
     saveOutputs "textThreshold" textSelected.Save (Array.append textProbabilities textLabels)
     saveOutputs "textTie" textModel.Save (Array.append textProbabilities (textModel.PredictLabels newDocuments))
 
+    let levels = targets |> Array.mapi (fun row _ -> classes.Labels[row % classes.Count])
+    let multinomial = Classifiers.MultinomialLogistic(classes, penalty = 0.3)
+    let multiclass = start.Then(multinomial).Fit(uneven, levels)
+    saveOutputs "multiclass" multiclass.Save (multiclassOutputs multiclass)
+    let multiclassAlone = multinomial.Fit(uneven, levels)
+    saveOutputs "multiclassAlone" multiclassAlone.Save (multiclassOutputs multiclassAlone)
+    let tied = start.Then(Classifiers.ClassShares classes).Fit(uneven, levels)
+    saveOutputs "tie" tied.Save (multiclassOutputs tied)
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -282,11 +298,27 @@ let private checkClusters folder =
     Assert.Equal(0, (model.Assign newRows)[1])
     Assert.Equal<byte>(expected "centers", bits (centerOutputs model))
 
+let private checkMulticlass folder =
+    let check name (load: Stream -> #IMulticlassClassificationModel) =
+        use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
+        let model = load file
+        Assert.Equal(classes, model.Classes)
+        Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (multiclassOutputs model))
+        model
+
+    check "multiclass" Pipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> |> ignore
+    check "multiclassAlone" MultinomialLogisticClassificationModel.Load |> ignore
+
+    // Every class has a quarter of the rows, so the class declared first wins every tie.
+    let tied = check "tie" Pipeline.LoadMulticlassClassifier<ClassShareClassificationModel>
+    Assert.All(tied.PredictProbabilities newRows, fun p -> Assert.Equal(0.25, p))
+    Assert.All(tied.PredictLabels newRows, fun label -> Assert.Equal("b", label))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(40, Directory.GetFiles(folder).Length))
+        Assert.Equal(46, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -303,7 +335,8 @@ let Load () =
         checkText folder "text"
         checkText folder "textPairs"
         checkClassifiers folder
-        checkClusters folder)
+        checkClusters folder
+        checkMulticlass folder)
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =

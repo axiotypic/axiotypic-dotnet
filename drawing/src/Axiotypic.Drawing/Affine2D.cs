@@ -89,7 +89,7 @@ public readonly record struct Affine2D
 
     /// <summary>Creates a transform that applies this one first and then <paramref name="next"/>.</summary>
     /// <remarks>To place a child in its parent, use <c>child.Then(parent)</c>.</remarks>
-    /// <exception cref="OverflowException">The result is too large.</exception>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
     public Affine2D Then(Affine2D next)
     {
         return new(
@@ -102,7 +102,7 @@ public readonly record struct Affine2D
     }
 
     /// <summary>Transforms a position.</summary>
-    /// <exception cref="OverflowException">The result is too large for a coordinate.</exception>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
     public PointD Transform(PointD point)
     {
         return new(
@@ -111,7 +111,7 @@ public readonly record struct Affine2D
     }
 
     /// <summary>Transforms a displacement. Moving everything does not change it.</summary>
-    /// <exception cref="OverflowException">The result is too large for a component.</exception>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
     public VectorD Transform(VectorD vector)
     {
         return new(
@@ -130,7 +130,7 @@ public readonly record struct Affine2D
     /// </returns>
     public bool TryInvert(out Affine2D inverse)
     {
-        inverse = default;
+        // The caller can use the same variable for this transform and its inverse.
         var determinant = (M11 * M22) - (M12 * M21);
 
         // The X axis lands on (M11, M12) and the Y axis on (M21, M22). The determinant is the product of their lengths
@@ -140,6 +140,7 @@ public readonly record struct Affine2D
         var lengths = double.Hypot(M11, M12) * double.Hypot(M21, M22);
         if (!double.IsNormal(determinant) || !(Math.Abs(determinant) > SmallestSine * lengths))
         {
+            inverse = default;
             return false;
         }
 
@@ -152,6 +153,7 @@ public readonly record struct Affine2D
         if (!double.IsFinite(m11) || !double.IsFinite(m12) || !double.IsFinite(m21) || !double.IsFinite(m22)
             || !double.IsFinite(offsetX) || !double.IsFinite(offsetY))
         {
+            inverse = default;
             return false;
         }
 
