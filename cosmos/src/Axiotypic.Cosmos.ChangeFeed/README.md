@@ -191,8 +191,16 @@ position, do this before you start the new version:
 3. Remove the setting that changed `ProcessorName`.
 
 If another processor is already registered as `orders-v1`, the two have shared its leases, and each has received only
-part of the feed. Remove the setting, and use `StartFromBeginning` or `StartTime` to give the processor the changes that
-it missed under its registered name.
+part of the feed. Both need the items that they missed. `StartFromBeginning` and `StartTime` have no effect on a name
+that has a saved position, so give each processor a name that has never had leases:
+
+1. Remove the setting that changed `ProcessorName`.
+2. Register each processor with a new name, such as `orders-search-2` and `orders-v2`, and change its services, options
+   and health check to match, as above. `orders-search` can keep its name if it has never had leases.
+3. Set `StartFromBeginning`, or set `StartTime` to a time before the two began to share leases.
+
+Each processor then receives every item from that position again, including those that it has already processed. An item
+that was quarantined before can get a second record, because the ID of a record depends on the processor name.
 
 ## Permissions
 
