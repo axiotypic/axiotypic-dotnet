@@ -107,7 +107,7 @@ internal sealed class KernelPlan
             return scale == 0 ? resultInRange : Math.ScaleB(resultInRange, scale);
         }
 
-        using var buffer = new PooledBuffer<KernelInterval>(_slots);
+        using var buffer = new PooledBuffer<KernelSum>(_slots);
         // Usually two machine words of precision resolve the last bit. Cancellation or a
         // midpoint may require more. The starting precision affects only the number of passes.
         for (var bits = 128; ; bits = checked(2 * bits))
@@ -207,7 +207,7 @@ internal sealed class KernelPlan
     internal ExactProductSum Expand(ReadOnlySpan<double> x, ReadOnlySpan<double> y, int weightPower)
     {
         var fractionalBits = checked(DistanceKernel.BasePrecision + DistanceKernel.LiftPower + Math.Max(0, weightPower));
-        using var buffer = new PooledBuffer<KernelInterval>(_slots);
+        using var buffer = new PooledBuffer<KernelSum>(_slots);
         for (var bits = fractionalBits; ; bits = checked(2 * bits))
         {
             var result = Run(buffer.Values, x, y, bits, fractionalBits, variance: false);
@@ -229,7 +229,7 @@ internal sealed class KernelPlan
         }
 
         const int Bits = DistanceKernel.BasePrecision + DistanceKernel.LiftPower;
-        using var buffer = new PooledBuffer<KernelInterval>(_slots);
+        using var buffer = new PooledBuffer<KernelSum>(_slots);
         var result = Run(buffer.Values, default, default, Bits, 0, variance: true);
         if (result.Lower != result.Upper || result.Exponent < -Bits || result.Exponent > 1024)
         {
@@ -239,7 +239,7 @@ internal sealed class KernelPlan
         return result.TryExpand(Bits, out variance);
     }
 
-    private KernelInterval Run(Span<KernelInterval> values, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+    private KernelInterval Run(Span<KernelSum> values, ReadOnlySpan<double> x, ReadOnlySpan<double> y,
         int bits, int fractionalBits, bool variance)
     {
         var precision = Growth(_growth, fractionalBits, product: true);
@@ -262,13 +262,21 @@ internal sealed class KernelPlan
             {
                 ref readonly var a = ref values[step.Left];
                 ref readonly var b = ref values[step.Right];
-                result = step.Product ? a.Multiply(b) : a.Add(b, bits);
+                if (!step.Product && CanBeNegative)
+                {
+                    values[step.Destination] = a.Add(b, bits);
+                    continue;
+                }
+
+                var left = a.Total(bits);
+                var right = b.Total(bits);
+                result = step.Product ? left.Multiply(right) : left.Add(right, bits);
             }
 
-            values[step.Destination] = result.Enclose(bits);
+            values[step.Destination] = new KernelSum(result.Enclose(bits));
         }
 
-        return values[_steps[^1].Destination];
+        return values[_steps[^1].Destination].Total(bits);
     }
 
     private readonly record struct Operand(Kernel Kernel, int[]? Columns)

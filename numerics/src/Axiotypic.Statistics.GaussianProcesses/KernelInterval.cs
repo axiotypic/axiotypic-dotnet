@@ -139,6 +139,13 @@ internal readonly record struct KernelInterval(BigInteger Lower, BigInteger Uppe
     // both inverse pivots. Round only at that fixed spacing, irrespective of grouping.
     internal bool TryExpand(int fractionalBits, out ExactProductSum value)
     {
+        // Exact cancellation can leave zero with an exponent outside the range of an int.
+        if (IsZero)
+        {
+            value = default;
+            return true;
+        }
+
         if (Exponent >= -fractionalBits)
         {
             if (Lower != Upper)

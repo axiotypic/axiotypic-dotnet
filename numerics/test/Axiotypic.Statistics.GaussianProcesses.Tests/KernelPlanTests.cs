@@ -56,6 +56,37 @@ public sealed class KernelPlanTests
     }
 
     [Fact]
+    public void RegroupingKeepsAUnitAfterCancellationAcrossAWideExponentGap()
+    {
+        var unit = Kernels.Constant(1);
+        // Check the allocation cost at a smaller gap before trying an exponent
+        // beyond the range of an int.
+        foreach (var count in new[] { 22, 40 })
+        {
+            var large = SquareRepeatedly(Kernels.Constant(2), count);
+            var negative = large * Kernels.Linear(1);
+            var shared = negative + unit;
+            var result = new double[1];
+            foreach (var kernel in new[] { (large + negative) + unit, large + shared, (unit + large) + negative })
+            {
+                var bytes = AllocationCounter.Allocated(() =>
+                {
+                    kernel.Cross(new([1], [1, 1]), new([-1], [1, 1]), result);
+                    return result;
+                });
+
+                Assert.Equal(1, result[0]);
+                Assert.InRange(bytes, 0, 128 * 1024);
+                Assert.Equal(1, kernel.ExactCovariance([1], [-1]).GetSum());
+            }
+
+            Assert.True((large + negative).IsZero([1], [-1]));
+            // One use of the shared sum must not change the other.
+            Assert.Equal(2, ((large + shared) + shared + large).Evaluate([1], [-1]));
+        }
+    }
+
+    [Fact]
     public void ADiscardedTermCanDecideAMidpointInEitherDirection()
     {
         var small = SquareRepeatedly(Kernels.Constant(0.5), 40);
