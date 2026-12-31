@@ -193,3 +193,7 @@ virtual Axiotypic.Statistics.Bayesian.DerivativeFunction.Invoke(Axiotypic.Statis
 virtual Axiotypic.Statistics.Bayesian.ValueFunction.Invoke(Axiotypic.Statistics.Bayesian.FunctionInputs inputs, System.Span<double> result, System.Span<double> workspace) -> void
 ~override Axiotypic.Statistics.Bayesian.ValueRange.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Bayesian.ValueRange.ToString() -> string
+Axiotypic.Statistics.Bayesian.CrossValidationReport.ProgressFailure.get -> System.Exception?
+Axiotypic.Statistics.Bayesian.ForecastValidationReport.ProgressFailure.get -> System.Exception?
+Axiotypic.Statistics.Bayesian.InfluenceReport.ProgressFailure.get -> System.Exception?
+Axiotypic.Statistics.Bayesian.RefitReport.ProgressFailure.get -> System.Exception?

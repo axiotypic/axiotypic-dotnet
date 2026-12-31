@@ -245,8 +245,8 @@ before relying on the revised total.
 
 Each fit runs its chains on one worker. Its seed is the base seed plus the original zero-based score position,
 including positions without warnings. The library rejects overflow and overlap with the original fit. Reserve
-the range across separate calls yourself. The optional `progress` callback runs synchronously on worker threads,
-one call at a time. Completion order does not change the order or streams in `Attempts`.
+the range across separate calls yourself. Completion order does not change the order or streams in `Attempts`. To see
+each refit start and finish, [pass a progress callback](#follow-the-refits).
 
 Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
 Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
@@ -262,6 +262,45 @@ Build a fresh model with any other training factors and call `split.Prepare(mode
 It supplies the responses and any corresponding trial counts or reporting ranges. Both laws use the same
 parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
 check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
+
+## Follow the refits
+
+`RefitFlagged`, `Influence`, `CrossValidate`, `ValidateForecasts` and `ValidateForecastsAt` take an optional `progress`
+callback. It gets a `RefitProgress` with the key of the unit, its seed, its status and the number of finished attempts.
+
+```csharp
+var followed = model.RefitFlagged(loo, new NutsOptions(7150), workers: 2,
+    progress: item => Console.WriteLine($"{item.Unit}: {item.Status}, {item.Completed} of {item.Scheduled} finished"));
+if (followed.ProgressFailure is { } error)
+{
+    Console.WriteLine($"The display stopped early: {error.Message}");
+}
+```
+
+```fsharp
+let show (item: RefitProgress) =
+    printfn $"{item.Unit}: {item.Status}, {item.Completed} of {item.Scheduled} finished"
+let followed = model.RefitFlagged(loo, NutsOptions(7150UL), workers = 2, progress = show)
+match followed.ProgressFailure with
+| null -> ()
+| error -> printfn $"The display stopped early: {error.Message}"
+```
+
+- **When it runs.** Each attempt reports `Running` before it builds its model. If the sampling checks pass, it reports
+  `Scoring`, or `Estimating` for `Influence`. It then reports its outcome. An attempt that never starts reports nothing.
+- **Where it runs.** The callback runs on the thread that runs the attempt, and the attempt waits for it to return. That
+  can be the thread that made the call, even with several workers. Forecasts always run there, one at a time. Do not wait
+  in the callback for that thread, for example to update a user interface. It can be blocked until the refits end, and
+  the program would then hang. Calls never overlap, so a slow callback holds up the other workers.
+- **How many fits run at once.** `workers` sets the limit. Each fit runs its chains on one worker, so the refits ignore
+  `MaxDegreeOfParallelism` in the options. Forecasts have no `workers` argument.
+- **If it throws.** The report keeps the first exception in `ProgressFailure`, and the callback gets no more reports. The
+  refits continue, and their results, statuses and counts do not change. An exception from your model goes to `Failure`
+  on its attempt instead. An `OutOfMemoryException` still ends the whole call.
+- **How to stop the work.** Cancel the token that you pass as `cancellationToken`. The call returns a partial report with
+  the finished attempts, and the others are `Canceled` or `NotStarted`. The callback can cancel the token or check it.
+  Once the token is canceled, an `OperationCanceledException` with that same token is not a failure. One with another
+  token is, for example if the display has its own.
 
 ## Keep the inputs of a regression
 
