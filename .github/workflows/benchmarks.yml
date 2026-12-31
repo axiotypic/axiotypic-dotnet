@@ -123,7 +123,8 @@ jobs:
           runs="repos/$GITHUB_REPOSITORY/actions/workflows/benchmarks.yml/runs"
           gh api "$runs?event=schedule&branch=main&per_page=100" > "$RUNNER_TEMP/runs.json"
           dotnet run --file eng/benchmarks/weekly/Weekly.cs --configuration Release -- \
-            baseline "$RUNNER_TEMP/artifacts.json" "$RUNNER_TEMP/runs.json" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/baseline.txt"
+            baseline "$RUNNER_TEMP/artifacts.json" "$RUNNER_TEMP/runs.json" "$GITHUB_RUN_ID" \
+            > "$RUNNER_TEMP/baseline.txt"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/baseline.txt"
 
       - name: Say that there is nothing to time
