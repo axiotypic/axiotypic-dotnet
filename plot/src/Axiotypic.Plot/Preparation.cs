@@ -30,6 +30,11 @@ internal static class Preparation
             Share(shape.Sharing.Y, input => input.Y);
         }
 
+        foreach (var input in inputs)
+        {
+            input.CheckUnits();
+        }
+
         void Share(AxisSharing scope, Func<PanelPreparation, ScalePreparation> axis)
         {
             if (scope != AxisSharing.Independent)
@@ -92,7 +97,11 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         {
             StackBars();
         }
+    }
 
+    /// <summary>Checks the axes for equal units. An axis that the panel does not set can take its kind from another panel first.</summary>
+    public void CheckUnits()
+    {
         if (panel.EqualUnits)
         {
             _x.RequireEqualUnits();

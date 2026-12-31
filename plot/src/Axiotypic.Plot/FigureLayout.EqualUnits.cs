@@ -9,7 +9,8 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// <para>
 /// <b>Equal units.</b> Only the lengths of the axes change, never their limits. Find the longest axes, shorten one of them, choose
-/// its ticks again and repeat if the new labels leave less room.
+/// its ticks again and repeat if the new labels leave less room. If that does not end with labels that fit, start again and choose the
+/// ticks that allow the longest unit. A lower limit then rules out ticks and never adds any, so this finds the longest unit that fits.
 /// </para>
 /// <para>
 /// Panels that share an axis need the same length for it. Equal units tie the two axes of a panel together. So all axes that are tied
@@ -19,19 +20,103 @@ namespace Axiotypic.Plot;
 /// </remarks>
 internal sealed partial class FigureLayout
 {
+    // The lengths settle in a few passes. This stops the search even if rounding keeps changing them.
+    private const int MaxUnitPasses = 50;
+
     /// <summary>Limits the axes of a panel, for a second look at its margins.</summary>
     /// <param name="MostX">The greatest length of the horizontal axis.</param>
     /// <param name="MostY">The greatest length of the vertical axis.</param>
     /// <param name="X">The ticks to keep, or null to choose them for the length.</param>
     /// <param name="Y">The ticks to keep, or null to choose them for the length.</param>
-    private sealed record AxisRequest(double MostX, double MostY, ImmutableArray<Tick>? X = null, ImmutableArray<Tick>? Y = null);
+    private sealed record AxisRequest(double MostX, double MostY, ImmutableArray<Tick>? X = null, ImmutableArray<Tick>? Y = null)
+    {
+        /// <summary>Gets the number of units on the horizontal axis, in any scale, or zero if its length has no tie.</summary>
+        public double UnitsX { get; init; }
+
+        /// <summary>Gets the number of units on the vertical axis, in the same scale, or zero if its length has no tie.</summary>
+        public double UnitsY { get; init; }
+
+        /// <summary>Gets whether to choose the ticks that allow the longest unit, and not as many ticks as usual.</summary>
+        public bool Lengthen { get; init; }
+
+        public bool HasTie => UnitsX > 0 || UnitsY > 0;
+    }
 
     /// <summary>Chooses the margins of a panel that shares no axis.</summary>
     private Margins ChooseOwnMargins()
     {
         return _panel.EqualUnits
-            ? EqualizeUnits([_panel], GridShape.Single, requests => [(this, ChooseMargins(request: requests?[0]))])[0].Margins
+            ? EqualizeUnits([_panel], GridShape.Single, Choose)[0].Margins
             : ChooseMargins();
+
+        (FigureLayout Layout, Margins Margins)[] Choose(AxisRequest[]? requests)
+        {
+            LengthenUnits([0], [this], [null], requests, vertical: true);
+            LengthenUnits([0], [this], [null], requests, vertical: false);
+            return [(this, ChooseMargins(request: requests?[0]))];
+        }
+    }
+
+    /// <summary>Chooses the ticks of one axis, which the panels of a group can share, so that a unit can be as long as possible.</summary>
+    /// <remarks>
+    /// It changes the requests of the group, unless they keep the usual choice. The vertical axes come first, because their labels
+    /// take room from the horizontal ones. Without ticks that fit, it leaves the usual choice, which then reports the fault.
+    /// </remarks>
+    private static void LengthenUnits(
+        ReadOnlySpan<int> group, FigureLayout[] layouts, SharedSpace?[] spaces, AxisRequest[]? requests, bool vertical)
+    {
+        if (requests is null || !requests[group[0]].Lengthen)
+        {
+            return;
+        }
+
+        var first = layouts[group[0]];
+        ImmutableArray<Tick>? best = null;
+        var longest = double.NegativeInfinity;
+        var tied = false;
+        foreach (var ticks in first.ListSteps(vertical ? first._panel.Y : first._panel.X))
+        {
+            var unit = double.PositiveInfinity;
+            foreach (var i in group)
+            {
+                tied |= requests[i].HasTie;
+                unit = Math.Min(unit, layouts[i].FindUnit(spaces[i], requests[i], ticks, vertical));
+            }
+
+            if (unit > longest)
+            {
+                (best, longest) = (ticks, unit);
+            }
+        }
+
+        if (tied && best is not null)
+        {
+            foreach (var i in group)
+            {
+                requests[i] = vertical ? requests[i] with { Y = best } : requests[i] with { X = best };
+            }
+        }
+    }
+
+    /// <summary>Finds the longest unit that some ticks allow, or negative infinity if their labels do not fit within the limit.</summary>
+    private double FindUnit(SharedSpace? space, AxisRequest request, ImmutableArray<Tick> ticks, bool vertical)
+    {
+        // The horizontal labels do not matter yet when the vertical axis chooses. They take no room from it.
+        var free = new AxisRequest(double.PositiveInfinity, double.PositiveInfinity, vertical ? [] : ticks, vertical ? ticks : request.Y);
+        var margins = ChooseMargins(space, free);
+        var (x, y) = (margins.X, margins.Y);
+        var (axis, most) = vertical ? (y, request.MostY) : (x, request.MostX);
+        return Math.Min(axis.Length, most) + Slack >= axis.Room
+            ? Math.Min(Unit(x, request.UnitsX), Unit(y, request.UnitsY))
+            : double.NegativeInfinity;
+
+        static double Unit(AxisFit axis, double units) => units > 0 ? axis.Length / units : double.PositiveInfinity;
+    }
+
+    /// <summary>Lists the automatic ticks to try on a short axis, from many to few, or none if the ticks cannot change.</summary>
+    private ImmutableArray<Tick>[] ListSteps(PreparedScale scale)
+    {
+        return scale is { Domain: { } domain, RequestedTicks: null, Categories.IsEmpty: true } ? [.. Sparse(domain, scale).Reverse()] : [];
     }
 
     private static (FigureLayout Layout, Margins Margins)[] AlignUnits(
@@ -52,66 +137,48 @@ internal sealed partial class FigureLayout
             return chosen;
         }
 
-        var units = ties.FindUnits(chosen);
-        while (true)
+        var usual = Search(chosen, lengthen: false);
+        if (usual.All(item => item.Margins.Fits))
         {
-            // Choose ticks for the shorter axes. Their labels can leave more or less room, so measure the space again.
-            var limits = units;
-            chosen = choose([.. panels.Select((_, i) => ties.Limit(i, limits))]);
-            var settled = Settle(i => (chosen[i].Margins.X.Ticks, chosen[i].Margins.Y.Ticks), out units);
-            if (settled.All(item => item.Margins.Fits))
-            {
-                return settled;
-            }
+            return usual;
+        }
 
-            // Each set of ticks gives one length for a unit, and there are few sets. The length falls each time, so this ends.
-            if (!units.Zip(limits).Any(pair => pair.First < pair.Second))
+        // The labels of one axis change the room for the other, so ticks that suit each axis alone can fail together.
+        var longer = Search(choose([.. panels.Select((_, i) => ties.Limit(i, null) with { Lengthen = true })]), lengthen: true);
+        return longer.All(item => item.Margins.Fits) ? longer : usual;
+
+        (FigureLayout Layout, Margins Margins)[] Search(ReadOnlySpan<(FigureLayout Layout, Margins Margins)> longest, bool lengthen)
+        {
+            var limits = ties.FindUnits(longest);
+            for (var pass = 1; ; pass++)
             {
-                return FindOtherTicks() ?? settled;
+                // Choose ticks for the shorter axes. Their labels can leave more or less room, so measure the space again.
+                var ticks = choose([.. panels.Select((_, i) => ties.Limit(i, limits) with { Lengthen = lengthen })]);
+                var settled = Settle(ticks, out var units);
+
+                // A limit never rises. With several groups of axes, one could otherwise fall while another rises, again and again. Each
+                // choice of ticks gives one length for a unit, and there are few choices, so the limits soon stop falling.
+                var next = units.Zip(limits, Math.Min).ToArray();
+                if (settled.All(item => item.Margins.Fits) || pass == MaxUnitPasses || !next.Zip(limits).Any(pair => pair.First < pair.Second))
+                {
+                    return settled;
+                }
+
+                limits = next;
             }
         }
 
         // Finds the longest axes with some ticks, then shortens them without another choice of ticks.
-        (FigureLayout Layout, Margins Margins)[] Settle(
-            Func<int, (ImmutableArray<Tick> X, ImmutableArray<Tick> Y)> ticks, out double[] units)
+        (FigureLayout Layout, Margins Margins)[] Settle((FigureLayout Layout, Margins Margins)[] ticks, out double[] units)
         {
-            var kept = Enumerable.Range(0, panels.Length).Select(ticks).ToArray();
-            var longest = choose([.. kept.Select(item => new AxisRequest(double.PositiveInfinity, double.PositiveInfinity, item.X, item.Y))]);
+            var longest = choose([.. ticks.Select(item => Keep(new(double.PositiveInfinity, double.PositiveInfinity), item.Margins))]);
             var found = ties.FindUnits(longest);
-            var settled = choose([.. kept.Select((item, i) => ties.Limit(i, found) with { X = item.X, Y = item.Y })]);
+            var settled = choose([.. ticks.Select((item, i) => Keep(ties.Limit(i, found), item.Margins))]);
             units = found;
             return [.. settled.Select((item, i) => (item.Layout, item.Layout.MoveTitles(item.Margins, longest[i].Margins)))];
         }
 
-        // The labels of one axis change the room for the other, so the ticks that suit each axis alone can fail together. Try the other
-        // steps in pairs, so that a larger page is not refused when a smaller one is drawn.
-        (FigureLayout Layout, Margins Margins)[]? FindOtherTicks()
-        {
-            var steps = chosen.Select((item, i) => (
-                X: ties.IsTied(i, false) ? item.Layout.ListSteps(panels[i].X, item.Margins.X.Ticks) : [item.Margins.X.Ticks],
-                Y: ties.IsTied(i, true) ? item.Layout.ListSteps(panels[i].Y, item.Margins.Y.Ticks) : [item.Margins.Y.Ticks])).ToArray();
-            for (var x = 0; x < steps.Max(item => item.X.Length); x++)
-            {
-                for (var y = 0; y < steps.Max(item => item.Y.Length); y++)
-                {
-                    var settled = Settle(i => (Pick(steps[i].X, x), Pick(steps[i].Y, y)), out _);
-                    if (settled.All(item => item.Margins.Fits))
-                    {
-                        return settled;
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        static ImmutableArray<Tick> Pick(ImmutableArray<Tick>[] steps, int index) => steps[Math.Min(index, steps.Length - 1)];
-    }
-
-    /// <summary>Lists the automatic ticks to try on a short axis, from many to few, or the present ones if they cannot change.</summary>
-    private ImmutableArray<Tick>[] ListSteps(PreparedScale scale, ImmutableArray<Tick> present)
-    {
-        return scale is { Domain: { } domain, RequestedTicks: null, Categories.IsEmpty: true } ? [.. Sparse(domain, scale).Reverse()] : [present];
+        static AxisRequest Keep(AxisRequest request, Margins margins) => request with { X = margins.X.Ticks, Y = margins.Y.Ticks };
     }
 
     /// <summary>Moves the titles of shortened axes toward the plot area, as far as the tick labels let them.</summary>
@@ -212,11 +279,8 @@ internal sealed partial class FigureLayout
 
         public bool IsEmpty { get; }
 
-        /// <summary>Says whether equal units decide the length of an axis.</summary>
-        public bool IsTied(int panel, bool vertical) => _axes[vertical ? _count + panel : panel] >= 0;
-
         /// <summary>Finds the length of a unit for each axis. It is infinite for an axis without a tie.</summary>
-        public double[] FindUnits((FigureLayout Layout, Margins Margins)[] longest)
+        public double[] FindUnits(ReadOnlySpan<(FigureLayout Layout, Margins Margins)> longest)
         {
             var least = new double[2 * _count];
             Array.Fill(least, double.PositiveInfinity);
@@ -232,11 +296,14 @@ internal sealed partial class FigureLayout
             return [.. _axes.Select(axis => axis < 0 ? double.PositiveInfinity : least[axis])];
         }
 
-        public AxisRequest Limit(int panel, double[] units)
+        /// <summary>Limits the axes of a panel to the length that a unit gives them, or leaves them free without such a length.</summary>
+        public AxisRequest Limit(int panel, double[]? units)
         {
-            return new(Most(panel), Most(_count + panel));
+            return new(Most(panel), Most(_count + panel)) { UnitsX = Units(panel), UnitsY = Units(_count + panel) };
 
-            double Most(int axis) => _axes[axis] < 0 ? double.PositiveInfinity : units[axis] * _widths[axis];
+            double Most(int axis) => units is null || _axes[axis] < 0 ? double.PositiveInfinity : units[axis] * _widths[axis];
+
+            double Units(int axis) => _axes[axis] < 0 ? 0 : _widths[axis];
         }
     }
 }

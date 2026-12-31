@@ -384,6 +384,79 @@ public class EqualUnitsTests
         CheckLabels(layout!, page, "A low label");
     }
 
+    [Fact]
+    public async Task ColumnsThatPullInOppositeDirectionsAreSettled()
+    {
+        // One column gets wider when the other gets narrower. Taking the last widths each time would alternate without end.
+        var x = Axis.Linear(new Range<int>(0, 12)).WithTicks(System.Array.Empty<double>());
+        var y = Axis.Linear(new Range<int>(0, 12));
+        var first = Plots.Line([0, 12], [0, 12]).WithX(x).WithY(y).WithEqualUnits();
+        var second = first.WithX(x.WithTitle("x"));
+        var third = first.WithY(y.WithTicks([0.0, 0.6], ["a", "b"]));
+        var figure = Figure.Grid(2, 2, first, second, third, third).WithSharedX(AxisSharing.Column);
+
+        var layout = await Task.Run(() => Layout(figure, new(496, 544)), Token).WaitAsync(TimeSpan.FromSeconds(30), Token);
+        Assert.All(layout.Panels, CheckUnits);
+        Assert.Equal(layout.Panels[0].PlotArea.Width, layout.Panels[2].PlotArea.Width, Tolerance);
+        Assert.Equal(layout.Panels[1].PlotArea.Width, layout.Panels[3].PlotArea.Width, Tolerance);
+        Assert.All(layout.Panels, panel => Assert.True(panel.PlotArea.Width >= 200));
+    }
+
+    [Fact]
+    public void AnInheritedAxisIsCheckedAfterSharing()
+    {
+        // The first panel sets no horizontal axis, so it takes the kind of the second.
+        var rule = Panel.Create(Mark.RuleY(1)).WithY(Axis.Linear(new Range<int>(0, 12)));
+        foreach (var (line, kind) in new[]
+        {
+            (Plots.Line([1, 10], [0, 12]).WithX(Axis.Log10()), "base-10 logarithmic"),
+            (Plots.Bars(["A", "B"], [1, 2]), "category"),
+        })
+        {
+            var figure = Figure.Grid(1, 2, rule.WithEqualUnits(), line).WithSharedX();
+            Assert.False(figure.TryPrepare(out _, out var diagnostics));
+            var fault = Assert.Single(diagnostics);
+            Assert.Equal((PlotDiagnosticCode.AxisTypeMismatch, "panel-1", "x"), (fault.Code, fault.Panel, fault.Channel));
+            Assert.Contains($"is a {kind} axis", fault.Message, StringComparison.Ordinal);
+            Assert.True(Figure.Grid(1, 2, rule, line).WithSharedX().TryPrepare(out _, out _));
+        }
+    }
+
+    [Fact]
+    public void AxesThatAreNotSharedChooseTheirOwnTicks()
+    {
+        // Only a step of 1 fits the vertical axis of the second panel. The first needs a step of 2, whose labels are short.
+        var figure = Figure.Grid(3, 1, Tall(4), Tall(1), Tall(10)).WithSharedX();
+        var layout = Layout(figure, new(242, 826));
+        Assert.All(layout.Panels, CheckUnits);
+
+        static Panel Tall(int height) => Plots.Line([0, 20], [0, height])
+            .WithX(Axis.Linear().WithMargin(0).WithTicks(System.Array.Empty<double>()))
+            .WithY(Axis.Linear().WithMargin(0)).WithEqualUnits();
+    }
+
+    [Fact]
+    public void ThePageIsDrawnIfSomeTicksFit()
+    {
+        // A search of every pair of automatic steps found ticks that fit these pages. The usual choice of ticks does not.
+        var text = new FixedTextMeasurer(9, 9, 3);
+        var single = Figure.Single(At(1, 4, 0, "", ""));
+        CheckUnits(Assert.Single(FigureLayout.Create(single.Prepare(), new(247, 171), text, out _, Token)!.Panels));
+
+        // The panels share the vertical axis, so they must also agree on its ticks.
+        var shared = Figure.Grid(1, 3, At(4, 4, -20, "", "y"), At(12, 4, -20, "x", ""), At(2, 1, -20, "x", "")).WithSharedY();
+        var layout = FigureLayout.Create(shared.Prepare(), new(853, 120), text, out _, Token);
+        Assert.NotNull(layout);
+        Assert.All(layout.Panels, panel =>
+        {
+            CheckUnits(panel);
+            Assert.Equal(layout.Panels[0].PlotArea.Height, panel.PlotArea.Height, Tolerance);
+        });
+
+        static Panel At(int width, int height, int low, string x, string y) => Plots.Line([100, 100 + width], [low, low + height])
+            .WithX(Axis.Linear().WithMargin(0).WithTitle(x)).WithY(Axis.Linear().WithMargin(0).WithTitle(y)).WithEqualUnits();
+    }
+
     private static Panel Box(int width, int height, bool equal = true)
     {
         return Plots.Line([0, width], [0, height])

@@ -147,6 +147,8 @@ internal sealed partial class FigureLayout
                 {
                     spaces[i] = new(bottom, below, layouts[i]._yTitleStrip, narrow);
                 }
+
+                LengthenUnits([.. group], layouts, [.. spaces], requests, vertical: true);
             }
 
             foreach (var group in shape.Groups(shape.Sharing.X))
@@ -157,6 +159,11 @@ internal sealed partial class FigureLayout
                 foreach (var i in group)
                 {
                     spaces[i] = spaces[i] with { YTitle = title, Left = left };
+                }
+
+                LengthenUnits([.. group], layouts, [.. spaces], requests, vertical: false);
+                foreach (var i in group)
+                {
                     placements[i] = (layouts[i], layouts[i].ChooseMargins(spaces[i], requests?[i]));
                 }
             }
