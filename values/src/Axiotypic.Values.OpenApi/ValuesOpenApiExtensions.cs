@@ -40,9 +40,6 @@ public static class ValuesOpenApiExtensions
         var schemas = ValueTypeSchemaOptions.GetOrCreate(options);
         schemas.CreateFallbackSchema = static type => IsSpanSerializable(type) ? CreateText(type) : null;
         schemas.CreateEnum = CreateEnum;
-        schemas.AddType<Identifier>(static () => Text("identifier", example: "cat_YTRBuEVPtNac6vF"));
-        schemas.AddType<Tag>(static () => Text("tag", example: "writing-card"));
-
         schemas.AddConverter(typeof(JsonUtf8SpanSerializableValueConverter<,>), CreateBoundedText);
         schemas.AddConverter(typeof(JsonSpanSerializableValueConverter<,>), CreateBoundedText);
 
@@ -53,9 +50,17 @@ public static class ValuesOpenApiExtensions
         // These always write within their type's maximum.
         schemas.AddConverter(typeof(JsonStringAsciiCharNConverter<>), CreateBoundedText);
         schemas.AddConverter(typeof(JsonStringCharNConverter<>), CreateBoundedText);
-        schemas.AddConverter(typeof(JsonStringIdentifierConverter), CreateBoundedText);
         schemas.AddConverter(typeof(JsonStringLabelConverter), CreateBoundedText);
-        schemas.AddConverter(typeof(JsonStringTagConverter), CreateBoundedText);
+
+        // A converter derived from one of these can write more, such as a prefix, or accept empty text.
+        schemas.AddExactConverter(typeof(JsonStringIdentifierConverter), CreateBoundedText);
+        schemas.AddExactConverter(typeof(JsonStringTagConverter), static type =>
+        {
+            var schema = CreateBoundedText(type);
+            schema.MinLength = Tag.MinLength;
+            return schema;
+        });
+
         schemas.AddConverter(typeof(JsonStringYearDateConverter), static _ => new()
         {
             Type = JsonSchemaType.Integer | JsonSchemaType.String,
@@ -129,22 +134,40 @@ public static class ValuesOpenApiExtensions
     [UnconditionalSuppressMessage("Trimming", "IL2067:UnrecognizedReflectionPattern", Justification = TrimmingJustification)]
     private static OpenApiSchema CreateText(Type valueType)
     {
-        // JSON Schema counts Unicode code points, which are as many as the code units only for ASCII.
+        // JSON Schema counts Unicode code points, which are as many as the code units only for ASCII. An
+        // application's converter for a tag can write an empty string, so the minimum of a tag does not apply here.
         return Text(
             CreateFormatName(valueType.Name),
-            minLength: IsAsciiValue(valueType) ? GetStaticInt32(valueType, "MinLength") : null);
+            minLength: IsAsciiValue(valueType) && valueType != typeof(Tag) ? GetStaticInt32(valueType, "MinLength") : null);
     }
 
     /// <summary>
-    /// Creates the schema of a value that is written as a string no longer than its type's maximum.
+    /// Creates the schema of a value that one of this library's converters writes as a string no longer than its type's
+    /// maximum. An example is what that converter writes.
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2067:UnrecognizedReflectionPattern", Justification = TrimmingJustification)]
     private static OpenApiSchema CreateBoundedText(Type valueType)
     {
-        // A value never has more code points than UTF-16 or UTF-8 code units, so either maximum is safe.
         var schema = CreateText(valueType);
-        schema.MaxLength = GetStaticInt32(valueType, nameof(ISpanSerializable<>.MaxSerializedCharLength))
-            ?? GetStaticInt32(valueType, nameof(IUtf8SpanSerializable<>.MaxSerializedByteLength));
+
+        // Native AOT can remove the properties that reflection reads below, so name the limits of these two in code.
+        if (valueType == typeof(Identifier))
+        {
+            schema.MaxLength = Identifier.MaxLength;
+            schema.Examples = ["cat_YTRBuEVPtNac6vF"];
+        }
+        else if (valueType == typeof(Tag))
+        {
+            schema.MaxLength = Tag.MaxLength;
+            schema.Examples = ["writing-card"];
+        }
+        else
+        {
+            // A value never has more code points than UTF-16 or UTF-8 code units, so either maximum is safe.
+            schema.MaxLength = GetStaticInt32(valueType, nameof(ISpanSerializable<>.MaxSerializedCharLength))
+                ?? GetStaticInt32(valueType, nameof(IUtf8SpanSerializable<>.MaxSerializedByteLength));
+        }
+
         return schema;
     }
 

@@ -206,4 +206,7 @@ for volume in [ Unchecked.defaultof<Volume>; Volume.Liter 0.0 ] do
     | units -> printfn $"{units.Abbreviation}"
 ```
 
+In JSON, the decimal separator is always a point, and digits cannot be grouped. Reading `"2,5 L"` or `"1,250.5 L"` throws
+`JsonException`. Write `"2.5 L"` or `"1250.5 L"`. To read text that a person typed, call `TryParse` with their culture.
+
 F# callers can use this API directly or add `Axiotypic.Values.FSharp` for typed bindings.

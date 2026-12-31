@@ -424,3 +424,58 @@ let ``early stopping of a classifier from F# names the score that ended the fit`
     Assert.Equal(quarter 0. + quarter 1., report.HeldOutRows.Count)
     // The weight of 2 makes the positive label look more common than it is.
     Assert.True(Array.average (model.PredictProbabilities x) > Array.average labels)
+
+let private asPlan<'Model when 'Model: not struct and 'Model :> IBinaryClassificationModel>
+    (plan: IBinaryClassifier<'Model>)
+    =
+    plan :?> IBinaryClassifier<IBinaryClassificationModel>
+
+// The guide gives three decimals.
+let private close (expected: double[]) (actual: double[]) =
+    Assert.Equal(expected.Length, actual.Length)
+
+    for a, b in Array.zip expected actual do
+        Assert.Equal(a, b, 5e-4)
+
+[<Fact>]
+let SmallDataSetsNeedACheckOfTheDefaultsAndOfTheProbabilities () =
+    // The example in the package guide. GuideExampleTests.cs has the same numbers.
+    let x = matrix 1 [| 1. .. 60. |]
+    let labels = [| for i in 1..60 -> if (i > 40) <> (i % 6 = 0) then 1. else 0. |]
+    let small = TreeRegressors.RegressionTree(maxLeaves = 2, minRowsPerLeaf = 5)
+
+    let plans =
+        [
+            asPlan (Classifiers.PositiveShare())
+            asPlan (TreeClassifiers.BoostedTrees())
+            asPlan (TreeClassifiers.BoostedTrees(trees = 20, tree = small))
+        ]
+
+    let logLoss = ValidationScores(ValidationScore.LogLoss)
+    let folds = Splits.StratifiedKFold(5, labels)
+    let options = FitOptions(Seed = 1UL)
+    let search = Validation.SelectBest(logLoss, plans, x, labels, folds, options)
+    close [| 0.659; 2.551; 0.515 |] [| for score in search.Scores -> score.PooledScore |]
+    Assert.Equal(2, search.BestIndex)
+
+    let logOdds probability =
+        let p = Math.Clamp(probability, 1e-12, 1. - 1e-12)
+        log (p / (1. - p))
+
+    let weighted = TreeClassifiers.BoostedTrees(trees = 20, positiveWeight = 3., tree = small)
+    let heldOut = Validation.SelectBest(logLoss, [ asPlan weighted ], x, labels, folds, options)
+    let start = Pipeline.Start(Transforms.Standardize())
+    let scores = matrix 1 [| for p in heldOut.Predictions -> logOdds p |]
+    let correction = start.Then(Classifiers.Logistic(penalty = 1e-6)).Fit(scores, labels)
+    Assert.Equal(1.173, correction.Model.Slopes[0], 5e-4)
+    let rows = matrix 1 [| 5.; 55. |]
+    let after = correction.PredictProbabilities(matrix 1 (heldOut.Model.PredictLogOdds rows))
+    close [| 0.127; 0.717 |] after
+
+[<Fact>]
+let ASingleBoostedTreeGivesSmoothedSharesOfPositives () =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2, l2Penalty = 1.)
+    let plan = TreeRegressors.BoostedTrees(trees = 1, learningRate = 1., tree = tree)
+    let shares = plan.Fit(x, [| 0.; 0.; 1.; 1. |]).Predict x
+    close [| 0.167; 0.167; 0.833; 0.833 |] shares

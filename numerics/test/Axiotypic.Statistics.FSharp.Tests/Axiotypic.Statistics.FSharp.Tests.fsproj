@@ -8,6 +8,7 @@
     <Compile Include="DistributionTests.fs" />
     <Compile Include="DistributionFitTests.fs" />
     <Compile Include="CountStatisticsTests.fs" />
+    <Compile Include="PooledEstimateTests.fs" />
     <Compile Include="GrowthRateTests.fs" />
     <Compile Include="TableInferenceTests.fs" />
     <Compile Include="BinomialTestTests.fs" />

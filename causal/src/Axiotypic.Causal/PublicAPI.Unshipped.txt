@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Causal.AdjustmentCheck.HasFormula.get -> bool
+Axiotypic.Causal.FrontDoorCheck.HasFormula.get -> bool
