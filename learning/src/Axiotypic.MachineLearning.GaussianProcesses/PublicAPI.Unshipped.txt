@@ -15,4 +15,5 @@ Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Iterations.get -
 Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.LengthScale.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.LogMarginalLikelihood.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Status.get -> Axiotypic.Numerics.Optimization.SolverStatus
+Axiotypic.MachineLearning.GaussianProcesses.StudentTMarginals.UpperProbability(int query, double value) -> double
 static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.EstimatedLengthScale(Axiotypic.Statistics.GaussianProcesses.Kernel! initialKernel, double noiseVariance, Axiotypic.MachineLearning.GaussianProcesses.LinearTrend? trend = null, Axiotypic.Numerics.Optimization.LbfgsOptions? options = null) -> Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor!

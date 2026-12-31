@@ -521,6 +521,15 @@ let ``the kernel and candidate views stay with the plan and model`` () =
     Assert.Equal(26. / 9., model.Predict(column [| 2. |])[0], 1e-14)
 
 [<Fact>]
+let ``the chance of a very large reading matches the chance of a very small one`` () =
+    let prior = VarianceScalePrior(degreesOfFreedom = 4., scale = 1.)
+    let plan = GaussianProcessRegressors.UnknownScale([| Kernels.Constant 1. |], ReadOnlySpan [| 1. |], 1., prior)
+    let reading = plan.Fit(column [| 0. |], [| 0. |]).PredictObservations(column [| 0. |])
+    let above = reading.UpperProbability(query = 0, value = 10_000.)
+    Assert.Equal(1., above / 1.4970176658949514e-19, 1e-12)
+    Assert.Equal(1., above / reading.CumulativeProbability(query = 0, value = -10_000.), 1e-12)
+
+[<Fact>]
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)
     let y = Array.create 95 1.

@@ -87,19 +87,32 @@ public sealed class StudentTMarginals
     /// <param name="query">Zero-based row index in the query matrix.</param>
     /// <param name="value">Threshold in response units. Either infinity is allowed.</param>
     /// <returns>The weighted average of the probabilities from each kernel.</returns>
-    /// <remarks>Subtract the result from one for the probability of strictly exceeding the threshold.
+    /// <remarks>Use <see cref="UpperProbability"/> for the probability of strictly exceeding the threshold.
     /// If the value is known to be 2, the cumulative probability at 2 is one.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such query row.</exception>
     /// <exception cref="ArgumentException">The value is not a number.</exception>
     public double CumulativeProbability(int query, double value)
     {
         CheckQuery(query);
-        if (double.IsNaN(value))
-        {
-            throw new ArgumentException("The value must be a number.", nameof(value));
-        }
-
+        CheckNumber(value);
         return Tail(query, value, upper: false);
+    }
+
+    /// <summary>Returns the probability that the value at a query row is strictly above <paramref name="value"/>.</summary>
+    /// <param name="query">Zero-based row index in the query matrix.</param>
+    /// <param name="value">Threshold in response units. Either infinity is allowed.</param>
+    /// <returns>The weighted average of the probabilities from each kernel.</returns>
+    /// <remarks>
+    /// This calculates the upper tail directly. Subtracting <see cref="CumulativeProbability"/> from one loses digits when the
+    /// tail is small, and can give zero. If the value is known to be 2, the probability of exceeding 2 is zero.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such query row.</exception>
+    /// <exception cref="ArgumentException">The value is not a number.</exception>
+    public double UpperProbability(int query, double value)
+    {
+        CheckQuery(query);
+        CheckNumber(value);
+        return Tail(query, value, upper: true);
     }
 
     /// <summary>Finds a quantile of the predictive distribution at one query.</summary>
@@ -144,7 +157,7 @@ public sealed class StudentTMarginals
     /// var model = GaussianProcessRegressors.UnknownScale([kernel], [1], relativeNoiseVariance: 1, scale: prior)
     ///     .Fit(x, [2.0]);
     /// var curve = model.PredictLatent(x);
-    /// double above = 1 - curve.CumulativeProbability(query: 0, value: 1);
+    /// double above = curve.UpperProbability(query: 0, value: 1);
     /// double median = curve.Quantile(query: 0, probability: 0.5);
     /// var (lower, upper) = curve.GetInterval(query: 0, level: 0.9);
     /// Console.WriteLine($"{above:P0} above {median:F1}"); // 50% above 1.0
@@ -311,6 +324,14 @@ public sealed class StudentTMarginals
     {
         ArgumentOutOfRangeException.ThrowIfNegative(query);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(query, _mean.Length);
+    }
+
+    private static void CheckNumber(double value)
+    {
+        if (double.IsNaN(value))
+        {
+            throw new ArgumentException("The value must be a number.", nameof(value));
+        }
     }
 
     private static void CheckProbability(double value, string name)
