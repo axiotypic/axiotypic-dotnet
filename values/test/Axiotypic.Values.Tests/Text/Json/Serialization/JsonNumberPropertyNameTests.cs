@@ -314,6 +314,41 @@ public sealed class JsonNumberPropertyNameTests
         }
     }
 
+    // The serializer would turn some other exceptions into a JsonException, so these read the name directly.
+    [Theory]
+    [InlineData("x")]
+    [InlineData("-")]
+    [InlineData("7x")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("\\\"7\\\"")]
+    [InlineData("[7]")]
+    [InlineData("")]
+    public void ANameThatIsNotANumberIsRefusedWithTheMessageOfTheConverter(string name)
+    {
+        Check<Int32Key>();
+        Check<DoubleKey>();
+        Check<DecimalKey>();
+
+        void Check<TKey>()
+            where TKey : struct
+        {
+            var error = Assert.Throws<JsonException>(() => ReadKey<TKey>(name));
+            Assert.Equal($"Invalid property name for {typeof(TKey).Name}.", error.Message);
+        }
+    }
+
+    [Fact]
+    public void AConverterThatOverridesOnlyValuesKeepsTheNumberAsItsKey()
+    {
+        var options = new JsonSerializerOptions { Converters = { new NamedValueConverter() } };
+
+        Assert.Equal("\"level 1\"", JsonSerializer.Serialize(AgreementLevel.Agree, options));
+        Assert.Equal(
+            """{"1":1}""",
+            JsonSerializer.Serialize(new Dictionary<AgreementLevel, int> { [AgreementLevel.Agree] = 1 }, options));
+    }
+
     [Fact]
     public void ADirectReadReportsBadInputAsAJsonError()
     {
@@ -441,6 +476,19 @@ public sealed class JsonNumberPropertyNameTests
         public override void WriteAsPropertyName(Utf8JsonWriter writer, AgreementLevel value, JsonSerializerOptions options)
         {
             writer.WritePropertyName(string.Create(CultureInfo.InvariantCulture, $"{Prefix}{(int)value}"));
+        }
+    }
+
+    private sealed class NamedValueConverter : JsonInt32ValueConverter<AgreementLevel>
+    {
+        public override AgreementLevel Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(Utf8JsonWriter writer, AgreementLevel value, JsonSerializerOptions options)
+        {
+            writer.WriteStringValue(string.Create(CultureInfo.InvariantCulture, $"level {(int)value}"));
         }
     }
 

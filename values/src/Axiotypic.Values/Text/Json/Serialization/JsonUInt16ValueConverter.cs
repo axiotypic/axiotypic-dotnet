@@ -14,6 +14,8 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// <remarks>
 /// A property name must be spelled as a JSON number, so it cannot have a leading plus sign, white space or redundant
 /// leading zeros. An integer cannot have a fraction or an exponent.
+/// A derived converter that writes values in another form must also override <see cref="ReadAsPropertyName"/> and
+/// <see cref="WriteAsPropertyName"/>, or its keys stay numbers.
 /// </remarks>
 public class JsonUInt16ValueConverter<TValue> : JsonConverter<TValue>
     where TValue : struct, IValue<TValue, ushort>

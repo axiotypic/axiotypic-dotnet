@@ -45,7 +45,8 @@ let json = JsonSerializer.Serialize counts // {"1":1}
 
 The key is the number in quotes, in any culture. A key is read only if it is spelled as a JSON number that the wrapper
 accepts. So `"007"`, `"+7"` and `" 7"` throw `JsonException`, although System.Text.Json reads the first two as keys of
-type `int`. NaN and infinity cannot be keys.
+type `int`. NaN and infinity cannot be keys. If you derive a converter that writes values in another form, override
+`ReadAsPropertyName` and `WriteAsPropertyName` too, or its keys stay numbers.
 
 Two names can still be the same key, such as `"1"` and `"1.0"` for a `double` or `decimal`, or `"0"` and `"-0"` for a
 signed type. The last value then replaces the earlier ones, as it does for the plain types. To refuse such input, set
