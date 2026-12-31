@@ -214,7 +214,10 @@ public sealed partial class Model
         }
 
         var effects = new Expr(Operation.Multiply, unit.Length, spread, unit,
-            dimension: dimension.Groups is null ? null : dimension);
+            dimension: dimension.Groups is null ? null : dimension)
+        {
+            IsZeroSum = true,
+        };
         var values = Deterministic(name, effects, dimension);
         _outputs[^1] = _outputs[^1] with { IsZeroSum = true };
         return values;
