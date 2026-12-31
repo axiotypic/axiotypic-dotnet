@@ -1,1 +1,8 @@
 #nullable enable
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<System.Half>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<double>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<float>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.Numerics.NaInt<long>>!

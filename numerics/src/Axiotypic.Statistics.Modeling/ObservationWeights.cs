@@ -63,7 +63,8 @@ public sealed class ObservationWeights
     public IReadOnlyList<MissingObservation> Missing { get; }
 
     /// <summary>Copies how many observations have the values of each row.</summary>
-    /// <param name="counts">Whole numbers from zero. A row with zero has no observations. At least one is positive.</param>
+    /// <param name="counts">Nonnegative whole numbers. Zero leaves a row out. If no count is missing, at least one
+    /// must be positive.</param>
     /// <exception cref="ArgumentException">A count is negative, has a fraction or exceeds an Int32, or all are zero.</exception>
     public static ObservationWeights Frequency(ReadOnlySpan<int> counts) => Frequency<int>(counts);
 

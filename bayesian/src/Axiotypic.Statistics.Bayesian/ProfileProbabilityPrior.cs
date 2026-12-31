@@ -14,7 +14,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// for a profile more easily than a coefficient on the log odds scale. Choose one profile per coefficient. The
 /// encoded rows must be linearly independent, so each adds information about a different combination of coefficients.
 /// For example, a line with an intercept and slope needs two distinct predictor values. Use
-/// <see cref="InducedPrior.Logit"/> to turn these beliefs into a prior for logistic regression.
+/// <see cref="InducedPrior.Logit"/>, <see cref="InducedPrior.Probit"/> or <see cref="InducedPrior.Cloglog"/> to turn these
+/// beliefs into a prior for a regression with that link.
 /// </remarks>
 public sealed class ProfileProbabilityPrior
 {

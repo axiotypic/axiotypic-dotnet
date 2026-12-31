@@ -210,8 +210,9 @@ supply no uncertainty interval.
 For a Bernoulli outcome the means are probabilities after applying the inverse link. A small difference can survive
 even if both means round to one. For a [Gaussian outcome][scores] the means stay in the original units. With the
 identity link, `MeanDifferenceContrast` averages the treated design rows minus the corresponding control rows. Its
-weights include any treatment interactions. For a Bernoulli response this property is null because the probability
-difference depends on the coefficients.
+weights include any treatment interactions. If a nonzero weight overflows or rounds to zero, the binding reports
+`UnsupportedTerm`. Rescale the inputs before binding again. For a Bernoulli response this property is null because the
+probability difference depends on the coefficients.
 
 ## Show a report
 

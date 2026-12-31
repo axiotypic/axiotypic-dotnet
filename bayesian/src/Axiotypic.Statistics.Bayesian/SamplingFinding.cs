@@ -29,22 +29,34 @@ public sealed class SamplingFinding
     public double Limit { get; }
 
     /// <summary>Gets a suggested next step.</summary>
+    /// <remarks>
+    /// The text depends on the diagnostic, and on whether its value is undefined. It does not look at the model, so it can name a
+    /// change that does not apply. For divergences and depth limit hits, a change to the model comes before a change to a setting.
+    /// </remarks>
     public string Advice => Diagnostic switch
     {
-        SamplingDiagnostic.Divergences => "Increase target acceptance and check the model parameterization.",
-        SamplingDiagnostic.MaximumDepthHits => "Inspect the chain for slow movement before increasing the depth limit.",
+        SamplingDiagnostic.Divergences =>
+            "Try group effects in noncentered form, or lighter tails for a prior such as the Cauchy. "
+                + "If neither applies, raise target acceptance.",
+        SamplingDiagnostic.MaximumDepthHits =>
+            "Center predictors that are far from zero, or merge parameters that the data cannot tell apart. "
+                + "If neither applies, raise the depth limit.",
         SamplingDiagnostic.Ebfmi when double.IsNaN(Value) => "Check whether the energy changes between draws.",
-        SamplingDiagnostic.Ebfmi => "Check for heavy tails or try a non-centered parameterization.",
+        SamplingDiagnostic.Ebfmi => "Try group effects in noncentered form, or lighter tails for a prior such as the Cauchy.",
         _ when double.IsNaN(Value) => "Check for constant or non-finite draws and chains that do not move.",
         SamplingDiagnostic.RankNormalizedRHat => "Run longer first. If R-hat stays high, compare the chains and their starting points.",
-        _ => "Run longer and inspect the chains for slow movement.",
+        _ => "Run longer. If ESS stays low and the model has group effects, try their other form.",
     };
 
     /// <summary>Shows the subject, diagnostic, value, limit and advice using the invariant culture.</summary>
+    /// <remarks>
+    /// The text rounds the value: three decimals for R-hat, two for E-BFMI, and a whole number for ESS and counts. If that would
+    /// hide which side of the limit the value is on, the text shows more digits. <see cref="Value"/> holds them all.
+    /// </remarks>
     public override string ToString()
     {
         var subject = Quantity is null ? string.Create(CultureInfo.InvariantCulture, $"Chain {Chain}") : PlanText.Escape(Quantity.Name);
-        var value = double.IsNaN(Value) ? "undefined" : Value.ToString(CultureInfo.InvariantCulture);
+        var value = double.IsNaN(Value) ? "undefined" : Value.ToString(ValueFormat(), CultureInfo.InvariantCulture);
         return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
     }
 
@@ -52,12 +64,39 @@ public sealed class SamplingFinding
     internal RichText Describe(ContentOptions options)
     {
         var subject = Quantity is null ? options.Text($"Chain {Chain}") : Quantity.Name;
-        var value = double.IsNaN(Value) ? "undefined" : options.Text($"{Value}");
+        var value = double.IsNaN(Value) ? "undefined" : ContentNumbers.Show(Value, ValueFormat(), options);
         return subject + options.Text($": {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
     }
 
-    private string Bound => Diagnostic is SamplingDiagnostic.Divergences or SamplingDiagnostic.MaximumDepthHits
-        or SamplingDiagnostic.RankNormalizedRHat ? "maximum" : "minimum";
+    private string Bound => HasMaximum ? "maximum" : "minimum";
+
+    private bool HasMaximum => Diagnostic is SamplingDiagnostic.Divergences or SamplingDiagnostic.MaximumDepthHits
+        or SamplingDiagnostic.RankNormalizedRHat;
+
+    /// <summary>The format with the fewest digits, from the usual number up, that still shows the value past its limit.</summary>
+    private string ValueFormat()
+    {
+        // The estimates vary between runs, so more digits than these say nothing about the model.
+        var decimals = Diagnostic switch
+        {
+            SamplingDiagnostic.RankNormalizedRHat => 3,
+            SamplingDiagnostic.Ebfmi => 2,
+            _ => 0,
+        };
+        for (; decimals <= 15; decimals++)
+        {
+            var format = "F" + decimals.ToString(CultureInfo.InvariantCulture);
+            // Compare the number that a reader sees. It can be on the limit, or on the other side of a limit with more digits.
+            var shown = double.Parse(Value.ToString(format, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            if (HasMaximum ? shown > Limit : shown < Limit)
+            {
+                return format;
+            }
+        }
+
+        // The shortest text that gives the same double when read, so it differs from the limit.
+        return "R";
+    }
 
     internal static string Name(SamplingDiagnostic diagnostic) => diagnostic switch
     {

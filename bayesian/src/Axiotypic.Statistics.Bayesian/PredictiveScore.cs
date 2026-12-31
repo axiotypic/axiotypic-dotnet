@@ -105,11 +105,19 @@ public sealed partial class PredictiveScore : IContentSource
     /// Fit without the entire unit and take the log of its mean likelihood under that fit. RefitFlagged does this for warnings.
     /// The result keeps the full-data log mean likelihood for the effective parameter count. Replaced units have
     /// <see cref="PointwiseScore.IsExactRefit"/> set, no Pareto k and no importance sampling warning.
+    /// Nothing shows which rows your values are for. The comparison of models therefore refuses the result if the original score
+    /// is from <see cref="BayesianLogitResult.LogLikelihood"/>. It accepts a score from <see cref="RefitFlagged"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">This is a WAIC score.</exception>
     /// <exception cref="ArgumentException">A unit is unknown or a score is invalid.</exception>
     /// <exception cref="OverflowException">A total or effective parameter count overflows.</exception>
-    public PredictiveScore WithExactRefits(IReadOnlyDictionary<int, double> elpdByUnit)
+    public PredictiveScore WithExactRefits(IReadOnlyDictionary<int, double> elpdByUnit) =>
+        Replace(elpdByUnit, Target.Study is { } study ? Target with { Study = study with { HasSuppliedValues = true } } : Target);
+
+    /// <summary>Replaces estimates with those of refits that this library checked, and that had the held-out rows from this score.</summary>
+    internal PredictiveScore WithCheckedRefits(IReadOnlyDictionary<int, double> elpdByUnit) => Replace(elpdByUnit, Target);
+
+    private PredictiveScore Replace(IReadOnlyDictionary<int, double> elpdByUnit, ScoringTarget target)
     {
         ArgumentNullException.ThrowIfNull(elpdByUnit);
         if (_logMeanLikelihood is null)
@@ -146,7 +154,7 @@ public sealed partial class PredictiveScore : IContentSource
             throw new ArgumentException($"Unknown held-out unit {remaining.Keys.First()}.", nameof(elpdByUnit));
         }
 
-        return new PredictiveScore(Target, Criterion, scores, _logMeanLikelihood);
+        return new PredictiveScore(target, Criterion, scores, _logMeanLikelihood);
     }
 
     internal static double Error(ReadOnlySpan<double> values) => values.Length < 2 ? double.NaN

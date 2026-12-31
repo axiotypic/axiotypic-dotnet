@@ -1,0 +1,371 @@
+{
+ "versions": {
+  "mpmath": "1.4.1",
+  "scipy": "1.18.1"
+ },
+ "normal": [
+  {
+   "name": "one to three",
+   "values": [
+    1,
+    2,
+    3
+   ],
+   "mean": 2.0,
+   "standardDeviation": 0.816496580927726,
+   "logLikelihood": -3.6486179374517715,
+   "scipy": {
+    "distribution": "norm",
+    "fixed": {}
+   }
+  },
+  {
+   "name": "two values",
+   "values": [
+    -1.5,
+    4.25
+   ],
+   "mean": 1.375,
+   "standardDeviation": 2.875,
+   "logLikelihood": -4.949982414907973,
+   "scipy": {
+    "distribution": "norm",
+    "fixed": {}
+   }
+  },
+  {
+   "name": "both signs",
+   "values": [
+    -3.2,
+    0.7,
+    1.1,
+    -0.4,
+    2.9,
+    5.5,
+    -1.8
+   ],
+   "mean": 0.6857142857142857,
+   "standardDeviation": 2.6914831659612997,
+   "logLikelihood": -16.863216563792804,
+   "scipy": {
+    "distribution": "norm",
+    "fixed": {}
+   }
+  },
+  {
+   "name": "one far value",
+   "values": [
+    0,
+    0,
+    0,
+    0,
+    1000000.0
+   ],
+   "mean": 200000.0,
+   "standardDeviation": 400000.0,
+   "logLikelihood": -71.59079179647397,
+   "scipy": {
+    "distribution": "norm",
+    "fixed": {}
+   }
+  },
+  {
+   "name": "offset of a billion",
+   "values": [
+    1000000004.0,
+    1000000007.0,
+    1000000013.0,
+    1000000016.0
+   ],
+   "mean": 1000000010.0,
+   "standardDeviation": 4.743416490252569,
+   "logLikelihood": -11.90278475123944,
+   "scipy": {
+    "distribution": "norm",
+    "fixed": {}
+   }
+  },
+  {
+   "name": "offset of a trillion",
+   "values": [
+    1000000000000.1,
+    1000000000000.2,
+    1000000000000.4,
+    1000000000000.3,
+    1000000000000.35
+   ],
+   "mean": 1000000000000.27,
+   "standardDeviation": 0.10772234146155721,
+   "logLikelihood": 4.046298579170482,
+   "scipy": {
+    "distribution": "norm",
+    "fixed": {}
+   }
+  },
+  {
+   "name": "negative offset",
+   "values": [
+    -1000000000000001.0,
+    -1000000000000002.0,
+    -1000000000000006.0
+   ],
+   "mean": -1000000000000003.0,
+   "standardDeviation": 2.160246899469287,
+   "logLikelihood": -6.567483161034741,
+   "scipy": {
+    "distribution": "norm",
+    "fixed": {}
+   }
+  },
+  {
+   "name": "smallest values",
+   "values": [
+    1e-310,
+    3e-310,
+    4e-310
+   ],
+   "mean": 2.66666666666667e-310,
+   "standardDeviation": 1.24721912892465e-310,
+   "logLikelihood": 2136.48457175643,
+   "scipy": null
+  },
+  {
+   "name": "largest values",
+   "values": [
+    -1.7e+308,
+    1.2e+308,
+    1.5e+308
+   ],
+   "mean": 3.333333333333333e+307,
+   "standardDeviation": 1.4429907214608908e+308,
+   "logLikelihood": -2132.945595075323,
+   "scipy": null
+  }
+ ],
+ "exponential": [
+  {
+   "name": "one to three",
+   "values": [
+    1,
+    2,
+    3
+   ],
+   "rate": 0.5,
+   "logLikelihood": -5.079441541679836,
+   "scipy": {
+    "distribution": "expon",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "one value",
+   "values": [
+    4.5
+   ],
+   "rate": 0.2222222222222222,
+   "logLikelihood": -2.504077396776274,
+   "scipy": {
+    "distribution": "expon",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "some zeros",
+   "values": [
+    0,
+    0,
+    5
+   ],
+   "rate": 0.6,
+   "logLikelihood": -4.532476871297972,
+   "scipy": {
+    "distribution": "expon",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "waiting times",
+   "values": [
+    0.3,
+    1.7,
+    0.05,
+    6.2,
+    2.4,
+    0.9,
+    3.3,
+    0.6,
+    1.1,
+    4.8
+   ],
+   "rate": 0.468384074941452,
+   "logLikelihood": -17.584666466805878,
+   "scipy": {
+    "distribution": "expon",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "wide range",
+   "values": [
+    1e-10,
+    1,
+    10000000000.0
+   ],
+   "rate": 2.9999999997e-10,
+   "logLikelihood": -68.78171592411704,
+   "scipy": {
+    "distribution": "expon",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "small values",
+   "values": [
+    1e-300,
+    5e-300
+   ],
+   "rate": 3.3333333333333335e+299,
+   "logLikelihood": 1377.3538312190913,
+   "scipy": {
+    "distribution": "expon",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "largest values",
+   "values": [
+    1e+308,
+    1.7e+308,
+    9e+307
+   ],
+   "rate": 8.33333333333333e-309,
+   "logLikelihood": -2131.13559059688,
+   "scipy": null
+  }
+ ],
+ "poisson": [
+  {
+   "name": "one to three",
+   "values": [
+    1,
+    2,
+    3
+   ],
+   "mean": 2.0,
+   "logLikelihood": -4.326023566428328,
+   "scipy": {
+    "distribution": "poisson",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "one count",
+   "values": [
+    7
+   ],
+   "mean": 7.0,
+   "logLikelihood": -1.9037903176782212,
+   "scipy": {
+    "distribution": "poisson",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "equal counts",
+   "values": [
+    5,
+    5,
+    5,
+    5
+   ],
+   "mean": 5.0,
+   "logLikelihood": -6.961208722446177,
+   "scipy": {
+    "distribution": "poisson",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "mostly zeros",
+   "values": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "mean": 0.25,
+   "logLikelihood": -2.386294361119891,
+   "scipy": {
+    "distribution": "poisson",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "many events",
+   "values": [
+    3,
+    1,
+    4,
+    1,
+    5,
+    9,
+    2,
+    6,
+    5,
+    3,
+    0,
+    5
+   ],
+   "mean": 3.6666666666666665,
+   "logLikelihood": -28.029822568070234,
+   "scipy": {
+    "distribution": "poisson",
+    "fixed": {
+     "loc": 0
+    }
+   }
+  },
+  {
+   "name": "large counts",
+   "values": [
+    1000123,
+    999871,
+    1001007
+   ],
+   "mean": 1000333.6666666666,
+   "logLikelihood": -23.836339771652042,
+   "scipy": null
+  },
+  {
+   "name": "largest counts",
+   "values": [
+    2147483647,
+    2147483647,
+    0
+   ],
+   "mean": 1431655764.6666667,
+   "logLikelihood": -1741459401.50818,
+   "scipy": null
+  }
+ ]
+}

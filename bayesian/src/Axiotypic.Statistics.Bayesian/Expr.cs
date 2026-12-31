@@ -16,7 +16,7 @@ internal enum Operation
     Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
     Phi, LogPhi, BinomialOfProbit,
     InverseCloglog, LogInverseCloglog, CloglogSurvival, LogCloglogSurvival, BinomialOfCloglog,
-    BetaShapeFromCloglog, BetaShapeFromCloglogSurvival,
+    BetaShapeFromCloglog, BetaShapeFromCloglogSurvival, BetaProbit, BetaCloglog,
     PoissonRange,
     MultivariateNormal,
     GammaLog, GammaData, InverseGammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
