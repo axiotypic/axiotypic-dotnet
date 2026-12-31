@@ -97,9 +97,9 @@ Highlighted trail
 study <- interest -> result
 ```
 
-The summary includes IDs even when you use other labels. A combined SVG written by `effects.WriteSvg` includes
-this summary, so remove sensitive IDs before sharing it. In summaries, layout errors and effect plot labels, a
-backslash appears as `\\`. Control characters, line separators, direction controls and characters forbidden in XML
+The summary includes IDs even when you use other labels. Both `view.ToContent` and `effects.WriteSvg` include the
+summary in the SVG, so remove sensitive IDs before sharing it. In summaries, layout errors and effect plot labels,
+a backslash appears as `\\`. Control characters, line separators, direction controls and characters forbidden in XML
 appear as Unicode escapes, such as `\u000A` for a line feed. The original IDs still key `view.Positions`.
 
 ## Compare adjustment with intervention
@@ -188,8 +188,9 @@ let across =
 - Captions differ between views, so the chosen pages can differ too. To compare views, pass one size to all of them.
 - If a page that you give is too small, the error gives a size that works when the layout can find one. If the
   page cannot grow to fit the caption, move distant pins closer together.
-- A line break in a label starts a new line. `WithMaximumLabelWidth` also breaks each label at spaces so that its lines
-  stay within a width in page units. A longer word keeps its full width. The outline is a little wider than the text.
+- A line break in a label starts a new line. `WithMaximumLabelWidth` wraps lines wider than the given width in page
+  units. It splits those lines at spaces and leaves one space between words on the same line. A longer word keeps
+  its full width. The outline is a little wider than the text.
 - The summary shows a label as you wrote it, with `\u000A` for a line feed. It does not show the breaks at spaces.
 
 ## Place the nodes
@@ -200,13 +201,16 @@ let across =
 - Causes go above their effects. A node goes just below its lowest cause, or further down if this makes the arrows
   shorter in total and the page has room. In a diagram from left to right, the layers are columns, and causes go to the
   left of their effects.
+- For graphs from outside your program, limit the number of nodes and arrows before drawing. A long arrow needs
+  space in memory for each layer it skips. The limit on the search for fewer crossings does not bound that space.
 - The layout orders the nodes in each layer to reduce the crossings between arrows. It prefers declaration order where
   this adds no crossing. An arrow that skips a layer can pass between the nodes there. If the layers are too wide
   or have too many arrows for a single search pass, the layout keeps the first order that fits. This can leave
   crossings that another order would avoid.
-- `Pin` fixes a center in page units from the top left, in both directions. Leave space between the nodes in a layer,
-  and more space between layers for the arrows. If the pins cause an overlap or the page is too small, `Layout` throws
-  an `InvalidOperationException`. Move a pin, enlarge the page or shorten a label.
+- `Pin` fixes a center in page units from the top left, in both directions. Free nodes can sit higher or lower than a
+  pin in the same row to fit a tall label. The same applies to wide labels in a column. Leave space between the nodes
+  in a layer and more space between layers for the arrows. If the pins conflict or the page is too small, `Layout`
+  throws an `InvalidOperationException`. Move a pin, enlarge the page or shorten a label.
 - Save `view.Positions` to reuse the centers. Pass `DagLayout.Layered(graph).WithPositions(view.Positions)` to
   `WithLayout`. The layout copies the positions and matches IDs exactly, including case. Keep the same direction,
   because these positions rarely suit the layers of the other one. An arrow can bend in other places when you reuse the

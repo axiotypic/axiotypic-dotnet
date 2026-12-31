@@ -20,7 +20,7 @@ public sealed class RefitReport : IContentSource
         Completed = attempts.Count(a => a.Status != RefitStatus.NotStarted);
         var replacements = attempts.Where(a => a.Status == RefitStatus.Succeeded)
             .ToDictionary(a => a.Original.Unit, a => a.Elpd!.Value);
-        Score = original.WithExactRefits(replacements);
+        Score = original.WithCheckedRefits(replacements);
     }
 
     /// <summary>Gets the unchanged score, including all original warnings.</summary>
@@ -36,7 +36,10 @@ public sealed class RefitReport : IContentSource
 
     /// <summary>Describes the original and replacement scores of the warned units.</summary>
     /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
-    /// <returns>The attempts, warnings about unresolved units and the revised total, which retains their original estimates.</returns>
+    /// <returns>
+    /// The attempts, whether the fits kept the inputs, warnings about unresolved units and the revised total, which retains
+    /// their original estimates.
+    /// </returns>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -48,7 +51,8 @@ public sealed class RefitReport : IContentSource
             new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
             new("Pareto k", attempt => attempt.Original.ParetoK) { Format = "G4" },
             new("Original", attempt => attempt.Original.Elpd) { Format = "G8" },
-            new("Replacement", attempt => attempt.Elpd) { Format = "G8" });
+            new("Replacement", attempt => attempt.Elpd) { Format = "G8" })
+            .WithKeptInputs(Attempts.Count(attempt => attempt.KeepsInputs), Attempts.Count, options);
         if (!IsComplete)
         {
             content = content.Add(new CalloutBlock(CalloutKind.Warning,

@@ -9,19 +9,20 @@ namespace Axiotypic.Causal.Modeling;
 /// <summary>A checked binary comparison over the original training rows, with equal weight per row.</summary>
 public sealed class OutcomePlan
 {
-    private readonly DesignMatrix _first;
-    private readonly DesignMatrix _second;
+    private readonly (DesignMatrix Rows, Contrast? Difference) _first;
+    private readonly (DesignMatrix Rows, Contrast? Difference) _second;
     private readonly IReadOnlyDictionary<SeriesValue, int>? _aliases;
 
-    internal OutcomePlan(ModelCheck report, SeriesValue first, SeriesValue second, DesignMatrix firstRows, DesignMatrix secondRows,
+    internal OutcomePlan(ModelCheck report, SeriesValue first, SeriesValue second,
+        (DesignMatrix Rows, Contrast? Difference) firstDesign, (DesignMatrix Rows, Contrast? Difference) secondDesign,
         IReadOnlyDictionary<SeriesValue, int>? aliases)
     {
         Report = report;
         TreatmentLevels = [first, second];
-        _first = firstRows;
-        _second = secondRows;
+        _first = firstDesign;
+        _second = secondDesign;
         _aliases = aliases;
-        Target = FormattableString.Invariant($"All {firstRows.RowCount} training rows, equally weighted");
+        Target = FormattableString.Invariant($"All {_first.Rows.RowCount} training rows, equally weighted");
     }
 
     /// <summary>Gets the passing outcome check with its adjustment formula.</summary>
@@ -37,7 +38,7 @@ public sealed class OutcomePlan
     public string Target { get; }
 
     /// <summary>Chooses the direction of subtraction. Supply the two observed levels in their original column type.</summary>
-    /// <exception cref="ArgumentException">A value is absent from the data or the two values are equal.</exception>
+    /// <exception cref="ArgumentException">A value is absent from the data or both values select the same level.</exception>
     public OutcomeComparison Compare(SeriesValue treated, SeriesValue control)
     {
         int index = Index(treated, nameof(treated));
@@ -47,8 +48,8 @@ public sealed class OutcomePlan
         }
 
         return index == 0
-            ? new(this, TreatmentLevels[0], TreatmentLevels[1], _first, _second)
-            : new(this, TreatmentLevels[1], TreatmentLevels[0], _second, _first);
+            ? new(this, TreatmentLevels[0], TreatmentLevels[1], _first.Rows, _second.Rows, _first.Difference)
+            : new(this, TreatmentLevels[1], TreatmentLevels[0], _second.Rows, _first.Rows, _second.Difference);
     }
 
     private int Index(SeriesValue value, string parameter)

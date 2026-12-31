@@ -69,6 +69,11 @@ public sealed partial class CompiledModel
                 "Build it from the training rows, or use the schema in the file.");
         }
 
+        if (!SameGroups(block.ProportionGroups, saved.ProportionGroups))
+        {
+            throw Mismatch($"The groups of '{block.Name}' have other keys or another order in the file.");
+        }
+
         CheckSavedDimension(block.Name, block.Dimension, saved.Dimension);
     }
 

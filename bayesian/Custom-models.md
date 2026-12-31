@@ -166,9 +166,9 @@ or the mean:
 
 - Each row needs an exact count. A [range](Likelihoods.md#fit-counts-reported-as-ranges) is refused, because its
   probability needs the formula at every count in the range.
-- To [refit without some rows](Held-out-data.md), pass the distribution to `split.Prepare`. The automatic refits,
-  such as `model.LeaveOut`, refuse it. The formula can use data that belong to particular rows, and the library cannot
-  see them.
+- To [refit without some rows](Held-out-data.md), pass the distribution to `split.Prepare`. By default, the automatic
+  refits, such as `model.LeaveOut`, refuse it. Its inputs can hold information about the held-out responses, and the
+  library cannot see it. If they do not, you can [keep them](Held-out-data.md#keep-the-inputs-of-a-regression).
 
 ### Supply log likelihoods directly
 
@@ -597,8 +597,8 @@ calculations run as a whole, among them:
 - a Gaussian process
 - a binomial likelihood of a probability that is neither
   [converted to log odds](Likelihoods.md#fit-counts-with-any-probability) nor a normal probability from `Phi`
-- a beta prior, or a gamma, exponential, Student t or half-Student t distribution, with an input that has one value per
-  element
+- a beta prior, or a gamma, inverse gamma, exponential, Student t or half-Student t distribution, with an input that has
+  one value per element
 - a multivariate normal likelihood
 - a vector of rows that two sums use, before the blocks of each sum read it
 

@@ -118,6 +118,9 @@ module ModelProgram =
 
     let proportions name dimension prior = Step(fun context -> context.Proportions(name, prior, dimension))
 
+    let proportionsBy name groups dimension prior =
+        Step(fun context -> context.ProportionsBy(name, prior, groups, dimension))
+
     let observeMultinomial name (distribution: Multinomial) (counts: MultinomialResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 

@@ -22,4 +22,6 @@ public enum TableFitError
     NotConverged,
     /// <summary>The fitted values or the generating margins failed the numerical checks.</summary>
     InvalidSolution,
+    /// <summary>The support search could not verify the complete face.</summary>
+    SupportIndeterminate,
 }

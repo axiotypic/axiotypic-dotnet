@@ -39,10 +39,7 @@ internal sealed class LayeredLayout
                 : new SizeD(Math.Max(width, ports), height);
         });
 
-        // Short arrows are easier to follow, but the pins or a small page can need every variable in its highest layer.
-        var highest = LayerAssignment.Highest(graph);
-        var shortest = LayerAssignment.Shorten(graph, highest);
-        _ranks = shortest.All(rank => highest[rank.Key] == rank.Value) ? [highest] : [shortest, highest];
+        _ranks = LayerAssignment.Choices(graph);
     }
 
     // Computing node edges and arrow lanes from centers can lose a few digits near a boundary.

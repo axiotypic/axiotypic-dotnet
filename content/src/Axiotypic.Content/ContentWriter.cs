@@ -44,6 +44,12 @@ public abstract class ContentWriter : IDisposable
         (Output, Options) = (output, options ?? ContentOptions.Default);
     }
 
+    /// <summary>Starts a writer that is part of another document, so it has no output of its own.</summary>
+    /// <param name="options">The culture and the limits.</param>
+    /// <param name="level">The level of the heading above, which the headings of each value go below.</param>
+    private protected ContentWriter(ContentOptions options, int level)
+        : this(TextWriter.Null, options) => _level = level;
+
     /// <summary>The culture, the limits and the formatters.</summary>
     public ContentOptions Options { get; }
 
@@ -52,6 +58,9 @@ public abstract class ContentWriter : IDisposable
     /// output closes it. Set it when you create the output in the same line.
     /// </summary>
     public bool CloseOutput { get; init; }
+
+    /// <summary>Whether the document has ended.</summary>
+    internal bool IsDisposed => _isDisposed;
 
     /// <summary>Gets the text.</summary>
     protected TextWriter Output { get; }
@@ -264,6 +273,15 @@ public abstract class ContentWriter : IDisposable
         _paragraph.Clear();
     }
 
+    /// <summary>Ends the line if it has text. The paragraph stays open.</summary>
+    private protected void EndOpenLine()
+    {
+        if (_line.Count > 0)
+        {
+            EndLine();
+        }
+    }
+
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_isDisposed, this);
 
     /// <summary>Writes a value, and says whether it joined the line.</summary>
@@ -347,13 +365,10 @@ public abstract class ContentWriter : IDisposable
         WriteParagraphLine(line, isFirst);
     }
 
-    private void EndParagraph()
+    /// <summary>Ends the open line and the open paragraph, if there are any.</summary>
+    internal void EndParagraph()
     {
-        if (_line.Count > 0)
-        {
-            EndLine();
-        }
-
+        EndOpenLine();
         if (_isInParagraph)
         {
             _isInParagraph = false;

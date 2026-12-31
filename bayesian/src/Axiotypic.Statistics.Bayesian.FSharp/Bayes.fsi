@@ -659,6 +659,10 @@ module ModelProgram =
     /// Declares proportions in category order. Use Functions.Log for their logarithms.
     val proportions: name: string -> dimension: Dimension -> prior: Dirichlet -> Step<Expr>
 
+    /// Declares one vector of category proportions per group.
+    val proportionsBy:
+        name: string -> groups: GroupIndex -> dimension: Dimension -> prior: Dirichlet -> Step<GroupedProportions>
+
     /// Adds one joint log probability per row of counts.
     val observeMultinomial: name: string -> distribution: Multinomial -> counts: MultinomialResponse -> Step<unit>
 
@@ -747,7 +751,9 @@ module ModelProgram =
     /// Choose one profile (a row of predictor values) per coefficient. Encode the profiles with the training
     /// schema. Their rows must be linearly independent so that the log odds determine a unique set of coefficients.
     /// <c>InducedPrior.Logit</c> uses independent beta priors on the profile probabilities. The resulting coefficients
-    /// can be correlated. Use them with <c>Link.Logit</c> and the same schema.
+    /// can be correlated. Use them with <c>Link.Logit</c> and the same schema. For another link, use
+    /// <c>InducedPrior.Probit</c> with <c>Functions.Phi</c>, or <c>InducedPrior.Cloglog</c> with
+    /// <c>Functions.InverseCloglog</c>.
     /// <para>
     /// Here the dose is centered at 20. The log odds at doses 10 and 30 are a − 10b and a + 10b. The intercept a
     /// is their average and the slope b is their difference (high minus low) divided by 20. The two prior means

@@ -288,7 +288,6 @@ internal sealed class TreeBuilder
 
         var total = sum + correction;
         var prediction = constant && _l1 == 0 && _l2 == 0 && weight >= _minWeight ? first : LeafValue(total, weight);
-        var residual = Math.FusedMultiplyAdd(-weight, prediction, sum) + correction;
         var final = prediction;
         if (shrinkage != 0)
         {
@@ -303,19 +302,28 @@ internal sealed class TreeBuilder
             return;
         }
 
-        // Lay out the targets once in leaf order for sequential access in every histogram.
+        // Lay out the targets once in leaf order for sequential access in every histogram. Add up the distances from the prediction
+        // rather than the targets, so that a large common offset adds no rounding error.
+        sum = 0;
+        correction = 0;
+        var magnitude = 0.0;
+        var largest = 0.0;
         for (var i = start; i < start + count; i++)
         {
-            _centered[i] = _targets[_rows[i]] - prediction;
-        }
-
-        if (_isWeighted)
-        {
-            for (var i = start; i < start + count; i++)
+            var row = _rows[i];
+            var distance = _targets[row] - prediction;
+            largest = Math.Max(largest, Math.Abs(distance));
+            if (_isWeighted)
             {
-                _leafWeights[i] = _scaledWeights[_rows[i]];
-                _centered[i] *= _leafWeights[i];
+                _leafWeights[i] = _scaledWeights[row];
+                distance *= _leafWeights[i];
             }
+
+            _centered[i] = distance;
+            magnitude += Math.Abs(distance);
+            var next = sum + distance;
+            correction += Math.Abs(sum) >= Math.Abs(distance) ? (sum - next) + distance : (distance - next) + sum;
+            sum = next;
         }
 
         if (_scaledSizes is not null)
@@ -325,6 +333,14 @@ internal sealed class TreeBuilder
                 _leafSizes[i] = _scaledSizes[_rows[i]];
             }
         }
+
+        var residual = sum + correction;
+
+        // Each side of a split pays the penalties on the prediction, so take off what the node paid once. The prediction is rounded, so
+        // also take off what the exact one would save.
+        var paid = _l1 == 0 && _l2 == 0 ? 0
+            : (((2 * _l1) + (_l2 * Math.Abs(prediction))) * Math.Abs(prediction)) + Move(residual, weight, prediction, 0).Gain;
+        var whole = new Whole(weight, prediction, residual, paid, ((count / 2.0) + 64) * Epsilon, magnitude, largest);
 
         // Within a column each worker adds rows in training order. Compare the completed results
         // in column order, so a tie can never depend on the order the workers finished.
@@ -343,13 +359,13 @@ internal sealed class TreeBuilder
         var best = _splits[0];
         foreach (var split in _splits)
         {
-            if (Rank(split.Gain) > Rank(best.Gain))
+            if (best.LosesTo(split.Gain, split.Error))
             {
                 best = split;
             }
         }
 
-        if (best.Gain > _minGain)
+        if (best.Gain - best.Error > _minGain)
         {
             _queue.Enqueue(new Leaf(index, start, depth, prediction, best), (-Rank(best.Gain), best.Column, best.Cut, index));
         }
@@ -359,16 +375,15 @@ internal sealed class TreeBuilder
             _workers.CancellationToken.ThrowIfCancellationRequested();
             var column = _candidates[candidate];
             _splits[candidate] = _columns[column].Categories is null
-                ? BestSplit(column, start, count, weight, total, prediction, residual)
-                : BestCategorySplit(column, start, count, weight, prediction, residual);
+                ? BestSplit(column, start, count, whole)
+                : BestCategorySplit(column, start, count, whole);
         }
     }
 
-    // With two labels, different splits often have equal gains. A weight and the same number of copies then round differently, and
-    // so can two processors. Drop the last 16 bits of a gain, so that the order of the columns and cuts decides a tie. Regression
-    // compares every bit, which keeps the models that it already gives.
-    private double Rank(double gain) => _curvatures is null ? gain
-        : BitConverter.Int64BitsToDouble((BitConverter.DoubleToInt64Bits(gain) + 0x8000) & ~0xFFFFL);
+    // The queue needs one order for all the leaves, so it cannot allow for the rounding error of each gain. Drop the last 16 bits of
+    // a gain instead, so that the order of the columns, cuts and nodes decides most ties.
+    private static double Rank(double gain) =>
+        BitConverter.Int64BitsToDouble((BitConverter.DoubleToInt64Bits(gain) + 0x8000) & ~0xFFFFL);
 
     // Only a tree without splits can have less weight than the limit.
     private double LeafValue(double sum, double weight) =>
@@ -396,8 +411,41 @@ internal sealed class TreeBuilder
             : (-center, distance * ((2 * (_l1 - slope)) - (curvature * distance)));
     }
 
+    // How much a split lowers the squared error, and a bound for the rounding error of that. The deviation is the distance of the
+    // sum of one side from its share of the whole. Most splits lose to the best one without the bound, which is then 0.
+    private static (double Gain, double Error) PlainGain(double deviation, double sumError, double left, double right, in Split best)
+    {
+        // A scaled weight can be too small to invert or to square the deviation first.
+        var size = Math.Abs(deviation);
+        var gain = size * ((size / left) + (size / right));
+        return (gain, best.LosesTo(gain, 0) ? ((2 * size) + sumError) * ((sumError / left) + (sumError / right)) : 0);
+    }
+
+    // The same for the penalized error. The sums are those of the distances from the prediction. Shrinkage acts as extra rows at the
+    // prediction. Without a split those rows would cost nothing.
+    private (double Gain, double Error) PenalizedGain(double leftSum, double leftWeight, double rightSum, double rightWeight,
+        double shrinkage, in Whole whole, in Split best)
+    {
+        var left = Move(leftSum, leftWeight, whole.Prediction, shrinkage);
+        var right = Move(rightSum, rightWeight, whole.Prediction, shrinkage);
+        var gain = left.Gain + right.Gain - whole.Paid;
+        if (!best.LosesTo(gain, 0))
+        {
+            return (gain, 0);
+        }
+
+        // An error e in the sum of a side changes its gain by at most e (2 |step| + e / (weight + L2 + shrinkage)). The penalties
+        // enter the same difference as the sum, so count their rounding with it.
+        var penalties = 4 * Epsilon * (_l1 + (_l2 * Math.Abs(whole.Prediction)));
+        var leftError = whole.SumError(leftWeight) + penalties;
+        var rightError = whole.SumError(rightWeight) + penalties;
+        return (gain, (leftError * ((2 * Math.Abs(left.Step)) + (leftError / (leftWeight + _l2 + shrinkage))))
+            + (rightError * ((2 * Math.Abs(right.Step)) + (rightError / (rightWeight + _l2 + shrinkage))))
+            + (4 * Epsilon * whole.Paid));
+    }
+
     // The weight is the number of rows if every row counts once.
-    private Split BestSplit(int column, int start, int count, double weight, double total, double prediction, double residual)
+    private Split BestSplit(int column, int start, int count, Whole whole)
     {
         var data = _columns[column];
         var codes = data.Codes;
@@ -507,27 +555,24 @@ internal sealed class TreeBuilder
                 }
 
                 double gain;
+                double error;
                 if (_l1 == 0 && _l2 == 0)
                 {
                     // Between-group sum of squares. Center before summing to preserve small
                     // differences between the means of two groups with a large common offset.
-                    var deviation = _isWeighted && other < n
-                        ? otherSum - (other * (residual / weight))
-                        : centeredSum - (n * (residual / weight));
-                    // A scaled weight can be too small to invert or to square the deviation first.
-                    gain = _isWeighted ? deviation * (deviation / n + deviation / other)
-                        : deviation * deviation * ((1.0 / n) + (1.0 / other));
+                    var (sum, side) = _isWeighted && other < n ? (otherSum, other) : (centeredSum, n);
+                    var deviation = sum - (side * (whole.Residual / whole.Weight));
+                    (gain, error) = PlainGain(deviation, whole.SumError(side), n, other, best);
                 }
                 else
                 {
-                    var a = centeredSum + (n * prediction);
-                    var b = _isWeighted ? otherSum + (other * prediction) : total - a;
-                    gain = Score(a, n) + Score(b, other) - Score(total, weight);
+                    (gain, error) = PenalizedGain(centeredSum, n, _isWeighted ? otherSum : whole.Residual - centeredSum, other, 0,
+                        whole, best);
                 }
 
-                if (Rank(gain) > Rank(best.Gain))
+                if (best.LosesTo(gain, error))
                 {
-                    best = new Split(column, cut, rows, missingLeft, gain);
+                    best = new Split(column, cut, rows, missingLeft, gain, error);
                 }
             }
         }
@@ -542,7 +587,7 @@ internal sealed class TreeBuilder
     //
     // The numbers of the categories must not affect the result. Every sum therefore follows an order that depends only on the
     // rows, and no cut separates categories with equal means. Such a cut has the largest gain only if the limits rule out others.
-    private Split BestCategorySplit(int column, int start, int count, double weight, double prediction, double residual)
+    private Split BestCategorySplit(int column, int start, int count, Whole whole)
     {
         var codes = _columns[column].Codes;
         Span<Category> bins = stackalloc Category[BinnedColumn.Missing + 1];
@@ -651,27 +696,23 @@ internal sealed class TreeBuilder
                 }
 
                 double gain;
+                double error;
                 if (_l1 == 0 && _l2 == 0)
                 {
                     // As in a split on numbers, with the shrinkage added to the weight of each side. The two sides are equally far
                     // from the center of the node, so take the distance from the lighter one.
-                    var deviation = right.Weight < left.Weight
-                        ? right.Sum - (right.Weight * (residual / weight))
-                        : left.Sum - (left.Weight * (residual / weight));
-                    gain = deviation * ((deviation / (left.Weight + _shrinkage)) + (deviation / (right.Weight + _shrinkage)));
+                    var (sum, side) = right.Weight < left.Weight ? (right.Sum, right.Weight) : (left.Sum, left.Weight);
+                    var deviation = sum - (side * (whole.Residual / whole.Weight));
+                    (gain, error) = PlainGain(deviation, whole.SumError(side), left.Weight + _shrinkage, right.Weight + _shrinkage, best);
                 }
                 else
                 {
-                    // Shrinkage acts as extra rows at the prediction of the node. Without a split those rows would cost nothing.
-                    // After a split both sides pay the penalties, so take off what the node paid once.
-                    gain = Move(left.Sum, left.Weight, prediction, _shrinkage).Gain
-                        + Move(right.Sum, right.Weight, prediction, _shrinkage).Gain
-                        - (((2 * _l1) + (_l2 * Math.Abs(prediction))) * Math.Abs(prediction));
+                    (gain, error) = PenalizedGain(left.Sum, left.Weight, right.Sum, right.Weight, _shrinkage, whole, best);
                 }
 
-                if (Rank(gain) > Rank(best.Gain))
+                if (best.LosesTo(gain, error))
                 {
-                    best = new Split(column, cut, left.Count, missingLeft, gain);
+                    best = new Split(column, cut, left.Count, missingLeft, gain, error);
                 }
             }
         }
@@ -692,10 +733,16 @@ internal sealed class TreeBuilder
         return best with { LeftBins = leftBins };
     }
 
-    private double Score(double sum, double weight)
+    // The totals of a node before a split. The residual is the sum of the distances from the prediction, times their weights. The
+    // magnitude is the sum of the sizes of those terms, and the largest is the longest distance.
+    private readonly record struct Whole(double Weight, double Prediction, double Residual, double Paid, double RelativeError,
+        double Magnitude, double Largest)
     {
-        var size = Math.Max(0, Math.Abs(sum) - _l1);
-        return size * (size / (weight + _l2));
+        // Bounds the rounding error in the sum of one side. Each addition can be wrong by half an epsilon, so the error is at most
+        // about half the number of rows times the sum of their sizes. The targets of a boosted tree are themselves rounded, so allow
+        // for some more operations. The sum of the sizes is at most the magnitude, and at most the weight of the side times the
+        // largest distance. The second limit keeps the gain from a very light side.
+        internal double SumError(double weight) => RelativeError * Math.Min(Magnitude, weight * Largest);
     }
 
     // The rows of one category in a node, or of several.
@@ -740,8 +787,15 @@ internal sealed class TreeBuilder
         internal double Sum;
     }
 
-    private readonly record struct Split(int Column, int Cut, int LeftCount, bool MissingLeft, double Gain,
-        CategoryBins LeftBins = default);
+    private readonly record struct Split(int Column, int Cut, int LeftCount, bool MissingLeft, double Gain, double Error,
+        CategoryBins LeftBins = default)
+    {
+        // Different splits often have equal gains, above all with two labels or few distinct targets. Their sums can round
+        // differently, and so can a weight and the same number of copies, or two processors. A later split therefore needs a lead that
+        // rounding cannot explain, so that the order of the columns and cuts decides a tie. No split has a gain and an error of 0, so
+        // the first split must beat that in the same way.
+        internal bool LosesTo(double gain, double error) => gain - error > Gain + Error;
+    }
 
     // The center is the prediction of the leaf before any shrinkage, in the units of the scaled targets.
     private readonly record struct Leaf(int Node, int Start, int Depth, double Center, Split Split);

@@ -13,10 +13,9 @@ let visits =
         ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
         ReadOnlySeries.Create([| 5.; 8.; 6.; 7.; 6. |], "score")
     )
+let groups = visits |> Frame.withColumn (site.Trim()) |> Frame.groupByColumns [ site ]
 let result =
-    visits
-    |> Frame.withColumn (site.Trim())
-    |> Frame.groupByColumns [ site ]
+    groups
     |> Frame.summarize
         [
             score.Sum()
@@ -36,4 +35,6 @@ check "score_variance" [| 1.; 2. |]
 check "score_standard_deviation" [| 1.; sqrt 2. |]
 check "score_median" [| 6.; 7. |]
 check "score_quantile" [| 5.5; 6.5 |]
+if Seq.toArray (groups.RunningTotal(score)) <> [| 5.; 8.; 14.; 12.; 18. |] then
+    failwith "Unexpected running total by site"
 Console.WriteLine("Score medians for A and B are 6 and 7.")

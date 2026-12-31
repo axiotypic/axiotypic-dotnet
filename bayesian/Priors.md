@@ -16,6 +16,7 @@ coordinate from the values that the distribution allows. It adds the change of v
 | `HalfNormal` | Positive | Logarithm |
 | `HalfStudentT` | Positive | Logarithm |
 | `Gamma`, `Exponential` | Positive | Logarithm |
+| `InverseGamma` | Positive | Logarithm |
 | `LogNormal` | Positive | Logarithm |
 | `Beta` | Between 0 and 1 | Log odds |
 | `Uniform(a, b)` | Between fixed bounds a and b | Log odds of (x − a)/(b − a) |
@@ -46,7 +47,8 @@ coefficient positive, including the intercept.
 
 `Gamma(shape, rate)` has mean `shape / rate` and variance `shape / rate²`. The rate is the reciprocal of the scale.
 `Exponential(rate)` uses the same calculation and random draws as `Gamma(1, rate)`. At rate 2, the mean waiting time
-is 1/2 and the chance of waiting longer than one time unit is exp(−2).
+is 1/2 and the chance of waiting longer than one time unit is exp(−2). `InverseGamma(shape, scale)` takes
+[a scale](#use-an-inverse-gamma-prior-for-a-length-scale).
 
 `StudentT(degreesOfFreedom, location, scale)` puts more probability far from its center than a normal distribution
 does. A distant observation then has less influence on the fitted location. With ν degrees of freedom and scale s,
@@ -74,6 +76,58 @@ let errors =
     }
     |> build
 ```
+
+## Use an inverse gamma prior for a length scale
+
+A value has an `InverseGamma(shape, scale)` distribution if its reciprocal has a `Gamma` distribution with the same
+shape, and with the scale as its rate. The density at x is proportional to x^(−shape − 1) exp(−scale/x). As x approaches
+zero it falls faster than any power of x, so tiny values are very unlikely. The upper tail is longer.
+
+That suits the length scale of [a curve](Curves.md#choose-the-interval-and-the-number-of-functions). When the length
+scale is much shorter than the gaps between distinct inputs, the data tell us little about how short it is. Use the
+prior to express which short scales are plausible. This one puts about 95% of its probability between 2.5 and 6.5:
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+
+var curves = new Model();
+var length = curves.Parameter("length", new InverseGamma(shape: 17, scale: 65));
+
+// A length scale is below 2.5 if its reciprocal is above 1 / 2.5.
+var reciprocal = new GammaDistribution(shape: 17, rate: 65);
+var below = reciprocal.UpperProbability(1 / 2.5); // 0.025
+var above = reciprocal.CumulativeProbability(1 / 6.5); // 0.027
+```
+
+```fsharp
+open Axiotypic.Statistics.Distributions
+
+let curves =
+    bayes {
+        let! length = parameter "length" (InverseGamma(shape = 17., scale = 65.))
+        return length
+    }
+
+// A length scale is below 2.5 if its reciprocal is above 1 / 2.5.
+let reciprocal = GammaDistribution(shape = 17., rate = 65.)
+let below = reciprocal.UpperProbability(1. / 2.5) // 0.025
+let above = reciprocal.CumulativeProbability(1. / 6.5) // 0.027
+```
+
+To fit your own range, change the two inputs until both probabilities suit you. Doubling the scale doubles every
+quantile. A larger shape, with the scale raised in proportion, makes the range narrower.
+
+- **The mean** is scale/(shape − 1), and exists only for a shape above 1. With a smaller shape its integral is infinite.
+  `PredictExpectedResponse` then throws `ArithmeticException`, and the message says why. `Simulate` needs no mean.
+- **A draw can overflow** if the shape is far below 1, because the upper tail is then so long. With a shape of 0.01 and
+  a scale of 1, about one draw in 1,200 is above the largest `double`. `SamplePrior` and `Simulate` then throw
+  `ArithmeticException`. They do not draw again, because leaving out the largest values would bias the sample.
+- **The variance** is scale²/((shape − 1)² (shape − 2)), and exists only for a shape above 2.
+- **An average of draws is always a number**, even where the mean or variance does not exist. Without a mean, it does not
+  settle as you add draws. `Summary` reports such averages without a warning, so read its quantiles instead.
+- **The mode** is scale/(shape + 1), and exists for every shape.
+
+For example, `InverseGamma(3, 1)` has mean 0.5 and variance 0.25.
 
 ## Use a uniform prior
 
@@ -253,8 +307,9 @@ counts must still be whole numbers.
   centering and categories as the observations.
 - **Center the predictors.** The prior means the same with or without centering, but uncentered predictors usually make
   the intercept and slope strongly correlated, and the sampler then learns less from each draw.
-- **Use the logit link.** With `InducedPrior.Logit`, the probability of success at each profile has the stated beta
-  distribution. Another link gives different probabilities for the same coefficients.
+- **Match the link.** Use `InducedPrior.Logit` with `Link.Logit` or `Functions.Logistic`, `InducedPrior.Probit` with
+  `Functions.Phi`, and `InducedPrior.Cloglog` with `Functions.InverseCloglog`. The probability of success at each profile
+  then has the stated beta distribution. Another link gives different probabilities for the same coefficients.
 - **Check the prior for the coefficients.** `prior.Solve([0.3, 0.8])` gives the intercept and slope at which the chances
   are 0.3 and 0.8. `model.SamplePrior` draws from the prior, and `prior.LogDensity` gives its log density.
 
