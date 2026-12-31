@@ -5,6 +5,7 @@ module Axiotypic.Statistics.Bayesian.FSharp.Tests.CrossValidationTests
 
 open System
 open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Xunit
 
 let private options = NutsOptions(7210UL, Chains = 2, Warmup = 100, Draws = 100)
@@ -106,3 +107,66 @@ let ``An invalid visit prediction and cancellation keep each excluded unit with 
     )
     Assert.IsType<ArgumentException>(report.Attempts[0].Failure) |> ignore
     Assert.All(report.Pointwise, fun unit -> Assert.False(unit.Elpd.HasValue))
+
+[<Fact>]
+let ``A regression keeps its predictor in cross-validation, single refits and influence reports`` () =
+    let token = TestContext.Current.CancellationToken
+    let x = [| -2.; -1.; 0.; 1.; 2.; 3. |]
+    let model =
+        bayes {
+            let! a = parameter "a" (Normal(0., 2.))
+            let! b = parameter "b" (Normal(0., 2.))
+            let mean = a + b * Expr.Constant(ReadOnlySpan x)
+            do! observeValues "y" (Normal(mean, 1.)) [| -1.2; -0.4; 0.3; 0.2; 1.4; 3.1 |]
+        }
+        |> build
+
+    let folds = [| 0; 1; 0; 1; 0; 1 |]
+    let refused =
+        Assert.Throws<InvalidOperationException>(fun () ->
+            model.CrossValidate("y", ReadOnlySpan folds, options, checks = checks) |> ignore)
+    Assert.StartsWith("Rebuild row-dependent inputs", refused.Message)
+
+    let report =
+        model.CrossValidate(
+            "y",
+            ReadOnlySpan folds,
+            options,
+            HeldOutInputs.KeepAsFitted,
+            units = folds,
+            workers = 2,
+            checks = checks,
+            cancellationToken = token
+        )
+    Assert.True(report.IsComplete)
+    Assert.Equal(2, report.Pointwise.Count)
+    Assert.Contains("Each fit kept the priors and inputs of the full model", string report)
+
+    let target = ObservationTarget("y", ReadOnlySpan [| "a"; "b"; "c"; "d"; "e"; "f" |], "measurement", "known x")
+    model.IdentifyObservations target
+    let full = model.Sample(options, cancellationToken = token)
+    let loo = model.LogLikelihood(full, "y", token).Loo(token)
+    let refit = model.LeaveOut(loo, 5, HeldOutInputs.KeepAsFitted)
+    let fit =
+        refit.Training.Sample(NutsOptions(7305UL, Chains = 2, Warmup = 100, Draws = 100), cancellationToken = token)
+    Assert.True(Double.IsFinite(refit.LogPredictiveDensity(fit, token)))
+
+    let quantity = InfluenceTarget(target, "b", "change per unit of x")
+    let influence (build: RefitSplit -> RefitModel) =
+        loo.Influence(
+            full,
+            quantity,
+            ReadOnlySpan [| "f" |],
+            NutsOptions(7300UL, Chains = 2, Warmup = 100, Draws = 100),
+            Func<_, _> build,
+            checks = checks,
+            cancellationToken = token
+        )
+    let kept = influence (fun split -> model.LeaveOut(split, HeldOutInputs.KeepAsFitted))
+    let omitted = Assert.IsType<ElementSummary> kept.Rows[0].Omitted
+    Assert.Equal(fit["b"].Summary().Mean, omitted.Mean)
+    let plain = influence (fun split -> model.LeaveOut split)
+    Assert.Equal(RefitStatus.Failed, plain.Rows[0].Attempt.Status)
+
+    let flagged = model.RefitFlagged(loo, NutsOptions(7300UL), HeldOutInputs.KeepAsFitted, workers = 2, checks = checks)
+    Assert.True(flagged.IsComplete)

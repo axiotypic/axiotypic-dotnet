@@ -15,6 +15,9 @@
     <ProjectReference Include="../../src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <!-- The guide starts with a data frame. Only the tests may need Numerics. The library depends on nothing. -->
     <ProjectReference Include="../../../numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <!-- One example writes a figure as PNG. -->
+    <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj" />
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
   </ItemGroup>
 </Project>

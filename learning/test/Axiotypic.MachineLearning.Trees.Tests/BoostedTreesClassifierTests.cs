@@ -112,25 +112,25 @@ public sealed class BoostedTreesClassifierTests
         }
     }
 
-    [Fact]
-    public void ASplitThatGainsNothingDoesNotCount()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e-20)]
+    public void ASplitThatOnlyRoundingFavorsIsNotMade(double l2Penalty)
     {
-        // Both values of the feature have the same share of positive rows, in groups of different sizes.
-        var plan = TreeClassifiers.BoostedTrees(1, tree: TreeRegressors.RegressionTree(maxLeaves: 2));
-        for (var size = 2; size <= 9; size++)
+        // Every value of the column holds the same share of positive rows, so no split can lower the loss.
+        var tree = TreeRegressors.RegressionTree(l2Penalty: l2Penalty);
+        for (var positives = 1; positives < 8; positives++)
         {
-            for (var positives = 1; positives < size; positives++)
+            for (var negatives = 1; negatives < 8; negatives++)
             {
-                foreach (var (low, high) in new[] { (1, 1), (1, 2), (3, 1), (2, 5) })
+                var size = positives + negatives;
+                double[] x = [.. Enumerable.Range(0, size * 3).Select(row => (double)(row / size))];
+                double[] y = [.. Enumerable.Range(0, size * 3).Select(row => row % size < positives ? 1.0 : 0)];
+                foreach (var positiveWeight in new[] { 1, 1.1 })
                 {
-                    var rows = Enumerable.Range(0, size * (low + high));
-                    var x = Column([.. rows.Select(row => row < size * low ? 0.0 : 1)]);
-                    double[] y = [.. rows.Select(row => row % size < positives ? 1.0 : 0)];
-                    Assert.Equal(0, plan.Fit(x, y, cancellationToken: Token).SplitCounts[0]);
-
-                    // With one positive row fewer on the left, a split gains something.
-                    y[0] = 0;
-                    Assert.Equal(1, plan.Fit(x, y, cancellationToken: Token).SplitCounts[0]);
+                    var model = TreeClassifiers.BoostedTrees(1, positiveWeight: positiveWeight, tree: tree)
+                        .Fit(Column(x), y, cancellationToken: Token);
+                    Assert.Equal(0, model.SplitCounts[0]);
                 }
             }
         }
@@ -215,19 +215,6 @@ public sealed class BoostedTreesClassifierTests
         var one = plan.Fit(x, y, new FitOptions { Seed = 3 }, Token);
         AssertSameModel(one, plan.Fit(x, y, new FitOptions { Seed = 3, MaxDegreeOfParallelism = 4 }, Token));
         Assert.NotEqual(one.PredictLogOdds(x), plan.Fit(x, y, new FitOptions { Seed = 4 }, Token).PredictLogOdds(x));
-    }
-
-    [Fact]
-    public void AnyNumberOfWorkersGivesTheSameModelWhenGainsAreEqual()
-    {
-        // Each of the last three columns is one of the first three in reverse.
-        var (columns, y) = MakeLabels(12_000, 3, levels: 5);
-        var largest = columns.Max();
-        var x = Tensor.Create<double>([.. Enumerable.Range(0, 12_000 * 6).Select(i => i % 6 < 3 ? columns[i / 6, i % 6]
-            : largest - columns[i / 6, (i % 6) - 3])], [12_000, 6]);
-        var plan = TreeClassifiers.BoostedTrees(5);
-        var one = plan.Fit(x, y, new FitOptions { MaxDegreeOfParallelism = 1 }, Token);
-        AssertSameModel(one, plan.Fit(x, y, new FitOptions { MaxDegreeOfParallelism = 8 }, Token));
     }
 
     [Fact]

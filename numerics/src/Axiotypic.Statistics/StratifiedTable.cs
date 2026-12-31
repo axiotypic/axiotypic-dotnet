@@ -4,6 +4,10 @@
 namespace Axiotypic.Statistics;
 
 /// <summary>Tests for association in independent strata with aligned categories and fixed margins.</summary>
+/// <remarks>
+/// See "Cochran-Mantel-Haenszel Statistics" in <see href="https://support.sas.com/documentation/onlinedoc/stat/141/freq.pdf">
+/// the FREQ procedure of SAS</see>.
+/// </remarks>
 public static class StratifiedTable
 {
     /// <summary>Returns the Mantel–Haenszel common odds ratio, signed sum of observed minus expected

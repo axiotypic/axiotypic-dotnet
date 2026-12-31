@@ -41,10 +41,14 @@ public sealed class SamplingFinding
     };
 
     /// <summary>Shows the subject, diagnostic, value, limit and advice using the invariant culture.</summary>
+    /// <remarks>
+    /// The text rounds the value: three decimals for R-hat, two for E-BFMI, and a whole number for ESS and counts. If that would
+    /// hide which side of the limit the value is on, the text shows more digits. <see cref="Value"/> holds them all.
+    /// </remarks>
     public override string ToString()
     {
         var subject = Quantity is null ? string.Create(CultureInfo.InvariantCulture, $"Chain {Chain}") : PlanText.Escape(Quantity.Name);
-        var value = double.IsNaN(Value) ? "undefined" : Value.ToString(CultureInfo.InvariantCulture);
+        var value = double.IsNaN(Value) ? "undefined" : Value.ToString(ValueFormat(), CultureInfo.InvariantCulture);
         return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
     }
 
@@ -52,12 +56,39 @@ public sealed class SamplingFinding
     internal RichText Describe(ContentOptions options)
     {
         var subject = Quantity is null ? options.Text($"Chain {Chain}") : Quantity.Name;
-        var value = double.IsNaN(Value) ? "undefined" : options.Text($"{Value}");
+        var value = double.IsNaN(Value) ? "undefined" : ContentNumbers.Show(Value, ValueFormat(), options);
         return subject + options.Text($": {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
     }
 
-    private string Bound => Diagnostic is SamplingDiagnostic.Divergences or SamplingDiagnostic.MaximumDepthHits
-        or SamplingDiagnostic.RankNormalizedRHat ? "maximum" : "minimum";
+    private string Bound => HasMaximum ? "maximum" : "minimum";
+
+    private bool HasMaximum => Diagnostic is SamplingDiagnostic.Divergences or SamplingDiagnostic.MaximumDepthHits
+        or SamplingDiagnostic.RankNormalizedRHat;
+
+    /// <summary>The format with the fewest digits, from the usual number up, that still shows the value past its limit.</summary>
+    private string ValueFormat()
+    {
+        // The estimates vary between runs, so more digits than these say nothing about the model.
+        var decimals = Diagnostic switch
+        {
+            SamplingDiagnostic.RankNormalizedRHat => 3,
+            SamplingDiagnostic.Ebfmi => 2,
+            _ => 0,
+        };
+        for (; decimals <= 15; decimals++)
+        {
+            var format = "F" + decimals.ToString(CultureInfo.InvariantCulture);
+            // Compare the number that a reader sees. It can be on the limit, or on the other side of a limit with more digits.
+            var shown = double.Parse(Value.ToString(format, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            if (HasMaximum ? shown > Limit : shown < Limit)
+            {
+                return format;
+            }
+        }
+
+        // The shortest text that gives the same double when read, so it differs from the limit.
+        return "R";
+    }
 
     internal static string Name(SamplingDiagnostic diagnostic) => diagnostic switch
     {

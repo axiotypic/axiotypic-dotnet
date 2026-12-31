@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
@@ -25,12 +27,61 @@ public sealed partial class Model
     /// <exception cref="OverflowException">The seed range or total score overflows.</exception>
     public CrossValidationReport CrossValidate(string name, ReadOnlySpan<int> folds, NutsOptions options,
         IReadOnlyList<int>? units = null, Func<ValidationSplit, ValidationModel>? rebuild = null, int workers = 1,
-        SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
+        SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        FitFolds(name, folds, options, HeldOutInputs.Refuse, units, rebuild, workers, checks, progress, cancellationToken);
+
+    /// <summary>Fits this model once per excluded fold, with a choice for its priors and inputs, and scores each unit.</summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="folds">One key per row. Each fit leaves out the rows with one key.</param>
+    /// <param name="options">The settings of each fit. Its seed is options.Seed plus the zero-based fold position.</param>
+    /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
+    /// <param name="units">One key per row. Rows with the same key get one joint score. Omit it to score each row.</param>
+    /// <param name="workers">The most fits at the same time.</param>
+    /// <param name="checks">Sampling limits, or null for the default limits.</param>
+    /// <param name="progress">Optional synchronous, serialized reports from worker threads. The callback must not throw.</param>
+    /// <param name="cancellationToken">Stops the remaining work. The report has the completed work.</param>
+    /// <returns>The attempts and scores. The report says if the fits kept the priors and inputs.</returns>
+    /// <remarks>
+    /// With <see cref="HeldOutInputs.KeepAsFitted"/> you need no function that builds the model again. This also accepts a
+    /// <see cref="CustomDistribution"/>, a <see cref="CustomCountDistribution"/> and
+    /// <see cref="ObserveLogLikelihoods"/>. The term of a row must use the response of that row only.
+    /// <para>
+    /// The score is fair only if no prior or input was calculated from the responses. The model cannot check this. For
+    /// example, a predictor that holds the average response of each group carries the held-out responses into every fit,
+    /// and the score is then too high.
+    /// </para>
+    /// <para>
+    /// If you leave out all rows of a group, its effect has only its prior in that fit. The score then averages over the
+    /// effects that a new group could have. A group whose effect has no prior stops the fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The response, partition, choice, worker count or a fit setting is invalid.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The model has a factor from <see cref="AddLogDensity"/>, a joint Gaussian process observation, more than one set of
+    /// observations or several values per row. With <see cref="HeldOutInputs.Refuse"/>, an input has one value per row.
+    /// </exception>
+    /// <exception cref="OverflowException">The seed range or total score overflows.</exception>
+#pragma warning disable RS0026 // The required choice separates the overloads. No call without it can select this one.
+    [OverloadResolutionPriority(-1)] // A default argument by position keeps the meaning that it had before the choice.
+    public CrossValidationReport CrossValidate(string name, ReadOnlySpan<int> folds, NutsOptions options, HeldOutInputs inputs,
+        IReadOnlyList<int>? units = null, int workers = 1, SamplingCheckOptions? checks = null,
+        Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+    {
+        CheckChoice(inputs);
+        return FitFolds(name, folds, options, inputs, units, null, workers, checks, progress, cancellationToken);
+    }
+
+    private CrossValidationReport FitFolds(string name, ReadOnlySpan<int> folds, NutsOptions options, HeldOutInputs inputs,
+        IReadOnlyList<int>? units, Func<ValidationSplit, ValidationModel>? rebuild, int workers, SamplingCheckOptions? checks,
+        Action<RefitProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Check(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
-        var target = ValidationTarget(name);
+        var target = ValidationTarget(name, inputs);
 
         if (folds.Length != target.Data!.Length)
         {
@@ -50,7 +101,7 @@ public sealed partial class Model
             throw new ArgumentException("Supply one scoring unit per observation.", nameof(units));
         }
 
-        rebuild ??= AutomaticRefit(target);
+        rebuild ??= AutomaticRefit(target, inputs);
 
         // The held-out likelihood uses the compact row order within each fold.
         var positions = new int[assignments.Length];
@@ -83,7 +134,7 @@ public sealed partial class Model
         }
 
         RefitJob.Run(jobs, workers, checks, progress, RefitStatus.Scoring, Prepare, cancellationToken);
-        return new CrossValidationReport(attempts, pointwise);
+        return new CrossValidationReport(attempts, pointwise, inputs == HeldOutInputs.KeepAsFitted);
 
         (CompiledModel, Action<Posterior>) Prepare(int slot)
         {
@@ -109,17 +160,27 @@ public sealed partial class Model
         }
     }
 
-    private ScoringTarget ValidationTarget(string name)
+    private ScoringTarget ValidationTarget(string name, HeldOutInputs inputs = HeldOutInputs.Refuse)
     {
         var observed = _observations.FirstOrDefault(o => o.Name == name)
             ?? throw new ArgumentException("Supply a named observation.", nameof(name));
+        if (inputs == HeldOutInputs.KeepAsFitted)
+        {
+            // A Gaussian process also fails the next check, which would not name it.
+            RequireSeparateRows();
+        }
+
+        RequireScalarRows(observed);
+        return ScoringTarget.For(observed) with { DensityId = _densityId };
+    }
+
+    private static void RequireScalarRows(ObservedFactor observed)
+    {
         // A row of category counts has one likelihood term but several entries in the response array.
         if (observed.Terms.Process is not null || observed.Terms.Multivariate is not null ||
             observed.Data.Length != observed.Terms.Length)
         {
             throw new InvalidOperationException("Validation requires a scalar response per row.");
         }
-
-        return ScoringTarget.For(observed) with { DensityId = _densityId };
     }
 }

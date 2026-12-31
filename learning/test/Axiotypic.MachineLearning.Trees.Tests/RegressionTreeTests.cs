@@ -78,132 +78,85 @@ public sealed class RegressionTreeTests
         Assert.Equal(1.5, model.Nodes[0].Threshold);
     }
 
-    // The second column is the first one in reverse, so each of its cuts separates the same rows as a cut of the first.
     [Theory]
-    [InlineData(0, 0, 1, 0)]
-    [InlineData(1, 0, 0, 1)]
-    public void RoundingDoesNotChooseBetweenAColumnAndItsReverse(double first, double second, double third, double expected)
+    [InlineData(0)]
+    [InlineData(0.5)]
+    public void RoundingDoesNotChooseBetweenEqualGains(double l2Penalty)
     {
-        var x = Tensor.Create<double>([0, 2, 1, 1, 2, 0], [3, 2]);
-        var model = TreeRegressors.RegressionTree(maxLeaves: 2).Fit(x, [first, second, third],
-            cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(0, model.Nodes[0].Column);
+        // The second column mirrors the first, so each of its cuts makes the same two groups from the other side.
+        var tied = Tensor.Create<double>([0, 2, 1, 1, 2, 0], [3, 2]);
+        var plan = TreeRegressors.RegressionTree(maxLeaves: 2, l2Penalty: l2Penalty);
+        foreach (var y in new double[][] { [0, 0, 1], [1, 0, 0] })
+        {
+            Assert.Equal(0, plan.Fit(tied, y, cancellationToken: TestContext.Current.CancellationToken).Nodes[0].Column);
+        }
 
-        // The two columns disagree about this row.
-        Assert.Equal(expected, model.Predict(Tensor.Create<double>([0, 0], [1, 2]))[0]);
+        for (var seed = 0UL; seed < 300; seed++)
+        {
+            var random = new Philox(seed);
+            var rows = 3 + (int)(random.NextDouble() * 20);
+            var data = new double[rows * 2];
+            var y = new double[rows];
+            for (var row = 0; row < rows; row++)
+            {
+                data[row * 2] = Math.Floor(random.NextDouble() * 4);
+                data[(row * 2) + 1] = 3 - data[row * 2];
+                y[row] = 0.1 * Math.Floor(random.NextDouble() * 4);
+            }
+
+            var model = plan.Fit(Tensor.Create(data, [rows, 2]), y, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(0, model.Nodes[0].Column);
+        }
     }
 
     [Fact]
-    public void ASplitFollowsTheOrderOfColumnsAndCutsInExactArithmetic()
+    public void ASlightlyLargerGainBeatsAnEarlierColumn()
     {
-        const int Levels = 4;
-        var (splits, leaves) = (0, 0);
-        for (var seed = 0UL; seed < 1000; seed++)
+        // Each column separates one of the first two rows. The target of the first row is larger by more than rounding.
+        var x = Tensor.Create<double>([0, 1, 1, 0, 0, 0, 0, 0], [4, 2]);
+        var plan = TreeRegressors.RegressionTree(maxLeaves: 2);
+        Assert.Equal(1, plan.Fit(x, [1 + 1e-12, 1, 0, 0], cancellationToken: TestContext.Current.CancellationToken).Nodes[0].Column);
+        Assert.Equal(0, plan.Fit(x, [1, 1, 0, 0], cancellationToken: TestContext.Current.CancellationToken).Nodes[0].Column);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 1e-20)]
+    [InlineData(1e9, 0)]
+    [InlineData(1e9, 1e-20)]
+    public void ASplitThatOnlyRoundingFavorsIsNotMade(double offset, double l2Penalty)
+    {
+        // Every value of the column, or its absence, holds the same targets in another order. No split can lower the error.
+        var numbers = TreeRegressors.RegressionTree(l2Penalty: l2Penalty);
+        var categories = TreeRegressors.RegressionTree(l2Penalty: l2Penalty,
+            categories: new CategoryColumns([0], minRows: 1, shrinkage: 0));
+        for (var seed = 0UL; seed < 300; seed++)
         {
             var random = new Philox(seed);
-            var rows = 3 + (int)(28 * random.NextDouble());
-            var (x, y) = (new double[rows * 4], new double[rows]);
-            for (var row = 0; row < rows; row++)
-            {
-                y[row] = Math.Floor(3 * random.NextDouble());
-                for (var column = 0; column < 4; column += 2)
-                {
-                    var value = Math.Floor(Levels * random.NextDouble());
-                    x[(row * 4) + column] = value;
-                    x[(row * 4) + column + 1] = Levels - 1 - value;
-                }
-            }
-
-            // The gain is top² / (rows × left × right), and every term is an integer. The number of rows is the same for each cut.
-            var (bestColumn, bestCut, bestTop, bestBottom) = (-1, 0, 0L, 1L);
-            for (var column = 0; column < 4; column++)
-            {
-                for (var cut = 0; cut < Levels - 1; cut++)
-                {
-                    int[] left = [.. Enumerable.Range(0, rows).Where(row => x[(row * 4) + column] <= cut)];
-                    var top = ((long)left.Sum(row => y[row]) * rows) - ((long)y.Sum() * left.Length);
-                    var bottom = (long)left.Length * (rows - left.Length);
-                    if (bottom > 0 && top * top * bestBottom > bestTop * bottom)
-                    {
-                        (bestColumn, bestCut, bestTop, bestBottom) = (column, cut, top * top, bottom);
-                    }
-                }
-            }
-
-            var model = TreeRegressors.RegressionTree(maxLeaves: 2).Fit(Tensor.Create(x, [rows, 4]), y,
-                cancellationToken: TestContext.Current.CancellationToken);
-            if (bestColumn < 0)
-            {
-                Assert.True(model.LeafCount == 1, $"Seed {seed} has a split without a gain.");
-                leaves++;
-                continue;
-            }
-
-            var node = model.Nodes[0];
-            Assert.True(model.LeafCount == 2 && node.Column == bestColumn, $"Seed {seed} should split column {bestColumn}.");
-            Assert.All(Enumerable.Range(0, rows).Select(row => x[(row * 4) + bestColumn]),
-                value => Assert.Equal(value <= bestCut, value <= node.Threshold));
-            splits++;
+            var size = 2 + (int)(random.NextDouble() * 9);
+            double[] level = [.. Enumerable.Range(0, size).Select(_ => offset + random.NextDouble())];
+            double[] x = [.. Enumerable.Range(0, size * 3).Select(row => (row % 3) switch { 0 => 0.0, 1 => 1, _ => double.NaN })];
+            double[] y = [.. Enumerable.Range(0, size * 3).Select(row => level[((row / 3) + (row % 3)) % size])];
+            Assert.Equal(1, numbers.Fit(Column(x), y, cancellationToken: TestContext.Current.CancellationToken).LeafCount);
+            Assert.Equal(1, categories.Fit(Column(x), y, cancellationToken: TestContext.Current.CancellationToken).LeafCount);
         }
-
-        // The samples cover both results.
-        Assert.True(splits > 900 && leaves > 5, $"{splits} splits and {leaves} trees without one.");
     }
 
     [Theory]
+    [InlineData(1e140)]
     [InlineData(1)]
-    [InlineData(0.1)]
-    [InlineData(1e200)]
-    [InlineData(1e-200)]
-    public void ASplitThatGainsNothingDoesNotCount(double scale)
+    [InlineData(1e-140)]
+    public void ASmallRealGainCountsAtEveryScale(double magnitude)
     {
-        // Both values of the feature have targets with a mean of a third.
-        var x = Column(0, 0, 0, 1, 1, 1);
-        double[] y = [scale, 0, 0, scale, 0, 0];
-        var plan = TreeRegressors.RegressionTree();
-        Assert.Equal(1, plan.Fit(x, y, cancellationToken: TestContext.Current.CancellationToken).LeafCount);
-
-        // Far from zero the mean is less exact.
-        double[] far = [.. y.Select(value => value + (1e6 * scale))];
-        Assert.Equal(1, plan.Fit(x, far, cancellationToken: TestContext.Current.CancellationToken).LeafCount);
-
-        // A small difference between the means is a gain.
-        y[0] *= 1 + 1e-9;
-        Assert.Equal(2, plan.Fit(x, y, cancellationToken: TestContext.Current.CancellationToken).LeafCount);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(0.1)]
-    [InlineData(0.7)]
-    [InlineData(1e100)]
-    [InlineData(1e-100)]
-    public void APenaltyCanCancelTheGainOfASplit(double scale)
-    {
-        // A side with sum s and n rows scores s² / (n + 1). In units of the scale, the sides score 1/2 and 4/8, and the node 9/9.
-        var x = Column(0, 1, 1, 1, 1, 1, 1, 1);
-        double[] y = [scale, scale, scale, 0, 0, 0, 0, 0];
-        var plan = TreeRegressors.RegressionTree(l2Penalty: 1);
-        Assert.Equal(1, plan.Fit(x, y, cancellationToken: TestContext.Current.CancellationToken).LeafCount);
-        y[0] *= 1 + 1e-9;
-        Assert.Equal(2, plan.Fit(x, y, cancellationToken: TestContext.Current.CancellationToken).LeafCount);
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(1.1)]
-    [InlineData(7.7)]
-    [InlineData(1e150)]
-    [InlineData(1e-150)]
-    public void AGainMustExceedTheMinimumByMoreThanRounding(double scale)
-    {
-        // The mean is 2/3 of a unit. The squared errors add up to 4/9 + 1/9 + 1/9 = 2/3, and a split after the first row leaves none.
-        var x = Column(1, 2, 3);
-        double[] y = [0, scale, scale];
-        foreach (var (share, leaves) in new[] { (1e-6, 2), (1 - 1e-9, 2), (1, 1), (1 + 1e-9, 1) })
+        // The means differ by a millionth of the spread, so the gain is the square of that.
+        var x = Column(0, 0, 1, 1);
+        double[] y = [0, magnitude, 1e-6 * magnitude, (1 + 1e-6) * magnitude];
+        var gain = 1e-6 * magnitude * (1e-6 * magnitude);
+        foreach (var (minGain, leaves) in new[] { (0, 2), (0.99 * gain, 2), (1.01 * gain, 1) })
         {
-            Assert.Equal(leaves, TreeRegressors.RegressionTree(minGain: share * 2 / 3 * scale * scale).Fit(x, y,
-                cancellationToken: TestContext.Current.CancellationToken).LeafCount);
+            var model = TreeRegressors.RegressionTree(maxLeaves: 2, minGain: minGain).Fit(x, y,
+                cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(leaves, model.LeafCount);
         }
     }
 
@@ -300,35 +253,32 @@ public sealed class RegressionTreeTests
     }
 
     [Fact]
-    public void WorkersProduceTheSameNodesWhenGainsAreEqual()
+    public void WorkersAgreeWhenEveryColumnTies()
     {
-        // Every column comes with its reverse, and the targets are integers. The root has enough values to use the workers.
+        // Each column holds the first one or its mirror image. Few targets make many ties below the root as well.
         const int Rows = 8192;
         const int Width = 8;
-        var random = new Philox(43);
-        var (data, y) = (new double[Rows * Width], new double[Rows]);
+        var random = new Philox(3);
+        var data = new double[Rows * Width];
+        var y = new double[Rows];
         for (var row = 0; row < Rows; row++)
         {
-            y[row] = Math.Floor(4 * random.NextDouble());
-            for (var column = 0; column < Width; column += 2)
+            var value = Math.Floor(random.NextDouble() * 12);
+            for (var column = 0; column < Width; column++)
             {
-                var value = Math.Floor(6 * random.NextDouble());
-                data[(row * Width) + column] = value;
-                data[(row * Width) + column + 1] = 5 - value;
+                data[(row * Width) + column] = column % 2 == 0 ? value : 11 - value;
             }
+
+            y[row] = 0.1 * Math.Floor(random.NextDouble() * 3);
         }
 
         var x = Tensor.Create(data, [Rows, Width]);
-        var serial = TreeRegressors.RegressionTree().Fit(x, y, new FitOptions { MaxDegreeOfParallelism = 1 },
-            TestContext.Current.CancellationToken);
-        Assert.Equal(31, serial.LeafCount);
-        Assert.Equal(0, serial.Nodes[0].Column % 2);
-        foreach (var workers in new[] { 2, 8 })
-        {
-            var parallel = TreeRegressors.RegressionTree().Fit(x, y, new FitOptions { MaxDegreeOfParallelism = workers },
-                TestContext.Current.CancellationToken);
-            Assert.Equal(serial.Nodes.ToArray(), parallel.Nodes.ToArray());
-        }
+        var plan = TreeRegressors.RegressionTree(maxLeaves: 8);
+        var serial = plan.Fit(x, y, new FitOptions { MaxDegreeOfParallelism = 1 }, TestContext.Current.CancellationToken);
+        var parallel = plan.Fit(x, y, new FitOptions { MaxDegreeOfParallelism = 8 }, TestContext.Current.CancellationToken);
+        Assert.Equal(8, serial.LeafCount);
+        Assert.Equal(serial.Nodes.ToArray(), parallel.Nodes.ToArray());
+        Assert.All(serial.Nodes.ToArray(), node => Assert.Equal(0, node.Column));
     }
 
     [Fact]

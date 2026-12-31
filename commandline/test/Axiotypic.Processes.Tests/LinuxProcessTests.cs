@@ -8,6 +8,11 @@ namespace Axiotypic.Processes.Tests;
 /// <summary>Linux process records can be read without starting a program or using /proc.</summary>
 public sealed class LinuxProcessTests
 {
+    // What comes after the time of the start in a record: the size, addresses and signals that wait. Then come the signals that
+    // are held back, ignored and handled.
+    private const string Memory = " 2928640 365 18446744073709551615 0 0 0 0 0 0";
+    private const string Rest = Memory + " 0 0 0 0";
+
     [Fact]
     public void A_thread_that_cannot_be_read_is_distinct_from_one_that_ended()
     {
@@ -21,21 +26,41 @@ public sealed class LinuxProcessTests
     }
 
     [Theory]
-    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
+    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5" + Rest, true)]
     // The name can look like the end of itself.
-    [InlineData("41 (a) Z 1 1 1) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", true)]
-    [InlineData("41 (sleep) S 1 40 41 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", false)]
-    [InlineData("41 (sleep) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5", false)]
+    [InlineData("41 (a) Z 1 1 1) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5" + Rest, true)]
+    [InlineData("41 (sleep) S 1 40 41 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5" + Rest, false)]
+    [InlineData("41 (sleep) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5" + Rest, false)]
     // Its first thread has ended, and another goes on.
-    [InlineData("41 (server) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 2 0 5", true)]
+    [InlineData("41 (server) Z 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 2 0 5" + Rest, true)]
     public void Only_a_running_process_in_the_session_belongs_to_it(string status, bool expected) =>
         Assert.Equal(expected, LinuxProcess.Parse(41, Encoding.UTF8.GetBytes(status)) is { Parent: 1, Session: 40, IsRunning: true });
+
+    // 2147221247 is every signal but SIGKILL and SIGSTOP, and 16384 is SIGTERM.
+    [Theory]
+    [InlineData("S", " 2147221247 0 0 0", true, true)]
+    [InlineData("T", " 2147221247 0 0 0", false, true)]
+    [InlineData("S", " 2147221246 0 0 0", false, true)]
+    [InlineData("S", " 0 16384 0 0", false, false)]
+    [InlineData("S", " 0 0 16384 0", false, false)]
+    [InlineData("S", " 0 8192 32768 0", false, true)]
+    public void A_record_shows_what_a_signal_does(string state, string signals, bool isAsleepHoldingSignals, bool isOpenToRequest)
+    {
+        var status = $"41 (sleep) {state} 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5{Memory}{signals}";
+
+        var process = Assert.NotNull(LinuxProcess.Parse(41, Encoding.UTF8.GetBytes(status)));
+
+        Assert.Equal(isAsleepHoldingSignals, process.IsAsleepHoldingSignals);
+        Assert.Equal(isOpenToRequest, process.IsOpenTo(UnixSignal.Terminate));
+    }
 
     [Theory]
     [InlineData("")]
     [InlineData("41 (sleep) S 1 41 40")]
-    [InlineData("41 (sleep) S 1 41 ? 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5")]
-    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 2147483648")]
+    [InlineData("41 (sleep) S 1 41 ? 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5" + Rest)]
+    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 2147483648 0 5" + Rest)]
+    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5" + Memory + " 0 0")]
+    [InlineData("41 (sleep) S 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5" + Memory + " ? 0 0 0")]
     public void An_incomplete_or_invalid_record_gives_no_process(string status) =>
         Assert.Null(LinuxProcess.Parse(41, Encoding.UTF8.GetBytes(status)));
 }
