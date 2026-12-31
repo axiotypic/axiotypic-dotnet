@@ -256,20 +256,23 @@ public class NonlinearAxisTests
         var offset = Assert.Single(Figure.Single(Plots.Points([4.0, 100], [4.0, 100])
             .WithX(Axis.SquareRoot(new Range<double>(4, 100)))).Layout(TestContext.Current.CancellationToken).Panels).X!;
 
-        Check("value", -4.0, () => root.ToPosition(-4.0));
-        Check("value", -4.5m, () => root.ToPosition(-4.5m));
-        Check("value", -4, () => offset.ToPosition(-4));
-        Check("value", -4.0, () => log.ToPosition(-4.0));
-        Check("value", 0, () => log.ToPosition(0));
+        Check("value", -4.0, () => root.ToPosition(-4.0), "square-root");
+        Check("value", -4.5m, () => root.ToPosition(-4.5m), "square-root");
+        Check("value", -4, () => offset.ToPosition(-4), "square-root");
+        Check("value", -4.0, () => log.ToPosition(-4.0), "logarithmic");
+        Check("value", 0, () => log.ToPosition(0), "logarithmic");
 
         var outside = panel.PlotArea.Bottom + 1;
-        Check("position", outside, () => root.FromPosition<double>(outside));
-        Check("position", double.PositiveInfinity, () => log.FromPosition<double>(double.PositiveInfinity));
+        Check("position", outside, () => root.FromPosition<double>(outside), "square root");
+        Check("position", double.PositiveInfinity, () => log.FromPosition<double>(double.PositiveInfinity), "finite");
+        Check("position", double.NaN, () => log.FromPosition<double>(double.NaN), "finite");
+        Check("position", double.NaN, () => root.FromPosition<double>(double.NaN), "finite");
 
-        static void Check(string parameter, object value, Action call)
+        static void Check(string parameter, object value, Action call, string reason)
         {
             var error = Assert.Throws<ArgumentOutOfRangeException>(parameter, call);
             Assert.Equal(value, error.ActualValue);
+            Assert.Contains(reason, error.Message, StringComparison.Ordinal);
         }
     }
 

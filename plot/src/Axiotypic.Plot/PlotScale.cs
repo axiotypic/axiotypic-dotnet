@@ -65,7 +65,7 @@ public sealed class PlotScale
     /// <typeparam name="T">A supported number type, or <see cref="DateTime64"/> on a UTC axis.</typeparam>
     /// <exception cref="ArgumentException"><paramref name="value"/> is missing, infinite or of an unsupported type.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="value"/> is nonpositive on a logarithmic axis or negative on a square-root axis.
+    /// <paramref name="value"/> is finite and is either nonpositive on a logarithmic axis or negative on a square-root axis.
     /// </exception>
     /// <exception cref="OverflowException">The value is so far outside the limits that no double can hold its position.</exception>
     public double ToPosition<T>(T value)
