@@ -1,10 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Unicode;
 using Axiotypic.Text.Json.Serialization;
 using Axiotypic.Values;
 using Axiotypic.Values.OpenApi;
@@ -97,6 +100,8 @@ public sealed class TextLimitSchemaTests
     {
         { new PrefixedTagConverter(), new PrefixedIdentifierConverter() },
         { new DerivedTagConverter(), new DerivedIdentifierConverter() },
+        { new Utf8TagConverter(), new PrefixedIdentifierConverter() },
+        { new DerivedConverterFactory(), new DerivedConverterFactory() },
     };
 
     [Theory]
@@ -132,8 +137,32 @@ public sealed class TextLimitSchemaTests
 
         AssertGeneral(document.GetProperty<CustomModel>("prefixed"), "tag");
         AssertGeneral(document.GetProperty<CustomModel>("derived"), "tag");
+        AssertGeneral(document.GetProperty<CustomModel>("utf8"), "tag");
+        AssertGeneral(document.GetProperty<CustomModel>("created"), "tag");
         AssertGeneral(document.GetProperty<CustomModel>("derivedIdentifier"), "identifier");
+        AssertGeneral(document.GetProperty<CustomModel>("createdIdentifier"), "identifier");
         AssertText("tag", document.Resolve(document.GetProperty<CustomModel>("tag")), "tag", Tag.MaxLength, TagExample);
+    }
+
+    [Fact]
+    public async Task OtherBoundedTypesAndAnnotationsKeepTheirLimits()
+    {
+        var document = await OpenApiDocuments
+            .CreateAsync<TextModel>(options => options.AddValuesSchemas())
+            .ConfigureAwait(true);
+
+        Assert.Equal(Label.MaxLength, GetMaxLength("label"));
+        Assert.Equal(Label.MaxLength, GetMaxLength("labelText"));
+        Assert.Equal(UriSlug.MaxLength, GetMaxLength("slug"));
+
+        // The stricter of the two limits applies.
+        Assert.Equal(Tag.MaxLength, GetMaxLength("longTag"));
+        Assert.Equal(20, GetMaxLength("shortTag"));
+
+        int? GetMaxLength(string property)
+        {
+            return document.Resolve(document.GetProperty<TextModel>(property))["maxLength"]?.GetValue<int>();
+        }
     }
 
     [Fact]
@@ -240,7 +269,48 @@ public sealed class TextLimitSchemaTests
         Tag Tag,
         [property: JsonConverter(typeof(PrefixedTagConverter))] Tag Prefixed,
         [property: JsonConverter(typeof(DerivedTagConverter))] Tag Derived,
-        [property: JsonConverter(typeof(DerivedIdentifierConverter))] Identifier DerivedIdentifier);
+        [property: JsonConverter(typeof(Utf8TagConverter))] Tag Utf8,
+        [property: JsonConverter(typeof(DerivedConverterFactory))] Tag Created,
+        [property: JsonConverter(typeof(DerivedIdentifierConverter))] Identifier DerivedIdentifier,
+        [property: JsonConverter(typeof(DerivedConverterFactory))] Identifier CreatedIdentifier);
+
+    private sealed record TextModel(
+        Label Label,
+        [property: JsonConverter(typeof(JsonStringLabelConverter))] Label LabelText,
+        UriSlug Slug,
+        [property: MaxLength(200)] Tag LongTag,
+        [property: MaxLength(20)] Tag ShortTag);
+
+    private sealed class DerivedConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert)
+        {
+            return typeToConvert == typeof(Tag) || typeToConvert == typeof(Identifier);
+        }
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+        {
+            return typeToConvert == typeof(Tag) ? new DerivedTagConverter() : new DerivedIdentifierConverter();
+        }
+    }
+
+    private sealed class Utf8TagConverter : ByteWritingJsonConverter<Tag>
+    {
+        protected override int GetMaxByteCountToWrite(Tag value)
+        {
+            return Prefixed.Prefix.Length + Tag.MaxLength;
+        }
+
+        protected override bool TryParse(ReadOnlySpan<byte> data, out Tag value)
+        {
+            return Prefixed.TryParse(Encoding.UTF8.GetString(data), out value);
+        }
+
+        protected override bool TryFormat(Tag value, Span<byte> data, out int bytesWritten)
+        {
+            return Utf8.TryWrite(data, $"{Prefixed.Prefix}{value}", out bytesWritten);
+        }
+    }
 
     private static class Prefixed
     {

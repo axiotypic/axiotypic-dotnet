@@ -143,18 +143,24 @@ public static class ValuesOpenApiExtensions
     [UnconditionalSuppressMessage("Trimming", "IL2067:UnrecognizedReflectionPattern", Justification = TrimmingJustification)]
     private static OpenApiSchema CreateBoundedText(Type valueType)
     {
-        // A value never has more code points than UTF-16 or UTF-8 code units, so either maximum is safe.
         var schema = CreateText(valueType);
-        schema.MaxLength = GetStaticInt32(valueType, nameof(ISpanSerializable<>.MaxSerializedCharLength))
-            ?? GetStaticInt32(valueType, nameof(IUtf8SpanSerializable<>.MaxSerializedByteLength));
 
+        // Native AOT can remove the properties that reflection reads below, so name the limits of these two in code.
         if (valueType == typeof(Identifier))
         {
+            schema.MaxLength = Identifier.MaxLength;
             schema.Examples = ["cat_YTRBuEVPtNac6vF"];
         }
         else if (valueType == typeof(Tag))
         {
+            schema.MaxLength = Tag.MaxLength;
             schema.Examples = ["writing-card"];
+        }
+        else
+        {
+            // A value never has more code points than UTF-16 or UTF-8 code units, so either maximum is safe.
+            schema.MaxLength = GetStaticInt32(valueType, nameof(ISpanSerializable<>.MaxSerializedCharLength))
+                ?? GetStaticInt32(valueType, nameof(IUtf8SpanSerializable<>.MaxSerializedByteLength));
         }
 
         return schema;
