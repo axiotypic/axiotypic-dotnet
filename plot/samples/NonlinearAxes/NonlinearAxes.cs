@@ -8,8 +8,8 @@ using Axiotypic.Plot;
 
 var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
 var panel = Panel.Create(limits)
-    .WithX(Axis.Log10().WithTitle("Dose (mg)"))
-    .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count"));
+    .WithX(Axis.Log10().WithTitle("Dose (mg)").WithGridLines())
+    .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count").WithGridLines());
 var figure = Figure.Single(panel);
 
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");

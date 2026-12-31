@@ -97,6 +97,9 @@ internal static partial class PanelPainter
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
 
+    // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
+    private const byte GridAlpha = 42;
+
     // The number of ways to draw a series that do not depend on its color.
     private const int StyleCount = 6;
 
@@ -122,6 +125,7 @@ internal static partial class PanelPainter
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
+        PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
         builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
 
         foreach (var layer in panel.Layers)
@@ -277,6 +281,38 @@ internal static partial class PanelPainter
 
     public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
 
+    /// <summary>Draws a vertical line at each of <paramref name="xTicks"/> and a horizontal one at each of <paramref name="yTicks"/>.</summary>
+    private static void PaintGrid(
+        PictureBuilder builder, SizeD size, RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks,
+        ImmutableArray<Tick> yTicks, PlotTheme theme)
+    {
+        if (xTicks.IsEmpty && yTicks.IsEmpty)
+        {
+            return;
+        }
+
+        // One path keeps the lines equally faint where they cross.
+        var path = new PathBuilder();
+        foreach (var tick in xTicks)
+        {
+            var position = x!.PositionAt(tick.Fraction);
+            path.MoveTo(new(position, area.Y));
+            path.LineTo(new(position, area.Bottom));
+        }
+
+        foreach (var tick in yTicks)
+        {
+            var position = y!.PositionAt(tick.Fraction);
+            path.MoveTo(new(area.X, position));
+            path.LineTo(new(area.Right, position));
+        }
+
+        // Without the clip, half the width of a line at a limit would be in the margin.
+        var lines = new PictureBuilder(size);
+        lines.DrawPath(path.Build(), new(Ink(theme) with { A = GridAlpha }, AxisWidth));
+        builder.DrawPicture(lines.Build(), Affine2D.Identity, area);
+    }
+
     private static Path2D MakeAxes(
         RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
     {
@@ -336,6 +372,9 @@ internal static partial class PanelPainter
                 break;
             case MarkKind.BoxPlot:
                 PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), theme, cancellationToken);
+                break;
+            case MarkKind.Violin:
+                PaintViolins(builder, layer, x, y, color, theme, cancellationToken);
                 break;
             case MarkKind.Band:
                 builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);

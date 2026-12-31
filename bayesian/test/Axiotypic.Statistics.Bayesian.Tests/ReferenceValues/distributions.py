@@ -165,8 +165,8 @@ def case(name, inputs, value, value_scale, derivatives, scales, **extra):
     }
 
 
-def check(name, value, scipy_value):
-    if fabs(value - mpf(float(scipy_value))) > mpf("1e-8") * (1 + fabs(value)):
+def check(name, value, scipy_value, relative=1e-8):
+    if fabs(value - mpf(float(scipy_value))) > relative * (1 + fabs(value)):
         raise SystemExit(f"SciPy gives {scipy_value} for {name}, and mpmath gives {value}.")
 
 
@@ -439,6 +439,36 @@ def gamma_density_case(shape, rate, value, prior):
     )
 
 
+def inverse_gamma_case(shape, scale, value, prior):
+    a, b, u = map(mpf, (shape, scale, value))
+    x = exp(u) if prior else u
+    z = b / x
+    density = a * log(b) - (a + 1) * log(x) - z - loggamma(a)
+    name = f"shape={shape!r} scale={scale!r} value={value!r}"
+    if 0.01 < a < 100 and 0.01 < b < 100 and 1e-10 < x < 1e10:
+        check(name, density, stats.invgamma.logpdf(float(x), shape, scale=scale), relative=1e-12)
+    # The coordinate of a prior is a logarithm. A double holds the log mean with a relative error.
+    shift = fabs(log(a / b)) if prior and fabs(log(z / a)) < 1 else 0
+    excess = fabs(a - z) + a * shift
+    # The difference a / b - 1 / x would lose its digits for tiny b and x.
+    derivatives = [log(z) - psi(0, a), (a - z) / b]
+    scales = [fabs(log(z / a)) + 1 / a + shift, excess / b]
+    if prior:
+        derivatives.append(z - a)
+        scales.append(excess)
+    # At the mean the density is flat, so there a rounding of the log ratio counts only through its square.
+    curvature = max(a, z) * shift**2 * ROUNDINGS * EPSILON
+    return case(
+        name,
+        [shape, scale, value],
+        density + (u if prior else 0),
+        1 + fabs(log(a)) + misfit(a, z) + fabs(a - z) * shift + curvature + (0 if prior else fabs(log(x))),
+        derivatives,
+        scales,
+        density=float(density),
+    )
+
+
 def student_case(degrees, location, scale, value, half=False, prior=False):
     v, m, s, u = map(mpf, (degrees, location, scale, value))
     x = exp(u) if half and prior else u
@@ -587,6 +617,54 @@ def main():
                 (3, 1e-300, 1e300),
                 (1e15, 1e16, 0.1),
                 (1e300, 1e300, 1),
+            ]
+        ],
+        "inverseGammaPrior": [
+            inverse_gamma_case(*c, prior=True)
+            for c in [
+                (3, 1, -0.7),
+                (3, 1, -5),
+                (3, 1, -20),
+                (3, 1, 5),
+                (3, 1, 700),
+                (3, 1, -700),
+                (1, 2, 0.3),
+                (1, 2, -3),
+                (0.5, 0.5, -2.5),
+                (0.5, 0.5, 40),
+                (0.01, 3, -4),
+                (2, 1e-300, -690),
+                (2, 1e300, 690),
+                (16.5, 64, 1.4),
+                (16.5, 64, -2),
+                (16.5, 64, 3),
+                (40.5, 0.001, -10.6),
+                (1e6, 3e6, 1.1),
+                (1e15, 1e16, 2.3),
+                (1e100, 1e100, 1e-50),
+                (1e-300, 2, 1),
+                (1e-10, 5, 1000),
+            ]
+        ],
+        "inverseGammaData": [
+            inverse_gamma_case(*c, prior=False)
+            for c in [
+                (3, 1, 0.5),
+                (3, 1, 1e-6),
+                (1, 2, 0.3),
+                (0.2, 3, LARGEST),
+                (2.5, 1e-300, 1e-308),
+                (2.5, 1e300, 1e299),
+                (3, 1, 1e-300),
+                (16.5, 64, 4.2),
+                (1e15, 1e16, 10),
+                (1e300, 1e300, 1),
+                (1e300, 1e300, 1e10),
+                (1e300, 1e308, 1.9e8),
+                (2.0**110, 10 * 2.0**110, 10),
+                (2.0**110, 10 * 2.0**110, 10 + 2**-49),
+                (3, 3 * SMALLEST, SMALLEST),
+                (3, 3e-308, 1.0000000001e-308),
             ]
         ],
         "studentPrior": [

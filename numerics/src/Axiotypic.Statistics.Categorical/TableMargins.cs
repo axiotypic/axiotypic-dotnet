@@ -64,7 +64,7 @@ internal static class TableMargins
         for (var j = spec.CandidateColumnCount; j < basis.CandidateToBasis.Length; j++)
         {
             token.ThrowIfCancellationRequested();
-            var column = basis.GetColumn(j);
+            var column = basis.GetColumn(j, centered: true);
             var error = new WeightedError();
             for (var row = 0; row < column.Length; row++)
             {

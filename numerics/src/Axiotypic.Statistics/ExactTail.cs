@@ -23,8 +23,13 @@ public enum ExactTail
     Doubled = 2,
 
     /// <summary>
-    /// Every count that is no more likely than the observed one, in either direction. A count that is exactly as likely
-    /// is included, and a count that is more likely by any amount is not.
+    /// Every count that is no more likely than the observed one, in either direction. A count that is equally likely is
+    /// included.
     /// </summary>
+    /// <remarks>
+    /// <see cref="FisherExact"/> and <see cref="McNemar"/> compare exactly, so a count that is more likely by any amount
+    /// is not included. <see cref="BinomialTest"/> also includes a count that is more likely by a relative amount of up to
+    /// 10⁻⁷, because the probability that it tests may be rounded.
+    /// </remarks>
     ProbabilityOrder = 3,
 }
