@@ -39,9 +39,9 @@ public sealed class Dirichlet
     internal bool IsUniform => _shapes.All(shape => shape.Value.Operation == Operation.Constant
         && shape.Value.Data!.All(value => value == 1));
 
-    internal Beta Splits(object owner, string parameter)
+    internal Beta Splits(object owner, string parameter, Dimension? groups)
     {
-        DistributionInputs.Validate(owner, 1, null, parameter, _shapes);
+        DistributionInputs.Validate(owner, groups?.Length ?? 1, groups, parameter, _shapes);
 
         // The fraction of what remains has shapes a[j] and sum(a[j+1..]). Work from the right so a large
         // first shape cannot round away the rest. See the Dirichlet construction in Stan's reference manual,
@@ -59,6 +59,30 @@ public sealed class Dirichlet
             }
         }
 
-        return new Beta(Functions.Concat(first), Functions.Concat(later));
+        return new Beta(Pack(first), Pack(later));
+
+        Expr Pack(Expr[] shapes)
+        {
+            if (groups is null)
+            {
+                return Functions.Concat(shapes);
+            }
+
+            // Coordinates are in group order. Broadcast a scalar before interleaving the category columns.
+            var indices = new int[checked(groups.Length * shapes.Length)];
+            var start = 0;
+            for (var j = 0; j < shapes.Length; j++)
+            {
+                var shape = shapes[j];
+                for (var g = 0; g < groups.Length; g++)
+                {
+                    indices[(g * shapes.Length) + j] = start + (shape.Length == 1 ? 0 : g);
+                }
+
+                start += shape.Length;
+            }
+
+            return Functions.Gather(Functions.Concat(shapes), indices);
+        }
     }
 }

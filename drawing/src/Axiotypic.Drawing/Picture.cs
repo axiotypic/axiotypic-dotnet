@@ -9,11 +9,16 @@ namespace Axiotypic.Drawing;
 /// <remarks>A picture can be a small symbol or a whole page. Threads can share one.</remarks>
 public sealed class Picture
 {
-    internal Picture(SizeD size, RectD? inkBounds, ImmutableArray<PictureCommand> commands)
+    internal Picture(
+        SizeD size, RectD? inkBounds, ImmutableArray<PictureCommand> commands, ImmutableArray<PicturePart> parts,
+        ImmutableArray<Picture> hidden, bool hasNames)
     {
         Size = size;
         InkBounds = inkBounds;
         Commands = commands;
+        Parts = parts;
+        Hidden = hidden;
+        HasNames = hasNames;
     }
 
     /// <summary>Gets the size of the page. The page starts at the origin.</summary>
@@ -33,4 +38,14 @@ public sealed class Picture
 
     /// <summary>Gets the steps in paint order.</summary>
     internal ImmutableArray<PictureCommand> Commands { get; }
+
+    /// <summary>Gets the named parts in the order that they were drawn. Pictures inside this one keep their own.</summary>
+    internal ImmutableArray<PicturePart> Parts { get; }
+
+    /// <summary>Gets the pictures with names that were placed here but show nothing, so no step stands for them.</summary>
+    /// <remarks>A name in them is a known name. It is not a mistake to ask for a part that happens to be empty.</remarks>
+    internal ImmutableArray<Picture> Hidden { get; }
+
+    /// <summary>Gets whether this picture or any picture inside it has a named part.</summary>
+    internal bool HasNames { get; }
 }

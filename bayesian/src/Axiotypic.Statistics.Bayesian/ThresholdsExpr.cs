@@ -79,6 +79,9 @@ public sealed class ThresholdsExpr
     // The group of each row, or null if all rows share one set or nobody has looked up the groups yet.
     internal int[]? Rows { get; }
 
+    internal ThresholdsExpr ForRows(int[] rows) =>
+        Rows is null ? this : new(Values, Bounds, _labels, _groups, SelectedRows.Take(Rows, rows));
+
     internal int AnswerCount => _labels.Length;
 
     internal string[] LabelArray => _labels;

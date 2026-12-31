@@ -23,6 +23,7 @@ public sealed class RefitAttempt
     /// <summary>Gets the findings and unavailable diagnostics, or null if no check finished.</summary>
     public SamplingCheck? Check => _job.Check;
     internal ElementSummary? Estimate { get; set; }
+    internal bool KeepsInputs { get; set; }
 
     /// <summary>Gets the joint log predictive density only after successful scoring. Influence leaves it null.</summary>
     public double? Elpd { get; internal set; }

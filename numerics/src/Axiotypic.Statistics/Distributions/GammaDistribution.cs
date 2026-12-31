@@ -15,6 +15,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// With a whole number as the shape, it is the time until that many events, if events come at a constant average rate and
 /// independently. A chi-squared distribution with ν degrees of freedom is the gamma distribution with a shape of ν / 2
 /// and a rate of 1/2. The density at 0 is infinite for a shape below 1, the rate for a shape of 1, and otherwise 0.
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda366b.htm">
+/// the gamma distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 public sealed class GammaDistribution : ContinuousDistribution
 {

@@ -14,7 +14,7 @@ public enum TableFitError
     CountOverflow,
     /// <summary>The recorded fit reports missing data.</summary>
     MissingData,
-    /// <summary>The solver rejected the selected basis or the basis lost a fixed total.</summary>
+    /// <summary>A centered score product underflowed, the solver rejected the selected basis or the basis lost a fixed total.</summary>
     RankDeficient,
     /// <summary>A separating direction prevents a finite maximum.</summary>
     Separated,
@@ -22,4 +22,6 @@ public enum TableFitError
     NotConverged,
     /// <summary>The fitted values or the generating margins failed the numerical checks.</summary>
     InvalidSolution,
+    /// <summary>The support search could not verify the complete face.</summary>
+    SupportIndeterminate,
 }

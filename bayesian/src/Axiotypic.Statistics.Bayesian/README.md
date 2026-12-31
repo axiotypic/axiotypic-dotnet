@@ -252,6 +252,9 @@ Save `fit` directly if you only need draws and sampling information. Keep the mo
 To reproduce simulations, use the same model, settings, seeds, library version and platform. Group names and log
 likelihoods can reveal data. See [what a file holds][saved] before sharing a file.
 
+For a regression, `model.Compile().ToPredictor(fit, "name")` makes a [small file for predictions][small-file]. A program
+that loads it does not need this package, the model or the data.
+
 ## Compile Gaussian regression
 
 Suppose y is normal with standard deviation 1 and mean intercept + slope × x + offset. Each offset is known.
@@ -627,6 +630,8 @@ dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
   a person wants before choosing. It also shows how a mistake in a custom density gives a false answer.
 - **[BehaviorModels][behavior-models]** has models of forgetting, signal detection and learning from rewards. A table
   pairs the usual ideas with C# and F#.
+- **[StudyPlanning][study-planning]** finds how many pupils a study needs if its analysis is Bayesian. It simulates many
+  studies and counts how many reach a goal, such as a narrow interval.
 - **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
   **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
 
@@ -655,6 +660,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [predictions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md
 [updates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
 [saved]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md
+[small-file]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md#make-a-small-file-for-predictions
 [comparison]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md
 [held-out]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md
 [plans]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md
@@ -690,6 +696,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
 [diffusion]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Diffusion/README.md
 [behavior-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/BehaviorModels/README.md
+[study-planning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md
 [samples]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
