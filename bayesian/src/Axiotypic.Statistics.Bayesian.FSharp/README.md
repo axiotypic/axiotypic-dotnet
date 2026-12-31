@@ -833,9 +833,10 @@ With only three readings these estimates can be unstable. In one run LOO flagged
 The approximation reweights the draws to estimate the effect of leaving out a reading. If the weights are
 unreliable, refit without that reading and score it with the new fit. Also check `waic.WarningCount` before using WAIC.
 
-Use `PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. For
-[integrated scores][core-groups], pass one joint term per group in first-appearance order and the original data and
-group keys in row order. The C# example shows how to average over one new effect shared by all rows of a group.
+To score a new group, let `LogLikelihood` [average over one or two normal effects][core-groups] that all of its rows
+share, such as a level and a slope. For other effects, calculate the averages yourself and use
+`PointwiseLogLikelihood.FromValues` with finite log likelihoods in chain, draw and unit order. Pass one joint term per
+group in first-appearance order and the original data and group keys in row order.
 
 ```fsharp
 open System
