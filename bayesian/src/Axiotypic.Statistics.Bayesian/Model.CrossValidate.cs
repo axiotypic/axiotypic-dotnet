@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -89,8 +90,9 @@ public sealed partial class Model
         }
 
         var assignments = folds.ToArray();
+        var comparer = SeededEqualityComparer<int>.Instance;
         // Store only the exclusions. Materialize the complement inside each active worker.
-        var rows = Enumerable.Range(0, assignments.Length).GroupBy(i => assignments[i]).Select(g => g.ToArray()).ToArray();
+        var rows = Enumerable.Range(0, assignments.Length).GroupBy(i => assignments[i], comparer).Select(g => g.ToArray()).ToArray();
         if (rows.Length < 2)
         {
             throw new ArgumentException("Supply at least two distinct folds.", nameof(folds));
@@ -113,7 +115,7 @@ public sealed partial class Model
             }
         }
 
-        var pointwise = Enumerable.Range(0, assignments.Length).GroupBy(i => units?[i] ?? i).Select(group =>
+        var pointwise = Enumerable.Range(0, assignments.Length).GroupBy(i => units?[i] ?? i, comparer).Select(group =>
         {
             var fold = assignments[group.First()];
             if (group.Any(i => assignments[i] != fold))
@@ -123,7 +125,7 @@ public sealed partial class Model
 
             return new ValidationUnit(group.Key, fold, group.ToArray(), target.Data!, positions, target.Ranges);
         }).ToArray();
-        var byFold = pointwise.ToLookup(unit => unit.Fold);
+        var byFold = pointwise.ToLookup(unit => unit.Fold, comparer);
         var jobs = new RefitJob[rows.Length];
         var attempts = new ValidationFold[rows.Length];
         for (var i = 0; i < rows.Length; i++)

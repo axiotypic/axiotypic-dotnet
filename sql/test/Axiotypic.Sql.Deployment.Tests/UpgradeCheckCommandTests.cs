@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.Text.Json;
 using Axiotypic.CommandLine;
 using Axiotypic.Sql.Deployment.Tool;
 
@@ -16,15 +17,30 @@ public sealed class UpgradeCheckCommandTests
         "--dacpac", "shop.dacpac", "--azure-cli",
     ];
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_redirected_check_runs_without_a_question_even_without_yes(bool yes)
+    [Fact]
+    public async Task A_redirected_check_requires_consent_before_it_contacts_the_server_or_writes_a_verdict()
+    {
+        using var directory = new TestDirectory();
+        var server = new Server();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = await Tool(server).RunAsync([.. s_arguments, "--output-directory", directory.FullName, "--json"],
+            output, error, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, exitCode);
+        Assert.Empty(server.Targets);
+        Assert.Empty(output.ToString());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(directory.FullName));
+        Assert.Contains("Pass --yes", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_explicit_yes_runs_a_redirected_check_without_a_question()
     {
         var server = new Server();
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = await Tool(server).RunAsync(yes ? [.. s_arguments, "--yes"] : s_arguments,
+        var exitCode = await Tool(server).RunAsync([.. s_arguments, "--yes"],
             output, error, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, exitCode);
@@ -32,6 +48,25 @@ public sealed class UpgradeCheckCommandTests
         Assert.Empty(error.ToString());
         Assert.StartsWith("shop (test): upgrade-check permitted", output.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("Drop and recreate", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Json_goes_to_standard_output_and_progress_to_standard_error()
+    {
+        var server = new Server { ReportProgress = true };
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = await Tool(server).RunAsync(
+            ["upgrade-check", "--database-id", "shop", "--environment", "test", "--server", "localhost",
+                "--dacpac", "shop.dacpac", "--azure-cli", "--yes", "--json"],
+            output, error, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal($"Installing.{Environment.NewLine}", error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        Assert.Equal("shop", json.RootElement.GetProperty("database").GetString());
+        Assert.Equal("shop-upgrade-check", json.RootElement.GetProperty("target").GetProperty("databaseName").GetString());
+        Assert.Equal("permitted", json.RootElement.GetProperty("outcome").GetString());
     }
 
     [Theory]
@@ -139,18 +174,25 @@ public sealed class UpgradeCheckCommandTests
     {
         public List<VerdictTarget> Targets { get; } = [];
 
-        public Task<DeploymentVerdict> CheckAsync(SqlDeploymentSettings settings, UpgradeCheckRequest request, TextWriter log, CancellationToken token)
+        public bool ReportProgress { get; init; }
+
+        public async Task<DeploymentVerdict> CheckAsync(SqlDeploymentSettings settings, UpgradeCheckRequest request, TextWriter log, CancellationToken token)
         {
-            var target = new VerdictTarget(request.Server, request.Database + settings.UpgradeCheck.DatabaseSuffix);
+            var target = new VerdictTarget(request.Server, request.DatabaseId + settings.UpgradeCheck.DatabaseSuffix);
             Targets.Add(target);
-            return Task.FromResult(new DeploymentVerdict
+            if (ReportProgress)
+            {
+                await log.WriteLineAsync("Installing.".AsMemory(), token);
+            }
+
+            return new DeploymentVerdict
             {
                 Command = "upgrade-check",
                 Outcome = DeploymentOutcome.Permitted,
-                Database = request.Database,
+                DatabaseId = request.DatabaseId,
                 Environment = request.Environment,
                 Target = target,
-            });
+            };
         }
     }
 }

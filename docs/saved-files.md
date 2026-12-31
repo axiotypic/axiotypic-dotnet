@@ -1567,7 +1567,7 @@ In `sampler`, `method` is `nuts`. The other settings have these limits:
 | `warmup` | A whole number from 1 to the largest `int32` |
 | `adaptMass` | `true` or `false` |
 | `targetAcceptance` | A number above 0 and below 1. Neither end is allowed. |
-| `initialStepSize` | A finite number above 0. Present only if the caller chose the first step size. |
+| `initialStepSize` | A finite number whose half is above 0 in `float64`. Present only if the caller chose the first step size. |
 | `maxDepth` | A whole number from 1 to 30 |
 | `maxEnergyIncrease` | A finite number above 0 |
 
@@ -1587,6 +1587,14 @@ so their size can differ from `draws`. Each has one type and range:
 | `depth` | `int32` | From 0 to `maxDepth` |
 | `leapfrogSteps` | `int32` | 1 or more |
 | `termination` | `uint8` | A position in `terminations`, counted from 0 |
+
+At depth d, the sampler has completed d doublings in 2^d − 1 steps. Below `maxDepth`, it can attempt up to 2^d more
+steps in a doubling that it discards. `leapfrogSteps` counts all attempts.
+
+- `maximumDepth` requires all doublings up to `maxDepth`.
+- `divergence` requires at least one extra step and occurs exactly when `maximumEnergyIncrease` exceeds `maxEnergyIncrease`.
+- `turning` requires at least one complete doubling. A turn can occur at its end or after an even number of extra steps,
+  when two parts of the next doubling meet.
 
 `energy` is the kinetic energy of the selected state minus its log density. The file holds it because the kinetic energy
 depends on the momentum, which is not saved. The diagnostics of estimates, such as R-hat, are not saved. The library
@@ -1616,7 +1624,7 @@ none.
 | Field | Content |
 | --- | --- |
 | `movesPerParticle` | How often each draw moved, from 1 |
-| `stepSize` | The step size of the moves, a finite number above 0 |
+| `stepSize` | The step size of the moves, a finite number whose half is above 0 in `float64` |
 | `maxDepth` | The largest depth of a transition, from 1 to 30 |
 | `transitions` | The number of transitions, which is `movesPerParticle` times the draws of all chains |
 | `divergences`, `maximumDepthHits` | How many transitions diverged, and how many stopped at the largest depth |
@@ -1640,9 +1648,9 @@ The text of `Warning` is not saved, because the library makes it from `succeeded
 
 **Weights and sources.** These parts let a later update continue in the same way:
 
-- **`weights`** is present for `updated`, and for `imported` with weights. `rawLogWeights` are the weights before any
-  smoothing. `normalized` are the weights that summaries use, and their sum is 1. The file holds both, so a summary does
-  not depend on computing them again.
+- **`weights`** is present for `updated`, and for `imported` with weights. `rawLogWeights` holds the log weights before
+  smoothing. Summaries use the saved `normalized` weights. Each must be between 0 and 1, inclusive, and their sum must
+  be within 10⁻⁶ of 1. A raw log weight of minus infinity requires a normalized weight of zero.
 - **`sources`** is present for `resampled`, and for `updated` after a selection. Original draws with the same number
   descend from one source. The numbers count up from 0 in the order of first use.
 - **`separateChains`** is optional, and `true` if no source has draws in two chains because each chain was selected and

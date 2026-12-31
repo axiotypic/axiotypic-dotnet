@@ -27,7 +27,7 @@ internal sealed record ReviewedReport(string Script, bool UsesDeployScriptPath)
         try
         {
             reviewed = JsonSerializer.Deserialize(
-                await File.ReadAllTextAsync(verdictPath, cancellationToken).ConfigureAwait(false), DeploymentJsonContext.Default.DeploymentVerdict)
+                await File.ReadAllTextAsync(verdictPath, cancellationToken).ConfigureAwait(false), DeploymentVerdict.JsonTypeInfo)
                 ?? throw new SqlDeploymentException($"{verdictPath} is null, not a verdict.");
         }
         catch (JsonException exception)
@@ -47,17 +47,28 @@ internal sealed record ReviewedReport(string Script, bool UsesDeployScriptPath)
         Check("schemaVersion", reviewed.SchemaVersion, request.SchemaVersion);
         Check("command", reviewed.Command, "report");
         Check("outcome", reviewed.Outcome, DeploymentOutcome.Permitted);
-        Check("database", reviewed.Database, request.Database);
+        Check("database", reviewed.DatabaseId, request.DatabaseId);
         Check("environment", reviewed.Environment, request.Environment);
         Check("target.server", reviewed.Target.Server, request.Target.Server);
         Check("target.databaseName", reviewed.Target.DatabaseName, request.Target.DatabaseName);
-        Check("sqlpackageVersion", reviewed.SqlpackageVersion, request.SqlpackageVersion);
+        Check("sqlpackageVersion", reviewed.SqlPackageVersion, request.SqlPackageVersion);
         // A report on a DACPAC alone has no release, so it approves none.
         Check("release.repository", reviewed.Release?.Repository, release.Repository);
-        Check("release.release", reviewed.Release?.Release, release.Release);
+        Check("release.release", reviewed.Release?.Tag, release.Tag);
         Check("release.commit", reviewed.Release?.Commit, release.Commit);
         Check("release.bundleFormat", reviewed.Release?.BundleFormat, release.BundleFormat);
         Check("release.dacpac.sha256", reviewed.Release?.Dacpac.Sha256, release.Dacpac.Sha256);
+        // A return can authorize replacing another repository's release even when the script has not changed.
+        // After the return succeeds a retry no longer needs that permission.
+        if (release.Prior is { Order: ReleaseOrder.MovedBack } prior)
+        {
+            Check("release.prior.order", reviewed.Release?.Prior?.Order, prior.Order);
+            if (!string.Equals(reviewed.Release?.Prior?.Repository, prior.Repository, StringComparison.OrdinalIgnoreCase))
+            {
+                Check("release.prior.repository", reviewed.Release?.Prior?.Repository, prior.Repository);
+            }
+        }
+
         Check("report.dacpac.sha256", reviewed.Report?.Dacpac.Sha256, release.Dacpac.Sha256);
         Check("report.profile", reviewed.Report?.Profile, publish.Profile);
         Check("report.profileSha256", reviewed.Report?.ProfileSha256, publish.ProfileSha256);

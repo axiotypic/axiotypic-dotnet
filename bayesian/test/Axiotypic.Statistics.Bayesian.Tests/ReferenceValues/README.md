@@ -21,6 +21,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `ordered_logistic.py` | `ordered_logistic.json` | [Ordered answers](#ordered-answers): probabilities and slopes at 100 digits, a posterior by numerical integration, and an example with the answers no and yes. [`OrderedLogisticTests`](../OrderedLogisticTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
+| `batch_studies.py` | `batch_studies.json` | [Batch studies](#batch-studies): how often a planned study claims that one process is better. [`BatchStudiesTests`](../BatchStudiesTests.cs) reads them. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
@@ -187,6 +188,7 @@ uv run --locked normal_probability.py
 uv run --locked ordered_logistic.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
+uv run --locked batch_studies.py
 uv run --locked probability_priors.py
 uv run --locked best_fit.py
 ```
@@ -949,6 +951,30 @@ one run. It runs only on request, and takes about 75 seconds on four cores.
 dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj -c Release --explicit on \
   --filter-class Axiotypic.Statistics.Bayesian.WorkflowSimulationTests --output Detailed --show-stdout All
 ```
+
+## Batch studies
+
+A planned study takes 20 batches of ten items from each of two processes and counts how many items pass. The analysis has
+one pass rate for each process, with a Beta(2, 2) prior. It claims that process B is better if the posterior probability
+of a higher rate is above 0.975. `batch_studies.py` calculates how often that happens.
+
+In half of the cases every batch of a process has the same pass rate. In the others, each batch has a rate of its own
+from a beta distribution whose two parameters add up to ten. The analysis does not know about this. Process A passes
+half of its items on average, and process B passes the same share or 15 points more.
+
+The claim depends only on the two totals. The script works out the probability of each total and the posterior
+probability for each pair of totals, which is a finite sum because all the parameters are whole numbers. It then adds up
+the probabilities of the pairs that lead to a claim.
+
+| Gain | Batches of a process | Claims |
+| --- | --- | ---: |
+| None | The same rate | 2.6% |
+| None | Rates that differ | 7.4% |
+| 15 points | The same rate | 85.9% |
+| 15 points | Rates that differ | 78.8% |
+
+The script uses floating-point numbers for these sums. It first compares them with exact fractions for four batches,
+and stops if a rate differs by more than 1e-12. It takes about half a minute.
 
 ## Grouped binomial replication
 

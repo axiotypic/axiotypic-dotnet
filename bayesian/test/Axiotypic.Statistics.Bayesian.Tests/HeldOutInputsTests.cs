@@ -123,6 +123,7 @@ public sealed class HeldOutInputsTests
     [Theory]
     [InlineData("normal")]
     [InlineData("custom distribution")]
+    [InlineData("custom function")]
     [InlineData("log likelihoods")]
     [InlineData("successes")]
     [InlineData("count ranges")]
@@ -161,6 +162,9 @@ public sealed class HeldOutInputsTests
                 break;
             case "custom distribution":
                 model.Observe("y", LogisticResponse(line, scales), y);
+                break;
+            case "custom function":
+                model.Observe("y", new Normal(Bend(line), Expr.Constant(scales)), y);
                 break;
             case "log likelihoods":
                 model.ObserveLogLikelihoods("y", new Normal(line, Expr.Constant(scales)).LogDensities(y), LikelihoodKind.Density, y);
@@ -244,6 +248,8 @@ public sealed class HeldOutInputsTests
             {
                 "custom distribution" => split.Prepare(training, LogisticResponse(line, split.Training(scales)),
                     LogisticResponse(future, split.HeldOut(scales))),
+                "custom function" => split.Prepare(training, new Normal(Bend(line), Expr.Constant(split.Training(scales))),
+                    new Normal(Bend(future), Expr.Constant(split.HeldOut(scales)))),
                 "successes" => split.Prepare(training, new Binomial(Functions.Logistic(line)),
                     new Binomial(Functions.Logistic(future))),
                 "censored values" => split.Prepare(training, new Normal(line, 1), new Normal(future, 1)),
@@ -265,6 +271,22 @@ public sealed class HeldOutInputsTests
 
         static CountRange[] Ranges(int[] lower, int[] upper) => [.. lower.Zip(upper, (low, high) => new CountRange(low, high))];
     }
+
+    private static Expr Bend(Expr line) => Functions.Custom("bend", [line], line.Length,
+        (inputs, result, _) =>
+        {
+            for (var i = 0; i < result.Length; i++)
+            {
+                result[i] = Math.Tanh(inputs[0][i]);
+            }
+        },
+        (_, result, slopes, derivatives, _) =>
+        {
+            for (var i = 0; i < result.Length; i++)
+            {
+                derivatives[0][i] += slopes[i] * (1 - (result[i] * result[i]));
+            }
+        });
 
     private static readonly string[] s_answers = ["never", "sometimes", "often"];
 
@@ -297,6 +319,13 @@ public sealed class HeldOutInputsTests
         {
             case "input":
                 model.Observe("y", new Normal(a * [1, 2, 3], 1), [0.1, 0.4, 0.2]);
+                break;
+            case "custom function":
+                // The model cannot see that this shift is the mean of the responses.
+                const double Shift = 0.7 / 3;
+                model.Observe("y", new Normal(Functions.Custom("shift", [a], 1,
+                    (inputs, result, _) => result[0] = inputs[0][0] + Shift,
+                    (_, _, slopes, derivatives, _) => derivatives[0][0] += slopes[0]), 1), [0.1, 0.4, 0.2]);
                 break;
             case "custom distribution":
                 model.Observe("y", LogisticResponse(a, [1]), [0.1, 0.4, 0.2]);
@@ -337,6 +366,7 @@ public sealed class HeldOutInputsTests
 
     [Theory]
     [InlineData("input", RowDependent)]
+    [InlineData("custom function", RowDependent)]
     [InlineData("custom distribution", RowDependent)]
     [InlineData("custom counts", RowDependent)]
     [InlineData("log likelihoods", RowDependent)]

@@ -12,8 +12,10 @@ namespace Axiotypic.Sql.Deployment;
 /// as <c>verdict.json</c> in its output directory.
 /// </summary>
 /// <remarks>
-/// A refusal or a failure appears in the verdict. A report or upgrade check can throw on cancellation or if its
-/// verdict cannot be saved. A publish returns its verdict in either case. Invalid arguments can throw before a run.
+/// The deployer checks the request and honors prior cancellation before a run changes any files. Use a separate
+/// output directory for each run. A cancellation before the start leaves the previous run's files in place.
+/// Once a run starts, a refusal or failure appears in its verdict. A report or upgrade check can throw on
+/// cancellation or if its verdict cannot be saved. A publish returns its verdict in either case.
 /// </remarks>
 public sealed class SqlDeployer
 {
@@ -21,8 +23,14 @@ public sealed class SqlDeployer
     private readonly TextWriter _log;
     private readonly SqlPackage _sqlPackage;
 
+    /// <summary>Initializes a deployer with the default settings and no log.</summary>
+    public SqlDeployer()
+        : this(new SqlDeploymentSettings())
+    {
+    }
+
     /// <summary>Initializes a deployer.</summary>
-    /// <param name="settings">The project's settings. The deployer copies the sqlpackage arguments and properties at construction.</param>
+    /// <param name="settings">The project's settings. The deployer copies all collections before validating them.</param>
     /// <param name="log">
     /// Where to write progress and sqlpackage's output, with credentials removed. Nowhere by default. If it throws,
     /// nothing more is written to it and the work goes on.
@@ -36,16 +44,7 @@ public sealed class SqlDeployer
     internal SqlDeployer(SqlDeploymentSettings settings, TextWriter? log, IProcessRunner runner)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        // A caller can supply mutable lists. Validate the exact arguments used for every report and publish.
-        _settings = settings with
-        {
-            SqlPackage = settings.SqlPackage with
-            {
-                Arguments = [.. settings.SqlPackage.Arguments],
-                Properties = [.. settings.SqlPackage.Properties],
-            },
-        };
-        _settings.Validate();
+        _settings = settings.ValidatedCopy();
         _log = BestEffortWriter.Over(log);
         _sqlPackage = new SqlPackage(_settings.SqlPackage, _log, runner);
     }
@@ -55,16 +54,25 @@ public sealed class SqlDeployer
     /// </summary>
     /// <param name="request">The report to make.</param>
     /// <param name="cancellationToken">Cancels the report.</param>
-    public async Task<DeploymentVerdict> ReportAsync(ReportRequest request, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentException">The request is invalid. Supply exactly one DACPAC path or release.</exception>
+    /// <exception cref="SqlDeploymentException">The settings exclude the requested environment.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the report.</exception>
+    public Task<DeploymentVerdict> ReportAsync(ReportRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        var output = FullDirectory(request.OutputDirectory);
-        var verdict = NewVerdict("report", request.Database, request.Environment, new VerdictTarget(request.Target.Server, request.Target.Database));
+        request = DeploymentRequest.Validate(request, nameof(request));
+        _ = PublishProfile.Find(_settings, request.Environment);
+        return RunReportAsync(request, cancellationToken);
+    }
+
+    private async Task<DeploymentVerdict> RunReportAsync(ReportRequest request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var output = request.OutputDirectory;
+        var verdict = NewVerdict("report", request.DatabaseId, request.Environment, new VerdictTarget(request.Target.Server, request.Target.DatabaseName));
         try
         {
-            BundleManifest.CheckId(request.Database);
             ClearOutput(output, DeploymentGates.ScriptFile, DeploymentGates.ReportFile);
-            verdict = verdict with { SqlpackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
+            verdict = verdict with { SqlPackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
             verdict = await InScratchAsync(scratch => ReportAsync(verdict, request, output, scratch, cancellationToken)).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsFailure(cancellationToken))
@@ -79,7 +87,7 @@ public sealed class SqlDeployer
     /// <summary>
     /// Publishes a reviewed release, confirms that the database matches it and records it in the journal. Cancellation
     /// during the checks or the publish returns a failed verdict that says how far it got. The verdict is returned
-    /// even if it cannot be saved.
+    /// even if it cannot be saved. In that case <see cref="DeploymentVerdict.VerdictWriteError"/> says why.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -109,32 +117,34 @@ public sealed class SqlDeployer
     /// <param name="cancellationToken">
     /// Cancels the publish. Once sqlpackage has finished, the publish is confirmed and recorded regardless.
     /// </param>
-    /// <exception cref="SqlDeploymentException">The output directory is the reviewed one.</exception>
+    /// <exception cref="ArgumentException">The request is invalid.</exception>
+    /// <exception cref="SqlDeploymentException">The settings exclude the environment or the output directory is the reviewed one.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled before the publish started.</exception>
+    public Task<DeploymentVerdict> PublishAsync(PublishRequest request, CancellationToken cancellationToken = default)
+    {
+        request = DeploymentRequest.Validate(request);
+        _ = PublishProfile.Find(_settings, request.Environment);
+        return RunPublishAsync(request, cancellationToken);
+    }
+
     [SuppressMessage("Design", "CA1031:Do not catch general exception types",
         Justification = "A publish that stops for any reason must say how far it got, because that decides how to recover.")]
-    public async Task<DeploymentVerdict> PublishAsync(PublishRequest request, CancellationToken cancellationToken = default)
+    private async Task<DeploymentVerdict> RunPublishAsync(PublishRequest request, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        var output = FullDirectory(request.OutputDirectory);
-        request = request with { ReviewedDirectory = FullDirectory(request.ReviewedDirectory) };
-        if (string.Equals(output, request.ReviewedDirectory, StringComparison.OrdinalIgnoreCase))
+        cancellationToken.ThrowIfCancellationRequested();
+        var output = request.OutputDirectory;
+        if (SameDirectory(output, request.ReviewedDirectory))
         {
             throw new SqlDeploymentException($"{output} is the reviewed report's directory. Publish to another, or the publish would replace the report.");
         }
 
-        var verdict = NewVerdict("publish", request.Database, request.Environment, new VerdictTarget(request.Target.Server, request.Target.Database));
+        var verdict = NewVerdict("publish", request.DatabaseId, request.Environment, new VerdictTarget(request.Target.Server, request.Target.DatabaseName));
         var operation = new PublishOperation(_settings, _sqlPackage, request, output, exception => DescribeAsync(exception, request.Target.Redact));
         string? failure = null;
         try
         {
-            BundleManifest.CheckId(request.Database);
-            if (request.RunUrl is { } url && (url.Length > 256 || !Uri.TryCreate(url, UriKind.Absolute, out _)))
-            {
-                throw new SqlDeploymentException($"The run URL '{url}' is not an absolute URL of at most 256 characters.");
-            }
-
             ClearOutput(output, PublishOperation.OutputFiles);
-            verdict = verdict with { SqlpackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
+            verdict = verdict with { SqlPackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
             _ = await InScratchAsync(async scratch =>
             {
                 await operation.RunAsync(verdict, scratch, cancellationToken).ConfigureAwait(false);
@@ -168,9 +178,7 @@ public sealed class SqlDeployer
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // The publish may have landed, and only this verdict says so and how to recover.
-            var unwritten = $"{DeploymentVerdict.FileName} could not be written: {exception.Message}";
-            await _log.WriteLineAsync(unwritten.AsMemory(), CancellationToken.None).ConfigureAwait(false);
-            verdict = verdict.Failure is null ? verdict : verdict with { Failure = $"{verdict.Failure} {unwritten}" };
+            verdict = verdict with { VerdictWriteError = $"{DeploymentVerdict.FileName} could not be written: {request.Target.Redact(exception.Message)}" };
         }
 
         return verdict;
@@ -182,17 +190,26 @@ public sealed class SqlDeployer
     /// </summary>
     /// <param name="request">The check to make.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    public async Task<DeploymentVerdict> CheckUpgradeAsync(UpgradeCheckRequest request, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentException">The request is invalid.</exception>
+    /// <exception cref="SqlDeploymentException">The settings exclude the requested environment.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the check.</exception>
+    public Task<DeploymentVerdict> CheckUpgradeAsync(UpgradeCheckRequest request, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        var output = FullDirectory(request.OutputDirectory);
-        var target = new SqlServerTarget(request.Server, request.Database + _settings.UpgradeCheck.DatabaseSuffix, request.SignIn);
-        var verdict = NewVerdict("upgrade-check", request.Database, request.Environment, new VerdictTarget(target.Server, target.Database));
+        request = DeploymentRequest.Validate(request, _settings.UpgradeCheck.DatabaseSuffix);
+        _ = PublishProfile.Find(_settings, request.Environment);
+        return RunUpgradeCheckAsync(request, cancellationToken);
+    }
+
+    private async Task<DeploymentVerdict> RunUpgradeCheckAsync(UpgradeCheckRequest request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var output = request.OutputDirectory;
+        var target = new SqlServerTarget(request.Server, request.DatabaseId + _settings.UpgradeCheck.DatabaseSuffix, request.SignIn);
+        var verdict = NewVerdict("upgrade-check", request.DatabaseId, request.Environment, new VerdictTarget(target.Server, target.DatabaseName));
         try
         {
-            BundleManifest.CheckId(request.Database);
             ClearOutput(output, UpgradeCheck.OutputFiles);
-            verdict = verdict with { SqlpackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
+            verdict = verdict with { SqlPackageVersion = await _sqlPackage.GetVersionAsync(cancellationToken).ConfigureAwait(false) };
             verdict = await InScratchAsync(async scratch =>
             {
                 var check = new UpgradeCheck(
@@ -221,13 +238,14 @@ public sealed class SqlDeployer
     public async Task<DatabaseStatus> GetStatusAsync(SqlServerTarget target, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
             var (hasReleases, releases) = await new ReleaseJournal(_settings.Journal).ReadAsync(target, cancellationToken).ConfigureAwait(false);
             var (hasSteps, steps) = await new StepJournalReader(_settings.Journal).ReadStatusAsync(target, cancellationToken).ConfigureAwait(false);
             return new DatabaseStatus
             {
-                Target = new VerdictTarget(target.Server, target.Database),
+                Target = new VerdictTarget(target.Server, target.DatabaseName),
                 HasReleaseJournal = hasReleases,
                 Releases = releases,
                 HasStepJournal = hasSteps,
@@ -243,17 +261,12 @@ public sealed class SqlDeployer
     private async Task<DeploymentVerdict> ReportAsync(
         DeploymentVerdict verdict, ReportRequest request, string output, string scratch, CancellationToken cancellationToken)
     {
-        if (request.DacpacPath is null == request.Release is null)
-        {
-            throw new SqlDeploymentException("Give a DACPAC or a release to report on, and not both.");
-        }
-
         IReadOnlyList<GateResult> releaseGates = [];
         Dacpac dacpac;
         if (request.Release is { } release)
         {
             // A release that may not be published is refused here, before anyone is asked to review it.
-            var check = await ReleaseChecks.RunAsync(_settings, request.Target, release, request.Database, request.Environment, scratch, cancellationToken).ConfigureAwait(false);
+            var check = await ReleaseChecks.RunAsync(_settings, request.Target, release, request.DatabaseId, request.Environment, scratch, cancellationToken).ConfigureAwait(false);
             verdict = verdict with { Release = check.Section, Gates = check.Gates };
             if (check.Dacpac is not { } checkedDacpac || check.Refused)
             {
@@ -265,7 +278,7 @@ public sealed class SqlDeployer
         else
         {
             // sqlpackage reads the copy, so a build that replaces the file meanwhile changes nothing here.
-            dacpac = await Dacpac.OpenAsync(Path.GetFullPath(request.DacpacPath!), cancellationToken, copyTo: Path.Combine(scratch, "dacpac")).ConfigureAwait(false);
+            dacpac = await Dacpac.OpenAsync(request.DacpacPath!, cancellationToken, copyTo: Path.Combine(scratch, "dacpac")).ConfigureAwait(false);
             if (OnceOnlySteps.Problem(dacpac, _settings.Journal) is { } problem)
             {
                 throw new SqlDeploymentException(problem);
@@ -288,7 +301,7 @@ public sealed class SqlDeployer
     {
         Command = command,
         Outcome = DeploymentOutcome.Failed,
-        Database = database,
+        DatabaseId = database,
         Environment = environment,
         Target = target,
     };
@@ -341,10 +354,38 @@ public sealed class SqlDeployer
             : $"Unexpected {exception.GetType().Name}. The log has the details.";
     }
 
-    // Without a trailing separator, so that two spellings of one directory compare equal.
-    private static string FullDirectory(string path)
+    private static bool SameDirectory(string output, string reviewed)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (string.Equals(Path.TrimEndingDirectorySeparator(output), Path.TrimEndingDirectorySeparator(reviewed), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Directory.Exists would also return false on access errors, leaving the review unprotected.
+        try
+        {
+            _ = File.GetAttributes(output);
+            _ = File.GetAttributes(reviewed);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+
+        // Full paths can still coincide through a link in any parent, a mount or another spelling of a name.
+        // Check what the file system sees. Only the output directory needs to allow writes.
+        var name = Path.GetRandomFileName();
+        var path = Path.Combine(output, name);
+        using var probe = File.OpenHandle(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, FileOptions.DeleteOnClose);
+        _ = File.GetAttributes(path);
+        try
+        {
+            _ = File.GetAttributes(Path.Combine(reviewed, name));
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
     }
 }

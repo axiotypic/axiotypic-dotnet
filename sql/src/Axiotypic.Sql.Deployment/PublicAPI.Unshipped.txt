@@ -1,1 +1,71 @@
 #nullable enable
+*REMOVED*Axiotypic.Sql.Deployment.AppliedRelease.AppliedRelease(string? Repository, string? Release, string? Commit, string? DacpacSha256, System.DateTimeOffset AppliedAt, string? RunUrl) -> void
+*REMOVED*Axiotypic.Sql.Deployment.AppliedRelease.Deconstruct(out string? Repository, out string? Release, out string? Commit, out string? DacpacSha256, out System.DateTimeOffset AppliedAt, out string? RunUrl) -> void
+*REMOVED*Axiotypic.Sql.Deployment.AppliedRelease.Release.get -> string?
+*REMOVED*Axiotypic.Sql.Deployment.AppliedRelease.Release.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.DataLossIssue.Authorizable.get -> bool
+*REMOVED*Axiotypic.Sql.Deployment.DataLossIssue.Authorizable.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.DeploymentVerdict.Database.get -> string!
+*REMOVED*Axiotypic.Sql.Deployment.DeploymentVerdict.Database.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.DeploymentVerdict.SqlpackageVersion.get -> string?
+*REMOVED*Axiotypic.Sql.Deployment.DeploymentVerdict.SqlpackageVersion.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.EnvironmentSettings.ReportProfile.get -> string?
+*REMOVED*Axiotypic.Sql.Deployment.EnvironmentSettings.ReportProfile.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.PriorRelease.Release.get -> string?
+*REMOVED*Axiotypic.Sql.Deployment.PriorRelease.Release.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.PublishRequest.Database.get -> string!
+*REMOVED*Axiotypic.Sql.Deployment.PublishRequest.Database.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.ReleaseSection.Release.get -> string!
+*REMOVED*Axiotypic.Sql.Deployment.ReleaseSection.Release.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.ReportOperation.Deconstruct(out string! Name, out bool Destructive, out System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
+*REMOVED*Axiotypic.Sql.Deployment.ReportOperation.Destructive.get -> bool
+*REMOVED*Axiotypic.Sql.Deployment.ReportOperation.Destructive.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.ReportOperation.ReportOperation(string! Name, bool Destructive, System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
+*REMOVED*Axiotypic.Sql.Deployment.ReportRequest.Database.get -> string!
+*REMOVED*Axiotypic.Sql.Deployment.ReportRequest.Database.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.SqlServerTarget.Database.get -> string!
+*REMOVED*Axiotypic.Sql.Deployment.SqlServerTarget.SqlServerTarget(string! server, string! database, Axiotypic.Sql.Deployment.SqlSignIn! signIn) -> void
+*REMOVED*Axiotypic.Sql.Deployment.UpgradeCheckRequest.Database.get -> string!
+*REMOVED*Axiotypic.Sql.Deployment.UpgradeCheckRequest.Database.init -> void
+*REMOVED*Axiotypic.Sql.Deployment.UpgradeCheckSection.Seed.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.SeededTable!>!
+*REMOVED*Axiotypic.Sql.Deployment.UpgradeCheckSection.Seed.init -> void
+Axiotypic.Sql.Deployment.AppliedRelease.AppliedRelease(string? Repository, string? Tag, string? Commit, string? DacpacSha256, System.DateTimeOffset AppliedAt, string? RunUrl) -> void
+Axiotypic.Sql.Deployment.AppliedRelease.Deconstruct(out string? Repository, out string? Tag, out string? Commit, out string? DacpacSha256, out System.DateTimeOffset AppliedAt, out string? RunUrl) -> void
+Axiotypic.Sql.Deployment.AppliedRelease.Tag.get -> string?
+Axiotypic.Sql.Deployment.AppliedRelease.Tag.init -> void
+Axiotypic.Sql.Deployment.DataLossIssue.CanBeAuthorized.get -> bool
+Axiotypic.Sql.Deployment.DataLossIssue.CanBeAuthorized.init -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.DeploymentVerdict.DatabaseId.init -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.EnsurePermitted() -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.GetRefusalReasons() -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Sql.Deployment.DeploymentVerdict.IsPermitted.get -> bool
+Axiotypic.Sql.Deployment.DeploymentVerdict.SqlPackageVersion.get -> string?
+Axiotypic.Sql.Deployment.DeploymentVerdict.SqlPackageVersion.init -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.VerdictWriteError.get -> string?
+Axiotypic.Sql.Deployment.DeploymentVerdict.VerdictWriteError.init -> void
+Axiotypic.Sql.Deployment.EnvironmentSettings.UpgradeComparisonProfile.get -> string?
+Axiotypic.Sql.Deployment.EnvironmentSettings.UpgradeComparisonProfile.init -> void
+Axiotypic.Sql.Deployment.PriorRelease.Tag.get -> string?
+Axiotypic.Sql.Deployment.PriorRelease.Tag.init -> void
+Axiotypic.Sql.Deployment.PublishRequest.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.PublishRequest.DatabaseId.init -> void
+Axiotypic.Sql.Deployment.ReleaseSection.Tag.get -> string!
+Axiotypic.Sql.Deployment.ReleaseSection.Tag.init -> void
+Axiotypic.Sql.Deployment.ReportOperation.Deconstruct(out string! Name, out bool IsDestructive, out System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
+Axiotypic.Sql.Deployment.ReportOperation.IsDestructive.get -> bool
+Axiotypic.Sql.Deployment.ReportOperation.IsDestructive.init -> void
+Axiotypic.Sql.Deployment.ReportOperation.ReportOperation(string! Name, bool IsDestructive, System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
+Axiotypic.Sql.Deployment.ReportRequest.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.ReportRequest.DatabaseId.init -> void
+Axiotypic.Sql.Deployment.SqlDeployer.SqlDeployer() -> void
+Axiotypic.Sql.Deployment.SqlDeploymentException.Verdict.get -> Axiotypic.Sql.Deployment.DeploymentVerdict?
+Axiotypic.Sql.Deployment.SqlServerTarget.DatabaseName.get -> string!
+Axiotypic.Sql.Deployment.SqlServerTarget.SqlServerTarget(string! server, string! databaseName, Axiotypic.Sql.Deployment.SqlSignIn! signIn) -> void
+Axiotypic.Sql.Deployment.UpgradeCheckRequest.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.UpgradeCheckRequest.DatabaseId.init -> void
+Axiotypic.Sql.Deployment.UpgradeCheckSection.SeedingResults.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.SeededTable!>!
+Axiotypic.Sql.Deployment.UpgradeCheckSection.SeedingResults.init -> void
+static Axiotypic.Sql.Deployment.DeploymentVerdict.JsonTypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Sql.Deployment.DeploymentVerdict!>!
+static Axiotypic.Sql.Deployment.ReportRequest.ForDacpac(string! databaseId, string! environment, Axiotypic.Sql.Deployment.SqlServerTarget! target, string! dacpacPath, string! outputDirectory) -> Axiotypic.Sql.Deployment.ReportRequest!
+static Axiotypic.Sql.Deployment.ReportRequest.ForRelease(string! databaseId, string! environment, Axiotypic.Sql.Deployment.SqlServerTarget! target, Axiotypic.Sql.Deployment.ReleaseRequest! release, string! outputDirectory) -> Axiotypic.Sql.Deployment.ReportRequest!

@@ -10,9 +10,11 @@ namespace Axiotypic.Statistics.Forecasting;
 public class Forecast : IContentSource
 {
     /// <summary>Combines the forecasts of each period with a forecast of their total.</summary>
-    /// <param name="periods">The forecast of each period, the nearest first. They are copied.</param>
+    /// <param name="periods">The forecast of each period, the nearest first. The constructor copies the sequence
+    /// and keeps the values themselves.</param>
     /// <param name="total">The forecast of the sum of the periods. Work out its range from how the errors of the periods
-    /// move together. The sum of their ranges is not the range of the sum.</param>
+    /// move together. Adding their range limits can give the wrong range for the sum.</param>
+    /// <exception cref="ArgumentNullException">The sequence or the total is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">There are no periods, or one of them is <see langword="null"/>.</exception>
     public Forecast(IEnumerable<ForecastValue> periods, ForecastValue total)
     {
@@ -28,6 +30,13 @@ public class Forecast : IContentSource
         Total = total;
     }
 
+    // The built-in models fill a new array of non-null periods and give up ownership here.
+    internal Forecast(ForecastValue total, ForecastValue[] ownedPeriods)
+    {
+        Periods = ImmutableCollectionsMarshal.AsImmutableArray(ownedPeriods);
+        Total = total;
+    }
+
     /// <summary>Gets the number of periods in the forecast.</summary>
     public int Horizon => Periods.Count;
 
@@ -36,9 +45,9 @@ public class Forecast : IContentSource
 
     /// <summary>Gets the forecast of the sum of all the periods.</summary>
     /// <remarks>
-    /// Its range is not the sum of the ranges in <see cref="Periods"/>, which would be too wide unless the errors of the
-    /// periods always moved together. If errors in one period tend to carry over to the next, as they do for
-    /// <see cref="Forecasters.LastValue"/>, it is also wider than for errors that have nothing to do with each other.
+    /// Read the range from the total. Adding the limits of the periods can give too wide a range when errors cancel.
+    /// Treating errors as independent can give too narrow a range when they carry over to later periods, as they do
+    /// for <see cref="Forecasters.LastValue"/>.
     /// </remarks>
     public ForecastValue Total { get; }
 

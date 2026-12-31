@@ -64,8 +64,8 @@ internal static class SelectedRows
                 // The sampler sets all elements of a block at once. An operation that mixes its operands needs all of them,
                 // whichever results the rows use.
                 Operation.Parameter or Operation.Fitted or Operation.PredictiveNormal => (node, null),
-                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights =>
-                    (Whole(node), null),
+                Operation.Sum or Operation.LogSumExp or Operation.GaussianProcess or Operation.SpectralWeights or
+                    Operation.Custom => (Whole(node), null),
                 Operation.Thresholds => Sets(node, elements, node.Left!.Length),
                 // Each group has one more share than it has coordinates. The coordinates are a parameter, which stays whole.
                 Operation.LogProportions => Sets(node, elements, node.Length - node.Left!.Length),
@@ -102,6 +102,7 @@ internal static class SelectedRows
             {
                 Process = node.Process,
                 Weights = node.Weights,
+                Function = node.Function?.WithInputs(input => _kept[input].Value),
             };
         }
 
@@ -240,7 +241,18 @@ internal static class SelectedRows
         {
             var predictors = Array.ConvertAll(node.Categorical!.Inputs, input => DistributionInput.FromExpr(
                 input.Length == 1 ? _kept[input.Unnamed].Value : Read(input.Unnamed, elements)));
-            return new Categorical(predictors).LogTerms(Take(node.Indices!, elements));
+            var law = new Categorical(predictors);
+            if (node.Data is null)
+            {
+                return law.LogTerms(Take(node.Indices!, elements));
+            }
+
+            // A grouped row has one constant and one count per answer, including the reference.
+            var size = predictors.Length + 1;
+            int[] cells = [.. elements.SelectMany(row => Enumerable.Range(row * size, size))];
+            return new Expr(node.Operation, elements.Length, Functions.Concat(law.Inputs),
+                data: Take(node.Data, elements), indices: Take(node.Indices!, cells))
+            { Categorical = law };
         }
 
         private Expr Lookup(Expr node, int[] elements)
