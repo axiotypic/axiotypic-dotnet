@@ -14,6 +14,9 @@ namespace Axiotypic.MachineLearning;
 /// <para>Use <c>SelectBest</c> to compare several plans on the same folds and refit the winner on all rows. To test
 /// this selection procedure, use <c>EvaluateSelection</c>. It repeats the search within each outer training set and
 /// reserves the outer test rows for evaluation.</para>
+/// <para>For a binary classifier, validation checks that each fitted model uses its plan's labels, threshold
+/// and tie rule. It checks that each probability is finite and between 0 and 1 before passing it to a score.
+/// A model that breaks either rule causes an <see cref="InvalidOperationException"/>.</para>
 /// </remarks>
 /// <example>
 /// A baseline predicts the mean of the other pair. The first two rows get 6 and the last two get 2. Their absolute
@@ -233,27 +236,47 @@ public static partial class Validation
     // in place of the 1 and 0 that the metric gets.
     private static FoldFit<TModel> FoldFitOf<TRows, TModel>(Func<int[], TRows> select,
         Func<int[], TRows, double[], double[]?, FitOptions, TModel> fit, Action<TModel, TRows, double[]> predict,
-        CancellationToken cancellationToken, double[]? fitWeights = null, double[]? labels = null, int outputs = 1)
-        => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
+        CancellationToken cancellationToken, double[]? fitWeights = null, double[]? binaryLabels = null, int outputs = 1)
+        => (fold, trainRows, trainTargets, testRows, fitOptions, measurements) =>
         {
-            var targets = labels is null ? trainTargets : RowWeights.Select(labels, trainRows);
+            var targets = binaryLabels is null ? trainTargets : RowWeights.Select(binaryLabels, trainRows);
             var training = select(trainRows);
             var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
             measurements?.StartFit();
             var model = fit(trainRows, training, targets, weights, fitOptions);
             measurements?.StartPrediction();
             cancellationToken.ThrowIfCancellationRequested();
-            var estimates = new double[checked(testRows.Length * outputs)];
-            predict(model, select(testRows), estimates);
+            var estimates = Predict(select(testRows), testRows);
             measurements?.EndPrediction();
             if (measurements is { IncludeTraining: true })
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                measurements.TrainingPredictions = new double[checked(trainRows.Length * outputs)];
-                predict(model, training, measurements.TrainingPredictions);
+                measurements.TrainingPredictions = Predict(training, trainRows);
             }
 
             return (model, estimates);
+
+            double[] Predict(TRows data, int[] rows)
+            {
+                var values = new double[checked(rows.Length * outputs)];
+                try
+                {
+                    predict(model, data, values);
+                }
+                catch (OverflowException error) when (binaryLabels is not null)
+                {
+                    // BinaryClassificationModel itself rejects NaN. Add the source row when it wrote one.
+                    CheckProbabilities(values, rows, fold, error);
+                    throw;
+                }
+
+                if (binaryLabels is not null)
+                {
+                    CheckProbabilities(values, rows, fold);
+                }
+
+                return values;
+            }
         };
 
     private static Tensor<double> SelectRows(Tensor<double> features, int[] rows, CancellationToken cancellationToken) =>

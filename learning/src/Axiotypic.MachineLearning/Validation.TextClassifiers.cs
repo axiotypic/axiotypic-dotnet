@@ -25,6 +25,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data, split, scores or options are invalid, or a training set
     /// has no words that meet the document minimum.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled validation.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>
     [OverloadResolutionPriority(-13)]
     public static CrossValidationResult<FittedTextClassificationPipeline<TModel>> CrossValidate<TModel>(
@@ -58,6 +60,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data, split, scores or options are invalid, or a training set
     /// has no words that meet the document minimum.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled validation.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>
     public static RepeatedValidationResult<FittedTextClassificationPipeline<TModel>> CrossValidateRepeated<TModel>(
         TextClassificationPipeline<TModel> classifier, ValidationScores scores, IReadOnlyList<string> documents,
@@ -207,5 +211,5 @@ public static partial class Validation
         => FoldFitOf(rows => Array.ConvertAll(rows, row => documents[row]),
             (_, training, labels, _, options) => classifier.Fit(training, labels, options, cancellationToken),
             (model, rows, probabilities) => model.PredictProbabilitiesInto(rows, probabilities),
-            cancellationToken, labels: targets);
+            cancellationToken, binaryLabels: targets);
 }

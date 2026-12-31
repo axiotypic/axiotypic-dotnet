@@ -26,6 +26,8 @@ public static partial class Validation
     /// <param name="cancellationToken">Requests cancellation of the run.</param>
     /// <returns>Results by repetition, including a prediction for each test appearance of a row.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         IRegressor<TModel> plan, Tensor<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -54,6 +56,8 @@ public static partial class Validation
     /// <param name="cancellationToken">Requests cancellation of the run.</param>
     /// <returns>Results by repetition, including a prediction for each test appearance of a row.</returns>
     /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         ISparseRegressor<TModel> plan, SparseMatrix<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,

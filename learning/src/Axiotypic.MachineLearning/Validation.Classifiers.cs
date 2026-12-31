@@ -33,6 +33,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-5)]
     public static CrossValidationResult CrossValidate<TModel>(IBinaryClassifier<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, FitOptions? options = null,
@@ -69,6 +71,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-6)]
     public static CrossValidationResult CrossValidate<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
         double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options = null,
@@ -104,6 +108,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-8)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseBinaryClassifier<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options = null,
@@ -130,6 +136,8 @@ public static partial class Validation
     /// <exception cref="ArgumentException">The data have the wrong shape, the split does not suit the rows, a target is not
     /// one of the two labels of the plan, a fold trains on one label only, a feature is infinite, or a feature is missing
     /// and the plan does not accept it.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-9)]
     public static CrossValidationResult CrossValidate<TModel>(ISparseBinaryClassifier<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
@@ -166,6 +174,18 @@ public static partial class Validation
             (_, training, labels, weights, options) => FitPlan(plan, training, labels, weights, options, cancellationToken),
             (model, rows, probabilities) => model.PredictProbabilitiesInto(rows, probabilities),
             cancellationToken, fitWeights, targets);
+
+    private static void CheckProbabilities(double[] values, int[] rows, int fold, Exception? error = null)
+    {
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i] is not (>= 0 and <= 1))
+            {
+                throw new InvalidOperationException($"The classifier in fold {fold} returned {values[i]} for row {rows[i]}. "
+                    + "A probability must be between 0 and 1.", error);
+            }
+        }
+    }
 
     private static CrossValidationResult RunClassifier<TModel>(LabelRule rule, double[] targets, ValidationSplit split,
         RegressionMetric metric, FitOptions run, FoldFit<TModel> fitAndPredict, CancellationToken cancellationToken)

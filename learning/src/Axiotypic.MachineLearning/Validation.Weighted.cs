@@ -78,6 +78,8 @@ public static partial class Validation
     /// <exception cref="NotSupportedException">The fits need weights and the plan cannot use them.</exception>
     /// <exception cref="ArgumentException">The shape, a feature, a label, a weight or the split is invalid, or a
     /// training fold lacks either label.</exception>
+    /// <exception cref="InvalidOperationException">A fitted classifier changed the label rule or returned
+    /// an invalid probability.</exception>
     [OverloadResolutionPriority(-1)]
     public static CrossValidationResult CrossValidateWeighted<TModel>(IBinaryClassifier<TModel> plan,
         Tensor<double> features, double[] targets, double[] weights, ValidationSplit split,
@@ -195,9 +197,13 @@ public static partial class Validation
     private static TModel FitPlan<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
         double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
         where TModel : IBinaryClassificationModel
-        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+    {
+        var model = weights is null ? plan.Fit(features, targets, options, cancellationToken)
             : ((IWeightedBinaryClassifier<TModel>)plan).FitWeighted(
                 features, targets, weights, options, cancellationToken);
+        BinaryTargets.CheckRule(plan.LabelRule, model.LabelRule);
+        return model;
+    }
 
     private static TModel FitPlan<TModel>(ISparseRegressor<TModel> plan, SparseMatrix<double> features,
         double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
@@ -209,9 +215,13 @@ public static partial class Validation
     private static TModel FitPlan<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
         double[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
         where TModel : ISparseBinaryClassificationModel
-        => weights is null ? plan.Fit(features, targets, options, cancellationToken)
+    {
+        var model = weights is null ? plan.Fit(features, targets, options, cancellationToken)
             : ((IWeightedSparseBinaryClassifier<TModel>)plan).FitWeighted(
                 features, targets, weights, options, cancellationToken);
+        BinaryTargets.CheckRule(plan.LabelRule, model.LabelRule);
+        return model;
+    }
 
     private static RowMetric WeightedScore(WeightedRegressionMetric? metric, double[] weights, WeightUse weightUse)
     {

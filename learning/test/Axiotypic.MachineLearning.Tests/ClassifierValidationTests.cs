@@ -11,6 +11,7 @@ namespace Axiotypic.MachineLearning;
 public sealed class ClassifierValidationTests
 {
     private static readonly double[] s_x = [1, 2, 3, 4, 5, 6];
+    private static readonly string[] s_documents = ["word", "word", "word", "word", "word", "word"];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -149,6 +150,93 @@ public sealed class ClassifierValidationTests
         Assert.Equal(report.PooledScore, exchanged.PooledScore, 1e-15);
     }
 
+    [Theory]
+    [InlineData(1.01)]
+    [InlineData(-0.01)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void InvalidProbabilitiesNameTheFoldAndSourceRow(double probability)
+    {
+        var split = Splits.FromAssignments([-1, -1, 0, -1, -1, 0]);
+        double[] y = [0, 1, 0, 0, 1, 1];
+        var plan = new TestClassifier(invalid: probability);
+        var text = TextPipeline.Start(Transforms.CountWords()).Then(plan);
+        var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+        var weighted = scores.WithWeights([1, 2, 1, 1, 1, 1]);
+        Check(() => Validation.CrossValidate(plan, Column(s_x), y, split, cancellationToken: Token));
+        Check(() => Validation.CrossValidate(weighted, plan, Sparse(s_x), y, split, cancellationToken: Token));
+        Check(() => Validation.CrossValidate(text, scores, s_documents, y, split, cancellationToken: Token));
+
+        static void Check(Action validate)
+        {
+            var error = Assert.Throws<InvalidOperationException>(validate);
+            Assert.Contains("fold 0", error.Message, StringComparison.Ordinal);
+            Assert.Contains("row 5", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TrainingProbabilitiesAreCheckedOnlyWhenRequested()
+    {
+        var split = Splits.FromAssignments([-1, -1, 0, -1, -1, 0]);
+        double[] y = [0, 1, 0, 0, 1, 1];
+        var plan = new TestClassifier(invalid: 1.01, invalidLength: 4);
+        var x = Column(s_x);
+        var report = Validation.CrossValidate(plan, x, y, split, cancellationToken: Token);
+        // Infinite log odds give valid endpoint probabilities.
+        Assert.Equal(0, report.Predictions[2]);
+        Assert.Equal(1, report.Predictions[5]);
+
+        var scores = new ValidationScores(ValidationScore.RootMeanSquaredError) { IncludeTrainingScores = true };
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Validation.CrossValidate(scores, plan, x, y, split, cancellationToken: Token));
+        Assert.Contains("fold 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("row 4", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AModelMustKeepThePlansLabelsThresholdAndTieRule()
+    {
+        double[] y = [0, 1, 0, 0, 1, 1];
+        var split = Splits.FromAssignments([-1, -1, 0, -1, -1, 0]);
+        var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+        var weighted = scores.WithWeights([1, 1, 1, 2, 1, 1]);
+        foreach (var rule in new[] { new LabelRule(0, 1), new LabelRule(threshold: 0.3), new LabelRule(tieIsPositive: false) })
+        {
+            var plan = new TestClassifier(fittedRule: rule);
+            var text = TextPipeline.Start(Transforms.CountWords()).Then(plan);
+            Check(() => Validation.CrossValidate(weighted, plan, Column(s_x), y, split, cancellationToken: Token));
+            Check(() => Validation.CrossValidate(plan, Sparse(s_x), y, split, cancellationToken: Token));
+            Check(() => Validation.CrossValidate(text, scores, s_documents, y, split, cancellationToken: Token));
+        }
+
+        static void Check(Action validate) => Assert.Contains("label rule",
+            Assert.Throws<InvalidOperationException>(validate).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectionChecksTheRuleAgainWhenRefittingOnAllRows()
+    {
+        double[] y = [0, 1, 0, 0, 1, 1];
+        var split = Splits.FromAssignments([-1, -1, 0, -1, -1, 0]);
+        var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+        var weighted = scores.WithWeights([1, 2, 1, 1, 1, 1]);
+        var plan = new TestClassifier(fittedRule: new LabelRule(0, 1), changeAt: y.Length);
+        var text = TextPipeline.Start(Transforms.CountWords()).Then(plan);
+        Check(() => Validation.SelectBest(weighted, [plan], Column(s_x), y, split, cancellationToken: Token));
+        Check(() => Validation.SelectBest(weighted, [plan], Sparse(s_x), y, split, cancellationToken: Token));
+        var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 1));
+        Check(() => Validation.SelectThreshold(text, s_documents, y, split, search, cancellationToken: Token));
+
+        static void Check(Action select)
+        {
+            var error = Assert.Throws<InvalidOperationException>(select);
+            Assert.Contains("on all rows", error.Message, StringComparison.Ordinal);
+            Assert.Contains("label rule", error.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void EveryFormOfTheCallRunsTheSameFolds()
     {
@@ -223,6 +311,58 @@ public sealed class ClassifierValidationTests
 
     private static SparseMatrix<double> Sparse(double[] values) =>
         SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(values, [values.Length, 1]));
+
+    // Break the contract on a chosen fit or prediction, including fits inside a text pipeline.
+    private sealed class TestClassifier(LabelRule? fittedRule = null, int changeAt = 0, double? invalid = null,
+        int invalidLength = 2) : IWeightedBinaryClassifier<TestModel>, IWeightedSparseBinaryClassifier<TestModel>
+    {
+        public LabelRule LabelRule { get; } = new();
+
+        public TestModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
+            CancellationToken cancellationToken = default) => Model(targets.Length);
+
+        public TestModel FitWeighted(Tensor<double> features, double[] targets, double[] weights, FitOptions? options = null,
+            CancellationToken cancellationToken = default) => Model(targets.Length);
+
+        public TestModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets, FitOptions? options = null,
+            CancellationToken cancellationToken = default) => Model(targets.Length);
+
+        public TestModel FitWeighted(SparseMatrix<double> features, ReadOnlySpan<double> targets, ReadOnlySpan<double> weights,
+            FitOptions? options = null, CancellationToken cancellationToken = default) => Model(targets.Length);
+
+        private TestModel Model(int count) => new(count >= changeAt ? fittedRule ?? new LabelRule() : LabelRule,
+            invalid, invalidLength);
+    }
+
+    private sealed class TestModel(LabelRule rule, double? invalid, int invalidLength) : BinaryClassificationModel(1, rule),
+        ISparseBinaryClassificationModel
+    {
+        protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        {
+            destination.Fill(double.NegativeInfinity);
+            destination[^1] = double.PositiveInfinity;
+        }
+
+        protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        {
+            base.PredictProbabilitiesCore(features, destination);
+            if (destination.Length == invalidLength && invalid is { } value)
+            {
+                destination[^1] = value;
+            }
+        }
+
+        public void PredictProbabilitiesInto(SparseMatrix<double> features, Span<double> destination) =>
+            PredictProbabilitiesCore(default, destination);
+
+        public double[] PredictProbabilities(SparseMatrix<double> features) => throw new NotSupportedException();
+        public double[] PredictLogOdds(SparseMatrix<double> features) => throw new NotSupportedException();
+        public double[] PredictLabels(SparseMatrix<double> features) => throw new NotSupportedException();
+        public void PredictLogOddsInto(SparseMatrix<double> features, Span<double> destination) =>
+            throw new NotSupportedException();
+        public void PredictLabelsInto(SparseMatrix<double> features, Span<double> destination) =>
+            throw new NotSupportedException();
+    }
 
     // Gives log odds equal to the distance from the midpoint of the two class means, or zero for a missing feature.
     private sealed class MidpointClassifier(LabelRule rule) : BinaryClassifier<MidpointModel>(rule)

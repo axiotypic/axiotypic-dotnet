@@ -29,6 +29,7 @@ public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBin
     /// <exception cref="ArgumentNullException">The document list is null.</exception>
     /// <exception cref="ArgumentException">The documents or labels are invalid, or no word occurs in enough
     /// training documents.</exception>
+    /// <exception cref="InvalidOperationException">The fitted classifier uses a different label rule.</exception>
     /// <exception cref="OverflowException">A nonconstant word count has a scale too small to use.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the fit.</exception>
     public FittedTextClassificationPipeline<TModel> Fit(IReadOnlyList<string> documents, ReadOnlySpan<double> targets,
@@ -41,6 +42,7 @@ public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBin
         _ = BinaryTargets.EncodeTraining(LabelRule, targets);
         var (words, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
         var model = _classifier.Fit(features, targets, run, cancellationToken);
+        BinaryTargets.CheckRule(LabelRule, model.LabelRule);
         return new FittedTextClassificationPipeline<TModel>(words, scaler, model);
     }
 }

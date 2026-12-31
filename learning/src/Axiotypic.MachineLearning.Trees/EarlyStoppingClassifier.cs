@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.MachineLearning.Trees;
 
@@ -16,14 +17,18 @@ namespace Axiotypic.MachineLearning.Trees;
 public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedTreesClassificationModel>
 {
     private readonly ValidationScore[] _scores;
+    private readonly ValidationScore? _unsupportedScore;
 
-    internal EarlyStoppingClassifier(BoostedTreesClassifier plan, ValidationSplit holdout, int patience, ValidationScore[] scores)
+    internal EarlyStoppingClassifier(BoostedTreesClassifier plan, ValidationSplit holdout, int patience,
+        ValidationScore[] scores, bool stopOnAnyScore)
     {
         Plan = plan;
         Holdout = holdout;
         Patience = patience;
+        StopOnAnyScore = stopOnAnyScore;
         _scores = scores;
-        Scores = Array.AsReadOnly(scores);
+        Scores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
+        _unsupportedScore = Array.Find(scores, score => !score.AcceptsWeights);
     }
 
     /// <summary>Gets the original plan. Its tree count is the maximum number of rounds to try.</summary>
@@ -35,9 +40,15 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     /// <summary>Gets how many rounds a single watched score can go without improving before training stops.</summary>
     public int Patience { get; }
 
+    /// <summary>Gets whether any score can end training. By default only the first score can.</summary>
+    public bool StopOnAnyScore { get; }
+
     /// <summary>Gets the scores in priority order. The monitor reports the first score.
     /// If several scores run out of patience together, the earliest of them in this list decides.</summary>
     public IReadOnlyList<ValidationScore> Scores { get; }
+
+    /// <summary>Gets whether every watched score can use row weights.</summary>
+    public bool AcceptsWeights => _unsupportedScore is null;
 
     /// <summary>Gets whether a feature may be missing. NaN follows the learned direction at each split.
     /// Infinity is invalid.</summary>
@@ -54,8 +65,8 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
     /// <param name="cancellationToken">A token for canceling the fit.</param>
     /// <returns>The selected classifier and its early stopping report. The model can retain zero trees.</returns>
-    /// <remarks>Any watched score can end training. The model keeps that score's best round, or the first
-    /// score's best round if none runs out of patience.</remarks>
+    /// <remarks>The first score selects the best round unless <see cref="StopOnAnyScore"/> allows
+    /// another score to end training first.</remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">The matrix, labels, holdout or options are invalid.</exception>
     /// <exception cref="InvalidOperationException">A watched score is undefined.</exception>
@@ -74,8 +85,8 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
     /// <param name="cancellationToken">A token for canceling the fit.</param>
     /// <returns>The selected classifier and its early stopping report. The model can retain zero trees.</returns>
-    /// <remarks>Any watched score can end training. The model keeps that score's best round, or the first
-    /// score's best round if none runs out of patience.
+    /// <remarks>The first score selects the best round unless <see cref="StopOnAnyScore"/> allows
+    /// another score to end training first.
     /// <para>With <see cref="Splits.Holdout"/>, only positive-weight rows enter the split. A split tied to
     /// specific rows assigns every row first, then drops zero-weight rows from training. Held-out scores
     /// use the supplied row weights without the positive-label multiplier.</para></remarks>
@@ -103,8 +114,8 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
     /// <param name="cancellationToken">A token for canceling the fit.</param>
     /// <returns>The selected classifier and its early stopping report. The model can retain zero trees.</returns>
-    /// <remarks>Any watched score can end training. The model keeps that score's best round, or the first
-    /// score's best round if none runs out of patience. The monitor always tracks the first score.
+    /// <remarks>The first score selects the best round unless <see cref="StopOnAnyScore"/> allows
+    /// another score to end training first. The monitor always tracks the first score.
     /// <para>With <see cref="Splits.Holdout"/>, only positive-weight rows enter the split. A split tied to
     /// specific rows assigns every row first, then drops zero-weight rows from training. Held-out scores
     /// use the supplied row weights without the positive-label multiplier.</para></remarks>
@@ -126,7 +137,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     private BoostedTreesClassificationModel FitCore(Tensor<double> features, double[] targets, double[]? weights,
         BoostingProgress? progress, FitOptions? options, CancellationToken cancellationToken)
     {
-        if (weights is not null && Array.Find(_scores, item => !item.AcceptsWeights) is { } unsupported)
+        if (weights is not null && _unsupportedScore is { } unsupported)
         {
             throw new NotSupportedException($"The score '{unsupported.Name}' does not support row weights.");
         }
@@ -168,7 +179,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         var values = Array.ConvertAll(_scores, _ => new List<double>());
         var best = new int[_scores.Length];
         Score();
-        progress?.Publish(0, values[0][0], 0, values[0][0]);
+        progress?.Publish(0, values[0][0], 0, values[0][0], _scores[0].Name);
         var ended = -1;
         for (var trees = 1; trees <= Plan.Trees && ended < 0; trees++)
         {
@@ -182,19 +193,20 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
                 {
                     best[i] = trees;
                 }
-                else if (ended < 0 && trees - best[i] >= Patience)
+                else if ((i == 0 || StopOnAnyScore) && ended < 0 && trees - best[i] >= Patience)
                 {
                     ended = i;
                 }
             }
 
-            progress?.Publish(trees, values[0][trees], best[0], values[0][best[0]]);
+            progress?.Publish(trees, values[0][trees], best[0], values[0][best[0]], _scores[0].Name);
         }
 
         var report = new EarlyStoppingClassificationReport(heldOut, [.. _scores], values, best,
             ended < 0 ? null : _scores[ended], newCategories);
         var model = new BoostedTreesClassificationModel(run.GetEnsemble(best[Math.Max(ended, 0)]), LabelRule, report);
         cancellationToken.ThrowIfCancellationRequested();
+        progress?.Complete(model.TreeCount);
         return model;
 
         void Score()
