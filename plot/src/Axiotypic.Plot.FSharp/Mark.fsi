@@ -65,7 +65,8 @@ module Mark =
     val fittedLine:
         fit: LinearRegressionResult -> domain: Range<'T> -> Layer when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
-    /// The layer with a title for the reader.
+    /// The layer with a title for the reader. Its place among the titled layers chooses its marker, dashes and pattern.
+    /// A layer without a title has discs, solid lines and plain fills, unless you set them.
     val withTitle: title: string -> layer: Layer -> Layer
 
     /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default, which for a

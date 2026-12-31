@@ -4,7 +4,7 @@
 namespace Axiotypic.Plot;
 
 /// <summary>The dashes of a line.</summary>
-/// <remarks>The values are in the order in which Plot gives them to the series of a panel.</remarks>
+/// <remarks>The values are in the order in which Plot gives them to the titled layers of a panel.</remarks>
 public enum LineDashes
 {
     /// <summary>A line without gaps.</summary>

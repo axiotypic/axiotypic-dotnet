@@ -234,9 +234,8 @@ same key type, keys, order and labels. Declare the levels in advance if the pane
 `WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
 explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
 sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
-agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
-layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
-restore local legends.
+agree between the layers that can use them. A choice that repeats the default of the series agrees with it. A layer
+without a title has no entry and [takes no style](#style-a-layer). Pass `false` to restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -1254,9 +1253,14 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | `WithMarkerSize` | The same marks as `WithMarker` | The diameter in logical page units of a disc with the same area, greater than 0 and at most 16, default 6. |
 | `WithFillPattern` | Bars, counts, histograms and rectangles | A `FillPattern`: `Plain`, `RisingLines`, `FallingLines`, `Dots`, `CrossedLines` or `HorizontalLines`. Bands and areas are always plain and reject a pattern. |
 
-By default the place of a series in the panel chooses its marker, dashes and pattern. Each list above is in the order of
-these six styles. To keep a style when you add or remove a layer, set it. This tells a plan from its measurements
-without color:
+By default the place of a titled layer among the series of the panel chooses its marker, dashes and pattern. Each list
+above is in the order of these six styles. They let a reader match a mark to its name in the legend without color.
+
+A layer without a title has no name to match, so it takes a color and no style. Its lines are solid, its points are
+discs and its fills are plain, unless you set them. The layers after it move on to the next color but not to the next
+style. Two untitled layers of one kind then differ only in color. If a reader must tell them apart, give them titles.
+
+To keep a style when you add or remove a series, set it. This tells a plan from its measurements without color:
 
 ```csharp
 using Axiotypic.Plot;
@@ -1290,7 +1294,8 @@ let readings =
 ```
 
 The [complete example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/MarkersAndDashes) adds a
-rectangle with a pattern. In a heat map made of rectangle layers, use `FillPattern.Plain` so that no pattern hides a cell.
+rectangle with a pattern. In a heat map made of rectangle layers, leave out the titles or use `FillPattern.Plain`, so
+that no pattern hides a cell.
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
@@ -1309,8 +1314,9 @@ fill. A large marker also keeps the plot area further from the edges of the page
 limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
-it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each
-change only that part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
+it keep the colors and styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and
+`WithDashes` each change only that part of it. Give a rule a title to make it a series, with a color, dashes and an
+entry in the legend.
 
 In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an
 entry. Different settings get separate samples under the same title. A line width, a marker, dashes or a pattern part
@@ -1319,7 +1325,7 @@ different widths and points have one title, the points share the row of the line
 lines different titles to choose the row yourself. Line dashes, point shapes and fill patterns still distinguish series
 without color. There are six such styles by default. If two titled series with the same kinds of marks have the same
 one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once. Line widths and marker sizes do
-not count as a difference. Untitled layers other than rules count toward the six but are not checked.
+not count as a difference. Untitled layers do not count toward the six and are not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses

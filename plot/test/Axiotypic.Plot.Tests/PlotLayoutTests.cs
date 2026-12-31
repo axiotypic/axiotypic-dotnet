@@ -63,11 +63,10 @@ public class PlotLayoutTests
         Assert.True(labels[1].Box.Y - labels[0].Box.Y > 8);
         CheckLabels(layout, _page);
 
-        // The fifth marker is a downward triangle. Its corners at (±3, -3) and (0, 4) grow to the area of a disc with a radius
+        // The marker is a downward triangle. Its corners at (±3, -3) and (0, 4) grow to the area of a disc with a radius
         // of three, and its outline is 1.5 units wide. The page has eight units of padding.
         var reach = (4 * Math.Sqrt(9 * Math.PI / 21)) + 1.5;
-        var point = Mark.Points(Column.Copy([0]), Column.Copy([1]));
-        var points = Panel.Create(point, point, point, point, point.WithTitle("Point"));
+        var points = Panel.Create(Mark.Points(Column.Copy([0]), Column.Copy([1])).WithTitle("Point").WithMarker(MarkerShape.InvertedTriangle));
         var markers = FigureLayout.Create(Figure.Single(points).Prepare(), _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
         Assert.NotNull(markers);
         var box = Assert.Single(markers.Labels, label => label.Role == LabelRole.Legend).Box;
@@ -129,7 +128,7 @@ public class PlotLayoutTests
                 <use xlink:href="#symbol1" x="73" y="222" />
                 <use xlink:href="#symbol1" x="343" y="22" />
               </g>
-              <path d="M43 166.828L343 28.897" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" />
+              <path d="M43 166.828L343 28.897" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
 
             """;

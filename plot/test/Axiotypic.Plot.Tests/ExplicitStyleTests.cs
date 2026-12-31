@@ -17,11 +17,6 @@ public class ExplicitStyleTests
     private static readonly Layer _line = Mark.Line(_x, _y);
     private static readonly Layer _boxes = Mark.Rectangles([0, 2], [1, 4], [0, 1], [2, 3]);
 
-    // An empty layer before a mark gives it a later place, and draws nothing.
-    private static readonly Layer _empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
-
-    private static readonly Layer _emptyBars = Mark.Bars(Array.Empty<string>(), Array.Empty<int>());
-
     public static TheoryData<string, bool, bool, bool> Marks => new()
     {
         // The name of a mark, and whether it has points, a stroke and a pattern.
@@ -75,8 +70,7 @@ public class ExplicitStyleTests
     public void AnExplicitStyleDrawsTheMarkAndItsSampleAsTheDefaultOfAnotherPlace(string name, bool points, bool stroke, bool pattern)
     {
         // The color hides the place of the layer. Every place, with every choice, must then look like the default of the choice.
-        var layer = Make(name).WithTitle("Series").WithColor(Colors.Teal);
-        var before = name is "box plot" or "bars" or "counts" ? _emptyBars : _empty;
+        var layer = Make(name).WithColor(Colors.Teal);
         var looks = new HashSet<string>();
         for (var style = 0; style < 6; style++)
         {
@@ -94,8 +88,8 @@ public class ExplicitStyleTests
 
         Assert.Equal(points || stroke || pattern ? 6 : 1, looks.Count);
 
-        // The empty layer at the end keeps the ticks of a count the same when no other layer comes before it.
-        string Draw(int place, Layer layer) => Write(Panel.Create([.. Enumerable.Repeat(before, place), layer, before]));
+        string Draw(int place, Layer layer) => SvgFile.Write(FixedTextLayout.Create(
+            SeriesPlace.Prepare(place, layer, name is "box plot" or "bars" or "counts", legend: true)).Picture);
     }
 
     [Theory]
@@ -103,16 +97,19 @@ public class ExplicitStyleTests
     [InlineData(PlotTheme.Dark)]
     public void RectanglesWithAPlainFillDrawNoPattern(PlotTheme theme)
     {
-        // A heat map of six layers. All but the first have a pattern by default.
-        var cells = Enumerable.Range(0, 6).Select(i => Mark.Rectangles([i], [i + 1], [0], [1])).ToArray();
-        var patterned = Read(Panel.Create(cells), theme);
-        var plain = Read(Panel.Create([.. cells.Select(cell => cell.WithFillPattern(FillPattern.Plain))]), theme);
-
-        Assert.NotEmpty(Clips(patterned));
-        Assert.Empty(Clips(plain));
-        Assert.Single(plain.Descendants(), e => e.Attribute("stroke") is not null); // Only the axes.
+        // Every series but the first has a pattern by default.
+        for (var place = 1; place < 6; place++)
+        {
+            Assert.NotEmpty(Clips(Draw(place, _boxes)));
+            var plain = Draw(place, _boxes.WithFillPattern(FillPattern.Plain));
+            Assert.Empty(Clips(plain));
+            Assert.Single(plain.Descendants(), e => e.Attribute("stroke") is not null); // Only the axes.
+        }
 
         static IEnumerable<XElement> Clips(XDocument page) => page.Descendants().Where(e => e.Name.LocalName == "clipPath");
+
+        XDocument Draw(int place, Layer layer) =>
+            XDocument.Parse(SvgFile.Write(FixedTextLayout.Create(SeriesPlace.Prepare(place, layer, theme: theme)).Picture));
     }
 
     [Theory]
@@ -352,6 +349,10 @@ public class ExplicitStyleTests
         var before = _line.WithTitle("Before");
         Assert.True(CanShare(Panel.Create(before, line), Panel.Create(line.WithDashes(LineDashes.Dashed))));
         Assert.False(CanShare(Panel.Create(before, line), Panel.Create(line.WithDashes(LineDashes.Solid))));
+
+        // An untitled layer changes the color of the series after it, but not its default style.
+        Assert.True(CanShare(Panel.Create(_line, line), Panel.Create(line.WithDashes(LineDashes.Solid))));
+        Assert.False(CanShare(Panel.Create(_line, line), Panel.Create(line.WithDashes(LineDashes.Dashed))));
 
         static void CheckAgreement(Layer plain, Layer same, Layer other)
         {

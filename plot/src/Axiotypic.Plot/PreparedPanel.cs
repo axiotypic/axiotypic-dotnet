@@ -137,10 +137,16 @@ internal sealed record PreparedLayer(
     public const int BoxSummaryLength = 5;
 
     /// <summary>
-    /// Gets the place of the series in the figure or panel, which chooses its color and its noncolor style. It is null for a rule
-    /// without a title, which is part of the frame and not a series.
+    /// Gets the place of the layer in the figure or panel, which chooses its color. The layers of one series share a place. It is
+    /// null for a rule without a title, which is part of the frame and not a series.
     /// </summary>
     public int? Series { get; init; }
+
+    /// <summary>
+    /// Gets the number of the default marker, dashes and fill pattern, from 0 to 5. It is 0 for a layer without a title: a disc, a
+    /// solid line and a plain fill.
+    /// </summary>
+    public int Look { get; init; }
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
 

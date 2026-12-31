@@ -74,7 +74,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         _x.CheckLimits();
         _y.CheckLimits();
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
-            layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer), Style = layer.Style });
+            layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer, out var look), Look = look, Style = layer.Style });
         for (var i = 0; i < _layers.Length; i++)
         {
             // A vertical rule has no height, so it is not on this axis.
