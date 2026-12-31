@@ -21,5 +21,13 @@ internal static class BinaryTargets
             : encoded;
     }
 
+    internal static void CheckRule(LabelRule expected, LabelRule actual)
+    {
+        if (actual != expected)
+        {
+            throw new InvalidOperationException("The fitted model must use the same label rule as its plan.");
+        }
+    }
+
     internal static int CountPositive(ReadOnlySpan<double> encoded) => encoded.Count(1.0);
 }

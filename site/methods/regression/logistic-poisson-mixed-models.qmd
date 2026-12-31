@@ -61,7 +61,7 @@ $$ -\log \mathcal{L} \approx g(\hat u) + \tfrac12 \log H - \log S , $$ {#eq-cm-q
 $$ S = \sum_{k=1}^{N} w_k \, e^{t_k^2 / 2 - g(u_k) + g(\hat u)} . $$ {#eq-cm-sum}
 
 This is equation 3 of @stringer2024. The weights there are $\sqrt{2 \pi} \, e^{t_k^2/2} w_k$. With one node, $S = 1$,
-and the result is the Laplace approximation. The default is 25 nodes.
+so the solver uses the Laplace calculation directly. The default for adaptive quadrature is 25 nodes.
 
 ### Where the methods come from
 
@@ -137,8 +137,7 @@ derivatives. The covariance matrix is the block of $J^{-1}$ for $\beta$:
 
 $$ \left( J_{\beta\beta} - J_{\beta\lambda} J_{\lambda\lambda}^{-1} J_{\lambda\beta} \right)^{-1} . $$ {#eq-cm-curvature}
 
-The second term makes the covariance larger, because $\lambda$ is an estimate too. The code finds $J$ from differences of
-the exact derivatives above:
+The second term allows for the uncertainty in $\hat\lambda$. The code finds $J$ by differencing the exact gradients.
 
 1. Turn the columns of $Z$ to the principal axes of each covariance matrix $\Lambda \Lambda^\top$. In these columns,
    $\Lambda$ is diagonal. If one of its entries is negligible, the groups do not vary along that axis. Hold the entry at
@@ -278,9 +277,9 @@ The tests also compare the coefficients, variances and modes. They compare the c
 with second derivatives of the likelihood in lme4 to within $10^{-7}$, and with glmmTMB to within $10^{-6}$. The largest
 entries are between 0.0002 and 0.1. Two of the fits in lme4 have a variance of zero in one direction.
 
-The tests also check that one node gives the Laplace approximation, and that 60 nodes agree with another method of
-integration. For the four choices of each person, the Laplace approximation of the log likelihood is 0.096 below the
-exact value.
+The tests check that one node gives the Laplace approximation exactly and that 60 nodes agree with another method of
+integration. A two-node test checks the small correction to Laplace for 100 million counts or trials. For the four
+choices of each person, the Laplace approximation of the log likelihood is 0.096 below the exact value.
 
 Two more comparisons are not among the tests. The first is for 80 random data sets, 20 of them with a single deviation
 in each group. We calculated the approximate log likelihoods at the estimates again in NumPy, from full matrices. The

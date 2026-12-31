@@ -296,6 +296,10 @@ public interface IMulticlassClassificationModel
   methods for fitting and prediction, with a `SparseMatrix<double>` in place of the tensor.
   `Classifiers.MultinomialLogistic` and its model implement both kinds of contract. A row with no entries has the
   intercepts as its scores. Neither kind of fit accepts row weights, so there is no contract for a weighted sparse fit.
+  `CrossValidate` takes both kinds. For sparse features, it accepts weights for the scores and rejects weights for the
+  fits before the first fit. The dense call also has an overload without options. With it, F# infers a tensor in a
+  function such as `let validate x = Validation.CrossValidate(scores, plan, x, y, split)`, even if the plan fits both
+  kinds of features. With options, such a function must name the type of its features in F# 11.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Saved files.** A model alone and a pipeline have [a format of their

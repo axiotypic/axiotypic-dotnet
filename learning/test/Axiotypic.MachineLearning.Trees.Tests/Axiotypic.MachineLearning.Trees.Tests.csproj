@@ -7,6 +7,7 @@
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <Using Include="Axiotypic.Testing" />
+    <Compile Include="../Axiotypic.MachineLearning.Tests/ReadOnlyLists.cs" Link="ReadOnlyLists.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Compile Include="../Axiotypic.MachineLearning.Tests/SavedFiles.cs" Link="SavedFiles.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />

@@ -133,6 +133,34 @@ public sealed class ResponseFitTests
 
     internal static double LogFactorial(int n) => Enumerable.Range(1, n).Sum(i => Math.Log(i));
 
+    [Fact]
+    public void EachPartitionKeepsItsOwnCountsAndDropsOnlyEmptyRiskSets()
+    {
+        var spec = Example([[1, 2, 3, 4], [0, 0, 0, 0], [0, 0, 5, 0], [4, 3, 2, 1], [7, 0, 0, 0]]);
+        var singles = OneVsRest.Fit(spec, Token);
+        var cumulative = CumulativeLogit.Separate(spec, Token);
+        var stages = ContinuationRatio.Fit(spec, [2, 0, 3, 1], Token).GetFitOrThrow().Stages;
+
+        int[] totals = [10, 5, 10, 7];
+        Check(singles[0].GetFitOrThrow(), [1, 0, 4, 7], totals);
+        Check(singles[1].GetFitOrThrow(), [2, 0, 3, 0], totals);
+        Check(singles[2].GetFitOrThrow(), [3, 5, 2, 0], totals);
+        Check(singles[3].GetFitOrThrow(), [4, 0, 1, 0], totals);
+        Check(cumulative[0].GetFitOrThrow(), [1, 0, 4, 7], totals);
+        Check(cumulative[1].GetFitOrThrow(), [3, 0, 7, 7], totals);
+        Check(cumulative[2].GetFitOrThrow(), [6, 5, 9, 7], totals);
+        Check(stages[0], [3, 5, 2, 0], totals);
+        Check(stages[1], [1, 4, 7], [7, 8, 7]);
+        Check(stages[2], [4, 1], [6, 4]);
+
+        static void Check(BinomialFit fit, int[] events, int[] trials)
+        {
+            var response = (BinomialResponse)fit.Specification.Response;
+            Assert.Equal(events, response.Successes.ToArray());
+            Assert.Equal(trials, response.Trials.ToArray());
+        }
+    }
+
     internal static CategoricalResponseSpec Example(int[][] counts, double[]? x = null)
     {
         var axis = IpfTests.Axis("choice", counts[0].Length);
@@ -287,6 +315,10 @@ public sealed class ResponseFitTests
         Assert.IsType<Separated>(MultinomialLogit.Fit(absent, cancellationToken: Token).Value);
         Assert.IsType<Separated>(CumulativeLogit.Fit(absent, cancellationToken: Token).Value);
         Assert.IsType<Separated>(RetrospectiveLogit.Fit(absent, cancellationToken: Token).Value);
+        var singles = OneVsRest.Fit(absent, Token);
+        Assert.IsType<Separated>(singles[1].Value);
+        Assert.IsType<BinomialFit>(singles[2].Value);
+        Assert.IsType<Separated>(ContinuationRatio.Fit(absent, [0, 1, 2], Token).Value);
         var separated = Example([[1, 0, 0], [0, 2, 3]], [-1, 1]);
         Assert.IsType<Separated>(MultinomialLogit.Fit(separated, cancellationToken: Token).Value);
         var alias = Example([[1, 2, 3], [2, 4, 6]], [1, 1]);

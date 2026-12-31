@@ -36,6 +36,7 @@ public sealed class ContinuationFit
 
     /// <summary>Predicts joint probabilities by row, in the original class order within each row.</summary>
     /// <exception cref="ArgumentException">The rows are incomplete or use another schema.</exception>
+    /// <exception cref="OverflowException">A stage logit or the length of the result overflows.</exception>
     public double[] Predict(DesignMatrix rows)
     {
         ArgumentNullException.ThrowIfNull(rows);

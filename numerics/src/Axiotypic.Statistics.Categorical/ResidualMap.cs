@@ -41,14 +41,18 @@ public sealed class ResidualMap
         for (var k = 0; k < source.Dimensions; k++)
             RetainedPearson += _singularValues[k] * _singularValues[k];
 
-        _residuals = new double[table.Counts.Length];
-        Array.Fill(_residuals, double.NaN);
-        var width = source.Columns.Totals.Length;
-        var next = 0;
-        foreach (var row in source.Rows.Active)
+        _residuals = source.Values;
+        if (_residuals.Length != table.Counts.Length)
         {
-            foreach (var column in source.Columns.Active)
-                _residuals[row * width + column] = source.Values[next++];
+            _residuals = new double[table.Counts.Length];
+            Array.Fill(_residuals, double.NaN);
+            var width = source.Columns.Totals.Length;
+            var next = 0;
+            foreach (var row in source.Rows.Active)
+            {
+                foreach (var column in source.Columns.Active)
+                    _residuals[row * width + column] = source.Values[next++];
+            }
         }
 
         Rows = Points(source.Rows);
