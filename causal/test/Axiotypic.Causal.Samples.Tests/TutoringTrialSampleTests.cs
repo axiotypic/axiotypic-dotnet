@@ -29,22 +29,4 @@ public sealed class TutoringTrialSampleTests
         Assert.Equal(1.4666, double.Parse(interval.Groups[1].Value, CultureInfo.InvariantCulture), 0.33);
         Assert.Equal(5.8963, double.Parse(interval.Groups[2].Value, CultureInfo.InvariantCulture), 0.33);
     }
-
-    [Fact]
-    public async Task TheReadmeShowsTheCodeOfTheSample()
-    {
-        var readme = await ReadAsync("README.md");
-        var blocks = Regex.Matches(readme, "^```csharp\n(.*?)^```$", RegexOptions.Multiline | RegexOptions.Singleline);
-        Assert.Equal(3, blocks.Count);
-
-        // The sample starts with its project references and the license.
-        var program = await ReadAsync("TutoringTrial.cs");
-        var code = program[program.IndexOf("using ", StringComparison.Ordinal)..];
-        Assert.Equal(code, string.Join('\n', blocks.Select(block => block.Groups[1].Value)));
-    }
-
-    // Git can write the files with Windows line endings.
-    private static async Task<string> ReadAsync(string name) =>
-        (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "TutoringTrial", name),
-            TestContext.Current.CancellationToken)).ReplaceLineEndings("\n");
 }

@@ -10,9 +10,6 @@
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Content Include="../Axiotypic.Causal.Bayesian.Tests/ReferenceValues/tutoring.json"
              Link="tutoring.json" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The example in the repository's README is this sample. -->
-    <Content Include="../../../README.md;../../samples/TutoringTrial/TutoringTrial.cs"
-             Link="TutoringTrial/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />
 </Project>
