@@ -81,22 +81,22 @@ public static class CountMoments
             largest = Math.Max(largest, value);
         }
 
-        // Scaling avoids overflow in the concentration sum. Add the other components directly
-        // rather than subtracting a nearly unit probability to obtain the marginal variance.
-        var rest = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
+        // Sum the other components directly. Subtracting a probability near one from one can lose them.
+        var scale = WeightScale.ForSum(largest);
+        var rest = new NeumaierSum<double>();
         for (var i = 0; i < concentrations.Length; i++)
         {
             if (i != first)
-                rest.Add(concentrations[i] / largest);
+                rest.Add(concentrations[i] * scale);
         }
 
-        var other = rest.GetSum();
-        rest.Add(concentrations[first] / largest);
+        // Divide by the squared total last. Either probability alone can round to zero.
+        var a = concentrations[first] * scale;
+        var b = first == second ? rest.GetSum() : -concentrations[second] * scale;
+        rest.Add(a);
         var sum = rest.GetSum();
-        var p = concentrations[first] / largest / sum;
-        var q = first == second ? other / sum : -concentrations[second] / largest / sum;
-        var inflation = 1 + (trials - 1) / (1 + largest * sum);
-        return trials * inflation * p * q;
+        var inflation = 1 + (trials - 1) / (1 + sum / scale);
+        return trials * inflation * a * b / (sum * sum);
     }
 
     /// <summary>Tests for overdispersion among independent Poisson counts of equal exposure and common rate.</summary>

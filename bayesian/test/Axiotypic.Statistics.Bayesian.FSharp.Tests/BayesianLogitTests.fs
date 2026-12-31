@@ -6,6 +6,7 @@ module Axiotypic.Statistics.Bayesian.FSharp.Tests.BayesianLogitTests
 open System.IO
 open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Sampling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Plans
 open Axiotypic.DataFrames
@@ -36,7 +37,15 @@ let private plan =
             )
         )
 
-let private bind name (request: RunRequest) (groups: string) (ages: float array) (successes: int array) trials =
+let private bindTo
+    (plan: AnalysisPlan)
+    (name: string)
+    (request: RunRequest)
+    (groups: string)
+    (ages: float array)
+    (successes: int array)
+    trials
+    =
     let rows =
         [|
             for group in groups do
@@ -60,8 +69,12 @@ let private bind name (request: RunRequest) (groups: string) (ages: float array)
 
     plan.Bind(StudyData.FromFrame(name, "v1", frame).WithUnit("age", "year"), request)
 
-let private original () =
-    bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+let private bind = bindTo plan
+
+let private bindOriginal (plan: AnalysisPlan) name =
+    bindTo plan name (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+
+let private original () = bindOriginal plan "original"
 
 /// Runs each method of the plan, saves the record and loads it again.
 let private analyze (bound: BoundAnalysis) =
@@ -134,6 +147,37 @@ let ``A reused seed blocks the sampler and leaves the other method`` () =
     Assert.StartsWith("StreamOverlap: ", result.Outcome.Reason)
 
 [<Fact>]
+[<Trait("Tier", "Slow")>]
+let ``A replay takes only the sampling record of its own run`` () =
+    let bound = original ()
+    let result = BayesianLogit.Run(bound, "nuts")
+    let run = bound.StartRun()
+    run.Record result.Outcome
+    let first = run.Finish()
+    use file = new MemoryStream()
+    (nonNull result.Sampling).Save file
+    file.Position <- 0L
+    let sampling = SamplingRecord.Load file
+
+    let bindAgain () =
+        bind "original" (RunRequest.Replay first) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+
+    let again = BayesianLogit.Replay(bindAgain (), first, "nuts", sampling)
+    Assert.Equal(MethodStatus.Succeeded, again.Outcome.Status)
+    let draws (result: BayesianLogitResult) = (nonNull result.Posterior).["estimands"].Draws()
+    Assert.Equal<float>(draws result, draws again)
+
+    // One more success in the first row gives another target with the same seed, settings and number of coefficients.
+    let other =
+        bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 3; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+
+    let wrong = nonNull (BayesianLogit.Run(other, "nuts").Sampling)
+    let refused = BayesianLogit.Replay(bindAgain (), first, "nuts", wrong)
+    Assert.Equal(MethodStatus.Blocked, refused.Outcome.Status)
+    Assert.StartsWith("The sampling record is that of another target.", refused.Outcome.Reason)
+    Assert.Null refused.Posterior
+
+[<Fact>]
 let ``The change of a replication comes from its saved record and draws`` () =
     let fit (bound: BoundAnalysis) =
         let run = bound.StartRun()
@@ -193,3 +237,39 @@ let ``The change of a replication comes from its saved record and draws`` () =
     Assert.NotNull missing.OriginalEffect
     Assert.DoesNotContain("probability", string missing)
     Assert.Contains("DrawsUnavailable", HtmlContentWriter.Render missing)
+
+[<Fact>]
+let ``Two models of one study are compared and those of two studies are not`` () =
+    let age = Formula.Continuous<float>("age", Center.At 10.0)
+    let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
+    let recipe = NutsRecipe(Warmup = 100, Draws = 100, Checks = SamplingCheckOptions(2.0, 0, 0.0, 100, 100))
+
+    let method = BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0.0, 1.0), recipe, 0.95, effect)
+
+    let score name terms =
+        let plan =
+            AnalysisPlan
+                .Create("models", Formula.Binomial("successes", "trials").On terms)
+                .WithUnit("age", "year")
+                .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+                .WithEstimand(plan.Estimands[0])
+                .WithMethod(method)
+
+        BayesianLogit.Run(bindOriginal plan name, "nuts").LogLikelihood().Loo()
+
+    let additive = Formula.Intercept + age + group
+    let reference = score "original" additive
+    let candidate = score "original" (Formula.Intercept + age * group)
+    let comparison = ModelComparison.Compare(reference, candidate)
+    Assert.Equal(candidate.Elpd - reference.Elpd, comparison.ElpdDifference, 1e-12)
+    Assert.Equal<string>(
+        [| for row in 0..8 -> $"r{row}" |],
+        [| for pair in comparison.ByUnit() -> Assert.Single pair.RowKeys |]
+    )
+
+    // The other study has the same keys and the same counts.
+    let error =
+        Assert.Throws<System.ArgumentException>(fun () ->
+            ModelComparison.Compare(reference, score "other" additive) |> ignore)
+
+    Assert.Contains("different studies, 'original' and 'other'", error.Message)

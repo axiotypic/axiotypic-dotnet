@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -132,18 +131,10 @@ public sealed class OrderedLogistic
     {
         if (!answers.SequenceEqual(Thresholds.LabelArray, StringComparer.Ordinal))
         {
-            throw new ArgumentException($"The answers have the labels {Show(answers)}, and the thresholds have " +
-                $"{Show(Thresholds.LabelArray)}. Use the same labels in the same order.", parameter);
+            throw new ArgumentException($"The answers have the labels {AnswerLabels.Show(answers)}, and the thresholds have " +
+                $"{AnswerLabels.Show(Thresholds.LabelArray)}. Use the same labels in the same order.", parameter);
         }
     }
-
-    /// <summary>
-    /// Returns why the positions of two responses do not mean the same answers, or null. A count or a response from another
-    /// source has no labels, so there is nothing to compare.
-    /// </summary>
-    internal static string? LabelMismatch(string[]? first, string[]? second) =>
-        first is null || second is null || first.AsSpan().SequenceEqual(second) ? null
-            : $"The labels of the ordered answers differ. One has {Show(first)} and the other has {Show(second)}.";
 
     internal void Validate(object? owner, int count, string parameter)
     {
@@ -179,6 +170,9 @@ public sealed class OrderedLogistic
         return new Expr(Operation.OrderedLogistic, rows, Predictor, Thresholds.Bounds, indices: indices);
     }
 
+    /// <summary>Keeps some rows of the predictor and their thresholds.</summary>
+    internal OrderedLogistic ForRows(int[] rows) => new(SelectedRows.Take(Predictor, rows), Thresholds.ForRows(rows));
+
     // The position of the first threshold of a row.
     private int Start(int row) => Set(row) * (AnswerCount - 1);
 
@@ -191,7 +185,4 @@ public sealed class OrderedLogistic
     /// <summary>Draws the position of the answer in one row.</summary>
     internal int Draw(double predictor, ReadOnlySpan<double> thresholds, int row, IRandomSource rng) =>
         OrderedLogisticKernels.Draw(predictor, thresholds.Slice(Start(row), AnswerCount - 1), rng.NextDouble());
-
-    private static string Show(IReadOnlyList<string> labels) =>
-        string.Join(", ", labels.Select(label => $"'{PlanText.Escape(label)}'"));
 }

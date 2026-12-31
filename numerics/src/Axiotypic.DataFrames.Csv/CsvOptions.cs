@@ -49,19 +49,6 @@ public sealed record CsvOptions
     internal ImmutableArray<string> Tokens(string name) =>
         Missing.TryGetValue(name, out var rule) ? rule.Tokens : [];
 
-    internal static bool IsMissing(ReadOnlySpan<char> text, ImmutableArray<string> tokens)
-    {
-        foreach (string token in tokens)
-        {
-            if (text.SequenceEqual(token))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     internal CsvOptions Validate(FrameSchema? schema)
     {
         ArgumentNullException.ThrowIfNull(Culture);

@@ -212,7 +212,8 @@ public sealed class CategorySplitTests
 
         // In early stopping, which keeps every tree if the score always improves.
         var step = 0;
-        var stopped = plan.StopEarly(Splits.FromAssignments(assignments), 10, [(_, _, _) => -step++])
+        var score = new ValidationScore("loss", (_, _) => -step++, BestScore.Smallest);
+        var stopped = plan.StopEarly(Splits.FromAssignments(assignments), 10, [score])
             .Fit(Column(x), y, options, Token);
         Assert.Equal(10, stopped.TreeCount);
         AssertSameModel(alone, stopped);
@@ -595,6 +596,7 @@ public sealed class CategorySplitTests
     [Theory]
     [InlineData("squared")]
     [InlineData("huber")]
+    [InlineData("absolute")]
     [InlineData("classifier")]
     public void AWeightActsAsCopies(string loss)
     {
@@ -618,9 +620,9 @@ public sealed class CategorySplitTests
             }
             else
             {
-                // Regression compares every bit of a gain, so give it targets without ties. The absolute loss has only two slopes, so
-                // its splits often tie, on numbers as well as on categories, and rounding then chooses one.
-                double[] targets = [.. y.Select(value => value + random.NextDouble())];
+                // Few distinct targets make many ties, above all with the two slopes of the absolute loss. Sums of tenths round, but
+                // rounding must not choose between equal gains.
+                double[] targets = [.. y.Select(_ => 0.1 * Math.Floor(3 * random.NextDouble()))];
                 var plan = TreeRegressors.BoostedTrees(5, 0.3, Loss(loss), tree);
                 expected = plan.Fit(Rows(x, copies), [.. copies.Select(row => targets[row])], cancellationToken: Token).Predict(x);
                 actual = plan.FitWeighted(x, targets, weights, cancellationToken: Token).Predict(x);

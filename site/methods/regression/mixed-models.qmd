@@ -56,12 +56,12 @@ ML treats the estimate of $\beta$ as if it were exact, so its variances tend to 
 four schools have the scores (0, 1, 2), (2, 3, 4), (4, 5, 6) and (6, 7, 8). ML estimates the variance between schools as
 4.67. REML gives 6.33, the same as the unbiased estimate from an analysis of variance.
 
-The estimate $\hat\beta$ has the covariance matrix [@bates2015, equation 54]
+The estimated covariance matrix of $\hat\beta$ is [@bates2015, equation 54]
 
 $$ \hat\sigma^2 C , \qquad C = (X^\top V^{-1} X)^{-1} . $$ {#eq-mm-covariance}
 
-This formula treats $\hat\lambda$ as exact. With few groups, use the [Satterthwaite](satterthwaite.qmd) or
-[Kenward-Roger](kenward-roger.qmd) test, which allow for its error. For each group, the fit also reports the most likely
+This formula treats $\hat\lambda$ as exact. With few groups, the [Satterthwaite](satterthwaite.qmd) and
+[Kenward-Roger](kenward-roger.qmd) tests allow for its error. For each group, the fit also reports the most likely
 deviations, given the data and the estimates [@bates2015, equations 11 and 57]. They are called *modes*.
 
 ### Where the method comes from
@@ -125,8 +125,9 @@ We derived this term from @eq-mm-criterion, and [checked it](#validation).
 
 ### Sparse matrices
 
-Most entries of $Z$ are zero. With many groups, most entries of $K$ are zero too, and a *sparse* factorization stores
-only the others. By default, the code uses it if $Z$ has more columns than $X$. Otherwise it uses a full matrix.
+With many groups, most entries of $Z$ and often of $K$ are zero. A *sparse* factorization stores the entries that can
+be nonzero, including those that elimination adds. By default, the code uses it if $Z$ has more columns than $X$ after
+leaving out groups without observations. Otherwise it uses a full matrix.
 
 1. Put the columns of $Z$ in the order of *minimum degree* [@davis2016, section 8.4]. Two columns are neighbors if some
    row uses both. Take the column with the fewest neighbors, join its neighbors to each other, and remove it. Repeat
@@ -148,9 +149,9 @@ keeps the diagonals of $L$ from going below zero. The search multiplies each row
 its column of $Z$, so the units of a predictor do not matter. In these units it starts with 0.5 on the diagonals and 0
 below them.
 
-The search stops when no derivative is larger than the tolerance, which is $10^{-6}$ by default. It ignores a derivative
-that points across a bound. Such a point is not always a maximum of the likelihood, so the code makes three checks. If
-one fails, it searches again, from a better point or in other units.
+The search stops when the largest absolute entry of the projected gradient is at most the tolerance, $10^{-6}$ by
+default. The projection limits each downhill step to the distance to its bound. Such a point need not maximize the
+likelihood, so the code makes three checks. If one fails, it searches again from a better point or in other units.
 
 - **The size of the factor.** For a very large $L$, the derivatives are small far from the maximum. The code also looks
   at the effect of a relative change in $L$.

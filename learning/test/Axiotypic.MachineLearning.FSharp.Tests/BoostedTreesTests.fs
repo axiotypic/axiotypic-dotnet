@@ -43,6 +43,39 @@ let TreeShapUsesTheSameReferenceForBothModels () =
     Assert.Equal(-5., single.GetValues(0)[0])
 
 [<Fact>]
+let TreeShapSharesAnEffectBetweenTwoInputsThatOnlyActTogether () =
+    // The example in the package guide.
+    let x = matrix 2 [| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |]
+    let model = TreeRegressors.RegressionTree().Fit(x, [| 0.; 0.; 0.; 1. |])
+    let reference = matrix 2 [| 0.; 0. |]
+    let rows = matrix 2 [| 1.; 1. |]
+    let result = TreeShap.Interactions(model, reference, rows)
+    Assert.Equal(0., result.GetValues(0, 0)[0])
+    Assert.Equal(0.5, result.GetValues(0, 0)[1])
+    Assert.Equal(0.5, result.GetValues(0, 1)[0])
+    Assert.Equal(0., result.GetValues(0, 1)[1])
+    Assert.Equal(TreeShapPair(0, 1, 1.), result.RankPairs()[0])
+    Assert.Contains("Mean absolute interaction", string result)
+
+    // One input leaves its whole SHAP value on the diagonal.
+    let second = TreeShap.Interactions(model, reference, rows, inputs = [| 1 |])
+    Assert.Equal(0.5, second.GetValues(0, 0)[0])
+    Assert.Equal(0.5, second.OtherContributions[0])
+
+    Assert.Throws<NotSupportedException>(fun () ->
+        TreeShap.Interactions(model, reference, rows, limits = TreeShapLimits(MaxNodeVisits = 1)) |> ignore)
+    |> ignore
+
+[<Fact>]
+let NullableValuesUseTheSameOrderedKeys () =
+    let keys = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b" |])
+    let values: (string | null)[] = [| "b"; null; "c" |]
+    let codes = CategoryCodes.Encode(ReadOnlySpan values, keys)
+    Assert.Equal(1., codes[0])
+    Assert.True(Double.IsNaN codes[1])
+    Assert.Equal(2., codes[2])
+
+[<Fact>]
 let OneSplitSeparatesAnySetOfCategories () =
     let order = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b"; "c" |])
 
@@ -220,6 +253,28 @@ let ``boosted trees saved in one language predict the same in a new process of t
     }
 
 [<Fact>]
+let ``R squared chooses the largest value without a direction flag`` () =
+    let x = matrix 1 [| 1.; 4.; 1.; 4.; 1.; 4.; 1.; 4. |]
+    let y = [| 0.; 10.; 0.; 10.; 0.; 10.; 0.; 10. |]
+    let split = Splits.GroupHoldout(0.25, [| 1; 1; 2; 2; 3; 3; 4; 4 |])
+    let trees = TreeRegressors.BoostedTrees(trees = 4, learningRate = 0.5)
+    let plan = trees.StopEarly(split, patience = 2, scores = [| ValidationScore.RSquared |])
+    let model = plan.Fit(x, y, FitOptions(Seed = 42UL))
+    Assert.Equal(4, model.TreeCount)
+    Assert.Equal(0.99609375, (nonNull model.EarlyStopping).Scores[0][4])
+
+[<Fact>]
+let ``a classifier and its pipeline both need weighted scores`` () =
+    let metric = RegressionMetric(fun y p -> Metrics.MeanAbsoluteError(y, p))
+    let other = ValidationScore("other", metric, BestScore.Smallest)
+    let scores = [| ValidationScore.LogLoss; other |]
+    let plan = TreeClassifiers.BoostedTrees().StopEarly(Splits.Holdout(0.25), scores = scores)
+    Assert.False(plan.StopOnAnyScore)
+    Assert.False(plan.AcceptsWeights)
+    Assert.False((plan :> IWeightedBinaryClassifier<_>).AcceptsWeights)
+    Assert.False(Pipeline.Start(Transforms.Standardize()).Then(plan).AcceptsWeights)
+
+[<Fact>]
 let ``early stopping from F# holds out whole groups and keeps the best number of trees`` () =
     let x, y = data 120
     let groups = Array.init 120 (fun row -> row / 4)
@@ -320,7 +375,8 @@ let ``a classifier reports all trees and follows the first score even when the s
     Assert.False(progress.Read().BestTreeCount.HasValue)
 
     let scores = [| ValidationScore.LogLoss; ValidationScore.AveragePrecision |]
-    let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores)
+    let stopping =
+        plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores, stopOnAnyScore = true)
     let monitor = BoostingProgress()
 
     let stopped =
@@ -333,6 +389,8 @@ let ``a classifier reports all trees and follows the first score even when the s
     let report = nonNull stopped.EarlyStopping
     Assert.Equal(3, last.CompletedTrees)
     Assert.Equal(Nullable 3, last.BestTreeCount)
+    Assert.Equal(ValidationScore.LogLoss.Name, last.ScoreName)
+    Assert.Equal(Nullable 1, last.RetainedTreeCount)
     Assert.Equal(Nullable(report.Scores[0][3]), last.Score)
     Assert.Equal(last.Score, last.BestScore)
     Assert.Equal((if weighted then 0.75 else 0.5), report.Scores[1][0])

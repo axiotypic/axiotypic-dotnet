@@ -1,0 +1,134 @@
+{
+  "versions": {"R": "4.6.2"},
+  "cases": [
+    {
+      "name": "steady",
+      "gains": [4, 11, 2, 13, 8, 5, 9, 3],
+      "times": [1, 1.5, 0.5, 2, 1, 1.5, 1, 1],
+      "level": 0.95,
+      "glmDispersion": 1.0218614718614718,
+      "rate": 5.789473684210526,
+      "standardError": 0.7891394447018071,
+      "dispersion": 1.0218614718614718,
+      "degreesOfFreedom": 7,
+      "lower": 3.9234554153801695,
+      "upper": 7.655491953040881
+    },
+    {
+      "name": "uneven",
+      "gains": [2, 19, 1, 24, 3, 6, 0, 15],
+      "times": [1, 1.5, 0.5, 2, 1, 1.5, 0.75, 1.25],
+      "level": 0.95,
+      "glmDispersion": 4.495578231292518,
+      "rate": 7.368421052631577,
+      "standardError": 1.867317616915491,
+      "dispersion": 4.495578231292518,
+      "degreesOfFreedom": 7,
+      "lower": 2.952916530246762,
+      "upper": 11.783925575016392
+    },
+    {
+      "name": "days",
+      "gains": [12, 31, 9, 22, 40],
+      "times": [28, 45, 30, 31, 61],
+      "level": 0.95,
+      "glmDispersion": 1.8792997885600644,
+      "rate": 0.5846153846153846,
+      "standardError": 0.0750612593818065,
+      "dispersion": 1.8792997885600644,
+      "degreesOfFreedom": 4,
+      "lower": 0.3762119184147861,
+      "upper": 0.7930188508159832
+    },
+    {
+      "name": "level",
+      "gains": [12, 31, 9, 22, 40],
+      "times": [28, 45, 30, 31, 61],
+      "level": 0.8,
+      "glmDispersion": 1.8792997885600644,
+      "rate": 0.5846153846153846,
+      "standardError": 0.0750612593818065,
+      "dispersion": 1.8792997885600644,
+      "degreesOfFreedom": 4,
+      "lower": 0.4695309907924332,
+      "upper": 0.6996997784383361
+    },
+    {
+      "name": "twoGains",
+      "gains": [3, 9],
+      "times": [1, 1.5],
+      "level": 0.95,
+      "glmDispersion": 1.1250000000000002,
+      "rate": 4.8,
+      "standardError": 1.469693845669907,
+      "dispersion": 1.1250000000000002,
+      "degreesOfFreedom": 1,
+      "lower": 0,
+      "upper": 23.474230902577773
+    },
+    {
+      "name": "steadierThanChance",
+      "gains": [6, 9, 3, 12, 6],
+      "times": [1, 1.5, 0.5, 2, 1.1],
+      "level": 0.95,
+      "glmDispersion": 0.011363636363636413,
+      "rate": 5.90163934426229,
+      "standardError": 0.9836065573770479,
+      "dispersion": 1,
+      "degreesOfFreedom": 4,
+      "lower": 3.1707097325923326,
+      "upper": 8.632568955932248
+    },
+    {
+      "name": "lowerLimitBelowZero",
+      "gains": [0, 9, 0, 1],
+      "times": [1, 1, 0.5, 2],
+      "level": 0.95,
+      "glmDispersion": 8.89166666666667,
+      "rate": 2.222222222222222,
+      "standardError": 2.0954585421949092,
+      "dispersion": 8.89166666666667,
+      "degreesOfFreedom": 3,
+      "lower": 0,
+      "upper": 8.890906517705595
+    },
+    {
+      "name": "everyGainIsZero",
+      "gains": [0, 0, 0],
+      "times": [1, 0.5, 2],
+      "level": 0.95,
+      "rate": 0,
+      "degreesOfFreedom": 2
+    },
+    {
+      "name": "oneGain",
+      "gains": [5],
+      "times": [1],
+      "rejected": "There are fewer than two gains."
+    },
+    {
+      "name": "differentLengths",
+      "gains": [5, 6, 7],
+      "times": [1, 1],
+      "rejected": "A gain has no time."
+    },
+    {
+      "name": "negativeGain",
+      "gains": [5, -1, 7],
+      "times": [1, 1, 1],
+      "rejected": "A gain is negative."
+    },
+    {
+      "name": "timeOfZero",
+      "gains": [5, 6, 7],
+      "times": [1, 0, 1],
+      "rejected": "A time is not positive."
+    },
+    {
+      "name": "negativeTime",
+      "gains": [5, 6, 7],
+      "times": [1, -1, 1],
+      "rejected": "A time is not positive."
+    }
+  ]
+}

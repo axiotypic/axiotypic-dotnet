@@ -88,7 +88,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         }
 
         var agree = ends.Count(end => end.Loss <= peaks[0].Loss + SameFit);
-        BestFit[] fits = [.. peaks.Select(peak => new BestFit(Estimates(peak), -peak.Loss, starts.Count, agree))];
+        BestFit[] fits = [.. peaks.Select(peak => new BestFit(peak.Estimates, _d, -peak.Loss, starts.Count, agree))];
         return fits.Length == 1 ? fits[0] : new SeveralBestFits(Array.AsReadOnly(fits));
     }
 
@@ -221,6 +221,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         // Where a coordinate began to fade, and the direction of its edge.
         var edges = new double?[_d];
         var rises = new bool[_d];
+        var deferred = new List<(int Start, int FirstFlat)>();
         // The final loss must not be higher. A move to the edges must not raise it either.
         var most = Loss(end, new double[_d]) + SameFit;
         double[]? before = null;
@@ -228,6 +229,16 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         {
             if (Newton(point, free, out failure) is not { } parabola)
             {
+                if (failure.Value is FlatLikelihood && step == 0)
+                {
+                    DeferFlatSplits(point, edges, deferred);
+                    if (deferred.Count > 0)
+                    {
+                        free = [.. free.Where(j => edges[j] is null)];
+                        continue;
+                    }
+                }
+
                 return (null, failure);
             }
 
@@ -238,7 +249,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
                 {
                     if (free.All(j => Math.Abs(next[j] - point[j]) <= Settled * errors[j]))
                     {
-                        return Finish(point, errors);
+                        return Finish(point, errors, parabola);
                     }
                 }
                 else
@@ -273,12 +284,58 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
 
         return free.Length == 0 ? Finish(point, new double[_d]) : (null, new SearchStopped());
 
-        (Peak?, BestFitResult) Finish(double[] peak, double[] errors)
+        (Peak?, BestFitResult) Finish(double[] peak, double[] errors, Parabola? shape = null)
         {
+            // Only an earlier split at its upper edge leaves nothing for the flat splits to divide.
+            foreach (var (start, firstFlat) in deferred)
+            {
+                if (!rises.AsSpan(start, firstFlat - start).Contains(true))
+                {
+                    return (null, new FlatLikelihood());
+                }
+            }
+
             var loss = Loss(peak, new double[_d]);
-            return loss <= most ? (new Peak([.. peak.Select((x, j) => edges[j] ?? x)], loss,
-                [.. errors.Select((error, j) => edges[j] is null ? error : (double?)null)], rises), default)
-                : (null, new SearchStopped());
+            if (!(loss <= most))
+            {
+                return (null, new SearchStopped());
+            }
+
+            var result = new Peak([.. peak.Select((x, j) => edges[j] ?? x)], loss,
+                [.. errors.Select((error, j) => edges[j] is null ? error : (double?)null)], rises);
+            return (result with { Estimates = Estimates(result, shape) }, default);
+        }
+    }
+
+    // A count of zero in every remaining category can leave the last splits absent from the likelihood.
+    // Hold these coordinates fixed while checking whether the preceding splits take the whole total.
+    private void DeferFlatSplits(double[] point, double?[] edges, List<(int Start, int FirstFlat)> deferred)
+    {
+        var slope = new double[_d];
+        Loss(point, slope);
+        foreach (var block in target.Parameters)
+        {
+            if (block.Transform != ParameterTransform.StickBreaking)
+            {
+                continue;
+            }
+
+            var width = block.Length / (block.ProportionGroups?.Count ?? 1);
+            for (var start = block.Offset; start < block.Offset + block.Length; start += width)
+            {
+                var end = start + width;
+                var first = end;
+                while (first > start + 1 && slope[first - 1] == 0 && Bend(point, first - 1, 0) == 0)
+                {
+                    first--;
+                    edges[first] = point[first];
+                }
+
+                if (first < end)
+                {
+                    deferred.Add((start, first));
+                }
+            }
         }
     }
 
@@ -432,7 +489,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             errors[free[i]] = widths[i] * PinnedPrimitives.Norm<double>(unit);
         }
 
-        return new Parabola(next, curvature, errors, steps);
+        return new Parabola(next, curvature, errors, steps, free, widths, factor);
     }
 
     // Whether the log likelihood rises clearly in some direction, so that the point is no peak and no plateau either.
@@ -496,31 +553,102 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         return differences;
     }
 
-    private BestFitEstimate[] Estimates(Peak peak)
+    private BestFitEstimate[] Estimates(Peak peak, Parabola? shape)
     {
-        var estimates = new BestFitEstimate[_d];
+        var estimates = new BestFitEstimate[target.Parameters.Sum(p => p.ValueCount)];
+        var start = 0;
         foreach (var parameter in target.Parameters)
         {
-            for (var element = 0; element < parameter.Length; element++)
+            if (parameter.Transform == ParameterTransform.StickBreaking)
             {
-                var j = parameter.Offset + element;
-                estimates[j] = Estimate(parameter, element, peak.Point[j], peak.Errors[j], peak.Rises[j]);
+                EstimateProportions(parameter, peak, shape, estimates.AsSpan(start, parameter.ValueCount));
             }
+            else
+            {
+                for (var element = 0; element < parameter.Length; element++)
+                {
+                    var j = parameter.Offset + element;
+                    estimates[start + element] = Estimate(parameter, element, peak.Point[j], peak.Errors[j], peak.Rises[j]);
+                }
+            }
+
+            start += parameter.ValueCount;
         }
 
         return estimates;
+    }
+
+    private static void EstimateProportions(ModelParameter block, Peak peak, Parabola? shape, Span<BestFitEstimate> estimates)
+    {
+        var groups = block.ProportionGroups?.Count ?? 1;
+        var width = estimates.Length / groups;
+        for (var g = 0; g < groups; g++)
+        {
+            EstimateGroup(block, peak, shape, estimates.Slice(g * width, width), g);
+        }
+    }
+
+    private static void EstimateGroup(ModelParameter block, Peak peak, Parabola? shape, Span<BestFitEstimate> estimates, int group)
+    {
+        var offset = block.Offset + group * (estimates.Length - 1);
+        var logits = peak.Point.AsSpan(offset, estimates.Length - 1).ToArray();
+        for (var j = 0; j < logits.Length; j++)
+        {
+            if (peak.Errors[offset + j] is null)
+            {
+                logits[j] = peak.Rises[offset + j] ? double.PositiveInfinity : double.NegativeInfinity;
+            }
+        }
+
+        var gradient = new double[logits.Length];
+        var remaining = 1.0;
+        var whole = true;
+        var empty = false;
+        for (var i = 0; i < estimates.Length; i++)
+        {
+            // A finite split can round to one while its complement is still measurable.
+            var logit = i == logits.Length ? double.PositiveInfinity : logits[i];
+            var fraction = VariableDraws.Logistic(logit);
+            var complement = VariableDraws.Logistic(-logit);
+            var p = remaining * fraction;
+            var name = block.ElementName((group * estimates.Length) + i);
+            if (empty || double.IsNegativeInfinity(logit) || (whole && double.IsPositiveInfinity(logit)))
+            {
+                estimates[i] = new BestFitEstimate(name, p, null, RangePosition.AtEdge);
+            }
+            else
+            {
+                // Earlier splits reduce the remaining total. The variance of this share needs their covariances too.
+                for (var j = 0; j < i; j++)
+                {
+                    gradient[j] = -p * VariableDraws.Logistic(logits[j]);
+                }
+
+                if (i < logits.Length)
+                {
+                    gradient[i] = p * complement;
+                }
+
+                var error = shape!.StandardError(offset, gradient);
+                var near = Math.Min(p, 1 - p) < 1.96 * error;
+                estimates[i] = new BestFitEstimate(name, p, error, near ? RangePosition.NearEdge : RangePosition.Inside);
+            }
+
+            remaining *= complement;
+            empty |= double.IsPositiveInfinity(logit);
+            whole &= double.IsNegativeInfinity(logit);
+        }
     }
 
     private static BestFitEstimate Estimate(ModelParameter parameter, int element, double coordinate, double? error, bool rises)
     {
         var name = parameter.ElementName(element);
         var (transform, bounds) = parameter.SupportAt(element);
-        double At(double u) => VariableDraws.FromCoordinate(u, transform, bounds);
         var (lower, upper) = transform switch
         {
             ParameterTransform.Log => (0, double.PositiveInfinity),
             ParameterTransform.Logit => (0, 1),
-            ParameterTransform.ScaledLogit => (bounds!.Value.Lower, bounds.Value.Upper),
+            ParameterTransform.ScaledLogit or ParameterTransform.LowerLog or ParameterTransform.UpperLog => (bounds!.Value.Lower, bounds.Value.Upper),
             _ => (double.NegativeInfinity, double.PositiveInfinity),
         };
         if (error is not { } width)
@@ -528,16 +656,44 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             return new BestFitEstimate(name, rises ? upper : lower, null, RangePosition.AtEdge);
         }
 
-        // The slope of the declared scale along the coordinate.
-        const double H = 1e-5;
-        width *= transform == ParameterTransform.Identity ? 1 : (At(coordinate + H) - At(coordinate - H)) / (2 * H);
-        var value = At(coordinate);
+        // Transform the standard error with the exact slope. Near a bound two neighboring
+        // values can round to the same number even when the slope is appreciable.
+        var value = VariableDraws.FromCoordinate(coordinate, transform, bounds);
+        width *= transform switch
+        {
+            ParameterTransform.Identity => 1,
+            ParameterTransform.Log => value,
+            ParameterTransform.LowerLog => Math.Exp(coordinate),
+            ParameterTransform.UpperLog => Math.Exp(-coordinate),
+            ParameterTransform.Logit => value * VariableDraws.Logistic(-coordinate),
+            ParameterTransform.ScaledLogit => bounds!.Value.Derivative(coordinate),
+            _ => throw new InvalidOperationException("Unknown support."),
+        };
         var near = value - (1.96 * width) < lower || value + (1.96 * width) > upper;
         return new BestFitEstimate(name, value, width, near ? RangePosition.NearEdge : RangePosition.Inside);
     }
 
     // The parabola with the slope and the curvature at a point. Next is its peak, and Steps are the differences that measured it.
-    private sealed record Parabola(double[] Next, double[] Curvature, double[] Errors, double[] Steps);
+    private sealed record Parabola(double[] Next, double[] Curvature, double[] Errors, double[] Steps,
+        int[] Free, double[] Widths, CholeskyFactorization Factor)
+    {
+        // The inverse curvature is the covariance. Apply its square root to the gradient on the free coordinates.
+        internal double StandardError(int offset, double[] gradient)
+        {
+            var scaled = new double[Free.Length];
+            for (var i = 0; i < Free.Length; i++)
+            {
+                var j = Free[i] - offset;
+                if (j >= 0 && j < gradient.Length)
+                {
+                    scaled[i] = Widths[i] * gradient[j];
+                }
+            }
+
+            Factor.SolveLower(scaled, scaled);
+            return PinnedPrimitives.Norm<double>(scaled);
+        }
+    }
 
     private sealed record End(double[] Point, double Loss);
 
@@ -545,6 +701,8 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
     // the upper one.
     private sealed record Peak(double[] Point, double Loss, double?[] Errors, bool[] Rises)
     {
+        internal BestFitEstimate[] Estimates { get; init; } = [];
+
         // Whether a point is this peak. Along a coordinate at an edge, any point farther out counts.
         public bool Holds(double[] point)
         {

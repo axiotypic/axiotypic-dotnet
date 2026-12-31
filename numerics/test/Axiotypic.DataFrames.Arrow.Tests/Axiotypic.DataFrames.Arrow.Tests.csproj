@@ -3,7 +3,9 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="Fixtures/python.arrow" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures/*.arrow" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.DataFrames.Arrow/Axiotypic.DataFrames.Arrow.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.Spss/Axiotypic.DataFrames.Spss.csproj" />
+    <Content Include="../../samples/SpssSurvey/survey.sav" Link="Fixtures/survey.sav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -109,10 +109,12 @@ public sealed class MultipleLinearRegressionPredictor
     // Adds an offset to a prediction for the same row. A fit and a saved predictor both use it, so their bits are the same.
     internal double AddOffset(double prediction, ReadOnlySpan<double> predictors, double offset)
     {
-        // An offset that cancels more than half of the prediction gives an exact sum. But the prediction was rounded before,
-        // and that error can be larger than the sum. So go back to the weights and round only the sum.
+        // Rounding the prediction first can hide the remainder after cancellation or put the sum on
+        // the wrong side of the overflow boundary. Even an infinite prediction may come back into range.
         var sum = prediction + offset;
-        return Math.Abs(prediction) > 2 * Math.Abs(sum) ? Evaluate(predictors, HasIntercept ? 1 : 0, -offset) : sum;
+        return double.IsFinite(offset) && (Math.Abs(prediction) > 2 * Math.Abs(sum) || Math.Abs(sum) >= double.MaxValue / 2)
+            ? Evaluate(predictors, HasIntercept ? 1 : 0, -offset)
+            : sum;
     }
 
     // A reported slope can round to zero even though its contribution is representable.

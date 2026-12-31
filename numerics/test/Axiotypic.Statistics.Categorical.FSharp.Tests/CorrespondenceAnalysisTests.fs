@@ -47,3 +47,55 @@ let ``an age group with no answers is refused or left out`` () =
     Assert.Equal((1, 3, 1), (analysis.Rank, analysis.Rows.Principal.RowCount, analysis.Rows.Principal.ColumnCount))
     Assert.True(Double.IsNaN analysis.Rows.Principal[1, 0])
     Assert.Equal(1., analysis.Rows.SquaredCosines[2, 0], 1e-9)
+
+let private yesNo name = TableAxis.Create(name, [| "no"; "yes" |])
+
+[<Fact>]
+let ``three related answers and three random ones can have one map`` () =
+    let axes = [| yesNo "a"; yesNo "b"; yesNo "c" |]
+
+    let fit counts =
+        MultipleCorrespondenceAnalysis.Fit(
+            CompleteIndicator.FromTable(CountTable.Create(axes, counts)),
+            cancellationToken = TestContext.Current.CancellationToken
+        )
+
+    // The number of yes answers is even, or any combination is as frequent as another.
+    let related = fit [| 2L; 0L; 0L; 2L; 0L; 2L; 2L; 0L |]
+    let random = fit [| 1L; 1L; 1L; 1L; 1L; 1L; 1L; 1L |]
+
+    for analysis in [ related; random ] do
+        Assert.Equal((3, 1.), (analysis.Rank, analysis.TotalInertia))
+
+        for k in 0..2 do
+            Assert.Equal(1. / 3., analysis.SingularValues[k] ** 2., 1e-9)
+
+    let first, second = related.Indicator.CrossProducts(), random.Indicator.CrossProducts()
+
+    for j in 0..5 do
+        Assert.Equal(1., related.Categories.SquaredDistances[j], 1e-9)
+
+        for k in 0..5 do
+            Assert.Equal(first[j, k], second[j, k])
+
+[<Fact>]
+let ``a person with a missing answer is refused, left out or given a category`` () =
+    let axes = [| yesNo "a"; yesNo "b" |]
+    let answers = [| 0; 1; 1; -1; 1; 0; 0; 1 |]
+
+    let indicator missing = CompleteIndicator.FromRows(axes, ReadOnlySpan answers, missing = missing)
+
+    Assert.Throws<ArgumentException>("levels", (fun () -> indicator MissingLevels.Refuse |> ignore)) |> ignore
+
+    let omitted = (indicator MissingLevels.OmitRow).Merge()
+    Assert.Equal<int>([| 0; -1; 1; 0 |], omitted.RowByInput.ToArray())
+    Assert.Equal<int64>([| 2L; 1L |], omitted.Frequencies.ToArray())
+
+    let added = indicator MissingLevels.AddCategory
+    Assert.Equal((4, 5, 4), (added.RowCount, added.ColumnCount, added.GetColumn(1, -1)))
+
+    let analysis = MultipleCorrespondenceAnalysis.Fit(added, cancellationToken = TestContext.Current.CancellationToken)
+
+    // One of the four people has the category.
+    Assert.Equal(3., analysis.Categories.SquaredDistances[4], 1e-9)
+    Assert.Equal(1.5, analysis.TotalInertia)

@@ -5,7 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../core/test/Axiotypic.Core.Tests/SharedCase.cs" Link="SharedCase.cs" />
     <Using Include="Axiotypic.Testing" />
+    <Content Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="System.Globalization" />
     <ProjectReference Include="../../src/Axiotypic.Values/Axiotypic.Values.csproj" />
     <ProjectReference Include="../Axiotypic.Values.TestValues/Axiotypic.Values.TestValues.csproj" />

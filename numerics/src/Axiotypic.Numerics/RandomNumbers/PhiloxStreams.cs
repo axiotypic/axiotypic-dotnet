@@ -6,6 +6,11 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics.RandomNumbers;
 
 /// <summary>Creates independent, reproducible Philox streams for indexed jobs.</summary>
+/// <remarks>
+/// Each job has its own key, as in the multistream approach in section 5.1 of
+/// <see href="https://doi.org/10.1145/2063384.2063405">Salmon, Moraes, Dror and Shaw (2011)</see>. <see cref="Philox"/>
+/// gives the source of the method that makes the key from a seed.
+/// </remarks>
 public static class PhiloxStreams
 {
     /// <summary>Identifier of the seed layout and generator used for replay.</summary>

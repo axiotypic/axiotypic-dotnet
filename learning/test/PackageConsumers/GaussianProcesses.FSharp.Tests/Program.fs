@@ -276,6 +276,26 @@ let struct (tinyLower, tinyUpper) =
 
 near "other units" [| lower; upper |] [| 1e-12; 1e-12 |] [| tinyLower / 1e-150; tinyUpper / 1e-150 |]
 
+// The length scale with the highest likelihood. scikit-learn 1.10.0 gave the values, at a root of its derivative.
+let estimate =
+    let hours = [| 0. .. 7. |]
+    let start = Kernels.SquaredExponential(variance = 1., lengthScale = 1.)
+
+    GaussianProcessRegressors
+        .EstimatedLengthScale(start, noiseVariance = 0.01)
+        .Fit(matrix 1 hours, Array.map sin hours)
+        .LengthScaleEstimate
+    |> nonNull
+
+if not estimate.Converged then failwith "The search did not converge."
+near "estimated length scale" [| 1.7986119959747415 |] [| 4e-7 |] [| estimate.LengthScale |]
+
+near
+    "estimated likelihood"
+    [| -6.735730647069149; -3.901575651105034 |]
+    [| 1e-11; 1e-11 |]
+    [| estimate.InitialLogMarginalLikelihood; estimate.LogMarginalLikelihood |]
+
 // The check in docs/machine-learning-plan.md, after a standardizer. It divides the inputs by √(2/3), so a linear variance
 // of 2/3 gives the kernel 1 + ab of that check.
 let pipeline =

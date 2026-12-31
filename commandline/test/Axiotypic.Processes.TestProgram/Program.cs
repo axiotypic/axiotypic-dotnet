@@ -34,6 +34,9 @@ for (var i = 0; i < args.Length; i++)
         case "id":
             WriteLine(output, $"id {Environment.ProcessId}");
             break;
+        case "join-group":
+            ProcessGroup.Join(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+            break;
         // For a run whose output is not read. The name of the file is the number.
         case "id-in":
             await File.Create(Path.Combine(value, $"{Environment.ProcessId}")).DisposeAsync().ConfigureAwait(false);
@@ -138,6 +141,55 @@ for (var i = 0; i < args.Length; i++)
                 InheritedHandles = [],
             })!.Dispose();
             return int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+        // Runs the program in the next arguments, which holds back all signals from the start, and writes its number.
+        case "start-holding-signals":
+            using (var holding = Signals.WhileHeld(() => Process.Start(rest[0], rest[1..])))
+            {
+                WriteLine(output, $"id {holding.Id}");
+                await holding.WaitForExitAsync().ConfigureAwait(false);
+            }
+
+            return 0;
+        // Waits until it has been stopped and goes on. It then starts a program in a session of its own, and one of its threads
+        // holds back all signals until that is there. After that, it ends once it is asked to.
+        case "start-once-resumed":
+            using (var resumed = new SemaphoreSlim(0))
+            using (var asked = new SemaphoreSlim(0))
+            using (var isHeld = new ManualResetEventSlim())
+            using (PosixSignalRegistration.Create(PosixSignal.SIGCONT, _ => resumed.Release()))
+            using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                asked.Release();
+            }))
+            {
+                var isStarted = false;
+                var holder = Task.Factory.StartNew(
+                    () => Signals.WhileHeld(() =>
+                    {
+                        isHeld.Set();
+                        // It must not sleep, as a thread that starts a process does not.
+                        while (!Volatile.Read(ref isStarted))
+                        {
+                            _ = Thread.Yield();
+                        }
+
+                        return 0;
+                    }),
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default);
+                isHeld.Wait();
+                WriteLine(output, "ready");
+                await resumed.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+                using var started = Process.Start("setsid", ["sleep", "30"]);
+                WriteLine(output, $"id {started.Id}");
+                Volatile.Write(ref isStarted, true);
+                await holder.ConfigureAwait(false);
+                await asked.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+            }
+
+            return 0;
         case "find":
             WriteLine(output, new ProcessRunner().Find(value) ?? "(none)");
             break;

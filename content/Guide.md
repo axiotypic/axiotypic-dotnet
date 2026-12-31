@@ -17,9 +17,13 @@ In this guide:
 - [Write a report](#write-a-report)
 - [Save a page to a file](#save-a-page-to-a-file)
 - [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
+- [Write a document for Quarto](#write-a-document-for-quarto)
+- [Write figures as PNG images](#write-figures-as-png-images)
 - [Open a figure from a terminal](#open-a-figure-from-a-terminal)
+- [Show a report while the program runs](#show-a-report-while-the-program-runs)
 - [Describe your own type](#describe-your-own-type)
 - [Make a table from your own rows](#make-a-table-from-your-own-rows)
+- [Write an equation](#write-an-equation)
 - [Describe a type that you do not own](#describe-a-type-that-you-do-not-own)
 - [Show content in F# Interactive](#show-content-in-f-interactive)
 - [Choose the culture and the limits](#choose-the-culture-and-the-limits)
@@ -153,8 +157,9 @@ To change the format, change the class:
 
 - **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
   with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
-- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. For a bold
-  number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in C#, or `page.Options.Format` in F#.
+- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. It can also
+  hold [an equation](#write-an-equation). For a bold number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in
+  C#, or `page.Options.Format` in F#.
 - **`RichText` does not know the culture of the writer.** So in C# a number inside its `$"..."` does not compile, and the
   error says to use `options.Text`. This covers `RichText.Strong($"{mean:F1}")`, a list item, a table heading, a cell, a
   title and a note.
@@ -167,7 +172,7 @@ To change the format, change the class:
 - **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
   except `ConsoleContentWriter`, because a string has no terminal.
 
-The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, code and a warning.
+The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, an equation and a warning.
 The [TripTimes sample](samples/TripTimes/README.md) writes a data frame, a figure and a regression fit as Markdown.
 
 ## Save a page to a file
@@ -199,7 +204,7 @@ your function returns. If something fails before then, `report.html` stays as it
 - **`HtmlPage` makes a complete page.** Its content security policy blocks scripts and external images. Links can still
   lead to other pages. Set `Language` on the `HtmlPage` if the content is not in English.
 - **With `null` in place of the `HtmlPage`,** you get part of a page, with no stylesheet. Numbers still go to the right.
-  Your stylesheet can use the classes `content-note`, `content-warning` and `content-table-notes`.
+  Your stylesheet can use the classes `content-note`, `content-warning`, `content-table-notes` and `content-equation`.
 - **Images are inside the page,** so it is one file.
 - **The directory must exist.** If it does not, or if the old file cannot be written, `Save` fails before it calls your
   function.
@@ -280,6 +285,120 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
 - **Without `Images`,** the document has only the title and the description of each image.
 - **In a GitHub comment,** text such as `#12` can still become a link to an issue.
 
+## Write a document for Quarto
+
+[Quarto](https://quarto.org/) turns Markdown into a web page, a PDF or a Word file. It shows a callout, which is a note
+or a warning, in a box of its own. Set `Callouts` to write each `CalloutBlock` in the form that Quarto reads:
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out) { Callouts = CalloutForm.Quarto };
+page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out, Callouts = CalloutForm.Quarto)
+    page.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+```
+
+```markdown
+::: {.callout-warning}
+The sample is small.
+:::
+```
+
+GitHub has another form, so choose the one for the place where people read the document:
+
+| `Callouts` | Start of a note | On GitHub | In Quarto |
+| --- | --- | --- | --- |
+| `Quotation`, the default | `> **Note:**` | A quotation | A quotation |
+| `GitHub` | `> [!NOTE]` | An alert | A quotation that starts with `[!NOTE]` |
+| `Quarto` | `::: {.callout-note}` | Text, with the marks | A callout |
+
+**Wide columns need no setting.** If a line of a table is longer than 72 characters, Quarto gives each column a share of
+the page. The share comes from the number of dashes under the heading. For such a table, the writer sets that number from
+the text in the column, so that a column of long text gets more room. GitHub ignores the number.
+
+## Write figures as PNG images
+
+A figure from `Axiotypic.Plot` becomes an SVG image, and some tools need PNG. A formatter is a function that
+[changes how a type looks](#describe-a-type-that-you-do-not-own). This one uses `Axiotypic.Drawing.Raster` to make a PNG
+image of each figure:
+
+```csharp
+using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot;
+
+var options = new ContentOptions
+{
+    Formatters = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+    {
+        var image = (ImageBlock)figure.ToContent(inner).Blocks[0];
+        var png = ImageSource.Png(stream => PngWriter.Write(figure.Layout().Picture, stream, scale: 2));
+        return RichContent.Create(new ImageBlock(image.Description, png) { Title = image.Title, Data = image.Data });
+    }),
+};
+
+var panel = Plots.Points([5, 10, 20], [9.5, 23.7, 41.25]);
+var chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription("The response rises with the dose.");
+
+MarkdownContentWriter.Save(
+    "report.qmd",
+    page =>
+    {
+        page.Write(chart);
+        page.WriteBlock(new CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."));
+    },
+    new ImageFolder("images", "images"),
+    options,
+    CalloutForm.Quarto);
+```
+
+```fsharp
+open Axiotypic.Drawing.Raster
+open Axiotypic.Plot
+
+let options =
+    ContentOptions(
+        Formatters =
+            ContentFormatters.Empty.With<Figure>(fun figure inner ->
+                let image = figure.ToContent(inner).Blocks[0] :?> ImageBlock
+                let png =
+                    ImageSource.Png(fun stream -> PngWriter.Write(figure.Layout().Picture, stream, scale = 2.0))
+                RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+    )
+
+let panel = Plots.Points([| 5; 10; 20 |], [| 9.5; 23.7; 41.25 |])
+let chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription "The response rises with the dose."
+
+MarkdownContentWriter.Save(
+    "report.qmd",
+    (fun page ->
+        page.Write chart
+        page.WriteBlock(CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."))),
+    ImageFolder("images", "images"),
+    options,
+    CalloutForm.Quarto
+)
+```
+
+The file `report.qmd` then has this text, and the image is in `images/response-by-dose.png`:
+
+```markdown
+**Response by dose**
+
+![The response rises with the dose.](images/response-by-dose.png)
+
+::: {.callout-note}
+Each dose is in milligrams.
+:::
+```
+
+- **The scale** is the number of pixels for each unit of the figure. The figure here is 640 units wide, so the image is
+  1280 pixels wide. A larger scale gives a sharper image and a larger file.
+- **The last argument of `Save`** is the form of the callouts. `SaveWithImages`, which helps you
+  [delete the images of an earlier report](#delete-the-images-of-an-earlier-report), has the same argument.
+
 ## Open a figure from a terminal
 
 A terminal cannot show a figure. So at a terminal `ConsoleContentWriter` saves a web page with the figure, its title, its
@@ -343,6 +462,148 @@ do
 - **An error while the figure is made** always reaches your program.
 - **If you set `Terminal`,** settings with a width or escape sequences count as a terminal. In a test, also set `Files`
   to `SavedFiles.Never`.
+
+## Show a report while the program runs
+
+A long calculation gives its results one at a time, and a reader at the terminal wants each one as soon as it is ready.
+That order seldom suits a document. A program checks its data before it can calculate the findings, for example, but the
+findings belong at the top of the page.
+
+`ContentReport` keeps the two orders apart. It takes a title and a writer for the live view, which is usually the
+terminal. `AddSection` returns a section, which has the same calls as any other writer. Here the program writes the first
+section last, and then adds a warning to the second:
+
+```csharp
+using var live = new ConsoleContentWriter(Console.Out);
+var report = new ContentReport("Dose study", live);
+var findings = report.AddSection("Findings");
+var checks = report.AddSection("Checks");
+
+checks.WriteLine($"All {trial.RowCount} rows have a response.");
+findings.WriteLine("The response rises with the dose.");
+findings.Write(figure);
+checks.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+
+HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page => page.Write(report));
+```
+
+```fsharp
+do
+    use live = new ConsoleContentWriter(Console.Out)
+    let report = ContentReport("Dose study", live)
+    let findings = report.AddSection "Findings"
+    let checks = report.AddSection "Checks"
+
+    checks.WriteLineFormat $"All {trial.RowCount} rows have a response."
+    findings.WriteLine "The response rises with the dose."
+    findings.Write figure
+    checks.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+
+    HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
+```
+
+The live view has each part in the order in which the program wrote it. This is the text if the output is redirected. At
+a terminal, the path of the figure follows its description:
+
+```text
+Dose study
+==========
+
+Checks
+------
+
+All 3 rows have a response.
+
+Findings
+--------
+
+The response rises with the dose.
+
+Response by dose
+The response rises with the dose.
+
+Checks (continued)
+------------------
+
+Warning: The sample is small.
+```
+
+The page in `report.html` has `Findings` and then `Checks`, each with one heading.
+
+- **Any writer takes the report.** Call `Write` with it, as with any other value, in the function that you give to `Save`.
+- **The live view shows a line as soon as the line ends.** To show something only there, write to `live` itself.
+- **A section with no content appears nowhere,** so you can add every section at the start.
+- **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
+- **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
+  same rows. A formatter that you give only to the writer of the document does not change them.
+- **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
+- **If the live writer throws an error for a block,** the document does not get that block either.
+- **After you dispose of `live`,** the sections still take content, and only the document gets it.
+
+### Delete the images of an earlier report
+
+A Markdown report links to image files. If a new report has fewer figures than the last one, the old files stay beside
+it. `SaveWithImages` does the same as `Save` and returns the path of each image that the document uses, so a program can
+delete the others:
+
+```csharp
+static void SaveReport(ContentReport report)
+{
+    var images = MarkdownContentWriter.SaveWithImages(
+        "docs/report.md", page => page.Write(report), new ImageFolder("docs/images", "images"));
+
+    if (Directory.Exists("docs/images"))
+    {
+        foreach (var old in Directory.GetFiles("docs/images").Except(images))
+        {
+            File.Delete(old);
+        }
+    }
+}
+```
+
+```fsharp
+open System.IO
+
+let saveReport (report: ContentReport) =
+    let images =
+        MarkdownContentWriter.SaveWithImages(
+            "docs/report.md",
+            (fun page -> page.Write report),
+            ImageFolder("docs/images", "images")
+        )
+
+    if Directory.Exists "docs/images" then
+        for old in Directory.GetFiles "docs/images" |> Seq.except images do
+            File.Delete old
+```
+
+For the report above, `docs/report.md` then has this text:
+
+```markdown
+# Dose study
+
+## Findings
+
+The response rises with the dose.
+
+**Response by dose**
+
+![The response rises with the dose.](images/response-by-dose.svg)
+
+## Checks
+
+All 3 rows have a response.
+
+> **Warning:** The sample is small.
+```
+
+- **This deletes every other file in the directory,** so use the directory for the images of this document alone.
+- **Give both calls the directory in the same form.** Each path starts with the directory that you gave to
+  `ImageFolder`. If one call has `docs/images` and the other has its full path, no two paths are equal and the program
+  deletes the new images too.
+- **The writer makes the directory with the first image.** Without the call to `Directory.Exists`, a report that has never
+  had an image throws an exception.
 
 ## Describe your own type
 
@@ -472,6 +733,112 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 - **Empty cells.** A `null` leaves the cell empty.
 - **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to treat it like the table of a
   data frame. It then shows at most 100 columns, and fewer if a terminal is too narrow for them.
+
+## Write an equation
+
+Write an equation once and each writer shows it in its own format. You write it in TeX, the language that LaTeX uses for
+mathematics. There `_` starts a subscript, `\beta` is a Greek letter and `\text{...}` holds ordinary words.
+
+An `EquationBlock` is an equation on its own line. `RichText.Equation` makes one that goes inside a sentence, a list item,
+a table cell or any other text. This function uses both. The name of the predictor could come from the data, so it goes
+through `Equation.Text`:
+
+```csharp
+public static void WriteModel(ContentWriter page, string predictor, double slope)
+{
+    var name = Equation.Text(predictor);
+    page.WriteLine("The model of a test score is:");
+    page.WriteBlock(new EquationBlock($$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i"""));
+    page.WriteLine($"The slope {RichText.Equation(@"\beta_1")} is {slope:F1} points for each hour.");
+}
+```
+
+```fsharp
+let writeModel (page: ContentWriter) predictor (slope: float) =
+    let name = Equation.Text predictor
+    let symbol = RichText.Equation @"\beta_1"
+    page.WriteLine "The model of a test score is:"
+    page.WriteBlock(EquationBlock $$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i""")
+    page.WriteLineFormat $"The slope {symbol} is {slope:F1} points for each hour."
+```
+
+`MarkdownContentWriter` puts TeX between dollar signs, which GitHub and Quarto both draw as an equation:
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out);
+WriteModel(page, "hours_slept", 2.4);
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out)
+    writeModel page "hours_slept" 2.4
+```
+
+```markdown
+The model of a test score is:
+
+$${\text{score}}_ {i} = \beta_{0} + \beta_{1} {\text{hours}\underline{\phantom{n}}\text{slept}}_ {i} + \varepsilon_{i}$$
+
+The slope $\beta_{1}$ is 2.4 points for each hour.
+```
+
+A terminal and a text file cannot draw an equation. `ConsoleContentWriter` and `TextContentWriter` use words and brackets:
+
+```text
+The model of a test score is:
+
+score[i] = beta[0] + beta[1] hours_slept[i] + epsilon[i]
+
+The slope beta[1] is 2.4 points for each hour.
+```
+
+`HtmlContentWriter` gives MathML, the part of HTML for mathematics. Firefox, Safari, and Chrome and Edge from version 109
+show it without a script:
+
+```html
+<p>The model of a test score is:</p>
+<p class="content-equation"><math display="block"><msub><mtext>score</mtext><mi>i</mi></msub><mo>=</mo><msub><mi>β</mi><mn>0</mn></msub><mo>+</mo><msub><mi>β</mi><mn>1</mn></msub><msub><mtext>hours_slept</mtext><mi>i</mi></msub><mo>+</mo><msub><mi>ε</mi><mi>i</mi></msub></math></p>
+<p>The slope <math><msub><mi>β</mi><mn>1</mn></msub></math> is 2.4 points for each hour.</p>
+```
+
+An equation can have these parts. The last column is what plain text shows:
+
+| What | TeX | Text |
+| --- | --- | --- |
+| Subscript | `x_i`, `x_{i+1}` | `x[i]`, `x[i + 1]` |
+| Superscript | `x^2`, `x^{n+1}` | `x^2`, `x^(n + 1)` |
+| Fraction | `\frac{a}{b+c}` | `a / (b + c)` |
+| Root | `\sqrt{x}`, `\sqrt[3]{x}` | `sqrt(x)`, `x^(1 / 3)` |
+| Sum | `\sum_{i=1}^{n} x_i` | `sum[i = 1 to n] x[i]` |
+| Greek letter | `\beta`, `\varepsilon`, `\Sigma` | `beta`, `epsilon`, `Sigma` |
+| Function | `\log x`, `\max_i x_i` | `log x`, `max[i] x[i]` |
+| Function with your own name | `\operatorname{logit}(p)` | `logit(p)` |
+| Words | `\text{hours slept}` | `hours slept` |
+| Arithmetic | `a + b - c / d`, `\times`, `\cdot`, `\pm` | `a + b - c/d`, `*`, `*`, `+/-` |
+| Comparison | `=`, `<`, `>`, `\ne`, `\le`, `\ge`, `\approx` | `=`, `<`, `>`, `!=`, `<=`, `>=`, `~=` |
+| Relation | `\sim`, `\propto`, `\in`, `\to` | `~`, `proportional to`, `in`, `->` |
+| Other sign | `\infty`, `\ldots`, `\cdots` | `infinity`, `...`, `...` |
+
+Brackets, braces as `\{` and `\}`, the bars of `|x|`, `\mid` for the bar in `p(y \mid x)`, and the signs `, ; : . !` also
+work.
+
+- **Anything else is an error.** `RichText.Equation(@"\hat{x}")` throws an `ArgumentException`. Its message starts with
+  `An equation cannot have the command \hat at position 1.` No writer leaves out a part that it does not know.
+- **A name or other text from data goes through `Equation.Text`.** It gives TeX that shows the text as it is. Without it,
+  the name `hours_slept` would get a subscript, and most names would show as separate letters.
+- **A number needs the invariant culture in C#.** C# makes `$"..."` into a string with the culture of the machine, and TeX
+  reads the comma of `2,4` as the end of an item in a list. Write
+  `FormattableString.Invariant($$"""y = {{intercept:F2}} + {{slope:F2}} x""")`. F# always writes a period.
+- **The two dollar signs in `$$"""..."""`** make single braces part of the TeX, so only `{{name}}` is a value. If the
+  compiler refuses several braces in a row, put a space between them. TeX ignores it.
+- **An ordinary dollar sign** in other text stays a dollar sign, also beside an equation.
+- **Some signs look different in Markdown.** GitHub, Quarto and Word have no command in common for `$`, `%`, `&` and `#`.
+  In the name of a variable, `&` becomes ∧, the sign for "and" in logic, and `#` becomes a musical sharp. `$` is an S with
+  a line through it, and `%` is made of two small circles and a slash.
+- **GitHub does not draw an equation inside a link.** It shows the TeX there. Put the equation beside the link.
+- **Large signs on a web page** need a font for mathematics. Windows and macOS have one. On Linux, install one such as
+  STIX Two Math if the sign of a sum looks too small.
 
 ## Describe a type that you do not own
 
@@ -615,6 +982,7 @@ Pass names and comments as text so the writer can escape characters that act on 
 
 - **Text shows as it is.** It cannot add markup in Markdown or HTML. A control character, or one that changes the
   direction of text, shows as an escape such as `\u001B`.
+- **An equation** is TeX, so text in it needs [`Equation.Text`](#write-an-equation) first.
 - **A link** must be an `http`, `https` or `mailto` address. Any other fails where you make it.
 - **Use trusted images.** The HTML writer embeds an image in an `img` element. The Markdown writer saves the original
   bytes. Someone can open an SVG file on its own, where scripts can run.

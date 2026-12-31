@@ -72,6 +72,41 @@ residual sum by bisection on a change between −10 and 10, using the predictor 
 in one pass is below 10⁻¹⁴. Compute G² as twice the sum of count times log(count/mean) over positive counts, using
 binary64 throughout. The original cholesterol, opinion and voting data still need clearance and independent review.
 
+## Structured scores and pooled layers
+
+[StructuredScoreTests](StructuredScoreTests.cs) uses synthetic counts. Compare ranks, cell indices, group assignments
+and degrees of freedom exactly. Use absolute error at most 10⁻¹⁰ plus 10⁻⁸ times the reference magnitude.
+Require the scaled equation errors to be at most 10⁻⁹. The following independent calculations used binary64 arithmetic.
+
+- C26 uses a 4 × 4 table with row totals 108, 104, 111 and 103. Start with a constant mean. In turn, scale each row and
+  each column to its observed total. For each score column x, multiply the means by exp(tx), bisecting for t so the
+  sum of x times the means equals the sum of x times the counts. Center the scores at 2.5. For the two alternatives,
+  cross a centered score with the differences of levels two through four from the first level of the other axis.
+  Repeat the cycle until every absolute discrepancy is below 2 × 10⁻¹². Adding the product updates gives 0.2241868470.
+  The deviances are 7.982140639 for the product, 6.905840784 for row slopes and 7.645775385 for column slopes.
+- With both main effects, adding 100,000 to both scores adds only main effects and a constant to the product.
+  Two tables check that the same models stay nested. In the 3 × 3 table the slopes for scores (1, 0, 1) require
+  identical profiles in columns one and three, which a product with scores (−1, 0, 1) need not give. In the 3 × 4
+  table the counts are symmetric in the column scores, so the score statistic for the product is zero.
+- In the last square of a table scored (0, 2000000, 2000001) on both axes, the product contrast is exactly 1.
+  The two steps are both 1 even though the four terms in the contrast each exceed or equal 4 × 10¹².
+- C26 also uses four groups, three opinions and six ages. For cell i from zero, start with 12 + ((17i + 5i²) mod 29).
+  For age index a from zero add 0, 2a or 5 − a for Undecided, Yes or No. Sum over groups and repeat the scaling and
+  bisection on the 3 × 6 margin with opinion contrasts and centered age. For the quadratic add squared centered age
+  less 35/12. Split each fitted count among groups in proportion to their totals for that opinion. Degree five can
+  interpolate any six values, so split the observed margin directly. The residual degrees of freedom are 53, 51 and 45.
+- C16 discards Undecided from the same table. Solve the grouped binomial equations for Yes among the 24 profiles.
+  Start with zero log odds. Cycle through a separate intercept per group and either five age indicators or age less
+  3.5. For each coefficient bisect until the expected weighted Yes total matches the observed one. For the tie, give
+  the two male groups a common intercept. Stop when all absolute discrepancies are below 10⁻¹². With and without the
+  tie, retain the denominators of all profiles. The trend with the tie gives a Yes slope of 0.06364643207 and a
+  deviance of 48.75410760 on 20 degrees of freedom.
+- The three symmetric 2 × 2 layers have diagonal to off-diagonal ratios 24/12, 9/18 and 24/6. Their odds ratios are
+  the squares of those ratios. Pooling the first and third gives 48/18 while their row totals stay at 36 and 30.
+- Fixing the product coefficient at zero in the 3 × 3 table with equal margins gives 20 in each cell. The
+  adjacent log odds ratio and its coefficient have the same standard error because both steps are one.
+  Compare these standard errors to relative tolerance 10⁻¹⁰. The repeated-cell checks compare every weight exactly.
+
 ## Graphs and margins
 
 [ModelGraphTests](ModelGraphTests.cs) and [CollapsePlanTests](CollapsePlanTests.cs) use constructed hierarchies and
@@ -97,6 +132,42 @@ The log of this product is a sum of terms in the model. Sum the integer means ov
 For each effect compare products over the corners with an even and an odd number of ones. Their ratio must be
 one at the reference levels for a missing term. For a preserved effect the ratio must agree before and after
 pooling in every stratum. These tables give an example of a change for every failed guarantee in this check.
+
+## Factorization, selection and influence
+
+The examples here are synthetic. Use exact checks for cell order, ranks, degrees of freedom, accepted moves and
+visit counts. For regular counts and probabilities use the tolerances below. Allow 10⁻⁸ absolute error in deviance
+and Wald statistics, and 10⁻⁹ in chi-squared cutoffs. The rounded C25 references allow 5 × 10⁻¹¹ for leverage,
+5 × 10⁻⁹ for the adjusted residual and standard error, and 5 × 10⁻¹⁰ for Cook distance.
+
+| Case | Independent check |
+| --- | --- |
+| C20 | In [FactorizationTests](FactorizationTests.cs), three cliques share A and one component is separate. The first mean is 36 × 52 × 60 × 256 / (136² × 528). Perturbing one log offset breaks the product. |
+| C21 | Multiply P(M) P(D) P(W given M) P(T given M,D) directly from counts by bit position. Compare the joint deviance with the sum on 1 + 2 + 4 df. |
+| C22, C23 | In [SelectionTests](SelectionTests.cs), the AB diagonal has 18 in each cell and the other cells have 2. The main effects give 10 throughout. The signed AB contrast has variance 4/18 + 4/2. Only AB is needed. |
+| C24 | Put 80 in opposite corners and 5 elsewhere. A single pair fits 42.5 at the corners and their two neighbors in the omitted direction. A cutoff between this deviance and independence leaves three minimal models. For the edge search each pair except SA has a factor of four on agreement. Removing SA makes RO the only chord. |
+| C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². For a second table, deleting 101 leaves three 100s, so the predicted count is 100. Allow 0.01 for the first-order count approximation and 0.0001 for coefficients. |
+
+For C23 and C24, a second synthetic table has 72 cells. Given O, the counts factor into R, S and A weights.
+The relative deviations from uniformity at either extreme of O are 1/2, 1/4 and 2/3. At the middle they vanish.
+The three forward gains are 558.9181, 301.3909 and 72.7694 in decreasing order. After OA, require a further gain
+of 55. RA contributes 86.0499, while RS and SA together contribute 33.3914. Even the model with every interaction
+that omits the OA pair has deviance 457.1836, above the ceiling of 319.1603. Compute this last deviance by
+fitting independence between O and A in each RS stratum. The three minimal pairs of edges are OA with RA,
+OA with RO and OA with SO. Reversing the axis order must preserve the set.
+
+The matrix examples match the row and column totals of (4, 8, 6, 12), first with a repeated indicator and then
+with signed columns. The C30 split nests three levels in four positions with one impossible pair. The C31 example
+separates a sampling zero, a structural zero and a forced zero. In C32 the two opposite corners disappear together.
+
+The [optional graph consumer](Examples/RecursiveGraph.cs) uses a separate Causal project reference. Run
+`dotnet run --file numerics/test/Axiotypic.Statistics.Categorical.Tests/Examples/RecursiveGraph.cs --` from the
+repository root. It takes a declared graph and one response per stage. The C21 test uses a joint initial block
+instead. Neither calculation infers a causal direction.
+
+The original C20 table, C21 mouse data, C22 design and C23–C25 opinion table still need cleared inputs and
+independent review. The synthetic checks establish no agreement on a complete published search path, set of models
+or mouse deviance.
 
 ## Regular fits
 
@@ -167,7 +238,7 @@ derivatives g by the fitted counts, the variance is gᵀ S Z (Zᵀ S Z)⁻¹ Z�
 | C09 | The log odds ratios of severity are log 2 and log 3, with variances 27331/347392 and 0.0821818963 and covariance 0.0047324060 for every plan. The log odds ratio of the two fixed factors has variance 0.0760146927, or 0.0069674001 if the profile totals are fixed. |
 | C10 | The four conditional probabilities have variances 5183/2714000, 23277/7447216, 1873/586224 and 8079/2714000 for every plan. Derivatives by the counts and by their logs must agree. The share of all counts in one cell depends on the plan. |
 | C35 | An interaction coefficient equals its log odds ratio with treatment coding, and a quarter of it with sum coding. In a saturated table a log odds ratio has the sum of the four reciprocal counts as its variance. |
-| C38 | In the C29 table, the difference between any two design rows is estimable and equals a difference of log means. Two coefficients are not estimable alone, but their sum is. An offset changes a log mean and not a coefficient. |
+| C38 | In the C29 table, the difference between any two design rows is estimable and equals a difference of log means. Two coefficients are not estimable alone, but their sum is. The log mean includes the offset. A difference of design rows compares log rates when the offset is log exposure. |
 
 A value that the plan or the model fixes must have a standard error of exactly zero. The result treats a standard error
 below 10⁻¹⁰ of the terms that cancel in it as rounding. In tables of up to 960 cells with counts from 1 to 10⁸, rounding
@@ -252,7 +323,7 @@ normal equations. No reference comes from the library. The counts are synthetic.
 | C13, C38 | One step for eight binomial groups with three predictors, and for six counts with exposures. Newton's method with 50 digits gives the fit from which the step starts. The sum of squares is the Pearson statistic of that fit plus the Wald statistic of the term. A step from the smaller model gives its score statistic. |
 | C36, observed counts | In a 2 × 2 × 2 table, `[12][3]` gives the four log odds of factor 3 one value. The sum of squares is that of the log odds around their weighted mean. The model of only the first two main effects has two degrees of freedom more. |
 | C36, larger model | The last cell is empty. `[12][23]` has closed-form fitted counts. The sum of squares of `[12][3]` is then the squared difference between two log odds over its variance. |
-| C36, functions | Shares have the covariance −pᵢ pⱼ/N in exact fractions. A model with two effects for four shares leaves one contrast, so its sum of squares is that contrast squared over its variance. The same holds for a line through three mean scores. |
+| C36, functions | Distinct shares of the same fixed total N have covariance −pᵢ pⱼ/N. A model with two effects for four shares leaves one contrast, so its sum of squares is that contrast squared over its variance. The same holds for a line through three mean scores. |
 | C37 | The four observed log odds of the C09 table, with weights N p (1 − p), leave one contrast. The table model `[AB][AC][BC]` gives the same sum of squares. |
 | C38 | In a saturated fit, a log count has the variance 1/n − 1/N under a fixed total N, and a contrast has Σ c²/n. A constant factor in the exposure moves only the intercept. The C29 table of two impossible cells has a dependent column. |
 
@@ -261,6 +332,8 @@ the Wald statistic of that fit. These two checks use other parts of this library
 
 These cases check that rounding does not change a conclusion:
 
+- For n = 2⁶⁰, log((n + 1)/n) rounds to 1/n even though n and n + 1 round to the same double. Equal and opposite
+  weights on a repeated cell must cancel before the remaining terms set the scale of the variance.
 - A number up to 10¹² is added to every value of a predictor, in designs with an intercept, with an indicator for each
   group, and with a product of the predictor and a group. The normal equations with 80 digits give one sum of squares
   for all of them. The number changes only the coefficients of the constants. Other codes for the group, and the same
@@ -337,7 +410,18 @@ with 60 digits. It chooses independent columns of the integer design in exact fr
 each answer is below 10⁻⁵⁶. The counts for C15 are 4 + (⌊x/2¹⁶⌋ mod 57), where x starts at 20261229 and becomes
 (1103515245x + 12345) mod 2³¹ before each cell. The total is 2,259.
 
-The failure checks need no numerical reference. Each one follows from the totals.
+In a 2 × 2 table with all row and column totals equal to two, an odds ratio of 1/4 gives diagonal counts of 2/3 and
+other counts of 4/3. Adding 10²⁰ to both log offsets in one column leaves that odds ratio unchanged.
+
+For a 2 × 3 table, a column with only one possible cell assigns it the entire column total. Subtract these counts from
+the row totals. The remaining columns split in proportion to the remaining row totals. If any column needs to split,
+both remaining row totals must be positive. Otherwise both must be zero. A common log offset in a column cancels.
+
+To repeat the check, use grand totals from 3 through 8 and all positive integer row and column totals with that sum.
+In each column allow just the top cell, just the bottom cell or both. Of the 8,694 cases, 2,674 have positive fits.
+Repeat with 10²⁰ added to both log offsets in the middle column. Compare counts to absolute error 10⁻¹⁰.
+
+The failure checks follow from the totals or the limits of the arithmetic.
 
 - Two margins that disagree about one factor, about two factors or about the grand total. The result must name the first
   total that differs, and both values.
@@ -347,6 +431,8 @@ The failure checks need no numerical reference. Each one follows from the totals
   one impossible cell has the same property.
 - Three pair margins that agree in pairs, with no table behind them. Each of `a` and `c` differs from `b` in 2 of 20
   cases, so they can differ from each other in at most 4. The margin says 18.
+- If only diagonal cells are possible, each row total must match the corresponding column total. Even a difference of
+  one rules out a fit, regardless of the requested tolerance.
 - A count of one next to a total of 3 × 10¹⁸. A double cannot hold that total to within one, so the fit is unresolved.
 - A limit of one sweep, and offsets so far apart that their difference is not finite.
 
@@ -414,6 +500,21 @@ possible total, 2⁶³ − 1. The fourth has singular values of 1/3 and 10⁻¹�
 A singular value counts as zero at 10⁻¹³ of the largest. In 4,000 random tables with up to 29 rows and columns and a known
 rank, rounding reached 3 × 10⁻¹⁶. That run is not part of the test suite.
 
+## Maps of several factors
+
+[MultipleCorrespondenceAnalysisTests](MultipleCorrespondenceAnalysisTests.cs) and
+[CompleteIndicatorTests](CompleteIndicatorTests.cs) use the same tolerances. One method checks every number of a map
+against the counts. A category point times its inertia is the average, over the factors, of the points that its two-way
+tables give. Each row is at the average of its categories, and each category at the average of its rows. All distances
+follow from the totals and the two-way tables. The inertias add up to (J − Q)/Q, so no dimension is missing.
+
+| Case | Independent reference |
+| --- | --- |
+| C50 | Sixteen observations have three and four levels, with totals of 6, 6, 4 and 3, 5, 4, 4. The matrix is 16 × 7 with two ones in each row, and its cross-products have the two-way table and the totals. The squared singular values of that table are 19/80 and 1/9. Each one s² gives inertias of (1 + s)/2 and (1 − s)/2, and the extra level gives 1/2. The total is 2.5. |
+| C50, two factors | The same relation holds for the four tables of [ExactMap](ExactMap.cs). The category points are then the points of the two-way map, with the factors on opposite sides for (1 − s)/2. |
+| C50, pairs of factors | Three factors with two levels each have all combinations with an even number of ones, all with an odd number, or all eight. The pairs have equal tables, and every inertia is 1/3. A second pair of tables has related factors. |
+| Repeated rows | For 91 observations of 24 combinations, the expanded and merged matrices give the same points. |
+
 ## Forced zeros
 
 [SupportAnalysisTests](SupportAnalysisTests.cs), [IntegerSimplexTests](IntegerSimplexTests.cs) and
@@ -446,6 +547,109 @@ same margins. In 3,000 random problems with up to 27 cells, it returned a fit fo
 none for the 495 with one or the 465 contradictions. In 277 of these problems, the mask of a margin excluded cells.
 Those runs are not part of the test suite.
 
+## Boundary fits
+
+[BoundaryFitTests](BoundaryFitTests.cs) and [BoundaryFailureTests](BoundaryFailureTests.cs) fit tables with forced
+zeros. Compare the forced zeros, the ranks, both degrees of freedom and every status exactly. For means, likelihoods and
+statistics use absolute 10⁻¹⁰ plus relative 10⁻⁸, and require a scaled margin error of at most 10⁻⁹. All the data are
+synthetic. The tests for C29 and C31, and the test of every pattern, also fit the margins with `Ipf`. The counts, ranks
+and degrees of freedom must agree.
+
+| Case | Independent reference |
+| --- | --- |
+| C29 | With the table of two impossible cells, the policy changes nothing. Its observed zeros keep a mean of five, with 2 degrees of freedom for all pairs and 7 for `[SA][H]`. A 2 × 3 × 2 × 3 table then has three impossible cells, six forced zeros and one observed zero with a mean of 20/26. The exact rank is 19 for its 33 active cells and 17 for the 27 with positive means. Each mean is a product of two totals over a third. The test copies the mask and the forced zeros to separate arrays, and each one restores its own part. |
+| C31 | The tables are those of the support search. The nominal degrees of freedom are 36, 24 and 4. With the forced zeros left out they are 30, 18 and 0. The 61-cell model has a closed form. The 63-cell model has none, so its values come from 50-digit decimals, with and without an offset. For the 53 separated cases, compare every probability, the deviance and the likelihood with a logistic regression on the profiles where both outcomes can occur. |
+| C32 | Six parameters fit six cells, so each mean is its own count and the deviance is zero. The nominal degrees of freedom are 1, and those without the two corners are 0. With one observation in a corner the fit is regular, with 1 degree of freedom. |
+| Finite and divergent values | In the C32 table, the ratio of the two zero corners is (9 × 14 × 11) / (6 × 8 × 5) by hand. Put one observation in each corner and multiply the others by 10³ to 10⁶. The regular fits approach the finite values, and the divergent one moves by log(10) each time. |
+| An empty column | A 2 × 120 table has one column without observations. Each mean is a row total times a column total over 200,000, and the smallest is 5 × 10⁻⁶. The ranks are 121 and 120. The fit from margins must take as many sweeps as the table without that column. |
+| Rank tolerance | Six means of one and two forced zeros fit every margin for any rank from one. A tolerance of 0.1 or more loses the rank and must give `RankDeficient`. |
+| Scores | A 3 × 2 table has an empty first row, and an association with scores fits the other four counts exactly. The log odds of the second column are log(3) and 0 in the other rows, so their slope is −log(3) and their value in the empty row is 2 log(3). Move the scores by 10⁶ and use both origins. In two other tables the scores force a zero that the margins allow, and there must be no fit. |
+| Every pattern of zeros | For four models and 255 tables each, the log mean of a cell must be finite exactly if the search proved its support. |
+
+The exact ranks come from Gaussian elimination in fractions on indicator columns, one for each total. The decimals come
+from proportional fitting on the 63 cells until no total changes by more than 10⁻⁴⁰. The deviance is 97.441371113589614
+without an offset and 140.60058530833396 with the log of 1 + (cell mod 5).
+
+In a separate run, `LogLinear.Fit` and `Ipf.Fit` took the same 11,270 random tables of up to 120 cells, half of them with
+impossible cells. Both gave a regular fit for 5,056 tables, a boundary fit for 6,055 and no fit for 159 with only zeros.
+For a fitted count m, the two answers differed by at most 1.4 × 10⁻¹⁰ × (m + 0.01). That run is not part of the test suite.
+
+## Split categories
+
+[SplitCategoriesTests](SplitCategoriesTests.cs) uses the same tolerances. Counts, positions and support must match
+exactly.
+
+| Case | Independent reference |
+| --- | --- |
+| C30 | Four profiles with fixed totals have four answers. One answer stands alone, and three share a group. Under independence, both forms of the table have the means of row total times column total over the grand total, and 9 degrees of freedom. G² is 14.641828205841906. It splits into 1.0991340979879067 on 3 degrees of freedom for the groups and 13.542694107853999 on 6 within them. These values come from 50-digit decimals of the closed form. |
+| Forced zeros | Leave one answer without observations, then a whole group. The parts must equal the deviances of regular fits to the smaller tables. |
+| Large counts | Each count is 500,000,000 plus or minus a difference from 1 to 200,000,000. The deviance is 4n times the sum of c²ʲ / (j(2j − 1)), where c is the relative difference. All its terms are positive, so it loses no digits. |
+| Any fit | The two parts add up for a model whose group totals no fit reproduces, for each axis in turn. |
+
+## Exact conditional tests
+
+[TableReference](TableReference.cs) finds the tables with some fixed sums in another way. It shares out the observations
+between the cells in every possible way, and keeps the results with the right sums. It has no limits for the cells and
+drops nothing early. The weight of a table is N!/∏ nᵢ!, as a whole number.
+[ExactConditionalTests](ExactConditionalTests.cs) and [ExactComparisonTests](ExactComparisonTests.cs) compare each list
+of tables without tolerance, and each probability within 1e-12.
+
+| Method | Independent reference |
+| --- | --- |
+| C46 | A 3 × 3 table with row and column totals of 1, 2 and 3 has 12 tables. The one with 1, 2 and 3 on its diagonal has a Pearson statistic of 12, and its p-value is 1/60. For each table of three sets of margins, sort all the tables by probability, by Pearson statistic and by deviance, with fractions and powers of whole numbers. For one table a separate Python script gives 11/75, 1/25 and 3/35. All 624 tables of 2 × 2 cells with counts from 0 to 4 agree with `FisherExact`. |
+| C47 | A 2 × 2 × 2 table of ten observations has 9 tables under `[AC][BC]` and 28 under `[B][AC]`. Its probabilities are .36 and 1/7. With an offset of ln 3 in one cell and −ln 2 in another, multiply the weights by powers of 3 and 2 as whole numbers. Another 120 random tables in ten models include some with impossible cells. |
+| C48 | With `[B][AC]` fixed, the number at the first level of B and C is 0 to 5. Its weights are the squares of the binomial coefficients of 5, so they are 1, 25, 100, 100, 25 and 1 of 252. The two extreme values have probability 2/252 together. Four single tables are as unlikely as the observed one, so the p-value of the tables is 4/252. For a common odds ratio, a trend and a contrast with negative weights, group every table by a dictionary of whole-number sums. |
+
+C47 also asks for constraints that are equivalent, contradictory or too large to finish. The first use the same margin
+twice, a margin of a margin, and sums with negative weights. The second include margins that only halves satisfy. A
+script found those 16 cells, and `SupportAnalysis` finds the halves. For the last,
+[ExactConditionalFailureTests](ExactConditionalFailureTests.cs) tries every limit on the states below the number needed.
+
+## Joint response likelihoods
+
+[ResponseFitTests](ResponseFitTests.cs), [OrdinalFitTests](OrdinalFitTests.cs) and
+[RetrospectiveFitTests](RetrospectiveFitTests.cs) use synthetic observations. Compare counts, risk sets, ranks
+and degrees of freedom exactly. For probabilities, logits, covariance, likelihood and deviance use absolute
+10⁻¹⁰ plus relative 10⁻⁸ times the reference magnitude.
+
+- Counts (2, 1) and (1, 2) at x = 0 and 1 give logits log 2 and −log 2. An empty profile at `double.MaxValue` has
+  zero mass in each class and cannot change the common slope. Prediction there can still overflow.
+- C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
+  change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
+  classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- For C37, counts (2, 3) and (3, 2) give independent logits with variance 1/2 + 1/3 each. At unit spacing
+  their difference is the slope, so its variance stays 5/3 when both predictors increase by a million.
+- Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
+  At x = 10¹³ and 1, a success in the first row and a billion failures in the second oppose each other.
+  Compare both reference choices with grouped logistic regression on the scale of the larger predictor.
+- C16 uses the same table in Yes, No, Undecided order. For the six deviances, start at half the trial totals.
+  Cycle through columns x, multiplying the odds by exp(b x). Choose b to match the observed sum of x times the event
+  count. Repeat 700 sweeps. Use four group and five age indicators, then score age, tie the two groups at S = 1 or
+  do both. The smaller decided model replaces the group indicators by additive effects. Evaluate the multinomial
+  constant independently by summing logs of integers.
+- C17 uses nested proportions 2/10 and 5/10. Their covariance is 0.2 × 0.5 / 10, giving 0.25 for the logits.
+  In two further examples the observed cumulative odds follow the specified model exactly. They attain
+  the maximum over all probability vectors and therefore the constrained maximum. The nonparallel slopes
+  are log(2) and log(1.5), so the logits cross before x reaches six.
+- For the C17 boundary check the first odds are 2ˣ/4 and the second are 1. They coincide at x = 2.
+  With parallel cuts a distance log(4) apart, the middle mass divided by the smaller outer mass tends
+  to 4 − 1 in either tail. The derivative of the log ratio with respect to the gap tends to 4/3.
+- With two rows and separate C17 slopes, each cut interpolates its two empirical logits. Check the fitted middle
+  counts of 1 and 2 directly, since each outer count is a billion and an absolute probability check can miss the error.
+- For two C17 cases with positive deviance, add t, −2t and t to the first counts at x = 0, 1 and 2, keeping
+  each row total and the ratio of the other two counts fixed. Use t = 40 and 520. The second cut score stays
+  zero and the first changes by the added count. Both the sum and the first moment of these changes vanish.
+  The log likelihood is concave in the logits, so the original probabilities still maximize it.
+- C18 fits 21 distinct profiles with totals 6, 10 and 5. A separate Poisson fit has 21 profile indicators
+  and six class coefficients. Compare its fitted means, deviance, log density ratios and covariance at
+  new rows. For fixed class sizes a and b subtract 1/a + 1/b from every entry of the log ratio covariance.
+  In a binary sample inclusion probabilities of 1/4 and 1/2 change intercept odds from 3 to 1.5.
+- With only an intercept the C18 profile distributions coincide. Each log density ratio and its covariance
+  row are exactly zero. With equal class proportions at x = ±1, the slope contributes uncertainty away from
+  the mean but none at x = 0.
+- For C18 allocation, identical counts in two classes give identical profile distributions. Excluding the other
+  class and setting prior weights of 1 and 3 gives probabilities 1/4 and 3/4 even at extreme predictor values.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -468,11 +672,19 @@ two independent readings by key and have another reviewer check the measurements
 - C13 needs the original Chapman measurements of Examples 4.1 to 4.4 and the one-step intercept from them.
 - C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C16 and C17 need the original opinion counts and partitions of section 4.6. The joint cumulative
+  extension has no printed target.
+- C18 needs the original predictors and class labels from Tables 4.11 to 4.13 and the binary sample
+  of Exercise 4.8.13. The 21 synthetic profiles have different predictors.
+- C19 needs the 12 doses and response counts of Table 4.21, for the fit and its deviance. The Regression tests take the
+  estimates and variances from the worked check, and use invented counts for a fit.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
+- C30 needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6. The test has the same degrees of
+  freedom, with other counts. The model for the paired comparisons is separate work.
 - C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
   11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.
 - C32 needs the original table of Example 8.3.3, if it gives counts. The test chooses its own six positive counts.
@@ -480,7 +692,11 @@ two independent readings by key and have another reviewer check the measurements
 - C36 needs the eight response counts of the three drugs in Example 10.6.1 and their printed sums of squares.
 - C37 needs the grouped injury counts of chapter 11.
 - C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
+- C46 needs a source review of Exercise 2.7.5. The test takes its margins from the worked check.
+- C47 needs the original counts of Table 14.2. The test uses other counts with the same numbers of tables.
+- C48 needs the original counts of Table 14.6. The test uses other counts with the same six weights.
 - C49 needs the original counts of Table 15.1, for the singular values, coordinates and distances in the
   [worked check](../../../docs/categorical-models-checks.md#c49).
+- C50 needs the original 16 rows of §15.4. The test has the same column totals, with its own two-way table.
 
-Boundary estimates remain separate from the regular fit.
+A boundary fit has its own result type. No comparison above uses it as a regular fit.

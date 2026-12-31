@@ -46,7 +46,7 @@ public sealed class TextLine
     public ImmutableArray<GlyphRun> Runs { get; }
 
     /// <summary>
-    /// The ranges with replacement glyphs or requests for a variation that used the base character instead.
+    /// The ranges with replacement glyphs or unsupported variations, in source order.
     /// </summary>
     public ImmutableArray<TextDiagnostic> Diagnostics { get; }
 }

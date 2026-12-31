@@ -119,7 +119,8 @@ public sealed partial class ValidationScore
     public string Name { get; }
 
     /// <summary>Whether the measure supports row weights. Ranking measures use the weighted ranking.</summary>
-    public bool AcceptsWeights => _weighted is not null || _ranked is not null || _decision is not null;
+    public bool AcceptsWeights =>
+        _weighted is not null || _ranked is not null || _decision is not null || Multiclass is not null;
 
     /// <summary>Gets the kind of predictions the metric needs.</summary>
     public ScoreInput Input { get; }
@@ -155,10 +156,12 @@ public sealed partial class ValidationScore
 
     /// <summary>Gets pooled log loss. Smaller is better.</summary>
     /// <remarks>Average the negative natural log of the probability assigned to each observed label. Assigning zero
-    /// probability to an observed label gives infinite loss if the row has positive weight.</remarks>
+    /// probability to an observed label gives infinite loss if the row has positive weight. It scores classifiers with two
+    /// labels and those with several declared classes.</remarks>
     public static ValidationScore LogLoss { get; } =
         new(nameof(Metrics.LogLoss), Metrics.LogLoss, Metrics.LogLoss,
-            BestScore.Smallest, input: ScoreInput.Probabilities);
+            BestScore.Smallest, input: ScoreInput.Probabilities)
+        { Multiclass = Metrics.ClassLogLoss };
 
     /// <summary>Gets the pooled Brier score. Smaller is better.</summary>
     /// <remarks>Average the squared distance between the predicted probability and 1 when the positive label occurred
@@ -180,6 +183,10 @@ public sealed partial class ValidationScore
     public static ValidationScore AveragePrecision { get; } =
         new(nameof(Metrics.AveragePrecision), ranking => ranking.AveragePrecision, BestScore.Largest,
             ComparedScore.MeanOfFolds, "Average precision needs a positive row.");
+
+    // For scores whose input is a regression value, no ranking or decision table is needed.
+    internal double MeasureValues(double[] targets, double[] predictions, double[]? weights) =>
+        weights is null ? _metric!(targets, predictions) : _weighted!(targets, predictions, weights);
 
     internal ScoreValue Measure(double[] targets, double[] predictions, double[]? weights, ref ScoreRanking? ranking,
         ref Dictionary<LabelRule, ConfusionMatrix.Counts>? decisions)
@@ -203,7 +210,7 @@ public sealed partial class ValidationScore
         }
         else
         {
-            value = weights is null ? _metric!(targets, predictions) : _weighted!(targets, predictions, weights);
+            value = MeasureValues(targets, predictions, weights);
         }
 
         if (!double.IsNaN(value))

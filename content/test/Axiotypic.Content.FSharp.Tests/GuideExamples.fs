@@ -10,6 +10,8 @@ open System.IO
 open System.Net
 open Axiotypic.Content
 open Axiotypic.DataFrames
+open Axiotypic.Drawing.Raster
+open Axiotypic.Plot
 open Axiotypic.Statistics
 
 /// Takes the place of the console, so that no test depends on the one that runs it.
@@ -77,6 +79,35 @@ let saveImages () =
         ImageFolder("docs/images", "images")
     )
 
+let writeACallout (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out, Callouts = CalloutForm.Quarto)
+        page.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+
+let savePngImages () =
+    let options =
+        ContentOptions(
+            Formatters =
+                ContentFormatters.Empty.With<Figure>(fun figure inner ->
+                    let image = figure.ToContent(inner).Blocks[0] :?> ImageBlock
+                    let png =
+                        ImageSource.Png(fun stream -> PngWriter.Write(figure.Layout().Picture, stream, scale = 2.0))
+                    RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+        )
+
+    let panel = Plots.Points([| 5; 10; 20 |], [| 9.5; 23.7; 41.25 |])
+    let chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription "The response rises with the dose."
+
+    MarkdownContentWriter.Save(
+        "report.qmd",
+        (fun page ->
+            page.Write chart
+            page.WriteBlock(CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."))),
+        ImageFolder("images", "images"),
+        options,
+        CalloutForm.Quarto
+    )
+
 let showAFigure (Console: GuideConsole) =
     do
         use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Always, FileDirectory = "figures")
@@ -86,6 +117,32 @@ let saveNoFigure (Console: GuideConsole) =
     do
         use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Never)
         page.Write figure
+
+let showAReport (Console: GuideConsole) =
+    do
+        use live = new ConsoleContentWriter(Console.Out)
+        let report = ContentReport("Dose study", live)
+        let findings = report.AddSection "Findings"
+        let checks = report.AddSection "Checks"
+
+        checks.WriteLineFormat $"All {trial.RowCount} rows have a response."
+        findings.WriteLine "The response rises with the dose."
+        findings.Write figure
+        checks.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
+
+        HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
+
+let saveReport (report: ContentReport) =
+    let images =
+        MarkdownContentWriter.SaveWithImages(
+            "docs/report.md",
+            (fun page -> page.Write report),
+            ImageFolder("docs/images", "images")
+        )
+
+    if Directory.Exists "docs/images" then
+        for old in Directory.GetFiles "docs/images" |> Seq.except images do
+            File.Delete old
 
 type DoseSummary(drug: string, mean: float, lower: float, upper: float) =
     interface IContentSource with
@@ -122,6 +179,18 @@ let titleATable (Console: GuideConsole) =
         use page = new ConsoleContentWriter(Console.Out)
         let table = TableBlock.Create(page.Options, sites, ContentColumn("Site", _.Name), ContentColumn("Mean", _.Mean))
         page.WriteBlock(TableBlock(table, Title = "Response by site"))
+
+let writeModel (page: ContentWriter) predictor (slope: float) =
+    let name = Equation.Text predictor
+    let symbol = RichText.Equation @"\beta_1"
+    page.WriteLine "The model of a test score is:"
+    page.WriteBlock(EquationBlock $$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i""")
+    page.WriteLineFormat $"The slope {symbol} is {slope:F1} points for each hour."
+
+let writeAnEquation (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out)
+        writeModel page "hours_slept" 2.4
 
 let formatAType (Console: GuideConsole) =
     let formatters =

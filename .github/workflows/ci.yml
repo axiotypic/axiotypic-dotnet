@@ -24,7 +24,7 @@ concurrency:
 jobs:
   # Prose is Markdown, the Quarto pages and the bibliography of the site, and the spelling dictionary. The lint
   # workflow checks all but the bibliography, and the site workflow builds the pages with it. The build reads none of
-  # them, except for the AnalyzerReleases files, which are input to the compiler.
+  # them, except for the AnalyzerReleases files, which are input to the compiler, and a page that tests read.
   changes:
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-26.04-arm
@@ -47,7 +47,7 @@ jobs:
         run: |
           git diff --stat HEAD^1 HEAD
           if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!*.qmd' ':!site/references.bib' ':!cspell.config.yaml' &&
-             git diff --quiet HEAD^1 HEAD -- '*AnalyzerReleases.*.md'; then
+             git diff --quiet HEAD^1 HEAD -- '*AnalyzerReleases.*.md' 'docs/data-frame-json.md'; then
             echo 'prose-only=true' >> "$GITHUB_OUTPUT"
           fi
 

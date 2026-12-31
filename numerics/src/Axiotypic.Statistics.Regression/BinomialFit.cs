@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
 
@@ -31,9 +32,50 @@ namespace Axiotypic.Statistics.Regression;
 /// </example>
 public sealed class BinomialFit : CountFit
 {
-    internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) { }
+    private readonly double[]? _predictors;
+    private bool[]? _singletonRows;
+
+    internal BinomialFit(RegressionSpec spec, CountSolution solution) : base(spec, solution) =>
+        _predictors = solution.Predictors;
 
     internal BinomialFit(FitSummary summary, CountState state) : base(summary, state) { }
+
+    // The solver evaluates Xβ in a rotated basis before undoing the column scaling and rounding β.
+    internal ReadOnlySpan<double> Predictors => _predictors ?? throw TrainingDataRequired;
+
+    // Deleting the sole nonzero entry of any column necessarily loses rank. Check the design
+    // once, and only if a deletion or residual needs a rank check near unit leverage.
+    internal bool HasSingletonColumn(int row)
+    {
+        var rows = Volatile.Read(ref _singletonRows) ?? LazyInitializer.EnsureInitialized(ref _singletonRows, FindSingletonRows);
+        return rows[row];
+    }
+
+    private bool[] FindSingletonRows()
+    {
+        var design = Specification.Design;
+        var singletons = new bool[design.RowCount];
+        for (var j = 0; j < design.ColumnCount; j++)
+        {
+            var first = NextNonzero(j, 0);
+            if (first < design.RowCount && NextNonzero(j, first + 1) == design.RowCount)
+            {
+                singletons[first] = true;
+            }
+        }
+
+        return singletons;
+
+        int NextNonzero(int column, int start)
+        {
+            while (start < design.RowCount && design[start, column] == 0)
+            {
+                start++;
+            }
+
+            return start;
+        }
+    }
 
     /// <summary>Predicts the population quantity and gives its delta-method standard error.</summary>
     /// <remarks>
@@ -68,24 +110,51 @@ public sealed class BinomialFit : CountFit
             throw new NotSupportedException("A fixed-effects binomial fit has no distribution of new group intercepts.");
         }
 
-        var probabilities = PredictMean(population.Design);
+        var logOdds = Specification.LinearPredictor(population.Design, Coefficients);
         var gradient = new double[population.Design.ColumnCount];
+        double[]? smallGradient = null;
         var estimate = 0.0;
-        for (var i = 0; i < probabilities.Length; i++)
+        var smallEstimate = 0.0;
+        for (var i = 0; i < logOdds.Length; i++)
         {
-            var p = probabilities[i];
+            // The root of p(1 - p) is still representable when p rounds to zero or one.
+            var eta = logOdds[i];
+            var half = Math.Exp(-Math.Abs(eta) / 2);
+            var denominator = 1 + half * half;
+            // When the tail odds are below 2^-512, keep a separate sum scaled up by 2^512.
+            // Many small cells or a large covariance factor can bring the result back into range.
+            var small = half < Math.ScaleB(1, -Scaled.SplitExponent / 2);
+            var sum = gradient;
+            if (small)
+            {
+                sum = smallGradient ??= new double[gradient.Length];
+                half = Math.ScaleB(half, Scaled.SplitExponent / 2);
+            }
+
+            var root = half / denominator;
             var weight = target.Multiplier(i);
-            estimate += weight * p;
-            var slope = weight * p * (1 - p);
+            var weightedRoot = weight * root;
+            if (eta >= 0)
+            {
+                estimate += weight / denominator;
+            }
+            else if (small)
+            {
+                smallEstimate += weightedRoot * half;
+            }
+            else
+            {
+                estimate += weightedRoot * half;
+            }
+
             var row = population.Design.RowSpan(i);
             for (var j = 0; j < gradient.Length; j++)
             {
-                gradient[j] += slope * row[j];
+                sum[j] += weightedRoot * (root * row[j]);
             }
         }
 
-        // Every cell uses the same coefficients. Combine their derivatives before applying the covariance.
-        var error = gradient.AsSpan().ContainsAnyExcept(0.0) ? Estimate(Contrast.Linear(Schema, gradient))[0].StandardError : 0;
-        return new PopulationEstimate(estimate, error);
+        return new PopulationEstimate(new Scaled(estimate, 0).AddSmall(smallEstimate).Restore(),
+            GradientError(gradient, smallGradient));
     }
 }

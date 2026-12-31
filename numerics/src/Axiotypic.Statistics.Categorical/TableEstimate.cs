@@ -57,6 +57,14 @@ public sealed class TableEstimate
         }
     }
 
+    // A contrast fixed at zero has no sampling directions.
+    internal TableEstimate(int count)
+    {
+        _values = new double[count];
+        _errors = new double[count];
+        _covariance = new double[checked(count * count)];
+    }
+
     /// <summary>Gets the estimates in the order of the request.</summary>
     public ReadOnlySpan<double> Values => _values;
 
@@ -65,8 +73,8 @@ public sealed class TableEstimate
 
     /// <summary>Gets one estimate with its standard error, a two-sided normal test against zero and its intervals.</summary>
     /// <remarks>
-    /// The standard error is exactly zero if the sampling plan or the model fixes the value. There is then nothing to test,
-    /// so the statistic and the p-value are NaN.
+    /// The statistic and p-value are NaN when the standard error is zero. This can happen when the plan or model fixes
+    /// the value, when the derivatives vanish or when rounding hides a small standard error.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such estimate.</exception>
     public MarginalEstimate this[int index]

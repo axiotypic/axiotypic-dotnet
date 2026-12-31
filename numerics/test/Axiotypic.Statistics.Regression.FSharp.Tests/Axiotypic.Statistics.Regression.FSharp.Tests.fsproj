@@ -16,6 +16,8 @@
     <Compile Include="PlannedTermTestTests.fs" />
     <Compile Include="WaldLogitTests.fs" />
     <Compile Include="WeightedGlmTests.fs" />
+    <Compile Include="LogitDiagnosticsTests.fs" />
+    <Compile Include="ExtendedGlmTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

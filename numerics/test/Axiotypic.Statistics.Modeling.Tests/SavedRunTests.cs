@@ -637,6 +637,37 @@ public sealed class SavedRunTests
     }
 
     [Fact]
+    public void AGridMustIncludeEveryGroupThatAnEstimandNeeds()
+    {
+        // Six rows can fill two groups at three ages. The B - A comparison needs both A and B.
+        var content = s_versionOne.Replace("\"rows\":9", "\"rows\":6", StringComparison.Ordinal);
+        Assert.Equal(6, Load(Grid("[\"A\",\"B\"]")).RowCount);
+        AssertInvalid("InvalidValue", Grid("[\"A\",\"C\"]"));
+        AssertInvalid("InvalidValue", Grid("[\"B\",\"C\"]"));
+
+        byte[] Grid(string groups) => Build(content.Replace("[\"A\",\"B\",\"C\"]", groups, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AGridNeedsATrialCountThatItsColumnCanHold()
+    {
+        Check("uint8", 255, 256);
+        Check("na_uint8", 254, 255); // The largest value stands for a missing count.
+        Check("float16", 2048, 2049); // Half rounds 2049 to 2048.
+        Check("float32", 16_777_216, 16_777_217);
+
+        static void Check(string type, int valid, int invalid)
+        {
+            var plan = Encoding.UTF8.GetBytes(ChangePlan("\"name\": \"trials\",", "}", $"\"name\": \"trials\", \"type\": \"{type}\""));
+            Assert.Equal(valid, Load(Build(Grid(valid), plan)).Request.ExpectedGrid!.TrialsPerCell);
+            AssertInvalid("InvalidValue", Build(Grid(invalid), plan));
+        }
+
+        static string Grid(int trials) => s_versionOne.Replace("\"trialsPerCell\":10",
+            FormattableString.Invariant($"\"trialsPerCell\":{trials}"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheLengthOfThePlanIsCheckedBeforeItIsCopied()
     {
         // The parser would refuse these bytes too, so the memory shows which check came first.
@@ -731,9 +762,9 @@ public sealed class SavedRunTests
         [
             "none", "bayesianFit", "bayesianUpdate", "bayesianMove", "bayesianPrior", "bayesianPredict", "bayesianResample", "bayesianUpdatePredict",
             "bayesianNewGroup", "bayesianNewGroupObservation", "bayesianGaussianProcess", "learningSplit", "learningBoostingRows",
-            "learningBoostingColumns", "learningShapPermutation", "learningCandidate", "learningOutcomePermutation",
+            "learningBoostingColumns", "learningShapPermutation", "learningCandidate", "learningOutcomePermutation", "learningClusterStart",
             "numericsBootstrap", "numericsPermutation", "numericsMultinomial", "numericsForecast", "numericsStudySimulation",
-            "regressionBlockBootstrap", "regressionParametricBootstrap", "regressionMixedBootstrap", "regressionPairsBootstrap",
+            "numericsItemResponses", "regressionBlockBootstrap", "regressionParametricBootstrap", "regressionMixedBootstrap", "regressionPairsBootstrap",
             "regressionPermutation",
         ], Words<RandomStreamOperation>());
 

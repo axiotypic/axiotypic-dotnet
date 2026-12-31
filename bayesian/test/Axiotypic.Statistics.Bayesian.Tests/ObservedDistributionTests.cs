@@ -519,6 +519,8 @@ public sealed class ObservedDistributionTests
     [InlineData("HalfStudentT", true)]
     [InlineData("Gamma", false)]
     [InlineData("Gamma", true)]
+    [InlineData("InverseGamma", false)]
+    [InlineData("InverseGamma", true)]
     public void AConstantShapeGivesTheDerivativesOfAParameterWithItsValue(string name, bool prior)
     {
         foreach (var shape in new[] { 1, 2.5, 40 })
@@ -543,6 +545,7 @@ public sealed class ObservedDistributionTests
                     {
                         "StudentT" => new StudentT(input, location, scale),
                         "HalfStudentT" => new HalfStudentT(input, scale),
+                        "InverseGamma" => new InverseGamma(input, scale),
                         _ => new Gamma(input, scale),
                     };
                     if (prior)

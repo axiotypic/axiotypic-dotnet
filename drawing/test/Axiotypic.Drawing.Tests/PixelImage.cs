@@ -8,7 +8,7 @@ namespace Axiotypic.Drawing.Tests;
 
 /// <summary>Draws a picture as pixels straight from its recorded steps, without the SVG writer.</summary>
 /// <remarks>
-/// It asks at 64 points in every pixel whether a mark covers them. This is slow, but there is little to get wrong.
+/// It tests 64 points per pixel independently of the rasterizer's scanline algorithm.
 /// Colors are mixed as sRGB numbers, as SVG viewers do by default.
 /// </remarks>
 internal sealed class PixelImage
@@ -33,6 +33,17 @@ internal sealed class PixelImage
 
     /// <summary>Gets a pixel as red, green, blue and alpha from 0 to 1. The colors are multiplied by the alpha.</summary>
     internal Vector4 this[int x, int y] => _pixels[(y * Width) + x];
+
+    /// <summary>Checks all four premultiplied channels against the reference pixel.</summary>
+    internal void AssertPixel(int x, int y, Vector4 actual, double tolerance)
+    {
+        var expected = this[x, y];
+        var error = Vector4.Abs(expected - actual);
+        if (!(Math.Max(Math.Max(error.X, error.Y), Math.Max(error.Z, error.W)) <= tolerance))
+        {
+            Assert.Fail($"Expected {expected} at ({x}, {y}) within {tolerance}, found {actual}.");
+        }
+    }
 
     /// <summary>Draws a picture.</summary>
     /// <param name="picture">The picture.</param>

@@ -1123,6 +1123,44 @@ let ``Log-normal, beta and beta-binomial steps match the core for a fit and an u
     Assert.True(Double.IsFinite(updated["scale"].Summary().Mean))
 
 [<Fact>]
+let ``The word counts share one vector of proportions`` () =
+    let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+    let counts = Response.Multinomial(ReadOnlySpan<int array>([| [| 10; 20; 30 |] |]))
+    let model =
+        bayes {
+            let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+            let! p = proportions "p" mode prior
+            do! observeMultinomial "words" (Multinomial p) counts
+            do! outcomeMultinomial "next" (Multinomial p) [| 20 |]
+        }
+        |> build
+    let fit = model.Sample(NutsOptions(1690UL, Chains = 1, Warmup = 100, Draws = 100))
+    let expected = model.PredictExpectedResponse(fit)["next"]
+    Assert.Equal(2, model.Compile().CoordinateCount)
+    Assert.Equal("p[sign]", fit.Summary().[0].Name)
+    Assert.Equal<float>(fit["p"].Draws(0) |> Array.map ((*) 20.), expected.Draws(0))
+
+[<Fact>]
+let ``Rows for the same child share proportions`` () =
+    let groups = GroupIndex.Create(Series.Create([| "B"; "A"; "B" |], name = "child"), [| "A"; "B"; "C" |])
+    let mode = Dimension("mode", [| "sign"; "speech"; "both" |])
+    let rows = [| [| 1; 0; 2 |]; [| 2; 2; 1 |]; [| 3; 1; 0 |] |]
+    let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+    let model =
+        bayes {
+            let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3.; 4. |])
+            let! p = proportionsBy "p" groups mode prior
+            do! observeMultinomial "words" (Multinomial(p, groups)) counts
+            let future = groups.Map(ReadOnlySpan<string>([| "C"; "B" |]))
+            do! outcomeMultinomial "next" (Multinomial(p, future)) [| 0; 5 |]
+        }
+        |> build
+    let draws = model.SamplePrior(10, 42UL)
+    let expected = model.PredictExpectedResponse(draws)["next"]
+    Assert.Equal(6, model.Compile().CoordinateCount)
+    Assert.Equal<float>(draws["p"].Draws(3) |> Array.map ((*) 5.), expected.Draws(3))
+
+[<Fact>]
 let ``Category counts keep rows together for fitting and prediction`` () =
     let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
     let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
@@ -1323,6 +1361,30 @@ let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
     Assert.Equal(2. * updated["background"].Draws()[3], means[3], 12)
 
 [<Fact>]
+let ``Recovery and enrollment use different observation rules`` () =
+    let recovery = [| ValueRange.Exactly 1.3; ValueRange.Above 2.; ValueRange(0.5, 1.) |]
+    let study =
+        bayes {
+            let! rate = parameter "rate" (Gamma(2., 1.))
+            do! observeValueRanges "recovery" (Exponential rate) recovery
+            do! observeValues "enrolled" (Truncated(Exponential rate, lower = 1.)) [| 1.2; 1.7; 3.1 |]
+        }
+        |> build
+
+    let priorDraws = study.SamplePrior(100, 41UL)
+    let simulated = study.Simulate(priorDraws, 42UL)
+    let fit = study.Sample(NutsOptions(43UL, Chains = 2, Warmup = 100, Draws = 200))
+    let scores = study.LogLikelihood(fit, "recovery").Loo()
+    Assert.Equal(3, scores.Pointwise.Count)
+    Assert.True(simulated["recovery"].Draws(1) |> Seq.exists (recovery[1].Contains >> not))
+    Assert.True(simulated["enrolled"].Draws(0) |> Seq.forall (fun time -> time >= 1.))
+    let batch = priorDraws.BeginUpdate()
+    let scale = Functions.Exp(batch.Retain "rate")
+    let life = weibull 2. scale
+    batch.Observe("life", life, ReadOnlySpan<ValueRange>(recovery))
+    Assert.True(Double.IsFinite(batch.Update().["rate"].Summary().Mean))
+
+[<Fact>]
 let ``Exact and hidden counts can share a response in a fit and an update`` () =
     let hidden = CountRange(1, 2)
     let counts = [| CountRange 0; hidden |]
@@ -1377,6 +1439,32 @@ let ``A prior can be an argument, a piped value or a choice between two kinds`` 
         expected.Parameter("share", Beta(2., 8.), site) |> ignore
         let q = [| 0.4; -0.7; 1.1 |]
         Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)
+
+[<Fact>]
+let ``A reloaded fit keeps the step size and the scales that warm-up learned`` () =
+    let compiled =
+        bayes {
+            let! _ = parameter "narrow" (Normal(0., 1.))
+            let! _ = parameter "wide" (Normal(0., 100.))
+            return ()
+        }
+        |> build
+        |> _.Compile()
+
+    let fit = compiled.Sample(NutsOptions(42UL, Chains = 2, Draws = 20))
+    use stream = new MemoryStream()
+    fit.Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<Posterior> stream
+
+    for chain in 0..1 do
+        let first, second = nonNull (fit.Warmup chain), nonNull (loaded.Warmup chain)
+        Assert.Equal(struct (first.StepSize, first.Divergences), struct (second.StepSize, second.Divergences))
+        Assert.Equal<float>(first.InverseMass, second.InverseMass)
+
+        for parameter in compiled.Parameters do
+            let expected = if parameter.Name = "wide" then 100. else 1.
+            Assert.InRange(sqrt second.InverseMass[parameter.Offset] / expected, 0.7, 1.4)
 
 [<Fact>]
 let ``A uniform scale keeps its bounds through fitting, prediction, reload and update`` () =

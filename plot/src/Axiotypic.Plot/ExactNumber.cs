@@ -90,6 +90,22 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
             : FromDecimal(digits) * PowerOfTen(int.Parse(text.AsSpan(split + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Reads invariant decimal text of any length, with or without an exponent.</summary>
+    public static ExactNumber FromText(string text)
+    {
+        var split = text.AsSpan().IndexOfAny('E', 'e');
+        var digits = split < 0 ? text : text[..split];
+        var exponent = split < 0 ? 0 : int.Parse(text.AsSpan(split + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var point = digits.IndexOf('.', StringComparison.Ordinal);
+        if (point >= 0)
+        {
+            exponent -= digits.Length - point - 1;
+            digits = digits.Remove(point, 1);
+        }
+
+        return FromInteger(BigInteger.Parse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture)) * PowerOfTen(exponent);
+    }
+
     /// <summary>Returns ten to a power, which can be negative.</summary>
     public static ExactNumber PowerOfTen(int exponent)
     {
@@ -204,6 +220,65 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
         // Leave the fraction as it is. Reducing it takes most of the time and does not change the result.
         var distance = (_numerator * start._denominator) - (start._numerator * _denominator);
         return Round(distance * width._denominator, _denominator * start._denominator * width._numerator);
+    }
+
+    /// <summary>Interpolates the square root of this value divided by a positive reference.</summary>
+    /// <remarks>
+    /// Between the squares of consecutive 53-bit roots, use the line through the two roots.
+    /// The lines meet exactly, so even values that are too close to distinguish as doubles stay
+    /// in order. Keep the result as a fraction until the distance along the axis is known.
+    /// </remarks>
+    public ExactNumber RootRatio(ExactNumber reference)
+    {
+        var (numerator, denominator) = RootParts(reference);
+        return new(numerator, denominator);
+    }
+
+    /// <summary>Rounds (sqrt(value / start) - 1) / rootChange once, without reducing intermediate fractions.</summary>
+    public double ToRootShare(ExactNumber start, ExactNumber rootChange)
+    {
+        var (numerator, denominator) = RootParts(start);
+        return Round((numerator - denominator) * rootChange._denominator, denominator * rootChange._numerator);
+    }
+
+    private (BigInteger Numerator, BigInteger Denominator) RootParts(ExactNumber reference)
+    {
+        if (IsZero)
+        {
+            return (BigInteger.Zero, BigInteger.One);
+        }
+
+        // Scale by an even power of two so the root is in [2^52, 2^53), even outside the double range.
+        var n = _numerator * reference._denominator;
+        var d = _denominator * reference._numerator;
+        var exponent = checked((int)(n.GetBitLength() - d.GetBitLength()));
+        if (exponent >= 0 ? n < (d << exponent) : (n << -exponent) < d)
+        {
+            exponent--;
+        }
+
+        var shift = SignificandBits - 1 - (exponent >> 1);
+        n <<= 2 * Math.Max(shift, 0);
+        d <<= 2 * Math.Max(-shift, 0);
+
+        // Only the integer part matters for finding the enclosing squares. Correct any rounding
+        // in the estimate by comparing the squares exactly.
+        var whole = (UInt128)(n / d);
+        var lower = (ulong)Math.Sqrt((double)whole);
+        while ((UInt128)lower * lower > whole)
+        {
+            lower--;
+        }
+
+        while ((UInt128)(lower + 1) * (lower + 1) <= whole)
+        {
+            lower++;
+        }
+
+        // Between a² and b² the line is (x + ab) / (a + b). Undo the scaling on the root.
+        n += d * (BigInteger)((UInt128)lower * (lower + 1));
+        d *= (2 * lower) + 1;
+        return (n << Math.Max(-shift, 0), d << Math.Max(shift, 0));
     }
 
     private static double Round(

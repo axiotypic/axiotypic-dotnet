@@ -65,6 +65,31 @@ let ``A span can be passed too`` () =
     Assert.Equal(Nullable(RectD(9., 9., 22., 2.)), builder.Build().InkBounds)
 
 [<Fact>]
+let ``Simple shapes need no path`` () =
+    let thin = Pen(Colors.Black, 2., Join = LineJoin.Round)
+    let ink draw =
+        let builder = PictureBuilder(SizeD(100., 100.))
+        draw builder
+        Option.ofNullable (builder.Build().InkBounds)
+
+    let box = RectD(10., 20., 30., 40.)
+    let center = PointD(50., 50.)
+    let around = Some(RectD(9., 19., 32., 42.))
+    Assert.Equal(around, ink (fun page -> page.DrawRectangle(box, thin)))
+    Assert.Equal(around, ink (fun page -> page.DrawEllipse(box, thin)))
+    Assert.Equal(Some box, ink (fun page -> page.FillEllipse(box, Colors.Red)))
+    Assert.Equal(Some(RectD(39., 39., 22., 22.)), ink (fun page -> page.DrawCircle(center, 10., thin)))
+    Assert.Equal(Some(RectD(40., 40., 20., 20.)), ink (fun page -> page.FillCircle(center, 10., Colors.Red)))
+
+    let plate = PathBuilder FillRule.EvenOdd
+    plate.AddRectangle(RectD(0., 0., 20., 20.))
+    plate.AddCircle(PointD(10., 10.), 5.)
+    let path = plate.Build()
+    Assert.Equal(Nullable(RectD(0., 0., 20., 20.)), path.Bounds)
+    Assert.Equal(PointD(0., 0.), path.Points[0])
+    Assert.Equal(PointD(15., 10.), path.Points[4])
+
+[<Fact>]
 let ``A transform with no inverse is rejected`` () =
     let builder = PictureBuilder(SizeD(100., 100.))
     let child = builder.Build()

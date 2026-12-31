@@ -17,6 +17,7 @@ internal sealed class SequentialReader((string Name, Type Type)[] fields, params
     internal CancellationToken? ExpectedToken { get; init; }
     internal Action? OnRead { get; init; }
     internal Action? OnNullCheck { get; init; }
+    internal Action? OnTypeCheck { get; init; }
     internal Action? OnValue { get; init; }
     internal int ReadCalls { get; private set; }
     internal int TypeCalls { get; private set; }
@@ -36,6 +37,7 @@ internal sealed class SequentialReader((string Name, Type Type)[] fields, params
         // A driver such as SQLite can give each value its own type, and loses it once the value is read.
         Assert.Equal(_ordinal, ordinal);
         Assert.True(_canReadValue);
+        OnTypeCheck?.Invoke();
         return rows[_position][ordinal]!.GetType();
     }
 

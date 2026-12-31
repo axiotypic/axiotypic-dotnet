@@ -44,8 +44,14 @@ languages. It shows how to:
 - [save a page to a file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-a-page-to-a-file),
   so that an error never leaves half of one
 - [save images beside a Markdown file](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-images-beside-a-markdown-file)
+- [write a document for Quarto](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-a-document-for-quarto)
+  and [write figures as PNG images](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-figures-as-png-images)
 - [open a figure from a terminal](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#open-a-figure-from-a-terminal),
   where its file is saved and how to turn that off
+- [show a report while the program runs](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-a-report-while-the-program-runs),
+  then save its sections in the order that suits a reader
+- [write an equation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-an-equation) once for
+  every format
 - [describe your own type](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-your-own-type)
   or [one that you do not own](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own)
 - [show content in F# Interactive](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-content-in-f-interactive)

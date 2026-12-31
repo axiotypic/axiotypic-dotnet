@@ -21,6 +21,7 @@
              LinkBase="MetropolisTrial" />
     <Compile Include="../../samples/CatchRates/CatchModel.cs" Link="CatchModel.cs" />
     <Compile Include="../../samples/ChangeYear/ChangeYearModel.cs" Link="ChangeYearModel.cs" />
+    <Compile Include="../../samples/LaunchRisk/*.cs" Exclude="../../samples/LaunchRisk/LaunchRisk.cs" LinkBase="LaunchRisk" />
     <Compile Include="../../samples/ModelAveraging/Growth.cs" Link="Growth.cs" />
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
     <Compile Include="../../samples/QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
@@ -34,11 +35,18 @@
              LinkBase="Simulations" />
     <Compile Include="../../../docs/bayesian-laplace/LaplaceFit.cs" Link="LaplaceFit.cs" />
     <Compile Include="../../../docs/bayesian-laplace/AnalyticCases.cs" Link="AnalyticCases.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Faults.cs" Link="Faults.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/UnseenFaults.cs" Link="UnseenFaults.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Published.cs" Link="Published.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Putts.cs" Link="Putts.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/Twin.cs" Link="Twin.cs" />
+    <Compile Include="../../../docs/bayesian-diagnosis/KnownFaults.cs" Link="KnownFaults.cs" />
     <None Include="../Fixtures/*.axiotypic" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Content Include="../../samples/CatchRates/Catches.csv" Link="ReferenceValues/Catches.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/ChangeYear/coal.json" Link="ReferenceValues/coal.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/LaunchRisk/Flights.csv" Link="ReferenceValues/Flights.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/hunters.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/o-ring-erosion-or-blowby.data" CopyToOutputDirectory="PreserveNewest" />

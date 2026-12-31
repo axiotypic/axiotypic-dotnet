@@ -280,6 +280,112 @@ public class PathTests
         Assert.Equal(3, cubic.Bounds!.Value.Y);
     }
 
+    [Theory]
+    [InlineData(54)]
+    [InlineData(1000)]
+    [InlineData(-1000)]
+    public void AClipKeepsAQuadraticThatTouchesZeroAwayFromTheMidpoint(int exponent)
+    {
+        // At t = 2/3 the height (3t - 2)² × unit is zero. For unit = 2^54, rounding t loses two units.
+        // At the other scales, squaring the control height would overflow or round to zero.
+        var unit = Math.ScaleB(1, exponent);
+        var curve = Quadratic(new(0, 4 * unit), new(1, -2 * unit), new(2, unit));
+        var height = Math.ScaleB(unit, -54);
+        var child = new PictureBuilder(new(2, height));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(2, height));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, 0, 2, height));
+
+        Assert.Equal(0, curve.Bounds!.Value.Y);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Theory]
+    [InlineData(54)]
+    [InlineData(1000)]
+    [InlineData(-1000)]
+    public void MovingTheFarEndByOneStepMovesTheQuadraticTurnAcrossZero(int exponent)
+    {
+        // Adding d to the first height gives a minimum of d / (9 + d / unit), within one part in 10^15 of d / 9.
+        var unit = Math.ScaleB(1, exponent);
+        foreach (var far in new[] { Math.BitDecrement(4 * unit), Math.BitIncrement(4 * unit) })
+        {
+            var curve = Quadratic(new(0, far), new(1, -2 * unit), new(2, unit));
+            var expected = (far - (4 * unit)) / 9;
+            Assert.Equal(expected, curve.Bounds!.Value.Y, Math.Max(double.Epsilon, Math.Abs(expected) * 1e-15));
+        }
+    }
+
+    [Fact]
+    public void AQuadraticTurnSmallerThanTheSmallestDoubleStillCrossesZero()
+    {
+        // The first height differs from 4 × unit by four subnormal steps. The turn crosses zero by about 4/9 of one.
+        var unit = Math.ScaleB(1, -1021);
+        var far = Math.BitDecrement(4 * unit);
+        var low = Quadratic(new(0, far), new(1, -2 * unit), new(2, unit));
+        var high = Quadratic(new(0, -far), new(1, 2 * unit), new(2, -unit));
+
+        Assert.Equal(-double.Epsilon, low.Bounds!.Value.Y);
+        Assert.InRange(high.Bounds!.Value.Bottom, double.Epsilon, 4 * double.Epsilon);
+    }
+
+    [Theory]
+    [InlineData(1, 3, -1)]
+    [InlineData(2, 2, 0)]
+    [InlineData(3, 1, -1)]
+    public void ScalingForTheFarEndKeepsASubnormalQuadraticTurn(int steps, double far, int minimum)
+    {
+        // The square of the control is four subnormal steps. The minimum is
+        // (steps × far - 4) / (far + steps × epsilon + 2 × control) steps, rounded down.
+        var near = steps * double.Epsilon;
+        var control = Math.ScaleB(1, -536);
+        var curve = Quadratic(new(0, near), new(1, -control), new(2, far));
+        var reversed = Quadratic(new(0, far), new(1, -control), new(2, near));
+
+        Assert.Equal(minimum * double.Epsilon, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+    }
+
+    [Fact]
+    public void AClipKeepsACubicThatTouchesZeroAwayFromTheMidpoint()
+    {
+        // The height is 3(3t - 1)²(1 + 2t) × unit. The minimum is exactly zero at t = 1/3.
+        var unit = Math.ScaleB(1, 108);
+        var curve = Cubic(new(0, 3 * unit), new(1, -unit), new(2, -8 * unit), new(3, 36 * unit));
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, 0, 3, 1));
+
+        Assert.Equal(0, curve.Bounds!.Value.Y);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Fact]
+    public void ScalingForTheFarEndKeepsASubnormalCubicTurn()
+    {
+        // At t = u the height is about -u² / 2. The minimum lies between -u² and zero.
+        var u = Math.ScaleB(1, -537);
+        var curve = Cubic(new(0, double.Epsilon), new(1, -u), new(2, 0.5), new(3, 0.5));
+        var reversed = Cubic(new(0, 0.5), new(1, 0.5), new(2, -u), new(3, double.Epsilon));
+
+        Assert.Equal(-double.Epsilon, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+    }
+
+    [Fact]
+    public void AOneStepChangeCanMoveACubicTurnToEitherSideOfZero()
+    {
+        // At t = 1/3 the last point has weight 1/27. Moving it by 32 changes the location of the minimum
+        // by less than 1e-16 and its height by 32/27 to within 1e-14.
+        const double Unit = 1L << 52;
+        foreach (var change in new[] { -32, 32 })
+        {
+            var curve = Cubic(new(0, 3 * Unit), new(1, -Unit), new(2, -8 * Unit), new(3, (36 * Unit) + change));
+            Assert.Equal(change / 27.0, curve.Bounds!.Value.Y, 1e-14);
+        }
+    }
+
     [Fact]
     public void BoundsHoldForVeryLargeAndVerySmallCurves()
     {
@@ -499,6 +605,80 @@ public class PathTests
 
         builder.LineTo(new(2, 2));
         Assert.Equal(3, builder.Build().Commands.Length);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void AnEllipseThatReachesTooFarReportsTheSuppliedRadiusAndAddsNothing(int sign)
+    {
+        // A negative center takes the left or top edge out of range, and a positive one the right or bottom edge.
+        const double Radius = double.MaxValue / 2;
+        var center = sign * double.MaxValue;
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(1, 1));
+
+        Reject();
+        builder.LineTo(new(2, 2));
+        builder.MoveTo(new(3, 3));
+        Reject();
+        builder.LineTo(new(4, 4));
+
+        var path = builder.Build();
+        Assert.Equal([PathCommand.Move, PathCommand.Line, PathCommand.Line, PathCommand.Move, PathCommand.Line],
+            path.Commands.ToArray());
+        Assert.Equal([new(0, 0), new(1, 1), new(2, 2), new(3, 3), new(4, 4)], path.Points.ToArray());
+
+        void Reject()
+        {
+            var x = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(new(center, 0), Radius, 1));
+            var y = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(new(0, center), 1, Radius));
+            Assert.Equal(Radius, x.ActualValue);
+            Assert.Equal(Radius, y.ActualValue);
+            Assert.Contains("edge", x.Message, StringComparison.Ordinal);
+            Assert.Contains("edge", y.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void ABadRadiusIsReportedAsSuppliedEvenFarFromTheOrigin(double bad)
+    {
+        var builder = new PathBuilder();
+
+        var x = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(new(double.MaxValue, 0), bad, 1));
+        var y = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(new(0, double.MaxValue), 1, bad));
+
+        Assert.Equal(bad, x.ActualValue);
+        Assert.Equal(bad, y.ActualValue);
+        Assert.DoesNotContain("edge", x.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("edge", y.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABadVerticalRadiusIsReportedBeforeASideThatOverflows()
+    {
+        const double Large = double.MaxValue;
+        var builder = new PathBuilder();
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>("radiusY", () => builder.AddEllipse(new(Large, 0), Large, -1));
+
+        Assert.Equal(-1d, error.ActualValue);
+    }
+
+    [Fact]
+    public void TheHorizontalRadiusIsReportedWhenAnEllipseOverflowsBothWays()
+    {
+        const double Large = double.MaxValue;
+        var builder = new PathBuilder();
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>("radiusX", () => builder.AddEllipse(new(Large, Large), Large, Large));
+
+        Assert.Equal(Large, error.ActualValue);
     }
 
     [Fact]

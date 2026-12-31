@@ -159,7 +159,7 @@ internal static partial class OnceOnlySteps
         new($"{entry} declares the step id '{id}' more than once. The first step would take the journal row and prevent the other from running.");
 
     /// <summary>The steps in a step directory.</summary>
-    public static IReadOnlyList<ProjectStep> Read(string stepDirectory)
+    public static IReadOnlyList<ProjectStep> Read(string stepDirectory, CancellationToken cancellationToken)
     {
         var steps = new List<ProjectStep>();
         foreach (var side in (StepSide[])[StepSide.Pre, StepSide.Post])
@@ -172,6 +172,7 @@ internal static partial class OnceOnlySteps
 
             foreach (var file in Directory.EnumerateFiles(directory, "*.sql").Order(StringComparer.Ordinal))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(file);
                 if (name.EndsWith(SeedSuffix, StringComparison.OrdinalIgnoreCase) || name.EndsWith(AssertSuffix, StringComparison.OrdinalIgnoreCase))
                 {

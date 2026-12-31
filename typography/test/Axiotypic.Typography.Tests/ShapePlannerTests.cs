@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Testing;
 using Axiotypic.Typography.Internal.Planning;
 using Axiotypic.Typography.Internal.Shaping;
 using Axiotypic.Typography.Internal.SharpAstro;
@@ -12,6 +13,20 @@ namespace Axiotypic.Typography.Tests;
 public class ShapePlannerTests
 {
     private static readonly LanguageSystem s_latin = new("latn", null, null, 0, 1);
+
+    [Fact]
+    public void AStyleCanCheckItsLanguageWithoutAllocating()
+    {
+        var style = new TextStyle(Create(500).Load(), 1) { Language = "SR-Latn-RS" };
+        Assert.Null(ShapePlanner.FindProblem(style));
+
+        var before = AllocationCounter.Start();
+        var problem = ShapePlanner.FindProblem(style);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Null(problem);
+        Assert.Equal(0, allocated);
+    }
 
     [Fact]
     public void ALookupThatTwoFeaturesShareRunsOnce()

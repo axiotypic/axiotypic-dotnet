@@ -107,24 +107,28 @@ public sealed class BoostedTreesClassifier : BinaryClassifier<BoostedTreesClassi
     /// <para><see cref="Trees"/> is then the largest number of trees. Each tree learns from the training
     /// rows alone. Selecting the tree count on the holdout can make that score optimistic. Evaluate the
     /// chosen model on separate test rows.</para>
-    /// <para>The fit watches every score. It ends as soon as one of them has not improved for <paramref name="patience"/> trees
-    /// in a row, and keeps the number of trees that was best for that score. If several run out of patience after the same
-    /// tree, the first in the list decides. The first also decides if no score runs out of patience by the last tree. The
-    /// fewest trees win a tie. <see cref="EarlyStoppingClassificationReport.EndedBy"/> says which score ended the fit.</para>
+    /// <para>By default only the first score can stop training. With <paramref name="stopOnAnyScore"/>, the first
+    /// score to run out of patience selects its best round. List order breaks ties between scores. The first score
+    /// decides if the fit reaches the tree limit with patience left. The fewest trees win a tie between rounds.
+    /// <see cref="EarlyStoppingClassificationReport.EndedBy"/> says which score ended the fit.</para>
     /// <para>The scores use the supplied row weights. <see cref="PositiveWeight"/> affects training only.</para>
     /// </remarks>
     /// <param name="holdout">The rows to hold out. It must have one fold. For a rare outcome,
     /// <see cref="Splits.StratifiedHoldout"/> keeps positive rows on both sides.</param>
     /// <param name="patience">Stop after this many trees in a row without a better score.</param>
-    /// <param name="scores">The scores to watch, such as <see cref="ValidationScore.LogLoss"/> and
-    /// <see cref="ValidationScore.AveragePrecision"/>, or null for the log loss alone.</param>
+    /// <param name="scores">The plan copies these scores, such as <see cref="ValidationScore.LogLoss"/> and
+    /// <see cref="ValidationScore.AveragePrecision"/>. Use null for the log loss alone. Each score must
+    /// support weights for a weighted fit.</param>
+    /// <param name="stopOnAnyScore">Allow any score to stop training. The default records the other scores
+    /// for comparison only.</param>
     /// <returns>A new early stopping plan. The original plan still fits all requested trees.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="holdout"/> is null.</exception>
     /// <exception cref="ArgumentException">The split has more than one fold, the list of scores is empty, a score is null, two
-    /// have the same name, or a score uses different labels from this plan.</exception>
+    /// have the same name, a score needs several declared classes, or a score uses different labels from this
+    /// plan.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The patience is not positive.</exception>
     public EarlyStoppingClassifier StopEarly(ValidationSplit holdout, int patience = 50,
-        IReadOnlyList<ValidationScore>? scores = null)
+        IReadOnlyList<ValidationScore>? scores = null, bool stopOnAnyScore = false)
     {
         ArgumentNullException.ThrowIfNull(holdout);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(patience);
@@ -133,18 +137,12 @@ public sealed class BoostedTreesClassifier : BinaryClassifier<BoostedTreesClassi
             throw new ArgumentException("Early stopping needs a split with one fold, such as a holdout.", nameof(holdout));
         }
 
-        ValidationScore[] watched = scores is null ? [ValidationScore.LogLoss] : [.. scores];
-        if (watched.Length == 0)
-        {
-            throw new ArgumentException("Supply at least one score.", nameof(scores));
-        }
-
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        ValidationScore[] watched = scores is null ? [ValidationScore.LogLoss] : StoppingScores.Copy(scores);
         foreach (var score in watched)
         {
-            if (score is null || !names.Add(score.Name))
+            if (score.Input == ScoreInput.ClassProbabilities)
             {
-                throw new ArgumentException("Supply scores that have different names, and no null.", nameof(scores));
+                throw score.NeedsSeveralClasses(nameof(scores));
             }
 
             if (score.DecisionRule is { } rule &&
@@ -154,7 +152,7 @@ public sealed class BoostedTreesClassifier : BinaryClassifier<BoostedTreesClassi
             }
         }
 
-        return new EarlyStoppingClassifier(this, holdout, patience, watched);
+        return new EarlyStoppingClassifier(this, holdout, patience, watched, stopOnAnyScore);
     }
 
     /// <inheritdoc/>

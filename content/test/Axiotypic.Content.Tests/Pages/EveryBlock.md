@@ -45,6 +45,31 @@ print(`x`)
 <pre><code>The next line is not the name of a directory:
 {{&lt; env HOME &gt;}}</code></pre>
 
+## Equations, such as $a < b$
+
+$$\mathop{\mathrm{logit}}(\Pr(y_{i} = 1)) = \beta_{0} + \sum_{k = 1}^{K} \beta_{k} x_{ik}, \text{ where } \beta_{k} \sim \mathop{\mathrm{Normal}}(0, \sigma^{2})$$
+
+In a sentence, $\beta_{k}$ costs \$<span></span>5 or \$<span></span>6, and ($\frac{1}{n} \sum_{i = 1}^{n} \vert x_{i}\vert$) is between brackets.\
+The sign before this equation is a dollar: \$<span></span>$x$. These have nothing between them: 2<span></span>$x$<span></span>3, $x$<span></span>$y$, `x`<span></span>$x$ and **x**$x$.
+
+| Name in a list | Name in an equation |
+| ------------------ | ------------------------ |
+| hours_slept | $\beta_{\text{hours}\underline{\phantom{n}}\text{slept}}$ |
+| cost in \$ | $\beta_{\text{cost in }{\not S}}$ |
+| 50% & more | $\beta_{\text{50}{{}^{\circ}/_ {\circ}}\text{ }{\wedge}\text{ more}}$ |
+| \#1 \{a} | $\beta_{{\sharp}\text{1 }{\lbrace}\text{a}{\rbrace}}$ |
+| C:\\new | $\beta_{\text{C}{:}{\backslash}\text{new}}$ |
+| a\^2 \~ b | $\beta_{\text{a}\hat{\phantom{n}}\text{2 }{\sim}\text{ b}}$ |
+| \`code\` | $\beta_{\grave{\phantom{n}}\text{code}\grave{\phantom{n}}}$ |
+| a\|b | $\beta_{\text{a}{\vert}\text{b}}$ |
+| 5\*3\*1 | $\beta_{\text{5}{\ast}\text{3}{\ast}\text{1}}$ |
+| x < y > z | $\beta_{\text{x }{ <}\text{ y }{ >}\text{ z}}$ |
+| \[a\](b) | $\beta_{{\lbrack}\text{a}{\rbrack}\text{(b)}}$ |
+| \@<!-- -->name | $\beta_{{@}\text{name}}$ |
+| \:<span></span>smile: | $\beta_{{:}\text{smile}{:}}$ |
+| www<!-- -->\.example.com | $\beta_{\text{www}\text{.example.com}}$ |
+| \{\{< env HOME >}} | $\beta_{{\lbrace}{\lbrace}{ <}\text{ env HOME }{ >}{\rbrace}{\rbrace}}$ |
+
 ## Notes, images and markup
 
 > **Note:** This is a note.
@@ -80,7 +105,7 @@ Each value below shows as plain text, first in a list and then in a table.
 - An escape character (\\u001B) and one that reverses text (\\u202E) show as escapes
 
 | Text | Code |
-| --- | --- |
+| ------------------------------ | ------------------------------ |
 | \<script>alert(1)\</script> and \<b>not bold\</b> | `<script>alert(1)</script> and <b>not bold</b>` |
 | It costs \$5 or \$6, H\~2\~O is not x\^2\^, and \~\~nothing is struck out\~\~ | `It costs $5 or $6, H~2~O is not x^2^, and ~~nothing is struck out~~` |
 | \:<span></span>smile: is not a picture, and 12:30:45 is a time | `:smile: is not a picture, and 12:30:45 is a time` |

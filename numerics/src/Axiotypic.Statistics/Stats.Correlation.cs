@@ -9,6 +9,20 @@ namespace Axiotypic.Statistics;
 
 public static partial class Stats
 {
+    // SampleCenter scales the largest offset to between one and two. If the terms of a subtraction
+    // differ by 14 bits in size, the smaller one can lose about four decimal digits. Look for this
+    // both when the offsets nearly sum to zero and when an individual offset is small beside the mean.
+    internal const double SmallOffset = 1.0 / (1 << 14);
+
+    internal static bool HasSmallSum(double meanOffset, int length) =>
+        Math.Abs(meanOffset * length) is > 0 and < SmallOffset;
+
+    internal static double SmallOffsetLimit(double mean) => Math.Abs(mean) * SmallOffset;
+
+    // If adding the mean back recovers the offset, even a very small value needs no extra work.
+    internal static bool LostSmallOffset(double offset, double mean, double deviation) =>
+        Math.Abs(offset) < SmallOffsetLimit(mean) && deviation + mean != offset;
+
     /// <summary>
     /// Gets the Pearson correlation of two sequences of the same length, with at least two pairs.
     /// </summary>
@@ -116,54 +130,6 @@ public static partial class Stats
         return TryGetMeanRanks(x, ranksX.Values) && TryGetMeanRanks(y, ranksY.Values)
             ? TResult.CreateChecked(PearsonCorrelation<double>(ranksX.Values, ranksY.Values))
             : TResult.NaN;
-    }
-
-    /// <summary>
-    /// Writes the rank of each value, counting from one, with the mean rank for equal values. Returns
-    /// <see langword="false"/> if a value is missing, because it has no rank.
-    /// </summary>
-    internal static bool TryGetMeanRanks<T>(ReadOnlySpan<T> span, Span<double> ranks)
-        where T : struct, INumber<T>
-    {
-        if (TryGetMissing(span, out _))
-        {
-            return false;
-        }
-
-        using var valueBuffer = new PooledBuffer<T>(span.Length);
-        using var positionBuffer = new PooledBuffer<int>(span.Length);
-        var values = valueBuffer.Values;
-        var positions = positionBuffer.Values;
-        span.CopyTo(values);
-
-        for (var i = 0; i < positions.Length; i++)
-        {
-            positions[i] = i;
-        }
-
-        values.Sort(positions);
-
-        for (var start = 0; start < values.Length;)
-        {
-            var end = start + 1;
-
-            while (end < values.Length && values[end] == values[start])
-            {
-                end++;
-            }
-
-            // The mean of the ranks from start + 1 to end, inclusive.
-            var rank = (start + 1.0 + end) / 2.0;
-
-            foreach (var position in positions[start..end])
-            {
-                ranks[position] = rank;
-            }
-
-            start = end;
-        }
-
-        return true;
     }
 
     internal static void ValidatePairs(int lengthX, int lengthY)

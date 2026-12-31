@@ -84,3 +84,33 @@ let ``a group has an error for its deviation`` () =
     Assert.Equal(-2.85, schools.Modes[ReadOnlySpan<nativeint> [| 0n; 0n |]], 1e-6)
     Assert.Equal(sqrt (19.0 / 60.0), schools.ModeErrors[ReadOnlySpan<nativeint> [| 0n; 0n |]], 1e-6)
     Assert.Equal(sqrt (19.0 / 3.0), schools.ModeErrors[ReadOnlySpan<nativeint> [| 4n; 0n |]], 1e-6)
+
+[<Fact>]
+let ``a caller can search from several starting points`` () =
+    // The example of the package's guide. Its C# test calculates the higher log likelihood from the covariance of the rows.
+    let correct = Series.Create([| 18; 19; 17; 17; 3; 2; 3; 10 |], name = "correct")
+    let hours = Series.Create([| 14.; 10.; 10.; 12.; 4.; 0.; 6.; 3. |], name = "hours")
+    let schools = [| 1..4 |]
+    let school = Series.Create([| 1; 1; 2; 2; 3; 3; 4; 4 |], name = "school", categories = CategorySet<int>(schools))
+    let scores = Binomial(correct, 20).On(Intercept + Effect hours + Varying(Intercept, school))
+
+    let usual = GeneralizedLinearMixedModel.Fit(scores).GetFitOrThrow()
+    let options = MixedFitOptions(UseSeveralStarts = true)
+    let wider = GeneralizedLinearMixedModel.Fit(scores, options).GetFitOrThrow()
+    Assert.InRange(usual.LogLikelihood, -23.0, -22.0)
+    Assert.Equal(-21.7174, wider.LogLikelihood, 1e-3)
+    Assert.Equal(-0.0373, wider.Coefficients[1], 1e-3)
+
+[<Fact>]
+let ``a fit says if the people separate the answers`` () =
+    // The example of the package's guide. Two more people with both answers prevent the separation.
+    let fit (correct: int array) =
+        let isRight = correct |> Array.collect (fun n -> Array.init 4 (fun question -> if question < n then 1 else 0))
+        let ids = Array.init isRight.Length (fun row -> 1 + row / 4)
+        let person = Series.Create(ids, name = "person", categories = CategorySet<int>([| 1 .. correct.Length |]))
+        let answers = Bernoulli(Series.Create(isRight, name = "right")).On(Intercept + Varying(Intercept, person))
+        GeneralizedLinearMixedModel.Fit(answers).GetFitOrThrow()
+
+    let people = [| 4; 4; 4; 4; 0; 0; 0; 0; 0; 0 |]
+    Assert.True((fit people).IsSeparated)
+    Assert.False((fit (Array.append people [| 2; 1 |])).IsSeparated)

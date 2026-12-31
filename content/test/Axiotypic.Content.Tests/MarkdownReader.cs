@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Markdig;
+using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.SmartyPants;
 using Markdig.Extensions.Tables;
 using Markdig.Syntax;
@@ -19,6 +20,10 @@ internal static class MarkdownReader
     private static readonly MarkdownPipeline s_pipeline =
         new MarkdownPipelineBuilder().UseAdvancedExtensions().UseEmojiAndSmiley(enableSmileys: false).UseSmartyPants().Build();
 
+    /// <summary>Gives each column a width from the dashes under its heading, as Pandoc does for a table with a long line.</summary>
+    private static readonly MarkdownPipeline s_widths =
+        new MarkdownPipelineBuilder().UsePipeTables(new() { InferColumnWidthsFromSeparator = true }).Build();
+
     /// <summary>The blocks of a document, without the comments that keep two lists apart.</summary>
     public static IReadOnlyList<Markdig.Syntax.Block> Blocks(string markdown) =>
         [.. Markdown.Parse(markdown, s_pipeline).Where(block =>
@@ -34,6 +39,13 @@ internal static class MarkdownReader
     /// <summary>The cells of a table, the headings first. Each row has as many as the table has columns.</summary>
     public static RichText[][] Cells(Table table) =>
         [.. table.Cast<TableRow>().Select(row => row.Cast<TableCell>().Select(OnlyText).ToArray())];
+
+    /// <summary>What <see cref="Text(Markdig.Syntax.Block)"/> gives for an equation. The two signs around the TeX are for private use.</summary>
+    public static TextRun Equation(string tex, Uri? target = null) => new($"\uE000{tex}\uE001", RunStyle.Plain, target);
+
+    /// <summary>The share of the page that each column of the only table gets, in percent.</summary>
+    public static float[] Shares(string markdown) =>
+        [.. Assert.Single(Markdown.Parse(markdown, s_widths).OfType<Table>()).ColumnDefinitions.Select(column => column.Width)];
 
     private static RichText Text(ContainerInline? inlines)
     {
@@ -56,6 +68,9 @@ internal static class MarkdownReader
                         break;
                     case SmartyPant { Type: SmartyPantType.Quote or SmartyPantType.RightQuote, OpeningCharacter: '\'' }:
                         Add("'");
+                        break;
+                    case MathInline { DelimiterCount: 1 } math:
+                        runs.Add(Equation(math.Content.ToString(), target));
                         break;
                     case CodeInline code:
                         runs.Add(new(code.Content, RunStyle.Code, target));

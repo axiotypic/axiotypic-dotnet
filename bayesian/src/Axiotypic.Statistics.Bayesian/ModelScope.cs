@@ -49,6 +49,14 @@ public sealed partial class ModelScope
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _model.ParameterBy(Qualify(name), prior, groups);
 
+    /// <inheritdoc cref="Model.ProportionsBy"/>
+    public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
+        _model.ProportionsBy(Qualify(name), prior, groups, dimension);
+
+    /// <inheritdoc cref="Model.Proportions"/>
+    public Expr Proportions(string name, Dirichlet prior, Dimension? dimension = null) =>
+        _model.Proportions(Qualify(name), prior, dimension);
+
     /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
@@ -85,9 +93,47 @@ public sealed partial class ModelScope
         GroupCoordinates coordinates) =>
         _model.GroupEffects(Qualify(name), block, prior, coefficients, coordinates);
 
+    /// <summary>Declares one effect per group in this scope, with all the effects adding up to zero.</summary>
+    /// <inheritdoc cref="Model.ZeroSumEffects(string, DistributionInput, Dimension)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension) =>
+        _model.ZeroSumEffects(Qualify(name), scale, dimension);
+
+    /// <summary>
+    /// Declares one effect per group in this scope, with all the effects adding up to zero, and chooses what the sampler
+    /// moves.
+    /// </summary>
+    /// <inheritdoc cref="Model.ZeroSumEffects(string, DistributionInput, Dimension, ZeroSumCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public Expr ZeroSumEffects(string name, DistributionInput scale, Dimension dimension, ZeroSumCoordinates coordinates) =>
+        _model.ZeroSumEffects(Qualify(name), scale, dimension, coordinates);
+
+    /// <summary>
+    /// Declares one effect for each cell of a table in this scope. Every row and every column of the table adds up to zero.
+    /// </summary>
+    /// <inheritdoc cref="Model.ZeroSumTable(string, DistributionInput, Dimension, Dimension)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns) =>
+        _model.ZeroSumTable(Qualify(name), scale, rows, columns);
+
+    /// <summary>
+    /// Declares a table in this scope with one effect per cell, whose rows and columns add up to zero, and chooses what the
+    /// sampler moves.
+    /// </summary>
+    /// <inheritdoc cref="Model.ZeroSumTable(string, DistributionInput, Dimension, Dimension, ZeroSumCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns,
+        ZeroSumCoordinates coordinates) =>
+        _model.ZeroSumTable(Qualify(name), scale, rows, columns, coordinates);
+
     /// <summary>Adds independent observations with any continuous distribution in this scope.</summary>
     /// <exception cref="ArgumentException">A value is not finite, or the distribution cannot give it.</exception>
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed) =>
+        _model.Observe(Qualify(name), distribution, observed);
+
+    /// <inheritdoc cref="Model.Observe(string, RealDistribution, ReadOnlySpan{ValueRange})"/>
+    [OverloadResolutionPriority(-1)]
+    public void Observe(string name, RealDistribution distribution, ReadOnlySpan<ValueRange> observed) =>
         _model.Observe(Qualify(name), distribution, observed);
 
     /// <inheritdoc cref="Model.ObserveLogLikelihoods"/>
@@ -110,9 +156,21 @@ public sealed partial class ModelScope
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
+    /// <inheritdoc cref="Model.Observe(string, Multinomial, MultinomialResponse)"/>
+    public void Observe(string name, Multinomial distribution, MultinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
     /// <summary>Adds a log probability for each row of category counts.</summary>
     public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
+
+    /// <inheritdoc cref="Model.Observe(string, Categorical, UnorderedAnswers)"/>
+    public void Observe(string name, Categorical distribution, UnorderedAnswers answers) =>
+        _model.Observe(Qualify(name), distribution, answers);
+
+    /// <inheritdoc cref="Model.Observe(string, Categorical, IReadOnlyList{string}, MultinomialResponse)"/>
+    public void Observe(string name, Categorical distribution, IReadOnlyList<string> labels, MultinomialResponse counts) =>
+        _model.Observe(Qualify(name), distribution, labels, counts);
 
     /// <summary>Adds independent counts with no known upper limit in this scope.</summary>
     /// <exception cref="ArgumentException">A count is missing.</exception>
@@ -151,9 +209,21 @@ public sealed partial class ModelScope
     public void Outcome(string name, SuccessDistribution distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
 
+    /// <inheritdoc cref="Model.Outcome(string, Multinomial, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Multinomial distribution, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, trials);
+
     /// <summary>Copies the trial totals for future rows of category counts. Predictions list cells in row order.</summary>
     public void Outcome(string name, DirichletMultinomial distribution, ReadOnlySpan<int> trials) =>
         _model.Outcome(Qualify(name), distribution, trials);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, int)"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, int count) =>
+        _model.Outcome(Qualify(name), distribution, labels, count);
+
+    /// <inheritdoc cref="Model.Outcome(string, Categorical, IReadOnlyList{string}, ReadOnlySpan{int})"/>
+    public void Outcome(string name, Categorical distribution, IReadOnlyList<string> labels, ReadOnlySpan<int> trials) =>
+        _model.Outcome(Qualify(name), distribution, labels, trials);
 
     /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) =>

@@ -34,7 +34,7 @@ public static class TableComparison
     /// the smaller one and at least one more parameter.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The statistic is not defined.</exception>
     /// <exception cref="InvalidOperationException">The larger model fits worse than the smaller one by more than rounding
-    /// explains. A fit with a large tolerance can cause that.</exception>
+    /// explains, or the score columns cannot be distinguished at the scale given.</exception>
     public static ChiSquaredTestResult Nested(TableFit reduced, TableFit full, NestedStatistic statistic)
     {
         ArgumentNullException.ThrowIfNull(reduced);
@@ -73,7 +73,11 @@ public static class TableComparison
         CheckExperiment(fit.Spec, other.Spec, parameter);
 
     /// <summary>Refuses two models of different experiments.</summary>
-    internal static void CheckExperiment(LogLinearSpec first, LogLinearSpec second, string parameter)
+    /// <param name="first">The model that the caller of the public member gave as <paramref name="parameter"/>.</param>
+    /// <param name="second">The other model.</param>
+    /// <param name="parameter">The name of the parameter to blame.</param>
+    /// <param name="kind">What the message calls the two.</param>
+    internal static void CheckExperiment(LogLinearSpec first, LogLinearSpec second, string parameter, string kind = "fits")
     {
         if (!first.Table.Axes.SequenceEqual(second.Table.Axes))
             throw Different("axes");
@@ -90,29 +94,32 @@ public static class TableComparison
         if (first.Sample.Kind != second.Sample.Kind || !first.Sample.FixedAxes.SequenceEqual(second.Sample.FixedAxes))
             throw Different("sampling plan");
 
-        ArgumentException Different(string part) => new($"The two fits do not have the same {part}.", parameter);
+        ArgumentException Different(string part) => new($"The two {kind} do not have the same {part}.", parameter);
     }
 
-    // Nearly equal score columns can differ in a direction outside the larger model. Compare unit vectors from both
-    // bases so the size of that difference and the units of the scores do not affect the test.
+    // Both designs have one row for each active cell, in the same order. The smaller model is inside the larger one if each of
+    // its columns is a combination of the larger model's columns. A restriction can also add a fixed part to the log means.
+    // The two fixed parts can then differ only by such a combination. A model contains itself.
     internal static bool Contains(TableFit full, TableFit reduced)
     {
+        if (full == reduced)
+            return true;
         if (reduced.Rank > full.Rank)
             return false;
 
-        var basis = ColumnSpace.Orthonormal(full.Columns);
-        var smaller = ColumnSpace.Orthonormal(reduced.Columns);
+        // Compare directions of unit length. A raw score can have a large common part with the other columns.
+        var basis = ColumnSpace.Orthonormal(full);
+        var directions = ColumnSpace.Orthonormal(reduced);
         var vector = new double[basis.RowCount];
-        for (var j = 0; j < smaller.ColumnCount; j++)
+        for (var j = 0; j < reduced.Rank; j++)
         {
             for (var row = 0; row < vector.Length; row++)
-                vector[row] = smaller[row, j];
+                vector[row] = directions[row, j];
 
             if (!Inside(vector, 1))
                 return false;
         }
 
-        // Restrictions can add fixed parts to the log means. Their difference must also lie in the larger model.
         if (reduced.FixedPart.IsEmpty && full.FixedPart.IsEmpty)
             return true;
 
@@ -171,7 +178,7 @@ public static class TableComparison
     // is zero at its maximum, and the fixed totals are in that part, so the sampling plan does not change the statistic.
     private static double Score(TableFit reduced, TableFit full)
     {
-        var basis = ColumnSpace.Orthonormal(full.Columns, reduced.Poisson.FittedValues);
+        var basis = ColumnSpace.Orthonormal(full, reduced.Poisson.FittedValues);
         var projection = new double[full.Rank];
         for (var row = 0; row < basis.RowCount; row++)
             TensorPrimitives.MultiplyAdd(basis.RowSpan(row), reduced.Poisson.PearsonResiduals[row], projection, projection);

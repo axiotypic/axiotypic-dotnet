@@ -53,19 +53,15 @@ public static partial class DataFrameExtensions
         }
 
         var selected = RequireKeys(index, columns, nameof(order));
-        var ranks = new int[selected.Length][];
-        for (int i = 0; i < selected.Length; i++)
-        {
-            var series = index[selected[i]].Series;
-            ranks[i] = Series.OperationsFor(series).KeyCodes(series, sort: true);
-        }
-
-        // Sort by the last key first. Each pass is stable, so ties in an earlier key keep the order of the later ones.
+        // Each stable pass preserves the order of later keys. Only the current key needs ranks.
+        int[]? ranks = null;
         var positions = Enumerable.Range(0, index.RowCount).ToArray();
         var sorted = new int[positions.Length];
         for (int i = order.Length - 1; i >= 0; i--)
         {
-            order[i].Sort(positions, ranks[i], sorted);
+            var series = index[selected[i]].Series;
+            ranks = Series.OperationsFor(series).Ranks(series, ranks);
+            order[i].Sort(positions, ranks, sorted);
             (positions, sorted) = (sorted, positions);
         }
 

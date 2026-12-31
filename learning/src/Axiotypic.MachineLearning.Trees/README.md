@@ -7,7 +7,7 @@ can also [predict how likely a yes-or-no outcome is](#predict-a-yes-or-no-outcom
 
 The Trees API is in development. For these examples, reference
 [`Axiotypic.MachineLearning.Trees.csproj`](Axiotypic.MachineLearning.Trees.csproj) from a .NET 11 C# or F# project.
-Each example starts afresh except the final TreeSHAP example, which continues the two-tree regression example.
+Each example starts afresh except the first TreeSHAP example, which continues the two-tree regression example.
 In a feature matrix of shape `[N, P]`, each of the `N` rows is an observation and each of the `P` columns is an
 input called a feature. The target is the value to predict. Supply one target per training row.
 
@@ -61,8 +61,9 @@ The fitter tries missing rows on both sides of each cut. It can also separate al
 values. If there are no missing values at that node, a future missing value follows the larger group. In a weighted
 fit the group sizes use the row weights. Equal sizes favor the left.
 
-For equal gains, the first column wins, then the lowest numeric cut. Workers evaluate columns independently,
-so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted tree unchanged.
+For equal gains, the first column wins, then the lowest numeric cut. Gains count as equal if rounding could explain the
+difference. Workers evaluate columns independently, so changing `FitOptions.MaxDegreeOfParallelism` leaves the fitted
+tree unchanged.
 
 A column can also hold [categories](#split-on-categories), which have no order.
 
@@ -72,11 +73,11 @@ The tree splits the leaf with the largest gain first. By default it stops at 31 
 number of questions on a path, or `minRowsPerLeaf` to require enough rows on both sides of a cut. If no cut at the root
 qualifies, an unpenalized tree predicts the training mean.
 
-A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the
-decrease in this total after a split. It must exceed `minGain`. Both penalties and the minimum gain default to zero.
-For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to zero. Restore the sign and
-divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is 3. With both penalties
-set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
+A leaf with value `v` adds `2 × l1Penalty × |v| + l2Penalty × v²` to the sum of squared errors. The gain is the decrease
+in this total after a split. It must exceed `minGain` by more than rounding could explain. Both penalties and the
+minimum gain default to zero. For a numeric tree, subtract `l1Penalty` from the magnitude of the target sum, down to
+zero. Restore the sign and divide by the row count plus `l2Penalty`. For targets 2 and 4, the unpenalized prediction is
+3. With both penalties set to 1, it becomes `(6 − 1) / (2 + 1) = 5/3`.
 
 ## Split on categories
 
@@ -120,8 +121,9 @@ let unknown = model.CountNewCategories(encode [| "b"; "d" |]).RowCount // 1
 ```
 
 Supply integer codes from 0 to 2,147,483,647, with `NaN` for missing values. `CategoryCodes.Encode` assigns
-zero-based positions in an ordered set. You can choose the order before fitting. Keep it fixed afterward.
-A model trained with `b` at position 1 will interpret every later 1 as `b`.
+zero-based positions in an ordered set. A null string in the input gets `NaN`. The ordered set contains only
+non-null keys. Choose the order before fitting and keep it fixed afterward. A model trained with `b` at
+position 1 will interpret every later 1 as `b`.
 
 Values outside the set all get the same code, here 3. Since the tree learned only codes 0, 1 and 2, it counts
 `d` as new. If any training row had code 3, the tree would already know that code and could not tell different
@@ -291,7 +293,9 @@ let best = scores[stopped.TreeCount] // 0.3125
 
 - **Metrics.** The default is root mean squared error for squared loss, mean absolute error for absolute loss and mean
   Huber loss for Huber. For root mean squared error, square the residuals, average them and take the square root. Only
-  the first metric decides. Set `higherIsBetter` for a custom score such as R².
+  the first score decides. To select the largest R², pass `scores: [ValidationScore.RSquared]` in C# or
+  `scores = [| ValidationScore.RSquared |]` in F#. A custom `ValidationScore` specifies which direction wins.
+  For weighted fits, use `ValidationScore.FromMetrics` to supply both the unweighted and weighted functions.
 - **Report.** `EarlyStopping` lists the held-out rows and the scores for every round, starting at zero trees.
   The fewest trees win a tie. The model keeps zero trees if no round beats the starting value.
 - **Judge the model on other rows.** The number of trees was chosen to suit the held-out rows, so their best score is a
@@ -373,7 +377,8 @@ ends. A command line program can also call `FitWithProgress` directly.
 
 `TreeLimit` is the requested maximum. With early stopping, `Score` gives the latest value of the first metric.
 `BestScore` and `BestTreeCount` give the best value and the first round that achieved it. Round zero can win.
-Without early stopping all three fields stay null. The monitor keeps only the latest snapshot. A slow reader can
+`ScoreName` identifies that metric. After a successful fit, `RetainedTreeCount` gives the number of trees kept.
+Without early stopping all five properties stay null. The monitor keeps only the latest snapshot. A slow reader can
 miss any round. The fitted model's `EarlyStopping` report keeps the full score history.
 
 Cancel the source of the token to stop fitting. The trainer checks between batches of columns and rows during
@@ -547,11 +552,13 @@ let stopped = stopping.Fit(features, labels, FitOptions(Seed = 42UL))
 let ended = (nonNull stopped.EarlyStopping).EndedBy // average precision
 ```
 
-- **What ends a fit.** The fit stops as soon as one score has not improved for `patience` trees in a row. The model
-  keeps the number of trees that was best for that score. If both run out after the same tree, the first in the list
-  decides.
-- **Report.** `EndedBy` is the score that ended the fit. It is null if the fit reached the tree limit with patience
-  left for every score. The first score then decides how many to keep. `BestTreeCounts` gives each score's best round.
+- **What ends a fit.** By default, the fit stops when the first score has gone `patience` trees without improving.
+  To let any score stop training, set `stopOnAnyScore` to true. The model then keeps the best round for the first
+  score to run out of patience. List order breaks ties between scores.
+- **Report.** `EndedBy` names the score that ended the fit. If the fit reaches the tree limit without meeting the
+  stopping condition, `EndedBy` is null and the first score decides. `BestTreeCounts` gives each score's best round.
+- **Weights.** Check `AcceptsWeights` before fitting with weights. Each score must accept weights, including scores
+  used only for comparison.
 - **Undefined scores.** Average precision needs a positive row among those held out. Without one the fit throws
   `InvalidOperationException`.
 - **Cross-validation.** Use `Splits.Holdout` inside a `Validation` method. A holdout with labels, such as a stratified
@@ -577,7 +584,7 @@ var full = plan.FitWithProgress(x, labels, progress);
 var weighted = plan.FitWithProgress(x, labels, new BoostingProgress(), weights);
 
 var stopping = plan.StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2,
-    scores: [ValidationScore.LogLoss, ValidationScore.AveragePrecision]);
+    scores: [ValidationScore.LogLoss, ValidationScore.AveragePrecision], stopOnAnyScore: true);
 var stopped = stopping.FitWithProgress(x, labels, new BoostingProgress());
 var monitor = new BoostingProgress();
 var model = stopping.FitWithProgress(x, labels, monitor, weights);
@@ -602,7 +609,8 @@ let full = plan.FitWithProgress(x, labels, progress)
 let weighted = plan.FitWithProgress(x, labels, BoostingProgress(), weights)
 
 let scores = [| ValidationScore.LogLoss; ValidationScore.AveragePrecision |]
-let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores)
+let stopping =
+    plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores, stopOnAnyScore = true)
 let stopped = stopping.FitWithProgress(x, labels, BoostingProgress())
 let monitor = BoostingProgress()
 let model = stopping.FitWithProgress(x, labels, monitor, weights)
@@ -616,10 +624,10 @@ With early stopping, the first tree ranks the positive row ahead of the negative
 log loss but cannot improve that ranking. The three counts tell you which trees finished and which the model kept.
 
 - `last.CompletedTrees` is 3. It counts every tree after its prediction updates and all held-out scores finish.
-- `last.BestTreeCount` is 3. The monitor follows log loss, the first metric. Its latest value (`Score`) is also
+- `last.BestTreeCount` is 3. `last.ScoreName` identifies the first score, log loss. Its latest value (`Score`) is also
   its best (`BestScore`). A tie keeps the earliest round, including the starting prediction at round zero.
-- `model.TreeCount` is 1. The model keeps the best round for `model.EarlyStopping.EndedBy`, here average precision.
-  If `EndedBy` is null, the model keeps the first metric's best round.
+- `last.RetainedTreeCount` and `model.TreeCount` are 1. Average precision stopped this fit. The model keeps
+  the best round for `model.EarlyStopping.EndedBy`. If `EndedBy` is null, the first metric decides.
 
 ### Give positive rows more weight
 
@@ -670,6 +678,10 @@ Add the changes to `BaseValue` to recover `Predictions[row]` up to rounding. The
 prediction and the reference mean once. It cancels in the changes. You can use the result with
 [`ShapPlot.FromDense`](../Axiotypic.MachineLearning.Explainability.Plot/README.md#read-the-numbers).
 
+Large leaf values that cancel do not hide a small contribution, whichever input splits first. With three or more
+inputs, the average uses weights such as 1/3, which a `double` cannot hold exactly. This can leave an error of up to
+about 1e-16 times the largest leaf in each tree.
+
 ### Choose a method and a budget
 
 - Use [`Shap.Exact`](../Axiotypic.MachineLearning.Explainability/README.md) for a few inputs. With just one, the
@@ -688,3 +700,81 @@ In this example there are six evaluations and 64 node visits.
 data. The byte limit covers results, sums, source choices and the traversal stack. It excludes array headers,
 the borrowed matrices and the fitted model. A request that exceeds a limit throws `NotSupportedException`.
 A cancellation token can stop the work within a long walk. Neither case returns a partial explanation.
+
+## See how pairs of inputs act together
+
+A SHAP value gives one number for each input. It cannot show whether the effect of one input depends on another.
+`TreeShap.Interactions` divides the same values among pairs of inputs.
+
+Suppose a model returns 1 if inputs 0 and 1 are both 1, and otherwise 0. Compare a row where both are 1 with a
+reference row where both are 0. Each input has a SHAP value of 0.5, but neither changes the prediction alone.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.Trees;
+
+var x = Tensor.Create<double>([0, 0, 0, 1, 1, 0, 1, 1], [4, 2]);
+var model = TreeRegressors.RegressionTree().Fit(x, [0, 0, 0, 1]);
+var reference = Tensor.Create<double>([0, 0], [1, 2]);
+var rows = Tensor.Create<double>([1, 1], [1, 2]);
+
+var result = TreeShap.Interactions(model, reference, rows);
+var alone = result.GetValues(0, 0)[0];       // 0
+var together = result.GetValues(0, 0)[1];    // 0.5
+var largest = result.RankPairs()[0];         // inputs 0 and 1, with a mean absolute interaction of 1
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.Trees
+
+let matrix rows columns (values: double[]) =
+    Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint rows; nativeint columns |]))
+
+let x = matrix 4 2 [| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |]
+let model = TreeRegressors.RegressionTree().Fit(x, [| 0.; 0.; 0.; 1. |])
+let reference = matrix 1 2 [| 0.; 0. |]
+let rows = matrix 1 2 [| 1.; 1. |]
+
+let result = TreeShap.Interactions(model, reference, rows)
+let alone = result.GetValues(0, 0)[0]       // 0
+let together = result.GetValues(0, 0)[1]    // 0.5
+let largest = result.RankPairs()[0]         // inputs 0 and 1, with a mean absolute interaction of 1
+```
+
+`GetValues(row, input)` reads one row of the table for an explained row. The whole table for this one is:
+
+| | Input 0 | Input 1 | SHAP value |
+| --- | ---: | ---: | ---: |
+| Input 0 | 0 | 0.5 | 0.5 |
+| Input 1 | 0.5 | 0 | 0.5 |
+
+- **Pairs.** The two cells for a pair are equal, and each holds half of the interaction. Add them for the whole.
+- **Rows.** Each row adds up to the value that `TreeShap.Exact` gives for that input.
+- **Diagonal.** This is what remains of the SHAP value after the pairs. When three or more inputs act together, it can
+  differ from the change that the input makes alone.
+- **Total.** The whole table adds up to the prediction minus `BaseValue`.
+
+`RankPairs` lists the pairs by the mean absolute size of their interaction over the explained rows, largest first.
+Print the result to see the same ranking as a table. Use it to find pairs worth a closer look, then read the signs in
+`Values`. A large interaction describes how the model combines two inputs. It does not show that either one causes the
+outcome.
+
+### Choose the inputs
+
+The table grows with the square of the number of inputs. Pass `inputs: [3, 7]` in C# or `inputs = [| 3; 7 |]` in F# to
+include only those columns, in that order. The cells for a pair stay the same whichever other inputs you choose.
+Interactions with an input you leave out stay on the diagonal, so include an input to see its pairs.
+`OtherContributions` holds the total of the SHAP values you left out. Add it to the table to recover the difference.
+
+The same `TreeShapLimits` apply. The call checks the size of the tables before it allocates them. It reads the same
+nodes as `TreeShap.Exact`. It also adds to one sum for each chosen input above a split where the two rows disagree.
+`MaxNodeVisits` does not count these additions.
+
+### Compare with Python
+
+`TreeShap.Interactions` uses the definition behind `shap_interaction_values` in Python's `shap.TreeExplainer`. The
+reference can differ. Without background data, `TreeExplainer` uses the fraction of training rows that took each
+branch. This method always uses the rows you pass as the reference. In `shap` 0.54.1, `shap.explainers.Exact` with
+`interactions=True` divides the difference by another rule, the Shapley-Taylor index, so its cells differ too.

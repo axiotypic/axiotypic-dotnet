@@ -14,9 +14,10 @@ tasks and their status. The numbers here describe dependencies between changes.
 | --- | --- | --- |
 | `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations, decimals and calendar dates | Existing dependencies. Keep provider and MachineLearning references out. |
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
-| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` in both directions and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
+| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` in both directions, files with fixed positions, the text parsers that CSV shares, and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
-| [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
+| [`Axiotypic.DataFrames.Arrow`](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) | Exchange typed columns with Arrow record batches, files and streams | DataFrames and Apache.Arrow. |
+| [`Axiotypic.DataFrames.Spss`](../numerics/src/Axiotypic.DataFrames.Spss/README.md) | Reader and writer for SPSS data files, with the description of each column | Import and the .NET libraries. The [trial](../numerics/samples/SpssSurvey/README.md#why-we-wrote-our-own-reader) says why we wrote our own reader. |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
 | `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | MachineLearning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 
@@ -43,6 +44,7 @@ DataFrames independent of both consumers and avoids implicit conversions in F#.
 | 11. Stream batches | 4, 5, 8 for prediction | Owned frames from asynchronous records, a result set or CSV | A fitted predictor gives the same scores across batch sizes. |
 | 12. Read SPSS surveys | 4 for limits and errors | Typed columns, questions, labels, and a reason for each missing answer | The values, labels and missing answers match those of pyreadstat. A shortened file never looks complete. |
 | 13. Write to a database | 4 for the types and tests | A frame as a `DbDataReader` for a driver's own bulk loader | The five visits survive a round trip through SQLite, PostgreSQL and SQL Server. A missing value becomes null. |
+| 14. Write SPSS files | 12 | Names, questions, labels, missing codes, dates and texts, with an error for what the format cannot hold | pyreadstat reads the same values and descriptions. A file read and written again keeps them. |
 
 Changes 1 and 2 are independent. Build 3 and 4 against the same field definitions. Changes 1 to 6 cover the first
 release and 7 to 9 cover the second. Schedule 10 and 11 according to demand from analyses. Split any row of this table
@@ -95,6 +97,13 @@ when the left decides the result. Combine true, false and unknown before applyin
 policies when building a condition. For hours `[0, 2, 0, 2, missing]`, test for more than one hour and return
 unknown for missing hours. With `Discard`, neither the condition nor its negation selects row 4.
 
+**Put numbers in bins.** Turn a numeric column into ordered categories from edges that the caller gives. Test ages 14,
+15, 24, 25 and missing with edges 15, 25 and 35, closed on the left. Expect an error for 14. With open ends, expect the
+bands below 15, 15–24, 15–24 and 25–34, and a missing band. Keep the edges in an object of their own, so that new data
+gets the categories of the training data. Take the edges of equal groups from the named quantile methods in Statistics.
+Report repeated quantiles, because they leave fewer groups than the caller asked for. Compare the results with pandas.
+Leave bins that depend on an outcome out of this change.
+
 ## Stage 2. Import without losing information
 
 **4. Assemble a frame.** Define a field's logical name, source selector, destination type, missing policy and
@@ -141,6 +150,13 @@ unclosed quote and a 9,001-field record with a small buffer limit. Both observed
 Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 11. To enforce the limits before either
 parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
 [CsvRecords](../numerics/src/Axiotypic.DataFrames.Csv/CsvRecords.cs) does that once for both reads and previews.
+
+**Read files with fixed positions.** Take the start and width of each field from the caller, because the file does not
+have them. Count from 1, as the documents that describe such files do. Check the layout before reading: fields must fit
+in the record and must not overlap by accident. Parse the text of a field as the CSV reader does. Report the record, the
+field and the position of a bad value. Test a letter in a number, a shortened last record, and lines that are too long for
+the buffer. Read one million records of 1,500 bytes with several batch sizes. Expect the same totals, and live memory that
+follows the batch size.
 
 **Share repeated text within one CSV column.** For `string` and `NaValue<string>`, look up the decoded characters before
 creating a string. Use a seeded hash and compare the characters exactly. Preserve case, spaces and Unicode form.
@@ -202,6 +218,11 @@ scores are `[NaN, NaN, 10, 50]`. Check that ties share the average rank, missing
 keys stay together. Repeat each group's mean on every row under both missing value rules. Compare a single group's
 lags and differences bit for bit with the series methods in the
 [visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
+
+For running totals, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, NA, NA, NA, 10, NA, 5, NA, NA]`. With
+`Missing.Omit`, expect `[2, NA, NA, NA, 10, NA, 7, NA, NA]`. By default, only the first row has a total. Compare random
+data with a loop over each group's members. A total that overflows before a gap must throw, although by default the
+grouped sum of the same values is missing.
 
 ## Stage 3. Fit and reuse a model
 
@@ -303,10 +324,9 @@ Use the following questions to decide which further changes to make.
 
 | Need | Next experiment | Condition for adding it |
 | --- | --- | --- |
-| Read Arrow or Parquet | Compare a typed column reader with the row builder. Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
+| Read Parquet directly | Compare a typed column reader with [DuckDB and Import](data-frames-sources.md#parquet-and-json-lines). Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
 | Read JSON records | Compare a streaming object reader with mapping typed records. Test missing properties, repeated names and explicit null. | A consumer needs record input that tagged frame JSON and record selectors do not cover. |
 | Use sparse categories or text | Compare encoded columns with a small dense reference and [MachineLearning's sparse input][sparse]. | The user explicitly chooses sparse output. Combining branches cannot silently allocate a dense result. |
-| Add robust scaling or median filling | Compare with the documented quantile method of Statistics, including ties and all-missing folds. | A named consumer needs it and the fitted and saved rules agree across languages. |
 
 Leave database migrations, a SQL translator, a general distributed query engine and training on unbounded streams
 outside this plan. A batch reader can bound import memory without making a whole-data operation incremental.

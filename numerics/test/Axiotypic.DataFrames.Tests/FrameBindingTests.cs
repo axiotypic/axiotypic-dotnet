@@ -9,6 +9,49 @@ namespace Axiotypic.DataFrames;
 public sealed class FrameBindingTests
 {
     [Fact]
+    public void TryGetSeriesChecksTheNameBeforeCallingACustomIndexer()
+    {
+        var frame = new CountingFrame();
+        Assert.Throws<ArgumentNullException>("name", () => frame.TryGetSeries(null!, out _));
+    }
+
+    [Fact]
+    public void TypedLookupsReadTheInterfaceNameOfACustomReadOnlySeries()
+    {
+        var series = new NamedSeries();
+        var frame = ReadOnlyDataFrame.Create(series);
+        var site = Col.Named<int>("site");
+        var schema = FrameSchema.Create(site);
+        Assert.Same(series, frame.Column(site));
+        Assert.Same(series, frame.Bind(schema).Column(site));
+
+        series.Alias = "clinic";
+        Assert.Throws<ArgumentException>("frame", () => frame.Column(site));
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(schema));
+        Assert.Same(series, frame.Column<int>("clinic"));
+    }
+
+    [Fact]
+    public void TypedLookupReportsTheFirstTwoMatchesAndTheIndexerReturnsTheFirst()
+    {
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create([1], "site"),
+            ReadOnlySeries.Create([2], "Site"),
+            ReadOnlySeries.Create(["A"], "site"),
+            ReadOnlySeries.Create([3], "site"),
+        ];
+
+        Assert.Same(frame[0], frame["site"]);
+        Assert.Same(frame[1], frame.Column<int>("Site"));
+        var error = Assert.Throws<ArgumentException>("frame", () => frame.Column<string>("site"));
+        Assert.Contains("Columns 0 and 2", error.Message, StringComparison.Ordinal);
+        var issue = Assert.Single(frame.Check(FrameSchema.Create(Col.Named<string>("site"))).Issues);
+        Assert.Equal(0, issue.Index);
+        Assert.Equal(2, issue.SecondIndex);
+    }
+
+    [Fact]
     public void TheSameReferencesWorkInEitherOrderWithoutConvertingOrCopying()
     {
         var site = Col.Named<string>("site");
@@ -561,6 +604,12 @@ public sealed class FrameBindingTests
         static void Custom(MetadataOnly series) => new CountingFrame(series).Snapshot();
     }
 
+    private sealed class NamedSeries() : ReadOnlySeries<int>([1], "site"), IReadOnlySeries
+    {
+        internal string Alias { get; set; } = "site";
+        string IReadOnlySeries.Name => Alias;
+    }
+
     private sealed class CountingFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
     {
         public int Reads { get; private set; }
@@ -578,6 +627,24 @@ public sealed class FrameBindingTests
 
         public IReadOnlySeries? this[string name] => throw new NotSupportedException();
         public IEnumerable<IReadOnlySeries> GetReadOnlySeriesEnumerable() => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void ABadSeriesIsBlamedOnTheColumnInARunningTotalAndOnTheFrameInASummary()
+    {
+        var hours = Col.Named<double>("hours");
+        foreach (var (series, message) in new[]
+        {
+            (new MetadataOnly { Values = [] }, "reports 1 rows but supplies 0"),
+            (new MetadataOnly { Values = [1], IsCategorical = true }, "inconsistent category metadata"),
+        })
+        {
+            var groups = new CountingFrame(Series.Create([1], "id"), series).GroupByColumns(Col.Named<int>("id"));
+            var error = Assert.Throws<ArgumentException>("column", () => groups.RunningTotal(hours));
+            Assert.Contains(message, error.Message, StringComparison.Ordinal);
+            error = Assert.Throws<ArgumentException>("frame", () => groups.Summarize(hours.Sum()));
+            Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        }
     }
 
     private sealed class MetadataOnly : IReadOnlySeries<double>

@@ -4,6 +4,8 @@
 using System.Net;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot;
 
 namespace Axiotypic.Guides;
 
@@ -73,6 +75,39 @@ internal sealed class GuideExamples(TextWriter output)
             """u8);
     }
 
+    public void WriteACallout()
+    {
+        using var page = new MarkdownContentWriter(Console.Out) { Callouts = CalloutForm.Quarto };
+        page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+    }
+
+    public static void SavePngImages()
+    {
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+            {
+                var image = (ImageBlock)figure.ToContent(inner).Blocks[0];
+                var png = ImageSource.Png(stream => PngWriter.Write(figure.Layout().Picture, stream, scale: 2));
+                return RichContent.Create(new ImageBlock(image.Description, png) { Title = image.Title, Data = image.Data });
+            }),
+        };
+
+        var panel = Plots.Points([5, 10, 20], [9.5, 23.7, 41.25]);
+        var chart = Figure.Single(panel).WithTitle("Response by dose").WithDescription("The response rises with the dose.");
+
+        MarkdownContentWriter.Save(
+            "report.qmd",
+            page =>
+            {
+                page.Write(chart);
+                page.WriteBlock(new CalloutBlock(CalloutKind.Note, "Each dose is in milligrams."));
+            },
+            new ImageFolder("images", "images"),
+            options,
+            CalloutForm.Quarto);
+    }
+
     public void ShowAFigure(ImageBlock figure)
     {
         using var page = new ConsoleContentWriter(Console.Out)
@@ -87,6 +122,41 @@ internal sealed class GuideExamples(TextWriter output)
     {
         using var page = new ConsoleContentWriter(Console.Out) { Files = SavedFiles.Never };
         page.Write(figure);
+    }
+
+    public ContentReport ShowAReport(DataFrame trial, ImageBlock figure)
+    {
+        using var live = new ConsoleContentWriter(Console.Out);
+        var report = new ContentReport("Dose study", live);
+        var findings = report.AddSection("Findings");
+        var checks = report.AddSection("Checks");
+
+        checks.WriteLine($"All {trial.RowCount} rows have a response.");
+        findings.WriteLine("The response rises with the dose.");
+        findings.Write(figure);
+        checks.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
+
+        HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page => page.Write(report));
+        return report;
+    }
+
+    public static void SaveAReport(ContentReport report)
+    {
+        SaveReport(report);
+
+        static void SaveReport(ContentReport report)
+        {
+            var images = MarkdownContentWriter.SaveWithImages(
+                "docs/report.md", page => page.Write(report), new ImageFolder("docs/images", "images"));
+
+            if (Directory.Exists("docs/images"))
+            {
+                foreach (var old in Directory.GetFiles("docs/images").Except(images))
+                {
+                    File.Delete(old);
+                }
+            }
+        }
     }
 
     public void DescribeAType()
@@ -113,6 +183,20 @@ internal sealed class GuideExamples(TextWriter output)
         using var page = new ConsoleContentWriter(Console.Out);
         var table = TableBlock.Create(page.Options, sites, new("Site", site => site.Name), new("Mean", site => site.Mean));
         page.WriteBlock(new TableBlock(table) { Title = "Response by site" });
+    }
+
+    public static void WriteModel(ContentWriter page, string predictor, double slope)
+    {
+        var name = Equation.Text(predictor);
+        page.WriteLine("The model of a test score is:");
+        page.WriteBlock(new EquationBlock($$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i"""));
+        page.WriteLine($"The slope {RichText.Equation(@"\beta_1")} is {slope:F1} points for each hour.");
+    }
+
+    public void WriteAnEquation()
+    {
+        using var page = new MarkdownContentWriter(Console.Out);
+        WriteModel(page, "hours_slept", 2.4);
     }
 
     public void FormatAType()

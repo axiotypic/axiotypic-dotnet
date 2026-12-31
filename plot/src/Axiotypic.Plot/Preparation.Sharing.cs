@@ -50,15 +50,15 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 
         /// <summary>Adds a layer, and returns the panel of an earlier one that it cannot share a legend sample with, or null.</summary>
         /// <remarks>
-        /// A line has no marker and points have no dashes, so those settings count only between two layers that can use them. They are
-        /// compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
+        /// A line has no marker and points have no dashes or line width, so those settings count only between two layers that can use
+        /// them. They are compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
         /// </remarks>
         public string? Add(string panel, Layer layer)
         {
             var data = layer.Data;
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
                 ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, index), PanelPainter.MarkerSize(layer.Style)))
-                ?? Check(ref _dashed, data.SupportsStroke, layer => PanelPainter.Dashes(layer.Style, index))
+                ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, index), layer.Style.LineWidth))
                 ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, index));
 
             string? Check<T>(ref (string Panel, Layer Layer)? first, bool applies, Func<Layer, T> read)
@@ -78,8 +78,22 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 internal sealed partial class ScalePreparation
 {
     private bool _reversed = axis?.Reversed ?? false;
+    private SharedTicks? _sharedTicks;
+
+    private TickRequest? Ticks => _sharedTicks?.Request ?? axis?.Ticks;
+
+    private sealed record SharedTicks(TickRequest Request, ImmutableArray<TickPosition>? Positions);
+
+    // A conflict can pair a tick request with another kind of scale, such as logarithmic ticks with a zero limit.
+    private SharedTicks? ProjectSharedTicks(PreparedDomain? limits) =>
+        faults.Count == 0 && Ticks is { } request
+            ? new(request, limits is null ? null : request.Project(limits, _kind))
+            : null;
 
     private string PanelKey => panel;
+
+    /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
+    public PreparedDomain? FixedLimits => _limits;
 
     private bool Specified => axis is not null || _numeric || IsCategorical;
 
@@ -95,7 +109,8 @@ internal sealed partial class ScalePreparation
 
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
-        var tickScale = group.FirstOrDefault(scale => scale._ticks is not null);
+        var tickScale = group.FirstOrDefault(scale => scale.Ticks is not null);
+        var formatScale = group.FirstOrDefault(scale => scale._format is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
             : null;
@@ -124,9 +139,17 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(marginScale, PlotDiagnosticCode.InvalidData, "the same margin");
             }
-            else if (scale._ticks is not null && tickScale is not null && scale._ticks != tickScale._ticks)
+            else if (scale.Ticks is { } ticks && tickScale is not null && ticks != tickScale.Ticks)
             {
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
+            }
+            else if (scale._format is not null && formatScale is not null && !scale._format.Equals(formatScale._format))
+            {
+                scale.Conflict(formatScale, PlotDiagnosticCode.InvalidData, "the same tick format");
+            }
+            else if (scale == formatScale && tickScale?.Ticks?.Literal == true)
+            {
+                scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "either literal tick labels or a tick format, not both,");
             }
 
             // Both fixed limits have the same type. As for equal data limits, one binary float
@@ -147,6 +170,7 @@ internal sealed partial class ScalePreparation
         // The margin belongs to the united range, so add it once here. Finish uses the limits of a shared axis as they are.
         first._margin = marginScale?._margin;
         var limits = fixedLimits ?? first.FindTypedLimits();
+        var sharedTicks = tickScale?.ProjectSharedTicks(limits);
         var hasCounts = group.Any(scale => scale._hasCounts);
         var hasOtherLayers = group.Any(scale => scale._hasOtherLayers);
         foreach (var scale in group)
@@ -155,9 +179,36 @@ internal sealed partial class ScalePreparation
             scale._categories = first._categories;
             scale._reversed = first._reversed;
             scale._limits = limits;
-            scale._ticks = tickScale?._ticks;
+            scale._sharedTicks = sharedTicks;
+            scale._format = formatScale?._format;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;
+        }
+    }
+
+    /// <summary>Gives a group one title, for a guide that is drawn once. Panels with a shared axis each draw their own title.</summary>
+    /// <remarks>
+    /// A title that the caller set comes before the name of a column. Without one, the columns of the whole group follow the rule
+    /// for a single axis, so different names give no title.
+    /// </remarks>
+    public static void ShareTitle(ScalePreparation[] group)
+    {
+        var titled = group.FirstOrDefault(scale => scale._title is not null);
+        foreach (var scale in group.Where(scale => scale._title is not null && scale._title != titled!._title))
+        {
+            scale.Conflict(titled!, PlotDiagnosticCode.InvalidData, "the same title");
+        }
+
+        var first = group[0];
+        foreach (var scale in group)
+        {
+            first.AddName(scale._columnName);
+            first._hasSeveralNames |= scale._hasSeveralNames;
+        }
+
+        foreach (var scale in group)
+        {
+            (scale._title, scale._columnName, scale._hasSeveralNames) = (titled?._title, first._columnName, first._hasSeveralNames);
         }
     }
 
@@ -173,6 +224,7 @@ internal sealed partial class ScalePreparation
         return _kind == other._kind;
     }
 
-    private void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
-        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {name} axis.");
+    /// <summary>Reports a setting in which this panel differs from an earlier one that shares the scale.</summary>
+    public void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
+        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {Place}.");
 }

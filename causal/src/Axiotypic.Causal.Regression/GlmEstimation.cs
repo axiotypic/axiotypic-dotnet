@@ -2,8 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Statistics;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
@@ -19,7 +17,7 @@ public static class GlmEstimation
     /// </summary>
     /// <exception cref="ArgumentNullException">The comparison is null.</exception>
     /// <exception cref="ArgumentException">The comparison does not have a Bernoulli response.</exception>
-    /// <exception cref="OverflowException">A linear predictor overflowed.</exception>
+    /// <exception cref="OverflowException">A linear predictor or the interval overflowed.</exception>
     public static GlmResult FitGlm(this OutcomeComparison comparison)
     {
         ArgumentNullException.ThrowIfNull(comparison);
@@ -34,34 +32,18 @@ public static class GlmEstimation
             return new(comparison, result, [], null);
         }
 
-        var rows = comparison.PredictLogistic(fit.Coefficients, out var treatedSlopes, out var controlSlopes);
+        var rows = comparison.PredictLogistic(fit.Coefficients, out var gradient);
         var difference = rows[2];
-        // The contrast propagates coefficient covariance. Its estimate is on a different scale.
-        var contrast = Contrast.Linear(fit.Schema, AverageGradient(comparison, treatedSlopes, controlSlopes));
-        double standardError = fit.Estimate(contrast)[0].StandardError;
+        // The gradient gives the standard error. Center the interval on the paired probability difference.
+        double standardError = fit.Estimate(gradient)[0].StandardError;
         double radius = NormalDistribution.Standard.UpperQuantile(0.025) * standardError;
+        if (!double.IsFinite(radius))
+        {
+            throw new OverflowException("The confidence interval overflowed.");
+        }
+
         var interval = new EffectRow(difference.Measure, difference.Value, difference.Treated, difference.Control,
             difference.Target, EffectInterval.Confidence, difference.Value - radius, difference.Value + radius);
         return new(comparison, result, [rows[0], rows[1], interval], standardError);
-    }
-
-    private static double[] AverageGradient(OutcomeComparison comparison,
-        ReadOnlySpan<double> treatedSlopes, ReadOnlySpan<double> controlSlopes)
-    {
-        var treated = comparison.TreatedRows;
-        var control = comparison.ControlRows;
-        var gradient = new double[treated.ColumnCount];
-        var paired = new double[treated.RowCount];
-        for (int column = 0; column < gradient.Length; column++)
-        {
-            for (int row = 0; row < paired.Length; row++)
-            {
-                paired[row] = treatedSlopes[row] * treated[row, column] - controlSlopes[row] * control[row, column];
-            }
-
-            gradient[column] = Stats.SumChecked(paired, SummationCompensation.KahanBabushkaNeumaier) / paired.Length;
-        }
-
-        return gradient;
     }
 }

@@ -1,4 +1,4 @@
-# Log-linear models
+# Categorical models
 
 `Axiotypic.Statistics.Categorical` is an unpublished project. Use a [table specification][table] to fix the
 sampling plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
@@ -8,6 +8,7 @@ sampling plan, hierarchy, support and any log offset. The examples below use the
 
 ```csharp
 using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
@@ -24,15 +25,13 @@ var options = new LogLinearOptions
 };
 
 var result = LogLinear.Fit(spec, options, CancellationToken.None);
-if (result is TableFitResult.Regular ok)
+var injuryFit = result switch
 {
-    var severe = ok.Fit.ConditionalProbabilities(c, "severe");
-    Console.WriteLine(string.Join(", ", severe));
-}
-else if (result is TableFitResult.Failure failure)
-{
-    Console.WriteLine(failure.Error);
-}
+    TableFitResult.Regular ok => ok.Fit,
+    TableFitResult.Failure failure => throw new InvalidOperationException(failure.Error.ToString()),
+    _ => throw new InvalidOperationException("Expected a regular fit.")
+};
+Console.WriteLine(string.Join(", ", injuryFit.ConditionalProbabilities(c, "severe")));
 ```
 
 ## F#
@@ -41,6 +40,7 @@ else if (result is TableFitResult.Failure failure)
 open System
 open System.Threading
 open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Tables
 open Axiotypic.Statistics.Regression
 
@@ -53,12 +53,14 @@ let terms = GeneratorSet.Maximal(Generator.Of(a, c), Generator.Of(b, c))
 let spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b))
 let options = LogLinearOptions(Counts = CountFitOptions(RankTolerance = Nullable 1e-13), Coding = CodingOptions.Sum)
 
-match LogLinear.Fit(spec, options, CancellationToken.None) with
-| :? TableFitResult.Regular as ok ->
-    let severe = ok.Fit.ConditionalProbabilities(c, "severe")
-    Console.WriteLine(String.Join(", ", severe))
-| :? TableFitResult.Failure as failure -> Console.WriteLine(failure.Error)
-| _ -> failwith "Unexpected table fit result"
+let injuryFit =
+    match LogLinear.Fit(spec, options, CancellationToken.None) with
+    | :? TableFitResult.Regular as ok -> ok.Fit
+    | :? TableFitResult.Failure as failure -> failwithf "%A" failure.Error
+    | _ -> failwith "Expected a regular fit"
+
+let severe = injuryFit.ConditionalProbabilities(c, "severe")
+Console.WriteLine(String.Join(", ", severe))
 ```
 
 The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
@@ -71,7 +73,8 @@ Suppose that the rows and columns are ordered. Does a step down the rows have th
 pair of adjacent columns? Give the rows and columns equally spaced scores. Keep a separate main effect for every row
 and column, then add the product of the two scores. Its coefficient is the log of the common odds ratio.
 
-Here the counts are invented. The model has eight parameters including the intercept. The fitted odds ratio is 2.
+The counts are synthetic. The design has rank eight, including the intercept. Fixing the grand total leaves seven free
+parameters. The fitted odds ratio is 2.
 
 ```csharp
 var row = TableAxis.Create<int>("row", [1, 2, 3, 4]);
@@ -118,8 +121,8 @@ match fit product, fit slopes with
 The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
 more parameters. Exchange the axes to fit a different slope on the row scores in each column.
 
-- **Scores.** Give one number per level in key order. The fit subtracts the first score on each axis. Reversing one
-  scale reverses the sign of the product coefficient. Multiplying the scores by two halves it. In both cases the fitted
+- **Scores.** Give one score per level in key order. By default, the fit subtracts the first score on each axis.
+  Reversing one scale negates the product coefficient. Doubling one scale halves it. In both cases the fitted
   counts stay the same. Tied scores are allowed. The method rejects distinct scores that round to the same value after
   subtraction. Choose scores before looking at the counts if you plan to use the usual tests.
 - **Constraints.** Treatment coding sets the reference slope to zero. Sum coding makes the slopes add up to zero.
@@ -132,6 +135,15 @@ more parameters. Exchange the axes to fit a different slope on the row scores in
 - **Columns.** The specification describes the categorical part alone. `Basis.Scores` lists the additional terms.
   `Basis.GetColumn` includes both parts in candidate order, even if the column repeats another one on the active cells.
   The limits on terms, columns and workspace include the scores.
+- **Origins.** To keep the supplied origins for coefficients and restrictions, call
+  `ScoreTerms.LinearByLinear(row, rowScores, column, columnScores, center: false)`. With both main effects free,
+  shifting either origin keeps the same fitted counts. Without those effects, the choice can change the model.
+  `Basis.GetColumn` and `Basis.Matrix` retain the requested scale. The solver can move the origins internally
+  before forming a product, so use `SamplingInference.Estimate` for the original coefficients. For cell contrasts,
+  `Basis.Contrast` and `SamplingInference.Contrast` preserve small differences between large products.
+- **Pooling.** For three sites, `ScoreTerms.Layered(product, site, [0, 1, 0])` fits one product coefficient for
+  the first and third sites and another for the second. Each site retains its profiles and totals. Group numbers
+  start at zero with no gaps. Include the main effects by site to let each site's margins vary separately.
 
 ## Read the model graph
 
@@ -216,23 +228,97 @@ explains the decision. These checks say nothing about whether the observed table
   absolute discrepancy by the larger of one and the corresponding observed total. The check uses all levels and
   includes the grand total. Its limit is the larger of 10⁻⁹ and exp(tolerance) − 1.
 - A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection` retains
-  its original failure case. Separation gives no boundary estimate, but you can [find its cause](#find-forced-zeros).
+  its original failure case. `Separated` means that no finite coefficients have the largest likelihood. You can
+  [find the cells that cause it](#find-forced-zeros), or ask for a [fit on the boundary](#fit-on-the-boundary).
   Cancellation throws `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
+
+## Fit a factorization and search a hierarchy
+
+Start from the same table, this time fixing only the grand total. The lower model requires all three main effects.
+The upper model allows any interaction. For the chain AC, BC, the fitted mean in each cell is its AC total times
+its BC total divided by its C total.
+
+```csharp
+var main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c));
+var lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal);
+var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal);
+var family = CandidateSet.Create(lower, upper);
+var chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
+var controls = new LogLinearOptions
+{
+    Boundary = BoundaryPolicy.Extend,
+    Support = new SupportOptions { MaxCells = 512 }
+};
+var pairs = Selection.TestOrder(family, 2, options: controls);
+var path = Selection.Stepwise(family, SearchDirection.Forward);
+if (path.Complete)
+{
+    var cells = TableDiagnostics.From(path.Models.Single());
+    Console.WriteLine(cells.Series[0].AdjustedResidual);
+}
+```
+
+```fsharp
+let main = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b), Generator.Of(c))
+let lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
+let upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal)
+let family = CandidateSet.Create(lower, upper)
+let chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
+let controls = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Support = SupportOptions(MaxCells = 512))
+let pairs = Selection.TestOrder(family, 2, options = controls)
+let path = Selection.Stepwise(family, SearchDirection.Forward)
+
+if path.Complete then
+    let cells = TableDiagnostics.From(path.Models[0])
+    printfn "%g" cells.Series[0].AdjustedResidual
+```
+
+Check `chain.Ineligibility` before reading the counts. Each separator divides the product once per occurrence.
+An empty separator divides by the grand total. The active support and the offset must factor over the cliques.
+For a sequence of conditional models use `RecursiveSpec.Create` with the first block and each larger table in order.
+Each later model fixes all preceding axes and adds a joint response block. Its denominators must match the preceding
+table. `StageFit.Combine` returns each contribution to the deviance and the joint probabilities in final table order.
+Choose reference levels on the final table. Each choice takes effect when its axis first appears.
+
+- `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
+  `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
+  By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
+  the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
+- `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
+  the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
+- `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
+  `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
+- `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions
+  that leave a graphical model with a chordless cycle. Removing an edge removes every term containing that pair.
+- `Moves` records the parent move and each decision. The default limit of 10,000 visits includes rejections and
+  cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
+  Tests after selection are exploratory.
+
+The series keeps structural zeros and empty profiles in place. The fitted count standard error respects conditioning.
+Leverage, Cook distance and `OneStep` describe the working Poisson model. `DeleteCell` omits the observation and
+predicts at the same position. It declines a fixed total. `CellOutlier` keeps the cell and fits an indicator for it.
+Its probability applies to a cell chosen in advance. Unit leverage prevents a deletion comparison.
+
+If some zeros are forced, you can ask for a [fit on the boundary](#fit-on-the-boundary). Use
+`TableDiagnostics.FromExtended` for its residuals. Ordinary tests are unavailable.
+
+With only a design and its observed column totals, [fit from column totals](#fit-from-column-totals).
+`MatrixIpf.Fit` selects the update for each column and checks dependencies before iterating.
 
 ## Covariance under the sampling plan
 
-A Poisson fit lets every total vary. If the design fixed a total, that part of the variance is not real.
-`SamplingInference` removes it. Continue from the fit above. Cells 0 and 1 are the two outcomes of the first profile,
-whose total of 55 was fixed.
+A Poisson fit lets every total vary. `SamplingInference` removes the variance due to totals that the sampling plan
+fixes. Continue from `injuryFit` in the first example. Cells 0 and 1 are the two outcomes of the first profile. Its
+total was fixed at 55.
 
 ```csharp
-var inference = SamplingInference.From(ok.Fit);
+var inference = SamplingInference.From(injuryFit);
 var covariance = inference.ExpectedCovariance([0, 1]);
 Console.WriteLine($"{covariance[0, 0]:F3} {covariance[0, 1]:F3}"); // 5.777 -5.777
 ```
 
 ```fsharp
-let inference = SamplingInference.From(ok.Fit)
+let inference = SamplingInference.From(injuryFit)
 let covariance = inference.ExpectedCovariance(ReadOnlySpan [| 0; 1 |])
 printfn $"%.3f{covariance[0, 0]} %.3f{covariance[0, 1]}" // 5.777 -5.777
 ```
@@ -243,8 +329,8 @@ variance of the first count is 40.977. Fixing the profile total subtracts 44²/5
 
 - Cells are positions in the full table, so ask only for those that you need. The result has one row and one column for
   each. Pass `MeanScale.Log` for the logs of the fitted counts.
-- This is the covariance of the estimates. The observed counts vary at least as much. The two agree if the model has a
-  parameter for every cell.
+- This is the covariance of the estimates. The observed counts vary at least as much. They agree when the model fits every
+  active cell exactly and has no residual degrees of freedom.
 - The covariance is a large-sample approximation, and it needs a regular fit. `From` takes the `TableFit` that only a
   regular result has.
 - The difference between two log means in one profile has the same variance with and without the fixed totals. So the
@@ -266,7 +352,7 @@ var ratio = inference.Contrast([0, 1, 4, 5], [1, -1, -1, 1])[0];
 var (lower, upper) = ratio.GetConfidenceInterval();
 Console.WriteLine($"{ratio.Estimate:F3} {ratio.StandardError:F3} {lower:F3} {upper:F3}"); // 0.693 0.280 0.143 1.243
 
-double mild = ok.Fit.FittedCounts[0], serious = ok.Fit.FittedCounts[1], total = mild + serious;
+double mild = injuryFit.FittedCounts[0], serious = injuryFit.FittedCounts[1], total = mild + serious;
 double[] derivatives = [-serious / (total * total), mild / (total * total)];
 var probability = inference.Delta([0, 1], [serious / total], derivatives)[0];
 Console.WriteLine($"{probability.Estimate:F3} {probability.StandardError:F3}"); // 0.200 0.044
@@ -277,7 +363,7 @@ let ratio = inference.Contrast(ReadOnlySpan [| 0; 1; 4; 5 |], ReadOnlySpan [| 1.
 let struct (lower, upper) = ratio.GetConfidenceInterval()
 printfn $"%.3f{ratio.Estimate} %.3f{ratio.StandardError} %.3f{lower} %.3f{upper}" // 0.693 0.280 0.143 1.243
 
-let mild, serious = ok.Fit.FittedCounts[0], ok.Fit.FittedCounts[1]
+let mild, serious = injuryFit.FittedCounts[0], injuryFit.FittedCounts[1]
 let total = mild + serious
 let derivatives = ReadOnlySpan [| -serious / (total * total); mild / (total * total) |]
 let probability = inference.Delta(ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| serious / total |], derivatives)[0]
@@ -291,7 +377,8 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 - The logs in `Contrast` include any offset. The values from `Estimate` do not.
 - `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
   zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
-- A standard error of exactly zero means that the plan or the model fixes the value. The test is then undefined (`NaN`).
+- A zero standard error makes the test undefined (`NaN`). The plan or model may fix the value, the derivatives may
+  vanish, or the computed error may be too small to distinguish from rounding.
 - Each test compares one estimate with zero. For several values together, see
   [Test a restriction](#test-a-restriction). There is no adjustment for several tests.
 
@@ -303,7 +390,7 @@ above, and ask whether severity needs its interaction with ejection. The smaller
 ```csharp
 if (LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) is TableFitResult.Regular smaller)
 {
-    var test = TableComparison.Nested(smaller.Fit, ok.Fit, NestedStatistic.LikelihoodRatio);
+    var test = TableComparison.Nested(smaller.Fit, injuryFit, NestedStatistic.LikelihoodRatio);
     Console.WriteLine($"{test.Statistic:F3} {test.DegreesOfFreedom} {test.PValue:F6}"); // 15.466 1 0.000084
 }
 ```
@@ -311,7 +398,7 @@ if (LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.No
 ```fsharp
 match LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) with
 | :? TableFitResult.Regular as smaller ->
-    let test = TableComparison.Nested(smaller.Fit, ok.Fit, NestedStatistic.LikelihoodRatio)
+    let test = TableComparison.Nested(smaller.Fit, injuryFit, NestedStatistic.LikelihoodRatio)
     printfn $"%.3f{test.Statistic} %d{test.DegreesOfFreedom} %.6f{test.PValue}" // 15.466 1 0.000084
 | _ -> failwith "Expected a regular fit"
 ```
@@ -331,8 +418,8 @@ match LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.
 A model can also be a set of equations for the coefficients of a larger one. `Basis.Contrast` states such equations in
 terms of cells. Two methods test them.
 
-- `SamplingInference.WaldTest` needs only the fit of the larger model. It is the least reliable of the tests with small
-  counts.
+- `SamplingInference.WaldTest` needs only the fit of the larger model. Its chi-squared approximation can be poor
+  when counts are small.
 - `LogLinear.FitRestricted` fits the model again so that the equations hold. `TableComparison.Nested` then compares the
   two fits.
 
@@ -452,7 +539,7 @@ for candidate in candidates do
 ```
 
 - A smaller `Aic` is better. Only the differences between models of one table have a meaning. `AicFromSaturated` is
-  the difference from the model with one parameter for each cell. It is negative if the model is better than that one.
+  the difference from the saturated model, which fits every active count exactly. A negative value favors the candidate.
 - `RSquared` is the share of the smallest model's deviance that a model removes. It never falls when you add a term,
   so do not use it to choose. `AdjustedRSquared` allows for the degrees of freedom, and a larger number is better.
 - For Mallows's Cₚ, also give the largest model of interest:
@@ -767,7 +854,8 @@ margins is a sweep. The fit repeats sweeps until every margin is right at the sa
 - `CountTable.Project` makes a margin from a full table. A margin can have its axes in any order. Its levels must have
   the same keys in the same order as the axis of the full table.
 - `support` excludes impossible cells. A cell is also impossible if a margin excludes its total. An offset has one value
-  for each cell, on the log scale. The fit starts from its exponential.
+  for each cell, on the log scale. A common shift within a margin total leaves the model unchanged. The fit removes
+  such shifts when the offsets are large enough to hide small adjustments.
 
 ### When there is no fit
 
@@ -778,18 +866,26 @@ A failure has no fitted counts. `Error` gives the reason.
 | `IncompatibleMargins` | Two margins give different values to a total that they share. `Conflict` has both values. |
 | `ImpossibleTotal` | A total is positive, but none of its cells can be. `Margin` and `Cell` locate it. |
 | `EmptySlice` | A total is zero, but it has possible cells. No finite fit exists. `Margin` and `Cell` locate it. |
-| `EmptySupport` | The table has no possible cell. |
+| `EmptySupport` | The table has no possible cell, or all of them are forced to zero. |
 | `NotConverged` | The last sweep left the question open. `Diagnostics` has the errors of every sweep. |
+| `ContradictoryMargins` | Every pair of margins agrees, but no table has all of them. `Support` has the proof. |
+| `SupportIndeterminate` | The search for forced zeros did not finish. `Support` has the limit that stopped it. |
 | `WorkspaceLimit` | The estimated buffers exceed the limit. |
 
 - If the design fixed a total at zero, exclude its cells with `support`. The other cells can then have a fit. If the
-  zero came from the sample, the data cannot determine every parameter of the model, and a smaller model can help.
-- `NotConverged` has three possible causes. The fit can need more sweeps. Three or more margins can contradict each
-  other when every pair agrees. Or the margins can force a cell to zero, so that no finite fit exists. In the last case
-  the margin errors become small, but the smallest fitted count goes on falling. The fit is accepted only if the
-  smallest count is larger than any change that the remaining errors could require. `Diagnostics` has both numbers.
-  For a small table, `SupportAnalysis.Find` [shows which cause it is](#find-forced-zeros).
-- Because of rounding, that rule can also reject a fit whose smallest count is below about 10⁻¹³ of the largest total.
+  zero came from the sample, the data cannot determine every parameter of the model. A smaller model can help, or a
+  [fit on the boundary](#fit-on-the-boundary). `ContradictoryMargins` and `SupportIndeterminate` occur only if you ask
+  for that fit.
+- `NotConverged` can mean that the fit needs more sweeps or more precision. It can also mean that the margins
+  contradict one another or force a cell to zero. For a small table, `SupportAnalysis.Find` can
+  [distinguish these cases](#find-forced-zeros).
+- The fit requires the smallest count to exceed the largest correction that the remaining errors could require.
+  `Diagnostics` reports both numbers. If rounding could hide a forced zero, the fit adds the totals again and includes
+  the lost digits in the bound. Rounding can prevent a fit when a count is below about 10⁻¹³ of the largest total.
+  If impossible cells make some totals depend on others, the fit checks those equalities with whole numbers. For
+  example, if only the diagonal is possible, each row total must equal its column total, even with a loose tolerance.
+  A failed check gives an infinite `LargestCorrection`. The bound can be larger when the possible cells are not
+  every combination of some levels.
 - `MaxSweeps` defaults to 10,000. `Tolerance` defaults to 10⁻¹² and limits the largest scaled margin error, which
   divides each difference by the larger of one and the given total. The counts can be less accurate than the margins if
   the errors fall slowly from sweep to sweep.
@@ -847,6 +943,7 @@ match MatrixIpf.Fit problem with
   that sweep has infinite error. The next sweep can still use the finite log counts.
 - `NotConverged` keeps the errors but gives no counts. Slow convergence alone cannot tell you whether the targets are
   possible or a zero is forced. `NumericalFailure` means a calculation exceeded the available range or precision.
+  For example, a score times a fitted count can be so small that rounding hides a discrepancy in the total.
 
 ## Find forced zeros
 
@@ -910,8 +1007,9 @@ Two numbers that are not negative and add up to zero are both zero.
   also gives the axes and position of each total, so you can check a proof yourself. Skip the cells that are `Inactive`
   or that a support mask excludes. They are always zero, so the weights can give them any sum.
 - An offset multiplies each fitted count by a positive number, so it does not change the result.
-- Do not remove the forced zeros, fit the smaller table and report its p-values as usual. The degrees of freedom
-  change, and the usual large-sample results need not hold.
+- Do not remove the forced zeros yourself, fit the smaller table and report its p-values as usual. The degrees of
+  freedom change, and the usual large-sample results need not hold. A [fit on the boundary](#fit-on-the-boundary) does
+  the same calculation and keeps that visible.
 
 If you have only the margins, such as those in a published report, pass a `MarginProblem` with one table for each term
 of the model. Margins from different sources can contradict each other. The result is then `Infeasible`, and
@@ -930,6 +1028,343 @@ nothing, unless its totals differ. A cell is `Inactive` if `MarginProblem.Suppor
 a forced zero. `Cells` keeps what was proved. Set the limits with `SupportOptions`. They cover the whole request, and
 the defaults are 256 possible cells, 128 independent equations, 100,000 pivots and 256 MiB of storage. A pivot is one
 step of the search.
+
+## Fit on the boundary
+
+If some zeros are forced, no finite coefficients have the largest likelihood. The fitted counts still have a limit. As the
+likelihood rises, the fitted counts of the forced zeros go to zero, and the others go to one set of positive counts.
+Set `Boundary` to `BoundaryPolicy.Extend` to ask for that limit. The fit first proves which cells are forced to zero.
+Then it leaves them out and fits the same model to the others. [Fienberg and Rinaldo
+(2012)](https://doi.org/10.1214/12-AOS986) call the result the extended maximum likelihood estimate.
+
+This example continues the last one.
+
+```csharp
+var extend = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+switch (LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal), extend))
+{
+    case TableFitResult.Regular { Fit: var regular }:
+        Console.WriteLine($"{regular.DegreesOfFreedom}");
+        break;
+    case TableFitResult.Extended { Fit: var limit }:
+        Console.WriteLine($"{limit.NominalDegreesOfFreedom} and {limit.FaceDegreesOfFreedom}"); // 1 and 0
+        // The log means of cells 1 and 0, and the log of the ratio of cell 0 to cell 7.
+        var contrast = limit.NominalBasis.Contrast([1, 0, 7], [1, 0, 0, 0, 1, 0, 0, 1, -1]);
+        foreach (var estimate in limit.Estimate(contrast))
+            Console.WriteLine($"{estimate.Status} {estimate.Value:F3}"); // Finite 2.197, Divergent, Finite 1.754
+        break;
+    case TableFitResult.Failure failed:
+        Console.WriteLine($"{failed.Error}");
+        break;
+}
+```
+
+```fsharp
+let extend = LogLinearOptions(Boundary = BoundaryPolicy.Extend)
+
+match LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal), extend) with
+| :? TableFitResult.Regular as regular -> printfn $"{regular.Fit.DegreesOfFreedom}"
+| :? TableFitResult.Extended as extended ->
+    let limit = extended.Fit
+    printfn $"{limit.NominalDegreesOfFreedom} and {limit.FaceDegreesOfFreedom}" // 1 and 0
+    // The log means of cells 1 and 0, and the log of the ratio of cell 0 to cell 7.
+    let weights = [| 1.0; 0.0; 0.0; 0.0; 1.0; 0.0; 0.0; 1.0; -1.0 |]
+    let contrast = limit.NominalBasis.Contrast(ReadOnlySpan [| 1; 0; 7 |], ReadOnlySpan weights)
+
+    for estimate in limit.Estimate contrast do
+        match Option.ofNullable estimate.Value with
+        | Some value -> printfn $"{estimate.Status} {value:F3}" // Finite 2.197, then Finite 1.754
+        | None -> printfn $"{estimate.Status}" // Divergent
+| :? TableFitResult.Failure as failed -> printfn $"{failed.Error}"
+| _ -> failwith "Unexpected table fit result"
+```
+
+A linear function of the coefficients can have one of three statuses:
+
+- `Finite` means that the cells with positive fitted counts determine it. The log mean of cell 1 is log(9).
+- `Divergent` means that it needs the log of a forced zero. The log mean of cell 0 goes to minus infinity.
+- `NotEstimable` means that the columns of the model repeat each other. More data in the same cells would not help.
+
+Using a forced zero is not always divergent. This model has no interaction of all three factors. The product of the
+means of cells 0, 3, 5 and 6 therefore equals that of cells 1, 2, 4 and 7. That gives the ratio of cell 0 to cell 7 as
+(9 × 14 × 11) / (6 × 8 × 5), although both go to zero.
+
+- There are two counts of degrees of freedom. The nominal one is the number of active cells less the rank of their
+  design, here 8 − 7. The other uses only the cells with positive fitted counts, here 6 − 6. The rank is a new one,
+  because some columns repeat others once the forced zeros are gone.
+- An `ExtendedTableFit` has no p-value and no standard error, and `SamplingInference`, `TableComparison` and
+  `ModelCriteria` do not accept it. The usual chi-squared reference assumes a large expected count in every cell, and
+  cells that were chosen before the data. Here the data chose them.
+- A fitted count of zero can mean three things. `Spec.Table.Support` has the impossible cells, `Support.ForcedZeros` the
+  forced zeros and `Spec.Sample` the empty profiles. The design in `FaceBasis` leaves out all three.
+- A forced zero adds nothing to `Deviance`, `Pearson` or `LogLikelihood`. Its residuals are undefined (`NaN`).
+- An observed zero with a positive fitted count is an ordinary cell. If no zero is forced, the result is `Regular`.
+- Nothing is added to the counts to avoid a zero, and there is no penalty.
+- A table with an observed zero needs a complete search. If a limit stops it, the result is `SupportIndeterminate`, even
+  if a finite fit exists. `Failure.Support` has the limit, and `LogLinearOptions.Support` can raise it. A later failure
+  keeps the proof there.
+- If every count is zero, no cell is left to fit. The result is then `EmptySupport`.
+- The log means and the ranks must agree with the proof of the forced zeros. A `RankTolerance` that is much too large can
+  break this, and the result is then `RankDeficient`.
+
+`IpfOptions.Boundary` does the same for a fit from margins. The result is `MarginFitResult.Extended`. Its counts equal
+those of `LogLinear` for any table with these margins. Margins alone do not show which counts were zero, so this always
+starts a search. The search can also prove that three or more margins contradict each other. That gives
+`ContradictoryMargins` instead of `NotConverged`. `MatrixIpf.Fit` refuses the policy, because it has no margins to search.
+
+`LogLinear.FitScored` accepts the policy. The search uses only the margins, and its forced zeros stay zero for any scores.
+Scores can also force zeros that the margins do not. Then no finite fit to the other cells exists, and the result is a
+failure. `Estimate` gives the coefficients of the scores as you supplied them.
+
+## Split categories
+
+Sometimes one of several answers is of a different kind from the others. "No injury" differs from "minor" and "severe",
+which say how bad an injury was. `SplitCategories.Recode` replaces such an axis by two. The first one says whether there
+was an injury, and the second one how bad it was. A person without an injury has no severity. You choose one level to
+hold those people, and the other combinations become impossible.
+
+```csharp
+var road = TableAxis.Create<string>("road", ["wet", "dry"]);
+var injury = TableAxis.Create<string>("injury", ["none", "minor", "severe"]);
+var injured = TableAxis.Create<string>("injured", ["no", "yes"]);
+var degree = TableAxis.Create<string>("degree", ["minor", "severe"]);
+var crashes = CountTable.Create([road, injury], [30, 14, 6, 50, 6, 4]);
+var split = SplitCategories.Recode(crashes, injury, injured, degree, [(0, 0), (1, 0), (1, 1)]);
+Console.WriteLine(string.Join(", ", split.Counts.ToArray())); // 30, 0, 14, 6, 50, 0, 6, 4
+
+var unrelated = GeneratorSet.Maximal(Generator.Of(road), Generator.Of(injured, degree));
+if (LogLinear.Fit(LogLinearSpec.Create(split, unrelated, SamplingPlan.FixedBy(road))) is TableFitResult.Regular whole)
+{
+    var (pooled, within) = SplitCategories.Partition(whole.Fit, degree);
+    Console.WriteLine($"{whole.Fit.Deviance:F3} = {pooled:F3} + {within:F3}"); // 7.837 = 7.541 + 0.296
+}
+```
+
+```fsharp
+let road = TableAxis.Create("road", [| "wet"; "dry" |])
+let injury = TableAxis.Create("injury", [| "none"; "minor"; "severe" |])
+let injured = TableAxis.Create("injured", [| "no"; "yes" |])
+let degree = TableAxis.Create("degree", [| "minor"; "severe" |])
+let crashes = CountTable.Create([| road; injury |], [| 30L; 14L; 6L; 50L; 6L; 4L |])
+let levels = [| struct (0, 0); struct (1, 0); struct (1, 1) |]
+let split = SplitCategories.Recode(crashes, injury, injured, degree, ReadOnlySpan levels)
+printfn "%A" (split.Counts.ToArray()) // [|30L; 0L; 14L; 6L; 50L; 0L; 6L; 4L|]
+
+let unrelated = GeneratorSet.Maximal(Generator.Of road, Generator.Of(injured, degree))
+
+match LogLinear.Fit(LogLinearSpec.Create(split, unrelated, SamplingPlan.FixedBy road)) with
+| :? TableFitResult.Regular as whole ->
+    let struct (pooled, within) = SplitCategories.Partition(whole.Fit, degree)
+    printfn $"{whole.Fit.Deviance:F3} = {pooled:F3} + {within:F3}" // 7.837 = 7.541 + 0.296
+| _ -> failwith "Expected a regular fit"
+```
+
+The model says that the road has no relation to the injury. It has two degrees of freedom, and the same fitted counts and
+deviance as in the original table. `Partition` splits the deviance. The first part compares the numbers of people with
+and without an injury. The second compares minor and severe injuries among the injured.
+
+- The two parts add up for every fit, but a part is a test statistic only if a model has the same fitted counts. That is
+  true here. Fit [road] and [injured] to `split.Project(road, injured)` for the first part, which has one degree of
+  freedom. The second part is the deviance of the model with [road, injured] and [injured, degree], which also has one.
+- The other axes stay the same objects. A sampling plan that fixes their totals works for both tables.
+- `Partition` also accepts a boundary fit. A forced zero adds nothing to either part, and the result has no p-value.
+
+## Test with every possible table
+
+Most tests of a model compare a statistic with a chi-squared distribution. That is an approximation, and it can be poor
+if the counts are small. An exact test needs no approximation. It lists every table that has the same totals as the
+data, works out how likely each one is if the model is true, and adds up the probabilities of those at least as extreme.
+
+Here ten patients had one of three treatments. The counts are invented.
+
+```csharp
+var treatment = TableAxis.Create<string>("treatment", ["A", "B", "C"]);
+var outcome = TableAxis.Create<string>("outcome", ["worse", "same", "better"]);
+var patients = CountTable.Create([treatment, outcome], [2, 0, 2, 2, 0, 2, 0, 2, 0]);
+var unrelated = LogLinearSpec.Create(patients, GeneratorSet.Maximal(Generator.Of(treatment), Generator.Of(outcome)),
+    SamplingPlan.FixedBy(treatment));
+
+var problem = ConditionalProblem.Create(unrelated);
+switch (ExactConditional.Test(problem, TableOrdering.Deviance))
+{
+    case ExactResult.Complete { Test: var test } result:
+        Console.WriteLine($"{result.TableCount} {test.Statistic:F2} {test.PValue:F3}"); // 49 10.01 0.086
+        break;
+    case ExactResult.Failure { Error: var error }:
+        Console.WriteLine($"No answer: {error}");
+        break;
+}
+```
+
+```fsharp
+let treatment = TableAxis.Create("treatment", [| "A"; "B"; "C" |])
+let outcome = TableAxis.Create("outcome", [| "worse"; "same"; "better" |])
+let patients = CountTable.Create([| treatment; outcome |], [| 2L; 0L; 2L; 2L; 0L; 2L; 0L; 2L; 0L |])
+let terms = GeneratorSet.Maximal(Generator.Of(treatment), Generator.Of(outcome))
+let unrelated = LogLinearSpec.Create(patients, terms, SamplingPlan.FixedBy(treatment))
+
+let problem = ConditionalProblem.Create(unrelated)
+
+match ExactConditional.Test(problem, TableOrdering.Deviance) with
+| :? ExactResult.Complete as result ->
+    printfn $"{result.TableCount} %.2f{result.Test.Statistic.Value} %.3f{result.Test.PValue}" // 49 10.01 0.086
+| :? ExactResult.Failure as failure -> printfn $"No answer: {failure.Error}"
+| _ -> ()
+```
+
+The deviance is 10.01 with 4 degrees of freedom. The chi-squared approximation gives a p-value of 0.040. The exact
+p-value is more than twice as large.
+
+- **What is fixed.** `ConditionalProblem.Create` takes a model and fixes the totals that determine its fit. It can also
+  take only the margins, as a `MarginProblem`, or any whole-number sums of the counts, as `IntegerStatistics`. Include
+  every total that the design fixed.
+- **What counts as extreme.** `TableOrdering` offers the probability of a table, its Pearson statistic and its deviance.
+  For this table they give 0.147, 0.040 and 0.086. Choose one before you see the data. The last two need a decomposable
+  model with no offset and no impossible cells. The probability works for every problem.
+- **What to report.** The result keeps the order as `Ordering`, or the tail as `Tail` if you compare two models. Report
+  it with the p-value.
+- **The smallest p-value.** No p-value can be smaller than the probability of the least likely table. If only one table
+  is possible, it is 1.
+- **Every table.** `ExactConditional.Enumerate` returns the tables themselves with their probabilities.
+- **Offsets.** An offset for a cell multiplies the weight of a table by e to the power of the offset, once for each
+  count in the cell. Give an offset only for effects that you know.
+
+### Compare two models exactly
+
+`ExactConditional.Compare` asks whether a model needs something more. The totals of the smaller model stay fixed. Each
+table with those totals has a value of the statistics that the larger model adds. The test adds up the probabilities of
+the tables with the same value, and only then puts the values in order.
+
+Here three groups of five people had different doses. The added statistic is the total dose of those who improved.
+
+```csharp
+var dose = TableAxis.Create<int>("dose", [0, 5, 20]);
+var improved = TableAxis.Create<string>("improved", ["no", "yes"]);
+var trial = CountTable.Create([dose, improved], [5, 0, 4, 1, 1, 4]);
+var noEffect = LogLinearSpec.Create(trial, GeneratorSet.Maximal(Generator.Of(dose), Generator.Of(improved)),
+    SamplingPlan.FixedBy(dose));
+
+var totalDose = IntegerStatistics.Create(6, [0, 0, 0, 5, 0, 20]);
+if (ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper)
+    is ExactResult.Complete { Test: var trend } search)
+{
+    // 21 18 85 0.0087
+    Console.WriteLine($"{search.TableCount} {trend.OutcomeCount} {trend.IntegerStatistic} {trend.PValue:F4}");
+}
+```
+
+```fsharp
+let dose = TableAxis.Create("dose", [| 0; 5; 20 |])
+let improved = TableAxis.Create("improved", [| "no"; "yes" |])
+let trial = CountTable.Create([| dose; improved |], [| 5L; 0L; 4L; 1L; 1L; 4L |])
+
+let noEffect =
+    LogLinearSpec.Create(trial, GeneratorSet.Maximal(Generator.Of(dose), Generator.Of(improved)), SamplingPlan.FixedBy(dose))
+
+let totalDose = IntegerStatistics.Create(6, ReadOnlySpan [| 0L; 0L; 0L; 5L; 0L; 20L |])
+
+match ExactConditional.Compare(ConditionalProblem.Create(noEffect), totalDose, ExactTail.Upper) with
+| :? ExactResult.Complete as search ->
+    let trend = search.Test
+    // 21 18 85 0.0087
+    printfn $"{search.TableCount} {trend.OutcomeCount} {trend.IntegerStatistic.Value} %.4f{trend.PValue}"
+| _ -> ()
+```
+
+- **Direction.** With one added statistic, `ExactTail.Upper` looks for more improvement at higher doses. `Lower`,
+  `Doubled` and `ProbabilityOrder` are the other choices.
+- **Two models.** `Compare(reduced, full)` takes two `LogLinearSpec` values and compares the totals of the larger one.
+  It orders them by probability, because several totals have no single direction. The larger model must contain the
+  smaller one.
+- **Fractions.** Scores such as 1/3 go in `IntegerStatistics.FromRatios`, which makes them whole without rounding. There
+  is no version for floating-point scores, because rounding would decide which tables tie.
+- **The whole distribution.** `Enumerate` and then `GroupBy` give the probability of each value. `Test` on the result
+  gives the same p-value as `Compare`.
+- **Tables and groups differ.** The order of the groups can give another p-value than the order of the tables. The first
+  asks about the added statistics, and the second about any difference from the smaller model.
+
+### Limits on the search
+
+The number of tables grows fast. Two factors with four levels each and 24 observations can share their totals with
+34,000 tables. The `EnumerationBudget` stops a search after 1,000,000 states or 256 MiB. A state is the start, or a
+value tried in a cell that has more than one possible value. If a search stops, the result is a `Failure` with no
+p-value. The tables that it found so far say nothing about the rest. If the token is canceled, the call throws
+`OperationCanceledException` instead.
+
+`EnumerationError` also covers problems that no budget can solve. `NoTable` means that the margins contradict each
+other, or that only fractions satisfy them. `InfiniteSupport` means that the fixed sums allow counts of any size.
+`UnprovenSupport` means that the check for this gave up. That can happen if no single sum limits more than 256 of the
+cells, or if there are more than 128 independent sums.
+
+Without an offset, the weights are whole numbers, so every tie is found and each probability is rounded only once. With
+an offset, the weights are rounded. If the order is that of the probabilities, the test then counts a table as a tie if
+rounding could hide one, and `UnresolvedProbability` gives the total probability of those tables. This also applies to
+counts so large that a weight would need more than about 80,000 digits. The other orders and tails never leave a tie in
+doubt.
+
+## Fit a response with several classes
+
+Use one row per profile, with the class counts in the order of the class axis. For example, the first group below
+has two Yes, three No and five Undecided responses. The design can include continuous predictors. For a count table
+use `CategoricalResponseSpec.FromTable` to match the profiles to the design.
+
+```csharp
+using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+
+var choice = TableAxis.Create<string>("choice", ["Yes", "No", "Undecided"]);
+var counts = Response.Multinomial([[2, 3, 5], [5, 4, 6]]);
+var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
+var spec = CategoricalResponseSpec.Create(choice, counts, design);
+var fit = MultinomialLogit.Fit(spec, referenceClass: 2).GetFitOrThrow();
+var odds = fit.LogOdds(design, 0, 1); // log(2/3) and log(5/4)
+var decided = BinaryComparison.Pool(spec, [0, 1], [2]).GetFitOrThrow();
+var stages = ContinuationRatio.Fit(spec, [2, 0, 1]).GetFitOrThrow();
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Tables
+
+let choice = TableAxis.Create("choice", [| "Yes"; "No"; "Undecided" |])
+let counts = Response.Multinomial(ReadOnlySpan [| [| 2; 3; 5 |]; [| 5; 4; 6 |] |])
+let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.; 1. |]).Build()
+let spec = CategoricalResponseSpec.Create(choice, counts, design)
+let fit = MultinomialLogit.Fit(spec, referenceClass = 2).GetFitOrThrow()
+let odds = fit.LogOdds(design, 0, 1)
+let decided = BinaryComparison.Pool(spec, ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| 2 |]).GetFitOrThrow()
+let stages = ContinuationRatio.Fit(spec, ReadOnlySpan [| 2; 0; 1 |]).GetFitOrThrow()
+```
+
+`Predict` returns probabilities in axis order, one row at a time. Use `design.Schema` to transform new data. A row with
+no trials adds no information or degrees of freedom. You can predict there if its logits are finite. Before using
+estimates, check for missing data, rank deficiency, separation and failure to converge. The dense joint solver allows
+256 MiB of numerical workspace and 100 steps.
+
+- **Joint nominal fit.** By default each class except the reference gets its own coefficients on every design
+  column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
+  uses the full covariance across classes and rows. Changing the reference preserves predictions for the
+  unrestricted design. With restrictions, changing the reference can change the model.
+- **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
+  successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
+  Undecided with decided, then the second compares Yes with No among those who decided. The product of the
+  conditional likelihoods includes all multinomial constants. `OneVsRest.Fit` gives separate binary results
+  whose probabilities need not sum to one.
+- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds
+  of a response at or below each cut as a threshold plus a common linear predictor. The thresholds replace
+  any design intercept. `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction
+  to the training rows and a finite set of additional rows. The cuts must stay ordered on all those rows, including
+  empty profiles. An optimum on a crossing boundary gives no regular fit. `CumulativeLogit.Separate` fits each
+  partition on its own. The fitted curves may cross.
+- **Retrospective samples.** When class totals are fixed, include an intercept and use `RetrospectiveLogit.Fit`.
+  `Partial` models sample class given profile. The extended likelihood gives each observed profile a free intercept.
+  Eliminating it gives the same slopes. `ProfileProbabilities()` gives profile probabilities within each class. Empty
+  profiles have zero probability. `PopulationContrast` removes the log sample size ratio and adjusts covariance for
+  fixed class totals. At new rows `Allocate` weights each class probability by its prior divided by the class total,
+  then normalizes. Only known sampling fractions identify population intercepts through this API.
 
 ## Map a two-way table
 
@@ -1006,8 +1441,84 @@ which gives the residual of 7.76.
 - **Order.** Row *i* of each result is level *i* of its axis. A row or column with no counts has no percentages, so a table
   that has one is refused. With `OmitEmptyLevels`, it keeps its position and its coordinates are undefined (`NaN`).
 - **Impossible cells.** Independence expects some counts in every cell. A table with an impossible cell is refused.
-- **More than two axes.** Use `Project` to add up the table over the others. The map then describes that sum, which can
-  hide or reverse a pattern within them.
+- **More than two axes.** `MultipleCorrespondenceAnalysis` maps the levels of all axes. Or use `Project` to add up the
+  table over the others. The map then describes that sum, which can hide or reverse a pattern within them.
+
+### Map several factors
+
+`MultipleCorrespondenceAnalysis` maps three or more factors at once. It gives a point to every category of every factor,
+and to every combination of categories in the data. This example has how 240 people travel to work, where they live and
+their hours. The counts are invented.
+
+```csharp
+var transport = TableAxis.Create<string>("transport", ["car", "bicycle", "train"]);
+var home = TableAxis.Create<string>("home", ["city", "suburb", "country"]);
+var hours = TableAxis.Create<string>("hours", ["full time", "part time"]);
+var workers = CountTable.Create([transport, home, hours],
+    [4, 2, 30, 12, 38, 14, 26, 18, 8, 10, 3, 5, 22, 4, 28, 6, 8, 2]);
+
+var indicator = CompleteIndicator.FromTable(workers);
+var plane = MultipleCorrespondenceAnalysis.Fit(indicator, new MapOptions { MaxDimensions = 2 });
+foreach (var value in plane.SingularValues)
+    Console.Write($"{value * value:F2} "); // 0.52 0.42 0.33 0.24 0.15
+Console.WriteLine();
+var places = plane.Categories.Principal;
+for (var column = 0; column < indicator.ColumnCount; column++)
+{
+    var axis = indicator.Axes[indicator.AxisByColumn[column]];
+    var level = axis.Levels<string>().Keys[indicator.LevelByColumn[column]];
+    Console.WriteLine($"{level}: {places[column, 0]:F2} {places[column, 1]:F2}");
+}
+// car: -0.95 -0.40
+// bicycle: 1.16 -0.66
+// train: 0.20 1.23
+// city: 1.18 -0.02
+// suburb: -0.24 0.55
+// country: -0.96 -0.71
+// full time: -0.16 0.40
+// part time: 0.37 -0.92
+```
+
+```fsharp
+let transport = TableAxis.Create("transport", [| "car"; "bicycle"; "train" |])
+let home = TableAxis.Create("home", [| "city"; "suburb"; "country" |])
+let hours = TableAxis.Create("hours", [| "full time"; "part time" |])
+let journeys = [| 4L; 2L; 30L; 12L; 38L; 14L; 26L; 18L; 8L; 10L; 3L; 5L; 22L; 4L; 28L; 6L; 8L; 2L |]
+let indicator = CompleteIndicator.FromTable(CountTable.Create([| transport; home; hours |], journeys))
+
+let plane = MultipleCorrespondenceAnalysis.Fit(indicator, MapOptions(MaxDimensions = Nullable 2))
+
+for value in plane.SingularValues do
+    printf $"%.2f{value * value} " // 0.52 0.42 0.33 0.24 0.15
+
+printfn ""
+let places = plane.Categories.Principal
+
+for column in 0 .. indicator.ColumnCount - 1 do
+    let axis = indicator.Axes[indicator.AxisByColumn[column]]
+    let level = axis.Levels<string>().Keys[indicator.LevelByColumn[column]]
+    printfn $"{level}: %.2f{places[column, 0]} %.2f{places[column, 1]}" // The same points as in C#
+```
+
+The first dimension has cars and the country at one end, and bicycles and the city at the other. The second has trains,
+suburbs and full-time hours at one end.
+
+- **How much is a lot.** With three factors that are not related at all, every dimension would have an inertia of 1/3.
+  Look at the dimensions above that, which are the first two here. The total is always (J − Q)/Q for J categories of Q
+  factors, so it says nothing about the data.
+- **Rare categories.** A category that n of N people have is at a squared distance of N/n − 1 from the center. So a rare
+  one is always far out. Check its `Contributions` before you read much into a dimension.
+- **Only pairs count.** The category points depend on the two-way tables alone, which `CrossProducts` returns. Suppose
+  that people answer three yes-or-no questions, and each person says yes to none or two of them. Two answers then decide
+  the third. Yet if the four possible sets of answers are equally common, every two-way table has equal counts, as for
+  answers at random. The category points are the same too. To look for a relation between three factors, fit a
+  log-linear model.
+- **Rows of data.** `CompleteIndicator.FromRows` takes the position of each level, with −1 for a missing one.
+  `MissingLevels` says whether to refuse it, leave out the row, or give the factor a category for missing levels.
+  Leaving out rows can change the picture if the missing answers have a pattern.
+- **Repeated rows.** Rows with the same categories have the same point. `Merge` puts them together, which takes less
+  time and memory. `RowByInput` finds the row of each person.
+- **Unused levels.** A level that nobody has is refused, unless `OmitEmptyLevels` leaves it out.
 
 ## Workspace
 
@@ -1029,19 +1540,32 @@ once. That is below the estimate for the fit, so it has no limit of its own. It 
 they return `TableWlsResult.Failure` with `WorkspaceLimit` and the number of bytes, before they allocate an array for the
 cells.
 
-`Ipf.Fit` needs no design matrix for a table without impossible cells. For N cells, of which m are possible, and g
-margins with t totals in all, it counts 2m + N + 3t doubles, m(1 + g) indices of four bytes and m + 2t flags of one
-byte. That is about 37 MB for 1,000 × 1,000 cells and the two margins of one axis. If some cells are impossible, the fit
-needs the design matrix to count the parameters, and the estimate then includes the one for `LogLinear`.
+For N cells, of which m are possible, and g margins with t totals in all and at most L in any margin, `Ipf.Fit` counts
+2m + N + t + 3L doubles, m(1 + g) + g four-byte indices and m + 2t one-byte flags. That is about 37 MB for a complete
+1,000 × 1,000 table with row and column totals.
+
+The fit needs no design matrix if the possible cells are every combination of some levels, as when only whole rows
+or columns are missing. Otherwise, add the larger of the estimates for the design matrix and the exact check of
+dependent totals. The latter uses [SupportWorkspace](SupportWorkspace.cs) with the number of candidate columns as
+the limit on independent equations.
+
+When no design matrix is needed, the fit can subtract large offsets exactly with integers. If the spacing between
+adjacent doubles at any possible cell's offset exceeds 10⁻¹², add L four-byte indices and one integer per possible
+cell. Allow 16 bytes per integer plus space for 2,098 + g bits, rounded up to whole 64-bit words.
+
+For a [fit on the boundary](#fit-on-the-boundary), `MaxWorkspaceBytes` limits the sum of the estimates for the full
+and reduced tables. The search for forced zeros comes first and frees its storage. It must stay within the same
+limit and within `SupportOptions.MaxWorkspaceBytes`.
 
 `MatrixIpf.Fit` with m rows and c columns budgets 6mc + 16(m + c) doubles for the scaled design, singular value
 decomposition, constraint checks and sweep buffers. As for `Ipf.Fit`, the error history takes one more double per sweep.
 
-A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. It estimates the arrays for the residuals, the
-decomposition and the result before it makes them, and refuses the table if they need more. A smaller `MaxDimensions` lowers
-the estimate. A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about
-160 MB. It took about 10 seconds on one machine, because the time grows faster than the memory. The cancellation token has
-no effect during the decomposition, which is most of that time.
+A map has the same default limit, in `MapOptions.MaxWorkspaceBytes`. All maps check the estimated space for residuals,
+the decomposition and the result before allocating residuals. A two-way map that omits empty levels first checks a lower
+bound before allocating the margins, then uses them to count the active levels.
+
+A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about 160 MB.
+A smaller `MaxDimensions` can lower the estimate. The cancellation token has no effect during the decomposition.
 
 `SupportAnalysis` keeps one row for each independent equation, and one column for each possible cell, each row and the
 total. That is at most 128 × 385 whole numbers at the default limits, or 394 kB as Int64. If a number does not fit in
@@ -1056,6 +1580,15 @@ Int64, the search starts again with `BigInteger`, which needs more memory and ti
 
 A mask can leave few possible cells in a very large table. `MaxCells` allows that, but the 40 bytes for each cell of the
 full table still limit its size. The estimate leaves out the separate array in which a `BigInteger` keeps a large number.
+
+`EnumerationBudget.MaxWorkspaceBytes` limits the same kind of estimate for `ExactConditional`. The search starts with 64
+bytes for each weight that is not zero in a fixed sum, 256 for each possible cell and each sum, and 16 for each cell of
+the full table. It adds 16 for each cell and each sum whenever it goes one choice deeper. With an offset, the logs take
+16 for each count that a cell can have. The Pearson statistic and the deviance take 96 bytes for each cell and 8 more
+for each margin in its fitted count. If two Pearson statistics are too close for doubles, whole numbers settle the
+order, and each cell can need one with the digits of every fitted count. `Enumerate` also keeps each table and its
+weight. `Compare` keeps each group, the added statistics, and up to 48 bytes for each cell in each sum to check that
+they are new. On one machine a search of a million states took between one and three seconds.
 
 [contrast]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/compare-profiles.html
 [table]: https://axiotypic.github.io/axiotypic-dotnet/guides/modeling/tabulate-counts.html#compile-a-hierarchical-count-model

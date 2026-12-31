@@ -13,11 +13,11 @@ public closed partial class Response
 
     /// <summary>Copies binary outcomes, retaining missing coordinates.</summary>
     public static BinomialResponse Bernoulli<T>(ReadOnlySpan<T> outcomes) where T : struct, INumberBase<T>
-        => new(Counts.Read("successes", outcomes), 1);
+        => new(Counts.Read("successes", outcomes), 1, nameof(outcomes));
 
     /// <summary>Snapshots a binary series with one trial per row.</summary>
     public static BinomialResponse Bernoulli<T>(IReadOnlySeries<T> outcomes) where T : struct, INumberBase<T>
-        => new(Counts.Read("successes", outcomes), 1);
+        => new(Counts.Read("successes", outcomes), 1, nameof(outcomes));
 
     /// <summary>Copies successes and a trial count per row. A row without trials has a count of zero for both.</summary>
     public static BinomialResponse Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)

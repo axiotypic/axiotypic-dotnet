@@ -35,17 +35,47 @@ var pooled = new Model();
 pooled.Observe("y", new Normal(pooled.Parameter("mean", new Normal(0, 1)), 1), [0.5, 1.5, 1.0]);
 pooled.Observe("visits", new Poisson(pooled.Parameter("rate", new HalfNormal(2))), Response.Poisson([1, 2, 0, 3]));
 var intercept = pooled.Sample(new NutsOptions(17) { Chains = 2, Warmup = 100, Draws = 50 });
+// The first two elements have opposite one-sided limits. There is no design schema.
+var limited = new Model();
+var locations = Truncated.ByRow(new Normal(0, 1), [1, double.NegativeInfinity, -2], [double.PositiveInfinity, -1, 2]);
+var means = limited.Parameter("location", locations, new Dimension("site", 3));
+// With only one report per site, assume the standard deviation of the measurement error is close to 2.
+var noise = limited.Parameter("noise", new Truncated(new Normal(2, 0.25), lower: 0.25));
+limited.Observe("y", new Normal(means, noise), [ValueRange.Above(1), ValueRange.Below(-1), new ValueRange(0.5)]);
+var selected = limited.Sample(new NutsOptions(31) { Chains = 2, Warmup = 200, Draws = 100 });
 var likelihoods = new Dictionary<string, PointwiseLogLikelihood[]>
 {
     ["scored"] = [scored.LogLikelihood(fit, "y")],
+    ["limited"] = [limited.LogLikelihood(selected, "y")],
     ["pooled"] = [pooled.LogLikelihood(intercept, "y"), pooled.LogLikelihood(intercept, "visits").ByGroup([8, -3, 8, -3])],
 };
 
 // Odd chains, and 201 draws in all, so that a quantile at 5% falls on a draw.
 var dimensions = Dimensions().Sample(new NutsOptions(5) { Chains = 3, Warmup = 200, Draws = 67 });
+var normal = new Model();
+normal.Parameter("location", new Normal(0, 1));
+var shares = new Model();
+var mode = new Dimension("mode", ["sign", "speech", "both"]);
+var p = shares.Proportions("p", new Dirichlet(2, 3, 4), mode);
+shares.Observe("words", new Multinomial(p), Response.Multinomial([[10, 20, 30]]));
+var grouped = new Model();
+var children = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "child"), ["A", "B"]);
+var byChild = grouped.ProportionsBy("p", new Dirichlet(2, 3, 4), children, mode);
+grouped.Observe("words", new Multinomial(byChild, children), Response.Multinomial([[1, 0, 2], [2, 2, 1], [3, 1, 0]]));
+
+// The rows of the second table have no groups, so the file has only those of its columns.
+var tables = new Model();
+var years = GroupIndex.Create(Series.Create([2024, 2025], name: "year"), [2024, 2025]);
+var sizes = GroupIndex.Create(Series.Create(["small", "large", "medium"], name: "size"), ["small", "medium", "large"]);
+var both = tables.ZeroSumTable("both", 1, Dimension.ForGroups(years), Dimension.ForGroups(sizes));
+var one = tables.ZeroSumTable("one", 1, new Dimension("wave", 2), Dimension.ForGroups(sizes));
+tables.Observe("y", new Normal(both.Values + one.Values, 1), [1, 2, 3, 2, 1, 0]);
 var draws = new Dictionary<string, ParameterDraws>
 {
     ["prior"] = Mixed().SamplePrior(60, 11),
+    ["normal"] = normal.SamplePrior(60, 11),
+    ["shares"] = shares.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
+    ["grouped"] = grouped.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
     ["hierarchical"] = Hierarchical().Sample(new NutsOptions(123) { Chains = 4, Warmup = 500, Draws = 200 })
         .Keep("beta", "school.intercept.scale", "school.correlation", "school.intercept.effect", "school.slope1.effect",
             "school.slope2.effect"),
@@ -60,6 +90,8 @@ var draws = new Dictionary<string, ParameterDraws>
     ["bounded"] = Bounded().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["curve"] = Curve().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["counts"] = Counts().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
+    ["limited"] = selected.WithLogLikelihoods(likelihoods["limited"]),
+    ["table"] = tables.Sample(new NutsOptions(1596) { Chains = 2, Warmup = 100, Draws = 30 }),
 };
 
 var names = args.Skip(1).ToHashSet();

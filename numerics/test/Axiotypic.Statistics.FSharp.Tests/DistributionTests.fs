@@ -142,6 +142,28 @@ let ``a hypergeometric distribution answers questions about draws without replac
     |> ignore
 
 [<Fact>]
+let ``a negative binomial distribution answers questions about counts that vary more`` () =
+    let visits = NegativeBinomialDistribution(mean = 6., precision = 3.)
+    Assert.Equal(3., visits.Precision)
+    Assert.Equal(18., visits.Variance, 1e-14)
+    // Three successes have probability 1/27. Each probability is the one before it times (k + 2) / k and 2/3.
+    let next p k = p * float (k + 2) / float k * (2. / 3.)
+    let probabilities = Array.scan next (1. / 27.) [| 1..200 |]
+    Assert.Equal(probabilities[0], visits.Probability 0, 1e-15)
+    Assert.Equal(probabilities[10], visits.Probability 10, 1e-15)
+    Assert.Equal(Array.sum probabilities[11..], visits.UpperProbability 10, 1e-15)
+    Assert.Equal(19, visits.UpperQuantile 0.01)
+
+    let years = visits.Sample(1000, Philox(seed = 42))
+    let rng = Philox(seed = 42)
+    Assert.Equal<int>(Array.init 1000 (fun _ -> visits.Sample rng), years)
+    Assert.All(years, fun count -> Assert.True(count >= 0))
+
+    Assert.Throws<System.ArgumentOutOfRangeException>(fun () ->
+        NegativeBinomialDistribution(mean = 6., precision = 0.) |> ignore)
+    |> ignore
+
+[<Fact>]
 let ``log probabilities compare two distributions on the same counts`` () =
     let counts = [| 3; 0; 5; 300 |]
     let logLikelihood (d: DiscreteDistribution) = counts |> Array.sumBy d.LogProbability
@@ -163,3 +185,12 @@ let ``multinomial groups keep their totals and independent streams`` () =
     Assert.Equal<int>(sample, product.SampleByGroup(seed = 42UL, run = 7L))
     Assert.Throws<System.ArgumentException>(fun () -> second.Conditional(1, System.ReadOnlySpan [| 0 |]) |> ignore)
     |> ignore
+
+[<Fact>]
+let ``The studentized range takes the number of groups and the degrees of freedom`` () =
+    let range = StudentizedRangeDistribution(groups = 3, degreesOfFreedom = 12.)
+    Assert.Equal((3, 12.), (range.Groups, range.DegreesOfFreedom))
+
+    // SciPy 1.18.1 gives 3.772928965727.
+    Assert.Equal(3.772928965727, range.UpperQuantile 0.05, 1e-9)
+    Assert.Equal(0.05, range.UpperProbability(range.UpperQuantile 0.05), 1e-14)

@@ -1,0 +1,346 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Statistics.Regression;
+using static Axiotypic.Statistics.Categorical.Tests.LogLinearTests;
+
+namespace Axiotypic.Statistics.Categorical.Tests;
+
+public sealed class ResponseFitTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    internal static void AllNear(ReadOnlySpan<double> expected, ReadOnlySpan<double> actual)
+    {
+        Assert.Equal(expected.Length, actual.Length);
+        for (var i = 0; i < actual.Length; i++)
+            Near(expected[i], actual[i]);
+    }
+
+    internal static void CheckOpinion(CountTable table, string model, int df, double deviance, ReadOnlySpan<double> expected)
+    {
+        var spec = OpinionSpec(table, model);
+        var fit = MultinomialLogit.Fit(spec, 2, cancellationToken: Token).GetFitOrThrow();
+        var other = MultinomialLogit.Fit(spec, 0, cancellationToken: Token).GetFitOrThrow();
+        Assert.Equal(df, fit.DegreesOfFreedom);
+        Assert.Equal(48 - df, fit.Rank);
+        Near(deviance, fit.Deviance);
+        Near(deviance, other.Deviance);
+        var p = fit.Predict(spec.Design);
+        AllNear(p, other.Predict(spec.Design));
+        for (var i = 0; i < 24; i++)
+        {
+            var total = 0L;
+            for (var c = 0; c < 3; c++)
+            {
+                var cell = i / 6 * 18 + c * 6 + i % 6;
+                total += table.Counts[cell];
+                Near(expected[cell], spec.Response.Trials[i] * p[i * 3 + c]);
+            }
+            Assert.Equal(total, spec.Response.Trials[i]);
+        }
+        var odds = AdjacentLogit.Contrast(fit, spec.Design, 0);
+        var rebased = other.LogOdds(spec.Design, 0, 1);
+        for (var i = 0; i < 24; i++)
+        {
+            Near(Math.Log(p[3 * i] / p[3 * i + 1]), odds.Values[i]);
+            Near(odds.Values[i], rebased.Values[i]);
+            for (var j = 0; j < 24; j++)
+                Near(odds.Covariance[i, j], rebased.Covariance[i, j]);
+        }
+    }
+
+    private static CategoricalResponseSpec OpinionSpec(CountTable table, string model, bool trend = false, bool tied = false)
+    {
+        var rows = Enumerable.Range(0, 24).ToArray();
+        var design = new DesignMatrixBuilder(24).Intercept();
+        var r = rows.Select(i => i / 12).ToArray();
+        var s = rows.Select(i => i / 6 % 2).ToArray();
+        var a = rows.Select(i => i % 6).ToArray();
+        if (model.Contains('R', StringComparison.Ordinal))
+            design.Continuous<int>("region", tied ? [.. rows.Select(i => r[i] * (1 - s[i]))] : r);
+        if (model.Contains('S', StringComparison.Ordinal))
+            design.Continuous<int>("sex", s);
+        if (model.Contains('A', StringComparison.Ordinal))
+        {
+            if (trend)
+                design.Continuous<int>("age", a);
+            else
+                design.Categorical<int>("age", a, [0, 1, 2, 3, 4, 5]);
+        }
+        if (!tied && model.Contains("RS", StringComparison.Ordinal))
+            design.Interaction("region", "sex");
+        if (model.Contains("ROA", StringComparison.Ordinal))
+            design.Interaction("region", "age");
+        if (model.Contains("SOA", StringComparison.Ordinal))
+            design.Interaction("sex", "age");
+        return CategoricalResponseSpec.FromTable(table, table.Axes[2], design.Build());
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false, 15, 199.90928947726252)]
+    [InlineData(true, false, false, false, 15, 106.95182096953457)]
+    [InlineData(true, false, false, true, 16, 112.35704794189250)]
+    [InlineData(false, true, false, false, 19, 219.29849460909819)]
+    [InlineData(false, false, true, false, 16, 207.99616216506556)]
+    [InlineData(false, true, true, false, 20, 227.68565840872020)]
+    public void C16PoolingAndDiscardingGiveDifferentExperiments(bool decided, bool trend, bool tied,
+        bool additive, int df, double deviance)
+    {
+        var spec = OpinionSpec(IpfTests.Opinion(), additive ? "RO SO OA" : "RSO OA", trend, tied);
+        var binary = decided ? BinaryComparison.Pool(spec, [0, 1], [2], Token) : BinaryComparison.Pool(spec, [0], [1], Token);
+        var fit = binary.GetFitOrThrow();
+        Assert.Equal(df, fit.DegreesOfFreedom);
+        Near(deviance, fit.Deviance);
+    }
+
+    [Fact]
+    public void C16StageConstantsAndDeviancesGiveOneJointLikelihood()
+    {
+        var spec = OpinionSpec(IpfTests.Opinion(), "RSO OA");
+        int[] order = [2, 0, 1];
+        var fit = ContinuationRatio.Fit(spec, order, Token).GetFitOrThrow();
+        order[0] = 1;
+        Assert.Equal([2, 0, 1], fit.Order.ToArray());
+        var p = fit.Predict(spec.Design);
+        var logMass = 0.0;
+        var deviance = 0.0;
+        for (var i = 0; i < 24; i++)
+        {
+            var n = spec.Response.Trials[i];
+            var undecided = spec.Response.Counts[3 * i + 2];
+            Assert.Equal(n, ((BinomialResponse)fit.Stages[0].Specification.Response).Trials[i]);
+            Assert.Equal(n - undecided, ((BinomialResponse)fit.Stages[1].Specification.Response).Trials[i]);
+            Near(1, p[3 * i] + p[3 * i + 1] + p[3 * i + 2]);
+            logMass += LogFactorial(n);
+            for (var c = 0; c < 3; c++)
+            {
+                var y = spec.Response.Counts[3 * i + c];
+                logMass += y * Math.Log(p[3 * i + c]) - LogFactorial(y);
+                deviance += 2 * y * Math.Log(y / (n * p[3 * i + c]));
+            }
+        }
+        Near(logMass, fit.LogLikelihood);
+        Near(deviance, fit.Deviance);
+        Near(199.90928947726252 + 106.95182096953457, fit.Deviance);
+        var separate = OneVsRest.Fit(spec, Token);
+        var sum = separate.Sum(result => result.GetFitOrThrow().FittedValues[0]);
+        Assert.True(Math.Abs(sum - 1) > 1e-5);
+    }
+
+    internal static double LogFactorial(int n) => Enumerable.Range(1, n).Sum(i => Math.Log(i));
+
+    [Fact]
+    public void EachPartitionKeepsItsOwnCountsAndDropsOnlyEmptyRiskSets()
+    {
+        var spec = Example([[1, 2, 3, 4], [0, 0, 0, 0], [0, 0, 5, 0], [4, 3, 2, 1], [7, 0, 0, 0]]);
+        var singles = OneVsRest.Fit(spec, Token);
+        var cumulative = CumulativeLogit.Separate(spec, Token);
+        var stages = ContinuationRatio.Fit(spec, [2, 0, 3, 1], Token).GetFitOrThrow().Stages;
+
+        int[] totals = [10, 5, 10, 7];
+        Check(singles[0].GetFitOrThrow(), [1, 0, 4, 7], totals);
+        Check(singles[1].GetFitOrThrow(), [2, 0, 3, 0], totals);
+        Check(singles[2].GetFitOrThrow(), [3, 5, 2, 0], totals);
+        Check(singles[3].GetFitOrThrow(), [4, 0, 1, 0], totals);
+        Check(cumulative[0].GetFitOrThrow(), [1, 0, 4, 7], totals);
+        Check(cumulative[1].GetFitOrThrow(), [3, 0, 7, 7], totals);
+        Check(cumulative[2].GetFitOrThrow(), [6, 5, 9, 7], totals);
+        Check(stages[0], [3, 5, 2, 0], totals);
+        Check(stages[1], [1, 4, 7], [7, 8, 7]);
+        Check(stages[2], [4, 1], [6, 4]);
+
+        static void Check(BinomialFit fit, int[] events, int[] trials)
+        {
+            var response = (BinomialResponse)fit.Specification.Response;
+            Assert.Equal(events, response.Successes.ToArray());
+            Assert.Equal(trials, response.Trials.ToArray());
+        }
+    }
+
+    internal static CategoricalResponseSpec Example(int[][] counts, double[]? x = null)
+    {
+        var axis = IpfTests.Axis("choice", counts[0].Length);
+        var design = new DesignMatrixBuilder(counts.Length).Intercept();
+        if (x != null)
+            design.Continuous<double>("x", x);
+        return CategoricalResponseSpec.Create(axis, Response.Multinomial(counts), design.Build());
+    }
+
+    internal static DesignMatrix At(CategoricalResponseSpec spec, params double[] x) =>
+        spec.Design.Schema.Transform(DataFrame.Create(Series.Create(x, name: "x")));
+
+    [Fact]
+    public void C15InformationIncludesTheOffDiagonalBlocksAndTheReferenceUncertainty()
+    {
+        var spec = Example([[2, 3, 5], [4, 6, 10]]);
+        var fit = MultinomialLogit.Fit(spec, 2, cancellationToken: Token).GetFitOrThrow();
+        AllNear([0, 0], fit.Score);
+        Near(30 * 0.2 * 0.8, fit.Information[0, 0]);
+        Near(-30 * 0.2 * 0.3, fit.Information[0, 1]);
+        Near(fit.Information[0, 1], fit.Information[1, 0]);
+        Near(1.0 / 6 + 1.0 / 15, fit.Covariance[0, 0]);
+        Near(1.0 / 15, fit.Covariance[1, 0]);
+        Near(1.0 / 6 + 1.0 / 9, fit.LogOdds(spec.Design, 0, 1).Covariance[0, 1]);
+    }
+
+    [Fact]
+    public void AClassTotalCanExceedInt32WhileAnObservedClassHasJustOneTrial()
+    {
+        var spec = Example([[1, 1_500_000_000], [0, 1_500_000_000]]);
+        var fit = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        Assert.Equal([1L, 3_000_000_000L], fit.ClassTotals.ToArray());
+        Near(Math.Log(3e9), fit.Partial.Coefficients[0]);
+        Near(-Math.Log(2), fit.ExtendedLogLikelihood - 0.5 * Math.Log(2 / (Math.PI * 3e9)));
+        AllNear([0.5, 0.5, 0.5, 0.5], fit.Allocate(spec.Design, [1, 1]));
+    }
+
+    [Fact]
+    public void C37TwoClassesAgreeWithGroupedLogisticIncludingCovarianceAndConstants()
+    {
+        var spec = Example([[4, 6], [7, 13], [8, 4], [1, 0]], [-2, 0, 1, 1.5]);
+        var binary = BinaryComparison.Pool(spec, [0], [1], Token).GetFitOrThrow();
+        var nominal = MultinomialLogit.Fit(spec, 1, cancellationToken: Token).GetFitOrThrow();
+        var ordinal = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        foreach (var fit in new[] { nominal, ordinal })
+        {
+            Near(binary.LogLikelihood, fit.LogLikelihood);
+            Near(binary.Deviance, fit.Deviance);
+            Assert.Equal(binary.DegreesOfFreedom, fit.DegreesOfFreedom);
+            AllNear(binary.Coefficients.AsReadOnlySpan(), fit.Coefficients);
+            for (var j = 0; j < 2; j++)
+                for (var h = 0; h < 2; h++)
+                    Near(binary.Covariance[j, h], fit.Covariance[j, h]);
+        }
+    }
+
+    [Fact]
+    public void C37ShiftingThePredictorPreservesSlopeAndContrastCovariance()
+    {
+        const double shift = 1_000_000;
+        var spec = Example([[2, 3], [3, 2]], [shift, shift + 1]);
+        var nominal = MultinomialLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var ordinal = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var adjacent = AdjacentLogit.Fit(spec, Token).GetFitOrThrow();
+        // The two independent logits have variance 1/2 + 1/3 each. Their difference is the slope.
+        const double variance = 5.0 / 6;
+        foreach (var fit in new[] { nominal, ordinal, adjacent })
+        {
+            Near(2 * variance, fit.Covariance[1, 1]);
+            Near(-(2 * shift + 1) * variance, fit.Covariance[0, 1]);
+            Near(((shift + 1) * (shift + 1) + shift * shift) * variance, fit.Covariance[0, 0]);
+            Near((2 * shift + 1) / variance, fit.Information[0, 1]);
+            Near((2 * shift + 1) * Math.Log(1.5), Math.Abs(fit.Coefficients[0]));
+            var odds = fit.LogOdds(spec.Design, 1, 0);
+            AllNear([Math.Log(1.5), -Math.Log(1.5)], odds.Values);
+            Near(variance, odds.Covariance[0, 0]);
+            Near(0, odds.Covariance[0, 1]);
+            Near(variance, odds.Covariance[1, 1]);
+        }
+
+        var retrospective = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var ratios = retrospective.PopulationContrast(spec.Design, 1, 0);
+        Near(variance - 0.4, ratios.Covariance[0, 0]);
+        Near(-0.4, ratios.Covariance[0, 1]);
+
+        // The intercept can come after the slope, or be absent in a restricted class.
+        var reversed = MultinomialLogit.Fit(spec, 0, [[], [1, 0]], Token).GetFitOrThrow();
+        Near(2 * variance, reversed.Covariance[0, 0]);
+        var restricted = Example([[2, 1], [4, 1]], [1, 2]);
+        var slopeOnly = MultinomialLogit.Fit(restricted, 1, [[1], []], Token).GetFitOrThrow();
+        Near(Math.Log(2), slopeOnly.Coefficients[0]);
+    }
+
+    [Fact]
+    public void C15MissingTrialsHaveNoWeightAndPredictionsCanHaveLargeLogits()
+    {
+        var spec = Example([[2, 3, 5], [0, 0, 0], [8, 3, 5]], [0, 99, 1]);
+        int[][] selected = [[0, 1], [0], []];
+        var fit = MultinomialLogit.Fit(spec, 2, selected, Token).GetFitOrThrow();
+        selected[0][0] = 1;
+        Assert.Equal(1, fit.DegreesOfFreedom);
+        Assert.Equal(3, fit.Rank);
+        AllNear([Math.Log(0.4), Math.Log(4), Math.Log(0.6)], fit.Coefficients);
+        var next = At(spec, 0.5, 1000, -1000);
+        AllNear([4.0 / 12, 3.0 / 12, 5.0 / 12, 1, 0, 0, 0, 3.0 / 8, 5.0 / 8], fit.Predict(next));
+        Near(1000 * Math.Log(4) + Math.Log(0.4), fit.LogOdds(next, 0, 2).Values[1]);
+        Assert.Throws<ArgumentException>(() => fit.Predict(Example([[2, 3, 5]], [0]).Design));
+        Assert.Throws<ArgumentException>(() => MultinomialLogit.Fit(spec, 2, [[1, 1], [0], []], Token));
+    }
+
+    [Fact]
+    public void AnAbsentClassCanHaveAFiniteMaximumWithoutAFreeIntercept()
+    {
+        var spec = WithoutIntercept([[1, 0], [1, 0]], [-1, 1]);
+        var nominal = MultinomialLogit.Fit(spec, 1, cancellationToken: Token).GetFitOrThrow();
+        var binary = BinaryComparison.Pool(spec, [0], [1], Token).GetFitOrThrow();
+        // The two observations contribute opposite scores at zero and information 1/4 each.
+        Near(0, nominal.Coefficients[0]);
+        Near(0, binary.Coefficients[0]);
+        Near(2, nominal.Covariance[0, 0]);
+        Near(2, binary.Covariance[0, 0]);
+        var constrained = Example([[1, 0], [1, 0]], [-1, 1]);
+        var restricted = MultinomialLogit.Fit(constrained, 0, [[], [1]], Token).GetFitOrThrow();
+        Near(0, restricted.Coefficients[0]);
+        Assert.IsType<Separated>(BinaryComparison.Pool(constrained, [0], [1], Token).Value);
+        var oneSide = WithoutIntercept([[1, 0], [1, 0]], [1, 2]);
+        Assert.IsType<Separated>(MultinomialLogit.Fit(oneSide, 1, cancellationToken: Token).Value);
+    }
+
+    [Fact]
+    public void AShortRowCanOpposeAnOtherwiseSeparatingDirection()
+    {
+        var spec = WithoutIntercept([[1, 0], [0, 1_000_000_000]], [1e13, 1]);
+        var binary = BinaryComparison.Pool(spec, [0], [1], Token).GetFitOrThrow();
+        foreach (var reference in new[] { 0, 1 })
+        {
+            var nominal = MultinomialLogit.Fit(spec, reference, cancellationToken: Token).GetFitOrThrow();
+            var sign = reference == 1 ? 1 : -1;
+            Near(1e13 * binary.Coefficients[0], sign * 1e13 * nominal.Coefficients[0]);
+            Near(1e26 * binary.Covariance[0, 0], 1e26 * nominal.Covariance[0, 0]);
+        }
+    }
+
+    private static CategoricalResponseSpec WithoutIntercept(int[][] counts, double[] x) =>
+        CategoricalResponseSpec.Create(IpfTests.Axis("choice", counts[0].Length), Response.Multinomial(counts),
+            new DesignMatrixBuilder().Continuous<double>("x", x).Build());
+
+    [Fact]
+    public void C31MissingClassesSeparationAndAliasesGiveNoEstimates()
+    {
+        var absent = Example([[4, 0, 3], [1, 0, 5]]);
+        Assert.IsType<Separated>(MultinomialLogit.Fit(absent, cancellationToken: Token).Value);
+        Assert.IsType<Separated>(CumulativeLogit.Fit(absent, cancellationToken: Token).Value);
+        Assert.IsType<Separated>(RetrospectiveLogit.Fit(absent, cancellationToken: Token).Value);
+        var singles = OneVsRest.Fit(absent, Token);
+        Assert.IsType<Separated>(singles[1].Value);
+        Assert.IsType<BinomialFit>(singles[2].Value);
+        Assert.IsType<Separated>(ContinuationRatio.Fit(absent, [0, 1, 2], Token).Value);
+        var separated = Example([[1, 0, 0], [0, 2, 3]], [-1, 1]);
+        Assert.IsType<Separated>(MultinomialLogit.Fit(separated, cancellationToken: Token).Value);
+        var alias = Example([[1, 2, 3], [2, 4, 6]], [1, 1]);
+        Assert.IsType<RankDeficient>(MultinomialLogit.Fit(alias, cancellationToken: Token).Value);
+        Assert.Throws<OperationCanceledException>(() =>
+            MultinomialLogit.Fit(absent, cancellationToken: new CancellationToken(true)));
+    }
+
+    [Fact]
+    public void C16SharedAdjacentSlopesAndEmptyRiskSets()
+    {
+        var spec = Example([[1, 1, 1], [4, 2, 1], [16, 4, 1]], [0, 1, 2]);
+        var adjacent = AdjacentLogit.Fit(spec, Token).GetFitOrThrow();
+        AllNear([0, 0, Math.Log(2)], adjacent.Coefficients);
+        Near(0, adjacent.Deviance);
+        var target = At(spec, 3);
+        AllNear([64.0 / 73, 8.0 / 73, 1.0 / 73], adjacent.Predict(target));
+        var sparse = Example([[0, 0, 3], [1, 2, 2], [2, 3, 0]]);
+        var sequential = ContinuationRatio.Fit(sparse, [2, 0, 1], Token).GetFitOrThrow();
+        Assert.Equal(2, sequential.Stages[1].ObservationCount);
+        AllNear([3.0 / 13, 5.0 / 13, 5.0 / 13], sequential.Predict(sparse.Design).AsSpan(0, 3));
+        Assert.Throws<ArgumentException>(() => ContinuationRatio.Fit(spec, [0, 0, 2], Token));
+        Assert.Throws<ArgumentException>(() => BinaryComparison.Pool(spec, [0, 1], [1, 2], Token));
+    }
+}

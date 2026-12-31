@@ -2,11 +2,12 @@
 
 [Plan and workstreams](machine-learning-plan.md) · [API](machine-learning-api.md) · [Execution](machine-learning-execution.md)
 
-`Axiotypic.MachineLearning.GaussianProcesses` fits one real response exactly, with known Gaussian observation
-noise and fixed parameters, in double precision. That fit is the reference for every later approximation.
-To compare it with [scikit-learn's GP regressor](https://scikit-learn.org/stable/modules/gaussian_process.html),
-turn off hyperparameter optimization and target normalization, match the kernel and set its training
-diagonal adjustment to the observation variance. Compare latent variances before adding query noise.
+`Axiotypic.MachineLearning.GaussianProcesses` fits one real response exactly, with known Gaussian observation noise and
+fixed parameters, in double precision. On request it [estimates one length scale](#one-length-scale). That fit is the
+reference for every later approximation. To compare it with [scikit-learn's GP
+regressor](https://scikit-learn.org/stable/modules/gaussian_process.html), turn off hyperparameter optimization and
+target normalization, match the kernel and set its training diagonal adjustment to the observation variance. Compare
+latent variances before adding query noise.
 
 The [Bayesian implementation](../bayesian/Curves.md#fit-exact-gaussian-processes)
 supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
@@ -64,15 +65,15 @@ every pair. `StationaryCovariance` requires a strictly positive variance.
 `Kernels.Exponential` and `GaussianProcessKernel.Exponential` give variance × exp(−d/ℓ) for Euclidean distance d. This is
 the Matérn kernel with smoothness 1/2. Three properties matter when you use it:
 
-* **A cusp.** The covariance falls by about variance × d/ℓ over a small distance d. It has no derivative with respect to
-  an input where two inputs coincide, and a curve has no slope anywhere. The derivatives with respect to the variance
-  and the length scale exist at every distance. The second is zero at distance zero.
-* **An autoregression in time.** At times Δ apart the process is `x[t] = α x[t−1] + e[t]`, with `α = exp(−Δ/ℓ)` and
-  innovation variance `variance × (1 − α²)`. Given the value at one time, earlier and later values are independent. For
-  one feature and no noise, two queries on opposite sides of a training point therefore have a posterior covariance of
-  zero. A joint prediction returns exactly that, but takes longer because it refines each such pair.
-* **A better condition number.** Two rows a small distance d apart have correlation 1 − d/ℓ rather than 1 − ½(d/ℓ)². The
-  training matrix is further from singular than for a squared exponential at the same spacing.
+* **A cusp.** For positive variance the covariance falls by about variance × d/ℓ over a small distance d. It has no
+  derivative with respect to an input where two inputs coincide. A sample curve almost surely has no slope anywhere.
+  The derivatives with respect to variance and length scale exist at every distance.
+* **An autoregression in time.** At times Δ apart the deviations from the mean follow `x[t] = α x[t−1] + e[t]`, with
+  `α = exp(−Δ/ℓ)` and innovation variance `variance × (1 − α²)`. Given the value at one time, earlier and later values
+  are independent. With one feature and no noise, two queries on opposite sides of a training point therefore have
+  zero posterior covariance. A joint prediction may need higher precision to recover that zero.
+* **Two nearby rows.** For d much smaller than ℓ, the correlation is about 1 − d/ℓ. A squared exponential gives about
+  1 − ½(d/ℓ)². For two distinct points this makes the exponential covariance matrix less sensitive to rounding.
 
 ## One model, several questions
 
@@ -80,11 +81,10 @@ Reference the
 [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
 package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
 provides the constant, linear, squared exponential and exponential kernels that this estimator accepts, and their sums
-and [products](#a-product-over-chosen-columns). The
-estimator uses fixed parameters and no jitter. [Another
-estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels. The
-prior mean is zero, or a line with
-[uncertain coefficients](#an-uncertain-trend). More kernels, parameter fitting and approximations for it remain
+and [products](#a-product-over-chosen-columns). The estimator uses fixed parameters and no jitter. [Another
+estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels.
+The prior mean is zero, or a line with [uncertain coefficients](#an-uncertain-trend). A third estimator [chooses one
+length scale](#one-length-scale) from the data. More kernels, fitting other parameters and approximations remain
 proposals. The example reproduces the [executable reference](machine-learning-reference.fsx) using the same `x`, `y` and
 `query` as the [ridge example](machine-learning-api.md#the-same-fit-in-both-languages).
 
@@ -151,17 +151,23 @@ other. Leaving it out of one block gives a wrong variance, and can give a negati
 separable covariance `k((s, t), (s′, t′)) = kₛ(s, s′) kₜ(t, t′)`. The [kernel
 package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#give-each-feature-its-own-kernel) has examples.
 
-* **The solver does not use the structure.** On a complete grid the training covariance is the Kronecker product
-  `Kₜ ⊗ Kₛ`, and faster methods exist. This fit treats it as any other matrix. So measurements can be missing, and the cost
-  stays O(n³) for n measurements.
-* **Range.** Two factors can each fit in a double when their product does not, and a large factor can lift a tiny one.
-  Outside the normal range the product is formed from significands and exponents, and rounds once. An exact product
-  keeps as many further bits of each factor as the other factors can multiply.
-* **Signs.** A linear factor can make a product negative. A sum then checks every term for cancellation, and not only the
-  constant and linear ones.
-* **An exponential in time is a filter.** With `kₜ = exp(−|t − t′| / ℓ)` and `φ = exp(−Δ / ℓ)` for a step `Δ`, the values
-  at all places follow `f(t + Δ) = φ f(t) + e`, where `e` has covariance `(1 − φ²) Kₛ`. The first state has covariance
-  `Kₛ`. A Kalman filter with that law gives the same means, variances and log density one time at a time.
+* **A complete grid.** With all sites together at each time, the latent covariance matrix is the Kronecker product
+  `Kₜ ⊗ Kₛ`. Grouping times by site gives `Kₛ ⊗ Kₜ`. The fit uses the same solver with or without missing measurements.
+  It takes O(n³) time for n measurements.
+* **Range.** A small factor and a large one can give a product that fits in a double even when neither factor does.
+  If a factor or partial product leaves the normal range, the kernel tracks the power of two separately. Each
+  multiplication can still round. The higher precision calculation allows for how much the other factors can enlarge
+  each rounding error.
+* **Large expressions.** Replacing `k` with `k * k` doubles the number of factors. After 40 steps a list of the
+  factors would need more than a trillion entries. An evaluation plan stores each squaring once. It tracks lower
+  and upper bounds and repeats the calculation with more bits if the bounds round differently. This keeps the
+  low bits of a shared factor that a later multiplication or subtraction may need. For example, for 65,536 copies
+  of the same scalar kernel `exp(−t)`, the plan can bound `exp(−65536 t)` directly when it can compute `t` exactly.
+* **Signs.** A linear factor can make a product negative. Two negative factors give a positive product. A sum checks
+  for cancellation when terms have opposite signs.
+* **An exponential in time is a filter.** With `kₜ = exp(−|t − t′| / ℓ)` and `φ = exp(−Δ / ℓ)` for a step `Δ`, the
+  deviations from the mean at all sites follow `f(t + Δ) = φ f(t) + e`, where `e` has covariance `(1 − φ²) Kₛ`.
+  The initial covariance is `Kₛ`. A Kalman filter gives the same means, variances and log density one step at a time.
 * **The checks.** The tests multiply out a small Kronecker product and solve it. They also run a filter written for the
   test, on complete and on irregular measurements, and compare after every step. Both agree to 10⁻¹².
 
@@ -222,13 +228,13 @@ Borrow the separation between [PTGP kernels](https://github.com/pymc-devs/ptgp/b
 Validate combinations at construction. Use a trained predictor to own reusable state.
 [One model, several questions](#one-model-several-questions) says which parts of the first target exist.
 
-| Component | First target | Extensions |
+| Component | Available for an exact fit in MachineLearning | Possible extensions |
 | --- | --- | --- |
-| Mean | Zero, or linear coefficients that are known or have a normal prior | Regression design, learned coefficients, offsets, other Bayesian mean functions |
-| Covariance | Constant, linear, squared exponential and Matérn 1/2, 3/2 and 5/2 | Periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
-| Composition | `Sum`, `Product`, `Scale`, optional `+` and `*`, active columns, shared or per-feature length scales | Named axes, parameter sharing, additive component predictions |
+| Mean | Zero, a known linear trend or a normal prior on its coefficients | Regression design, learned coefficients, offsets, other Bayesian mean functions |
+| Covariance | Constant, linear, squared exponential and exponential (Matérn 1/2) | Matérn 3/2 and 5/2 for multiple features, periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
+| Composition | `Sum` or `+`, `Product` or `*`, `OnColumns` by name or position, one length scale per distance kernel | Parameter sharing, additive component predictions |
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
-| Inference | Exact conditioning and log marginal likelihood | Optimization, posterior sampling, finite basis and inducing-variable approximations |
+| Inference | Exact conditioning, log marginal likelihood and one estimated length scale | Optimization of other parameters, posterior sampling, finite basis and inducing-variable approximations |
 
 Kernels need three operations that write into destinations. Fill a symmetric training matrix, a rectangular
 cross-covariance and a diagonal without materializing a square matrix. Use `Distances.Cross` on scaled inputs where
@@ -326,6 +332,39 @@ determinant is 2 and `α = [1,−1]`. At the training points the posterior means
 detects confusion between noise standard deviation and variance.
 
 ## Learning parameters
+
+### One length scale
+
+`GaussianProcessRegressors.EstimatedLengthScale` maximizes the log marginal likelihood over the length scale ℓ of one
+squared exponential or exponential kernel. The kernel variance, the noise variance and the trend stay fixed. The
+[package guide](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#estimate-the-length-scale) shows how
+to call it and what its report means. These choices shape the calculation:
+
+* **Coordinate.** The search variable is `u = log(ℓ/ℓ₀)` for a start at ℓ₀. The first step of
+  [L-BFGS](../numerics/Optimization.md#l-bfgs) depends on the size of the starting point, so a search over `log ℓ` would
+  depend on the units of the features.
+* **Derivative.** With `r = d/ℓ` for two rows a distance d apart, the derivative of their covariance k in u is `r² k` for
+  the squared exponential kernel and `r k` for the exponential one. Both are zero on the diagonal. For `A′` with these
+  entries, the derivative of the log marginal likelihood is `½(αᵀ A′ α − tr(A⁻¹ A′))`. The noise and the trend do not
+  depend on ℓ.
+* **One covariance matrix per trial.** Each trial is an ordinary fixed fit, so the result has the same bits as `Exact`
+  at that length scale. The inverse in the trace comes from the Cholesky factor of the fit. `Factorizations` counts
+  these matrices.
+* **Refinement.** If the covariance is close to singular, a fit factors the same matrix a second time at [higher
+  precision](#exact-conditioning) to get the likelihood. The count does not include the second factorization. The two
+  halves of the derivative can cancel in such a fit, so they come from the second factor too. A slope from the rounded
+  factor could be close to zero at a point that is not a peak. The same method replaces a derivative with terms outside
+  the range of a double. In fits of 150 and 300 rows with slightly more noise than calls for refinement, the ordinary
+  derivative was within 5 × 10⁻⁷ of the refined one.
+* **No jitter.** A trial whose matrix is singular to working precision counts as a value that is not a number, and L-BFGS
+  shortens the step. At the start, the exception reaches the caller.
+* **Flat stretches.** The likelihood levels off at length scales far from every distance, and L-BFGS accepts any point
+  with a small slope. A long step can pass a peak and land there. The search therefore rejects a trial whose slope is
+  within the tolerance, unless an earlier trial was within 0.1 in u. The steps just before a peak are shorter than that.
+
+This test of the slope does not find the highest of several peaks, and it cannot tell a flat start from a peak.
+
+### Further parameters
 
 Add an explicit optimization request after fixed conditioning. Report parameter names, units, initial and final values,
 bounds, objective components, gradient norm, convergence, number of factorizations and jitter. Keep the default `Fit`
@@ -439,9 +478,9 @@ let curve =
   | r + 3ℓ | 4L / ℓ | 10⁻⁷ of the variance |
 
   Both follow from the bound 2 × variance × (erfc(mπℓ / (√8 L)) + Σₙ exp(−2((L − r + 2nL) / ℓ)²)) for n = 0, 1, ….
-  The first term is the variance above the highest frequency, because S falls and its tail is an integral.
-  The second term is the effect of the ends. By the Poisson summation formula, the sum over all j is the kernel plus
-  copies of it reflected in the ends.
+  Integrating the decreasing spectral density above the last frequency bounds the contribution of the omitted waves.
+  The second term bounds the effect of the ends. By the Poisson summation formula, the sum over all j is the kernel
+  plus copies of it reflected in the ends.
 
   The table and the bound describe exact arithmetic. Rounding adds an error that is usually far smaller. It can exceed
   the variance itself if the length scale and variance are so small that the weights fall below 2.2 × 10⁻³⁰⁸, where a
@@ -451,7 +490,11 @@ let curve =
 * **A long length scale.** Every function is zero at both ends of the interval, so inputs near them get too little
   variance. Only a wider interval corrects that, and it needs more functions for the same shortest length scale.
 * **An unknown length scale.** Choose the half-width for the longest plausible length scale and the count for the
-  shortest. Then check that the posterior stays within that range.
+  shortest. `HilbertSpaceBasis.ForLengthScales` does this from the smallest and largest input, with the first row of the
+  table, or with the second for `HilbertSpaceAccuracy.Strict`. Then check that the posterior stays within the range that
+  `GetLengthScaleRange` returns. It solves the same two conditions for ℓ: from 2L / m to (L − r) / 2, or from 4L / m to
+  (L − r) / 3. An [inverse gamma prior](../bayesian/Priors.md#use-an-inverse-gamma-prior-for-a-length-scale) keeps the
+  length scale away from zero.
 
 ## Scaling beyond exact fits
 
