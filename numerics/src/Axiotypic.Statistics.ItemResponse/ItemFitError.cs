@@ -27,8 +27,9 @@ public enum ItemFitError
     NotConverged = 3,
 
     /// <summary>
-    /// A group shares no item with the others, directly or through a third group. The answers then cannot say how able its
-    /// people are beside the others. This also happens if the fit set aside the last item that they share.
+    /// The items do not link all the groups. Two groups are linked if both answered an item, or if a chain of such pairs joins
+    /// them. The answers cannot say how able the people of one group are beside those of a group without a link to it. This
+    /// also happens if the fit set aside the last item that they share.
     /// </summary>
     UnlinkedGroup = 4,
 

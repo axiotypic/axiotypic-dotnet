@@ -72,19 +72,19 @@ internal sealed class FitData
     }
 
     /// <summary>
-    /// Finds a group that no item links to the others. Two groups are linked if both answered an item, or if a chain of such
-    /// pairs joins them.
+    /// Checks whether items link all the groups. Two groups are linked if both answered an item, or if a chain of such pairs
+    /// joins them.
     /// </summary>
-    /// <returns>
-    /// The first group without answers or, if there is none, the largest group outside the linked set with the most people. It
-    /// is −1 if all groups are linked.
-    /// </returns>
-    internal int FindUnlinkedGroup()
+    /// <param name="unlinked">
+    /// The first group without answers or, if there is none, the smallest group that is linked to no other. It is −1 if all
+    /// groups are linked, and also if each of them is linked to some of the others.
+    /// </param>
+    internal bool AreGroupsLinked(out int unlinked)
     {
-        var empty = Array.IndexOf(GroupCounts, 0);
-        if (empty >= 0 || GroupCounts.Length == 1)
+        unlinked = Array.IndexOf(GroupCounts, 0);
+        if (unlinked >= 0 || GroupCounts.Length == 1)
         {
-            return empty;
+            return unlinked < 0;
         }
 
         var sets = new LinkedSets(GroupCounts.Length);
@@ -96,28 +96,21 @@ internal sealed class FitData
             }
         }
 
-        if (sets.Count == 1)
+        var sizes = new int[GroupCounts.Length];
+        for (var group = 0; group < sizes.Length; group++)
         {
-            return -1;
+            sizes[sets.Find(group)]++;
         }
 
-        var people = new long[GroupCounts.Length];
-        for (var group = 0; group < people.Length; group++)
+        for (var group = 0; group < sizes.Length; group++)
         {
-            people[sets.Find(group)] += GroupCounts[group];
-        }
-
-        var main = Array.IndexOf(people, people.Max());
-        var largest = -1;
-        for (var group = 0; group < people.Length; group++)
-        {
-            if (sets.Find(group) != main && (largest < 0 || GroupCounts[group] > GroupCounts[largest]))
+            if (sizes[sets.Find(group)] == 1 && (unlinked < 0 || GroupCounts[group] < GroupCounts[unlinked]))
             {
-                largest = group;
+                unlinked = group;
             }
         }
 
-        return largest;
+        return sets.Count == 1;
     }
 
     /// <summary>Arranges the answers to the items in <paramref name="kept"/>, with everyone in one group.</summary>

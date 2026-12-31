@@ -21,8 +21,16 @@ internal abstract class AbilityCurves
     internal abstract double Range { get; }
 
     /// <summary>Whether the values of every curve are within the limits of a bank.</summary>
-    /// <param name="curve">A curve with a value outside them, or −1.</param>
-    internal abstract bool AreWithinLimits(out int curve);
+    internal abstract bool AreWithinLimits();
+
+    /// <summary>Finds the curve that the answers would settle the least if the values of the items were known.</summary>
+    /// <param name="data">The answers.</param>
+    /// <param name="likelihood">The weights of the people under these curves.</param>
+    /// <returns>
+    /// The curve, and what the answers say about it as a share of what known abilities would say, in the direction where that
+    /// share is the smallest.
+    /// </returns>
+    internal abstract (int Curve, double Share) FindLeastSettled(FitData data, MarginalLikelihood likelihood);
 
     /// <summary>Gets the place of a curve among the free ones, or −1 if it is fixed.</summary>
     internal abstract int GetFreePlace(int curve);
@@ -56,8 +64,16 @@ internal abstract class AbilityCurves
     internal abstract (AbilityCurves Curves, ItemValues Items) Move(FitData data, ReadOnlySpan<double> move, double share,
         ItemValues items);
 
-    /// <summary>Turns the scale of ability around.</summary>
-    internal abstract AbilityCurves Reverse();
+    /// <summary>Joins the sets of linked items that cannot turn around without each other.</summary>
+    internal abstract void LinkDirections(FitData data, LinkedSets sets);
+
+    /// <summary>Turns parts of the scale of ability around, without a change in the likelihood.</summary>
+    /// <param name="data">The answers.</param>
+    /// <param name="items">The values of the items.</param>
+    /// <param name="sets">The sets of items after <see cref="LinkDirections"/>.</param>
+    /// <param name="isReversed">Whether to turn a set around, at the place that <see cref="LinkedSets.Find"/> gives.</param>
+    internal abstract (AbilityCurves Curves, ItemValues Items) Turn(FitData data, ItemValues items, LinkedSets sets,
+        bool[] isReversed);
 
     /// <summary>Puts the items on a scale where ability has a mean of 0 and a standard deviation of 1 over everyone.</summary>
     internal abstract ItemValues Standardize(ItemValues items);
