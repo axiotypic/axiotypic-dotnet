@@ -1,2 +1,6 @@
 #nullable enable
 Axiotypic.Drawing.PictureBuilder.DrawPart(Axiotypic.Drawing.Picture! picture, string! name) -> void
+Axiotypic.Drawing.Rgba32.ToHexString() -> string!
+static Axiotypic.Drawing.Rgba32.FromRgb(byte red, byte green, byte blue) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.ParseHex(System.ReadOnlySpan<char> hex) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.TryParseHex(System.ReadOnlySpan<char> hex, out Axiotypic.Drawing.Rgba32 color) -> bool

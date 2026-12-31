@@ -25,6 +25,97 @@ public class PenAndColorTests
     }
 
     [Fact]
+    public void RgbIsOpaque()
+    {
+        Assert.Equal(Colors.SteelBlue, Rgba32.FromRgb(70, 130, 180));
+        Assert.Equal(new Rgba32(1, 2, 3, 255), Rgba32.FromRgb(blue: 3, green: 2, red: 1));
+    }
+
+    [Theory]
+    [InlineData("#8B5CF6", 139, 92, 246, 255)]
+    [InlineData("#8B5CF680", 139, 92, 246, 128)]
+    [InlineData("#8b5cf680", 139, 92, 246, 128)]
+    [InlineData("#8b5Cf6", 139, 92, 246, 255)]
+    [InlineData("#01020300", 1, 2, 3, 0)]
+    [InlineData("#00000000", 0, 0, 0, 0)]
+    public void HexadecimalColorsPutTheAlphaLast(string text, byte red, byte green, byte blue, byte alpha)
+    {
+        var expected = new Rgba32(red, green, blue, alpha);
+
+        Assert.Equal(expected, Rgba32.ParseHex(text));
+        Assert.True(Rgba32.TryParseHex(text, out var color));
+        Assert.Equal(expected, color);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("#")]
+    [InlineData("8B5CF6")]
+    [InlineData("8B5CF680")]
+    [InlineData("08B5CF6")]
+    [InlineData("#F80")]
+    [InlineData("#F808")]
+    [InlineData("#8B5CF")]
+    [InlineData("#8B5CF68")]
+    [InlineData("#8B5CF6800")]
+    [InlineData("#8B5CG6")]
+    [InlineData("#8B5CF6-1")]
+    [InlineData("#8B5CF6 ")]
+    [InlineData(" #8B5CF6")]
+    [InlineData("#+B5CF6")]
+    [InlineData("#8B5CF\uFF16")]
+    [InlineData("\uFF038B5CF6")]
+    [InlineData("0x8B5CF6")]
+    [InlineData("red")]
+    public void OtherTextIsNotAHexadecimalColor(string? text)
+    {
+        Assert.False(Rgba32.TryParseHex(text, out var color));
+        Assert.Equal(Colors.Transparent, color);
+        _ = Assert.Throws<FormatException>(() => Rgba32.ParseHex(text));
+    }
+
+    [Theory]
+    [InlineData(139, 92, 246, 255, "#8B5CF6")]
+    [InlineData(139, 92, 246, 128, "#8B5CF680")]
+    [InlineData(139, 92, 246, 254, "#8B5CF6FE")]
+    [InlineData(10, 11, 12, 0, "#0A0B0C00")]
+    [InlineData(0, 0, 0, 0, "#00000000")]
+    public void OnlyAnOpaqueColorIsWrittenWithoutItsAlpha(byte red, byte green, byte blue, byte alpha, string expected)
+    {
+        Assert.Equal(expected, new Rgba32(red, green, blue, alpha).ToHexString());
+    }
+
+    [Fact]
+    public void EveryChannelValueSurvivesARoundTrip()
+    {
+        for (var i = 0; i < 256; i++)
+        {
+            // Multiplying by an odd number visits every byte, so each channel takes all 256 values in its own order.
+            var color = new Rgba32((byte)i, (byte)(3 * i), (byte)(5 * i), (byte)(7 * i));
+
+            Assert.All([color, color with { A = 0 }, color with { A = 255 }], expected =>
+            {
+                Assert.Equal(expected, Rgba32.ParseHex(expected.ToHexString()));
+                Assert.Equal(expected, Rgba32.ParseHex(expected.ToHexString().ToLowerInvariant()));
+            });
+        }
+    }
+
+    [Fact]
+    public void AColorKeepsItsConstructionAndEquality()
+    {
+        var color = new Rgba32(1, 2, 3, 4);
+
+        Assert.Equal(color, new Rgba32(A: 4, B: 3, G: 2, R: 1));
+        Assert.Equal(new Rgba32(0, 0, 0, 0), default);
+        Assert.Equal(new Rgba32(255, 0, 0, 0), new Rgba32 { R = 255 });
+        Assert.Equal(new Rgba32(1, 2, 3, 9), color with { A = 9 });
+        Assert.True(color == new Rgba32(1, 2, 3, 4));
+        Assert.True(color != Rgba32.FromRgb(1, 2, 3));
+    }
+
+    [Fact]
     public void APenStartsWithTheDefaultsOfSvg()
     {
         var pen = new Pen(Colors.Navy, 1.5);

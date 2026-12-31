@@ -16,6 +16,22 @@ let ``A color is four bytes in order`` () =
     Assert.Equal<byte>([| 1uy .. 8uy |], MemoryMarshal.AsBytes(Span colors).ToArray())
 
 [<Fact>]
+let ``Opaque and hexadecimal colors need no conversion`` () =
+    Assert.Equal(Colors.SteelBlue, Rgba32.FromRgb(70uy, 130uy, 180uy))
+
+    let faded = Rgba32.ParseHex "#8b5cf680"
+    Assert.Equal(Rgba32(139uy, 92uy, 246uy, 128uy), faded)
+    Assert.Equal("#8B5CF680", faded.ToHexString())
+    Assert.Equal("#4682B4", Colors.SteelBlue.ToHexString())
+
+    match Rgba32.TryParseHex "#8B5CF6" with
+    | true, color -> Assert.Equal(Rgba32.FromRgb(139uy, 92uy, 246uy), color)
+    | false, _ -> Assert.Fail "Six digits give an opaque color."
+
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex "#F80")
+    Assert.Throws<FormatException>(fun () -> Rgba32.ParseHex "#F80" |> ignore) |> ignore
+
+[<Fact>]
 let ``A pen takes its options by name`` () =
     let pen =
         Pen(
