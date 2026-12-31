@@ -508,6 +508,313 @@ public sealed class GroupPairAverageTests
         }
     }
 
+    // One person has all the readings. Each comes from one part of a mixture, such as a precise or a coarse instrument, so
+    // the closed form adds up every choice of parts. The second person has no reading. Where the chain starts at the mean,
+    // one step of warmup keeps it there, in the narrow peak.
+    private static double[] AverageAMixture(double[] x, double[] y, PlaneMixtureIntegralTests.Part[] parts, ulong seed,
+        bool startAtZero = false, string form = "pairs", double dependence = 0, int draws = 5)
+    {
+        var people = People(new int[y.Length], 2);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        var slope = model.ParameterBy("slope", new Normal(dependence * level, Math.Sqrt(1 - (dependence * dependence))), people);
+        var center = level[people] + (x * slope[people]);
+        Expr[] terms = [.. parts.Select(part => double.IsInfinity(part.Freedom)
+            ? new Normal(center + part.Shift, part.Deviation).LogDensities(y)
+            : new StudentT(part.Freedom, center + part.Shift, part.Deviation).LogDensities(y))];
+        double[] weights = [.. parts.Select(part => Math.Log(part.Weight))];
+        var rows = form switch
+        {
+            "pairs" => terms.Select((term, p) => term + weights[p]).Aggregate(Functions.LogAddExp),
+            // The last part has a weight of its own, and the others share the rest.
+            "nested" => Functions.LogAddExp(
+                terms[..^1].Select((term, p) => term + (weights[p] - Math.Log(1 - parts[^1].Weight))).Aggregate(Functions.LogAddExp)
+                    + Math.Log(1 - parts[^1].Weight),
+                terms[^1] + weights[^1]),
+            // One vector for each reading.
+            _ => Enumerable.Range(0, y.Length).Select(row => Functions.LogSumExp(terms.Select((term, p) =>
+                (Expr)(term[(ReadOnlySpan<int>)[row]] + weights[p])).Aggregate((a, b) => Functions.Concat(a, b))))
+                .Aggregate((a, b) => Functions.Concat(a, b)),
+        };
+        model.ObserveLogLikelihoods("y", rows, LikelihoodKind.Density, y);
+        var fit = startAtZero
+            ? model.Sample(new NutsOptions(seed) { Chains = 1, Warmup = 1, Draws = draws, InitialStepSize = 1 }, [new double[4]], Token)
+            : model.Sample(new NutsOptions(seed) { Chains = 1, Warmup = 100, Draws = draws }, cancellationToken: Token);
+        return Values(model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token));
+    }
+
+    private static void CheckAMixture(double[] x, double[] y, PlaneMixtureIntegralTests.Part[] parts, double[] values,
+        double tolerance = 1e-6)
+    {
+        var expected = PlaneMixtureIntegralTests.ClosedForm(
+            [.. x.Select((slope, row) => new PlaneMixtureIntegralTests.Row(slope, y[row], parts))]);
+        Assert.All(values, value => Assert.Equal(expected, value, tolerance));
+    }
+
+    // The wide part is far below the peak but holds more, so leaving it out would give the wrong average.
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.01)]
+    [InlineData(1e-6)]
+    [InlineData(1e-11)]
+    public void ANarrowRidgeOnAWideOneMatchesItsClosedForm(double precise)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.5, 0, precise), new(0.5, 0, 1)];
+        // With a deviation of 1e-11, rounding a reading near one changes its density by about 1e-6.
+        CheckAMixture([1], [0], parts, AverageAMixture([1], [0], parts, seed: 8, startAtZero: true), 5e-6);
+    }
+
+    // The prior pulls the wide part toward zero, so its top is not on the narrow ridge. With two readings there are two
+    // ridges, and a peak where they cross.
+    [Theory]
+    [InlineData(1, 0.01)]
+    [InlineData(1, 0.001)]
+    [InlineData(2, 0.01)]
+    [InlineData(2, 0.001)]
+    public void ANarrowRidgeOnTheSideOfAWideOneMatchesItsClosedForm(int readings, double precise)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.5, 0, precise), new(0.5, 0, 1)];
+        double[] x = readings == 1 ? [1] : [0, 1];
+        double[] y = readings == 1 ? [1] : [1, 1];
+        CheckAMixture(x, y, parts, AverageAMixture(x, y, parts, seed: 4, draws: 40));
+    }
+
+    // Away from its top, a Student t part looks wide, so the points do not show how narrow it is.
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-6)]
+    public void ANarrowRidgeWithLongTailsMatchesAnIntegral(double precise)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.3, 0, precise, Freedom: 5), new(0.7, 0, 1)];
+        var expected = PlaneMixtureIntegralTests.AddUpPoints(new PlaneMixtureIntegralTests.Row(0.7, 1, parts));
+        Assert.All(AverageAMixture([0.7], [1], parts, seed: 4, draws: 40), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    [Fact]
+    public void ANarrowRidgeWithVeryLongTailsIsReported()
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.3, 0, 1e-6, Freedom: 2), new(0.7, 0, 1)];
+        var error = Assert.Throws<ArithmeticException>(() => AverageAMixture([0.7], [1], parts, seed: 4));
+        Assert.Contains("did not settle at chain 0, draw 0", error.Message, StringComparison.Ordinal);
+    }
+
+    // At these spacings the ripple can fit the points, which then see only the tops of the ripple.
+    [Theory]
+    [InlineData(0.125, 1721)]
+    [InlineData(0.135, 1721)]
+    [InlineData(0.3, 1)]
+    [Trait("Tier", "Slow")]
+    public void ARippleThatFitsThePointsIsNotMissed(double notch, ulong seed)
+    {
+        var parts = PlaneMixtureIntegralTests.Notches(notch);
+        CheckAMixture([1], [0], parts, AverageAMixture([1], [0], parts, seed, draws: 8), 1e-5);
+    }
+
+    // Two of the six readings are far from the line of the others.
+    [Fact]
+    public void ReadingsWithOutliersMatchTheirClosedForm()
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.95, 0, 0.1), new(0.05, 0, 1)];
+        double[] x = [-1, -0.6, -0.2, 0.2, 0.6, 1];
+        double[] y = [0.1, 0.3, 2.4, 0.5, -0.6, 0.9];
+        CheckAMixture(x, y, parts, AverageAMixture(x, y, parts, seed: 1721));
+    }
+
+    // The model can add up the same parts in other ways.
+    [Theory]
+    [InlineData("nested")]
+    [InlineData("vectors")]
+    public void AMixtureInAnotherFormMatchesItsClosedForm(string form)
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.3, 0.4, 0.002), new(0.3, -1.1, 0.01), new(0.4, 0, 1)];
+        double[] x = [-0.5, 1];
+        double[] y = [0.2, 0.7];
+        CheckAMixture(x, y, parts, AverageAMixture(x, y, parts, seed: 1721, form: form, draws: 10));
+    }
+
+    // One of two people has one reading of 1, and the model calculates its likelihood from a narrow and a wide density.
+    private static double[] AverageAReading(Func<Expr, Expr, Expr, Expr> likelihood)
+    {
+        var people = People([0], 2);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        var slope = model.ParameterBy("slope", new Normal(0, 1), people);
+        var mean = level[people] + slope[people];
+        double[] y = [1];
+        var rows = likelihood(mean, new Normal(mean, 1e-5).LogDensities(y), new Normal(mean + 1, 1).LogDensities(y));
+        model.ObserveLogLikelihoods("y", rows, LikelihoodKind.Density, y);
+        var fit = model.Sample(new NutsOptions(4) { Chains = 1, Warmup = 100, Draws = 20 }, cancellationToken: Token);
+        return Values(model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token));
+    }
+
+    // The averages of the two densities in AverageAReading. The mean has a variance of two.
+    private static readonly double s_narrow = Math.Exp(-0.25) / Math.Sqrt(4 * Math.PI);
+    private static readonly double s_wide = 1 / Math.Sqrt(6 * Math.PI);
+
+    // The narrow density has a weight that is zero for a mean below 0.5, and that is where the points start.
+    [Fact]
+    public void ANarrowPartThatIsZeroInSomePlacesIsNotMissed()
+    {
+        var values = AverageAReading((mean, narrow, wide) =>
+        {
+            var weight = Functions.Max(0, Functions.Min(1, (4 * mean) - 2));
+            // The density of a normal distribution at ten standard deviations.
+            var other = -50 - (0.5 * s_logTwoPi);
+            return Functions.LogAddExp(
+                Functions.LogAddExp(Functions.Log(weight) + narrow, Functions.Log(1 - weight) + other), wide) - Math.Log(2);
+        });
+        Assert.All(values, value => Assert.Equal(Math.Log((s_narrow + s_wide) / 2), value, 1e-6));
+    }
+
+    // One part is a product of two mixtures. The first adds up to one half, and the second has the narrow density.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOrderOfMixturesInAProductDoesNotMatter(bool isNarrowFirst)
+    {
+        var values = AverageAReading((mean, narrow, wide) =>
+        {
+            var half = Functions.LogAddExp(Functions.Log(Functions.Logistic(mean)), Functions.Log(Functions.Logistic(-mean))) - Math.Log(2);
+            var both = Functions.LogAddExp(narrow, wide) - Math.Log(2);
+            return Functions.LogAddExp(isNarrowFirst ? both + half : half + both, wide - Math.Log(2));
+        });
+        Assert.All(values, value => Assert.Equal(Math.Log((0.25 * s_narrow) + (0.75 * s_wide)), value, 1e-6));
+    }
+
+    // Two equal readings can share one calculation. The likelihood is then the square of a mixture, and one narrow and one
+    // wide density multiply to a narrow peak too.
+    [Fact]
+    public void AMixtureThatCountsTwiceMatchesItsClosedForm()
+    {
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.5, 0, 1e-4), new(0.5, 0.3, 1)];
+        var people = People([0, 0], 2);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        var slope = model.ParameterBy("slope", new Normal(0, 1), people);
+        var mean = level[people] + (0.8 * slope[people]);
+        double[] y = [1, 1];
+        var rows = parts.Select(part => new Normal(mean + part.Shift, part.Deviation).LogDensities(y) + Math.Log(part.Weight))
+            .Aggregate(Functions.LogAddExp);
+        model.ObserveLogLikelihoods("y", rows[(ReadOnlySpan<int>)[0, 0]], LikelihoodKind.Density, y);
+        var fit = model.Sample(new NutsOptions(4) { Chains = 1, Warmup = 100, Draws = 20 }, cancellationToken: Token);
+        CheckAMixture([0.8, 0.8], y, parts, Values(model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token)));
+    }
+
+    // A person changes between two states, with readings of a different precision. The likelihood adds up every path of
+    // states, step by step, and each step uses both sums of the last one twice.
+    private static double[] AverageAPath(double[] x, double[] y, double[] deviations, double stay)
+    {
+        var people = People([0], 2);
+        var model = new Model();
+        var level = model.ParameterBy("level", new Normal(0, 1), people);
+        var slope = model.ParameterBy("slope", new Normal(0, 1), people);
+        Expr[]? last = null;
+        for (var t = 0; t < y.Length; t++)
+        {
+            var before = last;
+            var mean = level[people] + (x[t] * slope[people]);
+            double[] reading = [y[t]];
+            last = [.. deviations.Select((deviation, state) => new Normal(mean, deviation).LogDensities(reading) + (before is null
+                ? (Expr)Math.Log(0.5)
+                : Functions.LogAddExp(before[state] + Math.Log(stay), before[1 - state] + Math.Log(1 - stay))))];
+        }
+
+        model.ObserveLogLikelihoods("y", Functions.LogAddExp(last![0], last[1]), LikelihoodKind.Density, [0.0]);
+        var fit = model.Sample(new NutsOptions(1721) { Chains = 1, Warmup = 100, Draws = 10 }, cancellationToken: Token);
+        return Values(model.LogLikelihood(fit, "y", ["level", "slope"], cancellationToken: Token));
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(0.01)]
+    [InlineData(1e-4)]
+    public void AMixtureOfPathsMatchesItsClosedForm(double precise)
+    {
+        double[] x = [-1, -0.4, 0.3, 1];
+        double[] y = [0.3, -0.2, 0.9, 0.6];
+        var expected = AddUpPaths(x, y, [precise, 1]);
+        Assert.All(AverageAPath(x, y, [precise, 1], stay: 0.9), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    private static double AddUpPaths(double[] x, double[] y, double[] deviations) =>
+        Math.Log(Enumerable.Range(0, 1 << y.Length).Sum(path =>
+        {
+            int[] states = [.. y.Select((_, t) => (path >> t) & 1)];
+            var changes = states.Skip(1).Where((state, t) => state != states[t]).Count();
+            return Math.Exp(PlaneMixtureIntegralTests.ClosedForm([.. states.Select((state, t) =>
+                new PlaneMixtureIntegralTests.Row(x[t], y[t], [new(1, 0, deviations[state])]))]))
+                * 0.5 * Math.Pow(0.9, states.Length - 1 - changes) * Math.Pow(0.1, changes);
+        }));
+
+    // With this many steps, there are too many paths to give any of them points of its own.
+    private static readonly double[] s_steps = [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8];
+
+    // Different paths have separate peaks here. A search for narrow parts must not take them for long tails.
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(0.1)]
+    public void AMixtureOfTooManyPathsToSplitMatchesItsClosedForm(double precise)
+    {
+        double[] y = [2.24, -0.22, 0.94, 1, 1.91, -0.05, 2.05, -1.95, -1.05, -1.94];
+        var expected = AddUpPaths(s_steps, y, [precise, 1]);
+        Assert.All(AverageAPath(s_steps, y, [precise, 1], stay: 0.9), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    [Fact]
+    public void ANarrowPartOfAMixtureOfTooManyPathsIsReported()
+    {
+        // The readings are within 0.01 of a line. So paths with one or two precise readings matter, and their peaks are narrow.
+        double[] y = [2.93, 2.71, 2.49, 2.28, 2.06, 1.84, 1.62, 1.4, 1.18, 0.96];
+        var error = Assert.Throws<ArithmeticException>(() => AverageAPath(s_steps, y, [1e-5, 1], stay: 0.9));
+        Assert.Contains("did not settle at chain 0, draw", error.Message, StringComparison.Ordinal);
+    }
+
+    // There are 2^40 paths, so the work must depend on the number of sums and not on that of the paths.
+    [Fact]
+    public void AMixtureOfManyPathsMatchesADenseGrid()
+    {
+        double[] x = [.. Enumerable.Range(0, 40).Select(t => (t - 19.5) / 20)];
+        double[] y = [.. x.Select((at, t) => 0.4 + (0.7 * at) + ((t % 5 == 2 ? 2.5 : 1) * Math.Sin(2.3 * t)))];
+        var sum = 0.0;
+        const double Step = 0.05;
+        for (var i = -80; i <= 80; i++)
+        {
+            for (var j = -80; j <= 80; j++)
+            {
+                var (level, slope) = (i * Step, j * Step);
+                var (first, second) = (0.5, 0.5);
+                for (var t = 0; t < y.Length; t++)
+                {
+                    var rest = y[t] - level - (x[t] * slope);
+                    (first, second) = t == 0 ? (first, second) : ((0.9 * first) + (0.1 * second), (0.1 * first) + (0.9 * second));
+                    (first, second) = (first * Math.Exp(-0.5 * rest * rest), second * Math.Exp(-0.125 * rest * rest) / 2);
+                }
+
+                sum += (first + second) * Math.Exp(-0.5 * ((level * level) + (slope * slope)));
+            }
+        }
+
+        var expected = Math.Log(sum * Step * Step) - s_logTwoPi - (0.5 * y.Length * s_logTwoPi);
+        Assert.All(AverageAPath(x, y, [1, 2], stay: 0.9), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // If the mean of the slope depends on the level, the two have a joint normal prior. In terms of the level and the rest
+    // of the slope, a reading at x has the coefficients 1 + dependence x and root x, so divide the reading by the first.
+    [Theory]
+    [InlineData(-0.9)]
+    [InlineData(0.6)]
+    public void AMixtureWithDependentEffectsMatchesItsClosedForm(double dependence)
+    {
+        const double X = 0.8;
+        const double Y = 0.7;
+        PlaneMixtureIntegralTests.Part[] parts = [new(0.5, 0, 1e-4), new(0.5, 0, 1)];
+        var values = AverageAMixture([X], [Y], parts, seed: 1721, dependence: dependence, draws: 20);
+        var (level, rest) = (1 + (dependence * X), Math.Sqrt(1 - (dependence * dependence)) * X);
+        var expected = PlaneMixtureIntegralTests.ClosedForm(
+            [new(rest / level, Y / level, [.. parts.Select(part => part with { Deviation = part.Deviation / level })])]) - Math.Log(level);
+        Assert.All(values, value => Assert.Equal(expected, value, 1e-6));
+    }
+
     [Fact]
     public void TheSpreadOfOneEffectCanDependOnTheOther()
     {
@@ -806,6 +1113,8 @@ public sealed class GroupPairAverageTests
         { "rowsZeroSumLessFirst", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
         { "centerZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
         { "centerZeroSum", [2, 2, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "rowsZeroSumEffectScale", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "centerZeroSumEffectScale", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
     };
 
     // The model has three groups and three rows. One or two effects have names, and 'other' has none.
@@ -826,7 +1135,8 @@ public sealed class GroupPairAverageTests
                 "namedRows" => model.Parameter("other", new Normal(0, 1), new Dimension("person", 3)),
                 "rowsShares" or "centerShares" => model.Proportions("other", new Dirichlet(2, 3, 4), new Dimension("person", 3)),
                 _ when use.Contains("ZeroSum", StringComparison.Ordinal) =>
-                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people)),
+                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people), use.EndsWith("EffectScale", StringComparison.Ordinal)
+                        ? ZeroSumCoordinates.EffectScale : ZeroSumCoordinates.StandardNormal),
                 _ when use.Contains("Proportions", StringComparison.Ordinal) =>
                     model.ProportionsBy("other", new Dirichlet(2, 3), people)[1],
                 _ => model.ParameterBy("other", new Normal(0, 1), people),

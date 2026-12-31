@@ -176,7 +176,7 @@ If a variable gets another name, the script gives a warning, and the attribute `
 name has a null character.
 
 **What it leaves out.** The tree does not hold the coordinates on the sampler's scale, the largest energy increase of
-each transition, or the checks of an update.
+each transition, what warm-up learned, or the checks of an update.
 
 ## Resampled draws
 

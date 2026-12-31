@@ -189,7 +189,8 @@ public class UtcAxisTests
         var x = new PlotScale(new(ExactNumber.FromInteger(0), ExactNumber.FromInteger(2)), 0, 4, ScaleKind.Utc);
         Assert.Equal(0, x.FromPositionUtc(1).Ticks);
         Assert.Equal(2, x.FromPositionUtc(3).Ticks);
-        Assert.Throws<ArgumentOutOfRangeException>(() => x.FromPositionUtc(double.NaN));
+        var error = Assert.Throws<ArgumentOutOfRangeException>("position", () => x.FromPositionUtc(double.NaN));
+        Assert.Equal(double.NaN, Assert.IsType<double>(error.ActualValue));
         Assert.Throws<OverflowException>(() => x.FromPositionUtc(-2));
     }
 

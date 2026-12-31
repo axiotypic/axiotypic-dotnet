@@ -80,7 +80,9 @@ public sealed class LogisticClassifier : BinaryClassifier<LogisticClassification
         _ = FitOptions.Resolve(options);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features);
-        return LogisticSolver.Fit(features, BinaryTargets.EncodeTraining(LabelRule, targets), this, cancellationToken);
+        var model = LogisticSolver.Fit(features, BinaryTargets.EncodeTraining(LabelRule, targets), this, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return model;
     }
 
     /// <inheritdoc/>

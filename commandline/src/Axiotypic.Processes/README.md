@@ -200,6 +200,10 @@ stop. On Linux the runner pauses the program and its descendants for a moment be
 cannot find them or may not signal one, it kills them at once. It also kills a program that the request would only end,
 such as most shells, if that program is about to start another one. Otherwise it could still start it after the request.
 
+On Linux a program can also be starting another one just as the runner asks. The runner first lets that start finish, and
+then asks both programs. If the start takes longer than about 200 ms, the runner kills the new program before it runs, unless
+that program ignores SIGTERM. Otherwise the run could wait for it until `GracePeriod` is over.
+
 The runner then tries to kill what is left. It waits up to `StopTimeout` for that to end.
 `IsStopIncomplete` is `true` if the runner could not stop a process or could not confirm that it ended. Some
 descendants can escape detection, as described below.

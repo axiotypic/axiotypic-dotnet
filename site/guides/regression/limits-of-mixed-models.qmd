@@ -130,6 +130,11 @@ intercept and a slope, and eight for an intercept and two slopes. More columns h
 then uses only the one with equal signs, and those where one column after the first has the opposite sign. This adds two
 searches for each column, and the result can depend on the order of the rows.
 
+The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
+the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never
+skips them if fewer than 10 rows are left as above, or with `UseSeveralStarts`. In 20,920 simulated fits, many of them
+difficult, 94 results were too low with this rule and 87 without it.
+
 A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
 and `Iterations` counts the steps of the attempt that gave the result. With
 [`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does this for a

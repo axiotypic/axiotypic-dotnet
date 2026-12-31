@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Regression;
 
@@ -52,7 +53,7 @@ public sealed class TableEstimate
             for (var j = 0; j < i; j++)
             {
                 _covariance[(i * values.Length) + j] = _covariance[(j * values.Length) + i] =
-                    TensorPrimitives.Dot(row, rows.AsSpan(j * width, width));
+                    PinnedPrimitives.Dot(row, rows.AsSpan(j * width, width));
             }
         }
     }

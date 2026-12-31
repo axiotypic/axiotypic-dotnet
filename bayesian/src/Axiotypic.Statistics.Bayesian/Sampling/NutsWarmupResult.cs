@@ -17,4 +17,7 @@ public sealed record NutsWarmupResult(LeapfrogState State, NutsTrajectory Trajec
 {
     /// <summary>Gets the number of completed diagonal mass estimation windows.</summary>
     public int MassUpdates { get; internal init; }
+
+    internal WarmupRecord ToRecord() => new(InitialStepSize, Trajectory.StepSize, [.. Trajectory.Integrator.InverseMass],
+        MassUpdates, MeanAcceptance, Divergences, MaximumDepthHits, LeapfrogSteps);
 }

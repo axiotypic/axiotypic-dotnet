@@ -18,6 +18,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </summary>
 internal sealed class ChangeFeedProcessorHost : BackgroundService
 {
+    // The registered processor name. It is also the name of the options and the key of the services.
     private readonly string _optionsName;
     private readonly IServiceProvider _serviceProvider;
     private readonly IOptionsMonitor<ChangeFeedHostOptions> _optionsMonitor;
@@ -25,6 +26,9 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private readonly IHostEnvironment _hostEnvironment;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChangeFeedProcessorHost> _logger;
+
+    // Copied when the host starts.
+    private ChangeFeedHostOptions? _options;
 
     public ChangeFeedProcessorHost(
         string optionsName,
@@ -44,13 +48,35 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         _logger = logger;
     }
 
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        // The monitor gives the same object to everyone who asks for it.
+        var options = _optionsMonitor.Get(_optionsName).Copy();
+
+        // Validation refuses another name, but an application can replace the monitor with one that does not validate.
+        // Fail here and not in ExecuteAsync, whose exceptions a host can be set to ignore. A blank name conflicts with
+        // nothing, so the registered one is used.
+        if (options.Enabled
+            && !string.IsNullOrWhiteSpace(options.ProcessorName)
+            && !string.Equals(options.ProcessorName, _optionsName, StringComparison.Ordinal))
+        {
+            throw new OptionsValidationException(
+                _optionsName,
+                typeof(ChangeFeedHostOptions),
+                [ChangeFeedHostOptionsValidation.DescribeRename(_optionsName, options.ProcessorName)]);
+        }
+
+        _options = options;
+        return base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var options = _optionsMonitor.Get(_optionsName);
+        var options = _options!;
 
         if (!options.Enabled)
         {
-            ChangeFeedLog.ProcessorDisabled(_logger, options.ProcessorName);
+            ChangeFeedLog.ProcessorDisabled(_logger, _optionsName);
             return;
         }
 
@@ -323,8 +349,8 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private string GetEffectiveProcessorName(ChangeFeedHostOptions options)
     {
         return options.IsolateProcessorNamePerMachine && _hostEnvironment.IsDevelopment()
-            ? string.Create(CultureInfo.InvariantCulture, $"{options.ProcessorName}-{Environment.MachineName}")
-            : options.ProcessorName;
+            ? string.Create(CultureInfo.InvariantCulture, $"{_optionsName}-{Environment.MachineName}")
+            : _optionsName;
     }
 
     // The process ID keeps two instances on one machine from claiming each other's leases.

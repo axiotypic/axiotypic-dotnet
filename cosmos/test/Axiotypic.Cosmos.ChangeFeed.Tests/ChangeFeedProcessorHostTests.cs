@@ -575,10 +575,328 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.Equal(TestHost.ProcessorName, options.ProcessorName);
     }
 
+    // Each of these runs after the callback of the registration.
+    [Theory]
+    [InlineData("Configure")]
+    [InlineData("PostConfigure")]
+    [InlineData("ConfigureAll")]
+    [InlineData("PostConfigureAll")]
+    public void LaterConfigurationCannotChangeTheProcessorName(string kind)
+    {
+        using var provider = AddSearchAndMail(kind, enabled: true).BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var monitor = provider.GetRequiredService<IOptionsMonitor<ChangeFeedHostOptions>>();
+        var snapshot = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<ChangeFeedHostOptions>>();
+
+        var exception = Assert.Throws<OptionsValidationException>(() => monitor.Get("search"));
+        _ = Assert.Throws<OptionsValidationException>(() => snapshot.Get("search"));
+
+        Assert.Equal(
+            "ProcessorName is 'mail', but the processor is registered as 'search', which identifies its leases. "
+                + "To keep a position saved under 'mail', register the processor as 'mail', change the keys of its "
+                + "services and the name of its options to match, and then remove the configuration that sets "
+                + "ProcessorName. If you only remove that configuration, the processor uses the leases of 'search' and "
+                + "can skip changes.",
+            Assert.Single(exception.Failures));
+        Assert.Equal("mail", monitor.Get("mail").ProcessorName);
+    }
+
+    [Theory]
+    [InlineData("Configure")]
+    [InlineData("PostConfigureAll")]
+    public void ADisabledProcessorCanHaveAnotherName(string kind)
+    {
+        using var provider = AddSearchAndMail(kind, enabled: false).BuildServiceProvider();
+
+        Assert.False(provider.GetRequiredService<IOptionsMonitor<ChangeFeedHostOptions>>().Get("search").Enabled);
+    }
+
+    [Fact]
+    public void TwoRegistrationsKeepTheirNames()
+    {
+        using var provider = AddSearchAndMail(kind: "none", enabled: true).BuildServiceProvider();
+        var monitor = provider.GetRequiredService<IOptionsMonitor<ChangeFeedHostOptions>>();
+
+        Assert.Equal("search", monitor.Get("search").ProcessorName);
+        Assert.Equal("mail", monitor.Get("mail").ProcessorName);
+    }
+
+    [Theory]
+    [InlineData("orders-mail", true)]
+    [InlineData("ORDERS-SEARCH", true)]
+    [InlineData("orders/mail", false)] // No processor can have this name, so do not suggest it.
+    [InlineData(" ", false)]
+    [InlineData(null, false)]
+    public async Task ARenamedProcessorStopsTheHostBeforeItUsesAContainer(string? name, bool suggestsName)
+    {
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .PostConfigure<ChangeFeedHostOptions>(TestHost.ProcessorName, options => options.ProcessorName = name!));
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        var failure = Assert.Single(exception.Failures);
+        Assert.Contains($"ProcessorName is '{name}'", failure, StringComparison.Ordinal);
+        Assert.Contains("registered as 'orders-search'", failure, StringComparison.Ordinal);
+        Assert.Equal(suggestsName, failure.Contains("To keep a position", StringComparison.Ordinal));
+        Assert.Empty(_gateway.Read("leases"));
+
+        // The client can read the account, and ask what machine it runs on, whether or not a processor uses it.
+        Assert.DoesNotContain(_gateway.Requests, request => request.Contains("/dbs/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ADisabledProcessorWithAnotherNameStarts()
+    {
+        using var logs = new RecordingLoggerProvider();
+        using var host = TestHost.Create(
+            client: null,
+            options => options.Enabled = false,
+            services => services
+                .AddLogging(logging => logging.AddProvider(logs))
+                .PostConfigure<ChangeFeedHostOptions>(
+                    TestHost.ProcessorName, options => options.ProcessorName = "orders-mail"));
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TestHost.WaitUntilAsync(() => logs.Entries.Any(
+            entry => entry.Message.Contains("'orders-search' is disabled", StringComparison.Ordinal)));
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    // The store belongs to the registered name, so only a store with that key makes the container unnecessary.
+    [Theory]
+    [InlineData(TestHost.ProcessorName, 1)]
+    [InlineData("orders-mail", 2)]
+    public async Task ARenamedProcessorIsCheckedWithTheStoreOfItsRegisteredName(string storeKey, int failures)
+    {
+        using var host = TestHost.Create(
+            _client,
+            options => options.QuarantineContainerName = string.Empty,
+            services => services
+                .AddKeyedSingleton<IChangeFeedQuarantineStore, FakeQuarantineStore>(storeKey)
+                .PostConfigure<ChangeFeedHostOptions>(
+                    TestHost.ProcessorName, options => options.ProcessorName = "orders-mail"));
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(failures, exception.Failures.Count());
+        Assert.Equal(
+            failures == 2,
+            exception.Message.Contains(nameof(ChangeFeedHostOptions.QuarantineContainerName), StringComparison.Ordinal));
+    }
+
+    // An application can replace the monitor with one that does not validate.
+    [Theory]
+    [InlineData("Production", BackgroundServiceExceptionBehavior.StopHost)]
+    [InlineData("Production", BackgroundServiceExceptionBehavior.Ignore)]
+    [InlineData("Development", BackgroundServiceExceptionBehavior.StopHost)]
+    public async Task ARenamedProcessorStopsTheHostWithAnotherOptionsMonitor(
+        string environment,
+        BackgroundServiceExceptionBehavior behavior)
+    {
+        using var host = CreateWithFixedOptions("orders-mail", enabled: true, environment, behavior);
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            ChangeFeedHostOptionsValidation.DescribeRename("orders-search", "orders-mail"),
+            Assert.Single(exception.Failures));
+        Assert.Empty(_gateway.Read("leases"));
+        Assert.DoesNotContain(_gateway.Requests, request => request.Contains("/dbs/", StringComparison.Ordinal));
+    }
+
+    // Lease IDs are compared exactly, so a name in another case has other leases.
+    [Fact]
+    public async Task ANameInAnotherCaseStopsTheHostWithAnotherOptionsMonitor()
+    {
+        using var host = CreateWithFixedOptions("ORDERS-SEARCH", enabled: true, "Production");
+
+        _ = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Empty(_gateway.Read("leases"));
+    }
+
+    // Such a monitor need not know the name.
+    [Theory]
+    [InlineData(TestHost.ProcessorName, "Production")]
+    [InlineData("", "Production")]
+    [InlineData(null, "Production")]
+    [InlineData("", "Development")]
+    public async Task LeasesHaveTheRegisteredNameWithAnotherOptionsMonitor(string? name, string environment)
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using var host = CreateWithFixedOptions(name, enabled: true, environment);
+
+        _ = await RunUntilAsync(host, r => !r.Items.IsEmpty);
+
+        var expected = environment is "Development" ? $"orders-search-{Environment.MachineName}" : "orders-search";
+        Assert.StartsWith(expected + "cosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AChangeToTheOptionsAfterTheStartHasNoEffectOnTheHost()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using var host = TestHost.Create(_client);
+        var recorder = host.Services.GetRequiredService<ItemRecorder>();
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TestHost.WaitUntilAsync(() => recorder.Items.Count == 1);
+
+        var options = host.Services.GetRequiredService<IOptionsMonitor<ChangeFeedHostOptions>>()
+            .Get(TestHost.ProcessorName);
+        options.MaxAttempts = 0;
+        options.SourceContainerName = "changed";
+        _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-1" }""");
+
+        await TestHost.WaitUntilAsync(() => recorder.Items.Count == 2);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["order-1", "order-2"], recorder.Ids);
+        Assert.All(recorder.Items, item => Assert.Equal("orders", item.Provenance.ContainerName));
+    }
+
+    // Version 0.27.0 saved the position under a name that came later. The README gives these steps to keep it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARenamedProcessorKeepsItsPositionOnceItIsRegisteredWithTheOtherName(bool replacesMonitor)
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using (var old = CreateRegistered("orders-mail", startsFromBeginning: true))
+        {
+            _ = await RunUntilAsync(old, _ => SavedPosition() is not null);
+            await TestHost.WaitUntilAsync(() => LeaseOwner() is null);
+        }
+
+        var saved = SavedPosition();
+        _gateway.Write("orders", """{ "id": "order-2", "partition": "customer-1" }""");
+
+        using (var renamed = replacesMonitor
+            ? CreateWithFixedOptions("orders-mail", enabled: true, "Production")
+            : TestHost.Create(_client, configureServices: services => services.PostConfigure<ChangeFeedHostOptions>(
+                TestHost.ProcessorName, options => options.ProcessorName = "orders-mail")))
+        {
+            _ = await Assert.ThrowsAsync<OptionsValidationException>(
+                () => renamed.StartAsync(TestContext.Current.CancellationToken));
+        }
+
+        Assert.All(
+            _gateway.Read("leases"),
+            lease => Assert.StartsWith("orders-mailcosmos.test_", (string)lease["id"]!, StringComparison.Ordinal));
+        Assert.Equal(saved, SavedPosition());
+
+        // From here on, only the saved position can deliver order-2.
+        using var corrected = CreateRegistered("orders-mail", startsFromBeginning: false);
+        var recorder = corrected.Services.GetRequiredService<ItemRecorder>();
+        await corrected.StartAsync(TestContext.Current.CancellationToken);
+        _gateway.Write("orders", """{ "id": "order-3", "partition": "customer-1" }""");
+        await TestHost.WaitUntilAsync(() => recorder.Ids.Contains("order-3"));
+        await corrected.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["order-2", "order-3"], recorder.Ids);
+
+        string? SavedPosition()
+        {
+            return _gateway.Read("leases")
+                .Where(document => document.ContainsKey("LeaseToken"))
+                .Select(document => (string?)document["ContinuationToken"])
+                .SingleOrDefault();
+        }
+    }
+
+    [Fact]
+    public async Task ADisabledProcessorStartsWithAnotherOptionsMonitor()
+    {
+        using var host = CreateWithFixedOptions("orders-mail", enabled: false, "Production");
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(_gateway.Read("leases"));
+    }
+
     public void Dispose()
     {
         _client.Dispose();
         _gateway.Dispose();
+    }
+
+    private IHost CreateRegistered(string name, bool startsFromBeginning)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        _ = builder.Services
+            .AddSingleton<ItemRecorder>()
+            .AddSingleton(_client)
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>(name, options =>
+            {
+                options.Enabled = true;
+                options.DatabaseName = "shop";
+                options.SourceContainerName = "orders";
+                options.LeaseContainerName = "leases";
+                options.QuarantineContainerName = "quarantine";
+                options.StartFromBeginning = startsFromBeginning;
+                options.PollInterval = TimeSpan.FromMilliseconds(20);
+            });
+
+        return builder.Build();
+    }
+
+    private IHost CreateWithFixedOptions(
+        string? name,
+        bool enabled,
+        string environment,
+        BackgroundServiceExceptionBehavior behavior = BackgroundServiceExceptionBehavior.StopHost)
+    {
+        var options = new ChangeFeedHostOptions
+        {
+            Enabled = enabled,
+            ProcessorName = name!,
+            DatabaseName = "shop",
+            SourceContainerName = "orders",
+            LeaseContainerName = "leases",
+            QuarantineContainerName = "quarantine",
+            StartFromBeginning = true,
+            PollInterval = TimeSpan.FromMilliseconds(20),
+            IsolateProcessorNamePerMachine = true,
+        };
+
+        return TestHost.Create(
+            _client,
+            configureServices: services => services
+                .Configure<HostOptions>(host => host.BackgroundServiceExceptionBehavior = behavior)
+                .AddSingleton<IOptionsMonitor<ChangeFeedHostOptions>>(new FixedOptions(options)),
+            environment: environment);
+    }
+
+    private static IServiceCollection AddSearchAndMail(string kind, bool enabled)
+    {
+        var services = new ServiceCollection()
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("search", Configure)
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("mail", Configure);
+
+        return kind switch
+        {
+            "Configure" => services.Configure<ChangeFeedHostOptions>("search", Rename),
+            "PostConfigure" => services.PostConfigure<ChangeFeedHostOptions>("search", Rename),
+            "ConfigureAll" => services.ConfigureAll<ChangeFeedHostOptions>(Rename),
+            "PostConfigureAll" => services.PostConfigureAll<ChangeFeedHostOptions>(Rename),
+            _ => services,
+        };
+
+        static void Rename(ChangeFeedHostOptions options) => options.ProcessorName = "mail";
+
+        void Configure(ChangeFeedHostOptions options)
+        {
+            options.Enabled = enabled;
+            options.DatabaseName = "shop";
+            options.SourceContainerName = "orders";
+            options.LeaseContainerName = "leases";
+            options.QuarantineContainerName = "quarantine";
+        }
     }
 
     private static async Task<ItemRecorder> RunUntilAsync(IHost host, Func<ItemRecorder, bool> condition)

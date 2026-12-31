@@ -221,7 +221,7 @@ public sealed class SavedWordPairTests
         Assert.All(Loads(single), load => AssertWord("UnsupportedContent", load));
         Assert.All(Loads(PairsStep, version: 1), load => AssertWord("UnsupportedContent", load));
         Assert.All(Loads(single, version: 1), load => AssertWord("InvalidValue", load));
-        Assert.All(Loads(PairsStep, version: 3), load => AssertWord("UnknownVersion", load));
+        Assert.All(Loads(PairsStep, version: 4), load => AssertWord("UnknownVersion", load));
         Assert.All(Loads(PairsStep.Replace("\"words\"", "\"minDocuments\":2,\"words\"", StringComparison.Ordinal)),
             load => AssertWord("UnknownField", load));
 

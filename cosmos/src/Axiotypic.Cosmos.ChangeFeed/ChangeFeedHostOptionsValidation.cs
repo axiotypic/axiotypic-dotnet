@@ -11,9 +11,6 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </summary>
 internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeFeedHostOptions>
 {
-    // Each attempt takes several kilobytes of a quarantine record, whose size Cosmos limits.
-    private const int MaxMaxAttempts = 100;
-
     // The SDK starts the id of each lease document with the processor name. An id cannot contain the first two of
     // these, and the SDK does not escape the next three in the document's URL or the last in the query for the
     // leases.
@@ -44,11 +41,21 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
         }
 
         var failures = new List<string>();
-        var usesQuarantineContainer = !_serviceProvider.HasQuarantineStore(options.ProcessorName);
+
+        // The key of a registered processor's services. Configuration that runs after the registration can change the
+        // property, but not the key.
+        var processorName = name is not null && _serviceProvider.HasProcessor(name) ? name : options.ProcessorName;
+        var usesQuarantineContainer = !_serviceProvider.HasQuarantineStore(processorName);
+
+        if (!string.Equals(options.ProcessorName, processorName, StringComparison.Ordinal))
+        {
+            // Two processors with one name would share leases and divide the work between them.
+            failures.Add(DescribeRename(processorName, options.ProcessorName));
+        }
 
         foreach (var (label, value) in new[]
         {
-            (nameof(options.ProcessorName), options.ProcessorName),
+            (nameof(options.ProcessorName), processorName),
             (nameof(options.ProcessorVersion), options.ProcessorVersion),
             (nameof(options.DatabaseName), options.DatabaseName),
             (nameof(options.SourceContainerName), options.SourceContainerName),
@@ -66,7 +73,7 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             failures.Add($"{nameof(options.QuarantineContainerName)} is required when the processor is enabled.");
         }
 
-        if (options.ProcessorName.AsSpan().ContainsAny(s_forbiddenNameCharacters))
+        if (processorName.AsSpan().ContainsAny(s_forbiddenNameCharacters))
         {
             failures.Add($"{nameof(options.ProcessorName)} cannot contain {ForbiddenNameCharacters}.");
         }
@@ -105,31 +112,9 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             failures.Add($"{nameof(options.SourcePartitionKeyPath)} must be a path, such as '/partition'.");
         }
 
-        if (options.MaxAttempts is < 1 or > MaxMaxAttempts)
+        if (BatchSettingsValidation.FindFailures(options) is { } batchFailures)
         {
-            failures.Add($"{nameof(options.MaxAttempts)} must be from 1 to {MaxMaxAttempts}.");
-        }
-
-        if (options.RetryDelay < TimeSpan.Zero)
-        {
-            failures.Add($"{nameof(options.RetryDelay)} cannot be negative.");
-        }
-
-        if (options.MaxRetryDelay < options.RetryDelay)
-        {
-            failures.Add($"{nameof(options.MaxRetryDelay)} cannot be less than {nameof(options.RetryDelay)}.");
-        }
-
-        if (options.MaxQuarantinedDocumentBytes < 0)
-        {
-            failures.Add($"{nameof(options.MaxQuarantinedDocumentBytes)} cannot be negative.");
-        }
-
-        if (options.QuarantineTimeToLive is { } quarantineTimeToLive
-            && (quarantineTimeToLive <= TimeSpan.Zero || Math.Ceiling(quarantineTimeToLive.TotalSeconds) > int.MaxValue))
-        {
-            failures.Add(
-                $"{nameof(options.QuarantineTimeToLive)} must be positive and at most {int.MaxValue} seconds when set.");
+            failures.AddRange(batchFailures);
         }
 
         if (options.MaxItemsPerBatch is < 1)
@@ -156,6 +141,25 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
         return failures.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(failures);
+    }
+
+    /// <summary>
+    /// Says how to correct options whose name is not the one that the processor was registered with.
+    /// </summary>
+    internal static string DescribeRename(string registeredName, string? otherName)
+    {
+        const string Name = nameof(ChangeFeedHostOptions.ProcessorName);
+        var failure = $"{Name} is '{otherName}', but the processor is registered as '{registeredName}', which identifies its leases.";
+
+        // No processor can have run with a name that is not usable, so it has no position to keep.
+        return IsUsableName(otherName)
+            ? $"{failure} To keep a position saved under '{otherName}', register the processor as '{otherName}', change the keys of its services and the name of its options to match, and then remove the configuration that sets {Name}. If you only remove that configuration, the processor uses the leases of '{registeredName}' and can skip changes."
+            : $"{failure} Remove the configuration that sets {Name}.";
+    }
+
+    private static bool IsUsableName(string? name)
+    {
+        return !string.IsNullOrWhiteSpace(name) && !name.AsSpan().ContainsAny(s_forbiddenNameCharacters);
     }
 
     private static bool IsInterval(TimeSpan value)
