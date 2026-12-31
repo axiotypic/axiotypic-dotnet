@@ -1,1 +1,8 @@
 #nullable enable
+Axiotypic.Causal.Modeling.BindingReport.Status.get -> Axiotypic.Causal.Modeling.BindingStatus
+Axiotypic.Causal.Modeling.BindingReport.TreatmentSupport.get -> Axiotypic.Causal.Modeling.BindingStatus
+Axiotypic.Causal.Modeling.BindingStatus
+Axiotypic.Causal.Modeling.BindingStatus.Failed = 2 -> Axiotypic.Causal.Modeling.BindingStatus
+Axiotypic.Causal.Modeling.BindingStatus.NotEvaluated = 0 -> Axiotypic.Causal.Modeling.BindingStatus
+Axiotypic.Causal.Modeling.BindingStatus.Passed = 1 -> Axiotypic.Causal.Modeling.BindingStatus
+Axiotypic.Causal.Modeling.BindingStatus.Unverified = 3 -> Axiotypic.Causal.Modeling.BindingStatus

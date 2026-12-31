@@ -67,6 +67,8 @@ FILES = {
     "texts.sav": HERE / "texts.sav",
     "moments.sav": HERE / "moments.sav",
     "codes.sav": HERE / "codes.sav",
+    # numerics/eng/WriteSpss.cs writes this one with the library.
+    "written.sav": HERE / "written.sav",
     # pyreadstat cannot read haven/datetime.sav, because a date in it is out of range.
     **{f"haven/{path.name}": path for path in sorted((HERE / "haven").glob("*.sav")) if path.stem != "datetime"},
 }
@@ -94,7 +96,9 @@ def plain(value, display):
 
 
 def end(value):
-    """One end of a range of missing codes. JSON has no infinity."""
+    """One end of a range of missing codes. JSON has no infinity and no dates."""
+    if isinstance(value, date):
+        return value.isoformat()
     return str(value) if value in (float("inf"), float("-inf")) else value
 
 
