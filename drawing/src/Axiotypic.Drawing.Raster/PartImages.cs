@@ -354,13 +354,13 @@ internal sealed class PartImages
         {
             (left, width) = Extent((area.X * scaleX) + shiftX, (area.Right * scaleX) + shiftX, margin, unit);
             (top, height) = Extent((area.Y * scaleY) + shiftY, (area.Bottom * scaleY) + shiftY, margin, unit);
-            if (ImageSize.IsAllowed(width, height))
+            if (RasterSize.IsAllowed(width, height))
             {
                 break;
             }
         }
 
-        if (!ImageSize.IsAllowed(width, height))
+        if (!RasterSize.IsAllowed(width, height))
         {
             var reason = places.Count > 1 || !largest.IsExact ? " Copies of a picture share it, and the largest sets its size." : "";
             throw new ArgumentOutOfRangeException(

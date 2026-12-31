@@ -36,3 +36,10 @@ let AgeAndGroupHaveTheSameContributionsAsInCSharp () =
     Assert.Equal(0.18283714669617768, values[0], 1e-12)
     Assert.Equal(0.050496186637155605, values[1], 1e-12)
     Assert.Equal(0.7, result.Predictions[0], 5e-13)
+
+    let missing = DataFrame()
+    missing.Add(Series.Create([| "A"; "B" |], name = "group"))
+    missing.Add(Series.Create([| 12.; nan |], name = "age"))
+    let explain () = FormulaShap.Exact(fit, reference, missing, PredictionScale.Probability) |> ignore
+    let error = Assert.Throws<ArgumentException>("rows", explain)
+    Assert.Contains("Missing 'age' at row 1.", error.Message, StringComparison.Ordinal)

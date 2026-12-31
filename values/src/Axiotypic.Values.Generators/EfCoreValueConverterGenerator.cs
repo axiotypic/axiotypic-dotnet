@@ -145,7 +145,7 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         if (problem is not null)
         {
             spec.Diagnostic = EquatableDiagnostic.Create(
-                Diagnostics.UnsupportedEfCoreValueConverter, syntax.Identifier.GetLocation(), converter.Name, problem);
+                Diagnostics.UnsupportedEfCoreValueConverter, syntax.Identifier.GetLocation(), compilation, converter.Name, problem);
         }
 
         return spec;

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class CompiledModel
@@ -82,7 +84,15 @@ public sealed partial class CompiledModel
                 var increment = 0.0;
                 for (var i = plan.Outputs.Length; i < firstInput; i++)
                 {
-                    increment += workspace[offsets[i]];
+                    var terms = workspace.AsSpan(offsets[i], roots[i].Length);
+                    var sum = terms.Length == 1 ? terms[0] : InterleavedSums.Sum(terms);
+                    // Only a row with zero likelihood can give a sum of minus infinity.
+                    if (double.IsNegativeInfinity(sum) && !terms.Contains(double.NegativeInfinity))
+                    {
+                        throw new ArithmeticException($"The log likelihood overflowed at chain {c}, draw {d}.");
+                    }
+
+                    increment = ParameterDraws.AddLogWeight(increment, sum);
                 }
 
                 // Minus infinity rules a draw out for good. A scale that rounded to zero gives it too, but says nothing

@@ -8,6 +8,10 @@ This is a note, with **strong** text.
 This is a warning.
 :::
 
+::: {.callout-note}
+$\beta_{1}$ starts this note, and it ends with $\beta_{2}$
+:::
+
 ## Values that try to act as markup
 
 Each value below is the text of one note.

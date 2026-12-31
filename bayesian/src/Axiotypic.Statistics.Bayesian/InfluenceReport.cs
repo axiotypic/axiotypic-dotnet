@@ -32,6 +32,9 @@ public sealed class InfluenceReport : IContentSource
     public IReadOnlyList<InfluenceRow> Rows { get; }
     /// <summary>Gets whether every requested deletion yielded a checked change.</summary>
     public bool IsComplete => Rows.All(row => row.Change.HasValue);
+    /// <summary>Gets the exception that the progress callback threw, or null. Its message can include caller data.</summary>
+    /// <remarks>It does not affect the attempts. The callback got no more reports. See <see cref="RefitProgress"/>.</remarks>
+    public Exception? ProgressFailure { get; internal init; }
 
     /// <summary>Describes the full estimate and the effect of each attempted deletion.</summary>
     /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
@@ -48,7 +51,8 @@ public sealed class InfluenceReport : IContentSource
             new("Status", row => AttemptContent.Status(row.Attempt.Status, row.Attempt.Failure)),
             new("mean", row => row.Omitted?.Mean) { Format = "G8" },
             new("Change", row => row.Change) { Format = "G8" })
-            .WithKeptInputs(Rows.Count(row => row.Attempt.KeepsInputs), Rows.Count, options);
+            .WithKeptInputs(Rows.Count(row => row.Attempt.KeepsInputs), Rows.Count, options)
+            .WithProgressFailure(ProgressFailure, options);
     }
 
     /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>

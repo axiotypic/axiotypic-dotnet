@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Text.Json.Nodes;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using static Axiotypic.Statistics.Bayesian.SavedPosteriorFiles;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -98,11 +99,37 @@ public sealed class MalformedPosteriorTests
     [InlineData("posterior", "InvalidValue", "sampler", "maxDepth", "31")]
     [InlineData("posterior", "InvalidValue", "sampler", "maxDepth", "0")]
     [InlineData("posterior", "InvalidValue", "sampler", "initialStepSize", "0")]
+    [InlineData("posterior", "InvalidValue", "sampler", "initialStepSize", "5e-324")]
     [InlineData("posterior", "InvalidValue", "sampler", "maxEnergyIncrease", "1e999")]
     [InlineData("posterior", "InvalidValue", "sampler", "warmup", "0")]
     [InlineData("posterior", "UnknownType", "sampler", "terminations", "[\"other\"]")]
     [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[\"turning\",\"turning\"]")]
     [InlineData("posterior", "InvalidValue", "sampler", "terminations", "[]")]
+    [InlineData("posterior", "UnknownField", "", "version", "4")]
+    [InlineData("posterior", "UnknownField", "sampler.tuning", "extra", "1")]
+    [InlineData("posterior", "MissingField", "sampler.tuning", "parameters", null)]
+    [InlineData("posterior", "MissingField", "sampler.tuning", "chains", null)]
+    [InlineData("posterior", "MissingField", "sampler.tuning", "inverseMass", null)]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning", "parameters", "2")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning", "parameters", "4")]
+    [InlineData("expanded", "InvalidValue", "sampler.tuning", "parameters", "0")]
+    [InlineData("expanded", "InvalidValue", "sampler.tuning", "parameters", "7")]
+    [InlineData("expanded", "DimensionMismatch", "sampler.tuning", "parameters", "2")]
+    [InlineData("expanded", "DimensionMismatch", "sampler.tuning", "parameters", "4")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning", "chains", "[]")]
+    [InlineData("posterior", "UnknownField", "sampler.tuning.chains.1", "extra", "1")]
+    [InlineData("posterior", "MissingField", "sampler.tuning.chains.1", "stepSize", null)]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "stepSize", "5e-324")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "initialStepSize", "0")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "meanAcceptance", "1.5")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "divergences", "-1")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "divergences", "31")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "maximumDepthHits", "-1")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "maximumDepthHits", "30")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "leapfrogSteps", "29")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "leapfrogSteps", "30691")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "massUpdates", "0")]
+    [InlineData("posterior", "InvalidValue", "sampler.tuning.chains.0", "massUpdates", "31")]
     [InlineData("posterior", "InvalidValue", "", "responses", "[]")]
     [InlineData("counts", "MissingField", "responses.0", "name", null)]
     [InlineData("counts", "InvalidValue", "responses.0", "name", "\" \"")]
@@ -136,6 +163,13 @@ public sealed class MalformedPosteriorTests
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",null]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "\"Leeds\"")]
     [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "false")]
+    [InlineData("table", "InvalidValue", "dimensions.2", "elementNames", null)]
+    [InlineData("table", "InvalidValue", "dimensions.2", "trainingRows", "true")]
+    [InlineData("table", "DimensionMismatch", "dimensions.2", "rowSchema", "1")]
+    [InlineData("table", "DimensionMismatch", "dimensions.2", "columnSchema", "2")]
+    [InlineData("table", "InvalidValue", "dimensions.2", "columnSchema", "\"size\"")]
+    [InlineData("hierarchical", "UnknownField", "dimensions.2", "rowGroups", "1")]
+    [InlineData("hierarchical", "InvalidValue", "dimensions.2", "rowSchema", "1")]
     [InlineData("hierarchical", "InvalidValue", "dimensions.2", "elementNames", "[\"x\",\"y\",\"z\"]")]
     [InlineData("hierarchical", "InvalidValue", "parameters.0", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
@@ -179,6 +213,7 @@ public sealed class MalformedPosteriorTests
     [InlineData("expanded", "MissingField", "", "weights", null)]
     [InlineData("expanded", "InvalidValue", "", "moves", "{}")]
     [InlineData("moved", "DimensionMismatch", "moves", "transitions", "1")]
+    [InlineData("moved", "InvalidValue", "moves", "stepSize", "5e-324")]
     [InlineData("moved", "InvalidValue", "moves", "rejectedMass", "2")]
     [InlineData("moved", "InvalidValue", "moves", "distinctParents", "0")]
     [InlineData("moved", "InvalidValue", "resampling", "distinctAncestors", "41")]
@@ -404,6 +439,54 @@ public sealed class MalformedPosteriorTests
                     break;
             }
         }));
+    }
+
+    [Fact]
+    public void OneWeightCannotExceedOneEvenWithinTheToleranceForTheSum()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var weighted = model.SamplePrior(2, 7, Token)
+            .Reweight(draw => draw.Draw == 0 ? 0 : double.NegativeInfinity, cancellationToken: Token);
+        AssertWord("InvalidValue", Change(Save(weighted), (_, arrays) =>
+            BinaryPrimitives.WriteDoubleLittleEndian(arrays["weights.normalized"].Bytes, Math.BitIncrement(1.0))));
+    }
+
+    [Theory]
+    [InlineData(NutsTermination.MaximumDepth, 2, 3, false)]
+    [InlineData(NutsTermination.MaximumDepth, 10, 1022, false)]
+    [InlineData(NutsTermination.MaximumDepth, 10, 1023, true)]
+    [InlineData(NutsTermination.Divergence, 0, 1, true)]
+    [InlineData(NutsTermination.Divergence, 2, 3, false)]
+    [InlineData(NutsTermination.Divergence, 2, 7, true)]
+    [InlineData(NutsTermination.Divergence, 2, 8, false)]
+    [InlineData(NutsTermination.Divergence, 10, 1024, false)]
+    [InlineData(NutsTermination.Turning, 0, 1, false)]
+    [InlineData(NutsTermination.Turning, 2, 2, false)]
+    [InlineData(NutsTermination.Turning, 2, 3, true)]
+    [InlineData(NutsTermination.Turning, 2, 4, false)]
+    [InlineData(NutsTermination.Turning, 2, 5, true)]
+    [InlineData(NutsTermination.Turning, 10, 1023, true)]
+    public void ATransitionMustMatchTheWorkOfItsDoublings(NutsTermination reason, int depth, int steps, bool valid)
+    {
+        // Depth two admits three steps. The next four can fail at any step or turn at a join after two or four.
+        var fit = Mixed().Sample(new NutsOptions(7) { Chains = 1, Warmup = 2, Draws = 1 }, cancellationToken: Token);
+        var load = Change(Save(fit), (_, arrays) =>
+        {
+            arrays["sampler.termination"].Bytes[0] = (byte)reason;
+            BinaryPrimitives.WriteDoubleLittleEndian(arrays["sampler.maximumEnergyIncrease"].Bytes,
+                reason == NutsTermination.Divergence ? double.PositiveInfinity : 0);
+            BinaryPrimitives.WriteInt32LittleEndian(arrays["sampler.depth"].Bytes, depth);
+            BinaryPrimitives.WriteInt32LittleEndian(arrays["sampler.leapfrogSteps"].Bytes, steps);
+        });
+        if (valid)
+        {
+            Assert.Equal(steps, Assert.IsType<Posterior>(load()).Statistics(0)[0].LeapfrogSteps);
+        }
+        else
+        {
+            AssertWord("InvalidValue", load);
+        }
     }
 
     [Fact]

@@ -311,15 +311,23 @@ public sealed class RegressionPermutationTests
     }
 
     [Fact]
-    public void AllocationForEachPermutationDoesNotGrowWithTheRows()
+    public void AllocationForEachScorePermutationDoesNotGrowWithTheDesign()
     {
         // A new index array for each permutation would add 1,120 bytes to the difference.
         Assert.InRange(PerPermutation(300) - PerPermutation(20), -16, 16);
+        // Two new score vectors for every permutation would add 64 bytes for four more columns.
+        Assert.InRange(PerPermutation(300, extra: 4) - PerPermutation(300), -16, 16);
 
-        static double PerPermutation(int n)
+        static double PerPermutation(int n, int extra = 0)
         {
-            var design = new DesignMatrixBuilder().Intercept()
-                .Continuous("x", Enumerable.Range(0, n).Select(i => (double)i / n).ToArray()).Build();
+            var blocks = Enumerable.Range(0, n).Select(i => i % 10).ToArray();
+            var builder = new DesignMatrixBuilder().Intercept();
+            for (var k = 1; k <= extra; k++)
+            {
+                builder.Continuous($"z{k}", Array.ConvertAll(blocks, i => Math.Sin(k * i)));
+            }
+
+            var design = builder.Continuous("x", Enumerable.Range(0, n).Select(i => (double)i / n).ToArray()).Build();
             var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, n).Select(i => i % 7).ToArray()), Link.Log);
             var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
             var few = AllocationCounter.Allocated(() => Compare(100));
@@ -327,7 +335,8 @@ public sealed class RegressionPermutationTests
             return (many - few) / 200.0;
 
             RegressionPermutationTest Compare(int permutations) => RegressionPermutationTest.Compare(small, spec,
-                permutations, 1, maxDegreeOfParallelism: 1, cancellationToken: TestContext.Current.CancellationToken);
+                permutations, 1, blocks,
+                maxDegreeOfParallelism: 1, cancellationToken: TestContext.Current.CancellationToken);
         }
     }
 }

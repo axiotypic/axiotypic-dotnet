@@ -126,9 +126,49 @@ page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)
 let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 ```
 
+### Outline and fill simple shapes
+
+Rectangles, ellipses and circles need no path of their own. Give the geometry first and the pen or color last.
+
+```csharp
+var shapes = new PictureBuilder(new SizeD(120, 50));
+shapes.DrawRectangle(new RectD(5, 5, 30, 40), new Pen(Colors.Black, 1) { Dashes = [4, 2] });
+shapes.FillEllipse(new RectD(45, 10, 30, 30), Colors.SteelBlue);
+shapes.DrawEllipse(new RectD(45, 10, 30, 30), new Pen(Colors.Black, 1));
+shapes.FillCircle(new PointD(100, 25), 15, Colors.Silver);
+shapes.DrawCircle(new PointD(100, 25), 15, new Pen(Colors.Black, 1));
+
+// A square with a round hole.
+var plate = new PathBuilder(FillRule.EvenOdd);
+plate.AddRectangle(new RectD(0, 0, 20, 20));
+plate.AddCircle(new PointD(10, 10), 5);
+```
+
+```fsharp
+open System.Collections.Immutable
+
+let shapes = PictureBuilder(SizeD(120., 50.))
+shapes.DrawRectangle(RectD(5., 5., 30., 40.), Pen(Colors.Black, 1., Dashes = ImmutableArray.Create(4., 2.)))
+shapes.FillEllipse(RectD(45., 10., 30., 30.), Colors.SteelBlue)
+shapes.DrawEllipse(RectD(45., 10., 30., 30.), Pen(Colors.Black, 1.))
+shapes.FillCircle(PointD(100., 25.), 15., Colors.Silver)
+shapes.DrawCircle(PointD(100., 25.), 15., Pen(Colors.Black, 1.))
+
+// A square with a round hole.
+let plate = PathBuilder FillRule.EvenOdd
+plate.AddRectangle(RectD(0., 0., 20., 20.))
+plate.AddCircle(PointD(10., 10.), 5.)
+```
+
+- **Start and direction.** A rectangle starts at its top left, and an ellipse or circle at its right. Dashes start there
+  too. All run clockwise on the page, as in SVG. Under the nonzero rule, nested shapes add to each other. Under the
+  even-odd rule, the inner one is a hole.
+- **Shapes with no area.** They fill nothing. An outline with no width or no height shows as a line. One with neither
+  shows only as the cap of the pen, so the default pen leaves it out.
+
 ## Write it as SVG
 
-Save the page from the last example. The title and description are for people who cannot see the picture.
+Save the page with the three bars. The title and description are for people who cannot see the picture.
 
 ```csharp
 var options = new SvgOptions

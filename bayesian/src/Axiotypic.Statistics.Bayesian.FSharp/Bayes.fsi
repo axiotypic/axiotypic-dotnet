@@ -614,6 +614,19 @@ module ModelProgram =
     /// </exception>
     val observeSuccesses: name: string -> distribution: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
 
+    /// <summary>Copies one log odds predictor per answer after the reference, in label order.</summary>
+    /// <exception cref="T:System.ArgumentException">There are no predictors or a predictor is null.</exception>
+    val categorical: predictors: Expr array -> Categorical
+
+    /// <summary>Adds one log probability per row, with the first label as the reference.</summary>
+    /// <exception cref="T:System.ArgumentException">The distribution does not fit the labels, rows or model.</exception>
+    val observeAnswers: name: string -> distribution: Categorical -> answers: UnorderedAnswers -> Step<unit>
+
+    /// <summary>Copies the labels, reference first, and adds one joint log probability per row of counts.</summary>
+    /// <exception cref="T:System.ArgumentException">The labels, counts, distribution or model do not agree.</exception>
+    val observeAnswerCounts:
+        name: string -> distribution: Categorical -> labels: string array -> counts: MultinomialResponse -> Step<unit>
+
     /// <summary>
     /// Creates a distribution that divides a row's total among categories with probabilities that vary between rows.
     /// </summary>
@@ -942,7 +955,8 @@ module ModelProgram =
     /// <para>
     /// The model samples K − 1 independent standard normal values, saved under the name plus <c>.z</c>, and calculates the
     /// effects from them. If a calculation gives a scale that is not positive, the density rejects the position and a prior
-    /// draw raises <c>ArithmeticException</c>.
+    /// draw raises <c>ArithmeticException</c>. With many rows per group and an estimated scale, these values can be slow to
+    /// sample. Then use <c>zeroSumEffectsWith</c>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -971,6 +985,105 @@ module ModelProgram =
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
     val inline zeroSumEffects:
         name: string -> dimension: Dimension -> scale: ^Scale -> Step<Expr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares effects that add up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>zeroSumEffects</c> and return its effects.
+    /// <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumEffects</c>. It usually samples better with few
+    /// rows per group. <c>ZeroSumCoordinates.EffectScale</c> samples K − 1 values from a normal distribution whose standard
+    /// deviation is the scale. It usually samples better with many rows in nearly every group and an estimated scale.
+    /// <para>
+    /// The sampled values are saved under the name plus <c>.z</c> for the first form and <c>.contrast</c> for the second.
+    /// A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The dimension has fewer than two elements, or the scale has more than one value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    val inline zeroSumEffectsWith:
+        name: string -> dimension: Dimension -> scale: ^Scale -> coordinates: ZeroSumCoordinates -> Step<Expr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares one effect for each cell of a table. Every row and every column of the table adds up to zero.</summary>
+    /// <remarks>
+    /// Use a table to let the difference between the columns vary by row, where the data hold every row and every column that
+    /// you want to describe. Give the rows and the columns effects of their own with <c>zeroSumEffects</c>. Without them the
+    /// model assumes that all rows have the same average and that all columns do. Look up the cell of each row of the data
+    /// with both groupings, as in <c>table[years, ages]</c>.
+    /// <para>
+    /// The scale is one positive float, parameter or calculation. The effects have the distribution that independent normal
+    /// effects with mean zero and standard deviation s have after you subtract the average of each row and of each column,
+    /// and add back the average of the table. With R rows and C columns each effect has variance s² (1 − 1/R)(1 − 1/C). To
+    /// give each effect the standard deviation s itself, multiply the scale by √(R / (R − 1) × C / (C − 1)).
+    /// </para>
+    /// <para>
+    /// The model samples (R − 1)(C − 1) independent standard normal values, saved under the name plus <c>.z</c>, and
+    /// calculates the effects from them. If a calculation gives a scale that is not positive, the density rejects the position
+    /// and a prior draw raises <c>ArithmeticException</c>. With many rows of data per cell and an estimated scale, these
+    /// values can be slow to sample. Then use <c>zeroSumTableWith</c>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// A survey asked three age groups the same question in two years. Each cell has one average answer, with a known
+    /// standard deviation of 0.2.
+    /// <code lang="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let year = Series.Create([| 2024; 2024; 2024; 2025; 2025; 2025 |], name = "year")
+    /// let years = GroupIndex.Create(year, [| 2024; 2025 |])
+    /// let age = Series.Create([| "18-39"; "40-64"; "65+"; "18-39"; "40-64"; "65+" |], name = "age")
+    /// let ages = GroupIndex.Create(age, [| "18-39"; "40-64"; "65+" |])
+    /// let model =
+    ///     bayes {
+    ///         let! average = parameter "average" (normal 0. 5.)
+    ///         let! yearEffect = zeroSumEffects "year" (Dimension.ForGroups years) 1.
+    ///         let! ageEffect = zeroSumEffects "age" (Dimension.ForGroups ages) 1.
+    ///         let! table = zeroSumTable "year:age" (Dimension.ForGroups years) (Dimension.ForGroups ages) 0.5
+    ///         let mean = average + yearEffect[years] + ageEffect[ages] + table[years, ages]
+    ///         do! observeValues "y" (normal mean 0.2) [| 3.1; 3.4; 4.0; 2.7; 3.3; 4.4 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// A dimension has fewer than two elements or has two group keys with the same text, or the scale has more than one
+    /// value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
+    val inline zeroSumTable:
+        name: string -> rows: Dimension -> columns: Dimension -> scale: ^Scale -> Step<ZeroSumEffectTable>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares a table whose rows and columns add up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>zeroSumTable</c> and return its effects.
+    /// <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumTable</c>. It usually samples better with few
+    /// observations per cell. <c>ZeroSumCoordinates.EffectScale</c> samples (R − 1)(C − 1) values from a normal
+    /// distribution whose standard deviation is the scale. It usually samples better with many observations in nearly every
+    /// cell and an estimated scale.
+    /// <para>
+    /// The sampled values are saved under the name plus <c>.z</c> for the first form and <c>.contrast</c> for the second.
+    /// A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A dimension has fewer than two elements or has two group keys with the same text, or the scale has more than one
+    /// value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    val inline zeroSumTableWith:
+        name: string ->
+        rows: Dimension ->
+        columns: Dimension ->
+        scale: ^Scale ->
+        coordinates: ZeroSumCoordinates ->
+            Step<ZeroSumEffectTable>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>
@@ -1129,6 +1242,17 @@ module ModelProgram =
     /// The array is empty, a trial count is negative or the distribution does not fit the rows.
     /// </exception>
     val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>
+
+    /// <summary>Copies the labels, reference first, for future unordered answers.</summary>
+    /// <remarks>Expect one probability per label in each row and one simulated position per row.</remarks>
+    /// <exception cref="T:System.ArgumentException">The labels, row count or distribution are invalid.</exception>
+    val outcomeAnswers: name: string -> distribution: Categorical -> labels: string array -> count: int -> Step<unit>
+
+    /// <summary>Copies the labels and trial totals for future rows of unordered answer counts.</summary>
+    /// <remarks>Expected counts and simulated counts follow the supplied label order within each row.</remarks>
+    /// <exception cref="T:System.ArgumentException">The labels, totals or distribution are invalid.</exception>
+    val outcomeAnswerCounts:
+        name: string -> distribution: Categorical -> labels: string array -> trials: int array -> Step<unit>
 
     /// <summary>Declares category counts for future rows without adding observations.</summary>
     /// <remarks>

@@ -3,7 +3,7 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Learns a vocabulary, optional column scales and a binary classifier from the same documents.</summary>
+/// <summary>Learns a vocabulary, any word weights or column scales and a binary classifier from the same documents.</summary>
 /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
 public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBinaryClassificationModel
 {
@@ -14,10 +14,11 @@ public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBin
     {
         _pipeline = pipeline;
         _classifier = classifier;
+        LabelRule = classifier.LabelRule;
     }
 
     /// <summary>The two labels and the rule for turning a probability into a decision.</summary>
-    public LabelRule LabelRule => _classifier.LabelRule;
+    public LabelRule LabelRule { get; }
 
     /// <summary>Counts words in the training documents and fits the classifier to the resulting sparse rows.</summary>
     /// <remarks>The fit borrows the inputs for the duration of the call.</remarks>
@@ -25,10 +26,11 @@ public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBin
     /// <param name="targets">One original label per document. Both labels must occur.</param>
     /// <param name="options">Seed and worker limit, or null for the defaults.</param>
     /// <param name="cancellationToken">Requests cancellation of the fit.</param>
-    /// <returns>The fitted word counter, optional scaler and classifier.</returns>
+    /// <returns>The fitted word counter, any weights or scales, and the classifier.</returns>
     /// <exception cref="ArgumentNullException">The document list is null.</exception>
     /// <exception cref="ArgumentException">The documents or labels are invalid, or no word occurs in enough
     /// training documents.</exception>
+    /// <exception cref="InvalidOperationException">The fitted classifier uses a different label rule.</exception>
     /// <exception cref="OverflowException">A nonconstant word count has a scale too small to use.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the fit.</exception>
     public FittedTextClassificationPipeline<TModel> Fit(IReadOnlyList<string> documents, ReadOnlySpan<double> targets,
@@ -39,8 +41,9 @@ public sealed class TextClassificationPipeline<TModel> where TModel : ISparseBin
         var run = FitOptions.Resolve(options);
         TextPipeline.CheckTraining(documents.Count, targets);
         _ = BinaryTargets.EncodeTraining(LabelRule, targets);
-        var (words, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
+        var (words, weighter, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
         var model = _classifier.Fit(features, targets, run, cancellationToken);
-        return new FittedTextClassificationPipeline<TModel>(words, scaler, model);
+        BinaryTargets.CheckRule(LabelRule, model.LabelRule);
+        return new FittedTextClassificationPipeline<TModel>(words, scaler, model, weighter);
     }
 }

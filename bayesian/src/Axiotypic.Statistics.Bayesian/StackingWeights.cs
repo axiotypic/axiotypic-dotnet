@@ -25,6 +25,12 @@ internal static class StackingWeights
     /// <summary>Gets one weight per model from the expected log predictive densities of each model in unit order.</summary>
     internal static double[] Solve(double[][] elpd)
     {
+        // Each step needs a dense curvature matrix. Check its size before allocating the per-model workspaces.
+        if ((long)elpd.Length * elpd.Length > Array.MaxLength)
+        {
+            throw new OverflowException("Too many models for the stacking matrix.");
+        }
+
         var relative = RelativeDensities(elpd);
         var point = new Point(relative, Filled(elpd.Length, 1.0 / elpd.Length), Filled(elpd.Length, 1));
         for (var i = 0; i < 200 && !(point.Average <= WeightTolerance && point.LargestSlopeError <= SlopeTolerance); i++)

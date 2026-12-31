@@ -14,12 +14,15 @@ namespace Axiotypic.Content;
 /// several spaces in a row as one.
 /// </para>
 /// <para>
+/// <b>Equations</b> become MathML, which current browsers show without a script.
+/// </para>
+/// <para>
 /// <b>Images</b> are inside the page. Each has its own <c>img</c> element, so two figures can use the same names, and a script in an
 /// image does not run.
 /// </para>
 /// <para>
 /// <b>Part of a page</b> has no stylesheet, so the table cells carry their own alignment. Your stylesheet can use the classes
-/// <c>content-note</c>, <c>content-warning</c> and <c>content-table-notes</c>.
+/// <c>content-note</c>, <c>content-warning</c>, <c>content-table-notes</c> and <c>content-equation</c>.
 /// </para>
 /// <para>
 /// <b>Markup.</b> A <see cref="RawBlock"/> of the type <c>text/html</c> is written without escaping. Use only trusted markup.
@@ -44,6 +47,7 @@ public sealed class HtmlContentWriter : ContentWriter
         .content-note, .content-warning { border-inline-start: 4px solid #0969da; padding-inline-start: 0.75rem; }
         .content-warning { border-color: #bf5b00; }
         .content-table-notes { font-size: 0.9em; }
+        .content-equation { overflow-x: auto; overflow-y: hidden; }
         """;
 
     private bool _hasStarted;
@@ -114,6 +118,9 @@ public sealed class HtmlContentWriter : ContentWriter
             case CodeBlock code:
                 WriteCode(code);
                 break;
+            case EquationBlock { Equation: var equation }:
+                Output.WriteLine($"<p class=\"content-equation\">{equation.ToHtml(Output.Encoding, isBlock: true)}</p>");
+                break;
             case CalloutBlock callout:
                 Output.WriteLine($"<p class=\"content-{(callout.Kind is CalloutKind.Warning ? "warning" : "note")}\"><strong>{callout.Kind}:</strong> {Text(callout.Text)}</p>");
                 break;
@@ -175,7 +182,7 @@ public sealed class HtmlContentWriter : ContentWriter
 
     private string Text(RichText text)
     {
-        if (text.Runs is [{ Style: RunStyle.Plain, Target: null } plain])
+        if (text.Runs is [{ Style: RunStyle.Plain, Target: null, Equation: null } plain])
         {
             return HtmlText.Line(plain, Output.Encoding);
         }
@@ -190,12 +197,13 @@ public sealed class HtmlContentWriter : ContentWriter
 
             var tag = run.Style switch
             {
+                _ when run.Equation is not null => null,
                 RunStyle.Strong => "strong",
                 RunStyle.Emphasis => "em",
                 RunStyle.Code => "code",
                 _ => null,
             };
-            var value = HtmlText.Line(run, Output.Encoding);
+            var value = run.Equation?.ToHtml(Output.Encoding, isBlock: false) ?? HtmlText.Line(run, Output.Encoding);
             _ = tag is null ? written.Append(value) : written.Append(CultureInfo.InvariantCulture, $"<{tag}>{value}</{tag}>");
             if (run.Target is not null)
             {
