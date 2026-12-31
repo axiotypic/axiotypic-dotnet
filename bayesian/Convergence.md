@@ -14,9 +14,9 @@ let check = posterior.CheckSampling()
 printfn "%O" check
 ```
 
-The first line says whether the check passed. A warning follows for each problem and for each check that could not run,
-so a missing record does not look like a clean run. With more than 20 problems, the text shows the first 20 and counts
-the others. `Findings` and `Unavailable` hold them all. To show them all,
+The first line says whether the check passed. A warning follows for each problem and for each check that could not run
+or was incomplete, so a missing record does not look like a clean run. With more than 20 problems, the text shows the
+first 20 and counts the others. `Findings` and `Unavailable` hold them all. To show them all,
 [write the result](Posterior-draws.md#write-results-with-other-options) with `MaxRows` set to `null`.
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
@@ -26,8 +26,8 @@ A pass also says nothing about what the check did not compare:
 
 - **Other chains, if you ran only one.** R-hat then compares the two halves of that chain. This can show drift, but not
   whether a chain from another start would agree.
-- **Variables that you dropped.** After `Keep`, and in a file saved after it, the check reads R-hat and ESS only for the
-  variables that remain. Check the whole fit before you call `Keep`.
+- **A `Deterministic` output that you dropped.** After `Keep`, the check cannot read R-hat and ESS for it, and does not
+  say so. A parameter that you dropped does prevent a pass.
 - **The log density.** The check reads the energy of each chain, but not the R-hat or ESS of the log density. You can
   [calculate them](#check-the-log-density).
 
