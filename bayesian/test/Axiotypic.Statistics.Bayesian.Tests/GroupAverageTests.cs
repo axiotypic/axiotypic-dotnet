@@ -453,13 +453,16 @@ public sealed class GroupAverageTests
 
     // One reading of zero comes from a precise instrument or a coarse one, with equal chances. The effect starts at zero,
     // in the narrow peak.
-    private static (Model Model, Posterior Fit) FitANarrowPeak(double precise)
+    private static (Model Model, Posterior Fit) FitANarrowPeak(double precise) =>
+        FitAMixture([(0.5, 0, precise), (0.5, 0, 1)], y: [0], start: 0);
+
+    private static (Model Model, Posterior Fit) FitAMixture((double, double, double)[] parts, double[] y, double start)
     {
         var model = new Model();
         var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
-        model.Observe("y", NormalMixture(effect[(ReadOnlySpan<int>)[0]], [(0.5, 0, precise), (0.5, 0, 1)]), [0.0]);
+        model.Observe("y", NormalMixture(effect[new int[y.Length]], parts), y);
         var options = new NutsOptions(8) { Chains = 1, Warmup = 1, Draws = 5, InitialStepSize = 1 };
-        return (model, model.Sample(options, [[0, 0]], Token));
+        return (model, model.Sample(options, [[start, 0]], Token));
     }
 
     [Theory]
@@ -523,6 +526,144 @@ public sealed class GroupAverageTests
         Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
     }
 
+    // The prior pulls the wide part toward zero, so its top is halfway to a reading of 1. A search that starts there never
+    // meets the narrow peak. A bias moves the narrow peak away from the top of the wide part of the likelihood too.
+    [Theory]
+    [InlineData(0.02, 0)]
+    [InlineData(0.01, 0)]
+    [InlineData(0.01, 0.4)]
+    [InlineData(0.01, -1.3)]
+    [InlineData(0.001, 0)]
+    public void ANarrowPeakOnTheSideOfAWideOneMatchesItsClosedForm(double precise, double bias)
+    {
+        (double, double, double)[] parts = [(0.5, bias, precise), (0.5, 0, 1)];
+        var (model, fit) = FitAMixture(parts, y: [1], start: 0.5);
+        Assert.Contains(fit["effect"].Draws(0), value => Math.Abs(value - (1 - bias)) > 10 * precise);
+        var expected = MixtureClosedForm(parts, 1);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // Six equal readings from a precise instrument are far more likely than from a coarse one with a bias, so the narrow peak
+    // holds about a fifth of the average. But the wide peak has fallen to 2e-13 of its height there, and its points stop
+    // before that.
+    [Fact]
+    public void ANarrowPeakAtTheFootOfAWideOneMatchesItsClosedForm()
+    {
+        (double, double, double)[] parts = [(0.5, 0, 0.01), (0.5, 3.2, 1)];
+        double[] y = [1, 1, 1, 1, 1, 1];
+        var (model, fit) = FitAMixture(parts, y, start: -1.9);
+        Assert.Contains(fit["effect"].Draws(0), value => value < 0);
+        var expected = MixtureClosedForm(parts, y);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // Each narrow peak is on its own side of the wide one, and all three hold a lot. Whichever peak is found first, the
+    // points have to reach the others.
+    [Fact]
+    public void NarrowPeaksOnBothSidesOfAWideOneMatchTheirClosedForm()
+    {
+        (double, double, double)[] parts = [(0.3, 1.1, 0.003), (0.3, -1.6, 0.008), (0.4, 0, 1)];
+        var (model, fit) = FitAMixture(parts, y: [0.2], start: 0.15);
+        Assert.Contains(fit["effect"].Draws(0), value => value is > -0.7 and < 1.6);
+        var expected = MixtureClosedForm(parts, 0.2);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // The narrow peak of this many equal readings is more than exp(709) times as high as the wide one, which is too much
+    // for a double. The expected value adds up the number of readings from the precise instrument.
+    [Fact]
+    public void AVeryHighNarrowPeakMatchesItsClosedForm()
+    {
+        const int Count = 150;
+        const double Bias = -0.3;
+        const double Precise = 0.005;
+        var y = new double[Count];
+        Array.Fill(y, 1);
+        var (model, fit) = FitAMixture([(0.5, Bias, Precise), (0.5, 0, 1)], y, start: 1);
+        Assert.Contains(fit["effect"].Draws(0), value => value < 1.25);
+        var logs = new double[Count + 1];
+        var logChoices = 0.0;
+        for (var k = 0; k <= Count; k++)
+        {
+            var own = k / (Precise * Precise);
+            var precision = 1 + own + (Count - k);
+            // The squared distances from the mean of the effect, weighted by the precisions of the prior and the readings.
+            var mean = ((own * (1 - Bias)) + (Count - k)) / precision;
+            var squares = (mean * mean) + (own * (1 - Bias - mean) * (1 - Bias - mean)) + ((Count - k) * (1 - mean) * (1 - mean));
+            logs[k] = logChoices - (Count * (Math.Log(2) + s_logRootTwoPi)) - (k * Math.Log(Precise)) - (0.5 * (Math.Log(precision) + squares));
+            logChoices += Math.Log((double)(Count - k) / (k + 1));
+        }
+
+        var expected = logs.Max() + Math.Log(logs.Sum(log => Math.Exp(log - logs.Max())));
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    [Theory]
+    [InlineData(1e-5)]
+    [InlineData(1e-11)]
+    public void APeakTooNarrowForTheWideOneBesideItIsReported(double precise)
+    {
+        var (model, fit) = FitAMixture([(0.5, 0, precise), (0.5, 0, 1)], y: [1], start: 0.5);
+        var error = Assert.Throws<ArithmeticException>(() => model.LogLikelihood(fit, "y", "effect", Token));
+        Assert.Contains("'effect[0]' did not settle at chain 0, draw 0", error.Message, StringComparison.Ordinal);
+    }
+
+    // The narrow part holds about a billionth of the average, so leaving it out is right. To add it up would take more
+    // steps than the call allows.
+    [Fact]
+    public void ANarrowPeakThatHoldsAlmostNothingIsNoError()
+    {
+        (double, double, double)[] parts = [(1e-9, 0, 1e-5), (1 - 1e-9, 0, 1)];
+        var (model, fit) = FitAMixture(parts, y: [1], start: 0.5);
+        var expected = MixtureClosedForm(parts, 1);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(expected, value, 1e-6));
+    }
+
+    // The narrow peaks are where the effect is the reading less the mean, so they move from draw to draw. Two of the
+    // readings of the first person agree and one does not. The second person has no reading from the precise instrument
+    // that fits the prior.
+    [Fact]
+    public void NarrowPeaksThatMoveWithAnotherParameterMatchTheirClosedForm()
+    {
+        (double, double, double)[] parts = [(0.3, 0, 0.02), (0.7, 0, 1)];
+        double[] y = [1, 1.03, -0.5, 9];
+        int[] person = [0, 0, 0, 1];
+        var model = new Model();
+        var mean = model.Parameter("mean", new Normal(0, 1));
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        model.Observe("y", NormalMixture(mean + effect[person], parts), y);
+        var fit = model.Sample(new NutsOptions(5) { Chains = 2, Warmup = 50, Draws = 10 }, cancellationToken: Token);
+        var values = Values(model.LogLikelihood(fit, "y", "effect", Token));
+        var means = fit["mean"].Draws();
+        for (var draw = 0; draw < means.Length; draw++)
+        {
+            for (var g = 0; g < 2; g++)
+            {
+                double[] residuals = [.. y.Where((_, row) => person[row] == g).Select(value => value - means[draw])];
+                Assert.Equal(MixtureClosedForm(parts, residuals), values[(draw * 2) + g], 1e-6);
+            }
+        }
+    }
+
+    // The tails of a Student t part bend upward, so a parabola through points far from its top does not find the top.
+    // The expected value is an integral from a separate program, which spaces its points evenly in asinh((z - 1) / 0.003).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANarrowPartOfAnotherShapeMatchesAnIntegral(bool inOneVector)
+    {
+        var model = new Model();
+        var effect = model.Parameter("effect", new Normal(0, 1), new Dimension("person", 2));
+        var center = effect[(ReadOnlySpan<int>)[0]];
+        var precise = new StudentT(10, center, 0.003).LogDensities([1.0]) - Math.Log(2);
+        var coarse = new Normal(center, 1).LogDensities([1.0]) - Math.Log(2);
+        var row = inOneVector ? Functions.LogSumExp(Functions.Concat(precise, coarse)) : Functions.LogAddExp(precise, coarse);
+        model.ObserveLogLikelihoods("y", row, LikelihoodKind.Density, [1.0]);
+        var options = new NutsOptions(8) { Chains = 1, Warmup = 1, Draws = 5, InitialStepSize = 1 };
+        var fit = model.Sample(options, [[0.5, 0]], Token);
+        Assert.All(Values(model.LogLikelihood(fit, "y", "effect", Token)), value => Assert.Equal(-1.4660599738, value, 1e-6));
+    }
+
     // Each part has a weight, a shift from the center and a standard deviation.
     private static CustomDistribution NormalMixture(Expr center, (double Weight, double Shift, double Deviation)[] parts) =>
         new("mixture", DistributionSupport.Real, [center], (y, inputs) => parts.Select(part =>
@@ -531,13 +672,23 @@ public sealed class GroupAverageTests
             return (-0.5 * z * z) + (Math.Log(part.Weight / part.Deviation) - s_logRootTwoPi);
         }).Aggregate(Functions.LogAddExp));
 
-    // The logarithm of the density at zero. A standard normal effect adds one to the variance of each part.
-    private static double MixtureClosedForm((double Weight, double Shift, double Deviation)[] parts) =>
-        Math.Log(parts.Sum(part =>
-        {
-            var variance = 1 + (part.Deviation * part.Deviation);
-            return part.Weight * Math.Exp((-part.Shift * part.Shift / (2 * variance)) - s_logRootTwoPi) / Math.Sqrt(variance);
-        }));
+    // The logarithm of the density of one group, for readings less the mean. No reading means a single one of zero.
+    // Suppose we knew which part each reading comes from. The effect has a standard normal prior, so its precision is then
+    // one plus the sum of theirs, and the average is a normal integral. This adds up every choice of parts.
+    private static double MixtureClosedForm((double Weight, double Shift, double Deviation)[] parts, params double[] y)
+    {
+        y = y.Length == 0 ? [0] : y;
+        return Math.Log(Choose(0, 0, 1, 0, 0));
+
+        double Choose(int row, double logScale, double precision, double sum, double squares) => row == y.Length
+            ? Math.Exp(logScale - (0.5 * (squares - (sum * sum / precision)))) / Math.Sqrt(precision)
+            : parts.Sum(part =>
+            {
+                var (value, own) = (y[row] - part.Shift, 1 / (part.Deviation * part.Deviation));
+                return Choose(row + 1, logScale + Math.Log(part.Weight / part.Deviation) - s_logRootTwoPi, precision + own,
+                    sum + (own * value), squares + (own * value * value));
+            });
+    }
 
     [Fact]
     public void AJumpInTheLikelihoodIsReported()

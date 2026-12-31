@@ -170,6 +170,11 @@ public sealed partial class CompiledModel
     /// peak, a wide part that is too low to look at can still hold a lot. <see cref="FirstWithWideTail"/> limits that.
     /// </para>
     /// <para>
+    /// The search climbs from the draw to one peak. If the likelihood is a mixture, one of its parts can have a much
+    /// narrower peak elsewhere. Every point can miss it, and then no comparison of sums shows an error. But the curve of
+    /// that part alone falls steeply on both sides, and the points do show that. See <see cref="MixtureParts"/>.
+    /// </para>
+    /// <para>
     /// No row depends on two groups. One pass over the rows can therefore give every group a point of its own.
     /// </para>
     /// </remarks>
@@ -200,8 +205,13 @@ public sealed partial class CompiledModel
         private const int CloseSearches = 5;
 
         private const int MaximumSearches = 100;
-        private const int MaximumSteps = 2000;
+
+        // Enough steps on each side for a peak a thousand times as narrow as the one below it.
+        private const int MaximumSteps = 16_000;
         private const int MaximumHalvings = 12;
+
+        // Do not halve the steps of a sum with more points than this. A usual sum reaches the last halving first.
+        private const int MaximumPoints = 200_000;
 
         private static readonly double s_logRootTwoPi = 0.5 * Math.Log(2 * Math.PI);
 
@@ -233,6 +243,12 @@ public sealed partial class CompiledModel
         private readonly double[] _sums;
         private readonly double[] _coarse;
         private readonly bool[] _found;
+        private readonly MixtureParts? _parts;
+        private readonly double[] _sumCenters;
+        private readonly double[] _sumWidths;
+        private readonly List<(int Group, double Center, double Width, double LogArea)> _missed = [];
+        private readonly double[] _lowest;
+        private readonly double[] _highest;
 
         internal GroupAverage(CompiledModel model, ObservedFactor observed, int parameter, int[] elements, Posterior source,
             VariableDraws draws)
@@ -268,6 +284,11 @@ public sealed partial class CompiledModel
             _sums = new double[groups];
             _coarse = new double[groups];
             _found = new bool[groups];
+            _parts = MixtureParts.Find(_plan, _dependent, block.Offset, Keys, _workspace);
+            _sumCenters = new double[groups];
+            _sumWidths = new double[groups];
+            _lowest = new double[groups];
+            _highest = new double[groups];
         }
 
         /// <summary>Gets the position of the group of each row in <see cref="Keys"/>.</summary>
@@ -320,19 +341,20 @@ public sealed partial class CompiledModel
             }
 
             AddRows(_centers, _peaks);
+            _found.AsSpan().Clear();
             var failed = FindPeaks(position);
             return failed >= 0 ? failed : Sum(position, result);
         }
 
         // Looks for a center near the peak of each group and a width that fits the curve there. Neither has to be exact,
-        // because the sum does not depend on where the points start.
-        private int FindPeaks(double[] position)
+        // because the sum does not depend on where the points start. Skips the groups that are already found. It can climb
+        // the chosen part of a mixture instead of the whole curve.
+        private int FindPeaks(double[] position, bool ofParts = false)
         {
-            _found.AsSpan().Clear();
             for (var search = 0; search < MaximumSearches; search++)
             {
-                Score(position, -1, _left);
-                Score(position, 1, _right);
+                Look(-1, _left);
+                Look(1, _right);
                 for (var g = 0; g < Keys.Length; g++)
                 {
                     (_starts[g], _reaches[g]) = (_centers[g], _widths[g]);
@@ -342,7 +364,7 @@ public sealed partial class CompiledModel
                     }
                 }
 
-                Score(position, 0, _tried);
+                Look(0, _tried);
                 var all = true;
                 for (var g = 0; g < Keys.Length; g++)
                 {
@@ -356,6 +378,15 @@ public sealed partial class CompiledModel
             }
 
             return Array.IndexOf(_found, false);
+
+            void Look(double steps, double[] result)
+            {
+                Score(position, steps, result);
+                if (ofParts)
+                {
+                    _parts!.ReadChosen(result);
+                }
+            }
         }
 
         // Fits a parabola through three points. Its top becomes the center and its curvature gives the width.
@@ -417,20 +448,40 @@ public sealed partial class CompiledModel
             for (var g = 0; g < Keys.Length; g++)
             {
                 _steps[g] = _widths[g] *= FirstStep;
-                _sums[g] = _coarse[g] = _peaks[g];
+                _lowest[g] = _highest[g] = _centers[g];
             }
 
-            var (first, failed) = Extend(position, -1);
-            if (failed >= 0)
+            int first, last, failed;
+            bool again;
+            do
             {
-                return failed;
-            }
+                if (_parts is not null)
+                {
+                    Score(position, 0, _peaks);
+                    _parts.Start();
+                }
 
-            (var last, failed) = Extend(position, 1);
-            if (failed >= 0)
-            {
-                return failed;
+                _peaks.CopyTo(_sums, 0);
+                _peaks.CopyTo(_coarse, 0);
+                (first, failed) = Extend(position, -1);
+                if (failed >= 0)
+                {
+                    return failed;
+                }
+
+                (last, failed) = Extend(position, 1);
+                if (failed >= 0)
+                {
+                    return failed;
+                }
+
+                (again, failed) = FindMissedPeaks(position);
+                if (failed >= 0)
+                {
+                    return failed;
+                }
             }
+            while (again);
 
             for (var g = 0; g < Keys.Length; g++)
             {
@@ -440,7 +491,7 @@ public sealed partial class CompiledModel
             for (var halving = 0; (failed = FirstInaccurate(_coarse)) >= 0
                 || (failed = FirstInaccurateAfterShift(position, first, last, halving)) >= 0; halving++)
             {
-                if (halving == MaximumHalvings)
+                if (halving == MaximumHalvings || last - first > MaximumPoints)
                 {
                     return failed;
                 }
@@ -481,6 +532,109 @@ public sealed partial class CompiledModel
             return FirstInvalid(result);
         }
 
+        // Looks for the peaks of narrow parts between the points or beyond them. If any of them hold too much to leave out,
+        // the group needs a new sum with steps that fit the narrowest and points that reach them all. Each new sum at least
+        // halves the steps, so this cannot go on: in the end the points are close enough, or there are too many of them.
+        private (bool Again, int Failed) FindMissedPeaks(double[] position)
+        {
+            if (_parts is null)
+            {
+                return (false, -1);
+            }
+
+            _missed.Clear();
+            _centers.CopyTo(_sumCenters, 0);
+            _widths.CopyTo(_sumWidths, 0);
+            while (_parts.ChooseNarrowest())
+            {
+                for (var g = 0; g < Keys.Length; g++)
+                {
+                    if (_parts.IsChosen(g))
+                    {
+                        _centers[g] = _sumCenters[g] + (_parts.Tops[g] * _sumWidths[g]);
+                        _widths[g] = _parts.Widths[g] * _sumWidths[g];
+                    }
+                }
+
+                Score(position, 0, _right);
+                _right.CopyTo(_peaks, 0);
+                _parts.ReadChosen(_peaks);
+                for (var g = 0; g < Keys.Length; g++)
+                {
+                    _found[g] = !_parts.IsChosen(g) || _parts.IsParabola(g);
+                }
+
+                // Only a part of another shape needs a search.
+                if (_found.Contains(false))
+                {
+                    var failed = FindPeaks(position, ofParts: true);
+                    if (failed >= 0)
+                    {
+                        return (false, failed);
+                    }
+
+                    Score(position, 0, _right);
+                }
+
+                for (var g = 0; g < Keys.Length; g++)
+                {
+                    if (_parts.IsChosen(g))
+                    {
+                        // The area under a normal curve with this top and width, relative to the sum. Only the part's own
+                        // share of the height counts, because the points can see the rest.
+                        var logArea = _right[g] - _sums[g] + _parts.LogShare(g) + s_logRootTwoPi + Math.Log(_widths[g] / _sumWidths[g]);
+                        _missed.Add((g, _centers[g], _widths[g], logArea));
+                    }
+                }
+            }
+
+            _sumCenters.CopyTo(_centers, 0);
+            _sumWidths.CopyTo(_widths, 0);
+            var again = false;
+            foreach (var peaks in _missed.GroupBy(peak => peak.Group))
+            {
+                again |= ReachPeaks(peaks.Key, [.. peaks.OrderBy(peak => peak.LogArea)]);
+            }
+
+            return (again, -1);
+        }
+
+        // Sets the points of a group for a sum that reaches the given peaks. Leaves out the smallest ones while they hold
+        // too little to matter together. Returns whether any is left.
+        private bool ReachPeaks(int g, (int Group, double Center, double Width, double LogArea)[] peaks)
+        {
+            // If many rows agree, an area can be too large for a double. The logarithm of the last sum is zero here.
+            var logTotal = LogSumKernels.LogSumExp([0, .. peaks.Select(peak => peak.LogArea)]);
+            var (small, leftOut) = (0, 0.0);
+            while (small < peaks.Length && (leftOut += Math.Exp(peaks[small].LogArea - logTotal)) <= LeftOut)
+            {
+                small++;
+            }
+
+            if (small == peaks.Length)
+            {
+                return false;
+            }
+
+            if (Math.Exp(-logTotal) <= LeftOut)
+            {
+                // Everything that the last sum reached is too small to matter.
+                (_lowest[g], _highest[g]) = (double.PositiveInfinity, double.NegativeInfinity);
+            }
+
+            var narrowest = peaks[small];
+            foreach (var peak in peaks.AsSpan(small))
+            {
+                _lowest[g] = Math.Min(_lowest[g], peak.Center);
+                _highest[g] = Math.Max(_highest[g], peak.Center);
+                narrowest = peak.Width < narrowest.Width ? peak : narrowest;
+            }
+
+            _centers[g] = narrowest.Center;
+            _steps[g] = _widths[g] = Math.Min(FirstStep * narrowest.Width, _widths[g] / 2);
+            return true;
+        }
+
         // The change from halving the steps is about the error of the longer steps, so it is a cautious limit for the
         // shorter ones. An estimate from two changes needs fewer points, but where the curve has corners, one change can be
         // small by luck, and that estimate then stops too early.
@@ -516,14 +670,15 @@ public sealed partial class CompiledModel
             return FirstInaccurate(_left);
         }
 
-        // Adds points on one side until each group has passed its peak and become negligible. If what lies beyond can still
-        // matter, more points would not help. Up to the maximum, they could add no more than 2e-7 of the peak.
+        // Adds points on one side until each group has passed its peaks and become negligible. If what lies beyond can still
+        // matter, it is nearly always too wide to add up with these steps, so report a failure.
         private (int Last, int Failed) Extend(double[] position, int direction)
         {
             var pending = 0;
             for (var k = 1; k <= MaximumSteps; k++)
             {
                 Score(position, direction * k, _right);
+                _parts?.Add(direction * k);
                 LogSumKernels.LogAddExp(_sums, _right, _sums);
                 if (k % 2 == 0)
                 {
@@ -534,7 +689,8 @@ public sealed partial class CompiledModel
                 for (var g = 0; g < Keys.Length; g++)
                 {
                     _peaks[g] = Math.Max(_peaks[g], _right[g]);
-                    if (pending < 0 && !(_right[g] <= _peaks[g] - Negligible))
+                    var passed = direction < 0 ? _points[g] <= _lowest[g] : _points[g] >= _highest[g];
+                    if (pending < 0 && !(passed && _right[g] <= _peaks[g] - Negligible))
                     {
                         pending = g;
                     }

@@ -60,8 +60,13 @@ independent effects.
 - **Accuracy.** The call adds up points at equal steps around the peak of each group. It halves the steps until that
   changes the logarithm by no more than 1e-6 and a shifted set of points agrees. If it cannot reach that, it throws an
   exception. A likelihood with a jump does this, and so does one with a very narrow peak on top of a wide one.
-- **Its limit.** It looks for one peak, and gives no error if it misses another. It can miss one that is far away, or a
-  narrow one on the side of a wide one. A mixture of precise and coarse measurements can have such a peak.
+- **Mixtures.** A mixture of precise and coarse measurements can have a narrow peak on the side of a wide one. The call
+  checks each part of a mixture that you add up with `Functions.LogAddExp` or `Functions.LogSumExp`, so it does not miss
+  such a peak. The steps must then fit the narrow peak. That takes about 2,300 points for a peak 70 times as narrow as
+  the wide one, and 21,000 for one 700 times as narrow. Beyond about 1,000 times, the call throws an exception.
+- **Its limit.** It looks for one peak, and gives no error if it misses another that is far away, with almost nothing
+  between them. It can also miss a narrow peak on the side of a wide one if you calculate the likelihood in another way,
+  such as `Log(Exp(x) + Exp(y))`.
 - **Time.** It runs on one thread. In a trial with 500 people, 20 yes or no answers each and 1,000 draws, it took about
   8 seconds. A likelihood with corners, such as Laplace noise, needs many more points and takes longer. The call checks
   the cancellation token at each draw.

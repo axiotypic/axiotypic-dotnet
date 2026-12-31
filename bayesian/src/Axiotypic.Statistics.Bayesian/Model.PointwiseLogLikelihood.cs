@@ -75,8 +75,13 @@ public sealed partial class Model
     /// choose.
     /// </para>
     /// <para>
-    /// It looks for one peak, and gives no error if it misses another. That can happen if the likelihood of a group has
-    /// peaks with almost nothing between them, or a narrow peak on the side of a wide one.
+    /// A mixture can have a narrow peak on the side of a wide one. If you add up its parts with
+    /// <see cref="Functions.LogAddExp"/> or <see cref="Functions.LogSumExp"/>, this checks each part. It then uses steps
+    /// that fit the narrow peak, or throws an exception if that takes too many of them.
+    /// </para>
+    /// <para>
+    /// Otherwise it looks for one peak, and gives no error if it misses another. That can happen if the likelihood of a
+    /// group has peaks with almost nothing between them, or if you calculate a mixture in another way.
     /// </para>
     /// </remarks>
     /// <example>
@@ -118,7 +123,7 @@ public sealed partial class Model
     /// <exception cref="InvalidOperationException">The draws were loaded from a file.</exception>
     /// <exception cref="ArithmeticException">
     /// The average did not settle for a group. Its likelihood can have a jump, several separate peaks, or a narrow peak on
-    /// top of a much wider one.
+    /// top of a much wider one or on its side.
     /// </exception>
     /// <exception cref="OperationCanceledException">The caller canceled the call.</exception>
 #pragma warning disable RS0026 // The type of the third argument separates the overloads. A bare `default` is a token, as before.
