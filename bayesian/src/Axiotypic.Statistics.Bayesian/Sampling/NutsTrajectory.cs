@@ -14,9 +14,10 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 /// <para>
 /// Doubling and recursive stopping follow
 /// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see>, Algorithm 3. As in Stan,
-/// every join is also checked from each end to the nearest state across the join. The checks use the displacement
-/// between two states, as in Algorithm 3. Stan uses the sum of the momenta instead, so the two can stop at different
-/// points. Progressive multinomial selection follows
+/// a path also stops when a dot product is zero, and every join is also checked from each end to the nearest state
+/// across the join. The checks use the displacement between two states, as in Algorithm 3. Stan replaces it with the
+/// sum of the momenta, weighted by the inverse mass, so the two can stop at different points. Progressive multinomial
+/// selection follows
 /// <see href="https://doi.org/10.48550/arXiv.1701.02434">Betancourt (2017)</see>, Appendix A.3.
 /// </para>
 /// </remarks>
@@ -127,8 +128,9 @@ public sealed class NutsTrajectory
 
     internal static bool Turns(LeapfrogState left, LeapfrogState right)
     {
-        // Stan uses the sum of p over every state from left to right in place of Δq. Times the step size and M^(-1),
-        // that sum is close to Δq plus half a step at each end, so Stan's rule can let a path run longer.
+        // Stan replaces Δq with M^(-1) ρ, where ρ is the sum of p over every state from left to right. Times the step
+        // size, M^(-1) ρ is close to Δq plus half a step at each end, so Stan's rule can let a path run longer.
+        // Hoffman and Gelman's test lets a zero dot product pass. This one stops there, as Stan's does.
         // In mass-whitened coordinates the displacement is M^(1/2) Δq and the momentum
         // is M^(-1/2) p. The two factors cancel in each endpoint dot product.
         // Read the spans once. Slices of one length let the compiler drop the bounds checks.

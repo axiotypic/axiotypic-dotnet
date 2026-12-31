@@ -371,10 +371,11 @@ and [Hoffman and Gelman, Algorithm 3](https://jmlr.org/papers/v15/hoffman14a.htm
 | `Divergence` | Discard the proposed half on a failed step, non-finite energy change or increase above `maxEnergyIncrease` (default 1000). Stop immediately. |
 | `MaximumDepth` | Keep the selection after `maxDepth` complete doublings, at most 2^maxDepth − 1 steps. The default depth is 10. |
 
-The `Turning` rule is the one in Hoffman and Gelman. [Stan][stan-turn] replaces the displacement with the sum of the
-momenta at every state on the path. Multiplied by the step size and the inverse mass, that sum is close to the
-displacement plus half a step at each end. The two rules therefore agree closely when steps are small. With larger steps
-they can stop at different points, so step counts can differ from Stan's even at the same step size and mass.
+We use Hoffman and Gelman's displacement test, but also stop when a dot product is zero and check across each join.
+[Stan][stan-turn] also does both, but replaces the displacement with the sum of the momenta at every state on the path,
+weighted by the inverse mass. Multiplied by the step size, that weighted sum is close to the displacement plus half a
+step at each end. The two rules therefore agree closely when steps are small. With larger steps they can stop at
+different points, so step counts can differ from Stan's even at the same step size and mass.
 
 Keep the default energy limit. It detects numerical failure and is measured from the start of each
 trajectory, so where a trajectory stops depends on where it starts. At 1000 the effect is negligible.
