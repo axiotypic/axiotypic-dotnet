@@ -59,8 +59,8 @@ public static class GeneralizedLinearMixedModel
     /// </remarks>
     /// <param name="spec">The response, the population design and the varying blocks.</param>
     /// <param name="method">The criterion to optimize.</param>
-    /// <param name="maxIterations">The most iterations to use, over all searches from one starting point. A Gaussian fit
-    /// can use several.</param>
+    /// <param name="maxIterations">The most iterations to use in one attempt, over all its searches. A Gaussian fit can make
+    /// several attempts.</param>
     /// <param name="tolerance">The largest projected gradient at convergence.</param>
     /// <param name="factorization">How to store and factor the penalized system.</param>
     /// <param name="quadratureOrder">The number of nodes for each group, from 1 through 256. Only

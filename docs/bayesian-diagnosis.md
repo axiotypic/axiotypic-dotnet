@@ -8,7 +8,7 @@ record all of them.
 fixed advice that never looks at the model, so the same words serve a badly scaled predictor and a model with too many
 parameters.
 
-A [trial](bayesian-diagnosis/README.md) fitted models with known faults to find out what more is possible. Nine results
+A [trial](bayesian-diagnosis/README.md) fitted models with known faults to find out what more is possible. Ten results
 shape this page:
 
 - **The usual first step rarely helped.** Raising target acceptance from 0.9 to 0.99 repaired 2 of 39 failed fits with
@@ -17,6 +17,9 @@ shape this page:
 - **`GroupEffects` samples slowly when groups have many rows.** With 30 groups of 64 rows, all 6 fits failed the checks
   at the default settings. The same model passed all 6 when it sampled the mean of each group. Sampling each group's
   deviation from the population mean did not help, and passed none.
+- **The warnings show which form of group effects to try.** In a test on new datasets, the noncentered form repaired 71
+  of 72 centered fits with divergences. The centered form repaired all 61 noncentered fits with only R-hat or ESS
+  warnings. A target of 0.99 repaired 8 of the 72 and 6 of the 61.
 - **Simple rules can name a cause, but less often on new models.** They were right for 86 of 88 fits with the faults
   used to set them. For models written later they were right for 30 of 56, and named a wrong cause for 7.
 - **The rules did worst on published examples.** For faults from a well-known article and its book they were right for
@@ -87,8 +90,8 @@ Each row pairs a problem with the sign that separates it from the others. The tr
 | Missing structure, such as a curve or a time trend | A pattern in errors against a predictor or time | Check a statistic that measures the pattern | Add the term | Model |
 | One row controls the answer | High Pareto k for a few rows | Refit without them | Investigate the rows | Model |
 
-Divergences can appear in several rows, which is why advice for each diagnostic alone cannot work. A divergence is a
-step where the simulated path became inaccurate. It says that some region is hard to enter. It does not say why.
+Divergences can appear in several rows, so advice for each diagnostic alone can only list the likely changes. A divergence
+is a step where the simulated path became inaccurate. It says that some region is hard to enter. It does not say why.
 
 A high Pareto k is also a sign and not a verdict. In the trial, 26 to 30 of 30 rows had one in a sound model that gave
 each row its own parameter.
@@ -184,7 +187,7 @@ advice.
 | --- | --- | --- |
 | Fit fast and fail fast | A pilot of 200 + 200 steps raised an alarm for 132 of 157 fits that later failed, and for 1 of 307 that passed | Start the loop with a pilot, and never report from it |
 | Fit data simulated from the model | The new fit passed after 14 of 14 failures with a misfit, 3 of 69 with another fault, and 19 of 78 where the model was right. On [models from other people](bayesian-diagnosis/refit-test/README.md) it could not tell a misfit from a sound model | Show it in the guide, with its limits. Add no method |
-| Find out why chains disagree | Two numbers were right in the 30 fits of four intended cases. In 27 others they were wrong in 4, would mislead in 6 and gave no name in 17 | Report the numbers. Give advice only after a test on new models |
+| Find out why chains disagree | Two numbers were right in the 30 fits of four intended cases. In 27 others they were wrong in 4, would mislead in 6 and gave no name in 17. Three later rules each had a test on [other models](bayesian-diagnosis/README.md#a-test-on-models-from-other-people), and none passed. The third missed one mark by one fit, with 4 wrong names in 242 fits | Report the numbers and their limits with each name, as a hint. Say *unknown* if they conflict. `CheckSampling` does not point to this |
 | Choose better starting points. The [book][book] suggests the prior | The prior repaired 0 of 8 fits of a planet's orbit and 5 of 18 golf fits. Starts nearer the answer repaired 8 of 8 and 17 of 18 | No option for the prior. Accept a function that gives starts, and try again where the model has no value |
 | Add prior information | It repaired 0 of 7 failures of one model, and made it slower | Suggest it to answer the question, not to speed up sampling |
 | Check groups that the model leaves out | The rules missed them in 8 of 8 fits | Ask which groups and predictors matter, and check a statistic for each |

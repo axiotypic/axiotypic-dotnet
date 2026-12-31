@@ -101,11 +101,19 @@ book:
         - methods/regression/permutation-tests.qmd
         - methods/regression/parametric-bootstrap.qmd
         - methods/regression/pairs-bootstrap.qmd
+    - part: Probability distributions
+      chapters:
+        - methods/distributions/standard-distributions.qmd
     - part: Hypothesis tests
       chapters:
         - methods/hypothesis-tests/t-tests.qmd
         - methods/hypothesis-tests/chi-squared-tests.qmd
         - methods/hypothesis-tests/shapiro-wilk.qmd
+    - part: Tables of counts
+      chapters:
+        - methods/tables/exact-tests.qmd
+        - methods/tables/two-way-tables.qmd
+        - methods/tables/paired-stratified.qmd
     - part: Bayesian sampling
       chapters:
         - methods/bayesian-sampling/nuts.qmd
@@ -135,6 +143,12 @@ book:
         - methods/signal-processing/convolution.qmd
         - methods/signal-processing/savitzky-golay.qmd
         - methods/signal-processing/moving-averages.qmd
+    - part: Random numbers
+      chapters:
+        - methods/random-numbers/philox.qmd
+        - methods/random-numbers/pcg64-dxsm.qmd
+        - methods/random-numbers/bounded-integers.qmd
+        - methods/random-numbers/counts-gamma.qmd
     - part: Worked examples
       chapters:
         - examples/trip-times.qmd

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -9,8 +10,11 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>What <see cref="BayesianLogit"/> did with one study.</summary>
 public sealed class BayesianLogitResult
 {
-    internal BayesianLogitResult(MethodOutcome outcome, SamplingRecord? sampling = null, Posterior? posterior = null, SamplingCheck? check = null) =>
-        (Outcome, Sampling, Posterior, Check) = (outcome, sampling, posterior, check);
+    private readonly Func<CancellationToken, PointwiseLogLikelihood>? _score;
+
+    internal BayesianLogitResult(MethodOutcome outcome, SamplingRecord? sampling = null, Posterior? posterior = null, SamplingCheck? check = null,
+        Func<CancellationToken, PointwiseLogLikelihood>? score = null) =>
+        (Outcome, Sampling, Posterior, Check, _score) = (outcome, sampling, posterior, check, score);
 
     /// <summary>Gets the outcome to give to <see cref="AnalysisRun.Record"/>.</summary>
     /// <remarks>
@@ -32,4 +36,26 @@ public sealed class BayesianLogitResult
 
     /// <summary>Gets the check of the draws with the limits in the plan, or null if there are no draws.</summary>
     public SamplingCheck? Check { get; }
+
+    /// <summary>Evaluates the log probability of the successes in each row at each draw, to compare models of the same study.</summary>
+    /// <remarks>
+    /// <para>
+    /// Score it with <see cref="PointwiseLogLikelihood.Loo"/>, and give the scores of two models to
+    /// <see cref="ModelComparison.Compare"/>. The two plans can have different inputs or priors. The comparison refuses them unless
+    /// they were bound to the same version of the same study, with the same row keys, successes and trials in the same order.
+    /// It also refuses draws that did not pass <see cref="Check"/>, and values that you supplied with
+    /// <see cref="PredictiveScore.WithExactRefits"/>.
+    /// </para>
+    /// <para>
+    /// The names of the study and its version are what the caller gave to <see cref="StudyData.FromFrame"/>. A file with these
+    /// log likelihoods does not hold the rows, so nothing can compare it after a reload. Bind the saved run to its rows with
+    /// <see cref="RunRequest.Replay"/>, and run the method again.
+    /// </para>
+    /// </remarks>
+    /// <param name="cancellationToken">Stops the evaluation.</param>
+    /// <returns>One term for each row, with the row keys of the study. Each call evaluates them again.</returns>
+    /// <exception cref="InvalidOperationException">The method did not succeed. The message has the reason.</exception>
+    /// <exception cref="ArithmeticException">A term is not finite.</exception>
+    public PointwiseLogLikelihood LogLikelihood(CancellationToken cancellationToken = default) => _score is { } score ? score(cancellationToken)
+        : throw new InvalidOperationException($"The method {PlanText.Show(Outcome.MethodId)} did not succeed, so there is nothing to score. Its status is {Outcome.Status}. {Outcome.Reason}".TrimEnd());
 }

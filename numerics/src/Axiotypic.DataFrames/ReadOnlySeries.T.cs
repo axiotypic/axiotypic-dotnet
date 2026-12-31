@@ -44,6 +44,8 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// </summary>
     public static bool IsSupported => SeriesElementType<T>.IsSupported;
 
+    internal override bool IsBuiltIn => GetType() == typeof(ReadOnlySeries<T>);
+
     /// <summary>The shared empty series.</summary>
     /// <exception cref="ArgumentException"><typeparamref name="T"/> is not a supported element type.</exception>
     public static ReadOnlySeries<T> Empty => s_empty ?? CreateEmpty();

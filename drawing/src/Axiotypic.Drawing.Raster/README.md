@@ -104,7 +104,7 @@ Each row contains red, green, blue and alpha bytes in that order, from left to r
 A transparent pixel is all zeros. Colors are straight sRGB. Rendering blends premultiplied colors in encoded sRGB
 and rounds only after applying the background, which defaults to transparent.
 
-- `Render` owns the buffer. Dispose the bitmap after the last use of its read-only row spans.
+- The bitmap returned by `Render` owns its buffer. Dispose it after the last use of its read-only row spans.
 - To draw directly into your buffer, call `Rasterizer.RenderInto(picture, buffer, stride)` in C# or
   `Rasterizer.RenderInto(picture, buffer.AsSpan(), stride)` in F#. Both `RenderInto` and `CopyPixelsTo`
   leave padding alone. With stride in bytes, allow at least `4 * width` per row and
@@ -126,15 +126,20 @@ In a browser, use SVG for interactive figures. Rendering a dense picture to pixe
 Each positive scaled dimension rounds up once. Use a finite positive scale, at most 65,536 pixels on each axis
 and at most 64 million pixels overall. Invalid dimensions fail before allocating the output.
 
-Coverage uses 8 × 8 samples per pixel. Features smaller than the sample spacing can disappear. The renderer
-subdivides curves to within 0.01 pixel, with a limit of 16 levels of subdivision. It throws
-`InvalidOperationException` when geometry or replay exceeds its limits. A picture can have up to 256 levels of
-nesting, one million marks and two million nonhorizontal edges. Each stroke contour can have up to 500,000
-vertices and one million dash boundaries. An odd dash pattern repeats after two passes. Their combined length
-must fit in a `double`. If a dashed segment's length overflows before scaling, rendering throws `OverflowException`.
+Coverage uses 8 × 8 samples per pixel. Features smaller than the sample spacing can disappear. The renderer subdivides
+curves to within 0.01 pixel, with at most 16 levels of subdivision. A picture can have up to 256 levels of nesting,
+one million marks and two million nonhorizontal edges. Each stroke contour can have up to 500,000 vertices and one
+million dash boundaries, including those crossed to locate the initial phase.
 
-The renderer also limits total preparation and band replay to 16 million steps. The scanline budget counts up to
-one billion edges, clips, scanlines and pixels in total. A picture can hit one limit before another.
+An odd dash pattern repeats after two passes. Their combined length must fit in a `double`. If a dashed segment's
+length overflows before scaling, rendering throws `OverflowException`.
+
+For each clip, the combined transform from the child picture to pixels must pass `Affine2D.TryInvert`. Even when
+each step has an inverse, their product can be too large or small to invert. Rendering then throws
+`InvalidOperationException`.
+
+The renderer limits preparation and band replay to 16 million steps. The scanline budget counts up to one billion
+edges, clips, scanlines and pixels in total. Exceeding a geometry or replay limit throws `InvalidOperationException`.
 
 Run the [scatter benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Scatter.cs)
 from the repository root with `dotnet run --file drawing/benchmarks/Scatter.cs -c Release --`.

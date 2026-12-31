@@ -42,15 +42,9 @@ internal static class ShapePlanner
                 TextDiagnosticCode.UnsupportedScript, $"The library does not lay out the script {run.Script}.", run));
         }
 
-        if (FindProblem(style) is { } problem)
+        if (FindProblem(style, out var language) is { } problem)
         {
             throw new TypographyException(new TextDiagnostic(problem.Code, problem.Message, run));
-        }
-
-        Tag? language = null;
-        if (style.Language is { } name)
-        {
-            _ = OpenTypeTags.TryGetLanguage(name, out language);
         }
 
         // A style rejects conflicting choices. Track only the requested tags, even in a font with many features.
@@ -120,9 +114,15 @@ internal static class ShapePlanner
     /// <summary>Finds a language or a feature that the library does not support, whatever the text and the font.</summary>
     public static (TextDiagnosticCode Code, string Message)? FindProblem(TextStyle style)
     {
-        if (style.Language is { } language && !OpenTypeTags.TryGetLanguage(language, out _))
+        return FindProblem(style, out _);
+    }
+
+    private static (TextDiagnosticCode Code, string Message)? FindProblem(TextStyle style, out Tag? language)
+    {
+        language = null;
+        if (style.Language is { } name && !OpenTypeTags.TryGetLanguage(name, out language))
         {
-            return (TextDiagnosticCode.UnsupportedLanguage, $"The library does not know the language '{language}'.");
+            return (TextDiagnosticCode.UnsupportedLanguage, $"The library does not know the language '{name}'.");
         }
 
         foreach (var feature in style.Features)

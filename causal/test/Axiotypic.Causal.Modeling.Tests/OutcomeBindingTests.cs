@@ -75,6 +75,41 @@ public sealed class OutcomeBindingTests
     }
 
     [Fact]
+    public void AnUnrepresentableGaussianContrastPreventsAPlan()
+    {
+        var frame = Frame();
+        frame["t"] = Series.Create([-double.MaxValue, double.MaxValue, -double.MaxValue, double.MaxValue]);
+        var recipe = Formula.Gaussian<int>("y").On(Formula.Intercept + Formula.Continuous<double>("t") + Baseline);
+        var binding = Question().BindOutcome(recipe, frame);
+        Assert.True(binding.Report.Passed);
+        var finding = Reject(binding, ModelCode.UnsupportedTerm);
+        Assert.Equal(ModelSeverity.Unverified, finding.Severity);
+        Assert.Equal("t", finding.SourceName);
+    }
+
+    [Fact]
+    public void AnInteractionThatRoundsToZeroDiffersFromAnExactCancellation()
+    {
+        DataFrame frame = [
+            Series.Create([0d, double.Epsilon, 0, double.Epsilon, 0, double.Epsilon], name: "t"),
+            Series.Create([1, 1, 0, 0, 0, 0], name: "s"),
+            Series.Create([0, 1, 1, 0, 1, 0], name: "y")
+        ];
+        var terms = Formula.Continuous<double>("t") * Baseline;
+        var recipe = Formula.Gaussian<int>("y").On(Formula.Intercept + terms);
+        var question = Question();
+        // The interaction weight is double.Epsilon / 3. Rounding it to zero would discard
+        // the effect of the interaction even with a very large coefficient.
+        var binding = question.BindOutcome(recipe, frame);
+        Assert.True(binding.Report.Passed);
+        Reject(binding, ModelCode.UnsupportedTerm);
+
+        frame["s"] = Series.Create([1, 1, -1, -1, 0, 0]);
+        var plan = question.BindOutcome(recipe, frame).RequirePlan();
+        Assert.Equal(0, plan.Compare(double.Epsilon, 0d).MeanDifferenceContrast!.RowSpan(0)[3]);
+    }
+
+    [Fact]
     public void ASetMismatchDoesNotHideMissingTreatmentSupport()
     {
         var frame = Frame();

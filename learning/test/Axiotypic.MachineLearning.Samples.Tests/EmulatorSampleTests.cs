@@ -11,6 +11,9 @@ public sealed class EmulatorSampleTests
     [Fact]
     public async Task TheEmulatorKnowsNewTimesBetterThanNewSettings()
     {
+        // Each version takes 12 to 16 seconds alone, mostly in exact arithmetic for the joint predictions. On a slow CI machine
+        // that ran the Bayesian tests too, each has taken more than five minutes.
+        var limit = TimeSpan.FromMinutes(10);
         Assert.Equal([
             "The design has 45 rows from 9 settings at 5 times.",
             "Test | RMSE | Interval width | Missed | Predictions",
@@ -25,6 +28,6 @@ public sealed class EmulatorSampleTests
             "Emulator, mean only | 0.033 | 72 | 200",
             "Emulator, separate times | 0.062 | 24 | 200",
             "Emulator, joint times | 0.090 | 11 | 200"
-        ], await SampleOutput.BothLanguagesAsync("Emulator"));
+        ], await SampleOutput.BothLanguagesAsync("Emulator", limit));
     }
 }

@@ -18,6 +18,13 @@ namespace Axiotypic.Processes;
 /// under way, which then stops before it runs, and cannot leave the group. But the system drops a signal that the starter has
 /// waiting already, and then does not pass it on either. So a group always gets a signal before the processes in it do.
 /// </para>
+/// <para>
+/// Newer C libraries hold back all signals while they start a process. One that is stopped just before that would still start
+/// it after it was asked to end, and only then end. Nothing would show where the new one came from. So this first lets such a
+/// process go on for a moment, and then stops it and looks again. A shell that does little but start programs is often there
+/// again. If the request would only end it, this kills it instead, because nothing can hold that back. A program can also hold
+/// back signals for good and wait for them in another way. It sleeps then, or has a thread that does, and is only asked.
+/// </para>
 /// </remarks>
 internal static class LinuxProcessTree
 {
@@ -36,6 +43,11 @@ internal static class LinuxProcessTree
     // The same before asking. If this is too short, the kill follows at once and takes the time it needs.
     private static readonly TimeSpan s_askLimit = TimeSpan.FromSeconds(1);
 
+    // How long one process that holds back signals can go on, and how long all of them can. It takes far less than a
+    // millisecond to start a process, but on a busy machine it has to wait for a processor.
+    private static readonly TimeSpan s_holdLimit = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan s_allHoldLimit = TimeSpan.FromMilliseconds(200);
+
     /// <summary>Asks a program that this program started, and what is below it, to end.</summary>
     /// <param name="program">The program. It can have ended.</param>
     /// <param name="session">The program's session, which is asked too, or null if it has none of its own.</param>
@@ -46,24 +58,35 @@ internal static class LinuxProcessTree
     /// the handles. The result is <see langword="null"/> if not all of it could be found. Then nothing was asked, because the
     /// program could end and leave the rest out of reach.
     /// </returns>
-    public static List<(int Id, SafeFileHandle Handle)>? Ask(Process program, UnixSession? session, bool isAsked, out bool wasRunning)
+    public static List<(int Id, SafeFileHandle Handle)>? Ask(Process program, UnixSession? session, bool isAsked, out bool wasRunning) =>
+        Ask(program, session, isAsked, s_holdLimit, out wasRunning);
+
+    /// <inheritdoc cref="Ask(Process, UnixSession?, bool, out bool)"/>
+    /// <param name="program">As there.</param>
+    /// <param name="session">As there.</param>
+    /// <param name="isAsked">As there.</param>
+    /// <param name="holdLimit">How long a process that holds back signals can go on.</param>
+    /// <param name="wasRunning">As there.</param>
+    internal static List<(int Id, SafeFileHandle Handle)>? Ask(
+        Process program, UnixSession? session, bool isAsked, TimeSpan holdLimit, out bool wasRunning)
     {
         List<(int Id, SafeFileHandle Handle)> stopped = [];
         Dictionary<int, int> groups = [];
+        HashSet<int> holders = [];
+        HashSet<int> killed = [];
         var isInReach = false;
         wasRunning = false;
         try
         {
             // Without a handle, a number can go to another process before the kill.
-            isInReach = StopAll(program, [], stopped, groups, LinuxProcess.GetStopProgress, s_askLimit) && stopped.TrueForAll(process => !process.Handle.IsInvalid);
+            isInReach = StopAll(program, [], stopped, groups, LinuxProcess.GetStopProgress, s_askLimit, holdLimit, holders) &&
+                stopped.TrueForAll(process => !process.Handle.IsInvalid);
             // Nothing can end by itself now, so this is certain.
             wasRunning = isInReach && !program.HasExited && UnixSession.IsRunning(program.Id, isLinux: true);
             if (isInReach && !isAsked)
             {
-                foreach (var group in groups.Values)
-                {
-                    _ = UnixSignal.Send(-group, UnixSignal.Terminate);
-                }
+                killed.UnionWith(holders.Where(id => LinuxProcess.Find(id) is { Threads: 1 } process && process.IsOpenTo(UnixSignal.Terminate)));
+                stopped.ForEach(process => SignalGroup(process, groups, UnixSignal.Terminate));
 
                 // A process can be both in the session and in the tree. It still gets the signal once, because the system does not
                 // add one that is waiting already. A second one could end a program that is cleaning up.
@@ -83,8 +106,15 @@ internal static class LinuxProcessTree
             // would then send it SIGHUP too, which ends most programs before they can clean up.
             for (var i = stopped.Count - 1; i >= 0; i--)
             {
-                SignalGroup(stopped[i].Id, groups, ContinueSignal);
-                _ = Signal(stopped[i].Id, stopped[i].Handle, ContinueSignal);
+                var (id, handle) = stopped[i];
+                if (killed.Contains(id))
+                {
+                    // Before its group goes on, because it would go on too.
+                    _ = Signal(id, handle, UnixSignal.Kill);
+                }
+
+                SignalGroup(stopped[i], groups, ContinueSignal);
+                _ = Signal(id, handle, ContinueSignal);
             }
         }
 
@@ -97,7 +127,10 @@ internal static class LinuxProcessTree
         return isInReach ? stopped.FindAll(process => process.Id != program.Id) : null;
     }
 
-    /// <summary>Whether a process that <see cref="Ask"/> found is still running, or this program could not look.</summary>
+    /// <summary>
+    /// Whether a process that <see cref="Ask(Process, UnixSession?, bool, out bool)"/> found is still running, or this program
+    /// could not look.
+    /// </summary>
     public static bool IsRunning((int Id, SafeFileHandle Handle) process)
     {
         try
@@ -114,7 +147,10 @@ internal static class LinuxProcessTree
 
     /// <summary>Kills a program that this program started, and what is below it.</summary>
     /// <param name="program">The program. It can have ended.</param>
-    /// <param name="others">What <see cref="Ask"/> found below the program. This kills those too, and what is below them.</param>
+    /// <param name="others">
+    /// What <see cref="Ask(Process, UnixSession?, bool, out bool)"/> found below the program. This kills those too, and what is
+    /// below them.
+    /// </param>
     /// <returns>Whether all of it was found, and the system allowed this program to kill what is below the program.</returns>
     /// <exception cref="System.ComponentModel.Win32Exception">The system refused to kill the program itself.</exception>
     public static bool Kill(Process program, IReadOnlyList<(int Id, SafeFileHandle Handle)> others) =>
@@ -133,7 +169,7 @@ internal static class LinuxProcessTree
         var isInReach = true;
         try
         {
-            isInReach = StopAll(program, others, stopped, groups, getProgress, limit);
+            isInReach = StopAll(program, others, stopped, groups, getProgress, limit, holdLimit: TimeSpan.Zero, holders: null);
         }
         finally
         {
@@ -145,7 +181,7 @@ internal static class LinuxProcessTree
                 var (id, handle) = stopped[i];
                 using (handle)
                 {
-                    SignalGroup(id, groups, UnixSignal.Kill);
+                    SignalGroup(stopped[i], groups, UnixSignal.Kill);
                     isInReach &= id == program.Id || Signal(id, handle, UnixSignal.Kill) || !UnixSignal.IsRefused;
                 }
             }
@@ -167,6 +203,11 @@ internal static class LinuxProcessTree
     /// </param>
     /// <param name="getProgress">As in <see cref="Kill(Process, IReadOnlyList{ValueTuple{int, SafeFileHandle}}, Func{int, StopProgress}, TimeSpan)"/>.</param>
     /// <param name="limit">As there.</param>
+    /// <param name="holdLimit">As in <see cref="Ask(Process, UnixSession?, bool, TimeSpan, out bool)"/>.</param>
+    /// <param name="holders">
+    /// Gets each process that still holds back all signals in the end, but not one that slept while it did. It is null before a
+    /// kill, which nothing can hold back.
+    /// </param>
     /// <returns>Whether all of them were found and stopped.</returns>
     private static bool StopAll(
         Process program,
@@ -174,14 +215,24 @@ internal static class LinuxProcessTree
         List<(int Id, SafeFileHandle Handle)> stopped,
         Dictionary<int, int> groups,
         Func<int, StopProgress> getProgress,
-        TimeSpan limit)
+        TimeSpan limit,
+        TimeSpan holdLimit,
+        HashSet<int>? holders)
     {
         var isInReach = true;
         HashSet<int> seen = [program.Id];
         HashSet<int> seenGroups = [];
+        HashSet<int> released = [];
+        HashSet<int> sleepers = [];
+        var allHoldLimit = s_allHoldLimit;
         // Those that were not at rest yet when this last looked at them.
         List<int> moving = [];
         var patience = s_patience;
+        if (holders is not null && LinuxProcess.Find(program.Id) is { IsAsleepHoldingSignals: true })
+        {
+            _ = sleepers.Add(program.Id);
+        }
+
         // Until .NET has seen the program end, the system gives its number to no other.
         Stop(program.Id, () => !program.HasExited);
         foreach (var (id, handle) in others)
@@ -195,9 +246,11 @@ internal static class LinuxProcessTree
         try
         {
             // What is at rest starts nothing more. So when a look finds nothing new, that was all.
-            while (stopped.Count > 0 && StopChildren())
+            while (stopped.Count > 0 && (StopChildren() || (holders is not null && LetHoldersGoOn())))
             {
             }
+
+            holders?.UnionWith(stopped.Select(process => process.Id).Where(id => LinuxProcess.IsHoldingSignals(id, sleepers)));
 
             // One that still runs can have started another since.
             isInReach &= moving is [] || limit > TimeSpan.Zero;
@@ -214,8 +267,10 @@ internal static class LinuxProcessTree
         {
             _ = moving.RemoveAll(IsDoneWaiting);
             var count = seen.Count;
-            var children = LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>().Where(process => process.IsRunning)
-                .ToLookup(process => process.Parent, process => process.Id);
+            var running = LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>().Where(process => process.IsRunning).ToList();
+            var children = running.ToLookup(process => process.Parent, process => process.Id);
+            // A stop hides that a process slept, so note it here.
+            sleepers.UnionWith(running.Where(process => process.IsAsleepHoldingSignals).Select(process => process.Id));
             // The list grows on the way, so this gets to every level of the tree.
             for (var i = 0; i < stopped.Count; i++)
             {
@@ -228,6 +283,38 @@ internal static class LinuxProcessTree
             }
 
             return seen.Count > count;
+        }
+
+        // Lets each process that holds back signals go on once. Returns whether any did, because it can have started another.
+        bool LetHoldersGoOn()
+        {
+            var waiting = stopped.FindAll(process => !released.Contains(process.Id) && LinuxProcess.IsHoldingSignals(process.Id, sleepers));
+            var hasAny = false;
+            // As in Ask, a child goes first.
+            for (var i = waiting.Count - 1; i >= 0 && allHoldLimit > TimeSpan.Zero; i--)
+            {
+                var (id, handle) = waiting[i];
+                _ = released.Add(id);
+                hasAny = true;
+                _ = Signal(id, handle, ContinueSignal);
+                var spinner = default(SpinWait);
+                var left = holdLimit;
+                while (left > TimeSpan.Zero && LinuxProcess.IsHoldingSignals(id, sleepers))
+                {
+                    var start = Stopwatch.GetTimestamp();
+                    // This must not sleep, because the process would go on longer than it has to.
+                    spinner.SpinOnce(sleep1Threshold: -1);
+                    left -= Stopwatch.GetElapsedTime(start);
+                }
+
+                allHoldLimit -= holdLimit - left;
+                if (Signal(id, handle, StopSignal))
+                {
+                    moving.Add(id);
+                }
+            }
+
+            return hasAny;
         }
 
         // Charge only the wait between inspections. Reading the state of many threads can use the whole budget.
@@ -332,9 +419,10 @@ internal static class LinuxProcessTree
     }
 
     /// <summary>Sends a signal to the whole group that a process was the first of to be stopped, if there is one.</summary>
-    private static void SignalGroup(int id, Dictionary<int, int> groups, int signal)
+    private static void SignalGroup((int Id, SafeFileHandle Handle) process, Dictionary<int, int> groups, int signal)
     {
-        if (groups.TryGetValue(id, out var group))
+        // One that was let go on can have ended. Then nothing keeps the number of the group in use.
+        if (groups.TryGetValue(process.Id, out var group) && Signal(process.Id, process.Handle, UnixSignal.None))
         {
             _ = UnixSignal.Send(-group, signal);
         }

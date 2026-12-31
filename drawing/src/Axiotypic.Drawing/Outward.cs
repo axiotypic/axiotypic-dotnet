@@ -1,12 +1,26 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Drawing;
 
 /// <summary>Rounds the lower edges of bounds down and the upper edges up. Exact results stay exact.</summary>
 internal static class Outward
 {
     private static readonly double s_shift = Math.ScaleB(1, 106);
+
+    /// <summary>Multiplies a double by 2 to the power 1074, which makes any finite double a whole number.</summary>
+    internal static BigInteger ToWhole(double value)
+    {
+        var bits = BitConverter.DoubleToInt64Bits(Math.Abs(value));
+        var exponent = (int)(bits >> 52);
+        var digits = bits & ((1L << 52) - 1);
+
+        // Every double has a leading 1 that is not stored, except the smallest ones, whose exponent is zero.
+        var whole = exponent == 0 ? digits : new BigInteger(digits | (1L << 52)) << (exponent - 1);
+        return value < 0 ? -whole : whole;
+    }
 
     internal static double AddDown(double first, double second)
     {

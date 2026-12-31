@@ -18,7 +18,9 @@ internal abstract class FrameSeries
 
     internal abstract ColumnProfile Profile(IReadOnlySeries source, int index);
 
-    internal abstract int[] KeyCodes(IReadOnlySeries source, bool sort);
+    internal abstract int[] Ranks(IReadOnlySeries source, int[]? buffer);
+
+    internal abstract (int[] Codes, int Count) GroupCodes(IReadOnlySeries source, int[]? buffer);
 
     internal abstract void ExcludeMissing(IReadOnlySeries source, bool[] keep);
 
@@ -48,8 +50,14 @@ internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : 
     internal override ColumnProfile Profile(IReadOnlySeries source, int index) =>
         FrameKeys.Profile((IReadOnlySeries<T>)source, index);
 
-    internal override int[] KeyCodes(IReadOnlySeries source, bool sort) =>
-        FrameKeys.Encode((IReadOnlySeries<T>)source, sort);
+    internal override int[] Ranks(IReadOnlySeries source, int[]? buffer) =>
+        FrameKeys.Ranks((IReadOnlySeries<T>)source, buffer);
+
+    internal override (int[] Codes, int Count) GroupCodes(IReadOnlySeries source, int[]? buffer)
+    {
+        var (codes, count, _) = FrameKeys.GroupCodes((IReadOnlySeries<T>)source, buffer);
+        return (codes, count);
+    }
 
     internal override void ExcludeMissing(IReadOnlySeries source, bool[] keep)
     {

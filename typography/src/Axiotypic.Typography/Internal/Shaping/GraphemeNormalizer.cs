@@ -27,6 +27,13 @@ internal sealed class GraphemeNormalizer(ShapingFont font)
     private int _pendingBase;
     private int _pendingClass;
 
+    /// <summary>Whether a part with just this character can keep its original form.</summary>
+    public static bool CanKeep(ShapingFont font, uint scalar)
+    {
+        // ASCII has no canonical decomposition, even when the font lacks the glyph.
+        return scalar < 0x80 || HasGlyph(font, scalar);
+    }
+
     /// <summary>
     /// Gets an equivalent form of one grapheme, or of a part of one, with its marks in canonical order. It composes what
     /// the face has composed, and decomposes the rest. The result is valid until the next call. The input can change.
@@ -38,11 +45,6 @@ internal sealed class GraphemeNormalizer(ShapingFont font)
     public ReadOnlySpan<MappedCharacter> Normalize(List<MappedCharacter> grapheme)
     {
         var original = CollectionsMarshal.AsSpan(grapheme);
-        if (original.Length == 1 && HasGlyph(original[0].Scalar))
-        {
-            return original;
-        }
-
         Decompose(original);
         SortMarks(CollectionsMarshal.AsSpan(_parts));
         Compose();
@@ -119,7 +121,7 @@ internal sealed class GraphemeNormalizer(ShapingFont font)
             var combiningClass = (int)UnicodeLookup.GetCombiningClass(part.Scalar);
             var extended = default(MappedCharacter);
             if (_held.Count > 0 && TryCompose(_pending, _pendingClass, part, combiningClass, out extended)
-                && HasGlyph(extended.Scalar))
+                && HasGlyph(font, extended.Scalar))
             {
                 // At most two marks wait, because a composite has at most four parts.
                 _composed[_pendingBase] = extended;
@@ -136,7 +138,7 @@ internal sealed class GraphemeNormalizer(ShapingFont font)
 
             if (letter >= 0 && TryCompose(_composed[letter], previousClass, part, combiningClass, out var composite))
             {
-                if (HasGlyph(composite.Scalar))
+                if (HasGlyph(font, composite.Scalar))
                 {
                     _composed[letter] = composite;
                     _held.Clear();
@@ -198,14 +200,14 @@ internal sealed class GraphemeNormalizer(ShapingFont font)
         var missing = 0;
         foreach (var character in characters)
         {
-            missing += HasGlyph(character.Scalar) ? 0 : 1;
+            missing += HasGlyph(font, character.Scalar) ? 0 : 1;
         }
 
         return missing;
     }
 
     // A character that draws nothing needs no glyph.
-    private bool HasGlyph(uint scalar)
+    private static bool HasGlyph(ShapingFont font, uint scalar)
     {
         return font.GetGlyphId(scalar) != 0 || UnicodeLookup.IsDefaultIgnorable(scalar);
     }

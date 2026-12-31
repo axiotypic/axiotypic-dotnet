@@ -8,9 +8,8 @@ namespace Axiotypic.Statistics.Modeling.Tables;
 /// <summary>A hierarchical count model with an explicit sampling design and optional fixed offset.</summary>
 /// <remarks>
 /// A log-linear model describes the natural log of the expected count in a cell as a sum of
-/// terms and an optional offset. Adding a coefficient of log(2) doubles the expected count
-/// when everything else stays fixed. An observed zero is valid because this model never takes
-/// the logarithm of the observed count.
+/// terms and an optional offset. Increasing this sum by log(2) doubles the expected count.
+/// An observed zero is valid because the model never takes the logarithm of the observed count.
 /// <para>
 /// Each interaction includes all its lower-order terms. The model also includes the intercept
 /// and all terms needed for the fixed totals. <see cref="Compile"/> constructs the design.

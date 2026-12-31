@@ -182,7 +182,24 @@ public class RasterizerTests
     }
 
     [Fact]
-    public void ZeroLengthDashesRestartAtEachContourBeforeClipping()
+    public void ANegativePhaseKeepsTheLastUnitOfALongGap()
+    {
+        // Both patterns end with a gap too long to subtract one from its length in double precision.
+        var page = new PictureBuilder(new(6, 2));
+        page.DrawLine(new(0, 0.5), new(6, 0.5), new(Colors.Black, 1) { Dashes = [4, 1e20], DashPhase = -1 });
+        page.DrawLine(new(0, 1.5), new(6, 1.5), new(Colors.Black, 1) { Dashes = [1e20], DashPhase = -1 });
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        for (var x = 0; x < 6; x++)
+        {
+            Assert.Equal(x is 0 or 5 ? 0 : 255, image.GetRowSpan(0)[(x * 4) + 3]);
+            Assert.Equal(x == 0 ? 0 : 255, image.GetRowSpan(1)[(x * 4) + 3]);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(-4, 0)]
+    public void ZeroLengthDashesRestartAtEachContourBeforeClipping(double phase, int clipStart)
     {
         var lines = new PathBuilder();
         for (var y = 2; y <= 6; y += 4)
@@ -192,15 +209,17 @@ public class RasterizerTests
         }
 
         var child = new PictureBuilder(new(16, 8));
-        child.DrawPath(lines.Build(), new(Colors.Black, 2) { Dashes = [0, 4], Cap = LineCap.Square });
+        // Both phases land on a zero-length dash. Its two caps make a square.
+        child.DrawPath(lines.Build(), new(Colors.Black, 2) { Dashes = [0, 4, 0, 4], DashPhase = phase, Cap = LineCap.Square });
         var page = new PictureBuilder(new(16, 8));
-        page.DrawPicture(child.Build(), Affine2D.Identity, new(2, 0, 11, 8));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(clipStart, 0, 13 - clipStart, 8));
         using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
         foreach (var y in new[] { 2, 6 })
         {
             for (var x = 0; x < 16; x++)
             {
-                Assert.Equal(x is 3 or 4 or 7 or 8 or 11 or 12 ? 255 : 0, bitmap.GetRowSpan(y)[(x * 4) + 3]);
+                var covered = x >= clipStart && x is 0 or 3 or 4 or 7 or 8 or 11 or 12;
+                Assert.Equal(covered ? 255 : 0, bitmap.GetRowSpan(y)[(x * 4) + 3]);
             }
         }
     }
@@ -217,6 +236,24 @@ public class RasterizerTests
         var page = new PictureBuilder(new(24, 24));
         page.DrawPicture(child.Build(), Affine2D.RotationDegrees(20).Then(Affine2D.Translation(5, 0)), new(6, 0, 12, 8));
         Compare(page.Build());
+    }
+
+    [Fact]
+    public void ADistantSymbolOriginDoesNotMoveItsDiagonal()
+    {
+        // The translation puts the diagonal on x = y. The fill includes samples on its left boundary.
+        const double distance = 1e20;
+        var triangle = new PathBuilder();
+        triangle.MoveTo(new(-distance, -distance));
+        triangle.LineTo(default);
+        triangle.LineTo(new(0, -distance));
+        var page = new PictureBuilder(new(8, 8));
+        page.DrawSymbols(triangle.Build(), [new(distance, distance)], Colors.Black);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        var row = image.GetRowSpan(6);
+        Assert.Equal(0, row[(5 * 4) + 3]);
+        Assert.Equal(143, row[(6 * 4) + 3]); // 36 of the 64 samples.
+        Assert.Equal(255, row[(7 * 4) + 3]);
     }
 
     [Fact]
@@ -375,9 +412,7 @@ public class RasterizerTests
                 var pixel = row.Slice(x * 4, 4);
                 var alpha = pixel[3] / 255f;
                 var actual = new Vector4(pixel[0] / 255f, pixel[1] / 255f, pixel[2] / 255f, 1) * alpha;
-                var error = Vector4.Abs(expected[x, y] - actual);
-                Assert.True(Math.Max(Math.Max(error.X, error.Y), Math.Max(error.Z, error.W)) <= tolerance,
-                    $"Expected {expected[x, y]} at ({x}, {y}), found {actual}.");
+                expected.AssertPixel(x, y, actual, tolerance);
             }
         }
     }

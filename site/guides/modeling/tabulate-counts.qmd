@@ -70,8 +70,9 @@ observations can outnumber cells. Grouped counts allow at most one row per cell.
 
 Suppose that each person chooses the bus, the car or walking. The *classes* are the three choices. A *profile* is one
 combination of predictor values, with a fixed number of people. A `CategoricalResponseSpec` holds the class labels, one
-row of counts per profile and one design row per profile. Every class uses the same design columns. The specification
-only describes the data. No package here fits it yet.
+row of counts per profile and one design row per profile. The unpublished
+[Categorical project](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Categorical/README.md#fit-a-response-with-several-classes)
+uses this specification to fit models for unordered and ordered classes.
 
 The example makes one specification from counts already in rows, and one from a table.
 
@@ -102,10 +103,10 @@ Use `Create` for counts already in rows. This suits a continuous predictor, such
 The rows have no labels, so keep the counts and the predictors in the same order. Use `FromTable` when a `CountTable`
 holds the counts. The classes can be any axis, and the other axes label the profiles.
 
-The profiles follow the order of the other axes, and the last of those varies fastest. If a predictor has the name of
-an axis, `FromTable` checks that each design row holds the right key in the same type. The predictor must also have a
-different value for each key. For example, `FromTable` refuses a factor that ignores case when the axis has the keys `A`
-and `a`. It does not compare a predictor with any other name.
+The last profile axis varies fastest. A predictor cannot have the name of the class axis. If a predictor has the name
+of a profile axis, `FromTable` checks that its type matches the key type and each row encodes the expected key. Each key
+must have a distinct encoding. For example, `FromTable` refuses a factor that ignores case when the axis has the keys
+`A` and `a`. Check the row order yourself for predictors with other names.
 
 A profile with no trials keeps its row, and a class that no one chose keeps its column. A table stores Int64 counts, but
 the count of each class and the total of each profile must fit in an Int32. `FromTable` refuses a larger number, and it

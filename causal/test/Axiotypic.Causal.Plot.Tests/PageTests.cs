@@ -157,6 +157,37 @@ public sealed partial class PageTests
         Assert.Equal(roomy["B"].Y, roomy["C"].Y);
     }
 
+    [Theory]
+    [InlineData(DiagramDirection.TopToBottom, 20, 110)]
+    [InlineData(DiagramDirection.TopToBottom, 100, 158)]
+    [InlineData(DiagramDirection.LeftToRight, 25, 200)]
+    [InlineData(DiagramDirection.LeftToRight, 140, 210)]
+    public void ALongerLabelFitsBesideAPinNearThePageEdgeOrTheNextLayer(DiagramDirection direction, double first, double last)
+    {
+        var builder = new DagBuilder();
+        var pinned = builder.Observed("a");
+        var free = builder.Observed("b");
+        var effect = builder.Observed("c");
+        var graph = builder.Arrow(pinned, effect).Arrow(free, effect).Build();
+        bool down = direction == DiagramDirection.TopToBottom;
+        var layout = DagLayout.Layered(graph).WithDirection(direction)
+            .Pin(pinned, down ? 80 : first, down ? first : 80)
+            .Pin(effect, down ? 80 : last, down ? last : 80);
+        var diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(free, down ? "x\ny\nz" : "independent");
+
+        // Centering the longer label on the pin would put it off the page or in the gap before the effect.
+        var view = diagram.Layout(Style);
+        Assert.Equal(first, down ? view.Positions["a"].Y : view.Positions["a"].X);
+        Assert.Equal(last, down ? view.Positions["c"].Y : view.Positions["c"].X);
+        var box = view.Nodes[1].Bounds;
+        var next = view.Nodes[2].Bounds;
+        Assert.True((down ? next.Y - box.Bottom : next.X - box.Right) >= 1.6 * Em - 1e-10);
+        CheckInside(view);
+        CrossingTests.CheckClear(view);
+        var saved = diagram.WithLayout(layout.WithPositions(view.Positions)).Layout(view.Picture.Size, Style);
+        Assert.Equal(view.Positions, saved.Positions);
+    }
+
     [Fact]
     public void ACaptionGetsRoomForItsNormalSize()
     {

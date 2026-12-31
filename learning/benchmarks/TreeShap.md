@@ -37,7 +37,8 @@ updates the probability by ratios and keeps a separate power of two when the wei
 The walk returns two means from each branch. For an earlier column taken from the query, the new column
 can precede it in `q` of the `d + 1` positions. For an earlier column taken from the reference it can
 precede it in `q + 1` positions. These counts give the weights for combining the child means. Each mean
-retains its rounding error so small changes can survive a large common offset.
+retains its rounding error so small changes can survive a large common offset. The total for each column also keeps
+what the subtraction and the product with the weight round away, so small changes survive when large leaves cancel.
 
 Sum the trees and average across reference rows. The boosting start contributes to the mean and prediction
 once. It cancels from the changes. A stack entry records each distinct column where the paths first disagree.
@@ -186,5 +187,5 @@ start once. The starting values agreed. The largest difference in a contribution
 
 The tests include a constant tree, repeated cuts, missing values, fitted models, a nonzero boosting start,
 an existing version-one file and a fit saved and loaded again. [Additional tests](../test/Axiotypic.MachineLearning.Trees.Tests/TreeShapTests.cs)
-cover a path with 16,384 splits, large offsets, cancellation of opposite changes, overflow, work limits
-and cancellation during traversal.
+cover a path with 16,384 splits, large offsets, large leaves that cancel in either order of splits, cancellation of
+opposite changes between reference rows, overflow, work limits and cancellation during traversal.
