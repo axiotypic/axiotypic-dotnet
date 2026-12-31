@@ -12,7 +12,7 @@ public sealed class ProportionDifference
     {
         var critical = NormalDistribution.Standard.GetInterval(level).Upper;
         (Difference, StandardError, Z, PValue) = Compare(a, b, c, d, pooled);
-        var unpooled = pooled ? Compare(a, b, c, d, pooled: false).StandardError : StandardError;
+        var unpooled = pooled ? GetUnpooledError(a, b, c, d) : StandardError;
         var halfWidth = unpooled > 0 ? critical * unpooled : double.NaN;
         Interval = (Difference - halfWidth, Difference + halfWidth);
     }
@@ -42,9 +42,16 @@ public sealed class ProportionDifference
         var difference = (((long)a * d) - ((long)b * c)) / (first * second);
         var error = pooled
             ? Math.Sqrt(((double)a + c) * ((double)b + d) / (total * first * second))
-            : Math.Sqrt(((a / first) * (b / first) / first) + ((c / second) * (d / second) / second));
+            : GetUnpooledError(a, b, c, d);
         var z = error > 0 ? difference / error : double.NaN;
         var pValue = double.IsNaN(z) ? double.NaN : 2 * NormalDistribution.Standard.UpperProbability(Math.Abs(z));
         return (difference, error, z, pValue);
+    }
+
+    private static double GetUnpooledError(double a, double b, double c, double d)
+    {
+        var first = a + b;
+        var second = c + d;
+        return Math.Sqrt(((a / first) * (b / first) / first) + ((c / second) * (d / second) / second));
     }
 }

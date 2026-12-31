@@ -46,13 +46,14 @@ public readonly record struct ExactTestResult
     /// <summary>Gets a one-sided p-value or twice the smaller one.</summary>
     internal static double GetPValue(DiscreteDistribution distribution, int observed, ExactTail tail)
     {
-        var lower = distribution.GetScaledTailsAt(observed).Lower;
-        var upper = distribution.GetScaledTailsAt(observed - 1).Upper;
+        // Both tails include the observed count, so they need different cutoffs. Evaluate only the ones requested.
+        double Lower() => distribution.GetScaledTailsAt(observed).Lower;
+        double Upper() => distribution.GetScaledTailsAt(observed - 1).Upper;
         var scaled = tail switch
         {
-            ExactTail.Lower => lower,
-            ExactTail.Upper => upper,
-            _ => Math.Min(DiscreteDistribution.TailScale, 2.0 * Math.Min(lower, upper)),
+            ExactTail.Lower => Lower(),
+            ExactTail.Upper => Upper(),
+            _ => Math.Min(DiscreteDistribution.TailScale, 2.0 * Math.Min(Lower(), Upper())),
         };
 
         // Removing the scale before doubling could round a p-value to zero that a double can hold.

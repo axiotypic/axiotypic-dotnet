@@ -76,6 +76,16 @@ public sealed class HierarchicalClusteringCancellationTests
     }
 
     [Fact]
+    public void AnInvalidNumberOfDistancesIsRejectedBeforeCopying()
+    {
+        var steps = new List<ClusteringStep>();
+        var cancellation = new ClusteringCancellation(TestContext.Current.CancellationToken, steps.Add);
+        Assert.Throws<NumericsArgumentException>("distances", () =>
+            HierarchicalClustering.FromDistancesCore([1, 2], LinkageMethod.Single, cancellation));
+        Assert.Empty(steps);
+    }
+
+    [Fact]
     public void CopyAndValidationStopBeforeTheNextChunk()
     {
         var distances = new double[Distances.CondensedLength(730)];

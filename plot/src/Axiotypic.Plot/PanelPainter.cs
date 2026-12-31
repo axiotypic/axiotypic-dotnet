@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
@@ -381,24 +382,21 @@ internal static partial class PanelPainter
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                var separators = layer.IsHistogram ? new SeparatorPath() : null;
-                var boxes = FindRectangles(layer, x, y, separators, cancellationToken);
-                builder.FillPath(MakeRectangles(boxes, cancellationToken), color);
-                PaintPattern(
-                    builder, layer, area, [.. boxes.Select(box => RectD.FromCorners(box.First, box.Last))], theme, color, cancellationToken);
-                separators?.Paint(builder, color, theme);
+                PaintRectangles(builder, layer, area, x, y, color, theme, cancellationToken);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
         }
     }
 
-    /// <summary>Finds the top-left and the bottom-right corner of each rectangle that has an area on the page.</summary>
-    /// <remarks>It gives every rectangle to <paramref name="separators"/>, even one without an area.</remarks>
-    private static List<(PointD First, PointD Last)> FindRectangles(
-        PreparedLayer layer, PlotScale x, PlotScale y, SeparatorPath? separators, CancellationToken cancellationToken)
+    private static void PaintRectangles(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        CancellationToken cancellationToken)
     {
-        var boxes = new List<(PointD First, PointD Last)>();
+        var path = new PathBuilder();
+        // Only a pattern needs the individual clip rectangles after the fill.
+        List<RectD>? boxes = Pattern(layer) == FillPattern.Plain ? null : [];
+        var separators = layer.IsHistogram ? new SeparatorPath() : null;
         var halfWidth = ExactNumber.FromDecimal(0.4m);
         var offset = ExactNumber.FromInteger(0);
         if (layer.Group is { Count: > 1 } group)
@@ -434,6 +432,7 @@ internal static partial class PanelPainter
                 var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));
                 var c = y.Clamped(lower?.ReadExact(row) ?? ExactNumber.FromInteger(0));
                 var d = y.Clamped(upper.ReadExact(row));
+                // An empty bin still has a boundary with its neighbor.
                 separators?.Add(a, b, c, d);
                 if (a == b || c == d)
                 {
@@ -442,28 +441,23 @@ internal static partial class PanelPainter
 
                 var (left, right) = (Math.Min(a, b), Math.Max(a, b));
                 var (top, bottom) = (Math.Min(c, d), Math.Max(c, d));
-                boxes.Add((new(left, top), new(right, bottom)));
+                // Use the same winding and one fill to avoid seams between adjacent bins.
+                path.MoveTo(new(left, bottom));
+                path.LineTo(new(left, top));
+                path.LineTo(new(right, top));
+                path.LineTo(new(right, bottom));
+                path.Close();
+                boxes?.Add(RectD.FromCorners(new(left, top), new(right, bottom)));
             }
         }
 
-        return boxes;
-    }
-
-    // All contours have the same winding. One fill avoids seams between adjacent bins.
-    private static Path2D MakeRectangles(List<(PointD First, PointD Last)> boxes, CancellationToken cancellationToken)
-    {
-        var path = new PathBuilder();
-        foreach (var (first, last) in boxes)
+        builder.FillPath(path.Build(), color);
+        if (boxes is { Count: > 0 })
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            path.MoveTo(new(first.X, last.Y));
-            path.LineTo(first);
-            path.LineTo(new(last.X, first.Y));
-            path.LineTo(last);
-            path.Close();
+            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), theme, color, cancellationToken);
         }
 
-        return path.Build();
+        separators?.Paint(builder, color, theme);
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.

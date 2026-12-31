@@ -69,11 +69,12 @@ public static class HierarchicalClustering
         ValidateMethod(method);
         if (method == LinkageMethod.Ward && metric != DistanceMetric.Euclidean)
         {
+            Distances.ValidateMetric(metric);
             throw new NumericsArgumentException("Ward linkage requires Euclidean distances.", nameof(metric));
         }
 
         var distances = Distances.Pairwise(observations, metric, cancellation);
-        return Build(distances, method, nameof(observations), cancellation);
+        return Build(distances, (int)observations.Lengths[0], method, nameof(observations), cancellation);
     }
 
     /// <summary>Clusters a copy of a condensed distance vector. For Ward linkage supply observations to Fit.</summary>
@@ -105,6 +106,7 @@ public static class HierarchicalClustering
         }
 
         cancellation.ThrowIfCancellationRequested();
+        var rows = Distances.RowCount(distances, nameof(distances));
         var copy = new double[distances.Length];
         for (var start = 0; start < copy.Length;)
         {
@@ -114,7 +116,7 @@ public static class HierarchicalClustering
             start += count;
         }
 
-        return Build(copy, method, nameof(distances), cancellation);
+        return Build(copy, rows, method, nameof(distances), cancellation);
     }
 
     private static void ValidateMethod(LinkageMethod method)
@@ -123,10 +125,9 @@ public static class HierarchicalClustering
     }
 
     // Updates the distances in place. Errors name the public argument that they came from.
-    private static Dendrogram Build(double[] distances, LinkageMethod method, string name,
+    private static Dendrogram Build(double[] distances, int n, LinkageMethod method, string name,
         ClusteringCancellation cancellation)
     {
-        var n = Distances.RowCount(distances, name);
         if (n < 2)
         {
             throw new NumericsArgumentException("At least two observations are required.", name);

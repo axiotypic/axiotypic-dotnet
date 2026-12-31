@@ -115,7 +115,7 @@ public sealed class StudySimulationReport<TResult>
 
     /// <summary>Calculates how often an interval contains the true effect.</summary>
     /// <remarks>
-    /// About 95% of 95% confidence intervals should. A lower rate means that the analysis claims to know more than it does.
+    /// For a 95% confidence interval, compare the rate with 0.95. Allow for random error in the simulation.
     /// </remarks>
     /// <param name="interval">Gets the interval from a result. It contains its ends. If an end is NaN, or the ends are in the wrong
     /// order, it contains nothing.</param>
@@ -205,9 +205,8 @@ public sealed class StudySimulationReport<TResult>
     /// Calculates how much the estimate exaggerates the effect, on average, in a study that claims one.
     /// </summary>
     /// <remarks>
-    /// This is the average size of the estimate, whatever its sign, as a multiple of the true effect. In a small study, only
-    /// estimates far from zero are significant, so the studies that claim an effect are mostly those that overestimate it. Gelman
-    /// and Carlin (2014) call this the exaggeration ratio, or type M error.
+    /// This is the average absolute estimate divided by the absolute true effect. A study with low power can overestimate
+    /// the size of an effect when it detects one. Gelman and Carlin (2014) call this the exaggeration ratio, or type M error.
     /// </remarks>
     /// <param name="estimate"><inheritdoc cref="GetWrongSignRate" path="/param[@name='estimate']"/></param>
     /// <param name="claim"><inheritdoc cref="GetWrongSignRate" path="/param[@name='claim']"/></param>
@@ -225,24 +224,16 @@ public sealed class StudySimulationReport<TResult>
     {
         ArgumentNullException.ThrowIfNull(estimate);
         ArgumentNullException.ThrowIfNull(claim);
-        CheckComparison(level);
-        double? effect = null;
+        var effect = CheckComparison(level, requireCommonEffect: true);
+        if (effect is null or 0.0)
+        {
+            return new([], 0, Scheduled - Completed, level);
+        }
+
         var sizes = new List<double>();
         foreach (var outcome in _outcomes)
         {
-            if (outcome?.Truth is not { } truth)
-            {
-                continue;
-            }
-
-            effect ??= truth;
-            if (!truth.Equals(effect.Value))
-            {
-                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                    $"The exaggeration needs one true effect, but these studies have different ones, such as {effect} and {truth}."));
-            }
-
-            if (truth != 0.0 && outcome.TryGetResult(out var result) && claim(result))
+            if (outcome is not null && outcome.TryGetResult(out var result) && claim(result))
             {
                 sizes.Add(Math.Abs(estimate(result)));
             }
@@ -256,9 +247,14 @@ public sealed class StudySimulationReport<TResult>
         // Bring the largest estimate and the effect near one, so that a ratio fits if the average does.
         var largest = sizes.Max();
         var sizeExponent = largest > 0.0 && double.IsFinite(largest) ? Math.ILogB(largest) : 0;
-        var effectExponent = Math.ILogB(effect!.Value);
+        var effectExponent = Math.ILogB(effect.Value);
         var scaledEffect = Math.Abs(double.ScaleB(effect.Value, -effectExponent));
-        double[] ratios = [.. sizes.Select(size => double.ScaleB(size, -sizeExponent) / scaledEffect)];
+        var ratios = CollectionsMarshal.AsSpan(sizes);
+        foreach (ref var size in ratios)
+        {
+            size = double.ScaleB(size, -sizeExponent) / scaledEffect;
+        }
+
         return new(ratios, sizeExponent - effectExponent, Scheduled - Completed, level);
     }
 
@@ -277,35 +273,69 @@ public sealed class StudySimulationReport<TResult>
             : text;
     }
 
-    /// <summary>Checks the level and the true effects. Call this before a function of the caller runs.</summary>
-    private void CheckComparison(double level)
+    /// <summary>Checks the level and true effects before a callback runs. Returns the common effect if required and known.</summary>
+    private double? CheckComparison(double level, bool requireCommonEffect = false)
     {
         StudentTInference.ValidateLevel(level);
+        double? effect = null;
         for (var i = 0; i < _outcomes.Length; i++)
         {
-            if (_outcomes[i]?.Truth is { } truth && !double.IsFinite(truth))
+            if (_outcomes[i]?.Truth is not { } truth)
+            {
+                continue;
+            }
+
+            if (!double.IsFinite(truth))
             {
                 throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
                     $"The true effect of study {i} is {truth}, so its result cannot be compared with it."));
             }
+
+            if (requireCommonEffect)
+            {
+                effect ??= truth;
+                if (truth != effect.Value)
+                {
+                    throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                        $"The exaggeration needs one true effect, but these studies have different ones, such as {effect} and {truth}."));
+                }
+            }
         }
+
+        return effect;
     }
 
     /// <summary>Averages a difference over the studies.</summary>
     private SimulatedMean Average(Func<TResult, double, (double From, double Subtract)> difference, double level)
     {
-        var values = new List<double>(Completed);
+        var values = new double[Completed];
+        var count = 0;
+        var scale = 1.0;
         foreach (var outcome in _outcomes)
         {
-            if (outcome is { Status: StudyStatus.Completed })
+            if (outcome is not { Status: StudyStatus.Completed })
             {
-                // Half of a difference always fits. The exponent of one doubles the average again.
-                var (from, subtract) = difference(outcome.Result, outcome.Truth.GetValueOrDefault());
-                values.Add((0.5 * from) - (0.5 * subtract));
+                continue;
             }
+
+            var (from, subtract) = difference(outcome.Result, outcome.Truth.GetValueOrDefault());
+            var value = (scale * from) - (scale * subtract);
+            if (double.IsInfinity(value) && double.IsFinite(from) && double.IsFinite(subtract))
+            {
+                // Halving first can erase small differences. Change units only if a difference overflows.
+                scale = 0.5;
+                foreach (ref var previous in values.AsSpan(0, count))
+                {
+                    previous *= scale;
+                }
+
+                value = (scale * from) - (scale * subtract);
+            }
+
+            values[count++] = value;
         }
 
-        return new(CollectionsMarshal.AsSpan(values), 1, Scheduled - Completed, level);
+        return new(values, scale == 1.0 ? 0 : 1, Scheduled - Completed, level);
     }
 
     private SimulatedRate Count(Func<StudyOutcome<TResult>, bool> goal, double level)

@@ -91,7 +91,7 @@ internal sealed class DeploymentReport
     /// </summary>
     public GateResult DestructiveGate(bool allowed)
     {
-        var operations = Operations.Where(operation => operation.Destructive).ToList();
+        var operations = Operations.Where(operation => operation.IsDestructive).ToList();
         if (operations.Count is 0)
         {
             return GateResult.Pass("destructive");

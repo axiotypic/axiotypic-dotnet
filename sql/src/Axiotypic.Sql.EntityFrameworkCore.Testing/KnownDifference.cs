@@ -13,14 +13,21 @@ public sealed record KnownDifference
     /// <param name="rule">The rule it falls under.</param>
     /// <param name="objectName">
     /// The object that differs, as the comparison names it: <c>schema.table</c>, <c>schema.table.column</c>, or
-    /// <c>schema.table(column, ...) -> schema.table</c> for a foreign key.
+    /// <c>schema.table(column, ...) -> schema.table(column, ...)</c> for a foreign key.
     /// Use the exact <see cref="ModelDifference.ObjectName"/>, including any brackets.
+    /// An older name without referenced columns is accepted only if it identifies one relationship for this rule.
     /// </param>
     /// <param name="reason">Why it is accepted.</param>
     /// <param name="tracking">Where the fix is tracked, such as an issue's number or URL.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The rule is undefined.</exception>
     /// <exception cref="ArgumentException">The object or the reason is empty.</exception>
     public KnownDifference(ModelDifferenceRule rule, string objectName, string reason, string? tracking = null)
     {
+        if (!Enum.IsDefined(rule))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rule), rule, "Unknown model difference rule.");
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(objectName);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         Rule = rule;

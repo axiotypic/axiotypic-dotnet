@@ -65,7 +65,7 @@ public sealed class ReleaseTests
 
         Assert.Equal(ReleaseOrder.NoPriorRelease, Evaluate(new JournalSettings(), "v1.0.0", [unnamed]).Prior.Order);
         var (gate, prior) = Evaluate(new JournalSettings(), "v1.0.0", [unnamed, unnamed, named]);
-        Assert.Equal((GateOutcome.Refused, ReleaseOrder.Older, "v2.0.0"), (gate.Outcome, prior.Order, prior.Release));
+        Assert.Equal((GateOutcome.Refused, ReleaseOrder.Older, "v2.0.0"), (gate.Outcome, prior.Order, prior.Tag));
         Assert.Equal(ReleaseOrder.Newer, Evaluate(new JournalSettings(), "v2.1.0", [unnamed, named]).Prior.Order);
         // The other repository's schema replaced v2.0.0.
         Assert.Equal(ReleaseOrder.NoPriorRelease, Evaluate(new JournalSettings(), "v1.0.0", [unnamed, other, named]).Prior.Order);

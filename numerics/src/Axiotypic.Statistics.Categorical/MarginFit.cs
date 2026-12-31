@@ -35,7 +35,8 @@ public sealed class MarginFit
     public long EstimatedWorkspaceBytes { get; }
 
     /// <summary>Gets the number of independent parameters of the log means, including the intercept.</summary>
-    /// <remarks>For a table with impossible cells this uses <see cref="Regression.DesignRank.DefaultTolerance"/>.</remarks>
+    /// <remarks>This uses <see cref="Regression.DesignRank.DefaultTolerance"/>, unless the possible cells are every combination
+    /// of some levels. The rank then comes from a formula.</remarks>
     public int Rank { get; }
 
     /// <summary>Gets the number of possible cells less the rank.</summary>

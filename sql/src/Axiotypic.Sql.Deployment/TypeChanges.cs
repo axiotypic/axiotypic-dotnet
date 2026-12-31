@@ -45,7 +45,7 @@ internal static class TypeChanges
                 issues.Add(new DataLossIssue
                 {
                     Classification = DataLossKind.TypeChange,
-                    Authorizable = true,
+                    CanBeAuthorized = true,
                     DeclaredRetirement = false,
                     Table = write.Object,
                     Column = write.Column,

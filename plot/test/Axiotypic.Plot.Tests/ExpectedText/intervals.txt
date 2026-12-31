@@ -10,10 +10,10 @@ panel panel-1
     y0 (Int32): -1, 0
     y1 (Int32): 2, 1
   layer layer-2: vertical rule
-    source: the caller's rows
+    source: a single coordinate
     rows 0 to 0
     x (Int32): 2
   layer layer-3: horizontal rule
-    source: the caller's rows
+    source: a single coordinate
     rows 0 to 0
     y (Int32): 0
