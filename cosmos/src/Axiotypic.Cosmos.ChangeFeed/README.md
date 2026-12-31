@@ -157,6 +157,8 @@ the processor name. The processor then needs no quarantine container.
 
 - **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed.
   A processor with a new name starts again. The name cannot contain `/`, `\`, `?`, `#`, `%` or `'`.
+  Only the registration sets it. If other configuration sets `ProcessorName`, the processor keeps its registered name
+  and logs a warning. Remove that setting. To use other leases, register the processor with another name.
 - **Endpoint.** The lease ID also contains the host name of the client's endpoint. Use the account's
   global endpoint, and choose a region with `ApplicationRegion` or `ApplicationPreferredRegions`.
 - **Instance name.** Instances with the same processor name share the work, and each needs an `InstanceName` of its own.
@@ -215,6 +217,10 @@ exceptions and quarantine reasons.
 
 `ChangeFeedBatchProcessor` applies the same retries and quarantine to a batch that you give it. Use it to test an item
 processor without a Cosmos account. Supply your own `IChangeFeedQuarantineStore` and `IChangeFeedMetrics`.
+
+The constructor throws an `ArgumentException` if the retry or quarantine settings are outside the limits that a host
+allows. For a single attempt, set `MaxAttempts` to 1. To retry without a delay, set `RetryDelay` to zero. The other
+settings can keep their defaults. The options are not copied, so a change to them applies from the next batch.
 
 To make a `ChangeFeedItem` from raw JSON, first read where the document came from with
 `ChangeFeedItemProvenance.TryRead`. It returns `false` for a document without a usable `id`, which the processor

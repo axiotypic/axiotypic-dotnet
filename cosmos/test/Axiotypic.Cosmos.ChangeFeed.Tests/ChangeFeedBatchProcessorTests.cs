@@ -3,6 +3,8 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Axiotypic.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -676,6 +678,125 @@ public sealed class ChangeFeedBatchProcessorTests
 
         _ = Assert.Single(_quarantine.Items);
         Assert.Equal(1, _itemProcessor.Attempts);
+    }
+
+    // The same limits as a host has. The times are in ticks.
+    [Theory]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxAttempts), 0, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxAttempts), -1, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxAttempts), 1, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxAttempts), 100, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxAttempts), 101, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.RetryDelay), -1, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.RetryDelay), 0, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxRetryDelay), -1, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxRetryDelay), 0, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxRetryDelay), long.MaxValue, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxQuarantinedDocumentBytes), -1, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxQuarantinedDocumentBytes), 0, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.MaxQuarantinedDocumentBytes), int.MaxValue, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), -1, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), 0, false)]
+    [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), 1, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), int.MaxValue * TimeSpan.TicksPerSecond, true)]
+    [InlineData(nameof(ChangeFeedHostOptions.QuarantineTimeToLive), (int.MaxValue + 1L) * TimeSpan.TicksPerSecond, false)]
+    public async Task ChecksTheBatchSettingsAsAHostDoes(string setting, long value, bool isValid)
+    {
+        var property = typeof(ChangeFeedHostOptions).GetProperty(setting)!;
+        var original = property.GetValue(_options);
+        object changedValue = property.PropertyType == typeof(int) ? (int)value : TimeSpan.FromTicks(value);
+        property.SetValue(_options, changedValue);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var hosted = new ChangeFeedHostOptionsValidation(services).Validate(ProcessorName, _options);
+
+        if (isValid)
+        {
+            Assert.True(hosted.Succeeded);
+            await RunAsync(TestDocuments.Order("order-1"));
+            Assert.Equal(1, _itemProcessor.Attempts);
+            return;
+        }
+
+        var exception = Assert.Throws<ArgumentException>("options", () => CreateBatchProcessor());
+        var failure = Assert.Single(hosted.Failures!);
+        Assert.Contains(setting, failure, StringComparison.Ordinal);
+        Assert.Contains(failure, exception.Message, StringComparison.Ordinal);
+
+        // Options can also change after the constructor has checked them.
+        property.SetValue(_options, original);
+        var processor = CreateBatchProcessor();
+        property.SetValue(_options, changedValue);
+        _itemProcessor.Fallback = _ => ChangeFeedItemException.Permanent("Unknown type.");
+
+        var changed = await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken));
+
+        Assert.Contains(failure, changed.Message, StringComparison.Ordinal);
+        Assert.Equal(0, _itemProcessor.Attempts);
+        Assert.Empty(_quarantine.Items);
+        Assert.Equal(1, _metrics.BatchesFailed);
+    }
+
+    [Fact]
+    public void ReportsEveryInvalidBatchSetting()
+    {
+        _options.MaxAttempts = 0;
+        _options.MaxQuarantinedDocumentBytes = -1;
+
+        var exception = Assert.Throws<ArgumentException>("options", () => CreateBatchProcessor());
+
+        Assert.Contains(nameof(ChangeFeedHostOptions.MaxAttempts), exception.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            nameof(ChangeFeedHostOptions.MaxQuarantinedDocumentBytes), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NeedsNoHostSettings()
+    {
+        var processor = new ChangeFeedBatchProcessor(
+            ProcessorName,
+            new ChangeFeedHostOptions(),
+            _quarantine,
+            ChangeFeedFailureClassifier.Default,
+            _metrics,
+            TimeProvider.System,
+            NullLogger.Instance);
+
+        await processor.ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken);
+
+        _ = Assert.Single(_itemProcessor.Processed);
+    }
+
+    [Fact]
+    public async Task UsesAChangeToTheOptionsInTheNextBatch()
+    {
+        var processor = CreateBatchProcessor();
+        _itemProcessor.Fallback = _ => new TimeoutException();
+
+        foreach (var attempts in new[] { 3, 1 })
+        {
+            _options.MaxAttempts = attempts;
+            var before = _itemProcessor.Attempts;
+
+            _ = await Assert.ThrowsAsync<ChangeFeedBatchFailedException>(() => processor.ProcessBatchAsync(
+                _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken));
+
+            Assert.Equal(attempts, _itemProcessor.Attempts - before);
+        }
+    }
+
+    [Fact]
+    public void ChecksValidSettingsWithoutAllocating()
+    {
+        Assert.Null(BatchSettingsValidation.FindFailures(_options));
+
+        var before = AllocationCounter.Start();
+        var failures = BatchSettingsValidation.FindFailures(_options);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Null(failures);
+        Assert.Equal(0, allocated);
     }
 
     private Task RunAsync(params JsonElement[] documents)

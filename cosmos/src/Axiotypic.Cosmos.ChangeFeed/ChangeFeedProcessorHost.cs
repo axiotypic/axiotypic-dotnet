@@ -18,6 +18,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </summary>
 internal sealed class ChangeFeedProcessorHost : BackgroundService
 {
+    // The registered processor name. It is also the name of the options and the key of the services.
     private readonly string _optionsName;
     private readonly IServiceProvider _serviceProvider;
     private readonly IOptionsMonitor<ChangeFeedHostOptions> _optionsMonitor;
@@ -50,7 +51,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
 
         if (!options.Enabled)
         {
-            ChangeFeedLog.ProcessorDisabled(_logger, options.ProcessorName);
+            ChangeFeedLog.ProcessorDisabled(_logger, _optionsName);
             return;
         }
 
@@ -323,8 +324,8 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private string GetEffectiveProcessorName(ChangeFeedHostOptions options)
     {
         return options.IsolateProcessorNamePerMachine && _hostEnvironment.IsDevelopment()
-            ? string.Create(CultureInfo.InvariantCulture, $"{options.ProcessorName}-{Environment.MachineName}")
-            : options.ProcessorName;
+            ? string.Create(CultureInfo.InvariantCulture, $"{_optionsName}-{Environment.MachineName}")
+            : _optionsName;
     }
 
     // The process ID keeps two instances on one machine from claiming each other's leases.

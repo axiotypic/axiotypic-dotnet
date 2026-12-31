@@ -575,6 +575,159 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         Assert.Equal(TestHost.ProcessorName, options.ProcessorName);
     }
 
+    // Each of these runs after the callback of the registration.
+    [Theory]
+    [InlineData("Configure", true)]
+    [InlineData("PostConfigure", true)]
+    [InlineData("ConfigureAll", true)]
+    [InlineData("PostConfigureAll", true)]
+    [InlineData("PostConfigure", false)]
+    public void LaterConfigurationCannotChangeTheProcessorName(string kind, bool enabled)
+    {
+        var services = new ServiceCollection()
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("search", Configure)
+            .AddCosmosChangeFeedProcessor<RecordingItemProcessor>("mail", Configure);
+
+        _ = kind switch
+        {
+            "Configure" => services.Configure<ChangeFeedHostOptions>("search", Rename),
+            "PostConfigure" => services.PostConfigure<ChangeFeedHostOptions>("search", Rename),
+            "ConfigureAll" => services.ConfigureAll<ChangeFeedHostOptions>(Rename),
+            _ => services.PostConfigureAll<ChangeFeedHostOptions>(Rename),
+        };
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var monitor = provider.GetRequiredService<IOptionsMonitor<ChangeFeedHostOptions>>();
+        var snapshot = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<ChangeFeedHostOptions>>();
+
+        Assert.Equal("search", monitor.Get("search").ProcessorName);
+        Assert.Equal("mail", monitor.Get("mail").ProcessorName);
+        Assert.Equal("search", snapshot.Get("search").ProcessorName);
+        Assert.Equal("shop", monitor.Get("search").DatabaseName);
+
+        static void Rename(ChangeFeedHostOptions options) => options.ProcessorName = "mail";
+
+        void Configure(ChangeFeedHostOptions options)
+        {
+            options.Enabled = enabled;
+            options.DatabaseName = "shop";
+            options.SourceContainerName = "orders";
+            options.LeaseContainerName = "leases";
+            options.QuarantineContainerName = "quarantine";
+        }
+    }
+
+    // A name that no lease could have, and a null one, are replaced like any other.
+    [Theory]
+    [InlineData("orders-mail")]
+    [InlineData("orders/mail")]
+    [InlineData(null)]
+    public async Task LeasesKeepTheRegisteredNameWhateverLaterConfigurationSays(string? name)
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+        using var logs = new RecordingLoggerProvider();
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddLogging(logging => logging.AddProvider(logs))
+            .PostConfigure<ChangeFeedHostOptions>(TestHost.ProcessorName, options => options.ProcessorName = name!));
+
+        host.Services.GetRequiredService<ItemRecorder>().Handle =
+            (_, _) => throw ChangeFeedItemException.Permanent("Unknown type.");
+
+        _ = await RunUntilAsync(host, _ => _gateway.Read("quarantine").Count == 1);
+
+        Assert.StartsWith("orders-searchcosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
+        Assert.Equal("orders-search", (string)Assert.Single(_gateway.Read("quarantine"))["processor"]!);
+
+        // The override used to choose the leases, so say that it no longer does.
+        var warning = Assert.Single(logs.Entries, entry => entry.Level is LogLevel.Warning
+            && entry.Message.Contains(nameof(ChangeFeedHostOptions.ProcessorName), StringComparison.Ordinal));
+        Assert.Contains("'orders-search'", warning.Message, StringComparison.Ordinal);
+    }
+
+    // An application can replace the monitor with one that does not validate.
+    [Fact]
+    public async Task LeasesKeepTheRegisteredNameWithAnotherOptionsMonitor()
+    {
+        _gateway.Write("orders", """{ "id": "order-1", "partition": "customer-1" }""");
+
+        using var host = TestHost.Create(_client, configureServices: services => services
+            .AddSingleton<IOptionsMonitor<ChangeFeedHostOptions>>(new FixedOptions(new ChangeFeedHostOptions
+            {
+                Enabled = true,
+                ProcessorName = "orders-mail",
+                DatabaseName = "shop",
+                SourceContainerName = "orders",
+                LeaseContainerName = "leases",
+                QuarantineContainerName = "quarantine",
+                StartFromBeginning = true,
+                PollInterval = TimeSpan.FromMilliseconds(20),
+            })));
+
+        _ = await RunUntilAsync(host, r => !r.Items.IsEmpty);
+
+        Assert.StartsWith("orders-searchcosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(TestHost.ProcessorName, true)]
+    [InlineData("orders-mail", false)]
+    public async Task ARenamedProcessorStillNeedsAStoreOrContainerOfItsOwn(string storeKey, bool starts)
+    {
+        using var host = TestHost.Create(
+            _client,
+            options => options.QuarantineContainerName = string.Empty,
+            services => services
+                .AddKeyedSingleton<IChangeFeedQuarantineStore, FakeQuarantineStore>(storeKey)
+                .PostConfigure<ChangeFeedHostOptions>(
+                    TestHost.ProcessorName, options => options.ProcessorName = "orders-mail"));
+
+        if (starts)
+        {
+            _ = await RunUntilAsync(host, _ => LeaseOwner() is not null);
+            return;
+        }
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            () => host.StartAsync(TestContext.Current.CancellationToken));
+        Assert.Contains(nameof(ChangeFeedHostOptions.QuarantineContainerName), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Development", true)]
+    [InlineData("Production", false)]
+    public async Task TheDevelopmentSuffixFollowsTheRegisteredName(string environment, bool isolated)
+    {
+        using var host = TestHost.Create(
+            _client,
+            options => options.IsolateProcessorNamePerMachine = true,
+            services => services.PostConfigure<ChangeFeedHostOptions>(
+                TestHost.ProcessorName, options => options.ProcessorName = "orders-mail"),
+            environment);
+
+        _ = await RunUntilAsync(host, _ => LeaseOwner() is not null);
+
+        var expected = isolated ? $"orders-search-{Environment.MachineName}" : "orders-search";
+        Assert.StartsWith(expected + "cosmos.test_", (string)Lease()["id"]!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARegistrationWithNoLaterNameGivesNoWarning()
+    {
+        using var logs = new RecordingLoggerProvider();
+        using var host = TestHost.Create(
+            _client,
+            options => options.ProcessorName = "something else",
+            services => services.AddLogging(logging => logging.AddProvider(logs)));
+
+        _ = await RunUntilAsync(host, _ => LeaseOwner() is not null);
+
+        Assert.DoesNotContain(
+            logs.Entries,
+            entry => entry.Message.Contains(nameof(ChangeFeedHostOptions.ProcessorName), StringComparison.Ordinal));
+    }
+
     public void Dispose()
     {
         _client.Dispose();
@@ -625,6 +778,21 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             .Where(document => document.ContainsKey("LeaseToken"))
             .Select(document => (string?)document["Owner"])
             .SingleOrDefault();
+    }
+
+    private sealed class FixedOptions(ChangeFeedHostOptions options) : IOptionsMonitor<ChangeFeedHostOptions>
+    {
+        public ChangeFeedHostOptions CurrentValue => options;
+
+        public ChangeFeedHostOptions Get(string? name)
+        {
+            return options;
+        }
+
+        public IDisposable? OnChange(Action<ChangeFeedHostOptions, string?> listener)
+        {
+            return null;
+        }
     }
 
     private sealed class CannotBeDisposed : IChangeFeedItemProcessor, IAsyncDisposable

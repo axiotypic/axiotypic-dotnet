@@ -2,18 +2,18 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed;
 
 /// <summary>
-/// Validates <see cref="ChangeFeedHostOptions"/> when the host starts.
+/// Validates <see cref="ChangeFeedHostOptions"/> when the host starts, and gives a processor back the name that it was
+/// registered with.
 /// </summary>
 internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeFeedHostOptions>
 {
-    // Each attempt takes several kilobytes of a quarantine record, whose size Cosmos limits.
-    private const int MaxMaxAttempts = 100;
-
     // The SDK starts the id of each lease document with the processor name. An id cannot contain the first two of
     // these, and the SDK does not escape the next three in the document's URL or the last in the query for the
     // leases.
@@ -36,6 +36,8 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
     public ValidateOptionsResult Validate(string? name, ChangeFeedHostOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
+
+        RestoreProcessorName(name, options);
 
         if (!options.Enabled)
         {
@@ -105,31 +107,9 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             failures.Add($"{nameof(options.SourcePartitionKeyPath)} must be a path, such as '/partition'.");
         }
 
-        if (options.MaxAttempts is < 1 or > MaxMaxAttempts)
+        if (BatchSettingsValidation.FindFailures(options) is { } batchFailures)
         {
-            failures.Add($"{nameof(options.MaxAttempts)} must be from 1 to {MaxMaxAttempts}.");
-        }
-
-        if (options.RetryDelay < TimeSpan.Zero)
-        {
-            failures.Add($"{nameof(options.RetryDelay)} cannot be negative.");
-        }
-
-        if (options.MaxRetryDelay < options.RetryDelay)
-        {
-            failures.Add($"{nameof(options.MaxRetryDelay)} cannot be less than {nameof(options.RetryDelay)}.");
-        }
-
-        if (options.MaxQuarantinedDocumentBytes < 0)
-        {
-            failures.Add($"{nameof(options.MaxQuarantinedDocumentBytes)} cannot be negative.");
-        }
-
-        if (options.QuarantineTimeToLive is { } quarantineTimeToLive
-            && (quarantineTimeToLive <= TimeSpan.Zero || Math.Ceiling(quarantineTimeToLive.TotalSeconds) > int.MaxValue))
-        {
-            failures.Add(
-                $"{nameof(options.QuarantineTimeToLive)} must be positive and at most {int.MaxValue} seconds when set.");
+            failures.AddRange(batchFailures);
         }
 
         if (options.MaxItemsPerBatch is < 1)
@@ -156,6 +136,26 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
         return failures.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(failures);
+    }
+
+    // Validation is the only step that runs after every Configure and PostConfigure callback. The host uses the
+    // registered name whatever this property says. Restoring it here means that whoever reads the options sees it too.
+    private void RestoreProcessorName(string? name, ChangeFeedHostOptions options)
+    {
+        if (name is null
+            || string.Equals(options.ProcessorName, name, StringComparison.Ordinal)
+            || !_serviceProvider.HasProcessor(name))
+        {
+            return;
+        }
+
+        // The callback of the registration cannot cause this, because the registration has already replaced its value.
+        if (options.Enabled && _serviceProvider.GetService<ILogger<ChangeFeedProcessorHost>>() is { } logger)
+        {
+            ChangeFeedLog.ProcessorNameIgnored(logger, name, options.ProcessorName);
+        }
+
+        options.ProcessorName = name;
     }
 
     private static bool IsInterval(TimeSpan value)

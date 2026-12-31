@@ -10,7 +10,8 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// failures.
 /// </summary>
 /// <remarks>
-/// They are named options, whose name is the processor name. The host reads them once, when it starts.
+/// They are named options, whose name is the processor name. The host reads them once, when it starts. A
+/// <see cref="ChangeFeedBatchProcessor"/> that you create keeps a reference to the options that you give it.
 /// </remarks>
 public sealed class ChangeFeedHostOptions
 {
@@ -36,8 +37,8 @@ public sealed class ChangeFeedHostOptions
 
     /// <summary>
     /// Gets or sets whether the processor runs. The default is <see langword="false"/>, so that code can
-    /// be deployed before its containers exist. The other settings are not validated until it is
-    /// <see langword="true"/>.
+    /// be deployed before its containers exist. The host does not validate the other settings until it is
+    /// <see langword="true"/>. A <see cref="ChangeFeedBatchProcessor"/> ignores it.
     /// </summary>
     public bool Enabled { get; set; }
 
@@ -47,11 +48,17 @@ public sealed class ChangeFeedHostOptions
     /// value with the name that it was given.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// It also replaces a value from a later <c>Configure</c> or <c>PostConfigure</c>, and logs a warning if the
+    /// processor is enabled. Remove such a setting. To use other leases, register the processor with another name.
+    /// </para>
+    /// <para>
     /// The Cosmos SDK starts the id of each lease with it, so it identifies the processor's position in
     /// the feed. A processor with a new name starts again from its start position. Processors with
     /// different names can share a lease container. The name also appears in quarantine records and as a
     /// metric tag. It cannot contain <c>/</c>, <c>\</c>, <c>?</c>, <c>#</c>, <c>%</c> or
     /// <c>'</c>.
+    /// </para>
     /// </remarks>
     public string ProcessorName { get; set; } = string.Empty;
 
@@ -174,20 +181,21 @@ public sealed class ChangeFeedHostOptions
     public TimeSpan LagEstimateInterval { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Gets or sets how many times to attempt an item that fails transiently before the batch fails, up to
-    /// 100. The default is <see cref="DefaultMaxAttempts"/>.
+    /// Gets or sets how many times to attempt an item that fails transiently before the batch fails, from 1, which
+    /// means no retries, to 100. The default is <see cref="DefaultMaxAttempts"/>.
     /// </summary>
     public int MaxAttempts { get; set; } = DefaultMaxAttempts;
 
     /// <summary>
     /// Gets or sets the longest delay before the first retry. It doubles for each later retry, up to
     /// <see cref="MaxRetryDelay"/>, and each delay is a random part of its limit. The default is
-    /// <see cref="DefaultRetryDelay"/>.
+    /// <see cref="DefaultRetryDelay"/>. Zero retries at once.
     /// </summary>
     public TimeSpan RetryDelay { get; set; } = DefaultRetryDelay;
 
     /// <summary>
-    /// Gets or sets the longest delay before any retry. The default is <see cref="DefaultMaxRetryDelay"/>.
+    /// Gets or sets the longest delay before any retry. It cannot be less than <see cref="RetryDelay"/>. The default is
+    /// <see cref="DefaultMaxRetryDelay"/>.
     /// </summary>
     public TimeSpan MaxRetryDelay { get; set; } = DefaultMaxRetryDelay;
 
