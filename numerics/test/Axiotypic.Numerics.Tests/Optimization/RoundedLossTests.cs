@@ -92,7 +92,7 @@ public sealed class RoundedLossTests
 
             double Loss(ReadOnlySpan<double> point, Span<double> gradient)
             {
-                gradient.Fill(0);
+                gradient.Clear();
                 var sum = 0.0;
                 for (var i = 0; i < pairs; i++)
                 {
