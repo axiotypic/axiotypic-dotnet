@@ -1117,8 +1117,8 @@ let returnsSlope = router.Slopes[ReadOnlySpan<nativeint> [| 2n; 2n |]] // 0.768
 tolerance and rounding. The columns keep the declared order of the classes. A word that no training message contains
 gets a slope of zero for every class. The scores of a message with no words are the intercepts.
 
-**What does not work yet.** A sparse fit does not accept row weights. Sparse scaling, validation and the comparison of
-plans do not support several classes. If a few words have much larger counts than the others, you can store the logarithm
+**What does not work yet.** A sparse fit does not accept row weights. Sparse scaling and the comparison of plans do not
+support several classes. If a few words have much larger counts than the others, you can store the logarithm
 of 1 plus each count instead. A count of zero then stays zero.
 
 **Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns, 100 words in each row and three classes,
@@ -1190,6 +1190,31 @@ lacks a class. A row that is never held out has `NaN` in each column and null in
 `ArgumentException` before it fits anything. The message names the fold and the class. A rare class makes this likely.
 `Splits.StratifiedKFold` avoids it if every fitting weight is above 0. It balances the numbers of rows and does not see
 the weights. It needs at least as many rows of each class as there are folds.
+
+**Sparse features.** The same call takes a `SparseMatrix<double>`. Here it uses the messages from
+[the sparse example](#classify-sparse-features-into-several-classes).
+
+```csharp
+var routerPlan = Classifiers.MultinomialLogistic(topics, penalty: 0.5);
+var routerCheck = Validation.CrossValidate(measures, routerPlan, tickets, subjects, Splits.KFold(2, shuffle: false));
+double routerLoss = routerCheck.PooledScore; // 0.574
+double routerAccuracy = routerCheck.Metrics[1].PooledScore.Value; // 5/6
+```
+
+```fsharp
+let routerPlan = Classifiers.MultinomialLogistic(topics, penalty = 0.5)
+let routerCheck = Validation.CrossValidate(measures, routerPlan, tickets, subjects, Splits.KFold(2, shuffle = false))
+let routerLoss = routerCheck.PooledScore // 0.574
+let routerAccuracy = routerCheck.Metrics[1].PooledScore.Value // 5/6
+```
+
+Each fit gets a sparse matrix of its training rows. The scores can use [row weights](#weight-the-rows), but the fits cannot.
+So pass `WeightUse.ScoreOnly` to `WithWeights`. With any other use the call throws `NotSupportedException` before the
+first fit.
+
+No step makes a dense copy of the features, and the result does not depend on the number of workers. On the word counts
+from the [size test](#classify-sparse-features-into-several-classes), five folds with four workers took 3 or 8 seconds,
+depending on the penalty. The process never used more than 1 GB.
 
 ### Compare plans for several classes
 

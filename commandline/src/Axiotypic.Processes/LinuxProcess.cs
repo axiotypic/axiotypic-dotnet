@@ -10,12 +10,13 @@ namespace Axiotypic.Processes;
 /// <summary>A process as Linux shows it in /proc.</summary>
 /// <param name="Id">Its number.</param>
 /// <param name="Parent">The number of the process that started it, or that took it over when that one ended.</param>
+/// <param name="Group">The number of its process group.</param>
 /// <param name="Session">The number of its session.</param>
 /// <param name="State">What it does, as a letter. If it has threads, this is of the first.</param>
 /// <param name="Threads">How many threads it has.</param>
 /// <param name="Held">The signals that it holds back, with a bit for each. If it has threads, this is of the first.</param>
 /// <param name="Handled">The signals that it ignores or has a function for, with a bit for each. Any other has its usual effect.</param>
-internal readonly partial record struct LinuxProcess(int Id, int Parent, int Session, char State, int Threads, long Held, long Handled)
+internal readonly partial record struct LinuxProcess(int Id, int Parent, int Group, int Session, char State, int Threads, long Held, long Handled)
 {
     // The 31 signals that this shows, but for SIGKILL and SIGSTOP, which nothing can hold back.
     private const long AllSignals = 0x7FFF_FFFF & ~(1L << (9 - 1)) & ~(1L << (19 - 1));
@@ -165,7 +166,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
         }
     }
 
-    /// <summary>Reads the state, parent, session, thread count and signals from /proc/[id]/stat.</summary>
+    /// <summary>Reads the state, parent, group, session, thread count and signals from /proc/[id]/stat.</summary>
     internal static LinuxProcess? Parse(int id, ReadOnlySpan<byte> status)
     {
         // A name may contain spaces and parentheses, and its bytes need not be UTF-8.
@@ -194,6 +195,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
 
         if (count < fields.Length || rest[fields[0]].Length != 1 ||
             !int.TryParse(rest[fields[1]], CultureInfo.InvariantCulture, out var parent) ||
+            !int.TryParse(rest[fields[2]], CultureInfo.InvariantCulture, out var group) ||
             !int.TryParse(rest[fields[3]], CultureInfo.InvariantCulture, out var session) ||
             !int.TryParse(rest[fields[17]], CultureInfo.InvariantCulture, out var threads) ||
             !long.TryParse(rest[fields[29]], CultureInfo.InvariantCulture, out var held) ||
@@ -203,7 +205,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Ses
             return null;
         }
 
-        return new LinuxProcess(id, parent, session, (char)rest[fields[0]][0], threads, held, ignored | caught);
+        return new LinuxProcess(id, parent, group, session, (char)rest[fields[0]][0], threads, held, ignored | caught);
     }
 
     /// <summary>

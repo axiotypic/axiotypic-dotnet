@@ -121,8 +121,9 @@ let unknown = model.CountNewCategories(encode [| "b"; "d" |]).RowCount // 1
 ```
 
 Supply integer codes from 0 to 2,147,483,647, with `NaN` for missing values. `CategoryCodes.Encode` assigns
-zero-based positions in an ordered set. You can choose the order before fitting. Keep it fixed afterward.
-A model trained with `b` at position 1 will interpret every later 1 as `b`.
+zero-based positions in an ordered set. A null string in the input gets `NaN`. The ordered set contains only
+non-null keys. Choose the order before fitting and keep it fixed afterward. A model trained with `b` at
+position 1 will interpret every later 1 as `b`.
 
 Values outside the set all get the same code, here 3. Since the tree learned only codes 0, 1 and 2, it counts
 `d` as new. If any training row had code 3, the tree would already know that code and could not tell different
@@ -292,7 +293,9 @@ let best = scores[stopped.TreeCount] // 0.3125
 
 - **Metrics.** The default is root mean squared error for squared loss, mean absolute error for absolute loss and mean
   Huber loss for Huber. For root mean squared error, square the residuals, average them and take the square root. Only
-  the first metric decides. Set `higherIsBetter` for a custom score such as R².
+  the first score decides. To select the largest R², pass `scores: [ValidationScore.RSquared]` in C# or
+  `scores = [| ValidationScore.RSquared |]` in F#. A custom `ValidationScore` specifies which direction wins.
+  For weighted fits, use `ValidationScore.FromMetrics` to supply both the unweighted and weighted functions.
 - **Report.** `EarlyStopping` lists the held-out rows and the scores for every round, starting at zero trees.
   The fewest trees win a tie. The model keeps zero trees if no round beats the starting value.
 - **Judge the model on other rows.** The number of trees was chosen to suit the held-out rows, so their best score is a
@@ -374,7 +377,8 @@ ends. A command line program can also call `FitWithProgress` directly.
 
 `TreeLimit` is the requested maximum. With early stopping, `Score` gives the latest value of the first metric.
 `BestScore` and `BestTreeCount` give the best value and the first round that achieved it. Round zero can win.
-Without early stopping all three fields stay null. The monitor keeps only the latest snapshot. A slow reader can
+`ScoreName` identifies that metric. After a successful fit, `RetainedTreeCount` gives the number of trees kept.
+Without early stopping all five properties stay null. The monitor keeps only the latest snapshot. A slow reader can
 miss any round. The fitted model's `EarlyStopping` report keeps the full score history.
 
 Cancel the source of the token to stop fitting. The trainer checks between batches of columns and rows during
@@ -548,11 +552,13 @@ let stopped = stopping.Fit(features, labels, FitOptions(Seed = 42UL))
 let ended = (nonNull stopped.EarlyStopping).EndedBy // average precision
 ```
 
-- **What ends a fit.** The fit stops as soon as one score has not improved for `patience` trees in a row. The model
-  keeps the number of trees that was best for that score. If both run out after the same tree, the first in the list
-  decides.
-- **Report.** `EndedBy` is the score that ended the fit. It is null if the fit reached the tree limit with patience
-  left for every score. The first score then decides how many to keep. `BestTreeCounts` gives each score's best round.
+- **What ends a fit.** By default, the fit stops when the first score has gone `patience` trees without improving.
+  To let any score stop training, set `stopOnAnyScore` to true. The model then keeps the best round for the first
+  score to run out of patience. List order breaks ties between scores.
+- **Report.** `EndedBy` names the score that ended the fit. If the fit reaches the tree limit without meeting the
+  stopping condition, `EndedBy` is null and the first score decides. `BestTreeCounts` gives each score's best round.
+- **Weights.** Check `AcceptsWeights` before fitting with weights. Each score must accept weights, including scores
+  used only for comparison.
 - **Undefined scores.** Average precision needs a positive row among those held out. Without one the fit throws
   `InvalidOperationException`.
 - **Cross-validation.** Use `Splits.Holdout` inside a `Validation` method. A holdout with labels, such as a stratified
@@ -578,7 +584,7 @@ var full = plan.FitWithProgress(x, labels, progress);
 var weighted = plan.FitWithProgress(x, labels, new BoostingProgress(), weights);
 
 var stopping = plan.StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2,
-    scores: [ValidationScore.LogLoss, ValidationScore.AveragePrecision]);
+    scores: [ValidationScore.LogLoss, ValidationScore.AveragePrecision], stopOnAnyScore: true);
 var stopped = stopping.FitWithProgress(x, labels, new BoostingProgress());
 var monitor = new BoostingProgress();
 var model = stopping.FitWithProgress(x, labels, monitor, weights);
@@ -603,7 +609,8 @@ let full = plan.FitWithProgress(x, labels, progress)
 let weighted = plan.FitWithProgress(x, labels, BoostingProgress(), weights)
 
 let scores = [| ValidationScore.LogLoss; ValidationScore.AveragePrecision |]
-let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores)
+let stopping =
+    plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2, scores = scores, stopOnAnyScore = true)
 let stopped = stopping.FitWithProgress(x, labels, BoostingProgress())
 let monitor = BoostingProgress()
 let model = stopping.FitWithProgress(x, labels, monitor, weights)
@@ -617,10 +624,10 @@ With early stopping, the first tree ranks the positive row ahead of the negative
 log loss but cannot improve that ranking. The three counts tell you which trees finished and which the model kept.
 
 - `last.CompletedTrees` is 3. It counts every tree after its prediction updates and all held-out scores finish.
-- `last.BestTreeCount` is 3. The monitor follows log loss, the first metric. Its latest value (`Score`) is also
+- `last.BestTreeCount` is 3. `last.ScoreName` identifies the first score, log loss. Its latest value (`Score`) is also
   its best (`BestScore`). A tie keeps the earliest round, including the starting prediction at round zero.
-- `model.TreeCount` is 1. The model keeps the best round for `model.EarlyStopping.EndedBy`, here average precision.
-  If `EndedBy` is null, the model keeps the first metric's best round.
+- `last.RetainedTreeCount` and `model.TreeCount` are 1. Average precision stopped this fit. The model keeps
+  the best round for `model.EarlyStopping.EndedBy`. If `EndedBy` is null, the first metric decides.
 
 ### Give positive rows more weight
 
