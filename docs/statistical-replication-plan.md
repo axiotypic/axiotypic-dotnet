@@ -214,8 +214,9 @@ independent comparisons. This phase produces the first complete public example.
 
 - Validate immutable capture, bounded reading, changed artifact detection, unsupported versions, unknown method
   descriptors and removal of private fields. Add a public example bundle with synthetic data, C# and F# consumers,
-  method notes and a single verification command. The bundle needs no lockfile, because `Directory.Packages.props` sets
-  the versions of its packages.
+  method notes and a single verification command. Run the example from the repository revision that supplies the bundle.
+  In that revision, `Directory.Packages.props` sets the package versions and `global.json` names the SDK, so the example
+  has no lockfile of its own.
 
 **Exit test.** A second analyst can recover the scientific definition from the bundle, reproduce the original within its
 specified comparison policy and independently fit the new cohort. The report shows both estimates, Δ, grid checks,
