@@ -39,6 +39,22 @@ public sealed class GskTransformTests
     }
 
     [Fact]
+    public void EqualCountsCancelInALogRatioButStillContributeToItsVariance()
+    {
+        const long n = 1L << 60;
+        const long m = 2 * n / 3 + 1;
+        var axis = TableAxis.Create<int>("a", [0, 1, 2, 3]);
+        var sample = SamplingPlan.FixedTotal.Apply(CountTable.Create([axis], [m, m, n, n + 1]));
+        foreach (var cells in new int[][] { [0, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2] })
+        {
+            var logs = GskTransform.LogCounts(sample, cells, [n, -n, -n, n]);
+            // The value is ±n log(1 + 1/n). All four cells contribute to the variance.
+            Assert.Equal(cells[0] == 1 ? -1 : 1, logs.Values[0]);
+            Assert.Equal(1, logs.Covariance[0, 0] / (5.0 * n), 1e-12);
+        }
+    }
+
+    [Fact]
     public void AShareIsScaledBeforeMultiplyingByItsScore()
     {
         var mean = GskTransform.Proportions(Scores(), [0, 1, 2], [1e308, 1e308, 1e308]);

@@ -131,6 +131,14 @@ public static class GskTransform
             totals[index] = DoubleDouble.FromInt64(sample.FixedTotals[stratum]);
         var variance = new FixedTotals(counts, groups, totals);
         var calculate = values is null;
+        // Group equal counts for the value only. The derivatives still belong to distinct cells.
+        var length = calculate && scale == MeanScale.Log ? distinct.Length : 0;
+        Span<(long Count, int Cell, int Index)> ordered = length <= 256
+            ? stackalloc (long, int, int)[length] : new (long, int, int)[length];
+        for (var i = 0; i < length; i++)
+            ordered[i] = (sample.Table.Counts[distinct[i]], distinct[i], i);
+        ordered.Sort();
+
         values ??= new double[weights.Length / cells.Length];
         var directions = new double[checked(values.Length * variance.Width)];
         var slopes = new DoubleDouble[distinct.Length];
@@ -140,7 +148,7 @@ public static class GskTransform
             if (scale == MeanScale.Log)
             {
                 if (calculate)
-                    values[i] = LogSum(sample.Table.Counts, distinct, slopes);
+                    values[i] = LogSum(ordered, slopes);
                 for (var j = 0; j < slopes.Length; j++)
                     slopes[j] /= counts[j];
             }
@@ -162,30 +170,35 @@ public static class GskTransform
         return new TableEstimate(values, directions, []);
     }
 
-    private static double LogSum(ReadOnlySpan<long> counts, ReadOnlySpan<int> cells, ReadOnlySpan<DoubleDouble> weights)
+    private static double LogSum(ReadOnlySpan<(long Count, int Cell, int Index)> ordered, ReadOnlySpan<DoubleDouble> weights)
     {
-        // For close counts a and b, compute log(a/b) from their exact integer difference. Even adjacent
-        // counts above 2^53 can have a nonzero log ratio when their separate logs round to the same number.
-        var start = 0;
-        while (start < cells.Length && (weights[start] == default || counts[cells[start]] == 1))
-            start++;
-        if (start == cells.Length)
-            return 0;
-        var first = counts[cells[start]];
-        var origin = Math.Log(first);
-        DoubleDouble sum = 0;
-        for (var i = start; i < cells.Length; i++)
+        // Write each log as a sum of log ratios between successive counts, starting at one.
+        // The weight of a step is the sum of the weights at and above its upper count.
+        DoubleDouble sum = 0, above = 0;
+        long high = 1;
+        for (var i = ordered.Length - 1; i >= 0;)
         {
-            var count = counts[cells[i]];
-            if (count == 1)
+            var low = ordered[i].Count;
+            DoubleDouble weight = 0;
+            while (i >= 0 && ordered[i].Count == low)
+                weight += weights[ordered[i--].Index];
+            if (weight == default)
                 continue;
-            var difference = count - first;
-            DoubleDouble log = count == first ? origin
-                : Math.Abs(difference) <= first / 2
-                    ? (DoubleDouble)origin + 2 * Math.Atanh(difference / ((double)count + first))
-                    : Math.Log(count);
-            sum += weights[i] * log;
+
+            if (above != default)
+            {
+                // Even adjacent counts above 2^53 can have a nonzero log ratio.
+                var difference = high - low;
+                var ratio = difference <= low / 2
+                    ? 2 * Math.Atanh(difference / ((double)high + low))
+                    : Math.Log((double)high / low);
+                sum += above * ratio;
+            }
+            high = low;
+            above += weight;
         }
+        if (above != default && high > 1)
+            sum += above * Math.Log(high);
         return sum.High;
     }
 
