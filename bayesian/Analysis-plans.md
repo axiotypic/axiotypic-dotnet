@@ -173,7 +173,8 @@ The posterior needs only the variable `estimands`. To save a smaller file, call 
 resampled draws are of another type, and the comparison does not take them.
 
 The [replication sample](samples/Replication/README.md) does all of this in C# and F#. It saves the files of two studies
-in a folder that either program can check.
+in a folder that either program can check. The [sample for reports](samples/PublicReports/README.md) then makes a file from
+each record that other people can read.
 
 ## Repeat the draws of a plan
 

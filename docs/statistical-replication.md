@@ -673,7 +673,8 @@ methods check study independence and return a typed outcome with estimates, inte
 the comparison is unavailable. Never reconstruct a missing posterior from two rounded endpoints.
 
 The [replication sample](../bayesian/samples/Replication/README.md) runs this example in both directions. It has a
-finished pair of studies and one command that fits them again and checks every file.
+finished pair of studies and one command that fits them again and checks every file. The
+[sample for reports](../bayesian/samples/PublicReports/README.md) makes public reports of the same studies.
 
 ### Predict for one reference population
 
