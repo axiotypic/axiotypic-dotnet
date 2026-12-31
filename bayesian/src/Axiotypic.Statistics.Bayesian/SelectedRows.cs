@@ -241,7 +241,18 @@ internal static class SelectedRows
         {
             var predictors = Array.ConvertAll(node.Categorical!.Inputs, input => DistributionInput.FromExpr(
                 input.Length == 1 ? _kept[input.Unnamed].Value : Read(input.Unnamed, elements)));
-            return new Categorical(predictors).LogTerms(Take(node.Indices!, elements));
+            var law = new Categorical(predictors);
+            if (node.Data is null)
+            {
+                return law.LogTerms(Take(node.Indices!, elements));
+            }
+
+            // A grouped row has one constant and one count per answer, including the reference.
+            var size = predictors.Length + 1;
+            int[] cells = [.. elements.SelectMany(row => Enumerable.Range(row * size, size))];
+            return new Expr(node.Operation, elements.Length, Functions.Concat(law.Inputs),
+                data: Take(node.Data, elements), indices: Take(node.Indices!, cells))
+            { Categorical = law };
         }
 
         private Expr Lookup(Expr node, int[] elements)

@@ -166,6 +166,46 @@ public sealed class ForecastTests
     }
 
     [Fact]
+    public void AForecastMustFitInOneArray()
+    {
+        var method = new FunctionForecaster("Unused", (_, _) => throw new InvalidOperationException());
+
+        Assert.Throws<OverflowException>(() => method.Fit([1]).Forecast(int.MaxValue));
+    }
+
+    [Fact]
+    public void AMethodMustReturnAModelAndAForecast()
+    {
+        var method = new FunctionForecaster("No forecast", (_, _) => null!);
+
+        Assert.Throws<InvalidOperationException>(() => new MissingModel().Fit([1]));
+        Assert.Throws<InvalidOperationException>(() => method.Fit([1]).Forecast(1));
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(double.NaN, 1)]
+    [InlineData(1, double.NaN)]
+    public void ACustomRangeNeedsBothEndsInOrderOrNeither(double lower, double upper)
+    {
+        var value = new CustomRange(lower, upper);
+
+        Assert.Throws<InvalidOperationException>(() => value.GetInterval(0.9));
+        Assert.Throws<InvalidOperationException>(() => value.TryGetInterval(0.9, out _));
+        Assert.Contains("Could not calculate", new Forecast([value], value).ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class MissingModel() : Forecaster("No model")
+    {
+        protected override ForecastModel FitCore(ReadOnlySpan<double> history) => null!;
+    }
+
+    private sealed class CustomRange(double lower, double upper) : ForecastValue(1)
+    {
+        protected override (double Lower, double Upper) GetIntervalCore(double level) => (lower, upper);
+    }
+
+    [Fact]
     public void AMethodNeedsAName()
     {
         Assert.Throws<ArgumentException>("name", () => new FunctionForecaster(" ", (_, _) => null!));
