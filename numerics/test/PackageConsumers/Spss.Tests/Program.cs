@@ -81,6 +81,32 @@ using (var stream = new MemoryStream(bytes))
     Console.WriteLine($"windows-1252: {string.Join(", ", labels.Take(3))}");
 }
 
+// Write each file, and read the same values and descriptions again. The two codes with one label need their numbers.
+foreach (var name in new[] { "survey.sav", "codes.sav", "moments.sav" })
+{
+    var keep = new SpssOptions { MissingCodes = name == "codes.sav" ? SpssMissingCodes.Keep : SpssMissingCodes.AddReasons };
+    var before = Read(name, keep);
+    using var stream = new MemoryStream();
+    await SpssFrames.WriteAsync(stream, before, ct);
+    stream.Position = 0;
+    var after = SpssFrames.Read(stream, keep);
+    Same([.. before.Frame.Select(column => column.Name)], after.Frame.Select(column => column.Name), $"{name}, written names");
+    for (var i = 0; i < before.Frame.ColumnCount; i++)
+    {
+        Same([.. Cells(before.Frame[i])], Cells(after.Frame[i]), $"{name}, written {before.Frame[i].Name}");
+    }
+
+    Same([.. before.Variables.Select(Describe)], after.Variables.Select(Describe), $"{name}, written descriptions");
+    Console.WriteLine($"written: {name}, {after.Frame.RowCount} rows and {after.Variables.Sum(variable => variable.Codes.Count)} codes");
+}
+
+using (var stream = new MemoryStream())
+{
+    var unnamed = new SpssDataset(ReadOnlyDataFrame.Create(ReadOnlySeries.Create([1.0], "two words")));
+    Console.WriteLine($"refused: {Throws<ArgumentException>(() => SpssFrames.Write(stream, unnamed)).Message}");
+    Require(stream.Length == 0, "The writer must check before it writes.");
+}
+
 // Every shorter copy of the file is refused, and never looks complete.
 var whole = Bytes("survey.sav");
 for (var length = 0; length < whole.Length; length++)
@@ -159,6 +185,12 @@ static byte[] Bytes(string name)
     source.CopyTo(copy);
     return copy.ToArray();
 }
+
+static IEnumerable<string> Cells(ReadOnlySeries column) =>
+    Enumerable.Range(0, column.Length).Select(row => column.GetValue(row).ToString());
+
+static string Describe(SpssVariable variable) => string.Create(CultureInfo.InvariantCulture,
+    $"{variable.Name}|{variable.Label}|{variable.Level}|{variable.Format}|{variable.MissingRange}|{variable.ReasonColumn}|{string.Join(',', variable.Codes.Select(code => $"{code.Value}={code.Label} {code.IsMissing}").Order(StringComparer.Ordinal))}");
 
 static IEnumerable<string> Texts(SpssDataset data, string name) =>
     data.Frame.Column<NaValue<string>>(name).Select(text => text.IsNa ? "NA" : text.Value);

@@ -5,6 +5,7 @@
 module Axiotypic.Statistics.ItemResponse.FSharp.Tests.ItemBankTests
 
 open System
+open System.Collections.Generic
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.ItemResponse
 open Xunit
@@ -69,6 +70,38 @@ let ``simulated answers can be fitted`` () =
         | _ -> ""
 
     Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", text)
+
+[<Fact>]
+let ``a fit can give each group its own curve`` () =
+    let simulate (age: string) average (range: string array) seed =
+        let isAsked = words |> Array.map (fun word -> Array.contains word range)
+        let take values = Array.zip isAsked values |> Array.filter fst |> Array.map snd
+
+        let form =
+            ItemBank
+                .FromDifficulty(range, take discrimination, take difficulty)
+                .WithPrior(AbilityPrior.Normal(average, 0.6))
+
+        let rows = form.Simulate(people = 1_000, seed = seed).ToDataFrame()
+
+        Seq.zip3 (rows.Column<string> "person") (rows.Column<string> "item") (rows.Column<int> "answer")
+        |> Seq.map (fun (number, item, answer) -> $"{age} {number}", item, answer)
+
+    let children, asked, said =
+        Seq.append (simulate "younger" -0.8 words[..4] 1UL) (simulate "older" 0.8 words[3..] 2UL)
+        |> Array.ofSeq
+        |> Array.unzip3
+
+    let twoAges = ItemResponses.Create(Series.Create children, Series.Create asked, Series.Create said)
+    let ages = dict [ for child in twoAges.People -> child, child.Split(' ')[0] ] |> Dictionary
+
+    let text =
+        match ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages) with
+        | :? ItemFitResult.Fitted as result -> string result.Fit.Groups[0]
+        | :? ItemFitResult.Failure as failure -> $"{failure.Error} {failure.Group}"
+        | _ -> ""
+
+    Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", text)
 
 [<Fact>]
 let ``answers that give no fit name the reason`` () =

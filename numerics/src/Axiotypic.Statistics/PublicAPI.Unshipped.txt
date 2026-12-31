@@ -46,6 +46,18 @@ Axiotypic.Statistics.GrowthRateResult.Rate.get -> double
 Axiotypic.Statistics.GrowthRateResult.Rate.init -> void
 Axiotypic.Statistics.GrowthRateResult.StandardError.get -> double
 Axiotypic.Statistics.GrowthRateResult.StandardError.init -> void
+Axiotypic.Statistics.KruskalWallisTest
+Axiotypic.Statistics.KruskalWallisTestResult
+Axiotypic.Statistics.KruskalWallisTestResult.DegreesOfFreedom.get -> int
+Axiotypic.Statistics.KruskalWallisTestResult.DegreesOfFreedom.init -> void
+Axiotypic.Statistics.KruskalWallisTestResult.Equals(Axiotypic.Statistics.KruskalWallisTestResult other) -> bool
+Axiotypic.Statistics.KruskalWallisTestResult.KruskalWallisTestResult() -> void
+Axiotypic.Statistics.KruskalWallisTestResult.PValue.get -> double
+Axiotypic.Statistics.KruskalWallisTestResult.PValue.init -> void
+Axiotypic.Statistics.KruskalWallisTestResult.SmallestSampleSize.get -> int
+Axiotypic.Statistics.KruskalWallisTestResult.SmallestSampleSize.init -> void
+Axiotypic.Statistics.KruskalWallisTestResult.Statistic.get -> double
+Axiotypic.Statistics.KruskalWallisTestResult.Statistic.init -> void
 Axiotypic.Statistics.MannWhitneyTest
 Axiotypic.Statistics.MannWhitneyTestResult
 Axiotypic.Statistics.MannWhitneyTestResult.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
@@ -123,6 +135,7 @@ override Axiotypic.Statistics.Distributions.WeibullDistribution.Minimum.get -> d
 override Axiotypic.Statistics.Distributions.WeibullDistribution.StandardDeviation.get -> double
 override Axiotypic.Statistics.Distributions.WeibullDistribution.Variance.get -> double
 override Axiotypic.Statistics.GrowthRateResult.GetHashCode() -> int
+override Axiotypic.Statistics.KruskalWallisTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.MannWhitneyTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 override Axiotypic.Statistics.TukeyComparison.GetHashCode() -> int
@@ -136,6 +149,10 @@ static Axiotypic.Statistics.Distributions.PoissonDistribution.Fit(System.ReadOnl
 static Axiotypic.Statistics.GrowthRate.Estimate(System.ReadOnlySpan<int> gains, System.ReadOnlySpan<double> times) -> Axiotypic.Statistics.GrowthRateResult
 static Axiotypic.Statistics.GrowthRateResult.operator !=(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
 static Axiotypic.Statistics.GrowthRateResult.operator ==(Axiotypic.Statistics.GrowthRateResult left, Axiotypic.Statistics.GrowthRateResult right) -> bool
+static Axiotypic.Statistics.KruskalWallisTest.IndependentSamples<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.DataFrames.IReadOnlySeries<T>!>! samples) -> Axiotypic.Statistics.KruskalWallisTestResult
+static Axiotypic.Statistics.KruskalWallisTest.IndependentSamples<T>(System.Collections.Generic.IReadOnlyList<T[]!>! samples) -> Axiotypic.Statistics.KruskalWallisTestResult
+static Axiotypic.Statistics.KruskalWallisTestResult.operator !=(Axiotypic.Statistics.KruskalWallisTestResult left, Axiotypic.Statistics.KruskalWallisTestResult right) -> bool
+static Axiotypic.Statistics.KruskalWallisTestResult.operator ==(Axiotypic.Statistics.KruskalWallisTestResult left, Axiotypic.Statistics.KruskalWallisTestResult right) -> bool
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
@@ -149,6 +166,8 @@ static Axiotypic.Statistics.PValueAdjustment.BenjaminiHochberg(System.ReadOnlySp
 static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(Axiotypic.DataFrames.IReadOnlySeries<double>! pValues) -> double[]!
 static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.Numerics.Tensors.ReadOnlyTensorSpan<double> pValues) -> double[]!
 static Axiotypic.Statistics.PValueAdjustment.BenjaminiYekutieli(System.ReadOnlySpan<double> pValues) -> double[]!
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins(this Axiotypic.DataFrames.IReadOnlySeries<Axiotypic.NaValue<decimal>>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
+static Axiotypic.Statistics.SeriesStatistics.QuantileBins<T>(this Axiotypic.DataFrames.IReadOnlySeries<T>! series, int groups, Axiotypic.DataFrames.ClosedSide closed = Axiotypic.DataFrames.ClosedSide.Right, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear, bool allowFewer = false) -> Axiotypic.DataFrames.NumericBins!
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.TukeyComparison.operator !=(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
@@ -159,6 +178,8 @@ static Axiotypic.Statistics.TukeyTest.PairwiseMeans<T>(System.Collections.Generi
 ~override Axiotypic.Statistics.BinomialTestResult.ToString() -> string
 ~override Axiotypic.Statistics.GrowthRateResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.GrowthRateResult.ToString() -> string
+~override Axiotypic.Statistics.KruskalWallisTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.KruskalWallisTestResult.ToString() -> string
 ~override Axiotypic.Statistics.MannWhitneyTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.MannWhitneyTestResult.ToString() -> string
 ~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool

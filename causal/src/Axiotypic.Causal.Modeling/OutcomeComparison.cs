@@ -98,16 +98,27 @@ public sealed class OutcomeComparison
 
     internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
         out double[] treatedSlopes, out double[] controlSlopes) =>
-        PredictLogistic(coefficients, out treatedSlopes, out controlSlopes, []);
+        PredictLogistic(coefficients, out treatedSlopes, out controlSlopes, [], []);
 
     internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, out Contrast gradient)
     {
         var sums = new NeumaierSum<double>[TreatedRows.ColumnCount];
-        var rows = PredictLogistic(coefficients, out _, out _, sums);
+        var rows = PredictLogistic(coefficients, out _, out _, sums, []);
         var weights = new double[sums.Length];
         for (int column = 0; column < weights.Length; column++)
         {
             weights[column] = sums[column].GetSum() / TreatedRows.RowCount;
+        }
+
+        if (!weights.All(double.IsFinite))
+        {
+            // A subtotal overflowed. Each contribution is at most half of the largest double, so the mean is still finite.
+            var exact = new ExactDouble.FiniteSum[weights.Length];
+            _ = PredictLogistic(coefficients, out _, out _, [], exact);
+            for (int column = 0; column < weights.Length; column++)
+            {
+                weights[column] = exact[column].Scale(1, TreatedRows.RowCount);
+            }
         }
 
         gradient = Contrast.Linear(TreatedRows.Schema, weights);
@@ -115,7 +126,8 @@ public sealed class OutcomeComparison
     }
 
     private IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
-        out double[] treatedSlopes, out double[] controlSlopes, NeumaierSum<double>[] gradient)
+        out double[] treatedSlopes, out double[] controlSlopes,
+        NeumaierSum<double>[] gradient, ExactDouble.FiniteSum[] exactGradient)
     {
         var specification = Plan.Specification;
         treatedSlopes = specification.LinearPredictor(TreatedRows, coefficients);
@@ -143,11 +155,11 @@ public sealed class OutcomeComparison
             difference.Add(paired);
             treatedSlopes[i] = p * q;
             controlSlopes[i] = r * s;
-            if (gradient.Length > 0)
+            if (gradient.Length > 0 || exactGradient.Length > 0)
             {
                 // p(1-p) - r(1-r) = (p-r)(1-p-r). Use the smaller tails for the second factor.
                 double slopeChange = paired * (p >= r ? q - r : s - p);
-                AddGradient(i, gradient, treatedSlopes[i], controlSlopes[i], slopeChange);
+                AddGradient(i, gradient, exactGradient, treatedSlopes[i], controlSlopes[i], slopeChange);
             }
         }
 
@@ -178,7 +190,7 @@ public sealed class OutcomeComparison
         }
     }
 
-    private void AddGradient(int row, NeumaierSum<double>[] gradient,
+    private void AddGradient(int row, NeumaierSum<double>[] gradient, ExactDouble.FiniteSum[] exactGradient,
         double treatedSlope, double controlSlope, double slopeChange)
     {
         // For slopes a <= b and design values x, y, write ax - by as a(x-y) + (a-b)y.
@@ -187,12 +199,20 @@ public sealed class OutcomeComparison
         var control = ControlRows.RowSpan(row);
         var larger = treatedSlope <= controlSlope ? control : treated;
         double smallerSlope = Math.Min(treatedSlope, controlSlope);
-        for (int column = 0; column < gradient.Length; column++)
+        for (int column = 0; column < treated.Length; column++)
         {
             double change = treated[column] - control[column];
-            gradient[column].Add(double.IsFinite(change)
+            double contribution = double.IsFinite(change)
                 ? smallerSlope * change + slopeChange * larger[column]
-                : treatedSlope * treated[column] - controlSlope * control[column]);
+                : treatedSlope * treated[column] - controlSlope * control[column];
+            if (exactGradient.Length > 0)
+            {
+                exactGradient[column].Add(contribution);
+            }
+            else
+            {
+                gradient[column].Add(contribution);
+            }
         }
     }
 

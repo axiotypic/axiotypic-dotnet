@@ -17,6 +17,7 @@ public class PictureTests
         PointD[] points = [new(0, 0), new(1, 1)];
         var hidden = new Pen(Colors.Transparent, 1);
         var hairline = new Pen(Colors.Red, 0);
+        Pen[] invisible = [hidden, hairline];
         var shape = Disc(2);
         Draw();
 
@@ -34,6 +35,14 @@ public class PictureTests
             builder.DrawPolyline(points, hairline);
             builder.FillPath(shape, Colors.Transparent);
             builder.DrawPath(shape, hidden);
+            builder.FillEllipse(rectangles[1], Colors.Transparent);
+            builder.FillCircle(points[1], 2, Colors.Transparent);
+            foreach (var pen in invisible)
+            {
+                builder.DrawRectangle(rectangles[1], pen);
+                builder.DrawEllipse(rectangles[1], pen);
+                builder.DrawCircle(points[1], 2, pen);
+            }
         }
     }
 
