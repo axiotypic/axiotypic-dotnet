@@ -74,6 +74,10 @@ public sealed class SelectedRowsTests
         ["beta"] = v => new Beta(v.PositiveRow, v.PositiveShared).LogDensities(s_fractions),
         ["beta from log odds"] = v => new Expr(Operation.BetaLogit, Rows, v.Row,
             Expr.Join(new Expr(Operation.BetaShapeFromLogit, Rows, v.Row, v.PositiveShared), v.PositiveShared)),
+        ["beta from a normal quantile"] = v => new Expr(Operation.BetaProbit, Rows, v.Row,
+            Expr.Join(Expr.Constant(s_positive), Expr.Constant([2, 0.5, 1, 3]))),
+        ["beta prior from a complementary log-log"] = v => new Expr(Operation.BetaCloglog, Rows, v.Row,
+            Expr.Join(Expr.Constant(s_positive), Expr.Constant([2, 0.5, 1, 3]))),
         ["beta-binomial"] = v => new BetaBinomial(v.PositiveRow, v.PositiveShared).LogProbabilities(s_successes),
         ["binomial"] = v => new Binomial(v.PositiveRow / (1 + v.PositiveRow)).LogProbabilities(s_successes),
         ["binomial from a log"] = v => new Binomial(Functions.Exp(-v.PositiveRow)).LogProbabilities(s_successes),
@@ -102,6 +106,8 @@ public sealed class SelectedRowsTests
             Expr.Join(1 + v.PositiveShared, Expr.Join(Expr.Constant(0), v.PositiveRow))),
         ["ordered answers"] = v => Answers(v, v.Row, ["low", "middle", "high"]),
         ["ordered answers with one predictor"] = v => Answers(v, v.Shared, ["low", "middle", "high", "top"]),
+        ["unordered answers"] = v => new Categorical(v.Row, v.Shared).LogProbabilities(
+            new UnorderedAnswers(["home", "school", "clinic"], ["school", "clinic", "home", "school"])),
         // Only the second row reads the thresholds of the second group.
         ["ordered answers of groups"] = v => Answers(v, v.Row, ["low", "middle", "high"], "a", "b", "c", "a"),
         // There are as many thresholds as rows, in another order.

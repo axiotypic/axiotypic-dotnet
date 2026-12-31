@@ -16,7 +16,7 @@ internal enum Operation
     Max, Min, Sqrt, Expm1, Log1mExp, CumulativeSum,
     Phi, LogPhi, BinomialOfProbit,
     InverseCloglog, LogInverseCloglog, CloglogSurvival, LogCloglogSurvival, BinomialOfCloglog,
-    BetaShapeFromCloglog, BetaShapeFromCloglogSurvival,
+    BetaShapeFromCloglog, BetaShapeFromCloglogSurvival, BetaProbit, BetaCloglog,
     PoissonRange,
     MultivariateNormal,
     GammaLog, GammaData, InverseGammaData, StudentT, HalfStudentTLog, StudentTMean, HalfStudentTMean, NegativeBinomial, NegativeBinomialLog,
@@ -24,6 +24,7 @@ internal enum Operation
     Thresholds, OrderedLogistic,
     LogProportions, Multinomial, MultinomialOfLog,
     ValueRange,
+    Categorical,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
@@ -71,6 +72,7 @@ public sealed class Expr
         Process = value.Process;
         Multivariate = value.Multivariate;
         Ranges = value.Ranges;
+        Categorical = value.Categorical;
         Weights = value.Weights;
         Length = value.Length;
         Left = value.Left;
@@ -180,6 +182,7 @@ public sealed class Expr
     internal Operation Operation { get; }
     internal RangeLikelihood? Ranges { get; init; }
     internal GaussianProcessNode? Process { get; init; }
+    internal Categorical? Categorical { get; init; }
     internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
     // Null where the node has nothing to gain from them. A copy that only adds names is never evaluated and has neither.

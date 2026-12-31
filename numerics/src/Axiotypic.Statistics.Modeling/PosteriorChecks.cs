@@ -5,8 +5,7 @@ namespace Axiotypic.Statistics.Modeling;
 
 /// <summary>What a <see cref="RegressionPredictor"/> records about the sampling of its draws.</summary>
 /// <remarks>
-/// These are the only diagnostics in the file of a predictor. They tell a sound fit from one that failed. To find the cause of a
-/// problem, use the full fit.
+/// These diagnostics can flag sampling problems. Use the full fit to investigate them and assess convergence.
 /// </remarks>
 public sealed class PosteriorChecks
 {
@@ -26,8 +25,8 @@ public sealed class PosteriorChecks
 
     /// <summary>Gets the largest rank-normalized R-hat of any number in the predictor, or null if none has one.</summary>
     /// <remarks>
-    /// It compares the chains. A value near 1 means that they agree. It is infinite if each chain stayed at one value and these
-    /// values differ. Weighted draws have none.
+    /// A value near 1 suggests that the chains agree. It is infinite if each chain stayed at one value and these values differ.
+    /// Weighted draws have none.
     /// </remarks>
     public double? RankNormalizedRHat { get; }
 

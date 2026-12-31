@@ -21,7 +21,7 @@ public static partial class SeriesPrimitives
         where T : struct, IExponentialFunctions<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
+        var result = Series.NewArray<T>(x.Length);
 
         if (typeof(T) == typeof(Half))
         {
@@ -53,7 +53,7 @@ public static partial class SeriesPrimitives
         where T : struct, IExponentialFunctions<T>
     {
         ArgumentNullException.ThrowIfNull(x);
-        var result = new T[x.Length];
+        var result = Series.NewArray<T>(x.Length);
 
         // The largest of no values does not exist.
         if (result.Length == 0)

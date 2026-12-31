@@ -41,6 +41,19 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
         var stop = (int)Math.Min(bottom, Math.Ceiling(shape.Bottom + offset.Y));
         // Vertical edges starting and ending on row boundaries give identical spans on every subrow.
         var repeats = shape.ConstantAcrossRow && double.IsInteger(offset.Y) && clip is null ? Samples : 1;
+        // Move distant origins to the page before sampling. Leave a small offset on the other
+        // axis for the sample calculation, since adding it to a distant endpoint can erase it.
+        var moveX = Shape.Edge.IsDistant(offset.X);
+        var moveY = Shape.Edge.IsDistant(offset.Y);
+        var translate = moveX || moveY;
+        PointD move = default;
+        if (translate)
+        {
+            move = new(moveX ? offset.X : 0, moveY ? offset.Y : 0);
+            offset = new(moveX ? 0 : offset.X, moveY ? 0 : offset.Y);
+        }
+
+        var nextTop = edges[0].Top + move.Y;
         for (var row = start; row < stop; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -50,9 +63,15 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
             {
                 var y = row + ((sample + 0.5) / Samples);
                 var local = y - offset.Y;
-                while (next < edges.Count && edges[next].Top <= local)
+                while (nextTop <= local)
                 {
                     var edge = edges[next++];
+                    nextTop = next < edges.Count ? edges[next].Top + move.Y : double.PositiveInfinity;
+                    if (translate)
+                    {
+                        edge = edge.Translate(move);
+                    }
+
                     if (edge.Bottom > local)
                     {
                         _active.Add(edge);

@@ -2,7 +2,8 @@
 
 Descriptive statistics, hypothesis tests, probability distributions, resampling and linear regression, for arrays,
 spans, tensor spans and series. `Stats` provides descriptive statistics, correlations and checked sums for arrays, spans
-and tensor spans. `SeriesStatistics` provides them for series, and `Sequence` accepts `IEnumerable<T>` inputs.
+and tensor spans. For series, use `SeriesStatistics` for summaries and correlations and `SeriesPrimitives` for sums.
+`Sequence` computes sums, extrema, means, modes, variances and standard deviations for `IEnumerable<T>` inputs.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
 because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The [installation
@@ -191,11 +192,10 @@ The mode is the most frequent value. In `[1, 2, 2, 1]`, both values occur twice,
 first, so `Mode` returns 2. It requires at least one value. A missing value makes the mode missing too. For example,
 the mode of 1, 2, 2 and NaN is NaN. Missing values are those reported by `IsNaN`, including floating NaN and the NA of
 `NaInt<T>` and `NaFloat<T>`. `Mode` needs `INumberBase<T>`, which `NaValue<T>` lacks. Other values are compared with
-`EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins. The result
-is converted only after the mode is chosen. The input is read at most once, stopping at the first missing value, and
-the count map uses memory proportional to its distinct values. Above 1,000 distinct values the map uses hash codes
-with random keys, so values chosen to share a hash code cannot make mode take quadratic time. That does not hold for
-`BigInteger` or a number type of your own, which keep their own hash codes.
+`EqualityComparer<T>.Default`. The method converts the result after it chooses the mode. It reads the input at most once,
+stops at the first missing value and uses memory proportional to the number of distinct values. Above 1,000 distinct
+values the map uses random keys to guard against many values with the same hash code. `BigInteger` and custom number
+types keep their own hash codes.
 
 Variance measures spread by squaring each value's distance from the mean. To describe all `n` values as a population,
 divide the sum of these squares by `n`. To estimate the variance of a larger population from an independent random
@@ -212,13 +212,13 @@ A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat
 mean, even when the sum overflows. A mean with a `Decimal32` result adds decimals, and integers of up to 64 bits, in
 `Decimal128` if a `double` would round them. For `double` values, with or without NA, the mean adds value i to running
 sum i mod 8. The eight sums combine in a fixed order. The values after the last whole block of eight are added from
-left to right in a sum of their own, which is added last. Variance and standard deviation add the squared deviations
-in the same way. The results have the same bits on every processor and for a span, series, tensor or sequence of the
-same values. Fewer than eight values, and other element types, add from left to right. Variance and standard deviation
-preserve differences between neighboring large integers, including when you supply the mean for variance. The variance
-itself can still overflow or round to zero. In `decimal`, `Decimal64` and `Decimal128`, a variance or standard deviation
-is corrected for the rounding of its mean. Geometric and harmonic means with a `Half`, `BFloat16`, `float` or
-`Decimal32` result also accumulate in `double`.
+left to right in a sum of their own, which is added last. Variance and standard deviation normally add the squared
+deviations in the same order. They can rescale to avoid overflow or loss of precision. Results have the same bits on
+every processor for a span, series, tensor or sequence of the same values. Fewer than eight values, and other element
+types, add from left to right. Variance and standard deviation preserve differences between neighboring large integers,
+even with a supplied mean. The variance can still overflow or round to zero. For `decimal`, `Decimal64` and `Decimal128`,
+both correct for rounding of the mean. Geometric and harmonic means with a `Half`, `BFloat16`, `float` or `Decimal32`
+result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and checked sum then
 throw `OverflowException` with a message that says the input contains a missing value. A number outside the result
@@ -266,9 +266,10 @@ integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
 `Stats.Quantiles` writes results in the order of the probabilities. The destination may overlap
 the sample or the probabilities. A shifted overlap with the probabilities needs a temporary copy.
 
-For a `double` midpoint between wide integers or decimals of opposite signs, `Median`, `Quantile` and `Describe`
-add the values before conversion. For example, `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives
-−0.5. Converting the two values first would give zero.
+When a quantile falls between a negative and a positive integer or decimal, rounding the two values to `double`
+first can erase the result. When computing in `double`, `Quantile`, `Quantiles` and `Describe` keep the original
+pair if conversion could lose digits. `Median` does the same for a midpoint. For example,
+`Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives −0.5. Converting the two values first would give zero.
 
 ## Skewness, kurtosis and Describe
 
@@ -516,12 +517,14 @@ let marks = Series.Create [| 1.0; 2.0; 3.0; 4.0 |]
 let ratio = classes.CorrelationRatio<string, float> marks // 0.894
 ```
 
-All need at least two pairs, and the bias-corrected one needs four. A missing value on either side gives NaN. So does
-a side whose numbers are all the same, except in the concordance correlation. That is then 0, or NaN if every number on
-both sides is the same. The bias-corrected one also gives NaN if all but the smallest and the largest are the same, as
-in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which use only the order.
-The groups of a correlation ratio are labels, even if they are written as numbers, so only a missing one gives NaN. To
-correlate two element types, name them and the result: `ages.PearsonCorrelation<int, double, double>(scores)`.
+All need at least two pairs. Bias-corrected distance correlation needs four. A missing value on either side gives
+NaN. An infinite measurement also gives NaN, except for Spearman and Kendall, which use only the order.
+
+A constant measurement gives NaN, except for concordance correlation. That gives 0 unless every value on both sides
+is the same, when it gives NaN. Bias-corrected distance correlation also gives NaN if all but the smallest and the
+largest are the same, as in `hours`. The groups of a correlation ratio are labels, even if written as numbers. A single
+group with varying measurements gives 0. To correlate two element types, name them and the result, as in
+`ages.PearsonCorrelation<int, double, double>(scores)`.
 
 **Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
 where equal values share the mean of their ranks. Kendall's tau-b counts pairs of observations that agree in order
@@ -768,13 +771,14 @@ V. To test for independence, use [`ChiSquaredTest.Independence`](#hypothesis-tes
 Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
 of rows or columns, whichever is smaller. Small samples tend to overstate mutual information too.
 
-**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
-they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
-for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
-likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
-a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
-exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
-zero first.
+**Tetrachoric and polychoric correlation.** Both assume that the ordered categories come from two measurements with a
+joint normal distribution. The row and column totals set the limits between categories. The estimate maximizes the
+likelihood of the observed counts for those limits, following [Olsson (1979)](https://doi.org/10.1007/BF02296207).
+Estimating the limits and correlation together can give a different result.
+
+At least two rows and two columns must have positive totals. Otherwise the result is NaN. If no pair of observations
+rises in row order and falls in column order, the estimate is 1. Tetrachoric correlation is the two-by-two case.
+One zero cell then gives 1 or −1. Some programs add a half to a zero first.
 
 ### Compare counts in two groups
 
@@ -1082,8 +1086,8 @@ It keeps the input order intact and applies the same interval rules. For BCa als
 `jackknife` with one estimate per omitted observation. A nonfinite estimate or replicate makes
 the standard error and limits NaN. A nonfinite jackknife estimate invalidates the BCa limits.
 
-If nearby values depend on each other, as months often do, single draws give an interval that is too short. Draw blocks
-of neighboring values instead:
+If neighboring values tend to rise and fall together, drawing them one at a time can give intervals that are too narrow.
+For monthly observations, you can draw blocks of consecutive months.
 
 ```csharp
 double[] monthly = [3, 5, 4, 8, 9, 7, 2, 1, 4, 6, 8, 5];
@@ -1502,6 +1506,81 @@ hypergeometric tail or draw takes grows with the standard deviation, which is at
 
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
+
+### Fit a sample
+
+`Fit` finds the parameters that make the sample most likely, which is called maximum likelihood. The normal, exponential
+and Poisson distributions have it. It assumes that the values are independent and come from one distribution of the family
+that you name.
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+
+double[] waits = [1, 2, 3];                          // Minutes between calls.
+var fit = ExponentialDistribution.Fit(waits);
+if (fit.Succeeded)
+{
+    var rate = fit.Distribution.Rate;                // 0.5 a minute.
+    var late = fit.Distribution.UpperProbability(5); // 0.082, so 8% of waits last more than 5 minutes.
+    var logLikelihood = fit.LogLikelihood;           // -5.08
+}
+
+var normal = NormalDistribution.Fit(waits);          // Mean 2 and variance 2/3.
+var calls = PoissonDistribution.Fit([1, 2, 3]);      // Mean 2.
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics.Distributions
+
+let waits = [| 1.; 2.; 3. |]                                    // Minutes between calls.
+let fit = ExponentialDistribution.Fit waits
+if fit.Succeeded then
+    let rate = fit.Distribution.Rate                            // 0.5 a minute.
+    let late = fit.Distribution.UpperProbability 5.             // 0.082, so 8% of waits last more than 5 minutes.
+    printfn $"{rate} {late} {fit.LogLikelihood}"                // The log likelihood is -5.08.
+
+let normal = NormalDistribution.Fit waits                       // Mean 2 and variance 2/3.
+let calls = PoissonDistribution.Fit(ReadOnlySpan [| 1; 2; 3 |]) // Mean 2.
+```
+
+| Distribution | Estimates | Fixed | SciPy fit with the same convention |
+| --- | --- | --- | --- |
+| Normal | The mean, and the variance as the average squared distance from it | Nothing | `norm.fit(x)` |
+| Exponential | The rate, which is one over the mean | The start, at zero | `expon.fit(x, floc=0)`, whose scale is one over the rate |
+| Poisson | The mean | The start, at zero | `stats.fit(poisson, x, bounds)`, which keeps `loc` at zero unless you give it bounds |
+
+- **The normal variance divides by n.** On average it is (n − 1)/n times the variance that the values came from.
+  `Stats.Variance` divides by n − 1 to correct for that.
+- **SciPy can also move the start.** `expon.fit(x)` without `floc=0` starts the distribution at the smallest value, so
+  its scale and log likelihood differ.
+- **Counts can be `int` or `double`.** A `double` count is never rounded.
+
+`Status` says whether there is a distribution, and if not, why:
+
+| `Status` | `Succeeded` | Meaning | Examples |
+| --- | --- | --- | --- |
+| `Success` | Yes | The maximum is inside the range of the parameters | |
+| `Boundary` | Yes | The maximum is at the end of the range | Counts that are all zero give a Poisson mean of zero |
+| `OutsideSupport` | No | The family cannot give one of the values | A negative wait, or a count of 2.5 |
+| `NoMaximum` | No | The likelihood always rises as a parameter approaches a limit | Normal values that are all the same, or waits that are all zero |
+| `OutOfRange` | No | A value or an estimate does not fit its type | A count above `int.MaxValue` |
+| `NotConverged` | No | A search stopped before it found the maximum | None yet, because these three fits have a formula |
+
+If `Succeeded` is false, `Distribution` and `LogLikelihood` throw `InvalidOperationException` with the reason. A family
+that needs a search reports `NotConverged` in the same way and does not give the point where the search stopped. An empty
+sample throws `EmptySequenceException`, and a value that is NaN or infinite throws `NumericsArgumentException`.
+
+A fitted Poisson mean of zero says that an event can never happen. The sample shows only that events are rare.
+
+`LogLikelihood` is the sum of the [log densities](#log-densities) or log probabilities of the values. A higher sum is a
+closer fit to the same values, but it does not show that the family suits them. If one family includes the other, as the
+gamma family includes the exponential, its best log likelihood is at least as high. A small gain may only reflect the
+extra freedom to fit this sample. Do not compare a sum of log densities with one of log probabilities, or with one for
+values in other units.
+
+Small differences between large values keep their digits, so the spread of values near 1e15 is still right. Their mean is
+rounded to a `double`, which there is a multiple of 0.125.
 
 ### Fixed totals and groups
 
@@ -2291,9 +2370,9 @@ You decide what a size means. Here it is the number of pupils who start in each 
   says nothing about whether your assumptions are right. [Morris and others (2019)](https://doi.org/10.1002/sim.8086)
   give wider advice on simulation studies.
 - **Compare plans with the same seed.** Each study has random numbers of its own, which depend on the seed, the size
-  and the number of the study. Other sizes and the number of workers change nothing. If you change only the effect, a
-  second run with the same seed draws the same people. The difference between the two plans then has a smaller random
-  error. Use another seed to check a result independently.
+  and the number of the study. Other sizes and the number of workers change nothing. Reusing the same draws can reduce
+  the random error of the difference when the two plans tend to succeed on the same data. Use another seed to check a
+  result independently.
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.
@@ -2301,9 +2380,10 @@ You decide what a size means. Here it is the number of pupils who start in each 
   [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
   shows how, and keeps what you expect apart from the prior of the analysis.
 
-A study fails if its analysis throws. The other studies go on, and `Outcomes` keeps the exception. The run never tries
-again with other random numbers, because leaving out difficult data sets could make a plan look better than it is. For the
-same reason, `Rate` is NaN if any study has no result. Report the range instead:
+If data generation or analysis fails, `Outcomes` keeps the exception and the other studies continue.
+`OutOfMemoryException` ends the run. The simulation never retries with different random numbers. Leaving out
+difficult data sets could make a plan look better than it is. For the same reason, `Rate` is NaN if any study has
+no result. Report the range instead.
 
 ```csharp
 SimulatedRate rate = reports[0].GetRate(result => result.PValue <= 0.05);
@@ -2404,12 +2484,11 @@ a horizontal line and undefined correlation and slope test. Set `includeIntercep
 Then at least one predictor must be nonzero, the correlation and R² are uncentered, and the fixed intercept has
 no standard error or interval. Both fits require at least two pairs.
 
-For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
-with apparent scatter, or hide a small residual. A rounded slope can also distort a small intercept when both samples
-are far from zero. In these cases, or when scaling would lose a small value, the fit can use exact integer sums and
-products before converting the results to `double`. This costs extra time and memory.
-The sums read integers, decimals and binary floating-point values exactly. They round a fractional number type of
-your own to `double` first, which can merge close values.
+Rounding the slope can create or hide small residuals and distort a small intercept when both samples are far from
+zero. Subtracting a small mean from large values can also hide a weak association. In these cases, or when scaling
+would lose a small value, the fit can use exact integer sums and products before converting the results to `double`.
+This costs extra time and memory. The sums read integers, decimals and binary floating-point values exactly. They
+round a fractional number type of your own to `double` first, which can merge close values.
 
 Values such as those of a `BigInteger` or a `Decimal128` can be too large for a `double`. A fit with an intercept
 still works if the distances between them fit in one, and also uses exact sums. A line through zero needs the values
@@ -2447,9 +2526,10 @@ sums of squares. The model reports `RSquared`, `AdjustedRSquared`, `ResidualStan
 `FProbability`. The F test considers all slopes jointly. Each two-sided t test considers one coefficient.
 
 If rounding could change the tests, `GetCoefficientTest` and `ApplyCovarianceFactor` throw `InvalidOperationException`,
-and the F statistic and its p-value are NaN. The columns of the design then nearly depend on each other, or the model fits
-the response exactly. A steep trend over a predictor far from zero, such as Unix time, keeps its tests, because the
-solver stores each coefficient as two numbers if one loses too many digits.
+and the F statistic and its p-value are NaN. This can happen when columns are nearly dependent or a fit is nearly
+perfect. A line that fits exactly with representable coefficients has zero residual error when there are residual
+degrees of freedom. For a steep trend over a predictor far from zero, such as Unix time, the solver can store each
+coefficient as two numbers to keep more digits.
 [Least squares](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) has the details.
 
 The QR solver and regression require a nonempty finite design with full numerical column rank and at least
@@ -2480,14 +2560,14 @@ one. Remove unwanted observations before calling any of them, keeping pairs toge
 
 ## Tests of an even spread
 
-If a model predicts well, its probability integral transform (PIT) values spread evenly between 0 and 1. The PIT value of
-an observation is the probability that the model gave to a value at or below it. If the chains of a sampler agree, the
-ranks of each chain among all the draws spread evenly too. The two need different methods:
+For a correct continuous predictive distribution, probability integral transform (PIT) values are uniform between 0
+and 1. The PIT value is the probability the model assigned to a value at or below the observation. For independent
+draws from a common distribution, the ranks of each sample among all the draws also spread evenly.
 
-| Values | Call | Allows for |
+| Values | Call | Dependence |
 | --- | --- | --- |
-| PIT values, including leave-one-out ones | `UniformityTest.PitValues` | Values where a high one makes others lower, but not values that rise and fall together |
-| Ranks of two or more chains or other samples | `RankBand` | Ranks that depend on each other between samples, but not draws that do within one |
+| PIT values, including leave-one-out ones | `UniformityTest.PitValues` | Dependence can make the test reject too often or too seldom. See the examples below. |
+| Ranks of two or more chains or other samples | `RankBand` | The band accounts for dependence between ranks. The draws themselves should be independent. |
 
 ### PIT values
 

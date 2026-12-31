@@ -45,9 +45,7 @@ public abstract class SeriesBase
     /// </summary>
     public bool IsNumeric { get; }
 
-    /// <summary>
-    /// Indicates if the item type can represent a missing (NA) value.
-    /// </summary>
+    /// <inheritdoc cref="IReadOnlySeries.IsNullable"/>
     public bool IsNullable { get; }
 
     /// <summary>

@@ -159,7 +159,8 @@ internal sealed class ColumnCodec<T, TValue>(
             {
                 if (array.IsNull(i))
                 {
-                    if (!field.IsNullable || !CategorySet.IsMissing(missing))
+                    // A plain string can hold null, but a dictionary of strings cannot list it as a level.
+                    if (!field.IsNullable || !CategorySet.IsMissing(missing) || (levels is not null && missing is null))
                     {
                         throw new InvalidDataException("The field type cannot store nulls.");
                     }
@@ -191,7 +192,8 @@ internal sealed class ColumnCodec<T, TValue>(
             categories = set.AsReadOnly();
         }
 
-        return new ReadOnlySeries<T>(values, name, categories, labels);
+        // Every present dictionary value came from the checked levels. There is no need to look up each one again.
+        return new ReadOnlySeries<T>(values, name, categories, labels, skipCategoryValidation: true);
     }
 
     private T ReadPresent(IArrowArray array, int index)

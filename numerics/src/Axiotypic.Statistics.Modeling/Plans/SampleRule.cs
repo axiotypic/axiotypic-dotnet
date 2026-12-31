@@ -30,7 +30,8 @@ public sealed class SampleRule
     public static SampleRule RequireComplete(string keyColumn) => new(PlanText.Require(keyColumn, nameof(keyColumn)));
 
     /// <summary>Copies the rule and also requires one row for each pair of a group and a value in a planned grid.</summary>
-    /// <remarks>Each study has its own grid. Supply it with <see cref="RunRequest.WithExpectedGrid"/>.</remarks>
+    /// <remarks>Each study supplies its own grid with <see cref="RunRequest.WithExpectedGrid"/>. The three grid columns
+    /// and the row key must all be different.</remarks>
     /// <param name="groupColumn">A categorical input of the formula with text keys.</param>
     /// <param name="valueColumn">A numeric input of the formula, such as an age or a dose.</param>
     /// <param name="trialsColumn">The column of trials in the formula.</param>
@@ -40,9 +41,20 @@ public sealed class SampleRule
         PlanText.Require(groupColumn, nameof(groupColumn));
         PlanText.Require(valueColumn, nameof(valueColumn));
         PlanText.Require(trialsColumn, nameof(trialsColumn));
-        if (valueColumn == groupColumn || trialsColumn == groupColumn || trialsColumn == valueColumn)
+        const string message = "The grid needs three different columns, each separate from the row key.";
+        if (groupColumn == KeyColumn)
         {
-            throw new ArgumentException("The grid needs three different columns.", nameof(trialsColumn));
+            throw new ArgumentException(message, nameof(groupColumn));
+        }
+
+        if (valueColumn == KeyColumn || valueColumn == groupColumn)
+        {
+            throw new ArgumentException(message, nameof(valueColumn));
+        }
+
+        if (trialsColumn == KeyColumn || trialsColumn == groupColumn || trialsColumn == valueColumn)
+        {
+            throw new ArgumentException(message, nameof(trialsColumn));
         }
 
         return new SampleRule(KeyColumn) { GroupColumn = groupColumn, ValueColumn = valueColumn, TrialsColumn = trialsColumn };

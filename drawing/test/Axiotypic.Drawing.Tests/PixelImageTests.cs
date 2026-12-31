@@ -48,12 +48,8 @@ public class PixelImageTests
             {
                 var four = large[2 * x, 2 * y] + large[(2 * x) + 1, 2 * y]
                     + large[2 * x, (2 * y) + 1] + large[(2 * x) + 1, (2 * y) + 1];
-                var difference = Vector4.Abs(small[x, y] - (four / 4));
-
                 // Two edges in a pixel can each be off by 1/16 of it at 1x and half as much at 2x.
-                Assert.True(
-                    Math.Max(difference.X, Math.Max(difference.Y, difference.Z)) <= 3 * EdgeTolerance,
-                    $"{small[x, y]} and {four / 4} at {x}, {y}");
+                small.AssertPixel(x, y, four / 4, 3 * EdgeTolerance);
                 painted += small[x, y] == Vector4.One ? 0 : 1;
             }
         }
@@ -251,7 +247,7 @@ public class PixelImageTests
                 for (var i = 0; i < first.Width * first.Height; i++)
                 {
                     var (y, x) = Math.DivRem(i, first.Width);
-                    Assert.True(first[x, y] == second[x, y], $"{first[x, y]} and {second[x, y]} at {x}, {y}");
+                    first.AssertPixel(x, y, second[x, y], 0);
                 }
             }
         }

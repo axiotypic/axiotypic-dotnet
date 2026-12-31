@@ -36,18 +36,27 @@ internal static class FrameKeys
         return new(new(index, series), counts.Missing, counts.Distinct);
     }
 
-    internal static int[] Encode<T>(IReadOnlySeries<T> series, bool sort) where T : IEquatable<T>
+    internal static int[] Ranks<T>(IReadOnlySeries<T> series, int[]? buffer = null) where T : IEquatable<T>
     {
         var values = FrameSeries<T>.Values(series, "frame");
-        var codes = new int[values.Length];
-        Scan(series, values, codes, sort, "frame");
+        var codes = buffer ?? new int[values.Length];
+        Scan(series, values, codes, sort: true, "frame");
         return codes;
+    }
+
+    internal static (int[] Codes, int Count, int MissingCode) GroupCodes<T>(IReadOnlySeries<T> series, int[]? buffer = null)
+        where T : IEquatable<T>
+    {
+        var values = FrameSeries<T>.Values(series, "frame");
+        var codes = buffer ?? new int[values.Length];
+        var counts = Scan(series, values, codes, sort: false, "frame");
+        return (codes, counts.Distinct + (counts.Missing > 0 ? 1 : 0), counts.MissingCode);
     }
 
     // For grouping, assign consecutive codes in input order, including a code for missing.
     // For sorting, use ranks instead and reserve -1 for missing, independently of sort direction.
     // A profile needs only the observed counts, so it skips the per-row output.
-    private static (int Missing, int Distinct) Scan<T>(
+    private static (int Missing, int Distinct, int MissingCode) Scan<T>(
         IReadOnlySeries<T> series, ReadOnlySpan<T> values, int[]? codes, bool sort, string parameterName)
         where T : IEquatable<T>
     {
@@ -113,7 +122,7 @@ internal static class FrameKeys
             Rank(codes, positions, Order(rules));
         }
 
-        return (missingCount, positions.Count);
+        return (missingCount, positions.Count, missing);
     }
 
     // Sort one representative of each distinct key. Aliases remain tied.

@@ -272,6 +272,7 @@ words:
   - fftfreq
   - fftshift
   - Fieller
+  - Fienberg
   - filip
   - findroot
   - finfo
@@ -303,6 +304,7 @@ words:
   - gemv
   - geomspace
   - gesvd
+  - Geweke
   - geyer
   - Giesbrecht
   - Gilby
@@ -431,6 +433,7 @@ words:
   - kronrod
   - Kruschke
   - Kruskal
+  - Kullback
   - Kunzmann
   - Kurowicka
   - Kutta
@@ -446,6 +449,7 @@ words:
   - ldftn
   - leanprover
   - leggauss
+  - Leibler
   - lemire
   - levenberg
   - Lewandowski
@@ -738,6 +742,7 @@ words:
   - rgba
   - rhat
   - rhoend
+  - Rinaldo
   - rint
   - Riutort
   - Rizzo
@@ -925,6 +930,7 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xlogy
   - xorshift
   - xoshiro
   - xrefmap
