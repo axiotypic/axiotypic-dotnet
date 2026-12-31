@@ -189,9 +189,9 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows a fixed treatment value and hides every arrow into the treatment, including latent causes.</summary>
-    /// <exception cref="ArgumentNullException">The treatment is null.</exception>
     /// <exception cref="ArgumentException">The treatment belongs to a different graph snapshot.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
+    /// <exception cref="ArgumentNullException">The treatment is null.</exception>
     public DagDiagram Intervene(DagVariable treatment, double value)
     {
         ArgumentNullException.ThrowIfNull(treatment);
