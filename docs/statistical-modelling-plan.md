@@ -28,7 +28,7 @@ builder, contrasts, the compiled density, NUTS, a named posterior, prediction an
 ## What exists and what remains
 
 Everything in the table runs from source. All four projects are packages. Version 0.22.0 and earlier do not include
-Bayesian or its F# companion. Versions up to 0.24.0 use the [old names](../README.md#packages-with-new-names). The open
+Bayesian or its F# companion. Versions up to 0.24.0 use the [old names](versioning.md#packages-with-new-names). The open
 tasks are sub-issues of [Statistical models](https://github.com/axiotypic/axiotypic-dotnet/issues/34) and
 [Bayesian](https://github.com/axiotypic/axiotypic-dotnet/issues/35).
 

@@ -1,7 +1,7 @@
 # Documentation
 
-These pages are for people who work on the libraries. To use a library, start with its own guide in the
-[list of families](../README.md#families).
+Most of these pages are for people who work on the libraries. To use a library, start with its own guide in the
+[list of libraries](libraries.md). For an app that runs in the browser, read [Browser apps](browser-apps.md) too.
 
 | To | Read |
 | --- | --- |
