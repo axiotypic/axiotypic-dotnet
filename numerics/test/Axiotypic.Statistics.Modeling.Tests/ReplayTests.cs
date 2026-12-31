@@ -126,6 +126,49 @@ public sealed class ReplayTests
         Assert.Equal((false, "study"), (next.IsReplay, next.Parent!.StudyId));
     }
 
+    [Fact]
+    public void TwoRequestsHaveTheSameChoicesOnlyIfEachOneIsEqual()
+    {
+        var change = new PlanChange(PlanChangeKind.PlannedAmendment, "A wider\nprior");
+        var request = Request();
+        var record = Finish(ChangedPlan().Bind(Data(Replication), request));
+        using var file = new MemoryStream();
+        record.Save(file);
+        file.Position = 0;
+
+        // Each of these has other objects with the same values.
+        Assert.True(request.HasSameChoices(Request()));
+        Assert.True(request.HasSameChoices(RunRequest.Replay(RunRecord.Load(file))));
+        Assert.True(OriginalRequest.HasSameChoices(RunRequest.Replay(OriginalRun())));
+        Assert.True(RunRequest.Original(1).HasSameChoices(RunRequest.Original(1)));
+
+        foreach (var other in new[]
+        {
+            Request(seed: 1), RunRequest.Create(9203, Parent()), Request(grid: Grid(["A", "B", "D"])), Request(grid: Grid(ages: [10, 12, 15])), Request(grid: Grid(trials: 21)),
+            RunRequest.Original(9203).WithExpectedGrid(Grid()), Request(Parent(study: "x")), Request(Parent(revision: "x")), Request(Parent(seed: 1)),
+            Request(Parent(rows: "x")), Request(Parent(cells: "x")), Request(Parent(hasCells: false)), Request(Parent(started: 1)), Request(Parent(evidence: "x")),
+            Request(Parent(plan: UnknownPlan())), Request(Parent(hasChange: false)), Request(Parent(reason: "x")), Request(Parent(kind: PlanChangeKind.ExploratoryAnalysis)),
+        })
+        {
+            Assert.False(request.HasSameChoices(other));
+            Assert.False(other.HasSameChoices(request));
+        }
+
+        RunRequest Request(ParentRun? parent = null, ulong seed = 9203, BinomialGrid? grid = null) =>
+            RunRequest.Create(seed, parent ?? Parent()).WithExpectedGrid(grid ?? Grid());
+
+        static BinomialGrid Grid(string[]? groups = null, double[]? ages = null, int trials = 20) =>
+            BinomialGrid.Create(groups ?? ["A", "B", "C"], ages ?? [10, 12, 14], trials);
+
+        ParentRun Parent(AnalysisPlan? plan = null, string study = "original", string revision = "v1", ulong seed = 4101, string? rows = null, string? cells = null,
+            bool hasCells = true, int started = 2, string evidence = "Other schools", bool hasChange = true, string? reason = null, PlanChangeKind? kind = null)
+        {
+            var original = OriginalRun(plan);
+            return new(original.Plan, study, revision, seed, rows ?? original.RowFingerprint, hasCells ? cells ?? original.ObservedCellFingerprint : null,
+                [.. original.Plan.Methods.Take(started)], evidence, hasChange ? new(kind ?? change.Kind, reason ?? change.Reason) : null);
+        }
+    }
+
     internal static AnalysisPlan WithoutAGrid() => AnalysisPlan.Create("p", Formula(Center.At(10))).WithUnit("age", "year")
         .WithSample(SampleRule.RequireComplete("cell")).WithEstimand(Plan().Estimands[0]).WithMethod(MethodSpec.Create(Wald, "k", 1, Effect));
 

@@ -27,7 +27,7 @@ public sealed class EarlyStoppingTests
     {
         var (x, y) = NoisyData();
         var model = Plan.StopEarly(Splits.GroupHoldout(0.25, s_groups), patience: 20,
-            metrics: [Metrics.MeanAbsoluteError, Metrics.RootMeanSquaredError]).Fit(x, y, s_options, Token);
+            scores: [ValidationScore.MeanAbsoluteError, ValidationScore.RootMeanSquaredError]).Fit(x, y, s_options, Token);
         var report = model.EarlyStopping;
         Assert.NotNull(report);
         Assert.Equal(2, report.Scores.Count);
@@ -60,6 +60,18 @@ public sealed class EarlyStoppingTests
         }
     }
 
+    [Theory]
+    [InlineData("absolute")]
+    [InlineData("squared")]
+    public void TheDefaultScoreStillRejectsAnErrorOutsideTheDoubleRange(string loss)
+    {
+        var plan = TreeRegressors.BoostedTrees(trees: 1, loss: Loss(loss)).StopEarly(Splits.FromAssignments([-1, -1, 0]));
+        var x = Column(1, 2, 3);
+        double[] y = [double.MaxValue, double.MaxValue, double.MinValue];
+        Assert.Throws<OverflowException>(() => plan.Fit(x, y, s_options, Token));
+        Assert.Throws<OverflowException>(() => plan.FitWeighted(x, y, [1, 1, 1], s_options, Token));
+    }
+
     [Fact]
     public void AHeldOutRowCannotChangeATree()
     {
@@ -87,14 +99,55 @@ public sealed class EarlyStoppingTests
     }
 
     [Fact]
+    public void AHuberScoreCanBeFiniteEvenWhenTheHeldOutErrorOverflows()
+    {
+        var loss = RegressionLoss.Huber(0.25);
+        var plan = TreeRegressors.BoostedTrees(trees: 1, loss: loss).StopEarly(Splits.FromAssignments([-1, -1, 0]));
+        var x = Column(1, 2, 3);
+        double[] y = [double.MaxValue, double.MaxValue, double.MinValue];
+        var model = plan.Fit(x, y, s_options, Token);
+        var weighted = plan.FitWeighted(x, y, [1, 1, 1], s_options, Token);
+        Assert.Equal(double.MaxValue / 2, model.EarlyStopping!.Scores[0][0]);
+        Assert.Equal(weighted.EarlyStopping!.Scores[0], model.EarlyStopping.Scores[0]);
+    }
+
+    [Fact]
+    public void RSquaredKeepsAllFourImprovingTrees()
+    {
+        var x = Column(1, 4, 1, 4, 1, 4, 1, 4);
+        double[] y = [0, 10, 0, 10, 0, 10, 0, 10];
+        int[] groups = [1, 1, 2, 2, 3, 3, 4, 4];
+        var split = Splits.GroupHoldout(0.25, groups);
+        var trees = TreeRegressors.BoostedTrees(trees: 4, learningRate: 0.5);
+        var plan = trees.StopEarly(split, patience: 2, scores: [ValidationScore.RSquared]);
+        ReadOnlyLists.TryReplaceFirst(plan.Scores, ValidationScore.MeanAbsoluteError);
+        Assert.True(plan.HigherIsBetter);
+        Assert.True(plan.AcceptsWeights);
+        var progress = new BoostingProgress();
+        var model = plan.FitWithProgress(x, y, progress, options: s_options, cancellationToken: Token);
+        Assert.Equal(4, model.TreeCount);
+        Assert.Equal([0.0, 0.75, 0.9375, 0.984375, 0.99609375], model.EarlyStopping!.Scores[0]);
+        Assert.Equal(ValidationScore.RSquared.Name, progress.Read().ScoreName);
+        Assert.Equal(model.TreeCount, progress.Read().RetainedTreeCount);
+
+        double[] weights = [1, 1, 1, 1, 1, 1, 1, 1];
+        AssertSameModel(model, plan.FitWeighted(x, y, weights, s_options, Token));
+        var unweighted = trees.StopEarly(split, scores:
+            [ValidationScore.RSquared, new("other", Metrics.MeanAbsoluteError, BestScore.Smallest)]);
+        Assert.False(unweighted.AcceptsWeights);
+        Assert.Throws<NotSupportedException>(() => unweighted.FitWeighted(x, y, weights, s_options, Token));
+    }
+
+    [Fact]
     public void TheDirectionOfTheFirstMetricDecides()
     {
         var (x, y) = NoisyData();
         var split = Splits.Holdout(0.25);
 
         // The best R² and the lowest RMSE belong to the same number of trees.
-        var lowest = Plan.StopEarly(split, 20, [Metrics.RootMeanSquaredError, Metrics.RSquared]).Fit(x, y, s_options, Token);
-        var highest = Plan.StopEarly(split, 20, [Metrics.RSquared], higherIsBetter: true).Fit(x, y, s_options, Token);
+        var lowest = Plan.StopEarly(split, 20, [ValidationScore.RootMeanSquaredError, ValidationScore.RSquared])
+            .Fit(x, y, s_options, Token);
+        var highest = Plan.StopEarly(split, 20, [ValidationScore.RSquared]).Fit(x, y, s_options, Token);
         AssertSameModel(lowest, highest);
         Assert.Equal(lowest.EarlyStopping!.Scores[1], highest.EarlyStopping!.Scores[0]);
         Assert.Equal(highest.EarlyStopping.Scores[0].Max(), highest.EarlyStopping.Scores[0][highest.TreeCount]);
@@ -108,11 +161,12 @@ public sealed class EarlyStoppingTests
         // The score falls three times and then never again.
         var calls = 0;
         var model = Plan.StopEarly(Splits.Holdout(0.25), patience: 5,
-            [(_, _, _) => Math.Max(10 - calls++, 7)]).Fit(x, y, s_options, Token);
+            [new("loss", (_, _) => Math.Max(10 - calls++, 7), BestScore.Smallest)]).Fit(x, y, s_options, Token);
         Assert.Equal(3, model.TreeCount);
         Assert.Equal([10.0, 9, 8, 7, 7, 7, 7, 7, 7], model.EarlyStopping!.Scores[0]);
 
-        var none = Plan.StopEarly(Splits.Holdout(0.25), patience: 1, [(_, _, _) => 1]).Fit(x, y, s_options, Token);
+        var none = Plan.StopEarly(Splits.Holdout(0.25), patience: 1, [new("constant", (_, _) => 1, BestScore.Smallest)])
+            .Fit(x, y, s_options, Token);
         Assert.Equal(0, none.TreeCount);
         Assert.Equal(2, none.EarlyStopping!.Scores[0].Count);
         AssertSameBits([none.StartingValue], none.Predict(Tensor.Create<double>([1, 2, 3, 4], [1, 4])));
@@ -124,7 +178,8 @@ public sealed class EarlyStoppingTests
     {
         var (x, y) = NoisyData();
         var score = 0.0;
-        var model = TreeRegressors.BoostedTrees(7).StopEarly(Splits.Holdout(0.25), 1, [(_, _, _) => score--])
+        var model = TreeRegressors.BoostedTrees(7)
+            .StopEarly(Splits.Holdout(0.25), 1, [new("loss", (_, _) => score--, BestScore.Smallest)])
             .Fit(x, y, s_options, Token);
         Assert.Equal(7, model.TreeCount);
         Assert.Equal(8, model.EarlyStopping!.Scores[0].Count);
@@ -286,7 +341,8 @@ public sealed class EarlyStoppingTests
 
         var seen = new Queue<double[]>();
         var trees = TreeRegressors.BoostedTrees(trees: 1);
-        var plan = Pipeline.Start(Transforms.Standardize()).Then(trees.StopEarly(Holdout(all), metrics: [Record]));
+        var score = new ValidationScore("record", Record, BestScore.Smallest);
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(trees.StopEarly(Holdout(all), scores: [score]));
         var result = Validation.EvaluateSelection([plan], Column(y), y,
             Splits.FromAssignments(Array.ConvertAll(all, i => i % 3)),
             rows => Splits.FromAssignments([.. rows.Select(i => i / 3 % 2)]),
@@ -302,7 +358,7 @@ public sealed class EarlyStoppingTests
 
         Assert.Empty(seen);
 
-        double Record(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights)
+        double Record(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
         {
             seen.Enqueue(targets.ToArray());
             return Metrics.MeanAbsoluteError(targets, predictions);
@@ -340,14 +396,17 @@ public sealed class EarlyStoppingTests
         var (x, y) = NoisyData();
         var holdout = Splits.Holdout(0.25);
         Assert.Throws<ArgumentException>(() => Plan.StopEarly(Splits.KFold(3)));
-        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, metrics: []));
-        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, metrics: [null!]));
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, scores: []));
+        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, scores: [null!]));
         Assert.Throws<ArgumentOutOfRangeException>(() => Plan.StopEarly(holdout, patience: 0));
 
-        // The score of a loss is always better if it is lower.
-        Assert.Throws<ArgumentException>(() => Plan.StopEarly(holdout, higherIsBetter: true));
+        Assert.Throws<ArgumentException>("scores", () => Plan.StopEarly(holdout, scores: [ValidationScore.LogLoss]));
+        Assert.Throws<ArgumentException>("scores", () => Plan.StopEarly(holdout, scores: [ValidationScore.AveragePrecision]));
+        Assert.Throws<ArgumentException>("scores", () =>
+            Plan.StopEarly(holdout, scores: [ValidationScore.RSquared, ValidationScore.RSquared]));
         Assert.Throws<InvalidOperationException>(() =>
-            Plan.StopEarly(holdout, metrics: [(_, _, _) => double.NaN]).Fit(x, y, s_options, Token));
+            Plan.StopEarly(holdout, scores: [new("missing", (_, _) => double.NaN, BestScore.Smallest)])
+                .Fit(x, y, s_options, Token));
         var first = Splits.FromAssignments([.. Enumerable.Range(0, RowCount).Select(row => row < 40 ? 0 : -1)]);
         foreach (var start in new[] { 0, 40 })
         {

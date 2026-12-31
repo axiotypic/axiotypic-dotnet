@@ -69,6 +69,25 @@ public sealed class RunRequest
         return record.Request.AsReplay(new ReplayedRun(record.Plan, record.StudyId, record.Revision, record.Fingerprint));
     }
 
+    /// <summary>Whether two requests have the same seed, grid and earlier study. Either of them can be a replay.</summary>
+    /// <remarks>A request can come from a file, so this compares the values and not the objects.</remarks>
+    internal bool HasSameChoices(RunRequest other)
+    {
+        return Seed == other.Seed && IsSameGrid(ExpectedGrid, other.ExpectedGrid) && IsSameStudy(Parent, other.Parent);
+
+        static bool IsSameGrid(BinomialGrid? first, BinomialGrid? second) => first is null || second is null ? first == second
+            : first.TrialsPerCell == second.TrialsPerCell && first.Values.SequenceEqual(second.Values) &&
+              first.Groups.SequenceEqual(second.Groups, StringComparer.Ordinal);
+
+        static bool IsSameStudy(ParentRun? first, ParentRun? second) => first is null || second is null ? first == second
+            : first.StudyId == second.StudyId && first.Revision == second.Revision && first.Seed == second.Seed &&
+              first.RowFingerprint == second.RowFingerprint && first.ObservedCellFingerprint == second.ObservedCellFingerprint &&
+              first.Evidence == second.Evidence && first.PlanChange?.Kind == second.PlanChange?.Kind &&
+              first.PlanChange?.Reason == second.PlanChange?.Reason &&
+              first.StartedMethodIds.SequenceEqual(second.StartedMethodIds, StringComparer.Ordinal) &&
+              PlanDifference.Find(first.Plan, second.Plan).Count == 0;
+    }
+
     /// <summary>Copies the request as one that repeats a run.</summary>
     internal RunRequest AsReplay(ReplayedRun replayed) => new(Seed, ExpectedGrid, Parent, replayed);
 

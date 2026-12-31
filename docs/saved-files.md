@@ -190,10 +190,11 @@ it.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
-  format has changed. There are three exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a
-  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) without pairs of words
-  keep the version before, because the newest one only adds a part that they do not have.
+  format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
+  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a sampling record that names no
+  target keep the version before, because the newest one only adds a part that they do not have. A
+  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) gets the oldest
+  version that has its steps.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -964,9 +965,10 @@ without. Each fails with `UnsupportedContent` for the other kind.
 
 MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. It has the same three fields as a
 sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
-[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2 counts
-[pairs of words](#pairs-of-words) too, and changes nothing else. The library writes version 2 for a pipeline that counts
-pairs and version 1 for any other, and reads both.
+[sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present. Version 2
+counts [pairs of words](#pairs-of-words) too, and changes nothing else. Version 3 has [word weights](#word-weights). The
+library writes version 3 for a pipeline with weights, version 2 for any other pipeline that counts pairs and version 1
+for the rest. It reads all three.
 
 ```json
 {
@@ -1022,8 +1024,8 @@ training documents and can include names.
 
 **What cannot be saved.** The rules are those of a sparse pipeline.
 
-**Loading.** `TextPipeline.Load<TModel>` reads a file with or without a scaler. The other `Load` methods fail with
-`UnknownFormat`.
+**Loading.** `TextPipeline.Load<TModel>` reads a file with a scaler, with word weights or with neither. The other `Load`
+methods fail with `UnknownFormat`.
 
 ### Pairs of words
 
@@ -1045,13 +1047,42 @@ is not in the list still stands between its neighbors, so they form no pair.
 the list too, as they are after every fit. The error for a wrong pair gives its place and not the pair.
 
 **One first step for each version.** Version 1 has only a `wordCounter` and version 2 only a `wordAndPairCounter`. The
-other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file is still
-version 2, so `FittedWordCounter.IncludesPairs` is the same after loading.
+other one gives `UnsupportedContent`. A plan can count pairs and keep none, because all of them are rare. Its file still
+has a `wordAndPairCounter`, so `FittedWordCounter.IncludesPairs` is the same after loading. Without word weights, that
+file is version 2.
 
 | Option for pairs | Result |
 | --- | --- |
 | **As text among the words** (chosen) | One list gives the name of each column. A word is repeated in each of its pairs. |
 | As the places of the two words, in an array | A shorter file, but the order of the columns needs a rule of its own |
+
+### Word weights
+
+`Transforms.WeightWords` gives rare words more weight. Version 3 of a text pipeline and of a
+[text classifier](#the-fields-of-a-text-classifier) saves such a pipeline. Its first step is a `wordCounter` or a
+`wordAndPairCounter`, with the fields and checks above. The second is a `wordWeighter`, and then comes the model:
+
+```json
+{ "kind": "wordWeighter", "weights": { "array": "weights" } }
+```
+
+**Weights.** `weights` has one number for each feature, in column order. It is ln((1 + n) / (1 + d)) + 1 for a word or
+pair in d of the n training documents.
+
+**Prediction.** For a word that occurs k times in a document, the value is (1 + ln k) times its weight. The row is then
+divided by the square root of the sum of its squares. A row of zeros stays as it is.
+
+**Checks.** Each weight is from 1, for a word in every training document, to 1 + ln 2³⁰, which is about 21.79. No fit
+gives a larger one, because d is at least 1 and n is at most 2³¹ − 1. The file does not hold n, so the reader cannot
+check that all the weights come from the same number of documents.
+
+**Always weights, and never scales.** Version 3 without a `wordWeighter`, or with a `sparseScaler`, gives
+`UnsupportedContent`. So does a `wordWeighter` in version 1 or 2.
+
+| Option for weights | Result |
+| --- | --- |
+| **The weight of each word** (chosen) | The same kind of array as the scales. A loaded pipeline predicts from the same numbers. |
+| The numbers of documents, n and d | Whole numbers that say more about the training data. Each load must calculate the logarithms again, and another machine can round them differently. |
 
 ## The fields of a classifier
 
@@ -1131,8 +1162,8 @@ for the other two kinds, and the message names the right method.
 
 MachineLearning also owns `axiotypic.text-classifier`, for a classifier for two labels that takes documents. It has the
 same four fields as [a classifier](#the-fields-of-a-classifier), and `features` is the number of words. All fields are
-always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. The library writes
-version 2 for a pipeline that counts pairs and version 1 for any other, and reads both.
+always present. Version 2 counts [pairs of words](#pairs-of-words) too, and changes nothing else. Version 3 has
+[word weights](#word-weights). The library chooses the version as for a text pipeline, and reads all three.
 
 ```json
 {
@@ -1157,18 +1188,19 @@ version 2 for a pipeline that counts pairs and version 1 for any other, and read
 }
 ```
 
-**Steps.** There is one `wordCounter`, then one `sparseScaler` if the pipeline scales the counts, and then one `logistic`
-or `positiveShare` step. The word counter has the fields and checks of [a text pipeline](#the-fields-of-a-text-pipeline),
-and follows the same rules for a file from another version of Unicode. The label rule, the scaler and the classifier have
-the fields and checks of [a classifier](#the-fields-of-a-classifier).
+**Steps.** In version 1 there is one `wordCounter`, then one `sparseScaler` if the pipeline scales the counts, and then
+one `logistic` or `positiveShare` step. The word counter has the fields and checks of
+[a text pipeline](#the-fields-of-a-text-pipeline), and follows the same rules for a file from another version of
+Unicode. The label rule, the scaler and the classifier have the fields and checks of
+[a classifier](#the-fields-of-a-classifier).
 
 **A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold) on
 documents, call `Save` on the selection. It writes the refitted pipeline with the chosen `labelRule` in the same
 format, and the usual loader reads it. Saving the probability model itself keeps the rule of its plan.
 
-**Columns.** The file holds no column numbers. The first word belongs to the first scale, center and slope, and so on.
-Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word that is
-repeated or out of order, and any list of words or numbers whose length is not `features`.
+**Columns.** The file holds no column numbers. The first word belongs to the first scale or weight, center and slope,
+and so on. Words are compared and ordered by their UTF-16 code units, as in a text pipeline. The reader rejects a word
+that is repeated or out of order, and any list of words or numbers whose length is not `features`.
 
 **Settings of the word counter.** A caller cannot change how a document is split, so `kind` and `unicodeVersion` say all
 that a prediction needs. `minDocuments` only decides which words and pairs are in the list, so the file leaves it out.
@@ -1439,8 +1471,9 @@ needs a higher limit.
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
-Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds,
-separate transforms for elements without a design schema and the log likelihood kind `censored`.
+Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds, separate
+transforms for elements without a design schema, the log likelihood kind `censored`, the groups of the rows and columns
+of a table, and the `tuning` of the sampler.
 
 The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
 Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
@@ -1490,7 +1523,29 @@ This small fit has one positive parameter and one response:
     "depth": { "array": "sampler.depth" },
     "leapfrogSteps": { "array": "sampler.leapfrogSteps" },
     "termination": { "array": "sampler.termination" },
-    "terminations": ["turning", "divergence", "maximumDepth"]
+    "terminations": ["turning", "divergence", "maximumDepth"],
+    "tuning": {
+      "parameters": 1,
+      "chains": [
+        {
+          "initialStepSize": 0.25, "stepSize": 0.6800278874487694, "massUpdates": 5, "meanAcceptance": 0.886586224416761,
+          "divergences": 8, "maximumDepthHits": 0, "leapfrogSteps": 3452
+        },
+        {
+          "initialStepSize": 0.5, "stepSize": 0.7961909040620881, "massUpdates": 5, "meanAcceptance": 0.88742511343858,
+          "divergences": 7, "maximumDepthHits": 0, "leapfrogSteps": 3462
+        },
+        {
+          "initialStepSize": 0.5, "stepSize": 0.6805553749793125, "massUpdates": 5, "meanAcceptance": 0.887580901355491,
+          "divergences": 9, "maximumDepthHits": 0, "leapfrogSteps": 3360
+        },
+        {
+          "initialStepSize": 0.25, "stepSize": 0.6630421843669778, "massUpdates": 5, "meanAcceptance": 0.886555300225534,
+          "divergences": 7, "maximumDepthHits": 0, "leapfrogSteps": 3308
+        }
+      ],
+      "inverseMass": { "array": "sampler.inverseMass" }
+    }
   }
 }
 ```
@@ -1502,7 +1557,7 @@ a dimension and a schema, its labels are the columns of the schema.
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
+| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `rowSchema` and `columnSchema`, the positions of the groups of the rows and the columns of a table, which need `elementNames` for its cells and allow neither `trainingRows` nor `curve`; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
 | Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
@@ -1602,6 +1657,23 @@ depends on the momentum, which is not saved. The diagnostics of estimates, such 
 computes them again from the draws, and E-BFMI from the energies. The number of chains that could run at once is not
 saved either, because it does not change the draws. After a reload, `MaxDegreeOfParallelism` has its default value.
 
+**What warm-up learned.** `sampler` has the optional part `tuning` from version 5. An older file does not have it, and
+neither does the file that a newer library makes from its draws.
+
+| Field | Content |
+| --- | --- |
+| `parameters` | How many parameters the original fit had. They come first in the list, because an update adds its own after them. For the kind `posterior` this is all of them. |
+| `chains` | One item for each chain, in order, with the fields below |
+| `inverseMass` | The squared scale of each coordinate of those parameters: a `float64` array of positive numbers with the shape chains, coordinates |
+
+| Field of a chain | Values |
+| --- | --- |
+| `initialStepSize`, `stepSize` | The first step size of warm-up, and the one that every retained transition used. Each has the limits of `initialStepSize` in the settings, and the first must equal that setting if it is present. |
+| `massUpdates` | How often warm-up changed the scales. If `adaptMass` is `false` or `warmup` is below 20, this must be 0 and every inverse mass 1. Otherwise it is from 1 to `warmup`. |
+| `meanAcceptance` | The average over the transitions of warm-up, from 0 to 1 |
+| `divergences`, `maximumDepthHits` | How many of these transitions stopped for each reason. The sum is at most `warmup`. |
+| `leapfrogSteps` | The total over warm-up, at least 1 for each transition and at most 2^`maxDepth` − 1. A transition that reached the maximum depth took all of them. |
+
 **Imports.** `import` keeps what a file from another program says about the original run. It is present instead of
 `sampler`, because such a file does not have the settings, the energies or the reasons to stop.
 
@@ -1642,7 +1714,7 @@ with a step size that the caller fixed.
 | `succeeded` | Whether tuning found a step size that moves every new parameter, and the recorded sweeps moved at least three quarters of the draws of each chain |
 | `transitions`, `divergences`, `meanAcceptance` | The discarded transitions, how many of them diverged, and their average acceptance |
 | `distinctStarts` | How many different draws the tuning started from, from 1 to 8 |
-| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. |
+| `newParameters` | How many parameters the update added. They are the last ones in `parameters`. If `sampler` has `tuning`, they cannot include a parameter that its `parameters` counts. |
 | `scales` | An array with one positive scale for each element of the new parameters, in order |
 
 The text of `Warning` is not saved, because the library makes it from `succeeded` and `distinctStarts`.

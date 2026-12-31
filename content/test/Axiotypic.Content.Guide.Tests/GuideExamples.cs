@@ -75,6 +75,13 @@ internal sealed class GuideExamples(TextWriter output)
             """u8);
     }
 
+    public static void SaveARun(ImageBlock figure)
+    {
+        var run = $"{Guid.NewGuid():N}";
+        MarkdownContentWriter.Save(
+            "docs/report.md", page => page.Write(figure), new ImageFolder($"docs/images/{run}", $"images/{run}"));
+    }
+
     public void WriteACallout()
     {
         using var page = new MarkdownContentWriter(Console.Out) { Callouts = CalloutForm.Quarto };
@@ -183,6 +190,20 @@ internal sealed class GuideExamples(TextWriter output)
         using var page = new ConsoleContentWriter(Console.Out);
         var table = TableBlock.Create(page.Options, sites, new("Site", site => site.Name), new("Mean", site => site.Mean));
         page.WriteBlock(new TableBlock(table) { Title = "Response by site" });
+    }
+
+    public static void WriteModel(ContentWriter page, string predictor, double slope)
+    {
+        var name = Equation.Text(predictor);
+        page.WriteLine("The model of a test score is:");
+        page.WriteBlock(new EquationBlock($$"""\text{score}_i = \beta_0 + \beta_1 {{name}}_i + \varepsilon_i"""));
+        page.WriteLine($"The slope {RichText.Equation(@"\beta_1")} is {slope:F1} points for each hour.");
+    }
+
+    public void WriteAnEquation()
+    {
+        using var page = new MarkdownContentWriter(Console.Out);
+        WriteModel(page, "hours_slept", 2.4);
     }
 
     public void FormatAType()
