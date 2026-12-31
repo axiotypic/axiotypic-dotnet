@@ -190,9 +190,8 @@ public sealed class ResultWriter<T>
             if (format == OutputFormat.Text && block is RawBlock raw)
             {
                 // Alternatives can be nested so deeply that recursion would overflow the stack.
-                foreach (var other in raw.Alternatives())
+                foreach (var other in raw.Alternatives(cancellationToken: cancellationToken))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
                     Write(other);
                 }
             }
