@@ -5,6 +5,16 @@
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+Axiotypic.Values.AlphaCode.IsInitialized.get -> bool
+Axiotypic.Values.AlphaNumericCode.IsInitialized.get -> bool
+Axiotypic.Values.Code.IsEmpty.get -> bool
+Axiotypic.Values.ContainsPattern.IsInitialized.get -> bool
+Axiotypic.Values.EmailAddress.IsEmpty.get -> bool
+Axiotypic.Values.Etag.IsInitialized.get -> bool
+Axiotypic.Values.Identifier.IsInitialized.get -> bool
+Axiotypic.Values.Label.IsInitialized.get -> bool
+Axiotypic.Values.LikePattern.IsEmpty.get -> bool
+Axiotypic.Values.Tag.IsInitialized.get -> bool
 override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
 override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
@@ -21,6 +31,9 @@ override Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue
 override Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
 override Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter.TryFormat(Axiotypic.Values.Identifier value, System.Span<char> data, out int charsWritten) -> bool
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter.TryFormat(Axiotypic.Values.Label value, System.Span<char> data, out int charsWritten) -> bool
+override Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter.TryFormat(Axiotypic.Values.Tag value, System.Span<char> data, out int charsWritten) -> bool
 override Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
 override Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Axiotypic.Values.Text.Json.Serialization.JsonUInt32ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue

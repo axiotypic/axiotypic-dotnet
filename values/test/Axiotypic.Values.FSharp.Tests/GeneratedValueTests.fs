@@ -70,3 +70,12 @@ let ``a wrapper around a number is a JSON dictionary key`` () =
     let read = nonNull (JsonSerializer.Deserialize<Dictionary<AgreementLevel, int>> json)
     Assert.Equal(1, read[AgreementLevel.Agree])
     Assert.Equal(2, read[AgreementLevel.DisagreeStrongly])
+
+[<Fact>]
+let ``a zero that its type rejects is not written as a value or a key`` () =
+    let unset = Unchecked.defaultof<PositiveCount>
+    let counts = Dictionary<PositiveCount, int>()
+    counts[unset] <- 1
+
+    Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize unset |> ignore) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize counts |> ignore) |> ignore

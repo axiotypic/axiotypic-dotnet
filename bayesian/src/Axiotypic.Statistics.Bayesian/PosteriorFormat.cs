@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Text.Json;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.GaussianProcesses;
 using Axiotypic.Statistics.Modeling;
 
@@ -604,6 +605,35 @@ internal static partial class PosteriorFormat
             }
 
             json.WriteEndArray();
+            if (sampler.Warmup(0) is not null)
+            {
+                WriteTuning([.. Enumerable.Range(0, options.Chains).Select(chain => sampler.Warmup(chain)!)]);
+            }
+
+            json.WriteEndObject();
+        }
+
+        private void WriteTuning(WarmupRecord[] chains)
+        {
+            json.WriteStartObject("tuning");
+            json.WriteNumber("parameters", draws.KnownParameterCount);
+            json.WriteStartArray("chains");
+            foreach (var chain in chains)
+            {
+                json.WriteStartObject();
+                SavedJson.WriteFiniteNumber(json, "initialStepSize", chain.InitialStepSize);
+                SavedJson.WriteFiniteNumber(json, "stepSize", chain.StepSize);
+                json.WriteNumber("massUpdates", chain.MassUpdates);
+                SavedJson.WriteFiniteNumber(json, "meanAcceptance", chain.MeanAcceptance);
+                json.WriteNumber("divergences", chain.Divergences);
+                json.WriteNumber("maximumDepthHits", chain.MaximumDepthHits);
+                json.WriteNumber("leapfrogSteps", chain.LeapfrogSteps);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            WriteArray<double>("inverseMass", "sampler.inverseMass", [.. chains.SelectMany(chain => chain.InverseMass)],
+                [chains.Length, chains[0].InverseMass.Length]);
             json.WriteEndObject();
         }
 

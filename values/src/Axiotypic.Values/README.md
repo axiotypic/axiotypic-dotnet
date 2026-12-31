@@ -14,8 +14,8 @@ if (EmailAddress.TryParse("reader@example.org", out var address))
 
 `EmailAddress` accepts ASCII addresses with a dotted domain. It rejects quoted local parts, domain literals and domain
 labels longer than 63 characters. Parsing checks syntax only. `TryParse` trims whitespace and maps blank input to
-`EmailAddress.Empty`. The constructors reject blank input. For a required address, check that parsing succeeded and the
-result differs from `EmailAddress.Empty`. Equality is case-sensitive even in the domain.
+`EmailAddress.Empty`. The constructors reject blank input. For a required address, check that parsing succeeded and that
+`IsEmpty` is `false`. Equality is case-sensitive even in the domain.
 
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
 converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
@@ -52,8 +52,93 @@ Two names can still be the same key, such as `"1"` and `"1.0"` for a `double` or
 signed type. The last value then replaces the earlier ones, as it does for the plain types. To refuse such input, set
 `JsonSerializerOptions.AllowDuplicateProperties` to `false`. `YearDate`, `Length`, `Mass` and `Volume` cannot be keys.
 
-Use a nullable type for an optional value that rejects empty text. For example, `Tag.Empty`, `Identifier.Empty` and
-`Label.Empty` write `""`, which their parsers reject. A nullable property can store `null` and read it back.
+A converter does not write a value or key that it could not read back. See [the next section](#missing-empty-and-uninitialized-values).
+
+## Missing, empty and uninitialized values
+
+Every type here is a struct, so a property that nobody set holds the type's default value. The default means something
+different for each type:
+
+| Type | Empty text | Default value | Default in JSON | Test for the default |
+| --- | --- | --- | --- | --- |
+| `Tag`, `Identifier`, `Label` | Rejected | Uninitialized, also called `Empty` | Throws | `!value.IsInitialized` |
+| `AlphaCode`, `AlphaNumericCode`, `Etag`, `ContainsPattern` | Rejected | Uninitialized | Throws | `!value.IsInitialized` |
+| `Code`, `EmailAddress` | Valid, and so is blank text | `Empty` | `""` | `value.IsEmpty` |
+| `LikePattern`, `UriSlug`, `UriAsciiPath` | Valid | `Empty` | `""` | `value.IsEmpty` |
+| `YearDate` | Valid | `Empty` | `""` | `value.IsEmpty` |
+| `DateMonthOnly` | Rejected | January of year 1 | `"0001-01"` | None, because it is a valid month |
+| `AgeInMonths` | Rejected | Zero months | `"0:0"` | None, because zero is a valid age |
+| `Length`, `Mass` | Rejected | Zero | `"0 mm"`, `"0g"` | None, because zero is a valid amount |
+| `Volume` | Valid in JSON only | No unit, which differs from zero | `""` | `value.Units is null` |
+| `UnitCode` | Rejected | Uninitialized | No converter | `value.Text.Length == 0` |
+
+Blank text is text with only whitespace. `Code` and `EmailAddress` read it as `Empty`. `ContainsPattern` and
+`LikePattern` keep the spaces. The other text types reject it.
+
+Use a nullable type for a value that can be missing. Parsing checks only the syntax, so check separately that a required
+value is present.
+
+```csharp
+using System.Text.Json;
+using Axiotypic.Values;
+
+var card = new Card(new Label("Writing card"), null, new EmailAddress("ada@example.org"));
+Console.WriteLine(JsonSerializer.Serialize(card));
+// {"Title":"Writing card","Category":null,"Contact":"ada@example.org"}
+
+var hasRequiredValues = card.Title.IsInitialized && !card.Contact.IsEmpty;
+Console.WriteLine(hasRequiredValues); // True
+
+record Card(Label Title, Tag? Category, EmailAddress Contact);
+```
+
+```fsharp
+open System.Text.Json
+open Axiotypic.Values
+
+type Card =
+    { Title: Label
+      Category: Tag option
+      Contact: EmailAddress }
+
+let card =
+    { Title = Label "Writing card"
+      Category = None
+      Contact = EmailAddress "ada@example.org" }
+
+printfn "%s" (JsonSerializer.Serialize card)
+// {"Title":"Writing card","Category":null,"Contact":"ada@example.org"}
+
+let hasRequiredValues = card.Title.IsInitialized && not card.Contact.IsEmpty
+printfn "%b" hasRequiredValues // true
+```
+
+### Upgrade from 0.27.0 or earlier
+
+Up to version 0.27.0, an uninitialized `Tag`, `Identifier`, `Label`, `AlphaCode`, `AlphaNumericCode`, `Etag` or
+`ContainsPattern` was written to JSON as `""`, as a value or a dictionary key. The same converter then refused to read
+it. Writing one now throws `InvalidOperationException`. So does writing the default of your own wrapper if
+its text or number cannot be read back. All JSON that could be read before can still be read.
+
+Change an optional `Tag` property to `Tag?`, and set it to `null` in place of `Tag.Empty`. If you must exchange `""` with
+another program, or read old JSON that contains it, derive a converter that accepts it. It then writes `""` too:
+
+```csharp
+using Axiotypic.Values;
+using Axiotypic.Values.Text.Json.Serialization;
+
+public sealed class EmptyTagConverter : JsonStringTagConverter
+{
+    protected override bool TryParse(ReadOnlySpan<char> data, out Tag value)
+    {
+        value = Tag.Empty;
+        return data.IsEmpty || base.TryParse(data, out value);
+    }
+}
+```
+
+Add it to `JsonSerializerOptions.Converters`, or name it in `[JsonConverter]` on one property. `JsonStringIdentifierConverter`
+and `JsonStringLabelConverter` work the same way.
 
 ## Dates and ages
 

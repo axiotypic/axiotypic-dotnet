@@ -83,3 +83,53 @@ let ``takes options and a token`` () =
         let! error = Assert.ThrowsAsync<InvalidOperationException>(read)
         Assert.Contains("6 rows", error.Message)
     }
+
+[<Fact>]
+let ``writes a frame with its description`` () =
+    task {
+        let token = TestContext.Current.CancellationToken
+        let score = Col.Named<float> "score"
+        let frame =
+            ReadOnlyDataFrame.Create(
+                ReadOnlySeries.Create([| 1.; nan; nan |], score.Name),
+                ReadOnlySeries.Create(
+                    [| NaValue<string>.Na; NaValue<string>.op_Implicit "Refused"; NaValue<string>.Na |],
+                    "why"
+                )
+            )
+        let described =
+            SpssVariable(
+                score.Name,
+                Label = "Score",
+                Level = SpssMeasurementLevel.Ordinal,
+                Codes = [ SpssCode(1, "Low"); SpssCode(99, "Refused", isMissing = true) ],
+                MissingRange = SpssMissingRange(900., 999.),
+                ReasonColumn = "why"
+            )
+        let data = SpssDataset(frame, [ described ], label = "Scores")
+        use stream = new MemoryStream()
+        do! SpssFrames.WriteAsync(stream, data, token)
+        stream.Position <- 0L
+        let copy = SpssFrames.Read stream
+        Assert.Equal("Scores", copy.Label)
+        Assert.Equal<float seq>([ 1.; nan; nan ], copy.Frame.Column score)
+        let reasons = copy.Frame.Column(Col.Named<NaValue<string>> "score_reason")
+        Assert.Equal("Refused", reasons[1].Value)
+        Assert.Equal("Low", copy.Frame.Column(score).ValueLabels[1.0])
+        Assert.Equal(Nullable(SpssMissingRange(900., 999.)), copy.Variable(score).MissingRange)
+
+        // The description stays with a frame that has other rows, and a copy can change one part of it.
+        let first = copy.WithFrame(copy.Frame.FilterRows(score.IsPresent()))
+        Assert.Equal(1, first.Frame.RowCount)
+        let renamed = SpssVariable(first.Variable score, Label = "Total")
+        Assert.Equal("Total", renamed.Label)
+        Assert.Equal(2, renamed.Codes.Count)
+    }
+
+[<Fact>]
+let ``refuses a name before it writes`` () =
+    use stream = new MemoryStream()
+    let data = SpssDataset(ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 1. |], "two words")))
+    let error = Assert.Throws<ArgumentException>(fun () -> SpssFrames.Write(stream, data))
+    Assert.Contains("two words", error.Message)
+    Assert.Equal(0L, stream.Length)

@@ -28,9 +28,14 @@ public sealed class VariableMap
     {
         ArgumentNullException.ThrowIfNull(variable);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
-        if (_names.ContainsKey(variable) || _sources.Contains(sourceName))
+        if (_names.ContainsKey(variable))
         {
-            throw new ArgumentException("Assign each variable and each source name only once.", nameof(sourceName));
+            throw new ArgumentException("Assign each variable only once.", nameof(variable));
+        }
+
+        if (_sources.Contains(sourceName))
+        {
+            throw new ArgumentException("Assign each source name only once.", nameof(sourceName));
         }
 
         return new(_names.Add(variable, sourceName), _sources.Add(sourceName));

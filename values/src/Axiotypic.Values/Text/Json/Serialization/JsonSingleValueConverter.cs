@@ -30,7 +30,7 @@ public class JsonSingleValueConverter<TValue> : JsonConverter<TValue>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue((float)value);
+        writer.WriteNumberValue(JsonNumberValue.GetNumber<TValue, float>(value));
     }
 
     /// <inheritdoc/>
@@ -45,10 +45,13 @@ public class JsonSingleValueConverter<TValue> : JsonConverter<TValue>
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// <paramref name="value"/> is a zero that <typeparamref name="TValue"/> does not accept.
+    /// </exception>
     /// <exception cref="ArgumentException"><paramref name="value"/> is not finite.</exception>
     public override void WriteAsPropertyName(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        JsonNumberValue.WritePropertyName(writer, (float)value, JsonMetadataServices.SingleConverter, options);
+        JsonNumberValue.WritePropertyName(writer, value, JsonMetadataServices.SingleConverter, options);
     }
 }

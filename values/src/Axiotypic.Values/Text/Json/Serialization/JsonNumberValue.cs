@@ -57,18 +57,22 @@ internal static class JsonNumberValue
         }
     }
 
-    // Writes the text that the serializer writes for a key of type T, which is also the text of the JSON number.
-    public static void WritePropertyName<T>(
-        Utf8JsonWriter writer, T value, JsonConverter<T> converter, JsonSerializerOptions options)
+    // Writes the text that the serializer writes for a key of type T, which is also the text of the JSON number. Like a
+    // value, a key that could not be read back is refused.
+    public static void WritePropertyName<TValue, T>(
+        Utf8JsonWriter writer, TValue value, JsonConverter<T> converter, JsonSerializerOptions options)
         where T : INumberBase<T>
+        where TValue : struct, IValue<TValue, T>
     {
+        var number = GetNumber<TValue, T>(value);
+
         // The serializer's converter for float would write NaN and infinity, which cannot be read back.
-        if (!T.IsFinite(value))
+        if (!T.IsFinite(number))
         {
             throw new ArgumentException("A number that is not finite cannot be a JSON property name.", nameof(value));
         }
 
-        converter.WriteAsPropertyName(writer, value, options);
+        converter.WriteAsPropertyName(writer, number, options);
     }
 
     private static TValue ParsePropertyName<TValue, T>(ReadOnlySpan<byte> name, TryGetNumber<T> tryGetNumber)
@@ -95,5 +99,19 @@ internal static class JsonNumberValue
         }
 
         throw new JsonException($"Invalid property name for {typeof(TValue).Name}.");
+    }
+
+    // Gets the number to write, or throws if the value is a zero that Create would reject.
+    public static T GetNumber<TValue, T>(TValue value)
+        where T : INumberBase<T>
+        where TValue : struct, IValue<TValue, T>
+    {
+        var number = TValue.ConvertTo(value);
+        if (T.IsZero(number) && !TValue.TryFromValue(number, out _))
+        {
+            UninitializedValue.ThrowCannotWrite<TValue>();
+        }
+
+        return number;
     }
 }

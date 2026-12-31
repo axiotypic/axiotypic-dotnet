@@ -17,7 +17,7 @@ public static class GlmEstimation
     /// </summary>
     /// <exception cref="ArgumentNullException">The comparison is null.</exception>
     /// <exception cref="ArgumentException">The comparison does not have a Bernoulli response.</exception>
-    /// <exception cref="OverflowException">A linear predictor overflowed.</exception>
+    /// <exception cref="OverflowException">A linear predictor or the interval overflowed.</exception>
     public static GlmResult FitGlm(this OutcomeComparison comparison)
     {
         ArgumentNullException.ThrowIfNull(comparison);
@@ -37,6 +37,11 @@ public static class GlmEstimation
         // The gradient gives the standard error. Center the interval on the paired probability difference.
         double standardError = fit.Estimate(gradient)[0].StandardError;
         double radius = NormalDistribution.Standard.UpperQuantile(0.025) * standardError;
+        if (!double.IsFinite(radius))
+        {
+            throw new OverflowException("The confidence interval overflowed.");
+        }
+
         var interval = new EffectRow(difference.Measure, difference.Value, difference.Treated, difference.Control,
             difference.Target, EffectInterval.Confidence, difference.Value - radius, difference.Value + radius);
         return new(comparison, result, [rows[0], rows[1], interval], standardError);

@@ -40,7 +40,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(46, Directory.GetFiles(folder).Length);
+        Assert.Equal(50, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -58,11 +58,13 @@ public sealed class PipelineExchangeTests
         Check<MeanRegressionModel>("mean");
         CheckSparse("sparse", SparsePipeline.Load<SparseRidgeRegressionModel>);
         CheckSparse("smallSparse", SparseRidgeRegressionModel.Load);
-        foreach (var (name, includesPairs) in new[] { ("text", false), ("textPairs", true) })
+        foreach (var (name, includesPairs, weighted) in new[]
+            { ("text", false, false), ("textPairs", true, false), ("textWeights", false, true) })
         {
             using var file = File.OpenRead(Path.Combine(folder, name + ".pipeline"));
             var text = TextPipeline.Load<SparseRidgeRegressionModel>(file);
             Assert.Equal(includesPairs, text.WordCounter.IncludesPairs);
+            Assert.Equal(weighted, text.Weighter is not null);
             Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits(text.Predict(s_newDocuments)));
         }
 
@@ -78,6 +80,8 @@ public sealed class PipelineExchangeTests
         CheckClassifier("scaledTextClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
             model => model.LabelRule, TextOutputs);
         CheckClassifier("pairClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
+            model => model.LabelRule, TextOutputs);
+        CheckClassifier("weightClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
             model => model.LabelRule, TextOutputs);
 
         using (var file = File.OpenRead(Path.Combine(folder, "threshold.pipeline")))
@@ -187,9 +191,13 @@ public sealed class PipelineExchangeTests
 
         var words = TextPipeline.Start(Transforms.CountWords());
         var pairs = TextPipeline.Start(Transforms.CountWordsAndPairs(minDocuments: 1));
-        foreach (var (name, counts) in new[] { ("text", words), ("textPairs", pairs) })
+        foreach (var (name, features) in new[]
+            {
+                ("text", words.Then(Transforms.ScaleSparse())), ("textPairs", pairs.Then(Transforms.ScaleSparse())),
+                ("textWeights", words.Then(Transforms.WeightWords())),
+            })
         {
-            var text = counts.Then(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(penalty: 0.3)).Fit(s_documents, s_y);
+            var text = features.Then(Regressors.SparseRidge(penalty: 0.3)).Fit(s_documents, s_y);
             using (var file = File.Create(Path.Combine(folder, name + ".pipeline")))
             {
                 text.Save(file);
@@ -214,6 +222,8 @@ public sealed class PipelineExchangeTests
         SaveOutputs("scaledTextClassifier", scaledTextClassifier.Save, TextOutputs(scaledTextClassifier));
         var pairClassifier = pairs.Then(logistic).Fit(s_documents, labels);
         SaveOutputs("pairClassifier", pairClassifier.Save, TextOutputs(pairClassifier));
+        var weightClassifier = pairs.Then(Transforms.WeightWords()).Then(logistic).Fit(s_documents, labels);
+        SaveOutputs("weightClassifier", weightClassifier.Save, TextOutputs(weightClassifier));
 
         var plan = start.Then(Classifiers.PositiveShare(new LabelRule(3, -2, 0.5, false)));
         var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(3, -2), 1, 4));

@@ -427,9 +427,10 @@ eigenvalue below 10⁻⁴ flat. A larger trial showed that this does not separat
 of 3 to 150 items with a normal curve, and changed how many people linked one item to the others. An item that 100
 people answered alone gave values up to 0.15, because at a difficulty of 0 the second derivative of its discrimination
 is itself zero. Ordinary sets gave values down to 1.8 × 10⁻⁶. The share of the complete information was at most 3.6 ×
-10⁻⁸ for the items answered alone, and at least 2.4 × 10⁻⁵ for every other set. The limit is 10⁻⁶. Fits with groups or
-an estimated shape need their own trial. In the first trial, two groups with one shared item gave 0.0016 on the old
-measure.
+10⁻⁸ for the items answered alone, and at least 2.4 × 10⁻⁵ for every other set. The limit is 10⁻⁶.
+
+The same limit works for groups. In 40 sets of two groups that shared one item, the share was at least 0.0028. If they
+shared no item it was at most about 10⁻⁷. Fits with an estimated shape need their own trial.
 
 Take standard errors from the second derivatives of the likelihood, without the unresolved items. In 1,000 sets of 500
 people and 10 items, their 95% intervals held the true values of a 2PL in 95.2% of cases for discrimination and 95.6%

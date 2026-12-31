@@ -129,7 +129,8 @@ to `SparsePipeline.Start` unambiguous when the caller passes a parameter without
   has no options, because in the
   [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1499#issuecomment-8231513176) neither the weights nor the
   length of 1 did as well alone. `FittedWordWeighter` refuses a value that is not a count, because 1 + ln k is negative
-  for a small k. A pipeline has word weights or column scales and not both. A saved file has no form for weights yet.
+  for a small k. A pipeline has word weights or column scales and not both. A saved file
+  [holds the weight of each word](saved-files.md#word-weights).
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or

@@ -806,6 +806,8 @@ public sealed class GroupPairAverageTests
         { "rowsZeroSumLessFirst", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
         { "centerZeroSum", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
         { "centerZeroSum", [2, 2, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "rowsZeroSumEffectScale", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
+        { "centerZeroSumEffectScale", [0, 1, 2], "'y' also depends on 'other', which has effects that add up to zero" },
     };
 
     // The model has three groups and three rows. One or two effects have names, and 'other' has none.
@@ -826,7 +828,8 @@ public sealed class GroupPairAverageTests
                 "namedRows" => model.Parameter("other", new Normal(0, 1), new Dimension("person", 3)),
                 "rowsShares" or "centerShares" => model.Proportions("other", new Dirichlet(2, 3, 4), new Dimension("person", 3)),
                 _ when use.Contains("ZeroSum", StringComparison.Ordinal) =>
-                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people)),
+                    model.ZeroSumEffects("other", 0.7, Dimension.ForGroups(people), use.EndsWith("EffectScale", StringComparison.Ordinal)
+                        ? ZeroSumCoordinates.EffectScale : ZeroSumCoordinates.StandardNormal),
                 _ when use.Contains("Proportions", StringComparison.Ordinal) =>
                     model.ProportionsBy("other", new Dirichlet(2, 3), people)[1],
                 _ => model.ParameterBy("other", new Normal(0, 1), people),
