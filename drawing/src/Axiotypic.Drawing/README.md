@@ -120,6 +120,67 @@ let save () =
     SvgWriter.Write(page.Build(), file, options)
 ```
 
+## Draw it another way
+
+To draw a picture on a screen or in another format, derive from `PictureSink` and pass it to `Replay`. The marks arrive
+in paint order. This one finds the text of a picture and counts its shapes, including those of the letters.
+
+```csharp
+var reader = new Reader();
+page.Build().Replay(reader);
+var shapes = reader.Shapes; // 10, because the bars are one shape and the chart is placed twice
+
+internal sealed class Reader : PictureSink
+{
+    public int Shapes { get; private set; }
+
+    public List<string> Texts { get; } = [];
+
+    public override void FillPath(Path2D path, Rgba32 color) => Shapes++;
+
+    public override void DrawPath(Path2D path, Pen pen) => Shapes++;
+
+    public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline) =>
+        Shapes += positions.Length;
+
+    // Return false to skip the marks of this picture.
+    public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => true;
+
+    public override void EndPicture()
+    {
+    }
+
+    public override bool BeginText(string text, Picture outlines, PointD baseline)
+    {
+        Texts.Add(text);
+        return base.BeginText(text, outlines, baseline);
+    }
+}
+```
+
+```fsharp
+type Reader() =
+    inherit PictureSink()
+    member val Shapes = 0 with get, set
+    member val Texts = ResizeArray<string>()
+    override this.FillPath(_, _) = this.Shapes <- this.Shapes + 1
+    override this.DrawPath(_, _) = this.Shapes <- this.Shapes + 1
+    override this.DrawSymbols(_, positions, _, _) = this.Shapes <- this.Shapes + positions.Length
+    // Return false to skip the marks of this picture.
+    override _.BeginPicture(_, _, _) = true
+    override _.EndPicture() = ()
+
+    override this.BeginText(text, outlines, baseline) =
+        this.Texts.Add text
+        base.BeginText(text, outlines, baseline)
+
+let reader = Reader()
+page.Build().Replay reader
+let shapes = reader.Shapes // 10, because the bars are one shape and the chart is placed twice
+```
+
+A real renderer also applies the transform and the clip of each picture that has begun and not ended.
+
 ## What to know
 
 - **Coordinates.** X grows to the right and Y grows downward. Inputs must be finite. Arithmetic on points, vectors

@@ -145,30 +145,41 @@ internal static partial class PanelPainter
         foreach (var layer in panel.Layers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var color = Color(layer, theme);
-            if (color.A == 0)
-            {
-                continue;
-            }
 
-            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
-            {
-                var vertical = layer.Kind == MarkKind.RuleX;
-                var scale = vertical ? x : y;
-                if (scale is not null && scale.Place(layer.Channels[0], 0, out var position) == 0)
-                {
-                    var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
-                    var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
-                    builder.DrawLine(from, to, Stroke(layer, color));
-                }
-            }
-            else if (x is not null && y is not null)
-            {
-                Paint(builder, layer, area, x, y, color, theme, cancellationToken);
-            }
+            // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout.
+            var marks = new PictureBuilder(size);
+            PaintLayer(marks, layer, area, x, y, theme, cancellationToken);
+            builder.DrawPart(marks.Build(), layer.Key);
         }
 
         return builder;
+    }
+
+    private static void PaintLayer(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale? x, PlotScale? y, PlotTheme theme,
+        CancellationToken cancellationToken)
+    {
+        var color = Color(layer, theme);
+        if (color.A == 0)
+        {
+            return;
+        }
+
+        if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
+        {
+            var vertical = layer.Kind == MarkKind.RuleX;
+            var scale = vertical ? x : y;
+            if (scale is not null && scale.Place(layer.Channels[0], 0, out var position) == 0)
+            {
+                var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
+                var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
+                builder.DrawLine(from, to, Stroke(layer, color));
+            }
+        }
+        else if (x is not null && y is not null)
+        {
+            Paint(builder, layer, area, x, y, color, theme, cancellationToken);
+        }
     }
 
     /// <summary>Returns the number of the default dashes, marker and fill pattern of a series. All its marks share it.</summary>

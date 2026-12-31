@@ -34,6 +34,20 @@ public class PlotLayoutTests
     private static readonly SizeD _page = new(357, 263);
 
     [Fact]
+    public void ADrawingNamesEachLayerInsideItsPanelEvenWhenItShowsNothing()
+    {
+        var bars = Panel.Create(
+            Mark.Bars(["A", "B"], [1, 2]).WithKey("first"), Mark.Bars(["A", "B"], [0, 0]).WithKey("none"), Mark.RuleY(1));
+        var layout = Figure.Grid(1, 2, bars, Plots.Bars(["A"], [1])).Layout(cancellationToken: Token);
+
+        var sink = new NameSink();
+        layout.Picture.Replay(sink);
+
+        Assert.Equal(
+            ["panel-1", "panel-1/first", "panel-1/none", "panel-1/layer-3", "panel-2", "panel-2/layer-1"], sink.Names);
+    }
+
+    [Fact]
     public void ACategoryLabelMustFitEvenWhenItHasNoNeighbors()
     {
         var prepared = Figure.Single(Plots.Bars(["A single category"], [1])).Prepare();
@@ -1064,5 +1078,39 @@ public class PlotLayoutTests
         Assert.Equal(expected.Y, actual.Y, Tolerance);
         Assert.Equal(expected.Width, actual.Width, Tolerance);
         Assert.Equal(expected.Height, actual.Height, Tolerance);
+    }
+
+    /// <summary>Lists each named part after the names around it.</summary>
+    private sealed class NameSink : PictureSink
+    {
+        private readonly Stack<string> _open = new();
+
+        public List<string> Names { get; } = [];
+
+        public override void FillPath(Path2D path, Rgba32 color)
+        {
+        }
+
+        public override void DrawPath(Path2D path, Pen pen)
+        {
+        }
+
+        public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline)
+        {
+        }
+
+        public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => true;
+
+        public override void EndPicture()
+        {
+        }
+
+        public override void BeginPart(string name)
+        {
+            _open.Push(name);
+            Names.Add(string.Join('/', _open.Reverse()));
+        }
+
+        public override void EndPart() => _ = _open.Pop();
     }
 }

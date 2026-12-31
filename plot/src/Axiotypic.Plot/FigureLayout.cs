@@ -663,7 +663,10 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, _sampleWidth, box.Height));
         }
 
-        return new(builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), labels, diagnostics.DrainToImmutable());
+        // The key of the panel around the keys of its layers gives each layer of a figure a different path of names.
+        var picture = new PictureBuilder(_size);
+        picture.DrawPart(builder.Build(), _panel.Key);
+        return new(picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY), labels, diagnostics.DrainToImmutable());
 
         static PlotScale? Scale(PreparedScale scale, double start, double end)
         {

@@ -1,2 +1,14 @@
 #nullable enable
+abstract Axiotypic.Drawing.PictureSink.BeginPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD? clip) -> bool
+abstract Axiotypic.Drawing.PictureSink.DrawPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Pen! pen) -> void
+abstract Axiotypic.Drawing.PictureSink.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, Axiotypic.Drawing.Rgba32? fill, Axiotypic.Drawing.Pen? outline) -> void
+abstract Axiotypic.Drawing.PictureSink.EndPicture() -> void
+abstract Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.Picture.Replay(Axiotypic.Drawing.PictureSink! sink) -> void
 Axiotypic.Drawing.PictureBuilder.DrawPart(Axiotypic.Drawing.Picture! picture, string! name) -> void
+Axiotypic.Drawing.PictureSink
+Axiotypic.Drawing.PictureSink.PictureSink() -> void
+virtual Axiotypic.Drawing.PictureSink.BeginPart(string! name) -> void
+virtual Axiotypic.Drawing.PictureSink.BeginText(string! text, Axiotypic.Drawing.Picture! outlines, Axiotypic.Drawing.PointD baseline) -> bool
+virtual Axiotypic.Drawing.PictureSink.EndPart() -> void
+virtual Axiotypic.Drawing.PictureSink.EndText() -> void
