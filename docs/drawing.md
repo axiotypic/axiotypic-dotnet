@@ -70,6 +70,7 @@ use `ToRectD` to move each line's ink bounds to its baseline, then compare the r
 | `SvgWriter.Write(picture, stream)` | Standalone SVG with stable ordering and IDs, glyph outlines and optional title and description. The stream stays open. |
 | `MixedSvgWriter.Write(picture, stream, parts, scale)` | The same SVG with the named parts as embedded PNG images. It is in Drawing.Raster. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Render the same `Picture` to an owned bitmap, a caller-supplied buffer or a PNG stream. |
+| `Rasterizer.GetPixelSize(picture, scale)` | The width, height and bytes per row of the image, without rendering it. `GetRequiredByteCount(stride)` gives the length of the buffer for `RenderInto`. |
 
 The origin is at the top left. The x axis points right and the y axis points down. A positive quarter turn sends a
 rightward vector down. Apply the child transform first, then its parent's. Use `TryInvert` to map a point back to
@@ -285,9 +286,10 @@ Each positive scaled dimension rounds up to a whole pixel. A bitmap can have up 
 RGBA8 in sRGB, starting at the top of the image. A fully transparent pixel has four zero bytes.
 
 Use `Rasterizer.RenderInto` to draw directly into an existing buffer. Both that method and `CopyPixelsTo` require
-`stride >= 4 * width` and at least `(height - 1) * stride + 4 * width` bytes. Both leave padding untouched. A bitmap
-owns its buffer until disposal. Finish reading any row spans before disposing it. Both writers leave streams open.
-Discard partial output after an error or cancellation.
+`stride >= 4 * width` and at least `(height - 1) * stride + 4 * width` bytes. `Rasterizer.GetPixelSize` calculates both
+before you allocate the buffer. Both methods leave padding untouched. A bitmap owns its buffer until disposal. Finish
+reading any row spans before disposing it. Both writers leave streams open. Discard partial output after an error or
+cancellation.
 
 ### Geometry and pixels
 
