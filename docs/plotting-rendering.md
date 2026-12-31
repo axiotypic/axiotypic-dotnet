@@ -320,9 +320,9 @@ and leave out widths and sizes. Give each distinct set of layer settings in a ti
 Resolve the sample and marks with the same pen and fill. Multiply straight alpha by the opacity once, rounding ties up
 to a byte. Apply that alpha to each stroke and fill, including point outlines and patterns. Record the marks in layer
 order so SVG and raster output composite the same drawing commands. See the [units and
-defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Widen a sample for a marker above the default size, so
-that it hides none of the dashes, and keep the plot area far enough from each edge of the page or cell to draw a point
-on a limit whole.
+defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Make a sample wide enough to show the line beside a large
+marker, with at least one period of its dashes. Leave a clear strip in a fill for a line of the same color, and keep the
+plot area far enough from each edge of the page or cell to draw a point on a limit whole.
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
 titles, labels and guides. Try sparser automatic ticks until the labels fit. For explicit
