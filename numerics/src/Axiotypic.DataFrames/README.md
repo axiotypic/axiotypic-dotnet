@@ -1190,8 +1190,13 @@ The [format page](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/d
 a data frame for a program in any language: its properties, the text of each type, the limits and how the format can
 change. This section covers what is specific to .NET.
 
-A document that breaks a rule of the format fails with `JsonException`. So does one that uses a type or property from a
-newer version of the library. There is no option to leave out a column of an unknown type.
+The converters throw `JsonException` for a document that breaks a rule of the format, with two exceptions. They read a
+`datetimeoffset` without an offset, as a time in the zone of the reader. In any date and time, they also read an offset
+of hours alone, such as `+01`. A type or property from a newer version of the library also raises `JsonException`. There
+is no option to leave out a column of an unknown type.
+
+If the whole document is `null`, `JsonSerializer.Deserialize` returns `null` without calling the converter. If you need
+a frame, check the result for `null`.
 
 Mutable frames assign positional names to unnamed columns. Read-only frames preserve unnamed columns, including inside a
 collection. JSON does not store custom comparers. For a round trip, use categories and elements that also match under
@@ -1248,8 +1253,7 @@ UTC, so convert a local time first. For a `DateTimeOffset` it keeps the instant 
 
 A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader.
 Two different times can then become equal, and the categories or value labels of a series cannot hold two equal values.
-Use UTC times or `DateTimeOffset` for data that you save. The format requires an offset in a `datetimeoffset`, but this
-library also reads one without it, as a time in the zone of the reader.
+Use UTC times or `DateTimeOffset` for data that you save.
 
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms. Writing one in the tagged
 format throws `NotSupportedException`, and a payload naming one of their tags fails with `JsonException`.

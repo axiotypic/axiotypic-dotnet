@@ -29,6 +29,8 @@ commas. This frame has two columns and three rows. The second column has labels,
   [Changes to the format](#how-the-format-changes) depend on this.
 - **Order matters in one place.** `d`, the type, comes before `v`, the values. In labels, `l` comes before `v` too. A
   reader accepts any other order. A writer uses the order of the tables below.
+- **`l` is the number of entries in `v`.** It is a whole number without a fraction or an exponent: `1`, not `1.0` or
+  `1e0`. A reader refuses any other form, and a number that does not match the entries.
 - **Text is valid Unicode.** A reader refuses half of a surrogate pair, such as `"\ud800"`, in a name, a label or a
   value.
 
@@ -57,10 +59,8 @@ Every column has the same number of values. Two columns can have the same name.
 | Property | Required | Value |
 | --- | --- | --- |
 | `d` | Yes | The [type](#types) of the values, as text. A reader accepts capital letters too. A writer uses small ones. |
-| `l` | No | The number of values, a whole number without a fraction or an exponent. A writer always gives it. |
+| `l` | No | The number of values. A writer always gives it. |
 | `v` | Yes | An array of the values. No value is an array or an object. |
-
-If `l` is there, it must match the number of values.
 
 ## Types
 
@@ -109,8 +109,12 @@ it, use a wider type.
 JSON has no number for these three values, so they are text: `"NaN"` (not a number), `"Infinity"` and `"-Infinity"`.
 A writer uses these capital letters. A reader accepts any, such as `"nan"` or `"INFINITY"`.
 
-- A reader rounds a number to the nearest one that the type holds. It refuses a finite number that would round to an
-  infinity, such as `1e39` in a `float32`. A number too close to zero becomes 0.
+- A reader rounds a number to the nearest one that the type holds. If two are equally near, it takes the one whose last
+  binary digit is 0, as IEEE 754 does by default.
+- **It rounds once, from the digits in the JSON.** Do not read a `float32` or `float16` as a `double` first. As a
+  `float32`, `1.000000059604644775390626` is the next number after 1, but a `double` in between turns it into 1.
+- It refuses a finite number that would round to an infinity, such as `1e39` in a `float32`. A number too close to zero
+  becomes 0.
 - In `na_float64`, `na_float32` and `na_float16`, NaN is a missing value. A writer writes `null`.
 - The sign of zero is kept: `-0` is not written as `0`.
 
@@ -132,12 +136,14 @@ from 10^0 to 10^28. So it has up to 28 digits after the decimal point.
 such as `"2023-02-29"`.
 
 **`datetime`** is a date and time in the form `yyyy-MM-ddTHH:mm:ss`. A fraction of a second can follow, then `Z` for UTC
-or an offset such as `+01:00`. The `T` and `Z` are capital letters.
+or an offset. The `T` and `Z` are capital letters.
 
 - A reader also accepts a time without seconds, and a date alone, which means the start of the day. `T24:00:00` is the
   start of the next day.
 - A fraction has 1 to 16 digits. The format keeps 7 of them, and a reader drops the rest. A writer drops zeros at the
   end.
+- An offset is a sign, two digits for the hours, a colon and two digits for the minutes, such as `+01:00`. A reader
+  refuses `+0100`. Some readers accept the hours alone, as in `+01`, but others refuse them, so do not write that.
 - An offset is at most 14 hours. The time must be in the years 1 to 9999, both as written and in UTC.
 - **Do not write a numeric offset in a `datetime`.** Some readers convert the time to the zone of the computer that they
   run on. Use `Z`, or use `datetimeoffset`.
