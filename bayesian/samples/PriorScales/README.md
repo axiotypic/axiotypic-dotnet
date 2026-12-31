@@ -103,7 +103,9 @@ the plans where others can see them before you look at the outcomes.
 - **A declared plan has no run.** No later attempt follows the one with the scale 0.5. If its record is gone, only the
   declared plan shows that.
 - **A planned attempt used other settings than its declared plan,** such as another prior.
-- **The rows are not those of the first run,** or the first run gives another answer now.
+- **Two declared plans have the same name.** Nothing then says which of them the attempt had to follow.
+- **The rows are not those of the first run,** or the file is missing or damaged.
+- **The first run failed, or gives another answer now.** Every attempt stays in the report, but it has no sensitivities.
 
 It cannot find an exploratory attempt that you delete, if no other attempt follows it. With real data, keep the whole
 folder private. A record has no rows, but someone can

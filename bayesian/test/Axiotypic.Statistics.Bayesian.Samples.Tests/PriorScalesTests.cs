@@ -12,7 +12,7 @@ public sealed class PriorScalesTests
 {
     private const string CSharp = "PriorScales.cs";
     private const string FSharp = "PriorScales.fsx";
-    private const string Question = "Question: B-A-at-12, a log odds ratio. Each interval has a level of 95%.";
+    private const string Question = "Question: B-A-at-12, a log odds ratio.";
 
     // Every file of the example, from one run of its first three steps.
     private static readonly Lazy<Task<Dictionary<string, byte[]>>> s_files = new(MakeFilesAsync);
@@ -69,7 +69,11 @@ public sealed class PriorScalesTests
     [InlineData("planned", "There is no run of the declared plan prior-0.5.")]
     [InlineData("prior", "Attempt 2 did not use the declared plan prior-0.5.")]
     [InlineData("record", "")]
+    [InlineData("twice", "More than one declared plan has the name prior-0.5.")]
     [InlineData("rows", "The rows do not fit the record of the first run.")]
+    [InlineData("cut", "Line 7 of rows.csv has 4 values, not 5.")]
+    [InlineData("empty", "The frame has no rows.")]
+    [InlineData("missing", "rows.csv")]
     public async Task AFolderThatLostOrChangedAFileIsNotVerified(string change, string expected)
     {
         using var folder = new TemporaryFolder();
@@ -93,27 +97,86 @@ public sealed class PriorScalesTests
             case "record":
                 await ReplaceAsync("prior-1.run", "\"seed\":\"4101\"", "\"seed\":\"4109\"");
                 break;
+            case "twice":
+                // The first file in order still agrees with the run. The copy asks for another prior under the same name.
+                File.Copy(Path.Combine(folder.Path, "prior-0.5.plan.json"), Path.Combine(folder.Path, "z.plan.json"));
+                await ReplaceAsync("z.plan.json", "\"priorStandardDeviation\": 0.5", "\"priorStandardDeviation\": 0.25");
+                break;
+            case "cut":
+                await ReplaceAsync("rows.csv", "o6,12,B,7,10", "o6,12,B,7");
+                break;
+            case "empty":
+                await File.WriteAllTextAsync(Path.Combine(folder.Path, "rows.csv"), "", Token);
+                break;
+            case "missing":
+                File.Delete(Path.Combine(folder.Path, "rows.csv"));
+                break;
             default:
                 await ReplaceAsync("rows.csv", "o6,12,B,7,10", "o6,12,B,8,10");
                 break;
         }
 
+        AssertNotVerified(await ReportAsync(folder.Path, exitCode: 1), expected);
+
+        Task ReplaceAsync(string name, string before, string after) => ReplaceInAsync(Path.Combine(folder.Path, name), before, after);
+    }
+
+    [Fact]
+    public async Task AFirstRunThatFailedStaysInTheReport()
+    {
+        using var folder = new TemporaryFolder();
+        await SucceedAsync(CSharp, "declare", folder.Path);
+        await ReplaceInAsync(Path.Combine(folder.Path, "prior-1.plan.json"), "\"draws\": 2000,", "\"draws\": 200000000,");
+        await SucceedAsync(CSharp, "fit", folder.Path);
+        var lines = await ReportAsync(folder.Path, exitCode: 1);
+        AssertNotVerified(lines, "The first run gave no estimate, so it has no sensitivity.");
+        Assert.Contains(lines, line => line.StartsWith("EstimateUnavailable: Attempt 1: ", StringComparison.Ordinal) &&
+            line.EndsWith("The plan asks for more draws than an array can hold.", StringComparison.Ordinal));
+        Assert.Equal(["Unsuccessful", "Succeeded", "Unsuccessful"], new SampleTable(SampleTable.Section(lines, "Attempts"), "Attempt").Rows.Select(row => row["Status"]));
+    }
+
+    [Fact]
+    public async Task TheScalesAndLevelsComeFromThePlans()
+    {
+        using var folder = new TemporaryFolder();
+        await SucceedAsync(CSharp, "declare", folder.Path);
+        var plan = Path.Combine(folder.Path, "prior-1.plan.json");
+        await ReplaceInAsync(plan, "\"priorStandardDeviation\": 1,", "\"priorStandardDeviation\": 1.5,");
+        await ReplaceInAsync(plan, "\"level\": 0.95,", "\"level\": 0.9,");
+        await SucceedAsync(CSharp, "fit", folder.Path);
+        var lines = await ReportAsync(folder.Path, exitCode: 0);
+        Assert.Equal("Verified.", lines[^1]);
+        var estimates = new SampleTable(SampleTable.Section(lines, "Estimates"), "Attempt").Rows;
+        Assert.Equal([("1.5", "0.9"), ("0.5", "0.95"), ("2", "")], estimates.Select(row => (row["Prior scale"], row["Level"])));
+
+        // The prior scale is 1.5 divided by the square root of 0.99 and of 1.01.
+        var changes = new SampleTable(SampleTable.Section(lines, "Small changes to the first run"), "Part").Rows;
+        Assert.Equal(["1.508", "1.493", "1.500", "1.500"], changes.Select(row => row["Prior scale"]));
+    }
+
+    /// <summary>Makes the report in both languages, which must agree.</summary>
+    private static async Task<string[]> ReportAsync(string folder, int exitCode)
+    {
         var results = await Task.WhenAll(new[] { CSharp, FSharp }
-            .Select(program => SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, "report", folder.Path)));
+            .Select(program => SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, "report", folder)));
         Assert.Equal(results[0].StandardOutput, results[1].StandardOutput);
-        Assert.All(results, result => Assert.Equal(1, result.ExitCode));
-        var problems = SampleTable.Section(results[0].StandardOutput.Split('\n'), "Result");
+        Assert.All(results, result => Assert.Equal(exitCode, result.ExitCode));
+        return results[0].StandardOutput.Split('\n');
+    }
+
+    private static void AssertNotVerified(string[] lines, string expected)
+    {
+        var problems = SampleTable.Section(lines, "Result");
         Assert.Equal("Not verified.", problems[^1]);
         Assert.Contains(expected, Assert.Single(problems[..^1], line => line.Length > 0), StringComparison.Ordinal);
+    }
 
-        async Task ReplaceAsync(string name, string before, string after)
-        {
-            // A record can end with bytes that are not text. One character for each byte keeps them.
-            var path = Path.Combine(folder.Path, name);
-            var text = await File.ReadAllTextAsync(path, Encoding.Latin1, Token);
-            Assert.Contains(before, text, StringComparison.Ordinal);
-            await File.WriteAllTextAsync(path, text.Replace(before, after, StringComparison.Ordinal), Encoding.Latin1, Token);
-        }
+    private static async Task ReplaceInAsync(string path, string before, string after)
+    {
+        // A record can end with bytes that are not text. One character for each byte keeps them.
+        var text = await File.ReadAllTextAsync(path, Encoding.Latin1, Token);
+        Assert.Contains(before, text, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(path, text.Replace(before, after, StringComparison.Ordinal), Encoding.Latin1, Token);
     }
 
     // prior_scales.py adds up each posterior on a grid. See ReferenceValues/README.md of the Bayesian tests.
@@ -127,6 +190,7 @@ public sealed class PriorScalesTests
         Assert.Equal(["1", "0.5", "2", "2", "4"], rows.Select(row => row["Prior scale"]));
         Assert.Equal(["passed", "passed", "no draws", "passed", "passed"], rows.Select(row => row["Sampling check"]));
         Assert.Equal(("", "", "", ""), (rows[2]["Estimate"], rows[2]["Lower"], rows[2]["Upper"], rows[2]["Simulation error"]));
+        Assert.Equal(["0.95", "0.95", "", "0.95", "0.95"], rows.Select(row => row["Level"]));
         foreach (var row in rows.Where((_, i) => i != 2))
         {
             // Five simulation errors of the estimate. Those of the limits are up to about 0.04.

@@ -36,7 +36,12 @@ let names folder (ending: string) =
     |> Array.sortWith (fun first second -> String.CompareOrdinal(first, second))
 
 let readStudy folder =
-    let rows = File.ReadAllLines(Path.Combine(folder, "rows.csv")) |> Array.skip 1 |> Array.map _.Split(',')
+    let lines = File.ReadAllLines(Path.Combine(folder, "rows.csv"))
+    let rows = lines[1..] |> Array.map _.Split(',')
+
+    match rows |> Array.tryFindIndex (fun row -> row.Length <> 5) with
+    | Some index -> raise (FormatException $"Line {index + 2} of rows.csv has {rows[index].Length} values, not 5.")
+    | None -> ()
 
     let frame = DataFrame()
     frame.Add(Series.Create(rows |> Array.map (fun row -> row[0]), name = "cell"))
@@ -124,6 +129,11 @@ let explore folder =
 
     0
 
+let readScale (plan: AnalysisPlan) =
+    match plan.Methods[0].Settings.TryGetNumber "priorStandardDeviation" with
+    | true, scale -> Nullable scale
+    | _ -> Nullable()
+
 /// Finds each attempt that did not use its declared plan, and each declared plan without an attempt.
 // A history cannot know about an attempt that nobody gave it. The declared plans show which attempts there must be.
 let checkDeclared folder (history: StudyHistory) =
@@ -136,12 +146,18 @@ let checkDeclared folder (history: StudyHistory) =
 
     let planned = history.Attempts |> Seq.filter isPlanned |> List.ofSeq
 
+    let repeated = declared |> Array.countBy _.Id |> Array.filter (fun (_, count) -> count > 1) |> Array.map fst
+
     [
+        for name in repeated do
+            $"More than one declared plan has the name {name}."
+
         for attempt in planned do
             let plan = attempt.Record.Plan
 
             match declared |> Array.tryFind (fun expected -> expected.Id = plan.Id) with
             | None -> $"Attempt {attempt.Number} was planned, but no declared plan has the name {plan.Id}."
+            | Some _ when Array.contains plan.Id repeated -> ()
             | Some expected ->
                 match List.ofSeq (PlanDifference.Find(expected, plan)) with
                 | difference :: _ -> $"Attempt {attempt.Number} did not use the declared plan {plan.Id}. {difference}"
@@ -154,11 +170,6 @@ let checkDeclared folder (history: StudyHistory) =
 
 let showEstimates (history: StudyHistory) =
     let comparison = history.Compare effect
-
-    let readScale (item: AttemptedEstimate) =
-        match item.Attempt.Record.Plan.Methods[0].Settings.TryGetNumber "priorStandardDeviation" with
-        | true, scale -> Nullable scale
-        | _ -> Nullable()
 
     let readKind (item: AttemptedEstimate) =
         match Option.ofObj item.Attempt.Record.Request.Reanalyzed with
@@ -176,27 +187,28 @@ let showEstimates (history: StudyHistory) =
         | _ -> Nullable()
 
     // An attempt with no answer leaves the cell empty.
-    let number heading (read: ReportedEffect -> Nullable<float>) =
+    let number heading format (read: ReportedEffect -> Nullable<float>) =
         let value (item: AttemptedEstimate) =
             match Option.ofObj item.Effect with
             | Some effect -> read effect
             | None -> Nullable()
 
-        ContentColumn<AttemptedEstimate>(heading, (fun item -> value item), Format = "F3")
+        ContentColumn<AttemptedEstimate>(heading, (fun item -> value item), Format = format)
 
     page.WriteHeading(1, "Estimates")
-    page.WriteLine $"Question: {effect}, a log odds ratio. Each interval has a level of 95%%."
+    page.WriteLine $"Question: {effect}, a log odds ratio."
 
     page.WriteTable(
         comparison.Estimates,
         ContentColumn("Attempt", _.Attempt.Number),
-        ContentColumn("Prior scale", fun item -> readScale item),
+        ContentColumn("Prior scale", fun item -> readScale item.Attempt.Record.Plan),
         ContentColumn("Kind", fun item -> readKind item),
         ContentColumn("Sampling check", fun item -> readCheck item),
-        number "Estimate" (fun effect -> Nullable effect.Estimate),
-        number "Lower" (fun effect -> Nullable effect.Lower),
-        number "Upper" (fun effect -> Nullable effect.Upper),
-        number "Simulation error" readError
+        number "Estimate" "F3" (fun effect -> Nullable effect.Estimate),
+        number "Lower" "F3" (fun effect -> Nullable effect.Lower),
+        number "Upper" "F3" (fun effect -> Nullable effect.Upper),
+        number "Level" null (fun effect -> Nullable effect.Level),
+        number "Simulation error" "F3" readError
     )
 
     for issue in Seq.append (comparison.Estimates |> Seq.choose (fun item -> Option.ofObj item.Issue)) comparison.Notes do
@@ -215,7 +227,7 @@ let findTolerance (record: RunRecord) =
 
 /// Shows how the main analysis answers small changes. Returns what stops it.
 // A record has no draws. Fit the main analysis again from its rows, and check that it gives the recorded answer.
-let showSensitivity folder (main: RunRecord) =
+let measureSensitivity folder (main: RunRecord) =
     let data = readStudy folder
     let request = RunRequest.Replay main
 
@@ -230,7 +242,10 @@ let showSensitivity folder (main: RunRecord) =
             [ "The first run gives another answer now than in its record." ]
         else
             let sensitivity = result.Sensitivity()
-            let priorScale part power = if part = "Prior" then 1. / sqrt power else 1.
+            let scale = readScale main.Plan
+            let priorScale part power =
+                if part = "Prior" && scale.HasValue then Nullable(scale.Value / sqrt power) else scale
+
             let check (draws: UpdatedPosterior) =
                 if draws.UpdateDiagnostics.WeightCheck.Passed then "passed" else "failed"
 
@@ -260,6 +275,12 @@ let showSensitivity folder (main: RunRecord) =
 
             []
 
+let showSensitivity folder (main: RunRecord) =
+    if main.MethodSucceeded nuts then
+        measureSensitivity folder main
+    else
+        [ "The first run gave no estimate, so it has no sensitivity." ]
+
 // Read every record, check that they belong together, and set the refits beside small changes to the main analysis.
 let report folder =
     let problems = ResizeArray<string>()
@@ -273,7 +294,9 @@ let report folder =
         problems.AddRange(showSensitivity folder history.Primary.Record)
     with
     | :? ArgumentException
-    | :? FormatException as error -> problems.Add error.Message
+    | :? FormatException
+    | :? OverflowException
+    | :? IOException as error -> problems.Add error.Message
 
     page.WriteHeading(1, "Result")
 

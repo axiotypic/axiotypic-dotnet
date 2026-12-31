@@ -100,7 +100,7 @@ int Report(string folder)
         ShowEstimates(history);
         ShowSensitivity(folder, history.Primary.Record, problems);
     }
-    catch (Exception exception) when (exception is ArgumentException or FormatException)
+    catch (Exception exception) when (exception is ArgumentException or FormatException or OverflowException or IOException)
     {
         problems.Add(exception.Message);
     }
@@ -119,6 +119,8 @@ int Report(string folder)
 static void CheckDeclared(string folder, StudyHistory history, List<string> problems)
 {
     var declared = Names(folder, ".plan.json").Select(name => LoadPlan(folder, name)).ToArray();
+    var repeated = declared.GroupBy(plan => plan.Id).Where(plans => plans.Count() > 1).Select(plans => plans.Key).ToArray();
+    problems.AddRange(repeated.Select(name => $"More than one declared plan has the name {name}."));
     var planned = history.Attempts.Where(attempt => attempt.Record.Request.Reanalyzed is null or { Kind: AnalysisKind.Planned }).ToArray();
     foreach (var attempt in planned)
     {
@@ -127,7 +129,7 @@ static void CheckDeclared(string folder, StudyHistory history, List<string> prob
         {
             problems.Add($"Attempt {attempt.Number} was planned, but no declared plan has the name {plan.Id}.");
         }
-        else if (PlanDifference.Find(expected, plan) is [var difference, ..])
+        else if (!repeated.Contains(plan.Id) && PlanDifference.Find(expected, plan) is [var difference, ..])
         {
             problems.Add($"Attempt {attempt.Number} did not use the declared plan {plan.Id}. {difference}");
         }
@@ -141,7 +143,7 @@ void ShowEstimates(StudyHistory history)
 {
     var comparison = history.Compare(Effect);
     page.WriteHeading(1, "Estimates");
-    page.WriteLine($"Question: {Effect}, a log odds ratio. Each interval has a level of 95%.");
+    page.WriteLine($"Question: {Effect}, a log odds ratio.");
     page.WriteTable(comparison.Estimates,
         new("Attempt", item => item.Attempt.Number),
         new("Prior scale", item => ReadScale(item.Attempt.Record.Plan)),
@@ -150,6 +152,7 @@ void ShowEstimates(StudyHistory history)
         new("Estimate", item => item.Effect?.Estimate) { Format = "F3" },
         new("Lower", item => item.Effect?.Lower) { Format = "F3" },
         new("Upper", item => item.Effect?.Upper) { Format = "F3" },
+        new("Level", item => item.Effect?.Level),
         new("Simulation error", item => item.Effect is { } effect && effect.Details.TryGetNumber("estimateSimulationError", out var error) ? error : null)
         {
             Format = "F3",
@@ -163,6 +166,12 @@ void ShowEstimates(StudyHistory history)
 // A record has no draws. Fit the main analysis again from its rows, and check that it gives the recorded answer.
 void ShowSensitivity(string folder, RunRecord main, List<string> problems)
 {
+    if (!main.MethodSucceeded(Nuts))
+    {
+        problems.Add("The first run gave no estimate, so it has no sensitivity.");
+        return;
+    }
+
     var data = ReadStudy(folder);
     var request = RunRequest.Replay(main);
     if (!main.Plan.Check(data, request).IsValid)
@@ -187,10 +196,11 @@ void ShowSensitivity(string folder, RunRecord main, List<string> problems)
         ("Prior", 0.99, sensitivity.WeakerPrior), ("Prior", 1.01, sensitivity.StrongerPrior),
         ("Likelihood", 0.99, sensitivity.WeakerLikelihood), ("Likelihood", 1.01, sensitivity.StrongerLikelihood),
     ];
+    var scale = ReadScale(main.Plan);
     page.WriteTable(changes,
         new("Part", row => row.Part),
         new("Power", row => row.Power) { Format = "F2" },
-        new("Prior scale", row => row.Part == "Prior" ? 1 / Math.Sqrt(row.Power) : 1) { Format = "F3" },
+        new("Prior scale", row => row.Part == "Prior" ? scale / Math.Sqrt(row.Power) : scale) { Format = "F3" },
         new("Weight check", row => row.Draws.UpdateDiagnostics.WeightCheck.Passed ? "passed" : "failed"),
         new("Estimate", row => row.Draws["estimands"].Summary().Mean) { Format = "F3" });
     var effect = sensitivity.Quantities.First(quantity => quantity.Variable.Name == "estimands");
@@ -243,6 +253,11 @@ static double FindTolerance(RunRecord record)
 static StudyData ReadStudy(string folder)
 {
     var rows = File.ReadLines(Path.Combine(folder, "rows.csv")).Skip(1).Select(line => line.Split(',')).ToArray();
+    if (Array.FindIndex(rows, row => row.Length != 5) is >= 0 and var index)
+    {
+        throw new FormatException($"Line {index + 2} of rows.csv has {rows[index].Length} values, not 5.");
+    }
+
     DataFrame frame =
     [
         Series.Create(rows.Select(row => row[0]).ToArray(), name: "cell"),
