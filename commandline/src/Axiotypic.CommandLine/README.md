@@ -329,7 +329,8 @@ sources. One wide cell in a table can add padding to every row.
 
 ### Choose the formats
 
-The option, help and completion use only the formats that you set.
+The option, help and completion use only the formats that you set. For any other value the error names it and lists the
+choices, even if a validator of the command reads the option.
 
 | Property | Values of `--output` |
 | --- | --- |
@@ -568,19 +569,20 @@ an option whenever input or error is redirected. Redirecting just the result sti
 | What happened | Standard error | Exit code |
 | --- | --- | --- |
 | The command returned | What the command wrote | The command's own |
-| The user asked for help or the version | Nothing | 0, from System.CommandLine |
+| The user asked for help, the version or completion | Nothing | 0, from System.CommandLine |
 | The command line is wrong | Each error on its own line, then any names that System.CommandLine suggests | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
 | The command had to [ask](#ask-before-an-action) and could not | Which option to pass | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
 | An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |
-| The user canceled the command | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
+| The user canceled the command, or your token was canceled before it started | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
 | The command took too long to stop | `Canceled before the command had ended.` | `CancellationExitCode` |
 
 No command runs when the command line is wrong. That includes a value that a validator could not read. Suppose that a
 validator compares `--first` with `--last`, and the user types `--first abc`. System.CommandLine alone throws an
 `InvalidOperationException` when the validator asks for the number. The runner shows the error in the value instead. A
-validator that throws for any other reason is a failure.
+validator that throws for any other reason is a failure. Help, the version and completion need no value, so they still work
+when a validator throws.
 
 If the error writer is closed or reports an I/O error, the runner keeps the exit code.
 
@@ -627,7 +629,10 @@ gave up, such as an `HttpClient` whose request took too long. That is a failure.
 ### Cancel from your own code
 
 `RunAsync` also takes a token, for a host that has its own reason to stop. Canceling the token does what Ctrl+C does. It
-also cancels an option's asynchronous action that runs before the command, and the command then does not start.
+also cancels an option's asynchronous action that runs before the command.
+
+The runner looks at the token before it reads the arguments, before it starts the first action and after each action that
+runs before the command. If the token is canceled by then, it starts nothing else and returns `CancellationExitCode`.
 
 This example requests cancellation after 10 minutes. An asynchronous action still has `CancellationTimeout` to finish.
 The token cannot interrupt a synchronous action. `Tool.Create` is a method of yours that builds the runner.

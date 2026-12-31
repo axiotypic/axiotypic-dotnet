@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Completions;
+using System.CommandLine.Help;
 
 namespace Axiotypic.CommandLine;
 
@@ -35,7 +37,8 @@ internal static class CommandTree
     /// System.CommandLine runs a command's validators before it reports a value that is missing or has the wrong type. A
     /// validator that asks for such a value gets an <see cref="InvalidOperationException"/>, which ends the parse. A bug in a
     /// validator can throw the same type. So parse again without the validators: if the command line is wrong even then, those
-    /// errors are what the user needs.
+    /// errors are what the user needs. A request for help, the version or completion needs no value at all, so no exception
+    /// from a validator may stop it.
     /// </remarks>
     public static ParseResult Parse(RootCommand root, IReadOnlyList<string> args, ParserConfiguration configuration)
     {
@@ -46,54 +49,77 @@ internal static class CommandTree
             {
                 return root.Parse(args, configuration);
             }
-            catch (InvalidOperationException)
+            catch (Exception exception)
             {
-                var result = ParseWithoutValidators(root, args, configuration);
-                if (result.Errors.Count == 0)
+                ParseResult? result = null;
+                try
                 {
-                    throw;
+                    result = WithoutValidators(root, () => root.Parse(args, configuration));
+                }
+#pragma warning disable CA1031 // A parser of the tool can throw anything. The first exception is the one to report.
+                catch (Exception) when (exception is not InvalidOperationException)
+#pragma warning restore CA1031
+                {
                 }
 
-                return result;
+                if (result is not null && (IsInformation(root, result) || (exception is InvalidOperationException && result.Errors.Count > 0)))
+                {
+                    return result;
+                }
+
+                throw;
             }
         }
     }
 
-    private static ParseResult ParseWithoutValidators(RootCommand root, IReadOnlyList<string> args, ParserConfiguration configuration)
+    /// <summary>Whether the command line asks for help, the version or completion, and so runs no command.</summary>
+    private static bool IsInformation(RootCommand root, ParseResult result) => result.Action is { } action
+        && (All(root).SelectMany(command => command.Options).Any(option => option is HelpOption or VersionOption && option.Action == action)
+            || root.Directives.Any(directive => directive is SuggestDirective && directive.Action == action));
+
+    /// <summary>Calls a function that parses, while the validators are away. No other run can parse until it returns.</summary>
+    public static T WithoutValidators<T>(RootCommand root, Func<T> parse)
     {
-        var restore = new List<Action>();
-        try
+        lock (root)
         {
-            foreach (var command in All(root))
+            var restore = new List<Action>();
+            try
             {
-                Remove(command.Validators);
-                foreach (var option in command.Options)
+                foreach (var command in All(root))
                 {
-                    Remove(option.Validators);
+                    Remove(command.Validators, restore);
+                    foreach (var option in command.Options)
+                    {
+                        // The validator of this one refuses other arguments and reads no value.
+                        if (option is not VersionOption)
+                        {
+                            Remove(option.Validators, restore);
+                        }
+                    }
+
+                    foreach (var argument in command.Arguments)
+                    {
+                        Remove(argument.Validators, restore);
+                    }
                 }
 
-                foreach (var argument in command.Arguments)
-                {
-                    Remove(argument.Validators);
-                }
+                return parse();
             }
-
-            return root.Parse(args, configuration);
-        }
-        finally
-        {
-            restore.ForEach(action => action());
-        }
-
-        void Remove<T>(List<Action<T>> validators)
-        {
-            // Commands can share an option or an argument. The second look at one finds nothing to remove.
-            if (validators.Count > 0)
+            finally
             {
-                var removed = validators.ToArray();
-                restore.Add(() => validators.AddRange(removed));
-                validators.Clear();
+                restore.ForEach(action => action());
             }
+        }
+    }
+
+    private static void Remove<T>(List<Action<T>> validators, List<Action> restore)
+    {
+        // Commands can share an option or an argument. The second look at one finds nothing to remove.
+        if (validators.Count > 0)
+        {
+            var removed = validators.ToArray();
+            restore.Add(() => validators.AddRange(removed));
+            validators.Clear();
         }
     }
 }

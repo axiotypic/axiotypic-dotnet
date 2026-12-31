@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Completions;
 using System.CommandLine.Invocation;
 using System.Diagnostics.CodeAnalysis;
 
@@ -19,6 +20,7 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
 
     /// <summary>Puts this type around each asynchronous action of a command and of everything below it.</summary>
     /// <remarks>
+    /// A synchronous action needs a type of its own only if it runs before the command or completes a command line.
     /// It stays there, because runs can overlap. What it notes goes to the run, so it has no state of its own.
     /// </remarks>
     public static void Observe(Command root)
@@ -42,13 +44,30 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
             {
                 option.Action = new ObservedAction(optionsOwn);
             }
+            else if (option.Action is SynchronousCommandLineAction { Terminating: false } first and not PrecedingAction)
+            {
+                option.Action = new PrecedingAction(first);
+            }
         }
 
-        foreach (var directive in (command as RootCommand)?.Directives ?? [])
+        if (command is not RootCommand root)
+        {
+            return;
+        }
+
+        foreach (var directive in root.Directives)
         {
             if (IsNew(directive.Action, out var directivesOwn))
             {
                 directive.Action = new ObservedAction(directivesOwn);
+            }
+            else if (directive.Action is SynchronousCommandLineAction { Terminating: false } first and not PrecedingAction)
+            {
+                directive.Action = new PrecedingAction(first);
+            }
+            else if (directive is SuggestDirective && directive.Action is SynchronousCommandLineAction complete and not CompletingAction)
+            {
+                directive.Action = new CompletingAction(root, complete);
             }
         }
     }

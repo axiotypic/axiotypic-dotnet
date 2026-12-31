@@ -145,6 +145,93 @@ public sealed class CommandLineRunnerTests : IDisposable
         AssertWrote("", "test-tool failed: InvalidOperationException: No rows.");
     }
 
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("--first", "abc", "--help")]
+    [InlineData("--first", "5", "--last", "3", "--help")]
+    public async Task Help_needs_no_value_that_a_validator_reads(params string[] args)
+    {
+        var tool = Tool(Between());
+
+        Assert.Equal(0, await RunAsync(tool, ["between", .. args]));
+
+        Assert.Contains("--first <first> (REQUIRED)", _output.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_error.ToString());
+
+        // The validators are back.
+        Assert.Equal(64, await RunAsync(tool, "between", "--first", "5", "--last", "3"));
+        Assert.Equal("The first is after the last.", _error.ToString().TrimEnd());
+    }
+
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("--help")]
+    [InlineData("[suggest:3]", "--n")]
+    public async Task Information_about_the_root_needs_no_value_that_its_validator_reads(params string[] args)
+    {
+        var ran = false;
+        var name = new Option<string>("--name") { Required = true };
+        var root = new RootCommand { name };
+        // Without the option the value is null, so this throws another type than GetRequiredValue does.
+        root.Validators.Add(result =>
+        {
+            if (result.GetValue(name)!.Length > 3)
+            {
+                result.AddError("The name is too long.");
+            }
+        });
+        root.SetAction(_ => ran = true);
+
+        Assert.Equal(0, await RunAsync(Runner(root), args));
+
+        Assert.NotEmpty(_output.ToString().Trim());
+        Assert.Empty(_error.ToString());
+        Assert.False(ran);
+    }
+
+    [Fact]
+    public async Task The_version_still_takes_no_other_argument()
+    {
+        var name = new Option<string>("--name") { Required = true };
+        var root = new RootCommand { name };
+        root.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(64, await RunAsync(Runner(root), "--version", "--name", "Ada"));
+
+        AssertWrote("", "--version option cannot be combined with other arguments.");
+    }
+
+    [Fact]
+    public async Task A_bug_in_a_validator_is_reported_before_one_in_a_parser()
+    {
+        var day = new Option<int>("--day") { CustomParser = _ => throw new NotSupportedException("No days.") };
+        var command = new Command("add") { day };
+        command.SetAction(_ => { });
+        command.Validators.Add(_ => throw new ArgumentException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(command), "add", "--day", "3"));
+
+        AssertWrote("", "test-tool failed: ArgumentException: No rows.");
+    }
+
+    // An action can clear parse errors too. That does not make its command a request for information.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_bug_in_a_validator_is_a_failure_even_if_the_action_clears_parse_errors(bool isOption)
+    {
+        var ran = false;
+        var action = new ClearingAction(() => ran = true);
+        var command = new Command("add") { new Option<bool>("--list") { Action = isOption ? action : null } };
+        command.Action = isOption ? null : action;
+        command.Validators.Add(_ => throw new InvalidOperationException("No rows."));
+
+        Assert.Equal(70, await RunAsync(Tool(command), isOption ? ["add", "--list"] : ["add"]));
+
+        AssertWrote("", "test-tool failed: InvalidOperationException: No rows.");
+        Assert.False(ran);
+    }
+
     /// <summary>A command whose validator compares two options.</summary>
     private static Command Between()
     {
@@ -438,6 +525,124 @@ public sealed class CommandLineRunnerTests : IDisposable
         AssertWrote("", "Canceled.");
     }
 
+    [Theory]
+    [InlineData(false, "copy")]
+    [InlineData(true, "copy")]
+    [InlineData(true, "copy", "--log")]
+    [InlineData(true, "copy", "--unknown")]
+    [InlineData(true, "copy", "--help")]
+    public async Task Nothing_runs_if_the_caller_has_already_canceled(bool isAsync, params string[] args)
+    {
+        var ran = false;
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = new FirstAction((_, _) => Run()) } };
+        copy.Validators.Add(_ => ran = true);
+        if (isAsync)
+        {
+            copy.SetAction((_, _) => Run());
+        }
+        else
+        {
+            copy.SetAction(_ => Run().Result);
+        }
+
+        Assert.Equal(75, await Tool(copy).RunAsync(args, _output, _error, new CancellationToken(canceled: true)));
+        AssertWrote("", "Canceled.");
+        Assert.False(ran);
+
+        Task<int> Run()
+        {
+            ran = true;
+            return Task.FromResult(11);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task No_action_starts_after_a_cancellation_while_the_command_line_is_read(bool isAsync)
+    {
+        var ran = false;
+        using var cancellation = new CancellationTokenSource();
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = new FirstAction((_, _) => Run()) } };
+        copy.Validators.Add(_ => cancellation.Cancel());
+        if (isAsync)
+        {
+            copy.SetAction((_, _) => Run());
+        }
+        else
+        {
+            copy.SetAction(_ => Run().Result);
+        }
+
+        Assert.Equal(75, await Tool(copy).RunAsync(["copy", "--log"], _output, _error, cancellation.Token));
+
+        AssertWrote("", "Canceled.");
+        Assert.False(ran);
+
+        Task<int> Run()
+        {
+            ran = true;
+            return Task.FromResult(11);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task No_action_starts_after_an_option_before_it_ends_with_a_cancellation(bool isOptionAsync, bool isAsync)
+    {
+        var ran = false;
+        using var cancellation = new CancellationTokenSource();
+        CommandLineAction first = isOptionAsync ? new FirstAction((_, _) => Task.FromResult(Cancel())) : new FirstSynchronousAction(Cancel);
+        var copy = new Command("copy")
+        {
+            new Option<bool>("--log") { Action = first },
+            new Option<bool>("--next") { Action = new FirstSynchronousAction(Run) },
+        };
+        if (isAsync)
+        {
+            copy.SetAction((_, _) => Task.FromResult(Run()));
+        }
+        else
+        {
+            copy.SetAction(_ => Run());
+        }
+
+        Assert.Equal(75, await Tool(copy).RunAsync(["copy", "--log", "--next"], _output, _error, cancellation.Token));
+
+        AssertWrote("", "Canceled.");
+        Assert.False(ran);
+
+        int Cancel()
+        {
+            cancellation.Cancel();
+            return 0;
+        }
+
+        int Run()
+        {
+            ran = true;
+            return 11;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_option_before_the_command_can_give_up_without_a_cancellation(bool isAsync)
+    {
+        var timeout = new TaskCanceledException("The request took too long.");
+        CommandLineAction first = isAsync ? new FirstAction((_, _) => throw timeout) : new FirstSynchronousAction(() => throw timeout);
+        var copy = new Command("copy") { new Option<bool>("--log") { Action = first } };
+        copy.SetAction(_ => { });
+
+        Assert.Equal(70, await RunAsync(Tool(copy), "copy", "--log"));
+
+        AssertWrote("", "test-tool failed: TaskCanceledException: The request took too long.");
+    }
+
     [Fact]
     public async Task A_command_that_ends_just_after_its_time_never_gives_a_code_that_nobody_chose()
     {
@@ -684,6 +889,9 @@ public sealed class CommandLineRunnerTests : IDisposable
         };
     }
 
+    private static CommandLineRunner Runner(RootCommand root) =>
+        new(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 };
+
     private static Command Throwing(Exception exception, bool isAsync = false)
     {
         var command = new Command("throw");
@@ -735,6 +943,25 @@ public sealed class CommandLineRunnerTests : IDisposable
         public override bool Terminating => false;
 
         public override Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default) => run(parseResult, cancellationToken);
+    }
+
+    /// <summary>The same without a token.</summary>
+    private sealed class FirstSynchronousAction(Func<int> run) : SynchronousCommandLineAction
+    {
+        public override bool Terminating => false;
+
+        public override int Invoke(ParseResult parseResult) => run();
+    }
+
+    private sealed class ClearingAction(Action run) : SynchronousCommandLineAction
+    {
+        public override bool ClearsParseErrors => true;
+
+        public override int Invoke(ParseResult parseResult)
+        {
+            run();
+            return 0;
+        }
     }
 
     private sealed class CopyCanceledException(string message) : OperationCanceledException(message);

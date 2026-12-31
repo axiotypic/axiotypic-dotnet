@@ -43,6 +43,25 @@ A validator that reads a value with the wrong type, or one that is missing, no l
 `InvalidOperationException`. The runner shows the error in the value and returns `ParseErrorExitCode`. A script that
 expects `FailureExitCode` here sees the other code.
 
+### Help, version and completion with a validator that throws
+
+A validator that throws, for example because a required option is missing, no longer stops help, the version or completion.
+They used to return `FailureExitCode` and now return 0. In any other run, a validator that throws is still a failure.
+
+### A token that is already canceled
+
+`RunAsync` no longer starts a command if its token is canceled before the run or while it reads the arguments. The command
+also does not start if the token is canceled during a synchronous action of an option before it. The runner returns
+`CancellationExitCode`. The command used to run and return its own code. This also applies to help and to a command line
+that is wrong, if the token is canceled before the run.
+
+### An output format that the command does not support
+
+`ResultWriter<T>.CreateOption` used to give a validator the default format when the user typed one that the command does
+not support. The validator could then report the wrong problem. The runner now names the bad value and lists the choices.
+If you parse without the runner, a validator that reads such a value gets an `InvalidOperationException`, as it does for
+any other option with a bad value.
+
 ### Suggestions after a typing error
 
 When a command or option is misspelled, the runner now writes any suggestions from System.CommandLine to standard
