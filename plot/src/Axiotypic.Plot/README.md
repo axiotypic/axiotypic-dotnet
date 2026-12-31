@@ -1368,6 +1368,53 @@ hide caps beyond the limits. Equal endpoints draw a single cap or, without caps,
 The table keeps the original types in `position`, `lower` and `upper`. Each complete interval has one row in
 source order, even when outside the plot. `SourceRows` holds its original index and `OmittedRows` lists missing rows.
 
+## Name positions with text
+
+Use `Mark.Text` to write a label at each position. Here the third town has no label, so its point has no name.
+
+```csharp
+using Axiotypic.Plot;
+
+double[] east = [0, 3, 7, 11];
+double[] north = [0, 4, 1, -2];
+var names = Mark.Text(east, north, ["Ashby", "Brook", null, "Castle Hill"]).WithTextPlacement(TextPlacement.Below, 8);
+var panel = Plots.Points(east, north).Add(names.WithKey("names"))
+    .WithX(Axis.Linear().WithMargin(0.1)).WithY(Axis.Linear().WithMargin(0.1));
+var labels = Figure.Single(panel).Prepare().GetTable("names").Values<string>("label");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let east = [| 0.; 3.; 7.; 11. |]
+let north = [| 0.; 4.; 1.; -2. |]
+
+let names =
+    Mark.text east north [| "Ashby"; "Brook"; null; "Castle Hill" |]
+    |> Mark.withTextPlacement TextPlacement.Below 8.
+    |> Mark.withKey "names"
+
+let wide = Axis.linear |> Axis.withMargin 0.1
+let panel = Plots.points east north |> Panel.add names |> Panel.withX wide |> Panel.withY wide
+let labels = (panel |> Figure.single |> Figure.prepare).GetTable("names").Values<string>("label")
+```
+
+Positions take the same types as points. For columns, use the same `Mark.Text` in C# and `Mark.textColumns` in F#.
+
+- **Place.** A label is above its position by default, 6 units from it. Choose `Above`, `Below`, `Left`, `Right` or
+  `Center`, and a distance to the nearest edge of the text. The height of the text includes the room that its font keeps
+  above and below the letters. The side is that of the page, so a reversed axis moves the position and not the side.
+- **Missing values.** A row without a position or a label is left out, and so is one with a blank label. The table keeps
+  `x`, `y` and `label` for the others, with their row numbers and those left out. The summary gives the number of labels.
+- **Limits.** Only the positions count for automatic limits. A position outside fixed limits has a row in the table but
+  no label on the page.
+- **Edges.** A label can go past the plot area. If it would leave the page, or its cell in a grid, layout reports
+  `NotEnoughSpace` with its row. Use a [wider margin](#change-the-margin-around-the-data), another place or a larger page.
+- **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change that.
+  The layer is no series. It takes no series color and has no legend entry, even with a title.
+- **Overlaps.** Labels stay where you put them, even if they overlap.
+
 ## Fill an area to a baseline
 
 Use `Plots.Area` to show how a series moves above and below a target. Here the line from 8 to 12

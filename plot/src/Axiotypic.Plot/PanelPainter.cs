@@ -53,7 +53,7 @@ internal sealed record LegendEntry(
         var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
         foreach (var layer in layers)
         {
-            if (string.IsNullOrWhiteSpace(layer.Title))
+            if (string.IsNullOrWhiteSpace(layer.Title) || layer.Kind == MarkKind.Text)
             {
                 continue;
             }
@@ -135,6 +135,7 @@ internal static partial class PanelPainter
         ImmutableArray<Tick> yTicks,
         double tickLength,
         PlotTheme theme,
+        Action<PictureBuilder, string, Rgba32> drawTexts,
         CancellationToken cancellationToken)
     {
         var builder = new PictureBuilder(size);
@@ -151,7 +152,11 @@ internal static partial class PanelPainter
                 continue;
             }
 
-            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
+            if (layer.Kind == MarkKind.Text)
+            {
+                drawTexts(builder, layer.Key, color);
+            }
+            else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
                 var vertical = layer.Kind == MarkKind.RuleX;
                 var scale = vertical ? x : y;

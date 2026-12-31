@@ -37,7 +37,8 @@ internal abstract class TextMeasurer
     {
     }
 
-    public virtual bool Check(string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    public virtual bool Check(
+        string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics, string? layer = null, int? row = null)
     {
         return true;
     }
@@ -101,12 +102,13 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
 
     public override double MeasureDrawable(string text) => Get(text).Line is null ? double.PositiveInfinity : Measure(text);
 
-    public override bool Check(string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    public override bool Check(
+        string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics, string? layer = null, int? row = null)
     {
         var measurement = Get(label);
         foreach (var problem in measurement.Problems)
         {
-            diagnostics.Add(new(PlotDiagnosticCode.UnsupportedLabel, problem.Message, panel, channel: channel)
+            diagnostics.Add(new(PlotDiagnosticCode.UnsupportedLabel, problem.Message, panel, layer, channel, row)
             {
                 Label = label,
                 Text = problem,

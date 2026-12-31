@@ -137,8 +137,8 @@ internal sealed record PreparedLayer(
     public const int BoxSummaryLength = 5;
 
     /// <summary>
-    /// Gets the place of the series in the figure or panel, which chooses its color and its noncolor style. It is null for a rule
-    /// without a title, which is part of the frame and not a series.
+    /// Gets the place of the series in the figure or panel, which chooses its color and its noncolor style. It is null for text
+    /// and for a rule without a title, which are part of the frame and not a series.
     /// </summary>
     public int? Series { get; init; }
 
@@ -172,7 +172,7 @@ internal sealed record PreparedLayer(
     {
         return (Source, Kind) switch
         {
-            (RowSource or ResidualSource or AreaSource or StepSource, _) => row,
+            (RowSource or ResidualSource or AreaSource or StepSource or TextSource, _) => row,
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
             (ViolinSource violins, _) => FindPoint(violins),

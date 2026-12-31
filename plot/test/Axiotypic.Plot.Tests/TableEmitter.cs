@@ -67,6 +67,7 @@ internal static class TableEmitter
             MarkKind.Bars => "bars",
             MarkKind.BoxPlot => "box plot",
             MarkKind.Violin => "violin plot",
+            MarkKind.Text => "text",
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
@@ -123,7 +124,7 @@ internal static class TableEmitter
                 Line(text, 3, $"{Describe(column, format)}");
             }
 
-            if (layer.Source is QuantileSource or ResidualSource || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
+            if (layer.Source is QuantileSource or ResidualSource or TextSource || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
             {
                 Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
             }
@@ -179,7 +180,7 @@ internal static class TableEmitter
         return source switch
         {
             AreaSource => "area to a constant baseline",
-            RowSource => "the caller's rows",
+            RowSource or TextSource => "the caller's rows",
             RuleSource => "a single coordinate",
             ResidualSource => "residuals against fitted values",
             QuantileSource => "ordered observations at midpoint probabilities",
