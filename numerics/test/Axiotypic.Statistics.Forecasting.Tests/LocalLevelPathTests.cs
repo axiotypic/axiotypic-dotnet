@@ -4,6 +4,7 @@
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Statistics.Forecasting;
 
@@ -233,11 +234,60 @@ public sealed class LocalLevelPathTests
         Assert.Throws<OperationCanceledException>(
             () => model.Forecast(1, 1, seed: 1, cancellationToken: new CancellationToken(canceled: true)));
 
-        var forecast = Simulate(model, 1, 1, seed: 1);
+        var forecast = Simulate(model, 3, 1, seed: 1);
+        var last = forecast.GetPath(0)[^1];
+        Assert.Equal((last, last), forecast.Periods[^1].GetInterval(0.5));
         Assert.Equal((forecast.PathTotals[0], forecast.PathTotals[0]), forecast.Total.GetInterval(0.5));
         Assert.Throws<ArgumentOutOfRangeException>("path", () => forecast.GetPath(-1).Length);
         Assert.Throws<ArgumentOutOfRangeException>("path", () => forecast.GetPath(1).Length);
         Assert.Throws<ArgumentOutOfRangeException>("level", () => forecast.Total.GetInterval(1));
+    }
+
+    [Fact]
+    public void ATokenAlreadyCanceledSkipsThePathArrays()
+    {
+        var model = Forecasters.LocalLevel().Fit(s_gaps);
+        var token = new CancellationToken(canceled: true);
+
+        long Allocated(int paths) => AllocationCounter.Allocated(() =>
+            Assert.Throws<OperationCanceledException>(() => model.Forecast(12, paths, seed: 1, cancellationToken: token)));
+
+        Assert.Equal(Allocated(1), Allocated(10_000));
+    }
+
+    [Fact]
+    public void IntervalsReuseStorageForThePaths()
+    {
+        var forecast = Simulate(Forecasters.LocalLevel().Fit(s_gaps), 3, 2_000, seed: 5);
+        var period = forecast.Periods[^1];
+        var total = forecast.Total;
+        var bytes = AllocationCounter.Allocated(() =>
+        {
+            period.GetInterval(0.9);
+            total.GetInterval(0.9);
+            return forecast;
+        });
+
+        Assert.True(bytes < forecast.PathCount * sizeof(double));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void EachSimulatedReadingRoundsAfterAddingTheCommonOffset(int sign)
+    {
+        // The original readings are integers. The shift is exact, but the filtered level need not be an integer.
+        var offset = Math.ScaleB(sign, 52);
+        var history = Array.ConvertAll(s_gaps, x => offset + x);
+        var centered = Simulate(Forecasters.LocalLevel().Fit(s_gaps), 6, 200, seed: 9);
+        var shifted = Simulate(Forecasters.LocalLevel().Fit(history), 6, 200, seed: 9);
+        for (var i = 0; i < centered.PathCount; i++)
+        {
+            for (var j = 0; j < centered.Horizon; j++)
+            {
+                Assert.Equal(offset + centered.GetPath(i)[j], shifted.GetPath(i)[j]);
+            }
+        }
     }
 
     [Fact]

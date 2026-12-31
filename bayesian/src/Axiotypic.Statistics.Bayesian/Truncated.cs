@@ -74,10 +74,7 @@ public sealed class Truncated : RealDistribution
                 : double.IsPositiveInfinity(b) ? DistributionSupport.Above(a) : DistributionSupport.Between(a, b);
         }
 
-        if (Selection.AsSpan().IndexOfAnyExcept(Selection[0]) < 0)
-        {
-            Selection = Selection[0] == new Interval(double.NegativeInfinity, double.PositiveInfinity) ? null : [Selection[0]];
-        }
+        Selection = CompactSelection(Selection);
 
         if (Array.Exists(_supports, item => item.Support != _supports[0].Support))
         {
@@ -86,6 +83,17 @@ public sealed class Truncated : RealDistribution
     }
 
     internal Interval[]? Selection { get; }
+
+    // A common limit has one entry. A sample without limits has none.
+    internal static Interval[]? CompactSelection(Interval[] limits)
+    {
+        if (limits.AsSpan().IndexOfAnyExcept(limits[0]) >= 0)
+        {
+            return limits;
+        }
+
+        return limits[0] == new Interval(double.NegativeInfinity, double.PositiveInfinity) ? null : [limits[0]];
+    }
 
     internal Truncated Select(IReadOnlyList<int> rows)
     {

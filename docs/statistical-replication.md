@@ -456,12 +456,14 @@ It supplies no coefficients or posterior draws. A plan other than that of the or
 methods. The record holds both plans, and `PlanChanged` holds back each comparison that uses a changed part.
 `PlanDifference.Find` lists what changed. `RunRequest.Replay(record)` restores the original grid and seed. Binding then
 stops if the plan, the study, its version or its ordered rows differ from those of the record.
-`ReplayComparison.Compare(original, replay, tolerance)` compares the new estimates. Prespecify the seed schedule or its
-derivation before examining outcomes. `RunRequest.Reanalyze(earlier, seed, kind, reason)` analyzes the rows of an
-earlier run again, under a changed plan or with another seed. It carries the plan and the hash of the earlier record,
-and the reason for another analysis. Binding stops if the study, its version or its rows differ. The rows are compared
-in the columns of the earlier plan, so the new plan can use others. The same plan with the same seed is a replay and is
-refused. The two runs share their data, so no comparison of independent studies accepts the pair.
+`ReplayComparison.Compare(original, replay, tolerance)` compares the new estimates. `BayesianLogit.Replay` also takes
+the private sampling record of the original run. It blocks the method if that file does not belong to the run.
+Prespecify the seed schedule or its derivation before examining outcomes. `RunRequest.Reanalyze(earlier, seed, kind,
+reason)` analyzes the rows of an earlier run again, under a changed plan or with another seed. It carries the plan and
+the hash of the earlier record, and the reason for another analysis. Binding stops if the study, its version or its rows
+differ. The rows are compared in the columns of the earlier plan, so the new plan can use others. The same plan with the
+same seed is a replay and is refused. The two runs share their data, so no comparison of independent studies accepts the
+pair.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second

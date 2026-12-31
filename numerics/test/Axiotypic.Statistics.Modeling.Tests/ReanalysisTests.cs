@@ -40,6 +40,31 @@ public sealed class ReanalysisTests
     }
 
     [Fact]
+    public void AReplayOfAReanalysisHasTheSameChoicesOnlyWithTheSameLink()
+    {
+        var original = OriginalRun();
+        var request = Link(original);
+        using var file = new MemoryStream();
+        Finish(ChangedPlan().Bind(Data(Original, "original"), request)).Save(file);
+        file.Position = 0;
+        Assert.True(request.HasSameChoices(RunRequest.Replay(RunRecord.Load(file))));
+
+        var bound = Plan().Bind(Data(Original, "original"), OriginalRequest);
+        var another = Finish(bound, MethodOutcome.Canceled(bound, Nuts));
+        foreach (var other in new[]
+        {
+            RunRequest.Original(4102).WithExpectedGrid(OriginalRequest.ExpectedGrid!), Link(another), Link(original, AnalysisKind.Planned), Link(original, reason: "x"),
+        })
+        {
+            Assert.False(request.HasSameChoices(other));
+            Assert.False(other.HasSameChoices(request));
+        }
+
+        static RunRequest Link(RunRecord earlier, AnalysisKind kind = AnalysisKind.Exploratory, string reason = Reason) =>
+            RunRequest.Reanalyze(earlier, 4102, kind, reason).WithExpectedGrid(OriginalRequest.ExpectedGrid!);
+    }
+
+    [Fact]
     public void AFailedFitAndALaterAttemptEachKeepTheirReason()
     {
         var original = OriginalRun();

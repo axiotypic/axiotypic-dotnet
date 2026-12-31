@@ -284,11 +284,10 @@ For a visit date, declare [`DateOnly` or `NaValue<DateOnly>`](../numerics/src/Ax
 Import reads a `DateOnly` directly. To use a `DateTime`, choose how to discard the time. Write dates as
 `yyyy-MM-dd` in CSV and JSON. Declare a missing token for CSV. JSON uses `null` for a missing date.
 
-Use [tagged frame JSON](../numerics/src/Axiotypic.DataFrames/README.md#json) for supported types, categories and
-value labels. It omits custom comparers and the order flag on an empty category set. It excludes 128-bit integers.
-Reject a request for an exact round trip if the format cannot preserve the input. A JSON array of row objects
-needs its own adapter. CSV output needs explicit missing tokens, escaping and collision checks. Keep types, labels
-and category definitions in a companion schema.
+Use [tagged frame JSON](data-frame-json.md) for supported types, categories and value labels. It omits custom comparers
+and the order flag on an empty category set. It excludes 128-bit integers. Reject a request for an exact round trip if
+the format cannot preserve the input. A JSON array of row objects needs its own adapter. CSV output needs explicit
+missing tokens, escaping and collision checks. Keep types, labels and category definitions in a companion schema.
 
 ## Work on the frame
 

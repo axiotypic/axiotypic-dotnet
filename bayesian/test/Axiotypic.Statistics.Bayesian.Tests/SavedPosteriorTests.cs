@@ -161,6 +161,13 @@ public sealed class SavedPosteriorTests
     public void AnOlderFileLoadsAndIsSavedAsTheNewestVersion(string name)
     {
         var newest = Save(ExampleDraws[name]());
+        if (name == "table")
+        {
+            // Only version 5 can keep the groups of the rows and the columns.
+            Assert.All([1, 2, 3, 4], version => Assert.Throws<FormatException>(AsVersion(version, newest)));
+            return;
+        }
+
         var expected = Save(AsVersion(3, newest)());
         var (first, second) = (Parts(newest), Parts(expected));
         first.Manifest["content"]!.AsObject().Remove("responses");

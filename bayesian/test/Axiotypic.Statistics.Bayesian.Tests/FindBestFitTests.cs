@@ -43,6 +43,21 @@ public sealed class FindBestFitTests
     }
 
     [Fact]
+    public void OneFailureInManyTrialsRetainsTheBinomialStandardError()
+    {
+        const int Trials = 1_600_000_000;
+        var model = new Model();
+        var p = model.Parameter("p", new Beta(1, 1));
+        model.Observe("hits", new Binomial(p), Response.Binomial([Trials - 1], Trials));
+        var fit = Fit(model, s_options with { Searches = 1 }, [[Math.Log(Trials - 1)]]).GetFitOrThrow();
+
+        // At the maximum, p = 1 - 1/n and the standard error is sqrt(p (1 - p) / n).
+        var expected = Math.Sqrt(1 - 1.0 / Trials) / Trials;
+        Assert.Equal(expected, fit["p"].StandardError!.Value, ErrorTolerance * expected);
+        Assert.Equal(RangePosition.NearEdge, fit["p"].Position);
+    }
+
+    [Fact]
     public void ACustomModelMatchesTheReference() =>
         // Ten days say little. Both estimates are less than 1.96 standard errors above zero.
         CheckReference("orders", ZeroInflated([0, 0, 1, 0, 2, 0, 3, 0, 1, 0]), nearEdge: true);

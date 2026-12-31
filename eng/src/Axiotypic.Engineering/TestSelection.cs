@@ -26,11 +26,16 @@ internal static partial class TestSelection
     private static partial Regex OtherCheck { get; }
 
     /// <summary>
-    /// What counts as prose, as Git pathspecs. No test depends on it. The CI workflow skips the builds for a change that
-    /// touches nothing else.
+    /// What counts as prose, as Git pathspecs. The CI workflow skips the builds for a change that touches nothing else.
     /// </summary>
     public static IReadOnlyList<string> Prose { get; } =
         ["*.md", "*.qmd", "site/references.bib", "cspell.config.yaml"];
+
+    /// <summary>
+    /// The files among the prose that a build or a test reads, as Git pathspecs. The compiler reads the AnalyzerReleases
+    /// files, and tests compare the page with the types and properties in the library.
+    /// </summary>
+    public static IReadOnlyList<string> ProseThatBuildsRead { get; } = ["*AnalyzerReleases.*.md", "docs/data-frame-json.md"];
 
     /// <summary>Lists the test projects in the solution, in its order.</summary>
     public static IReadOnlyList<string> List(Checkout checkout)
@@ -41,12 +46,11 @@ internal static partial class TestSelection
     /// <summary>Finds the test projects that the changes since a commit can affect.</summary>
     public static IReadOnlyList<string> SelectSince(Checkout checkout, string since)
     {
-        // The compiler reads the AnalyzerReleases files.
         return SelectChanged(
             checkout,
             [
                 .. checkout.ListChanges(since, [".", .. Prose.Select(prose => $":!{prose}")]),
-                .. checkout.ListChanges(since, "*AnalyzerReleases.*.md"),
+                .. checkout.ListChanges(since, ProseThatBuildsRead),
             ]);
     }
 

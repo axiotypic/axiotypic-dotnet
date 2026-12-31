@@ -184,6 +184,12 @@ module ModelProgram =
         let input = ((^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput) scale)
         Step.ofFunc (Func<ModelScope, Expr>(fun context -> context.ZeroSumEffects(name, input, dimension)))
 
+    let inline zeroSumTable name rows columns (scale: ^Scale) =
+        let input = ((^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput) scale)
+        Step.ofFunc (
+            Func<ModelScope, ZeroSumEffectTable>(fun context -> context.ZeroSumTable(name, input, rows, columns))
+        )
+
     let observe name (spec: RegressionSpec) beta = Step(fun context -> context.Observe(name, spec, beta))
 
     let observeWithEffects name spec beta delta =

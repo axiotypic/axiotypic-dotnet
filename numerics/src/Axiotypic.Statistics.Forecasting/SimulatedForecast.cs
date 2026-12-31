@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
@@ -18,7 +19,7 @@ public sealed class SimulatedForecast : Forecast
     private readonly double[] _values;
 
     private SimulatedForecast(double[] values, double[] totals, ForecastValue[] periods)
-        : base(periods, new PathValue(totals, 0, 1))
+        : base(new PathValue(totals, 0, 1), periods)
     {
         _values = values;
         PathTotals = ImmutableCollectionsMarshal.AsImmutableArray(totals);
@@ -60,12 +61,9 @@ public sealed class SimulatedForecast : Forecast
     {
         protected override (double Lower, double Upper) GetIntervalCore(double level)
         {
-            var sample = new double[values.Length / step];
-            for (var i = 0; i < sample.Length; i++)
-            {
-                sample[i] = values[start + i * step];
-            }
-
+            // Totals are contiguous. For a single period, the same position in the next path is one horizon away.
+            var count = values.Length / step;
+            var sample = new ReadOnlyTensorSpan<double>(values.AsSpan(start), [count], [count == 1 ? 0 : step]);
             var tail = 0.5 * (1.0 - level);
             Span<double> ends = stackalloc double[2];
             Stats.Quantiles(sample, [tail, 1.0 - tail], ends);
@@ -76,12 +74,14 @@ public sealed class SimulatedForecast : Forecast
         private static double Mean(double[] values, int start, int step)
         {
             var sum = new ExactProductSum();
-            for (var i = start; i < values.Length; i += step)
+            // Counting paths keeps the final increment in range even when values.Length is near int.MaxValue.
+            var count = values.Length / step;
+            for (var i = 0; i < count; i++)
             {
-                sum.AddProduct(values[i], 1);
+                sum.AddProduct(values[start + i * step], 1);
             }
 
-            return sum.GetSum(values.Length / step);
+            return sum.GetSum(count);
         }
     }
 }

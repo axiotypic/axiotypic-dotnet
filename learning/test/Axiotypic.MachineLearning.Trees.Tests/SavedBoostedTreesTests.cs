@@ -96,7 +96,8 @@ public sealed class SavedBoostedTreesTests
     public void AModelWithoutTreesKeepsOnlyItsStartingValue()
     {
         var (x, y) = MakeData(40, 2);
-        var model = TreeRegressors.BoostedTrees().StopEarly(Splits.Holdout(0.2), 1, [(_, _, _) => 0])
+        var model = TreeRegressors.BoostedTrees()
+            .StopEarly(Splits.Holdout(0.2), 1, [new("loss", (_, _) => 0, BestScore.Smallest)])
             .Fit(x, y, cancellationToken: Token);
         Assert.Equal(SavedTrainingData.None, model.TrainingData);
         var (manifest, arrays) = Parts(Save(model));
