@@ -260,6 +260,31 @@ public sealed class LikelihoodPeaksTests
         }
     }
 
+    [Fact]
+    public void CorrelatedStartsNeedAClearExcessOfTheResidualVariance()
+    {
+        // The variance of the residuals at the first peak is 1.036 times the one within the groups in the first example, and 1.091
+        // times in the second. All searches end at the same peak, so count the evaluations.
+        int[] groups = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
+        double[] x = [-5, -1, -3, -4, -6, -5, -3, -2, 17, 15, 18, 18, 18, 16, -15, -16, -17, -15, -16, -15];
+        RegressionSpec At(double[] y) => new Example(Maximum, y, [x], new Term(groups, [1, 1, 1])).Specify();
+        var small = At([-4, 2, 3, 4, -3, -5, 4, 0, -1, 2, -5, -5, -1, 4, 5, 0, -3, -1, -3, -5]);
+        var clear = At([-1, -3, -4, -1, 2, 0, -3, 0, 5, -5, 4, -1, 1, -4, -1, -5, -2, 4, 0, 2]);
+
+        // The check itself takes one evaluation.
+        Assert.InRange(CountEvaluations(small, Maximum), 1, CountEvaluations(small, Maximum, useSeveralStarts: true) - 4);
+        Assert.Equal(CountEvaluations(clear, Maximum, useSeveralStarts: true) + 1, CountEvaluations(clear, Maximum));
+    }
+
+    private static int CountEvaluations(RegressionSpec spec, MixedModelMethod method, bool useSeveralStarts = false)
+    {
+        var count = 0;
+        var cancellation = new FitCancellation(TestContext.Current.CancellationToken, trial => count += trial == FitTrial.Objective ? 1 : 0);
+        GeneralizedLinearMixedModel.FitCore(spec, method, 300, 1e-6, MixedModelFactorization.Automatic, 25, null, cancellation,
+            useSeveralStarts: useSeveralStarts).GetFitOrThrow();
+        return count;
+    }
+
     // The covariance of a term is its lower triangle by rows. The first row is for the intercept and each other row for the slope of
     // a column. Without a covariance, the intercept and the slope of a line are independent.
     private sealed record Term(int[] Keys, double[] Covariance)
