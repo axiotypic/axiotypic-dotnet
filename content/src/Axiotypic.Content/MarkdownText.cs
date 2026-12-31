@@ -141,6 +141,9 @@ internal static partial class MarkdownText
             character is ' ' || (char.IsAscii(character) && !char.IsAsciiLetterOrDigit(character) && character is not (EquationSign or '\\' or '_'));
     }
 
+    /// <summary>The text that a reader sees, without its markup. An equation is about as wide as its plain text.</summary>
+    public static string Visible(RichText text, Encoding encoding) => string.Concat(Shown(text, encoding).Select(run => run.Text));
+
     /// <summary>The description of an image, which goes between brackets.</summary>
     public static string Description(string text, Encoding encoding)
     {

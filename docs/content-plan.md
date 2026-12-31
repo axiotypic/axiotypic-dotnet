@@ -335,6 +335,33 @@ asks.
   those, and a value need not have a label. The numbers also stay aligned. A program that wants the labels can make a
   column of them.
 
+### 7. Keep the order of the work apart from the order of the document
+
+A program that fits a model knows whether sampling worked before it can calculate the findings, but the findings belong
+at the top of the page. `ContentReport` shows each block when the program writes it and keeps the blocks by section:
+
+```csharp
+public sealed class ContentReport : IContentSource
+{
+    public ContentReport(RichText title, ContentWriter live);
+    public ContentWriter AddSection(RichText heading);
+    public RichContent ToContent(ContentOptions options);
+}
+```
+
+- **A section is a `ContentWriter`,** so a caller learns no new calls. It passes each line on as soon as the line ends.
+- **The report is content.** Any writer can write it, and `Save` and `Render` need no new overloads. The headings of a
+  report inside another document nest below those of that document.
+- **It keeps blocks and not values.** A value can change after the program writes it, and describing it can take long. The
+  cost is that the options of the live writer apply to every document. A formatter on the Markdown writer, such as the one
+  for Quarto above, does not reach a value in a report.
+- **A block goes to the live view first.** If that fails, the document does not get the block. The caller sees one error
+  and can carry on.
+- **The live view can end early.** The sections then still take content, so a long calculation is not lost.
+- **The caller deletes old images.** `MarkdownContentWriter.SaveWithImages` returns the files that the document uses. The
+  library does not delete the others, because it cannot know who made them. This is a method of its own because a result
+  from `Save` would break compiled callers, and F# warns about a result that nobody uses.
+
 ## Adapt the CLI library
 
 Do this in two steps, so that the first breaks no caller.

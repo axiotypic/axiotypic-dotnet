@@ -9,10 +9,11 @@ namespace Axiotypic.Causal.Modeling;
 
 internal static class InterventionRows
 {
-    internal static OutcomePlan? CreatePlan(ModelCheck report, ReadOnlyDataFrame snapshot, string exposure,
+    internal static OutcomePlan? CreatePlan(ModelCheck report, ReadOnlyDataFrame snapshot, ModelSource source,
         List<ModelDiagnostic> findings)
     {
         var treatment = report.Question!.Treatment;
+        var exposure = source.Name;
         var column = snapshot[exposure]!;
         var design = report.Specification.Design;
         var levels = new byte[column.Length];
@@ -55,13 +56,66 @@ internal static class InterventionRows
             return null;
         }
 
-        return new(report, Key(column.GetValue(0)), Key(column.GetValue(second)), firstRows, secondRows, aliases);
+        Contrast? forward = null, reverse = null;
+        if (report.Specification.Response is GaussianResponse)
+        {
+            var weights = AverageDifference(firstRows, secondRows, source);
+            if (weights is null)
+            {
+                findings.Add(new(ModelCode.UnsupportedTerm,
+                    "A Gaussian contrast weight overflowed or rounded to zero. Rescale the inputs and bind again.",
+                    [treatment], ModelSeverity.Unverified, exposure));
+                return null;
+            }
+
+            // Contrast.Linear copies the weights. Reuse the buffer for the other direction.
+            forward = Contrast.Linear(schema, weights);
+            for (int i = 0; i < weights.Length; i++)
+            {
+                weights[i] = -weights[i];
+            }
+
+            reverse = Contrast.Linear(schema, weights);
+        }
+
+        return new(report, Key(column.GetValue(0)), Key(column.GetValue(second)),
+            (firstRows, forward), (secondRows, reverse), aliases);
 
         DesignMatrix Transform()
         {
             var repeated = treatmentFrame.TakeRows(indices)[0];
             return schema.Transform(ReadOnlyDataFrame.Create([repeated, .. baseline]));
         }
+    }
+
+    private static double[]? AverageDifference(DesignMatrix first, DesignMatrix second, ModelSource treatment)
+    {
+        var weights = new double[first.ColumnCount];
+        foreach (var term in treatment.Terms)
+        {
+            // Only interaction columns can change the difference from one row to the next.
+            int count = term.Kind == TermKind.Interaction ? first.RowCount : 1;
+            foreach (int column in term.ColumnIndices)
+            {
+                // Add the two finite entries separately. Even one pair can overflow before averaging.
+                var sum = new ExactDouble.FiniteSum();
+                for (int row = 0; row < count; row++)
+                {
+                    sum.Add(first[row, column]);
+                    sum.Add(-second[row, column]);
+                }
+
+                weights[column] = sum.Scale(1, count);
+                // A nonzero sum of finite doubles has magnitude at least double.Epsilon.
+                // Dividing by the row count can round it to zero.
+                if (!double.IsFinite(weights[column]) || (weights[column] == 0 && count > 1 && sum.Scale(1, 1) != 0))
+                {
+                    return null;
+                }
+            }
+        }
+
+        return weights;
     }
 
     // The training comparer can give several observed spellings the same level. A SeriesValue must
@@ -184,7 +238,7 @@ internal static class InterventionRows
         return 0;
     }
 
-    // SeriesValue compares bits. Both signs of numeric zero represent the same observed value.
+    // SeriesValue compares floating-point values by their bits. The two signs of zero represent one level.
     internal static SeriesValue Key(SeriesValue value) => value.DataType switch
     {
         SeriesDataType.Float16 when value.ToFloat16() == Half.Zero => Half.Zero,

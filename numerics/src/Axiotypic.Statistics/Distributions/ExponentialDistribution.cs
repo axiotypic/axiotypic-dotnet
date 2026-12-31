@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Distributions;
@@ -12,6 +13,8 @@ namespace Axiotypic.Statistics.Distributions;
 /// <remarks>
 /// Keep time and rate in matching units. At three arrivals per hour the mean wait is 1/3 hour, or 20 minutes. The
 /// probability of waiting more than t hours is exp(−3t).
+/// For the formulas, see <see href="https://www.itl.nist.gov/div898/handbook/eda/section3/eda3667.htm">
+/// the exponential distribution in the NIST/SEMATECH handbook</see>.
 /// </remarks>
 public sealed class ExponentialDistribution : ContinuousDistribution
 {
@@ -22,6 +25,60 @@ public sealed class ExponentialDistribution : ContinuousDistribution
     public ExponentialDistribution(double rate)
     {
         Rate = ValidatePositive(rate, nameof(rate));
+    }
+
+    /// <summary>Fits an exponential distribution to independent waiting times by maximum likelihood.</summary>
+    /// <remarks>
+    /// <para>
+    /// This estimates only the rate, which is one over the mean of the values. The distribution always starts at zero. Some
+    /// programs can also estimate where it starts, which they call its location. To compare with them, fix the location at
+    /// zero. In SciPy that is <c>expon.fit(values, floc=0)</c>, and its scale is one over the rate.
+    /// </para>
+    /// <para>
+    /// If a value is negative, the status is <see cref="DistributionFitStatus.OutsideSupport"/>. Zero is a possible value. If
+    /// every value is zero, the likelihood always rises with the rate, and the status is
+    /// <see cref="DistributionFitStatus.NoMaximum"/>. It is <see cref="DistributionFitStatus.OutOfRange"/> if the mean is below
+    /// about 5.6e-309, because the rate is then too large for a <see cref="double"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="values">The waiting times, in any order.</param>
+    /// <exception cref="EmptySequenceException">There are no values.</exception>
+    /// <exception cref="NumericsArgumentException">A value is NaN or infinite.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics.Distributions;
+    ///
+    /// var fit = ExponentialDistribution.Fit([1, 2, 3]);
+    /// double rate = fit.Distribution.Rate; // 1/2
+    /// </code>
+    /// </example>
+    public static DistributionFit<ExponentialDistribution> Fit(ReadOnlySpan<double> values)
+    {
+        ValidateSample(values, nameof(values));
+        var (smallest, largest) = VectorKernels.GetRange(values);
+
+        if (smallest < 0.0)
+        {
+            return new(DistributionFitStatus.OutsideSupport, values.Length);
+        }
+
+        if (largest == 0.0)
+        {
+            return new(DistributionFitStatus.NoMaximum, values.Length);
+        }
+
+        var mean = Stats.Mean(values);
+
+        // A mean below the normal range has fewer digits. Its reciprocal can be too large when the rate is not.
+        var rate = double.IsNormal(mean) ? 1.0 / mean : GetExactRate(values);
+
+        if (double.IsInfinity(rate))
+        {
+            return new(DistributionFitStatus.OutOfRange, values.Length);
+        }
+
+        var distribution = new ExponentialDistribution(rate);
+        return new(distribution, distribution.SumLogDensities(values), values.Length);
     }
 
     /// <summary>Gets the rate, which is one over the mean.</summary>
@@ -86,6 +143,20 @@ public sealed class ExponentialDistribution : ContinuousDistribution
     private protected override double GetQuantile(double probability, bool upper)
     {
         return -(upper ? Math.Log(probability) : GammaFunctions.LogOnePlus(-probability)) / Rate;
+    }
+
+    /// <summary>Divides the number of values by their exact total, and rounds once.</summary>
+    private static double GetExactRate(ReadOnlySpan<double> values)
+    {
+        var units = new ExactUnits<double>(values);
+        var total = BigInteger.Zero;
+
+        foreach (var value in values)
+        {
+            total += units.Count(value);
+        }
+
+        return ExactUnits.Divide(values.Length * units.PerOne, total);
     }
 
     /// <summary>Gets <c>exp(-λx)</c> times a factor, and corrects for the rounding of the product.</summary>

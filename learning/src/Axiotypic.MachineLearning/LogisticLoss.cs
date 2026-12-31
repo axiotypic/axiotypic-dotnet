@@ -75,7 +75,7 @@ internal static class LogisticLoss
     // back. The rounded exponential u is the exact one of log(u), so (u − 1) / log(u) is accurate, and it hardly differs
     // from (exp(x) − 1) / x. See N. J. Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed. (2002), section
     // 1.14.1, https://doi.org/10.1137/1.9780898718027.
-    private static void WriteExpMinusOne(ReadOnlySpan<double> x, Span<double> destination, Span<double> scratch)
+    internal static void WriteExpMinusOne(ReadOnlySpan<double> x, Span<double> destination, Span<double> scratch)
     {
         ExponentialKernels.Exp(x, destination);
         PinnedPrimitives.Log(destination[..x.Length], scratch);
@@ -88,7 +88,7 @@ internal static class LogisticLoss
 
     // Double.LogP1 has the same fault, and this is the same remedy. See theorem 4 in D. Goldberg, What every computer
     // scientist should know about floating-point arithmetic (1991), https://doi.org/10.1145/103162.103163.
-    private static void WriteLogOnePlus(ReadOnlySpan<double> x, Span<double> destination, Span<double> scratch)
+    internal static void WriteLogOnePlus(ReadOnlySpan<double> x, Span<double> destination, Span<double> scratch)
     {
         PinnedPrimitives.Add(x, 1, scratch);
         PinnedPrimitives.Log(scratch[..x.Length], destination);

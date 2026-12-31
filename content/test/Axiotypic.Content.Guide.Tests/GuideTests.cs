@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Axiotypic.Content;
@@ -59,14 +60,22 @@ public sealed class GuideTests
         DataFrame trial = [Series.Create([5, 10, 20], name: "Dose"), Series.Create([9.5, 23.7, 41.25], name: "Response")];
         var figure = new ImageBlock("The response rises with the dose.", ImageSource.Svg(image => image.Write("<svg/>"u8))) { Title = "Response by dose" };
         _ = Directory.CreateDirectory("docs");
+        var withImages = Saved("docs/report.md", GuideExamples.SaveImages);
+        Assert.StartsWith("<svg ", File.ReadAllText("docs/images/response-by-dose.svg"), StringComparison.Ordinal);
+        File.WriteAllText("docs/images/an-earlier-figure.svg", "<svg/>");
+        ContentReport? report = null;
 
         string[] written =
         [
             Written(examples => examples.PrintAFrame()),
             Written(examples => examples.WriteAReport(trial)),
-            Saved("docs/report.md", GuideExamples.SaveImages),
+            withImages,
+            Written(examples => examples.WriteACallout()),
+            Saved("report.qmd", GuideExamples.SavePngImages),
             Written(examples => examples.ShowAFigure(figure)).Replace(
                 Path.GetFullPath("figures/response-by-dose.html"), "/home/ann/figures/response-by-dose.html", StringComparison.Ordinal),
+            Written(examples => report = examples.ShowAReport(trial, figure)),
+            Saved("docs/report.md", () => GuideExamples.SaveAReport(report!)),
             Written(examples => examples.DescribeAType()),
             Written(examples => examples.WriteATable()),
             Written(examples => examples.TitleATable([("North", 12, 24.816667), ("South", 9, 19.5)])),
@@ -81,7 +90,16 @@ public sealed class GuideTests
         Assert.Equal(
             GuidePage.Blocks.Where(block => s_outputFences.Contains(block.Fence) && !IsForInteractive(block)).Select(block => block.Text),
             written);
-        Assert.StartsWith("<svg ", File.ReadAllText("docs/images/response-by-dose.svg"), StringComparison.Ordinal);
+
+        // A PNG file starts with 8 bytes that name the format. Its width is at byte 16. See https://www.w3.org/TR/png-3/.
+        var png = File.ReadAllBytes("images/response-by-dose.png");
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], png[..8]);
+        Assert.Equal(1280, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
+
+        Assert.Equal(["response-by-dose.svg"], Directory.GetFiles("docs/images").Select(Path.GetFileName));
+        var page = File.ReadAllText("report.html");
+        Assert.True(page.IndexOf("<h2>Findings</h2>", StringComparison.Ordinal) < page.IndexOf("<h2>Checks</h2>", StringComparison.Ordinal));
+        Assert.DoesNotContain("(continued)", page, StringComparison.Ordinal);
         Assert.Equal("Response by dose\nThe response rises with the dose.\n", Written(examples => examples.SaveNoFigure(figure)));
     });
 

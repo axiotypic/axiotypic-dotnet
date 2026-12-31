@@ -225,6 +225,35 @@ public sealed class EquationWriterTests
         Assert.Equal(RichText.Equation(@"\beta_1").GetHashCode(), s_beta.GetHashCode());
     }
 
+    [Theory]
+    [InlineData(CalloutForm.Quotation, "> **Note:** $x$ and $y$\n")]
+    [InlineData(CalloutForm.GitHub, "> [!NOTE]\n> $x$ and $y$\n")]
+    [InlineData(CalloutForm.Quarto, "::: {.callout-note}\n$x$ and $y$\n:::\n")]
+    public void ACalloutCanStartAndEndWithAnEquation(CalloutForm form, string expected)
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using (var page = new MarkdownContentWriter(output) { Callouts = form })
+        {
+            page.WriteBlock(new CalloutBlock(CalloutKind.Note, RichText.Equation("x") + " and " + RichText.Equation("y")));
+        }
+
+        Assert.Equal(expected, output.ToString());
+        Assert.Equal(["x", "y"], GitHubEquations.In(output.ToString()));
+    }
+
+    // The TeX of this equation takes 51 characters, and x[hours_slept] takes 14. A column has two dashes more than its text needs.
+    [Fact]
+    public void TheWidthOfAColumnDependsOnWhatAnEquationShowsAndNotOnItsTeX()
+    {
+        var table = new TableBlock(
+            [new("Term"), new("Meaning")],
+            [[RichText.Equation($"x_{{{Equation.Text("hours_slept")}}}"), string.Concat(Enumerable.Repeat("word ", 30)).TrimEnd()]]);
+
+        var lines = MarkdownContentWriter.Render(table).Split('\n');
+        Assert.StartsWith(@"| $x_{\text{hours}\underline{\phantom{n}}\text{slept}}$ | word ", lines[2], StringComparison.Ordinal);
+        Assert.StartsWith($"| {new string('-', 16)} | -", lines[1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnEquationHasNoStyleOfItsOwn()
     {

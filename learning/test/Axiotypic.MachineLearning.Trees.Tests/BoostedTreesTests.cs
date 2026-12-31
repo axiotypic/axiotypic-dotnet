@@ -188,6 +188,42 @@ public sealed class BoostedTreesTests
     }
 
     [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1e6, 0)]
+    [InlineData(1e6, 1e-20)]
+    public void ALargeOffsetDoesNotMakeAGainFromTheRoundingOfWeights(double offset, double l2Penalty)
+    {
+        // The first column separates a far group. In the other group both values of the second column have the same targets and weights.
+        var plan = TreeRegressors.BoostedTrees(1, 1, tree: TreeRegressors.RegressionTree(l2Penalty: l2Penalty));
+        for (var seed = 0UL; seed < 100; seed++)
+        {
+            var random = new Philox(seed);
+            var size = 2 + (int)(random.NextDouble() * 7);
+            double[] level = [.. Enumerable.Range(0, size).Select(_ => offset + random.NextDouble())];
+            double[] weight = [.. Enumerable.Range(0, size).Select(_ => 1.1 * (1 + Math.Floor(random.NextDouble() * 3)))];
+            var data = new List<double>();
+            var y = new List<double>();
+            var weights = new List<double>();
+            for (var row = 0; row < size * 2; row++)
+            {
+                data.AddRange([0, row % 2]);
+                y.Add(level[((row / 2) + (row % 2)) % size]);
+                weights.Add(weight[((row / 2) + (row % 2)) % size]);
+            }
+
+            for (var row = 0; row < 4; row++)
+            {
+                data.AddRange([1, row % 2]);
+                y.Add(-offset - 50);
+                weights.Add(1.1);
+            }
+
+            var model = plan.FitWeighted(Tensor.Create<double>([.. data], [y.Count, 2]), [.. y], [.. weights], cancellationToken: Token);
+            Assert.Equal([1, 0], model.SplitCounts.ToArray());
+        }
+    }
+
+    [Theory]
     [InlineData(1e300)]
     [InlineData(1e-300)]
     public void VeryLargeAndSmallWeightsStayInRange(double size)

@@ -132,8 +132,20 @@ internal static class CloglogKernels
         }
     }
 
+    /// <summary>Gets the predictor x at which the probability has these log odds t. Then r = ln(1 + exp(t)).</summary>
+    internal static double PredictorAtLogOdds(double logOdds) => logOdds switch
+    {
+        // Here r agrees with exp(t) to double precision.
+        < -37 => logOdds,
+        <= 0 => Math.Log(VectorFunctions.LogOnePlus(Math.Exp(logOdds))),
+        _ => Math.Log(logOdds + VectorFunctions.LogOnePlus(Math.Exp(-logOdds))),
+    };
+
     // Below −37 the correction to ln(r) is about −r/2, smaller than a rounding error even before r underflows.
-    private static double LogSuccess(double x, double rate) => x < -37 ? x : BinomialKernels.LogOneMinusExp(-rate);
+    internal static double LogSuccess(double x, double rate) => x < -37 ? x : BinomialKernels.LogOneMinusExp(-rate);
+
+    /// <summary>Gets the slope of the log probability of success.</summary>
+    internal static double LogSlope(double x, double rate) => LogSlope(x, rate, 1, 1);
 
     // r / (exp(r) − 1). For large r the denominator can overflow while the weighted slope still fits.
     private static double LogSlope(double x, double rate, double weight, double count)

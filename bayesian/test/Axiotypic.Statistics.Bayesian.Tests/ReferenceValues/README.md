@@ -306,6 +306,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 | `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `inverseGammaPrior`, `inverseGammaData` | Log density and derivatives for shape, scale and any free coordinate | Values from the smallest to the largest `double`, shapes from 1e-300 to 1e300, and values close to the mean at large shapes |
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
 | `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
@@ -380,6 +381,10 @@ The same factor of 16 × ε applies to these distributions:
   and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
   and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
   the digamma by a logarithm, bounded by 1/a.
+- For inverse gamma shape a, scale b and value x, set z = b / x. The scales are those of the gamma distribution, with one
+  change. The density is flat at z = a, so for a prior near the mean the rounding of the log mean counts only through its
+  square. `density` in the JSON is the log density of x itself, without the change of variables. The tests compare it
+  within 10⁻¹², relative to its size.
 - For Student t, let t be the distance from the center in units of scale, ν the degrees of freedom, and
   `p = t² / (ν + t²)`. The log density scale includes the logs of ν and the scale, `(ν + 1) ln(1 + t²/ν)` and any
   change of variables. For the derivative with respect to ν, use `1/(ν (1 + ν))` for the peak and
@@ -778,7 +783,83 @@ runs from the 5th to the 95th percentile of the posterior.
 The C07 slope standard error from centered information is 0.10823652. The printed 0.1073 still needs reconciliation.
 The C40 recruitment counts are invented. C42 checks inversion on the six synthetic profiles with the age by injury type
 interaction from the prior checks. The original 300 trauma rows, their coding and the case-specific comparisons still
-need verification and clearance. These tests do not qualify the book's trauma results or the C41 influence measures.
+need verification and clearance. These tests do not qualify the book's trauma results.
+
+## What one flight or one prior changes
+
+`flight_sensitivity.py` calculates what the [LaunchRisk sample](../../../samples/LaunchRisk/README.md) estimates. It
+covers the evidence for three links, the effect of each of the 23 flights and the effect of each part of the prior. The
+flights, case numbers and links are those of the [section above](#flight-data-and-case-numbers). The script uses no random
+numbers and takes less than a minute. The .NET tests read its results from
+[`flight_sensitivity.json`](flight_sensitivity.json).
+
+```shell
+uv run --locked flight_sensitivity.py
+```
+
+### How the script integrates
+
+The stated prior has independent Beta(1, 0.577) and Beta(0.577, 1) chances at 55 and 75 °F. The script adds up the
+posterior over equal steps in the log odds of each chance, from −70 to 70. There the integrand is smooth and falls to zero
+on both sides, so the error of the sum falls exponentially with the step. The script stops unless these agree:
+
+- Steps of 0.2 and 0.25 for the evidence, slopes and divergences, within a relative 1e-10.
+- The sums and a Gauss–Legendre rule on the unit square, within 2e-6. This rule uses other points and another change of
+  variable. It converges more slowly, so its limit is wider.
+- Steps of 0.4 and 0.6 for the prior checks, within 1e-6. Steps of 0.25 and 0.35 for the number of events, within 1e-10.
+
+### What it calculates
+
+Let f be the chance of what happened on one flight. Write "all" for the posterior of every flight and "rest" for the
+posterior without that one. The ratio of the two densities is f / F, where F is the average of f over the rest. F is also
+the ratio of the two evidences. The Kullback-Leibler divergences are
+
+```text
+all to rest = average of ln(f) over all − ln(F)
+rest to all = ln(F) − average of ln(f) over the rest
+```
+
+The predicted divergence adds the Bernoulli divergence of the mean chances over the 23 temperatures. `unlikelyData` is
+the chance that a new set of results from the prior has no more evidence than the real set, as in
+[Box (1980)](https://doi.org/10.2307/2982063). Flights at one temperature are exchangeable, so the script sums over the
+number of events at each of the 16 temperatures. A tie counts. `priorEvents` and `posteriorEvents` are the chances of 0
+to 23 events.
+
+| Link | Evidence | Ratio to logit | Without case 18 | Ratio | All to rest, case 18 | Rest to all | `unlikelyData` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Logit | 4.33500e-6 | 1 | 5.99632e-5 | 1 | 0.31862 | 0.39126 | 0.56151 |
+| Probit | 4.72615e-6 | 1.09023 | 7.03746e-5 | 1.17363 | 0.36762 | 0.48106 | 0.58010 |
+| Complementary log-log | 6.12539e-6 | 1.41301 | 6.84800e-5 | 1.14203 | 0.22570 | 0.26171 | 0.60348 |
+
+### Six profiles with exact answers
+
+C42 needs trauma records that we are not cleared to use. `profiles` replaces them with 300 invented records, all at the
+six profiles of the prior. With a logit link, each chance then keeps a beta posterior of its own. The means and both
+divergences have exact formulas, which the script evaluates with mpmath at 40 digits.
+
+### Tests and tolerances
+
+- [`FlightIntegralTests`](../FlightIntegralTests.cs) compares the grid of the sample. Allow 1e-10 plus 1e-8 of the value.
+- [`SplitTTests`](../SplitTTests.cs) compares weighted draws from a split t distribution
+  ([Geweke, 1989](https://doi.org/10.2307/1913710)). A conjugate example has an exact total, mode and curvature. Other
+  tests require a refusal for a saddle, a flat top, a ridge, unstable weights and a missed precision.
+- [`OmissionTests`](../OmissionTests.cs) refits without each flight, compares the weights of leave-one-out scores and
+  leaves out each part of the prior.
+- [`ProfileOmissionTests`](../ProfileOmissionTests.cs) does the same for the six profiles.
+- [`LinkEvidenceTests`](../LinkEvidenceTests.cs) compares `EstimateEvidence` and checks what it refuses.
+
+Allow four standard errors for a single simulated result, as in the
+[review of simulations](../../../../docs/categorical-models-checks.md). Allow five in a test with many comparisons. If the
+errors are right, 100 comparisons all pass a limit of five with a chance above 0.9999. A wrong prior and a missing
+Jacobian must each miss by more than ten.
+
+### Outstanding comparisons for C41 to C44
+
+- The book gives about 0.58 for Box's global check from simulation. The exact value for the logit is 0.5615. A simulation
+  of 600 sets has a standard error of 0.02, so the two may agree, but we do not know how many sets the book used.
+- We do not know the definition behind the book's local checks near 0.43 and 0.37, so no test compares them. The tests
+  check the chance of each result from the other flights instead.
+- The trauma diagnostics near 0.55, 0.51 and 0.30 for cases 52, 232 and 173 need the original records.
 
 ## Workflow batches
 
