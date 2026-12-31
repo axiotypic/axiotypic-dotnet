@@ -160,6 +160,15 @@ public sealed class KruskalWallisTestTests
     }
 
     [Fact]
+    public void MoreValuesThanAnInt32CanCountAreRefused()
+    {
+        // One array in every place gives 2¹⁶ × 2¹⁵ = 2³¹ values, one more than the limit, in little memory.
+        var sample = new byte[1 << 16];
+        var samples = Enumerable.Repeat(sample, 1 << 15).ToArray();
+        Assert.Throws<OverflowException>(() => KruskalWallisTest.IndependentSamples(samples));
+    }
+
+    [Fact]
     public void SamplesThatTheTestCannotTakeAreRefused()
     {
         Assert.Throws<NumericsArgumentException>("samples", () => KruskalWallisTest.IndependentSamples<double>([[1, 2]]));

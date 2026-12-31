@@ -11,14 +11,17 @@ namespace Axiotypic.Statistics;
 /// <summary>The Kruskal-Wallis test, which compares several independent samples by the ranks of their values.</summary>
 /// <remarks>
 /// <para>
-/// The null hypothesis is that every sample comes from the same distribution. A small p-value is evidence that values in
-/// at least one population tend to be larger than in another. It does not say which, so it does not replace a comparison
-/// of each pair.
+/// The null hypothesis is that every sample comes from the same distribution. A small p-value is evidence against that. It
+/// does not say which samples differ, so it does not replace a comparison of each pair.
 /// </para>
 /// <para>
-/// The test compares medians only if the distributions have the same shape and spread. Otherwise it can reject although
-/// the medians are equal. The observations must be independent, so do not use it for repeated measurements of the same
-/// subjects.
+/// If the distributions have similar shapes and spreads, a small p-value also points to larger values in at least one
+/// population than in another. If the spreads differ, the test can reject too often although no population tends to have
+/// larger values, above all if the smallest samples have the widest spread. For the same reason, it compares medians only
+/// if the shapes and spreads are the same.
+/// </para>
+/// <para>
+/// The observations must be independent, so do not use the test for repeated measurements of the same subjects.
 /// </para>
 /// </remarks>
 public static class KruskalWallisTest
