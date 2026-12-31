@@ -274,10 +274,11 @@ bounds (90% by default) and Monte Carlo standard error of the mean.
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
 lengths. Split R-hat compares pooled and within-chain variation. The
 [ESS calculation](https://mc-stan.org/docs/2_40/reference-manual/analysis.html#estimation-of-effective-sample-size) uses
-paired autocorrelations with Geyer's initial monotone sequence. It adds pairs up to the first one that is not positive.
-`ess_mean` in R's `posterior` also stops a few lags before the end of each half chain, so the two can differ when chains
-are short or mix slowly. Anticorrelation can give ESS above the draw count. The cap is N log₁₀ N for N draws after
-splitting. With weights, `EffectiveSampleSize` estimates precision for a self-normalized weighted mean using
+paired autocorrelations with Geyer's initial monotone sequence. It stops at the first pair whose sum is zero or negative.
+If the autocorrelation at that pair's even lag is positive, it counts once. `ess_mean` in R's `posterior` also stops a
+few lags before the end of each half chain, so the two can differ when chains are short or mix slowly. Anticorrelation
+can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize`
+estimates precision for a self-normalized weighted mean using
 [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
 ordinary split estimate when each chain has at least four draws.
 
