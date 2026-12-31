@@ -99,6 +99,13 @@ internal sealed class MarginModel
         // Each margin has its log targets. The largest sets the space for peaks and two-double sums.
         var bytes = (sizeof(double) * ((2 * rows) + cells + totals + (3L * largest)))
             + (sizeof(int) * (rows * (1L + _sets.Length) + _sets.Length)) + rows + (2 * totals);
+        if (_isComplete && _problem.NeedsOffsetReduction)
+        {
+            // A finite double has at most 2,098 bits in units of double.Epsilon. Each subtraction can
+            // add one bit per margin. Count the integer, its digits in 64-bit words and the first indices.
+            var words = (2098L + _sets.Length + 63) / 64;
+            bytes += rows * (16 + sizeof(long) * words) + (long)sizeof(int) * largest;
+        }
         if (_isComplete || rows == 0)
             return bytes <= long.MaxValue ? (long)bytes : null;
 

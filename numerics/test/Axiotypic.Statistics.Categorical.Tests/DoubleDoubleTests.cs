@@ -23,6 +23,8 @@ public sealed class DoubleDoubleTests
             var (first, second) = (Exact(left), Exact(right));
             Near(first + second, Exact(left + right), BigInteger.Abs(first) + BigInteger.Abs(second));
             Assert.Equal(left + (DoubleDouble)right.High, left.Add(right.High));
+            var sum = left.Add(right.High, out var remainder);
+            Assert.Equal(first + Exact(right.High), Exact(sum) + Exact(remainder));
             Assert.Equal(left + (DoubleDouble)(-left.High), left.Add(-left.High));
             Near(first - second, Exact(left - right), BigInteger.Abs(first) + BigInteger.Abs(second));
             Near(first * second, Exact(left * right) * One);

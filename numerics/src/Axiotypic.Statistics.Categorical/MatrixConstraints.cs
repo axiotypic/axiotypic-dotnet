@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
@@ -119,12 +120,12 @@ internal static class MatrixConstraints
     }
 
     // At this spacing a single update can lose more than the default tolerance on the log scale.
-    internal static bool NeedsReduction(ReadOnlySpan<double> logs)
+    internal static bool NeedsReduction(ReadOnlySpan<double> logs, CellMask? support = null)
     {
-        foreach (var log in logs)
+        for (var i = 0; i < logs.Length; i++)
         {
-            var size = Math.Abs(log);
-            if (!(Math.BitIncrement(size) - size <= IpfOptions.DefaultTolerance))
+            var size = Math.Abs(logs[i]);
+            if (!(Math.BitIncrement(size) - size <= IpfOptions.DefaultTolerance) && (support is null || support[i]))
                 return true;
         }
 

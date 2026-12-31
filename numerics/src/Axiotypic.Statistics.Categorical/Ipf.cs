@@ -139,6 +139,10 @@ public static class Ipf
     {
         var (rank, correction, basis) = model.Solve(cancellationToken);
         var cycle = new MarginCycle(problem, cells, slices, basis, cancellationToken);
+        // At convergence each partial residual is at most twice the grand total in magnitude. The low
+        // part and the rounding error of the high part are each within a few units of 2^-53 of that
+        // total. Allow 64 times 2^-106 per addition to decide when to check for lost low parts.
+        var allowance = Math.ScaleB(cells.Length * (double)problem.Margins[0].Total, -100);
         var history = new List<double>();
         while (true)
         {
@@ -147,6 +151,11 @@ public static class Ipf
             history.Add(check.Scaled);
             var change = correction * check.Absolute;
             var converged = check.Scaled <= options.Tolerance && check.Smallest > change;
+            if (converged && check.Smallest <= correction * (check.Absolute + allowance))
+            {
+                change = correction * cycle.ErrorBound(cancellationToken);
+                converged = check.Smallest > change;
+            }
             if (!converged && history.Count < options.MaxSweeps && double.IsFinite(check.Scaled))
                 continue;
 

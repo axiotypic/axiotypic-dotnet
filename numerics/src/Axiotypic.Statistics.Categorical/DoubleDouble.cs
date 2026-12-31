@@ -28,6 +28,14 @@ internal readonly record struct DoubleDouble(double High, double Low)
         return Normalize(high, Low + low);
     }
 
+    // The two returned parts and the remainder add up to the exact sum.
+    internal DoubleDouble Add(double value, out double remainder)
+    {
+        var (high, low) = Sum(High, value);
+        (low, remainder) = Sum(Low, low);
+        return Sum(high, low);
+    }
+
     public static DoubleDouble operator -(DoubleDouble value) => new(-value.High, -value.Low);
 
     public static DoubleDouble operator -(DoubleDouble left, DoubleDouble right) => left + -right;

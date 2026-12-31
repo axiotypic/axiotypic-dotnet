@@ -223,6 +223,40 @@ public sealed class IpfTests
     }
 
     [Fact]
+    public void AShiftOnExcludedCellsNeedsNoExtraWorkspace()
+    {
+        var a = Axis("a", 2);
+        var b = Axis("b", 2);
+        CountTable[] margins = [CountTable.Create([a], [2, 0]), CountTable.Create([b], [1, 1])];
+        var support = CellMask.Create([true, true, false, false]);
+        var plain = Regular(Ipf.Fit(MarginProblem.Create([a, b], margins, support)));
+        var shifted = MarginProblem.Create([a, b], margins, support, Offset.Fixed([0, 0, 1e36, -1e36]));
+        var fit = Regular(Ipf.Fit(shifted, new IpfOptions { MaxWorkspaceBytes = plain.EstimatedWorkspaceBytes }, Token));
+        AllNear([1, 1, 0, 0], fit.FittedCounts);
+    }
+
+    [Fact]
+    public void RemovingTwoLargeOffsetsKeepsTheInteractionInEitherOrder()
+    {
+        var a = Axis("a", 2);
+        var b = Axis("b", 2);
+        var c = Axis("c", 2);
+        var ab = CountTable.Create([a, b], [2, 2, 2, 2]);
+        var ac = CountTable.Create([a, c], [2, 2, 2, 2]);
+        var bc = CountTable.Create([b, c], [2, 2, 2, 2]);
+        // The shifts depend only on b and c. The product of the four high counts divided by that of
+        // the other four is 4, and each high count and low count sum to 2.
+        var offset = Offset.Fixed([1e36, 1e18, 0, Math.Log(4), 1e36, 1e18, 0, 0]);
+        var low = 2 / (1 + Math.Sqrt(2));
+        var high = 2 - low;
+        foreach (var margins in new CountTable[][] { [ab, ac, bc], [bc, ac, ab] })
+        {
+            var fit = Regular(Ipf.Fit(MarginProblem.Create([a, b, c], margins, offset: offset)));
+            AllNear([high, low, low, high, low, high, high, low], fit.FittedCounts);
+        }
+    }
+
+    [Fact]
     public void AColumnShiftCancelsWhenRowsStartAtDifferentColumns()
     {
         TableAxis[] axes = [Axis("a", 2), Axis("b", 3)];

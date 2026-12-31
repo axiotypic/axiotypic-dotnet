@@ -38,8 +38,9 @@ public sealed record IpfOptions
     /// <remarks>
     /// If the possible cells are not every combination of some levels, the fit needs a design matrix to count
     /// parameters and may need an exact check of dependent totals. As in <see cref="SupportOptions.MaxWorkspaceBytes"/>,
-    /// the estimate omits extra digits of large integers. The error history takes about eight bytes per completed
-    /// sweep outside the estimate.
+    /// the estimate omits extra digits of large integers in that check. For a complete table it includes the digits
+    /// needed to subtract large offsets exactly. The error history takes about eight bytes per completed sweep
+    /// outside the estimate.
     /// </remarks>
     public long MaxWorkspaceBytes { get; init; } = LogLinearOptions.DefaultMaxWorkspaceBytes;
 

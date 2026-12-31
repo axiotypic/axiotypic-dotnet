@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 
@@ -50,36 +52,36 @@ internal sealed class MarginCycle
         var largest = problem.Margins.Max(margin => margin.Counts.Length);
         _sums = new DoubleDouble[largest];
         _peaks = new double[largest];
-        if (problem.Offset is not null && MatrixConstraints.NeedsReduction(_logMeans))
+        if (problem.NeedsOffsetReduction)
         {
             // With impossible cells, different slices can start at different levels of the other axes.
             // Use the rank calculation's basis to remove all the model terms together in that case.
             if (basis is null)
-                ReduceOffset();
+                ReduceOffset(cancellationToken);
             else if (!MatrixConstraints.ReduceOffset(basis, _logMeans, cancellationToken))
                 Array.Fill(_logMeans, double.NaN);
         }
     }
 
-    // Any constant within a slice is already part of the model. Subtract the first offset in each slice before
-    // fitting, so that adding a small adjustment to a large offset cannot erase an association. Use the idle counts
-    // to keep the low parts until all the large terms have canceled.
-    private void ReduceOffset()
+    // In a complete table the first cell of each slice sets the omitted axes to their first levels.
+    // Subtracting its offset removes a model term. Several shifts of different sizes can cancel only
+    // after the last subtraction, so keep whole multiples of double.Epsilon until then.
+    private void ReduceOffset(CancellationToken cancellationToken)
     {
-        for (var margin = 0; margin < _slices.Length; margin++)
+        var offsets = Array.ConvertAll(_logMeans, ExactDouble.InSubnormalUnits);
+        var first = new int[_sums.Length];
+        foreach (var slices in _slices)
         {
-            var slices = _slices[margin];
-            _sums.AsSpan(0, _logTargets[margin].Length).Fill(double.NaN);
-            for (var i = 0; i < slices.Length; i++)
-            {
-                var log = new DoubleDouble(_logMeans[i], _means[i]);
-                ref var first = ref _sums[slices[i]];
-                if (double.IsNaN(first.High))
-                    first = log;
-                (_logMeans[i], _means[i]) = log - first;
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            // Visit the first cell last so its offset is available to the rest of the slice.
+            for (var i = slices.Length - 1; i >= 0; i--)
+                first[slices[i]] = i;
+            for (var i = slices.Length - 1; i >= 0; i--)
+                offsets[i] -= offsets[first[slices[i]]];
         }
 
+        for (var i = 0; i < offsets.Length; i++)
+            _logMeans[i] = ExactDouble.DivideInSubnormalUnits(offsets[i], BigInteger.One);
         if (MatrixConstraints.NeedsReduction(_logMeans))
             Array.Fill(_logMeans, double.NaN);
     }
@@ -156,6 +158,41 @@ internal sealed class MarginCycle
         }
 
         return new MarginCheck(absolute, scaled, worstMargin, worstCell, TensorPrimitives.Min<double>(_means));
+    }
+
+    // Near a forced zero, even a loss in the low part could hide the whole discrepancy. Repeat the
+    // check with an upper bound on the discarded pieces for each total. Reuse the idle peak buffer.
+    internal double ErrorBound(CancellationToken cancellationToken)
+    {
+        double bound = 0;
+        for (var margin = 0; margin < _slices.Length; margin++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var targets = _problem.Margins[margin].Counts;
+            var losses = _peaks.AsSpan(0, targets.Length);
+            losses.Clear();
+            for (var i = 0; i < targets.Length; i++)
+                _sums[i] = -DoubleDouble.FromInt64(targets[i]);
+            var slices = _slices[margin];
+            for (var i = 0; i < slices.Length; i++)
+            {
+                var j = slices[i];
+                _sums[j] = _sums[j].Add(_means[i], out var lost);
+                if (lost != 0)
+                    losses[j] = Math.BitIncrement(losses[j] + Math.Abs(lost));
+            }
+
+            for (var i = 0; i < targets.Length; i++)
+            {
+                var error = Math.Abs(_sums[i].High);
+                if (_sums[i].Low != 0)
+                    error = Math.BitIncrement(error);
+                if (losses[i] != 0)
+                    error = Math.BitIncrement(error + losses[i]);
+                bound = Math.Max(bound, error);
+            }
+        }
+        return bound;
     }
 
     // Divide each total's counts by their maximum before leaving the log scale.

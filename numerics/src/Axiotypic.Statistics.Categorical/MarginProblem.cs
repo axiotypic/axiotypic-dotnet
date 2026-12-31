@@ -25,6 +25,7 @@ public sealed class MarginProblem
         Support = support;
         PossibleCells = possibleCells;
         Offset = offset;
+        NeedsOffsetReduction = offset is not null && MatrixConstraints.NeedsReduction(offset.Values, support);
     }
 
     /// <summary>Gets the axes of the full table. The last one varies fastest.</summary>
@@ -40,6 +41,8 @@ public sealed class MarginProblem
     public Offset? Offset { get; }
 
     internal int PossibleCells { get; }
+
+    internal bool NeedsOffsetReduction { get; }
 
     /// <summary>Describes a model by its margins.</summary>
     /// <param name="axes">The axes of the full table. The last one varies fastest.</param>

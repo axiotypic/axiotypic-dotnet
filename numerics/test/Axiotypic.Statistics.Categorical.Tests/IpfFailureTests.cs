@@ -121,6 +121,22 @@ public sealed class IpfFailureTests
         Assert.True(diagnostics.SmallestFittedCount <= diagnostics.LargestCorrection);
     }
 
+    [Fact]
+    public void CancellationInAMarginCannotHideAForcedZero()
+    {
+        // The second row needs the whole first column. Its three fitted counts round to a total of one,
+        // but the first cell must still be zero.
+        TableAxis[] axes = [Axis("a", 2), Axis("b", 2), Axis("c", 3)];
+        CountTable[] margins = [CountTable.Create([axes[0]], [1, 1]), CountTable.Create([axes[1]], [1, 1])];
+        var mask = CellMask.Create([true, false, false, true, true, true, true, true, true, false, false, false]);
+        var offset = Offset.Fixed([-100, 0, 0, 0, 0, Math.Log(11), 0, 0, Math.Log(11), 0, 0, 0]);
+        var problem = MarginProblem.Create(axes, margins, mask, offset);
+        var diagnostics = Failure(Ipf.Fit(problem, new IpfOptions { MaxSweeps = 2 }, Token),
+            MarginFitError.NotConverged).Diagnostics!;
+        Assert.True(diagnostics.SmallestFittedCount > 0);
+        Assert.True(diagnostics.LargestCorrection >= diagnostics.SmallestFittedCount);
+    }
+
     [Theory]
     [InlineData(100, 0.05)]
     [InlineData(2_000_000_000_000, IpfOptions.DefaultTolerance)]
@@ -207,11 +223,18 @@ public sealed class IpfFailureTests
     }
 
     [Fact]
-    public void OffsetsBeyondTheRangeOfTheirDifferencesStopTheFit()
+    public void OnlyAnOffsetStillOutOfRangeAfterReductionStopsTheFit()
     {
         TableAxis[] axes = [Axis("a", 2), Axis("b", 2)];
         CountTable[] margins = [CountTable.Create([axes[0]], [4, 6]), CountTable.Create([axes[1]], [5, 5])];
-        var offset = Offset.Fixed([1.5e308, -1.5e308, 1.5e308, -1.5e308]);
+        // The difference between the column shifts overflows a double but cancels in the second margin.
+        var shifts = Offset.Fixed([1.5e308, -1.5e308, 1.5e308, -1.5e308]);
+        var fit = Regular(Ipf.Fit(MarginProblem.Create(axes, margins, offset: shifts)));
+        BoundaryFitTests.AllNear([2, 2, 3, 3], fit.FittedCounts);
+        var budget = new IpfOptions { MaxWorkspaceBytes = fit.EstimatedWorkspaceBytes - 1 };
+        Failure(Ipf.Fit(fit.Problem, budget, Token), MarginFitError.WorkspaceLimit);
+
+        var offset = Offset.Fixed([1.5e308, -1.5e308, -1.5e308, 1.5e308]);
         var diagnostics = Failure(Ipf.Fit(MarginProblem.Create(axes, margins, offset: offset)),
             MarginFitError.NotConverged).Diagnostics!;
         Assert.Equal(1, diagnostics.Sweeps);
