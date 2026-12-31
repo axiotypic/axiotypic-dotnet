@@ -222,7 +222,7 @@ public sealed class GracePeriodTests
     {
         ArgumentNullException.ThrowIfNull(processes);
         var tree = processes.Split(' ').Select(process => Array.ConvertAll(process.Split(','), int.Parse))
-            .Select(numbers => new LinuxProcess(numbers[0], numbers[1], numbers[2], numbers[3], State: 'T', Threads: 1, Held: 0, Handled: 0)).ToList();
+            .Select(numbers => new LinuxProcess(numbers[0], numbers[1], numbers[2], numbers[3], State: 'T', Flags: 0, Threads: 1, Held: 0, Ignored: 0, Handled: 0)).ToList();
 
         Assert.Equal(expected, string.Join(' ', LinuxProcessTree.SortGroups(tree)));
     }
@@ -266,6 +266,23 @@ public sealed class GracePeriodTests
         Assert.Equal(0, program.ExitCode);
     }
 
+    [Fact]
+    public async Task A_signal_that_is_held_back_is_waiting()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows which signals are waiting.");
+        using var program = StartTool("start-holding-signals", "sleep", "30");
+        var sleeper = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        Assert.False(LinuxProcess.IsSignalWaiting(sleeper, Terminate));
+
+        Assert.True(UnixSignal.Send(sleeper, Terminate));
+
+        Assert.True(LinuxProcess.IsSignalWaiting(sleeper, Terminate));
+        Assert.False(LinuxProcess.IsSignalWaiting(sleeper, Terminate - 1));
+        program.Kill(entireProcessTree: true);
+        await TestProgram.AssertEndedAsync(sleeper);
+        Assert.False(LinuxProcess.IsSignalWaiting(sleeper, Terminate + 1));
+    }
+
     // Some programs that look after others never let signals through, and wait for them in another way. One in a session of its
     // own still runs when this first looks, which shows that it sleeps. Another has stopped with the program, and has to go on
     // for a moment to show it.
@@ -289,6 +306,96 @@ public sealed class GracePeriodTests
         Assert.True(TestProgram.IsRunning(sleeper));
         _ = LinuxProcessTree.Kill(program, below.Processes);
         await TestProgram.AssertEndedAsync(sleeper);
+    }
+
+    // The pause reaches a process whose start is under way, but the signal to go on does not. So a process whose start takes
+    // longer than the run waits for it used to stay paused, and the run and the program that started it waited for it until the
+    // grace period was over. Such a process has not run yet. A program that ignores the request gets the time that it is given,
+    // and so does what the program starts to clean up. No start can be held up like that without special rights, so here the
+    // new process stops itself.
+    [Theory]
+    [InlineData("kill -STOP $$; echo went on", false, false)]
+    [InlineData("trap '' TERM; kill -STOP $$; echo went on", false, true)]
+    [InlineData("sleep 0.3; echo went on", false, true)]
+    [InlineData("kill -STOP $$; echo went on", true, false)]
+    public async Task What_was_paused_before_it_ran_does_not_hold_up_the_stop(string script, bool hasOwnSession, bool goesOn)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
+        var command = hasOwnSession
+            ? new ProcessCommand("/bin/sh", ["-c", "setsid \"$0\" \"$1\" & wait", TestProgram.FullPath, $"start-held-up:{script}"])
+            : TestProgram.Command($"start-held-up:{script}");
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(command, s_long));
+
+        Assert.Equal(goesOn ? ["ready", "went on", "clean"] : ["ready", "clean"], Lines(exception.Result).Where(line => !line.StartsWith("id ", StringComparison.Ordinal)));
+        Assert.False(exception.Result.IsStopIncomplete);
+        await TestProgram.AssertEndedAsync(TestProgram.Ids(exception.Result));
+    }
+
+    // The starter has ended and nothing else shows where the new process came from. It used to stay paused for good.
+    [Fact]
+    public async Task What_was_paused_before_it_ran_is_found_after_its_starter_has_ended()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
+        using var program = StartTool("start-held-up-and-leave:kill -STOP $$");
+        Assert.Equal("ready", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+
+        using var unfinished = new UnfinishedStarts();
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _, unfinished));
+
+        var paused = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        await program.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(s_long, TestContext.Current.CancellationToken);
+        Assert.True(TestProgram.IsRunning(paused));
+        Assert.True(unfinished.End());
+        await TestProgram.AssertEndedAsync(paused);
+        Assert.False(unfinished.End());
+    }
+
+    // The limit used to count only the time between two looks at the process, and not the looks, which take far longer. One second
+    // was then more than a minute.
+    [Fact]
+    public async Task What_is_held_up_while_it_holds_back_signals_goes_on_no_longer_than_the_limit()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
+        using var program = StartTool("start-held-up:true");
+        Assert.Equal("ready", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        var watch = Stopwatch.StartNew();
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, holdLimit: TimeSpan.FromSeconds(1), out _));
+
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1), s_long);
+        Assert.Contains("clean", await ReadToEndAsync(program));
+    }
+
+    // A new process is a copy of the shell until it runs its program. The function of the shell for the request used to take it
+    // there, and the program never got it. This copy waits for the request, so it does not matter when it comes.
+    [Fact]
+    public async Task What_took_the_request_before_it_ran_its_program_is_asked_again()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows whether a process has run a program.");
+        const string Copy = "(trap 'asked=1' TERM; echo ready; until [ \"$asked\" ]; do :; done; exec sleep 30) & ";
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("/bin/sh", ["-c", "trap 'echo asked' TERM; " + Copy + "wait $!; wait $!; echo done"]), s_long));
+
+        // The shell also says that the request ended its "sleep", at any time.
+        Assert.Contains("done", Lines(exception.Result));
+        Assert.Equal(0, exception.Result.ExitCode);
+    }
+
+    // The first copy has set up a function of its own, so it runs a program because it was asked. The request could end that one
+    // before it has cleaned up. The second cleans up by itself, and never runs a program.
+    [Theory]
+    [InlineData("(trap 'echo asked; exec sh -c \"sleep 0.3; echo clean\"' TERM; echo ready; " + Loop + ") & wait")]
+    [InlineData("trap : TERM; (trap 'asked=1; echo asked' TERM; echo ready; until [ \"$asked\" ]; do :; done; sleep 0.3; echo clean) & wait $!; wait $!")]
+    public async Task A_copy_that_cleans_up_is_asked_once(string script)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows whether a process has run a program.");
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(new ProcessCommand("/bin/sh", ["-c", script]), s_long));
+
+        // The shell also says that the request ended its "sleep", at any time.
+        Assert.Equal(["ready", "asked", "clean"], Lines(exception.Result).Where(line => line is "ready" or "asked" or "clean"));
     }
 
     // The shell ends at once, and each job is then in a process group without a parent in the session. If a job is still paused

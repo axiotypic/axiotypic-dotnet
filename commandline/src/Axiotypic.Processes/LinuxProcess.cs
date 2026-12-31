@@ -13,13 +13,19 @@ namespace Axiotypic.Processes;
 /// <param name="Group">The number of its process group.</param>
 /// <param name="Session">The number of its session.</param>
 /// <param name="State">What it does, as a letter. If it has threads, this is of the first.</param>
+/// <param name="Flags">What else Linux notes about it, with a bit for each. If it has threads, this is of the first.</param>
 /// <param name="Threads">How many threads it has.</param>
 /// <param name="Held">The signals that it holds back, with a bit for each. If it has threads, this is of the first.</param>
-/// <param name="Handled">The signals that it ignores or has a function for, with a bit for each. Any other has its usual effect.</param>
-internal readonly partial record struct LinuxProcess(int Id, int Parent, int Group, int Session, char State, int Threads, long Held, long Handled)
+/// <param name="Ignored">The signals that it ignores, with a bit for each.</param>
+/// <param name="Handled">The signals that it has a function for, with a bit for each. Any other that it does not ignore has its usual effect.</param>
+internal readonly partial record struct LinuxProcess(
+    int Id, int Parent, int Group, int Session, char State, long Flags, int Threads, long Held, long Ignored, long Handled)
 {
     // The 31 signals that this shows, but for SIGKILL and SIGSTOP, which nothing can hold back.
     private const long AllSignals = 0x7FFF_FFFF & ~(1L << (9 - 1)) & ~(1L << (19 - 1));
+
+    // PF_FORKNOEXEC, which is set until a new process runs a program.
+    private const long HasNoProgram = 0x40;
 
     // Far more than the longest text, which has about 50 numbers.
     private const int MaxLength = 4096;
@@ -43,8 +49,20 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Gro
     /// </summary>
     public bool IsAsleepHoldingSignals => State is 'S' && IsHoldingAll;
 
+    /// <summary>
+    /// Whether it is still a copy of the process that started it. Most then run a program, and Linux forgets the functions for
+    /// signals.
+    /// </summary>
+    public bool IsCopy => (Flags & HasNoProgram) is not 0;
+
     /// <summary>Whether a signal has its usual effect on it, which for most is to end it.</summary>
-    public bool IsOpenTo(int signal) => (Handled & (1L << (signal - 1))) is 0;
+    public bool IsOpenTo(int signal) => ((Ignored | Handled) & (1L << (signal - 1))) is 0;
+
+    /// <summary>Whether it ignores a signal.</summary>
+    public bool IsIgnoring(int signal) => (Ignored & (1L << (signal - 1))) is not 0;
+
+    /// <summary>Whether it has a function for a signal.</summary>
+    public bool IsHandling(int signal) => (Handled & (1L << (signal - 1))) is not 0;
 
     private bool IsHoldingAll => (Held & AllSignals) == AllSignals;
 
@@ -146,6 +164,24 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Gro
         return false;
     }
 
+    /// <summary>Whether a signal was sent to a process as a whole, and has not had its effect yet.</summary>
+    /// <exception cref="IOException">This program has too many files open.</exception>
+    public static bool IsSignalWaiting(int id, int signal)
+    {
+        const string Name = "ShdPnd:";
+        try
+        {
+            var line = File.ReadLines($"/proc/{id}/status").FirstOrDefault(line => line.StartsWith(Name, StringComparison.Ordinal));
+            return ulong.TryParse(line.AsSpan(line is null ? 0 : Name.Length).Trim(), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var waiting) &&
+                (waiting & (1UL << (signal - 1))) is not 0;
+        }
+        catch (Exception exception) when (HasDisappeared(exception) || exception is UnauthorizedAccessException)
+        {
+            // It has ended, or belongs to another user.
+            return false;
+        }
+    }
+
     private static bool HasEnded(char state) => state is 'Z' or 'X' or 'x';
 
     // .NET passes on the system's error number if the process ends between opening and reading the file.
@@ -166,7 +202,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Gro
         }
     }
 
-    /// <summary>Reads the state, parent, group, session, thread count and signals from /proc/[id]/stat.</summary>
+    /// <summary>Reads the state, parent, group, session, flags, thread count and signals from /proc/[id]/stat.</summary>
     internal static LinuxProcess? Parse(int id, ReadOnlySpan<byte> status)
     {
         // A name may contain spaces and parentheses, and its bytes need not be UTF-8.
@@ -176,7 +212,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Gro
             return null;
         }
 
-        // The state is the first field after the name, and the thread count is the eighteenth. The thirtieth to the last one
+        // The state is the first field after the name, the flags are the seventh and the thread count is the eighteenth. The thirtieth to the last one
         // here are the signals that are held back, ignored and handled.
         var rest = status[(end + 1)..];
         Span<Range> fields = stackalloc Range[32];
@@ -197,6 +233,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Gro
             !int.TryParse(rest[fields[1]], CultureInfo.InvariantCulture, out var parent) ||
             !int.TryParse(rest[fields[2]], CultureInfo.InvariantCulture, out var group) ||
             !int.TryParse(rest[fields[3]], CultureInfo.InvariantCulture, out var session) ||
+            !long.TryParse(rest[fields[6]], CultureInfo.InvariantCulture, out var flags) ||
             !int.TryParse(rest[fields[17]], CultureInfo.InvariantCulture, out var threads) ||
             !long.TryParse(rest[fields[29]], CultureInfo.InvariantCulture, out var held) ||
             !long.TryParse(rest[fields[30]], CultureInfo.InvariantCulture, out var ignored) ||
@@ -205,7 +242,7 @@ internal readonly partial record struct LinuxProcess(int Id, int Parent, int Gro
             return null;
         }
 
-        return new LinuxProcess(id, parent, group, session, (char)rest[fields[0]][0], threads, held, ignored | caught);
+        return new LinuxProcess(id, parent, group, session, (char)rest[fields[0]][0], flags, threads, held, ignored, caught);
     }
 
     /// <summary>

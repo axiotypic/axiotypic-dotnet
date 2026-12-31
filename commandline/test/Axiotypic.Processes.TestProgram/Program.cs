@@ -155,7 +155,6 @@ for (var i = 0; i < args.Length; i++)
         case "start-once-resumed":
             using (var resumed = new SemaphoreSlim(0))
             using (var asked = new SemaphoreSlim(0))
-            using (var isHeld = new ManualResetEventSlim())
             using (PosixSignalRegistration.Create(PosixSignal.SIGCONT, _ => resumed.Release()))
             using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
             {
@@ -163,23 +162,13 @@ for (var i = 0; i < args.Length; i++)
                 asked.Release();
             }))
             {
-                var isStarted = false;
+                var (isStarted, isHeld) = (false, false);
                 var holder = Task.Factory.StartNew(
-                    () => Signals.WhileHeld(() =>
-                    {
-                        isHeld.Set();
-                        // It must not sleep, as a thread that starts a process does not.
-                        while (!Volatile.Read(ref isStarted))
-                        {
-                            _ = Thread.Yield();
-                        }
-
-                        return 0;
-                    }),
+                    () => Signals.WhileHeld(() => Signals.SpinUntil(ref isStarted, ref isHeld)),
                     CancellationToken.None,
                     TaskCreationOptions.LongRunning,
                     TaskScheduler.Default);
-                isHeld.Wait();
+                SpinWait.SpinUntil(() => Volatile.Read(ref isHeld));
                 WriteLine(output, "ready");
                 await resumed.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
                 using var started = Process.Start("setsid", ["sleep", "30"]);
@@ -187,6 +176,39 @@ for (var i = 0; i < args.Length; i++)
                 Volatile.Write(ref isStarted, true);
                 await holder.ConfigureAwait(false);
                 await asked.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+            }
+
+            return 0;
+        // Is held up while it starts a program, until it is asked to end. It then runs the script that is the value, and ends after
+        // that. With "leave", it only waits until the script has stopped itself.
+        case "start-held-up":
+        case "start-held-up-and-leave":
+            using (var asked = new SemaphoreSlim(0))
+            using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                asked.Release();
+            }))
+            {
+                using (new HeldUpStart())
+                {
+                    WriteLine(output, "ready");
+                    await asked.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+                }
+
+                using var script = Process.Start("/bin/sh", ["-c", value]);
+                WriteLine(output, $"id {script.Id}");
+                if (step is "start-held-up")
+                {
+                    await script.WaitForExitAsync().ConfigureAwait(false);
+                    WriteLine(output, "clean");
+                    return 0;
+                }
+
+                while (!HeldUpStart.IsAnyThread(script.Id, 'T'))
+                {
+                    await Task.Delay(1).ConfigureAwait(false);
+                }
             }
 
             return 0;

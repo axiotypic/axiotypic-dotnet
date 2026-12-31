@@ -38,20 +38,32 @@ public sealed class LinuxProcessTests
 
     // 2147221247 is every signal but SIGKILL and SIGSTOP, and 16384 is SIGTERM.
     [Theory]
-    [InlineData("S", " 2147221247 0 0 0", true, true)]
-    [InlineData("T", " 2147221247 0 0 0", false, true)]
-    [InlineData("S", " 2147221246 0 0 0", false, true)]
-    [InlineData("S", " 0 16384 0 0", false, false)]
-    [InlineData("S", " 0 0 16384 0", false, false)]
-    [InlineData("S", " 0 8192 32768 0", false, true)]
-    public void A_record_shows_what_a_signal_does(string state, string signals, bool isAsleepHoldingSignals, bool isOpenToRequest)
+    [InlineData("S", " 2147221247 0 0 0", true, false, false)]
+    [InlineData("T", " 2147221247 0 0 0", false, false, false)]
+    [InlineData("S", " 2147221246 0 0 0", false, false, false)]
+    [InlineData("S", " 0 16384 0 0", false, true, false)]
+    [InlineData("S", " 0 0 16384 0", false, false, true)]
+    [InlineData("S", " 0 8192 32768 0", false, false, false)]
+    public void A_record_shows_what_a_signal_does(string state, string signals, bool isAsleepHoldingSignals, bool ignoresRequest, bool handlesRequest)
     {
         var status = $"41 (sleep) {state} 1 41 40 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 5{Memory}{signals}";
 
         var process = Assert.NotNull(LinuxProcess.Parse(41, Encoding.UTF8.GetBytes(status)));
 
         Assert.Equal(isAsleepHoldingSignals, process.IsAsleepHoldingSignals);
-        Assert.Equal(isOpenToRequest, process.IsOpenTo(UnixSignal.Terminate));
+        Assert.Equal(ignoresRequest, process.IsIgnoring(UnixSignal.Terminate));
+        Assert.Equal(handlesRequest, process.IsHandling(UnixSignal.Terminate));
+        Assert.Equal(!ignoresRequest && !handlesRequest, process.IsOpenTo(UnixSignal.Terminate));
+    }
+
+    [Theory]
+    [InlineData(4194304, false)]
+    [InlineData(4194304 + 64, true)]
+    public void A_record_shows_whether_a_process_has_run_a_program(int flags, bool isCopy)
+    {
+        var status = $"41 (sleep) S 1 41 40 0 -1 {flags} 0 0 0 0 0 0 0 0 20 0 1 0 5{Rest}";
+
+        Assert.Equal(isCopy, Assert.NotNull(LinuxProcess.Parse(41, Encoding.UTF8.GetBytes(status))).IsCopy);
     }
 
     [Theory]
