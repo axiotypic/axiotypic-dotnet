@@ -120,7 +120,7 @@ public readonly partial struct Etag
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Etag result)
     {
-        return ValueParser.TryParse<Etag, AsciiString>(s, provider, out result);
+        return ValueParser.TryParseUnderlying<Etag, AsciiString>(s, provider, out result);
     }
 
     /// <summary>
@@ -153,7 +153,7 @@ public readonly partial struct Etag
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<byte> utf8Text, IFormatProvider? provider, out Etag result)
     {
-        return ValueParser.TryParse<Etag, AsciiString>(utf8Text, provider, out result);
+        return ValueParser.TryParseUnderlying<Etag, AsciiString>(utf8Text, provider, out result);
     }
 
     /// <summary>

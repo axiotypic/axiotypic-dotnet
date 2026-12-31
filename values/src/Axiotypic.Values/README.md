@@ -20,6 +20,58 @@ labels longer than 63 characters. Parsing checks syntax only. `TryParse` trims w
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
 converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
 
+## Parse any value type
+
+Generic code can parse a value type through `IParsable<TSelf>` for strings, `ISpanParsable<TSelf>` for spans of
+characters or `IUtf8SpanParsable<TSelf>` for UTF-8. `ValueParser.Parse` and `ValueParser.TryParse` with one type
+argument do the same. Both call the type's own `TryParse`, so they accept the same text and return the same value. They
+also reach an explicit implementation, which you cannot call on the type directly.
+
+```csharp
+static TValue? ReadOrNull<TValue>(string text) where TValue : struct, IParsable<TValue>
+    => TValue.TryParse(text, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+var address = ReadOrNull<EmailAddress>(" reader@example.org "); // reader@example.org
+
+// The same value
+var same = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture);
+```
+
+```fsharp
+let address = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture)
+
+match ValueParser.TryParse<EmailAddress>("not an address", CultureInfo.InvariantCulture) with
+| true, value -> printfn "%O" value
+| false, _ -> printfn "invalid"
+```
+
+When you write a type's own `TryParse`, call `ValueParser.TryParseUnderlying`. It parses the underlying type and checks
+the result, and never calls the type's own parsers. `ValueParser.TryParse` would call your method again without end.
+
+```csharp
+public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ProductName result)
+    => ValueParser.TryParseUnderlying<ProductName, CharSequence>(s.Trim(), provider, out result);
+```
+
+### Update calls written for version 0.27.0
+
+Up to version 0.27.0, `ValueParser.TryParse` and `TryParseString` took two type arguments and ignored the type's own
+parser, so they could disagree with `Parse`. They still work that way, because assemblies built with those versions call
+them, but they are obsolete. So is the UTF-8 `Parse` with two type arguments. Choose the new call by where the old one is:
+
+| Where the call is | New call |
+| --- | --- |
+| Code that uses a value type | `TryParse<TValue>(text, provider, out result)` or `Parse<TValue>(text, provider)` |
+| The value type's own `TryParse` | `TryParseUnderlying<TValue, T>(text, provider, out result)` |
+| UTF-8 text, for a value type that does not implement `IUtf8SpanParsable<TSelf>` | `TryParseUnderlying<TValue, T>(utf8Text, provider, out result)` |
+
+The new methods always take a provider. Pass `null` where the old call had none. In the last case, code that called `Parse`
+can throw `FormatException` when the method returns `false`.
+
+`Parse<TValue>` took only UTF-8 up to version 0.27.0, and now also takes strings and characters. An argument with no type
+of its own, such as `[]` or `default` in C#, no longer compiles. Write `ReadOnlySpan<byte>.Empty`. In F#, annotate a
+parameter whose type the compiler would have to infer from this call.
+
 ## JSON strings and dictionary keys
 
 The string converters for wrappers check the length **after** decoding JSON escapes. For example, a `Label` can hold
