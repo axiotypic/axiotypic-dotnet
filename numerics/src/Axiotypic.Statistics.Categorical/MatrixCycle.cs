@@ -8,6 +8,8 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>One pass over the design and the simultaneous check of the resulting column totals.</summary>
 internal sealed class MatrixCycle
 {
+    private static readonly double s_productThreshold = Math.ScaleB(double.Epsilon, 106);
+
     private readonly SufficientStatistics _problem;
     private readonly double[] _transpose;
     private readonly double[] _targets;
@@ -180,10 +182,21 @@ internal sealed class MatrixCycle
         return Math.Abs(difference.High) / Math.ScaleB(scale, exponent);
     }
 
-    // A nonzero term that rounds to zero could be the entire residual of a boundary equation.
+    // The rounding error of a product can be smaller than double.Epsilon even when the product is nonzero.
     private static DoubleDouble Product(double score, double mean)
     {
         var product = (DoubleDouble)score * mean;
-        return product.High == 0 && score != 0 && mean != 0 ? double.NaN : product;
+        if (Math.Abs(product.High) < s_productThreshold && score != 0 && mean != 0)
+        {
+            if (product.High == 0)
+                return double.NaN;
+
+            // A product has at most 106 significant bits. Lift both parts by that many places and
+            // check that the low part kept the whole remainder. A lost bit can hide a forced zero.
+            var remainder = Math.FusedMultiplyAdd(score, Math.ScaleB(mean, 106), -Math.ScaleB(product.High, 106));
+            if (remainder != Math.ScaleB(product.Low, 106))
+                return double.NaN;
+        }
+        return product;
     }
 }
