@@ -211,7 +211,7 @@ public sealed class SavedTextClassifierTests
 
     // The word, the place in the file, the field and its new value. No value removes the field.
     [Theory]
-    [InlineData("UnknownVersion", "", "version", "3")]
+    [InlineData("UnknownVersion", "", "version", "4")]
     [InlineData("UnknownField", "", "extra", "1")]
     [InlineData("MissingField", "", "labelRule", "")]
     [InlineData("InvalidValue", "", "features", "0")]
