@@ -38,9 +38,9 @@ public sealed class ItemCheckSimulationTests
 
     [Theory]
     [InlineData(ItemModel.Rasch, 3, 3)]
-    [InlineData(ItemModel.Rasch, 12, 4)]
+    [InlineData(ItemModel.Rasch, 8, 4)]
     [InlineData(ItemModel.TwoParameter, 3, 3)]
-    [InlineData(ItemModel.TwoParameter, 12, 4)]
+    [InlineData(ItemModel.TwoParameter, 8, 4)]
     public void AShortTestGivesTheRightNumberOfFalseAlarmsToo(ItemModel model, int items, int asked)
     {
         // The values of the other items take up most of the evidence against an item in a test this short.
