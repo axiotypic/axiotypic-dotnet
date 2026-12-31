@@ -21,11 +21,14 @@ public sealed partial class FrameGroups
         _keys = keys;
         _name = name;
         // A pivot with no identifier columns places all observations in a single row.
-        var ids = keys.Length == 0 ? new int[source.RowCount] : Codes(keys[0]);
+        var (ids, count) = keys.Length == 0
+            ? (new int[source.RowCount], source.RowCount == 0 ? 0 : 1)
+            : Codes(keys[0], null);
+        int[]? next = null;
         for (int i = 1; i < keys.Length; i++)
         {
             // Refine the current groups by the next column without allocating a tuple of cells per row.
-            var next = Codes(keys[i]);
+            (next, _) = Codes(keys[i], next);
             var pairs = new Dictionary<ulong, int>(PairComparer.Instance);
             for (int row = 0; row < ids.Length; row++)
             {
@@ -38,9 +41,10 @@ public sealed partial class FrameGroups
 
                 ids[row] = id;
             }
+
+            count = pairs.Count;
         }
 
-        int count = ids.Length == 0 ? 0 : ids.Max() + 1;
         _offsets = new int[count + 1];
         foreach (int id in ids)
         {
@@ -63,10 +67,10 @@ public sealed partial class FrameGroups
             _members[--_offsets[ids[row]]] = row;
         }
 
-        int[] Codes(int position)
+        (int[] Codes, int Count) Codes(int position, int[]? buffer)
         {
             var series = source[position].Series;
-            return Series.OperationsFor(series).KeyCodes(series, sort: false);
+            return Series.OperationsFor(series).GroupCodes(series, buffer);
         }
     }
 

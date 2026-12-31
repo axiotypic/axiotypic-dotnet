@@ -10,14 +10,10 @@ internal static class InputColumns
 {
     internal static (IReaderField Field, int Ordinal)[] Bind(FrameSchema schema, int width, Func<int, string?> getName)
     {
-        var positions = new Dictionary<string, (int First, int? Second)>(width, StringComparer.Ordinal);
+        var positions = new ColumnNameIndex(width);
         for (int i = 0; i < width; i++)
         {
-            string? name = getName(i);
-            if (name is not null && !positions.TryAdd(name, (i, null)) && positions[name] is { Second: null } match)
-            {
-                positions[name] = (match.First, i);
-            }
+            positions.Add(getName(i), i);
         }
 
         var used = new HashSet<int>();
@@ -47,7 +43,7 @@ internal static class InputColumns
 
         int ResolveName(string source, string destination)
         {
-            if (!positions.TryGetValue(source, out var match))
+            if (!positions.TryFind(source, out var match))
             {
                 throw new ArgumentException(
                     $"The input has no column '{MessageText.Describe(source)}' "
