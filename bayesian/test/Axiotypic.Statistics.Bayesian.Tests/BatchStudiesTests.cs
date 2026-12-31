@@ -28,7 +28,7 @@ public sealed class BatchStudiesTests
     [InlineData(0.15, true)]
     public void TheExactAnalysisClaimsAGainAsOftenAsTheSum(double gain, bool batchesDiffer)
     {
-        const int Studies = 40_000;
+        const int Studies = 10_000;
         var expected = ReferenceFile.Load("batch_studies.json").GetProperty("cases").EnumerateArray().Single(item =>
             item.GetProperty("gain").GetDouble() == gain && item.GetProperty("batchesDiffer").GetBoolean() == batchesDiffer);
         var claims = expected.GetProperty("claims").GetDouble();

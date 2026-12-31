@@ -2217,8 +2217,9 @@ You decide what a size means. Here it is the number of pupils who start in each 
   error. Use another seed to check a result independently.
 - **Compare two analyses with one run each.** Give both runs the same seed, the same sizes and the same `generate`. They
   then analyze the same data, and each report counts its own failures. If one run did both analyses, a study in which one
-  of them failed would have no result for the other either. Do not catch the exception and return null instead, because
-  `GetRate` would then count the failure as a study that missed the goal.
+  of them failed would have no result for the other either. Do not catch the exception and return null instead. The
+  study then counts as completed, so `Missing` stays the same and the rate has no bounds. The goal also gets the null. A
+  goal such as `result => result is { PValue: <= 0.05 }` counts it as a miss, and one that does not expect it can throw.
 - **Let each analysis use one worker.** Several threads call `generate` and `analyze` at the same time, so neither may
   change anything that the calls share. If the analysis itself needs random numbers, as a bootstrap or a Bayesian
   sampler does, give it `study.AnalysisSeed`. Return only what your goals need, because the report keeps every result.

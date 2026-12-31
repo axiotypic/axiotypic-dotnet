@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
@@ -75,6 +76,7 @@ public sealed class TutoringStudiesTests
 
     // The guide to simulated studies shows how to do this for a fit that failed or that you doubt.
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AStudyCanBeAnalyzedAgainOnTheSameData()
     {
         const Scenario Doubtful = Scenario.TargetedCurved;
@@ -93,21 +95,28 @@ public sealed class TutoringStudiesTests
     [Fact]
     public void ACancellationDuringAFitStopsTheRunsAfterItToo()
     {
+        const int Steps = 1000;
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        CancelingTarget? target = null;
         var straight = Simulate(Scenario.RandomCurved, Candidate.Straight, CancelInTheSecondFit, workers: 1, source.Token);
         var flexible = Simulate(Scenario.RandomCurved, Candidate.Flexible, Fit, workers: 1, source.Token);
         Assert.Equal([StudyStatus.Completed, StudyStatus.Canceled, StudyStatus.NotStarted],
             straight.Outcomes.Select(outcome => outcome.Status));
         Assert.Equal(3, flexible.NotStarted);
 
+        // The four starts take only a few steps, so a chain was running. It stopped long before the 4,800 draws of the fit.
+        Assert.InRange(target!.Calls, Steps, 2 * Steps);
+
         Estimate CancelInTheSecondFit(Dataset data, StudyReplicate study, Candidate candidate, CancellationToken token)
         {
-            if (study.Index == 1)
+            if (study.Index != 1)
             {
-                source.Cancel();
+                return Fit(data, study, candidate, token);
             }
 
-            return Fit(data, study, candidate, token);
+            target = new CancelingTarget(CreateModel(data, candidate).Compile(), Steps, source);
+            NutsSampler.Sample(target, Options(study.AnalysisSeed), cancellationToken: token);
+            throw new InvalidOperationException("The fit did not notice the cancellation.");
         }
     }
 
@@ -136,8 +145,11 @@ public sealed class TutoringStudiesTests
     private static Estimate Fit(Dataset data, StudyReplicate study, Candidate candidate, CancellationToken token) =>
         Extract(new(new(Scenario.RandomStraight, 0, candidate, 0, 0), data, 0, Options(study.AnalysisSeed), 0, 0), token);
 
-    private static Estimate Extract(Job job, CancellationToken token) => Experiments.Extract(job,
-        Candidates.Tutoring([.. job.Data.Successes], [.. job.Data.Trials], job.Id.Candidate == Candidate.Flexible), token);
+    private static Estimate Extract(Job job, CancellationToken token) =>
+        Experiments.Extract(job, CreateModel(job.Data, job.Id.Candidate), token);
+
+    private static Model CreateModel(Dataset data, Candidate candidate) =>
+        Candidates.Tutoring([.. data.Successes], [.. data.Trials], candidate == Candidate.Flexible);
 
     private static NutsOptions Options(ulong seed) => new(seed)
     {
@@ -145,4 +157,22 @@ public sealed class TutoringStudiesTests
         TargetAcceptance = 0.9,
         MaxDegreeOfParallelism = 1
     };
+
+    // The density of a model that cancels the run after some steps of the sampler.
+    private sealed class CancelingTarget(CompiledModel model, int steps, CancellationTokenSource source) : ILogDensity
+    {
+        public int CoordinateCount => model.CoordinateCount;
+
+        public int Calls { get; private set; }
+
+        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+        {
+            if (++Calls == steps)
+            {
+                source.Cancel();
+            }
+
+            return model.Evaluate(position, gradient);
+        }
+    }
 }
