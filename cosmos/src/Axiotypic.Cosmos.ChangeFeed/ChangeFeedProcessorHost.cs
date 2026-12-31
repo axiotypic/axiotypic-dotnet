@@ -27,13 +27,14 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChangeFeedProcessorHost> _logger;
 
-    // Copied when the host starts.
-    private ChangeFeedHostOptions? _options;
+    // Shared with the health check, which has to check what this uses.
+    private readonly StartedOptions _startedOptions;
 
     public ChangeFeedProcessorHost(
         string optionsName,
         IServiceProvider serviceProvider,
         IOptionsMonitor<ChangeFeedHostOptions> optionsMonitor,
+        StartedOptions startedOptions,
         IChangeFeedMetrics metrics,
         IHostEnvironment hostEnvironment,
         TimeProvider timeProvider,
@@ -42,6 +43,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         _optionsName = optionsName;
         _serviceProvider = serviceProvider;
         _optionsMonitor = optionsMonitor;
+        _startedOptions = startedOptions;
         _metrics = new GuardedChangeFeedMetrics(metrics, logger);
         _hostEnvironment = hostEnvironment;
         _timeProvider = timeProvider;
@@ -66,13 +68,13 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
                 [ChangeFeedHostOptionsValidation.DescribeRename(_optionsName, options.ProcessorName)]);
         }
 
-        _options = options;
+        _startedOptions.Value = options;
         return base.StartAsync(cancellationToken);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var options = _options!;
+        var options = _startedOptions.Value!;
 
         if (!options.Enabled)
         {

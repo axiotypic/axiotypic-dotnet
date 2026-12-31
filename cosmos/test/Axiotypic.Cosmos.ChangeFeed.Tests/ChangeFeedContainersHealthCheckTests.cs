@@ -2,8 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Net;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -208,6 +210,97 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
     public void Dispose()
     {
         _gateway.Dispose();
+    }
+
+    [Theory]
+    [InlineData("disabled")]
+    [InlineData("container")]
+    [InlineData("client")]
+    [InlineData("quarantine")]
+    public async Task ChecksWhatTheRunningProcessorUses(string change)
+    {
+        AddContainers(except: "quarantine");
+        _gateway.Write("orders", """{ "id": "before", "partition": "p" }""");
+        var changed = false;
+
+        using var client = _gateway.CreateClient();
+        using var host = CreateHost(client, options =>
+        {
+            if (changed)
+            {
+                options.Enabled = change is not "disabled";
+                options.SourceContainerName = change is "container" ? "missing" : options.SourceContainerName;
+                options.QuarantineContainerName = change is "quarantine" ? "missing" : options.QuarantineContainerName;
+                options.CosmosClientKey = change is "client" ? "missing" : null;
+            }
+        });
+        var recorder = host.Services.GetRequiredService<ItemRecorder>();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TestHost.WaitUntilAsync(() => recorder.Items.Count == 1);
+
+        changed = true;
+        _ = host.Services.GetRequiredService<IOptionsMonitorCache<ChangeFeedHostOptions>>()
+            .TryRemove(TestHost.ProcessorName);
+        var entry = await CheckAsync(host);
+
+        // The processor still runs as it started, so what it lacks is still reported, and nothing else is.
+        _gateway.Write("orders", """{ "id": "after", "partition": "p" }""");
+        await TestHost.WaitUntilAsync(() => recorder.Items.Count == 2);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Unhealthy, entry.Status);
+        Assert.Contains("'quarantine'", entry.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("'missing'", entry.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AProcessorThatStartedDisabledStaysHealthyUntilARestart()
+    {
+        var enabled = false;
+        using var host = CreateHost(client: null, options => options.Enabled = enabled);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        enabled = true;
+        _ = host.Services.GetRequiredService<IOptionsMonitorCache<ChangeFeedHostOptions>>()
+            .TryRemove(TestHost.ProcessorName);
+        var entry = await CheckAsync(host);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, entry.Status);
+        Assert.Contains("disabled", entry.Description, StringComparison.Ordinal);
+    }
+
+    // Before the start, the check shows what a start would use.
+    [Fact]
+    public async Task ChecksTheLatestOptionsBeforeTheHostStarts()
+    {
+        AddContainers();
+        var container = "missing";
+        using var client = _gateway.CreateClient();
+        using var host = CreateHost(client, options => options.SourceContainerName = container);
+
+        Assert.Equal(HealthStatus.Unhealthy, (await CheckAsync(host)).Status);
+
+        container = "orders";
+        _ = host.Services.GetRequiredService<IOptionsMonitorCache<ChangeFeedHostOptions>>()
+            .TryRemove(TestHost.ProcessorName);
+
+        Assert.Equal(HealthStatus.Healthy, (await CheckAsync(host)).Status);
+    }
+
+    private static IHost CreateHost(CosmosClient? client, Action<ChangeFeedHostOptions> configure)
+    {
+        return TestHost.Create(client, configure, services =>
+            services.AddHealthChecks().AddCosmosChangeFeedContainers("orders-feed", TestHost.ProcessorName));
+    }
+
+    private static async Task<HealthReportEntry> CheckAsync(IHost host)
+    {
+        var report = await host.Services.GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(TestContext.Current.CancellationToken)
+            .ConfigureAwait(false);
+
+        return report.Entries["orders-feed"];
     }
 
     private void AddContainers(string? except = null, int? sourceTimeToLive = null, int? quarantineTimeToLive = null)

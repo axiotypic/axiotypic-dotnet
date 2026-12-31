@@ -51,6 +51,8 @@ builder.Services.AddHealthChecks()
     .AddCosmosChangeFeedContainers("orders-search-containers", "orders-search");
 ```
 
+The processor and its health check use the options that the host started with. To change them, restart the host.
+
 The client can use any serializer. The library reads the feed and writes quarantine records with
 its own. If you registered the client with a key, set `CosmosClientKey`.
 

@@ -77,11 +77,13 @@ public static class ChangeFeedServiceCollectionExtensions
             .ValidateOnStart();
 
         services.TryAddKeyedScoped<IChangeFeedItemProcessor, TProcessor>(processorName);
+        _ = services.AddKeyedSingleton<StartedOptions>(processorName);
 
         _ = services.AddSingleton<IHostedService>(serviceProvider => new ChangeFeedProcessorHost(
             processorName,
             serviceProvider,
             serviceProvider.GetRequiredService<IOptionsMonitor<ChangeFeedHostOptions>>(),
+            serviceProvider.GetRequiredKeyedService<StartedOptions>(processorName),
             serviceProvider.GetRequiredService<IChangeFeedMetrics>(),
             serviceProvider.GetRequiredService<IHostEnvironment>(),
             serviceProvider.GetRequiredService<TimeProvider>(),

@@ -11,7 +11,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </summary>
 /// <remarks>
 /// They are named options, whose name is the processor name. The host copies them when it starts, so a
-/// later change to them has no effect on it. A
+/// later change to them has no effect on it, or on its health check, until it restarts. A
 /// <see cref="ChangeFeedBatchProcessor"/> that you create keeps a reference to the options that you give it.
 /// </remarks>
 public sealed class ChangeFeedHostOptions

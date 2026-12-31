@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 
@@ -48,7 +49,10 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
             return HealthCheckResult.Unhealthy($"There is no change feed processor named '{_optionsName}'.");
         }
 
-        var options = _optionsMonitor.Get(_optionsName);
+        // The processor keeps the options that it started with, whatever the monitor has now. Before the host starts, check
+        // what it would use.
+        var options = _serviceProvider.GetRequiredKeyedService<StartedOptions>(_optionsName).Value
+            ?? _optionsMonitor.Get(_optionsName);
 
         if (!options.Enabled)
         {
