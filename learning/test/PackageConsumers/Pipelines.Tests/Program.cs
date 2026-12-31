@@ -238,6 +238,25 @@ var sparseReport = Validation.CrossValidate(new ValidationScores(ValidationScore
     [.. rowClasses, .. rowClasses], Splits.KFold(2, shuffle: false), new FitOptions { MaxDegreeOfParallelism = 2 });
 Near("three classes, sparse, held-out log loss", Math.Log(2), sparseReport.PooledScore);
 
+// The same rows as documents of one word each. The words are columns in the order apple, bread, cake. A document without a
+// known word is as likely to be in any class.
+string[] orders = ["cake", "apple", "bread"];
+var orderPlans = new[] { 1000, 3 / (4 * Math.Log(2)) }.Select(penalty =>
+    words.Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance: 1e-13))).ToArray();
+var orderSearch = Validation.SelectBest(new ValidationScores(ValidationScore.LogLoss), orderPlans, [.. orders, .. orders],
+    [.. rowClasses, .. rowClasses], Splits.KFold(2, shuffle: false));
+Near("three classes, documents, best of two penalties", 1, orderSearch.BestIndex);
+Near("three classes, documents, held-out log loss", Math.Log(2), orderSearch.Best.PooledScore);
+var orderModel = orderPlans[1].Fit(orders, rowClasses);
+var orderProbabilities = orderModel.PredictProbabilities(["Cake!", "unknown"]);
+Near("three classes, documents", 0.5, orderProbabilities[0, 2]);
+Near("three classes, documents, another class", 0.25, orderProbabilities[0, 0]);
+Near("three classes, documents, unknown word", 1.0 / 3, orderProbabilities[1, 2]);
+if (!orderModel.PredictLabels(["Cake!", "unknown"]).AsSpan().SequenceEqual(["B", "C"]))
+{
+    throw new InvalidOperationException("three classes, documents: wrong labels.");
+}
+
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);
 Near("float query", 4.5, numeric.Predict(Matrix([2f], 1))[0]);

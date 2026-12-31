@@ -1117,7 +1117,8 @@ let returnsSlope = router.Slopes[ReadOnlySpan<nativeint> [| 2n; 2n |]] // 0.768
 tolerance and rounding. The columns keep the declared order of the classes. A word that no training message contains
 gets a slope of zero for every class. The scores of a message with no words are the intercepts.
 
-**What does not work yet.** A sparse fit does not accept row weights. Sparse scaling and the comparison of plans do not
+**What does not work yet.** A sparse fit does not accept row weights. Outside a
+[pipeline for documents](#classify-documents-into-several-classes), sparse scaling and the comparison of plans do not
 support several classes. If a few words have much larger counts than the others, you can store the logarithm
 of 1 plus each count instead. A count of zero then stays zero.
 
@@ -1257,9 +1258,50 @@ same order. You can also
 [search a grid or sample settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings)
 with a function that builds each plan.
 
-You can [save the winner](#save-a-classifier-for-several-classes). Nested and repeated selection, learning curves and
-documents do not support several classes yet. Neither does a comparison on
+You can [save the winner](#save-a-classifier-for-several-classes). To compare plans that start from text, see
+[the next section](#classify-documents-into-several-classes). Nested and repeated selection and learning curves do not
+support several classes yet. Neither does a comparison on
 [sparse features](#classify-sparse-features-into-several-classes).
+
+### Classify documents into several classes
+
+End a [text pipeline](#classify-documents) with a classifier for several classes. These are the six messages behind the
+counts in the [sparse example](#classify-sparse-features-into-several-classes), and the example compares two penalties:
+
+```csharp
+string[] mail =
+    ["invoice invoice", "invoice parcel parcel", "refund", "invoice refund", "parcel", "refund refund"];
+double[] mailPenalties = [5, 0.5];
+var mailPlans = mailPenalties.Select(penalty => TextPipeline.Start(Transforms.CountWords())
+    .Then(Classifiers.MultinomialLogistic(topics, penalty))).ToArray();
+var mailChoice = Validation.SelectBest(measures, mailPlans, mail, subjects, Splits.KFold(2, shuffle: false));
+
+double mailPenalty = mailPenalties[mailChoice.BestIndex]; // 0.5
+double mailLoss = mailChoice.Best.PooledScore; // 0.574
+string[] sortedMail = mailChoice.Model.PredictLabels(["Where is my parcel?"]); // "delivery"
+```
+
+```fsharp
+let mail = [ "invoice invoice"; "invoice parcel parcel"; "refund"; "invoice refund"; "parcel"; "refund refund" ]
+let mailPenalties = [ 5.; 0.5 ]
+let mailPlans =
+    [ for penalty in mailPenalties ->
+        TextPipeline.Start(Transforms.CountWords()).Then(Classifiers.MultinomialLogistic(topics, penalty)) ]
+let mailChoice = Validation.SelectBest(measures, mailPlans, mail, subjects, Splits.KFold(2, shuffle = false))
+
+let mailPenalty = mailPenalties[mailChoice.BestIndex] // 0.5
+let mailLoss = mailChoice.Best.PooledScore // 0.574
+let sortedMail = mailChoice.Model.PredictLabels [ "Where is my parcel?" ] // "delivery"
+```
+
+Each fit learns its words from its own training documents, and so does the final fit to all of them. The model ignores a
+word that it did not learn, such as `where`. A message without a known word gets its probabilities from the intercepts
+alone. To scale the counts or weight the words, insert `.Then(Transforms.ScaleSparse())` or
+`.Then(Transforms.WeightWords())` before the classifier.
+
+`CrossValidate` takes one such plan, and `SelectBest` also takes a grid of settings. The rules for the classes are
+[those for dense features](#validate-a-classifier-for-several-classes). Only the scores can use weights, with
+`WeightUse.ScoreOnly`. You cannot save a pipeline for documents and several classes yet.
 
 ### Write a classifier for several classes
 

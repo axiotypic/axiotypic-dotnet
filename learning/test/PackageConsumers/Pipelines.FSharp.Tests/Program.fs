@@ -406,6 +406,38 @@ let sparseReport =
 
 near "three classes, sparse, held-out log loss" (log 2.) sparseReport.PooledScore
 
+// The same rows as documents of one word each. The words are columns in the order apple, bread, cake. A document without a
+// known word is as likely to be in any class.
+let orders = [ "cake"; "apple"; "bread" ]
+
+let orderPlans =
+    [
+        for penalty in [ 1000.; 3. / (4. * log 2.) ] ->
+            TextPipeline
+                .Start(Transforms.CountWords())
+                .Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance = 1e-13))
+    ]
+
+let orderSearch =
+    Validation.SelectBest(
+        ValidationScores ValidationScore.LogLoss,
+        orderPlans,
+        orders @ orders,
+        Array.append rowClasses rowClasses,
+        Splits.KFold(2, shuffle = false)
+    )
+
+near "three classes, documents, best of two penalties" 1. (float orderSearch.BestIndex)
+near "three classes, documents, held-out log loss" (log 2.) orderSearch.Best.PooledScore
+let orderModel = orderPlans[1].Fit(orders, rowClasses)
+let orderProbabilities = Array.ofSeq (orderModel.PredictProbabilities [ "Cake!"; "unknown" ])
+near "three classes, documents" 0.5 orderProbabilities[2]
+near "three classes, documents, another class" 0.25 orderProbabilities[0]
+near "three classes, documents, unknown word" (1. / 3.) orderProbabilities[5]
+
+if orderModel.PredictLabels [ "Cake!"; "unknown" ] <> [| "B"; "C" |] then
+    failwith "three classes, documents: wrong labels."
+
 // The plan fits both kinds of features. A function that does not name one takes a tensor.
 let validateClasses features =
     Validation.CrossValidate(

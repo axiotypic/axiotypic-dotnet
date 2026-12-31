@@ -135,17 +135,21 @@ public sealed class TextPipeline
 
     internal static void CheckTraining(int documents, ReadOnlySpan<double> targets)
     {
+        CheckCounts(documents, targets.Length);
+        DenseData.CheckTargets(targets);
+    }
+
+    internal static void CheckCounts(int documents, int targets)
+    {
         if (documents == 0)
         {
             throw new ArgumentException("Training requires at least one document.", nameof(documents));
         }
 
-        if (documents != targets.Length)
+        if (documents != targets)
         {
             throw new ArgumentException("Supply one target per document.", nameof(targets));
         }
-
-        DenseData.CheckTargets(targets);
     }
 
     private void CheckCountsAreUnchanged()
