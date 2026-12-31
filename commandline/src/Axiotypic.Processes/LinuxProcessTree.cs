@@ -193,7 +193,10 @@ internal static class LinuxProcessTree
         return isInReach;
     }
 
-    /// <summary>Stops a program, some other processes and what is below each of them, so that none can start anything.</summary>
+    /// <summary>
+    /// Stops a program, some other processes, what is below each of them and what shares a process group with one of those, so
+    /// that none can start anything.
+    /// </summary>
     /// <param name="program">The program.</param>
     /// <param name="others">The other processes.</param>
     /// <param name="stopped">Gets each process that was stopped, in that order, so each comes after its parent.</param>
@@ -282,7 +285,24 @@ internal static class LinuxProcessTree
                 }
             }
 
+            StopRestOfGroups(running);
             return seen.Count > count;
+        }
+
+        // The parent of a process can have ended, so that it is not below any other here. But the signals for its group reach it
+        // too. So it has to be found, or the run would not wait for it, and would kill the group while it cleans up.
+        void StopRestOfGroups(List<LinuxProcess> running)
+        {
+            var firsts = stopped.Where(process => groups.ContainsKey(process.Id)).ToDictionary(process => groups[process.Id]);
+            var rest = running.Where(process => firsts.ContainsKey(process.Group) && !seen.Contains(process.Id)).ToDictionary(process => process.Id);
+            // The next look finds what is below these. So here too, each comes after its parent.
+            foreach (var process in rest.Values.Where(process => !rest.ContainsKey(process.Parent)))
+            {
+                var first = firsts[process.Group];
+                _ = seen.Add(process.Id);
+                // The first process keeps the number of the group in use.
+                Stop(process.Id, () => UnixSession.GetGroup(process.Id) == process.Group && Signal(first.Id, first.Handle, UnixSignal.None));
+            }
         }
 
         // Lets each process that holds back signals go on once. Returns whether any did, because it can have started another.

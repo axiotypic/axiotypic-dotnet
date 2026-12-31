@@ -78,6 +78,59 @@ public sealed class GracePeriodTests
         Assert.False(exception.Result.IsStopIncomplete);
     }
 
+    // It is in another session and its parent has ended, so only its process group links it to the run. The signals for the
+    // group reach it. The run used not to wait for it, and could kill the group while it still cleaned up.
+    [Fact]
+    public async Task What_shares_a_group_with_something_below_the_program_can_clean_up_too()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        const string Group = "(\"$0\" clean-up:300 &); exec sleep 30";
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("/bin/sh", ["-c", "setsid sh -c \"$0\" \"$1\" & wait", Group, TestProgram.FullPath]), s_long));
+
+        Assert.Equal(["ready", "asked by SIGTERM", "clean"], Lines(exception.Result));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // The same, but it ignores the request. The first shell collects the other one in the group before the kill, so nothing
+    // leads to the group then. The run used to leave it running.
+    [Fact]
+    public async Task What_shares_a_group_with_something_below_the_program_is_killed_after_the_grace_period()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        const string Group = "(sh -c \"$0\" &); exec sleep 30";
+        const string Stray = "trap '' TERM; echo id $$; echo ready; exec sleep 30";
+
+        var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(
+            new ProcessCommand("/bin/sh", ["-c", "trap : TERM; setsid sh -c \"$0\" \"$1\" & wait; wait", Group, Stray]), s_short));
+
+        await TestProgram.AssertEndedAsync(TestProgram.Id(Lines(exception.Result)[0]));
+        Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    // This does not depend on when the system collects what has ended.
+    [Fact]
+    public async Task The_request_finds_what_shares_a_group_with_something_below_the_program_and_what_is_below_that()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        const string Stray = "echo id $$; setsid sleep 30 & echo id $!; wait";
+        const string Group = "(sh -c \\\"\\$0\\\" &); exec sleep 30";
+        using var program = StartTool($"shell:setsid sh -c \"{Group}\" '{Stray}' & wait");
+        int[] expected = [
+            TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!),
+            TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!),
+        ];
+        // Until its parent has ended, it is in the tree.
+        Assert.True(SpinWait.SpinUntil(
+            () => LinuxProcess.Find(expected[0]) is { } stray && LinuxProcess.Find(stray.Parent)?.Group != stray.Group, s_long));
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _));
+
+        Assert.All(expected, id => Assert.Contains(id, below.Ids));
+        await TestProgram.AssertEndedAsync(expected);
+    }
+
     // Newer C libraries hold back all signals while they start a process. One that was stopped just before that used to start
     // it after the request, and end only then, so nothing showed where the new one came from. This shell holds them back all
     // the time, so it does not matter when it is stopped.
