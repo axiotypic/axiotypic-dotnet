@@ -149,6 +149,8 @@ one step of a `double` beyond an endpoint needs room there, or a clip at that en
 Drawing follows the [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) for fills, joins and dashes.
 A fill closes each open contour. A stroke leaves its ends open. Dash phase restarts at each contour and continues
 through clipping. A pen measures its immutable dash pattern once, counting two passes for an odd number of lengths.
+Dash lengths and the phase are in logical units, whatever the width of the pen. `new Pen(pen)` copies a pen so that an
+initializer can change some options.
 
 ### Text bridge
 

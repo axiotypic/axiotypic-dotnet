@@ -56,6 +56,30 @@ let ``A pen takes its options by name`` () =
     Assert.Equal(1., pen.DashPhase)
 
 [<Fact>]
+let ``A pen can be copied with one option changed`` () =
+    let dashed = Pen(Colors.Navy, 2., Dashes = ImmutableArray.Create(4., 2.), MiterLimit = 10.)
+    let shifted = Pen(dashed, DashPhase = 1.)
+    let solid = Pen(source = dashed, Dashes = ImmutableArray.Empty)
+
+    Assert.Equal((Colors.Navy, 2., 10., 1.), (shifted.Color, shifted.Width, shifted.MiterLimit, shifted.DashPhase))
+    Assert.Equal<float>([ 4.; 2. ], shifted.Dashes)
+    Assert.Empty solid.Dashes
+    Assert.Equal(10., solid.MiterLimit)
+    Assert.Equal(0., dashed.DashPhase)
+    Assert.Equal<float>([ 4.; 2. ], dashed.Dashes)
+    Assert.NotEqual(dashed, Pen dashed)
+
+[<Fact>]
+let ``The constructor of a pen can be used as a function`` () =
+    // Without the type, F# would choose the constructor that copies a pen.
+    let makePen: Rgba32 * float -> Pen = Pen
+    let thin = makePen (Colors.Navy, 1.)
+    Assert.Equal((Colors.Navy, 1.), (thin.Color, thin.Width))
+
+    let pens = [ Colors.Red, 1.; Colors.Blue, 2. ] |> List.map Pen
+    Assert.Equal<float list>([ 1.; 2. ], pens |> List.map _.Width)
+
+[<Fact>]
 let ``A picture stays the same after its builder changes`` () =
     let builder = PictureBuilder(SizeD(100., 100.))
     let empty = builder.Build()
