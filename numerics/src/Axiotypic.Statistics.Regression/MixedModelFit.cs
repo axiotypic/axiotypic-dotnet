@@ -55,7 +55,7 @@ public sealed partial class MixedModelFit : IContentSource
     private readonly double[]? _fitted;
     private readonly double[]? _residuals;
     private readonly ModelSchema? _modelSchema;
-    private StrongBox<bool?>? _overestimated;
+    private StrongBox<bool?[]?>? _overestimated;
 
     internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int order, int iterations, double gradient,
         MixedEstimates estimates, double[] factors, PopulationMeans? means = null)
@@ -224,27 +224,38 @@ public sealed partial class MixedModelFit : IContentSource
         }
     }
 
-    /// <summary>Whether the Laplace approximation made the standard deviation of the groups too large, or null if this fit cannot
+    /// <summary>Whether the Laplace approximation made a standard deviation of the groups too large, or null if this fit cannot
     /// tell.</summary>
     /// <remarks>
     /// <para>
     /// This compares two likelihoods, both without the approximation. One is for the estimated standard deviation, and one is for a
     /// value 1.25 times smaller. Each has the coefficients that are best for it. This is true if the smaller value is more likely.
-    /// The estimated standard deviation is then too large. The coefficients can be wrong too, in either direction.
-    /// <see cref="MixedModelMethod.AdaptiveQuadrature"/> with enough nodes gives better estimates of both.
+    /// The estimated standard deviation is then too large. The coefficients can be wrong too, in either direction. If each row has
+    /// one deviation, <see cref="MixedModelMethod.AdaptiveQuadrature"/> with enough nodes gives better estimates of both.
     /// </para>
     /// <para>
-    /// This is null for a Laplace fit in three cases: it has several deviations for each row, <see cref="HasTrainingRows"/> is
-    /// false, or the calculation fails or needs too much work. It is false for a Gaussian fit and for a fit with several quadrature nodes, because they do
-    /// not use the approximation. The first use takes about as long as the fit did.
+    /// A model with two deviations in each row has an intercept and a slope that vary, or two groupings. This then tests each
+    /// standard deviation in turn, with the best size of the other one. If the two groupings cross, the likelihood still
+    /// approximates the integrals over the grouping with fewer groups.
+    /// </para>
+    /// <para>
+    /// This is null for a Laplace fit in three cases: it has more than two deviations in each row, <see cref="HasTrainingRows"/> is
+    /// false, or the calculation fails or needs too much work. It is false for a Gaussian fit and for a fit with several quadrature
+    /// nodes, because they do not use the approximation. The first use can take several times as long as the fit did.
     /// </para>
     /// </remarks>
     public bool? IsVariationOverestimated => QuadratureOrder != 1 ? false
-        : !HasTrainingRows || !HasOneDeviation ? null
-        : LazyInitializer.EnsureInitialized(ref _overestimated, () => new(LaplaceCheck.PrefersSmallerDeviation(this))).Value;
+        : OverestimatedDeviations is not { } found ? null
+        : found.Contains(true) ? true
+        : found.Contains(null) ? null : false;
 
-    /// <summary>Whether each row has one group deviation. Adaptive quadrature and the check of a Laplace fit need this.</summary>
-    internal bool HasOneDeviation => Varying is [{ Schema.ColumnCount: 1 }];
+    /// <summary>Whether each standard deviation of a Laplace fit is too large, in the order of the blocks and their columns.</summary>
+    internal bool?[]? OverestimatedDeviations => HasTrainingRows
+        ? LazyInitializer.EnsureInitialized(ref _overestimated, () => new(LaplaceCheck.PreferSmallerDeviations(this))).Value : null;
+
+    /// <summary>The number of group deviations in each row. Adaptive quadrature needs one, and the check of a Laplace fit needs one or
+    /// two.</summary>
+    internal int DeviationCount => Varying.Sum(block => block.Schema.ColumnCount);
 
     /// <summary>Whether rounding could change a t statistic of the population coefficients by more than about 0.01.</summary>
     /// <remarks>

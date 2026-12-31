@@ -2233,16 +2233,24 @@ let isTooLarge = quick.IsVariationOverestimated = Nullable true // true
 - **When it happens.** For binomial data it was rare if the Laplace value was below 6, and usual between 10 and 22. For
   Poisson counts it happened in 9% of fits with a value below 3, in about half between 4 and 5, and in nearly all above
   6.
-- **What to do.** Fit the model again with [adaptive quadrature](#counts-with-few-observations-per-group). Large standard
-  deviations need many nodes, so check that twice as many give a similar result. Compare the coefficients too. They can
-  be wrong in either direction.
-- **Several deviations in a row.** The check needs one varying block with one column. It is null for other models, such
-  as those with slopes or two groupings, and there is no warning. The approximation can overestimate there too. In 42 simulated
-  yes/no fits with varying intercepts and slopes, the deviations had a standard deviation above 10. In 37 of them, a
-  better likelihood came from deviations at most 0.8 times as large.
-- **Time.** The first use takes about as long as the fit. Printing the fit uses the check. If the integrals need too much
-  work, the property is null and there is no warning. This can happen if a deviation changes the log odds of some rows by
-  thousands.
+- **What to do.** If each row has one deviation, fit the model again with
+  [adaptive quadrature](#counts-with-few-observations-per-group). Large standard deviations need many nodes,
+  so check that twice as many give a similar result. Compare the coefficients too. They can be wrong in either direction.
+- **Two deviations in a row.** A model can have an intercept and a slope that vary, or two groupings. The check then tests
+  each standard deviation in turn, with the best size of the other one, and the warning names those that are too large.
+  We simulated 596 such fits, and found their best standard deviations with other methods. In 43 fits, a Laplace value was
+  more than 1.25 times too large. The check found 41 of them, and flagged 5 others. Adaptive quadrature cannot fit these
+  models. Compare the fit with a simpler model, or use a
+  [Bayesian model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models).
+- **Crossed groupings.** Groupings cross if a group of one has rows in several groups of the other. The check then
+  drops the approximation for the grouping with more groups only. It keeps it for the other one, whose groups usually
+  have more rows.
+- **More deviations in a row.** The property is null, and there is no warning. The approximation can overestimate there
+  too.
+- **Time.** Printing the fit uses the check, and the first use can take longer than the fit. With 10,000 groups of five
+  yes/no answers, a fit with varying intercepts and slopes took 1.5 s and the check 3.1 s. If the integrals need too much
+  work, the check starts from smaller standard deviations. If it still finds no answer, the property is null and there is
+  no warning. This happened with 100 groups of six answers and estimates of 29 and 40.
 - **Fits from a file.** The check needs the training rows, so it is null for a loaded Laplace fit. A note in the printed
   text says so.
 
@@ -2895,7 +2903,7 @@ at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
 - `IsSeparated` flags a binomial fit whose [groups separate the answers](#groups-that-separate-the-answers). The data may
   then set no upper limit on a variance.
 - `IsVariationOverestimated` flags a [Laplace fit](#standard-deviations-that-laplace-overestimates) whose variance is too
-  large. It covers models with one deviation for each row.
+  large. It covers models with one or two deviations in each row.
 - The [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
   include closed-form balanced designs and independent
   [R fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/mixed_models.R)
