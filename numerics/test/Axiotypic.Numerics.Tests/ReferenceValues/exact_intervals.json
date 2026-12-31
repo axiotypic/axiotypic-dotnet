@@ -1,0 +1,109 @@
+{
+  "versions": {"R": "4.6.2"},
+  "cases": [
+    {
+      "name": "roundSeeds",
+      "successes": 5474,
+      "trials": 7324,
+      "level": 0.95,
+      "lower": 0.7372893342864792,
+      "upper": 0.7573249688514878
+    },
+    {
+      "name": "yellowSeeds",
+      "successes": 6022,
+      "trials": 8023,
+      "level": 0.95,
+      "lower": 0.7409722159620359,
+      "upper": 0.7600295358129857
+    },
+    {
+      "name": "roundSeedsOfOnePlant",
+      "successes": 45,
+      "trials": 57,
+      "level": 0.99,
+      "lower": 0.6206778138145275,
+      "upper": 0.9082075868889714
+    },
+    {
+      "name": "noSuccesses",
+      "successes": 0,
+      "trials": 10,
+      "level": 0.95,
+      "lower": 0,
+      "upper": 0.30849710781876083
+    },
+    {
+      "name": "noFailures",
+      "successes": 10,
+      "trials": 10,
+      "level": 0.95,
+      "lower": 0.6915028921812392,
+      "upper": 1
+    },
+    {
+      "name": "oneTrial",
+      "successes": 1,
+      "trials": 1,
+      "level": 0.5,
+      "lower": 0.25,
+      "upper": 1
+    },
+    {
+      "name": "rare",
+      "successes": 1,
+      "trials": 1000000000,
+      "level": 0.95,
+      "lower": 2.531780798396942e-11,
+      "upper": 5.571643378203111e-09
+    },
+    {
+      "name": "maternalDeaths",
+      "count": 12,
+      "exposure": 31104,
+      "level": 0.95,
+      "lower": 0.000199349765583919,
+      "upper": 0.0006739192723822323
+    },
+    {
+      "name": "threeCases",
+      "count": 3,
+      "exposure": 2000,
+      "level": 0.95,
+      "lower": 0.0003093360614478008,
+      "upper": 0.004383636534871162
+    },
+    {
+      "name": "noCases",
+      "count": 0,
+      "exposure": 1,
+      "level": 0.95,
+      "lower": 0,
+      "upper": 3.6888794541139354
+    },
+    {
+      "name": "tenCases",
+      "count": 10,
+      "exposure": 1,
+      "level": 0.95,
+      "lower": 4.795388696132434,
+      "upper": 18.39035604201778
+    },
+    {
+      "name": "fractionalExposure",
+      "count": 7,
+      "exposure": 0.125,
+      "level": 0.8,
+      "lower": 31.15813443900948,
+      "upper": 94.16731569238445
+    },
+    {
+      "name": "manyCases",
+      "count": 123456789,
+      "exposure": 1000000,
+      "level": 0.99,
+      "lower": 123.42817055283645,
+      "upper": 123.48541220387719
+    }
+  ]
+}

@@ -71,6 +71,11 @@ public readonly record struct EmailAddress
     /// </summary>
     public static readonly EmailAddress Empty;
 
+    /// <summary>
+    /// Gets a value indicating whether the value is <see cref="Empty"/>.
+    /// </summary>
+    public bool IsEmpty => _value is null;
+
     private readonly string? _value; // null if empty
     private readonly int _splitIndex;
 

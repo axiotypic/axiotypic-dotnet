@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
@@ -54,8 +54,8 @@ public sealed class Decomposable
             var basis = new TableBasis(spec.Compile(), DesignRank.DefaultTolerance, cancellationToken);
             var vector = basis.Design.Offsets.ToArray();
             // The intercept absorbs any common shift. It must not inflate the tolerance.
-            TensorPrimitives.Subtract<double>(vector, vector[0], vector);
-            var scale = TensorPrimitives.Norm<double>(vector);
+            PinnedPrimitives.Subtract<double>(vector, vector[0], vector);
+            var scale = PinnedPrimitives.Norm<double>(vector);
             if (!double.IsFinite(scale) || !(ColumnSpace.PartOutside(ColumnSpace.Orthonormal(basis.Matrix), vector)
                 <= ColumnSpace.LargestPartOutside * scale))
                 return Reject("The log offset does not factor over the cliques.");

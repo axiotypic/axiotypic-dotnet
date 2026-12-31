@@ -96,7 +96,10 @@ public sealed class ConsoleContentWriter : ContentWriter
             if (value is not null)
             {
                 ArgumentException.ThrowIfNullOrWhiteSpace(value);
-                value = Path.GetFullPath(value);
+                // Path.GetFullPath would name its own parameter.
+                value = value.Contains('\0', StringComparison.Ordinal)
+                    ? throw new ArgumentException("A path cannot have a null character.", nameof(value))
+                    : Path.GetFullPath(value);
             }
 
             field = value;

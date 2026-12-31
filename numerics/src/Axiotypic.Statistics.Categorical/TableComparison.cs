@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling.Tables;
 
@@ -126,11 +127,11 @@ public static class TableComparison
         reduced.FixedPart.CopyTo(vector);
         if (reduced.FixedPart.IsEmpty)
             Array.Clear(vector);
-        var size = TensorPrimitives.Norm<double>(vector);
+        var size = PinnedPrimitives.Norm<double>(vector);
         if (!full.FixedPart.IsEmpty)
         {
-            size = Math.Max(size, TensorPrimitives.Norm(full.FixedPart));
-            TensorPrimitives.Subtract(vector, full.FixedPart, vector);
+            size = Math.Max(size, PinnedPrimitives.Norm(full.FixedPart));
+            PinnedPrimitives.Subtract(vector, full.FixedPart, vector);
         }
 
         return Inside(vector, size);
@@ -181,8 +182,8 @@ public static class TableComparison
         var basis = ColumnSpace.Orthonormal(full, reduced.Poisson.FittedValues);
         var projection = new double[full.Rank];
         for (var row = 0; row < basis.RowCount; row++)
-            TensorPrimitives.MultiplyAdd(basis.RowSpan(row), reduced.Poisson.PearsonResiduals[row], projection, projection);
+            PinnedPrimitives.MultiplyAdd(basis.RowSpan(row), reduced.Poisson.PearsonResiduals[row], projection, projection);
 
-        return TensorPrimitives.SumOfSquares(projection);
+        return PinnedPrimitives.SumOfSquares(projection);
     }
 }
