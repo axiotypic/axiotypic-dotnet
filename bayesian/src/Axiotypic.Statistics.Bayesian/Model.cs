@@ -401,26 +401,6 @@ public sealed partial class Model
         AddFactor(Functions.Sum(terms));
     }
 
-    private void ObserveCounts(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? additionalPredictor,
-        ReadOnlySpan<GroupEffect> varying)
-    {
-        if (spec.Response is not (BinomialResponse or PoissonResponse))
-        {
-            throw new ArgumentException("Expected a binomial or Poisson response.", nameof(spec));
-        }
-
-        Functions.CheckMissing(spec.Missing, nameof(spec));
-
-        var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, varying, training: true);
-        if (spec.Response is PoissonResponse events)
-        {
-            AddCounts(name, new Poisson(mean), events);
-            return;
-        }
-
-        AddSuccesses(name, new Binomial(mean), (BinomialResponse)spec.Response);
-    }
-
     /// <summary>Adds the likelihood of a regression, with every constant.</summary>
     /// <remarks>
     /// For a Gaussian response, the standard deviation measures the spread of observations
@@ -455,28 +435,39 @@ public sealed partial class Model
             throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
-        GroupEffect[] effects = [.. varying ?? []];
-        if (spec.Response is not GaussianResponse response)
+        if (spec.Response is not GaussianResponse && standardDeviation is not null)
         {
-            if (standardDeviation is not null)
-            {
-                throw new ArgumentException("Only Gaussian observations use a standard deviation.", nameof(standardDeviation));
-            }
-
-            ObserveCounts(name, spec, coefficients, additionalPredictor, effects);
+            throw new ArgumentException("Only Gaussian observations use a standard deviation.", nameof(standardDeviation));
         }
-        else
+
+        Functions.CheckMissing(spec.Missing, nameof(spec));
+        if (spec.Response is GaussianResponse)
         {
-            Functions.CheckMissing(spec.Missing, nameof(spec));
             CheckScale(standardDeviation);
-            var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
-            Observe(name, RegressionResponse(mean, standardDeviation, response.Count), response.Values);
+        }
+
+        GroupEffect[] effects = [.. varying ?? []];
+        var predictor = spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
+        var mean = spec.InverseLink(predictor.Total);
+        switch (spec.Response)
+        {
+            case GaussianResponse values:
+                Observe(name, RegressionResponse(mean, standardDeviation!, values.Count), values.Values);
+                break;
+            case PoissonResponse events:
+                AddCounts(name, new Poisson(mean), events);
+                break;
+            case BinomialResponse successes:
+                AddSuccesses(name, new Binomial(mean), successes);
+                break;
+            default:
+                throw new ArgumentException("Expected a Gaussian, binomial or Poisson response.", nameof(spec));
         }
 
         _outcomes[^1] = _outcomes[^1] with { Offset = spec.Offset };
         _observations[^1] = _observations[^1] with
         {
-            Regression = new(spec, coefficients, effects, standardDeviation, additionalPredictor),
+            Regression = new(spec, coefficients, effects, standardDeviation, additionalPredictor, predictor),
         };
     }
 
@@ -603,9 +594,10 @@ public sealed partial class Model
     }
 
     private Expr Declare(string name, Dimension? dimension, Support support, DesignSchema? schema = null,
-        Support[]? columnSupports = null)
+        Support[]? columnSupports = null, GroupIndex? proportionGroups = null)
     {
-        var length = support.Transform == ParameterTransform.StickBreaking ? dimension!.Length - 1 : dimension?.Length ?? 1;
+        var length = support.Transform == ParameterTransform.StickBreaking
+            ? dimension!.Length - (proportionGroups?.Count ?? 1) : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
         dimension = Dimension.ForOtherValues(dimension);
@@ -615,6 +607,7 @@ public sealed partial class Model
         {
             Bounds = support.Bounds,
             ColumnSupports = columnSupports,
+            ProportionGroups = proportionGroups,
         });
         _count = next;
         return node;
