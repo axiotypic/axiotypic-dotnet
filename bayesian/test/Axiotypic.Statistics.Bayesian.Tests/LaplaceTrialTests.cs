@@ -483,6 +483,8 @@ public sealed class LaplaceTrialTests
         var weights = fit.Weigh(draws);
         Assert.False(weights.Check.Warns);
         Assert.Equal(double.NegativeInfinity, weights.Check.Value);
+        // Rounding depends on the processor, so it must not decide which draw is a quantile.
+        Assert.Single(weights.Values.ToArray().Distinct());
         // The exact mean is a tenth of the distance.
         Assert.Equal(0, weights.Mean(draws.Positions), 0.1);
     }

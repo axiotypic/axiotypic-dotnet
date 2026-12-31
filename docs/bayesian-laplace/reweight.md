@@ -35,7 +35,7 @@ Reweighting is worth another look if both rules hold.
 | Rule | Result |
 | --- | --- |
 | With 64,000 draws, at least 95% of the sets without a warning meet all four limits. | **Not met.** 227 of 322 did, or 70%. |
-| With 2,000 draws, the median speedup over NUTS through the mean probabilities is at least 3 in every timed case. | **Met.** The smallest was 4.8. |
+| With 2,000 draws, the median speedup over NUTS through the mean probabilities is at least 3 in every timed case. | **Met.** The smallest was 4.9. |
 
 ## Accuracy
 
@@ -61,11 +61,11 @@ trial timed.
 The trial's model with eight groups is not in the table. Of 2,000 draws, the weights left 10 effective ones. The mean
 gap was 2.2 points and `k` was 1.09, so the check warned. With 64,000 draws the gap was 3.8 points.
 
-### Is the rest bias or noise?
+### Do more draws help?
 
-The rule on accuracy assumed that 64,000 draws leave little noise. That was wrong for the 1% tail. There the weights are
-large, so few draws carry the tail. This follow-up was designed after that result, and no rule depends on it. It takes
-the four hardest cases with the original prior, five datasets each, and two sets of predictions for each dataset.
+The rule on accuracy assumed that 64,000 draws leave little noise. Too many sets missed the 1% limit to take that for
+granted. This follow-up was designed after that result, and no rule depends on it. It takes the four hardest cases with
+the original prior, five datasets each, and two sets of predictions for each dataset.
 
 | Case | 64,000 weighted | 1,024,000 weighted | 64,000 from NUTS |
 | --- | ---: | ---: | ---: |
@@ -74,11 +74,13 @@ the four hardest cases with the original prior, five datasets each, and two sets
 | Intercept −5, 2–8 events | 0/10 | 1/10 | 10/10 |
 | Class overlap, 1 of 256 | 0/10 | 0/10 | 10/10 |
 
-The counts are sets that met all four limits. In the first two cases the misses were noise, and more draws removed them.
-In the last two, 16 times as many draws as NUTS met the 5% limit on 17 of 20 sets and the 1% limit on one. The effective
-number was 15,661 to 168,867 of 1,024,000. The error still falls with more draws, but slowly. The likely reason is skew.
-With few events the posterior reaches further than the Gaussian on one side, so the draws that matter most are the ones
-it rarely makes.
+The counts are sets that met all four limits. In the first two cases all 20 sets met the limits with the larger number.
+That is consistent with noise from the draws, but it does not prove it. Weighted answers also have a bias that shrinks
+as draws are added, and each number of draws used one seed. Repeated seeds for the same fit could separate the two. In
+the last two cases, 16 times as many draws as NUTS met the 5% limit on 17 of 20 sets and the 1% limit on one. The
+effective number was 15,661 to 168,867 of 1,024,000. The largest gap in the 1% tail fell from 1.60 to 0.77 points, still
+almost four times the limit. The likely reason is skew. With few events the posterior reaches further than the Gaussian
+on one side, so the draws that matter most are the ones it rarely makes.
 
 ## Does the check of the weights warn?
 
@@ -116,19 +118,19 @@ unknowns.
 
 Times are medians in milliseconds over 16 pairs, as in [the trial](trial.md#time). They include the search, the
 curvature, the weights and 512 predictions from 2,000 draws. NUTS runs its four chains at once, so the weights may use
-four workers too.
+four workers too. For the model with groups, both methods predict the eight observed groups.
 
 | Case | NUTS, means | Weighted, means | Speedup | Speedup with intervals | Speedup with one worker, means |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 4,096 rows | 927.6 | 99.1 | 9.6× | 6.5× | 4.1× |
-| Original | 106.1 | 21.3 | 4.8× | 2.1× | 3.2× |
-| Intercept −1 | 107.5 | 21.0 | 5.2× | 2.1× | 3.4× |
-| Correlation 0.99 | 530.7 | 21.5 | 24.2× | 7.7× | 15.2× |
-| Intercept −3 | 125.8 | 20.3 | 5.8× | 2.4× | 4.1× |
-| Intercept −5 | 135.2 | 20.8 | 6.6× | 2.5× | 4.5× |
-| Overlap, 8 of 256 | 118.9 | 20.3 | 5.8× | 2.3× | 3.9× |
-| Overlap, 1 of 256 | 165.0 | 20.7 | 7.8× | 2.8× | 5.5× |
-| Eight groups | 66.4 | 2.5 | 26.5× | 19.7× | 22.3× |
+| 4,096 rows | 907.1 | 98.3 | 9.4× | 6.3× | 4.2× |
+| Original | 110.4 | 21.3 | 5.1× | 2.1× | 3.3× |
+| Intercept −1 | 106.9 | 21.2 | 4.9× | 2.0× | 3.2× |
+| Correlation 0.99 | 515.3 | 21.8 | 23.9× | 7.2× | 14.0× |
+| Intercept −3 | 121.7 | 20.6 | 5.8× | 2.3× | 4.0× |
+| Intercept −5 | 135.7 | 21.1 | 6.6× | 2.4× | 4.3× |
+| Overlap, 8 of 256 | 114.3 | 21.5 | 5.2× | 2.1× | 3.4× |
+| Overlap, 1 of 256 | 156.3 | 21.5 | 7.0× | 2.6× | 4.9× |
+| Eight groups | 65.9 | 2.3 | 25.5× | 18.7× | 19.2× |
 
 The last row is fast and wrong. All 16 weighted runs of that model missed the limits for the mean and the interval. NUTS
 missed them in eight of its 16, by less. Its largest mean gap was 0.28 points, and the smallest weighted one was 2.7.
@@ -169,9 +171,14 @@ probabilities on the 0–1 scale.
 - **Agreement with the trial.** The library has changed since the trial, and NUTS now draws other references with the
   same seed. The plain approximation met the limits for the mean and the interval on 132 sets here and on 136 there. The
   trial's own code gives the new numbers too.
-- **A fix after the first run.** The first version of the check warned about distant peaks by accident, because it
-  fitted a tail to rounding errors. Differences below one part in a billion now count as equal. That changed the check
-  on 36 rows of the exact cases and nothing else.
+- **Fixes after the first run.** The first version of the check warned about distant peaks by accident, because it
+  fitted a tail to rounding errors. If all the ratios agree to one part in a billion, the weights are now equal and
+  nothing warns. A review then found two more faults. A quantile could be a draw without weight, or one draw too high.
+  Draws with equal ratios could get different weights. All the numbers here come from after the fixes. They changed some
+  exact cases, but no count on this page. The regression scores stayed the same.
+- **Other processors.** Sums round differently on processors with other vector instructions. With some of those switched
+  off, at most two of the 118 rows of the exact cases change. Both have a distant peak, both warn either way, and
+  neither changes whether a limit is met.
 
 [The tests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/LaplaceTrialTests.cs) compare the weights with those
 of the library and with exact answers. They sample nothing with NUTS.

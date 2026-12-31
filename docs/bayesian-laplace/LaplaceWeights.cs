@@ -60,9 +60,11 @@ internal sealed class LaplaceWeights
             weights[order[i]] = Math.Exp(sorted[i]);
         }
 
-        // Smaller differences are the rounding errors of the two log densities. A tail fitted to them would mean nothing.
+        // Smaller differences are the rounding errors of the two log densities, which depend on the processor. A tail fitted to
+        // them would mean nothing.
         if (sorted[^1] > -RoundingError)
         {
+            Array.Fill(weights, 1);
             return new LaplaceWeights(weights, double.NegativeInfinity);
         }
 
