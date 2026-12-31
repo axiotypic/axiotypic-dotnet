@@ -101,20 +101,29 @@ public sealed class AttemptComparison : IContentSource
         for (var later = 1; later < attempts.Count; later++)
         {
             var record = attempts[later].Record;
-            var named = new HashSet<string>(StringComparer.Ordinal);
+            var notes = new Dictionary<string, RunIssue>(StringComparer.Ordinal);
             for (var i = 0; i < later; i++)
             {
                 var earlier = attempts[i].Record;
                 foreach (var (method, other, code) in ParentRun.FindStreamIssues(Started(earlier), earlier.Request.Seed, record.Plan, record.Request.Seed))
                 {
-                    // One note for each method is enough to look at its seed.
-                    if (IsAsked(method) && Started(record).Contains(method) && named.Add(method.Id))
+                    // One note for each method is enough to look at its seed. A sure overlap says more than an unknown one.
+                    if (IsAsked(method) && Started(record).Contains(method) &&
+                        (!notes.TryGetValue(method.Id, out var note) || (note.Code != code && code == RunIssueCode.StreamOverlap)))
                     {
-                        yield return Issue(code, method, code == RunIssueCode.StreamOverlap
+                        notes[method.Id] = Issue(code, method, code == RunIssueCode.StreamOverlap
                             ? $"Attempt {later + 1}: the method '{method.Id}' used some of the same random numbers as '{other.Id}' in attempt {i + 1}."
                             : $"Attempt {later + 1}: nobody can tell whether the method '{method.Id}' used the same random numbers as '{other.Id}' in attempt {i + 1}.",
                             isBlocking: false);
                     }
+                }
+            }
+
+            foreach (var method in record.Plan.Methods)
+            {
+                if (notes.TryGetValue(method.Id, out var note))
+                {
+                    yield return note;
                 }
             }
         }

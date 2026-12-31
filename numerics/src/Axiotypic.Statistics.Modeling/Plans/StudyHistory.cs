@@ -32,7 +32,8 @@ public sealed class StudyHistory : IContentSource
     /// <summary>Checks that the records are attempts at one study, and puts them in order.</summary>
     /// <param name="records">The record of the first run and those of every later analysis, in any order.</param>
     /// <exception cref="ArgumentException">There is no record, or two of them are the same. Or one is a replay. Or the
-    /// records do not lead back to one first run, because one is missing, was changed or is of another study.</exception>
+    /// records do not lead back to one first run, because one is missing, was changed or is of another study. Or two of them
+    /// have other rows.</exception>
     /// <exception cref="NotSupportedException">A record cannot be saved, so it has no fingerprint.</exception>
     public static StudyHistory Create(params RunRecord[] records)
     {
@@ -43,23 +44,23 @@ public sealed class StudyHistory : IContentSource
         }
 
         var byFingerprint = new Dictionary<string, RunRecord>(StringComparer.Ordinal);
-        var waiting = new List<(RunRecord Record, string Fingerprint)>();
+        var fingerprints = new string[records.Length];
         RunRecord? first = null;
-        foreach (var record in records)
+        for (var i = 0; i < records.Length; i++)
         {
+            var record = records[i];
             ArgumentNullException.ThrowIfNull(record, nameof(records));
             if (record.Request.IsReplay)
             {
                 throw Invalid($"The record of {Describe(record)} is a replay, which is not another attempt. Compare it with ReplayComparison.");
             }
 
-            var fingerprint = record.ComputeFingerprint();
-            if (!byFingerprint.TryAdd(fingerprint, record))
+            fingerprints[i] = record.ComputeFingerprint();
+            if (!byFingerprint.TryAdd(fingerprints[i], record))
             {
                 throw Invalid($"The record of {Describe(record)} is there twice.");
             }
 
-            waiting.Add((record, fingerprint));
             if (record.Request.Reanalyzed is null)
             {
                 first = first is null ? record
@@ -68,8 +69,11 @@ public sealed class StudyHistory : IContentSource
             }
         }
 
-        foreach (var record in records)
+        // The positions of the records that follow each one, in the order of the caller.
+        var followers = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (var i = 0; i < records.Length; i++)
         {
+            var record = records[i];
             if (record.Request.Reanalyzed is not { } link)
             {
                 continue;
@@ -86,29 +90,60 @@ public sealed class StudyHistory : IContentSource
             {
                 throw Invalid($"The record of {Describe(record)} gives another {mismatch} for the earlier run than the record of that run has.");
             }
+
+            if (!followers.TryGetValue(link.RunFingerprint, out var positions))
+            {
+                followers.Add(link.RunFingerprint, positions = []);
+            }
+
+            positions.Add(i);
         }
 
         // Every link leads to a record here. A record cannot have a hash that depends on itself, so each chain ends at the first run.
+        CheckRows();
         var attempts = new List<StudyAttempt>(records.Length);
         var placed = new Dictionary<string, StudyAttempt>(StringComparer.Ordinal);
-        while (waiting.Count > 0)
+        var ready = new PriorityQueue<int, int>();
+        Release(Array.IndexOf(records, first));
+        while (ready.TryDequeue(out var next, out _))
         {
-            waiting.RemoveAll(item =>
-            {
-                StudyAttempt? earlier = null;
-                if (item.Record.Request.Reanalyzed is { } link && !placed.TryGetValue(link.RunFingerprint, out earlier))
-                {
-                    return false;
-                }
-
-                var attempt = new StudyAttempt(attempts.Count + 1, item.Record, item.Fingerprint, earlier);
-                attempts.Add(attempt);
-                placed.Add(item.Fingerprint, attempt);
-                return true;
-            });
+            var record = records[next];
+            var attempt = new StudyAttempt(attempts.Count + 1, record, fingerprints[next],
+                record.Request.Reanalyzed is { } link ? placed[link.RunFingerprint] : null);
+            attempts.Add(attempt);
+            placed.Add(fingerprints[next], attempt);
+            followers.GetValueOrDefault(fingerprints[next])?.ForEach(Release);
         }
 
         return new StudyHistory([.. attempts]);
+
+        // Of the records whose earlier run has its place, the one that the caller gave first comes next.
+        void Release(int position) => ready.Enqueue(position, position);
+
+        // A link compares a run with those before it. Two runs that follow the same one can differ without a link that shows it.
+        void CheckRows()
+        {
+            var known = new List<RunRecord>();
+            foreach (var record in records)
+            {
+                if (record.RowCount != first!.RowCount)
+                {
+                    throw Invalid(FormattableString.Invariant($"The record of {Describe(record)} has {record.RowCount} rows, and that of the first run has {first.RowCount}. ") +
+                        "Every attempt needs the same rows.");
+                }
+
+                var same = known.Find(other => StudyFingerprint.HasSameColumns(other.Plan, record.Plan));
+                if (same is null)
+                {
+                    known.Add(record);
+                }
+                else if (same.RowFingerprint != record.RowFingerprint)
+                {
+                    throw Invalid($"The records of {Describe(same)} and of {Describe(record)} use the same columns and have other rows. " +
+                        "Every attempt needs the same rows.");
+                }
+            }
+        }
 
         static ArgumentException Invalid(string message) => new(PlanText.Escape(message), nameof(records));
         static string Describe(RunRecord record) =>

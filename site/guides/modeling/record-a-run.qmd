@@ -147,9 +147,10 @@ changed. `Bind` throws in each of these cases.
 ### See every attempt together
 
 `StudyHistory.Create` takes the record of the first run and those of all later analyses, in any order. It checks each
-link and throws if a record is missing, was changed after the next one was made, or is of another study. `Primary` stays
-the first run, whatever came later. Printing a history shows each attempt, the reason for it and what changed in the
-plan.
+link and throws if a record is missing, was changed after the next one was made, or is of another study. It also throws
+if two attempts used other rows, which it can tell if they have another number of rows or if their plans use the same
+columns. `Primary` stays the first run, whatever came later. Printing a history shows each attempt, the reason for it
+and what changed in the plan.
 
 `Compare` lists what each attempt answered to one question of the first plan. An attempt with no answer stays in the
 list with a reason.

@@ -33,6 +33,8 @@ public sealed class StudyHistoryTests
         // Two alternatives can follow the same run, and then keep the order in which they were given.
         var other = Again(first, Plan(), 4109, "Another seed");
         Assert.Equal([first, other, failed], StudyHistory.Create(other, failed, first).Attempts.Select(attempt => attempt.Record));
+        Assert.Equal([first, other, failed], StudyHistory.Create(other, first, failed).Attempts.Select(attempt => attempt.Record));
+        Assert.Equal([first, failed, last, other], StudyHistory.Create(last, failed, other, first).Attempts.Select(attempt => attempt.Record));
         Assert.Equal([first], StudyHistory.Create(first).Attempts.Select(attempt => attempt.Record));
     }
 
@@ -52,6 +54,37 @@ public sealed class StudyHistoryTests
         var link = Load(Text(failed).Replace("\"seed\":\"4101\"", "\"seed\":\"4100\"", StringComparison.Ordinal), failed);
         Assert.Equal(4100UL, link.Request.Reanalyzed!.Seed);
         Refuses("gives another seed for the earlier run", first, link);
+    }
+
+    [Fact]
+    public void EveryAttemptNeedsTheSameRows()
+    {
+        // The first run has no age, so neither link shows that the two later ones have other ages.
+        var data = Data(Original, "original");
+        var first = Finish(ReanalysisTests.GroupsOnly().Bind(data, RunRequest.Original(1)));
+        var swapped = Original;
+        (swapped[0], swapped[2]) = (swapped[0] with { Age = 12 }, swapped[2] with { Age = 8 });
+        var second = Finish(Plan().Bind(data, ReanalysisTests.Reanalyze(first, 4102)));
+        var third = Finish(ChangedPlan().Bind(Data(swapped, "original"), ReanalysisTests.Reanalyze(first, 4103)));
+        Assert.Equal(2, StudyHistory.Create(first, second).Attempts.Count);
+        Assert.Equal(2, StudyHistory.Create(first, third).Attempts.Count);
+        Refuses("use the same columns and have other rows", first, second, third);
+
+        // A file can give a number of rows that the earlier run did not have. A plan with a grid would not allow it.
+        var original = OriginalRun();
+        var groups = Finish(ReanalysisTests.GroupsOnly().Bind(data, RunRequest.Reanalyze(original, 1, AnalysisKind.Exploratory, "r")));
+        Assert.Equal(2, StudyHistory.Create(original, groups).Attempts.Count);
+        var fewer = Load(Text(groups).Replace("\"rows\":9", "\"rows\":8", StringComparison.Ordinal), groups);
+        Assert.Equal(8, fewer.RowCount);
+        Refuses("has 8 rows, and that of the first run has 9", original, fewer);
+
+        // A file can also leave out the older rows, which its link should have.
+        var last = Finish(Plan().Bind(data, ReanalysisTests.Reanalyze(groups, 4104)));
+        Assert.Equal(3, StudyHistory.Create(original, groups, last).Attempts.Count);
+        var text = Text(last);
+        var start = text.IndexOf(",\"olderRows\"", StringComparison.Ordinal);
+        var end = text.IndexOf("},\"environment\"", StringComparison.Ordinal) - 1;
+        Refuses("gives another list of older rows", original, groups, Load(text[..start] + text[end..], last));
     }
 
     [Fact]
@@ -175,6 +208,12 @@ public sealed class StudyHistoryTests
         note = Assert.Single(StudyHistory.Create(unknown, Again(unknown, Plan(), 4102, "r")).Compare(Effect).Notes);
         Assert.Equal((StreamIdentityUnknown, false, Nuts), (note.Code, note.IsBlocking, note.MethodId));
         Assert.Contains("nobody can tell", note.Message, StringComparison.Ordinal);
+
+        // Attempt 3 can share numbers with attempt 1, and surely shares some with attempt 2. The note says what is sure.
+        second = Again(unknown, Plan(), 4102, "r");
+        var notes = StudyHistory.Create(unknown, second, Again(second, ChangedPlan(), 4102, "r")).Compare(Effect).Notes;
+        Assert.Equal([StreamIdentityUnknown, StreamOverlap], notes.Select(note => note.Code));
+        Assert.Equal("Attempt 3: the method 'nuts' used some of the same random numbers as 'nuts' in attempt 2.", notes[1].Message);
     }
 
     [Fact]
