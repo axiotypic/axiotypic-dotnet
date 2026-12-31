@@ -2,10 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -207,6 +209,27 @@ public sealed class ItemPairCheckTests
 
         static IEnumerable<double> Find(PairShares shares) =>
             Enumerable.Range(0, Items - 1).SelectMany(first => shares.Find(first, (_, _) => 0, _ => true));
+    }
+
+    [Fact]
+    public void AProcessorWithoutVectorInstructionsGetsTheSameSums()
+    {
+        const int Nodes = 40;
+        var lanes = Vector<double>.Count;
+        var random = new Philox(5);
+        var (values, owns) = (Draw(), Draw());
+        for (var lane = 0; lane < lanes; lane++)
+        {
+            var (expected, actual) = (new Vector<double>[PairKernel.NodeSums], new Vector<double>[PairKernel.NodeSums]);
+            PairKernel.AddNodes(values, owns, lane, expected);
+            PairKernel.AddNodesOneByOne(values, owns, lane, actual);
+            for (var other = 0; other < lanes; other++)
+            {
+                Assert.All(expected.Zip(actual), sums => Assert.Equal(sums.First[other], sums.Second[other], 1e-13));
+            }
+        }
+
+        double[] Draw() => [.. Enumerable.Range(0, Nodes * PairTable.Rows * lanes).Select(_ => random.NextDouble())];
     }
 
     [Fact]

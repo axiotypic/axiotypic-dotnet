@@ -602,7 +602,7 @@ details. A fit works with a square table that has two rows for each item, so its
 number of items. A two-parameter fit can hold 23,170 items and a Rasch fit 46,339. Pass a `CancellationToken` to stop a
 long fit.
 
-`CheckPairs` took about 22 seconds for the 230,860 pairs of those 680 items on four threads, and about 85 seconds on
+`CheckPairs` took about 30 seconds for the 230,860 pairs of those 680 items on four threads, and about 95 seconds on
 one. A [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md)
 gives the details.
 

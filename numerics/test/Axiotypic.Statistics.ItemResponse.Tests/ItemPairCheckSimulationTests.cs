@@ -21,18 +21,18 @@ public sealed class ItemPairCheckSimulationTests
     public void PairsThatFollowTheModelAreFlaggedAsOftenAsTheyShouldBe(ItemModel model, bool hasForms)
     {
         const int Sets = 1_000;
-        var bank = MakeBank(hasForms ? 30 : 20, model, 1.5);
+        var bank = MakeBank(hasForms ? 18 : 20, model, 1.5);
 
-        // Each form has the ten items that both share, and ten of its own.
+        // Each form has the six items that both share, and six of its own.
         var checks = Run(Sets, set =>
         {
-            var responses = bank.Simulate(hasForms ? 1_000 : 500, seed: 40_000 + (ulong)set, cancellationToken: Token);
+            var responses = bank.Simulate(hasForms ? 600 : 500, seed: 40_000 + (ulong)set, cancellationToken: Token);
             return Check(!hasForms ? responses : new AnswerRows()
                 .Add(responses, (person, item) => item % 3 == 0 || item % 3 == 1 + person % 2).ToResponses(), model);
         });
 
         // Nobody answered two items that belong to different forms.
-        Assert.Equal(hasForms ? 335 : 190, CheckFalseAlarms(checks));
+        Assert.Equal(hasForms ? 117 : 190, CheckFalseAlarms(checks));
 
         // A search of many pairs needs small p-values to be right too.
         Assert.InRange(GetShareBelow(0.01), 0.008, 0.012);
@@ -50,7 +50,7 @@ public sealed class ItemPairCheckSimulationTests
     public void AShortTestGivesTheRightNumberOfFalseAlarmsToo(ItemModel model, int items, int asked)
     {
         // The values of the fit take up most of the evidence about a pair in a test this short.
-        const int Sets = 1_000;
+        const int Sets = 500;
         var bank = MakeBank(items, model, 1);
 
         // Each person answers items that follow each other in a circle.

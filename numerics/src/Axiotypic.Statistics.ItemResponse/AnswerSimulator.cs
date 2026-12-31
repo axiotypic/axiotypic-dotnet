@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 
@@ -105,9 +106,9 @@ internal sealed class AnswerSimulator
             }
 
             Weigh(set, answers, result.GetWeights(draw));
-            Differentiate(result, draw);
         }
 
+        Differentiate(result);
         return result;
     }
 
@@ -187,32 +188,60 @@ internal sealed class AnswerSimulator
         }
     }
 
-    private void Differentiate(AnswerDraws draws, int draw)
+    /// <summary>Fills the derivatives of all the draws.</summary>
+    private void Differentiate(AnswerDraws draws)
+    {
+        // Under the weights of each draw, find the average of the chance of a yes to each item times each function of ability.
+        var items = draws.Set.Items;
+        var functions = draws.HasFunctions ? Functions : 2;
+        var width = items.Length * functions;
+        using var parts = new PooledBuffer<double>(_nodeCount * width);
+        for (var place = 0; place < items.Length; place++)
+        {
+            for (var function = 0; function < functions; function++)
+            {
+                var values = _parts.AsSpan((items[place] * Functions + function) * _nodeCount, _nodeCount);
+                for (var node = 0; node < values.Length; node++)
+                {
+                    parts.Values[node * width + place * functions + function] = values[node];
+                }
+            }
+        }
+
+        using var averages = new PooledBuffer<double>(draws.Count * width);
+        Axiotypic.Numerics.LinearAlgebra.Matrix.Multiply(draws.AllWeights,
+            new ReadOnlyTensorSpan<double>(parts.Values, [_nodeCount, width], []),
+            new TensorSpan<double>(averages.Values, [draws.Count, width], []));
+        for (var draw = 0; draw < draws.Count; draw++)
+        {
+            Differentiate(draws, draw, functions, averages.Values.Slice(draw * width, width));
+        }
+    }
+
+    private void Differentiate(AnswerDraws draws, int draw, int functions, ReadOnlySpan<double> averages)
     {
         var set = draws.Set;
         var weights = draws.GetWeights(draw);
         var answers = draws.GetAnswers(draw);
         var target = draws.GetDerivatives(draw);
         Span<double> means = stackalloc double[Functions];
-        for (var function = 0; function < Functions; function++)
+        for (var function = 0; function < functions; function++)
         {
             means[function] = PinnedPrimitives.Dot(weights, GetPower(function));
         }
 
-        var functions = draws.HasFunctions ? Functions : 2;
         Span<double> parts = stackalloc double[Functions];
         var slope = 0.0;
-        for (var place = 0; place < set.Items.Length; place++)
+        for (var place = 0; place < answers.Length; place++)
         {
             for (var function = 0; function < functions; function++)
             {
-                parts[function] = (answers[place] ? means[function] : 0) - PinnedPrimitives.Dot(weights,
-                    _parts.AsSpan((set.Items[place] * Functions + function) * _nodeCount, _nodeCount));
+                parts[function] = (answers[place] ? means[function] : 0) - averages[place * functions + function];
             }
 
             if (draws.HasFunctions)
             {
-                parts.CopyTo(draws.GetFunctions(draw, place));
+                parts.CopyTo(draws.GetFunctions(draw)[(place * Functions)..]);
             }
 
             if (_layout.IsShared)
@@ -229,7 +258,7 @@ internal sealed class AnswerSimulator
 
         if (_layout.IsShared)
         {
-            target[set.Items.Length] = slope;
+            target[answers.Length] = slope;
         }
 
         if (_answers.Curves.GetFreePlace(set.Curve) >= 0)

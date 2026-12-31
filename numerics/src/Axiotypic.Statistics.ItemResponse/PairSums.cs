@@ -8,9 +8,12 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// <summary>The sums over the people for each pair of items.</summary>
 internal sealed class PairSums
 {
-    // Work on about this many answers at a time, so that a thread can keep all their tables in its cache. A thread adds the pairs
+    // Work on about this many answers at a time, so that their tables fit in the cache of a thread. A thread adds the pairs
     // of one first item, in the order of the people. So the sums do not depend on the number of threads.
-    private const int BatchAnswers = 4_000;
+    private const int BatchAnswers = 500;
+
+    // With fewer people at a time, a thread spends much of a long test starting and waiting.
+    private const int FewestInBatch = 8;
 
     private readonly FittedAnswers _answers;
     private readonly double[][] _sums;
@@ -54,7 +57,7 @@ internal sealed class PairSums
         }
 
         var sums = new PairSums(answers, hasShort);
-        var batch = Math.Clamp(BatchAnswers / mostAnswers, 1, data.PersonCount);
+        var batch = Math.Min(Math.Max(BatchAnswers / mostAnswers, FewestInBatch), data.PersonCount);
         PairTable[] tables = [.. Enumerable.Range(0, batch).Select(_ => new PairTable(answers))];
         for (var start = 0; start < data.PersonCount; start += batch)
         {

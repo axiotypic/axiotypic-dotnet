@@ -43,6 +43,9 @@ internal sealed class PairKernel
     /// <summary>The first rows are the products of the derivative for the likeness with itself and with the four others.</summary>
     internal const int CrossRows = 5;
 
+    /// <summary>The number of sums over the nodes.</summary>
+    internal const int NodeSums = 13;
+
     private const int Derivatives = 5;
     private const double SmallestNormal = 2.2250738585072014e-308;
 
@@ -82,41 +85,22 @@ internal sealed class PairKernel
 
     private void AddPanel(PairTable table, int place, int panel)
     {
-        // Y, N, B and T are the values times the chance of a yes, that of a no, both, and both and ability.
-        Vector<double> yy = default, yn = default, yb = default, yt = default;
-        Vector<double> ny = default, nn = default, nb = default, nt = default;
-        Vector<double> by = default, bn = default, bb = default;
-        Vector<double> ty = default, tn = default;
         var lanes = Vector<double>.Count;
-        var lane = place % lanes;
+        Span<Vector<double>> sums = stackalloc Vector<double>[NodeSums];
         var values = table.GetPanel(panel);
         var owns = table.GetPanel(place / lanes);
-        for (var start = 0; start < values.Length; start += PairTable.Rows * lanes)
+        if (Vector.IsHardwareAccelerated)
         {
-            var part = values.Slice(start, PairTable.Rows * lanes);
-            var own = owns.Slice(start, PairTable.Rows * lanes);
-            var yes = new Vector<double>(part);
-            var no = new Vector<double>(part[lanes..]);
-            var both = new Vector<double>(part[(2 * lanes)..]);
-            var times = new Vector<double>(part[(3 * lanes)..]);
-            var ownYes = new Vector<double>(own[lane]);
-            yy = Vector.MultiplyAddEstimate(ownYes, yes, yy);
-            yn = Vector.MultiplyAddEstimate(ownYes, no, yn);
-            yb = Vector.MultiplyAddEstimate(ownYes, both, yb);
-            yt = Vector.MultiplyAddEstimate(ownYes, times, yt);
-            var ownNo = new Vector<double>(own[lanes + lane]);
-            ny = Vector.MultiplyAddEstimate(ownNo, yes, ny);
-            nn = Vector.MultiplyAddEstimate(ownNo, no, nn);
-            nb = Vector.MultiplyAddEstimate(ownNo, both, nb);
-            nt = Vector.MultiplyAddEstimate(ownNo, times, nt);
-            var ownBoth = new Vector<double>(own[2 * lanes + lane]);
-            by = Vector.MultiplyAddEstimate(ownBoth, yes, by);
-            bn = Vector.MultiplyAddEstimate(ownBoth, no, bn);
-            bb = Vector.MultiplyAddEstimate(ownBoth, both, bb);
-            var ownTimes = new Vector<double>(own[3 * lanes + lane]);
-            ty = Vector.MultiplyAddEstimate(ownTimes, yes, ty);
-            tn = Vector.MultiplyAddEstimate(ownTimes, no, tn);
+            AddNodes(values, owns, place % lanes, sums);
         }
+        else
+        {
+            AddNodesOneByOne(values, owns, place % lanes, sums);
+        }
+
+        var (yy, yn, yb, yt) = (sums[0], sums[1], sums[2], sums[3]);
+        var (ny, nn, nb, nt) = (sums[4], sums[5], sums[6], sums[7]);
+        var (by, bn, bb, ty, tn) = (sums[8], sums[9], sums[10], sums[11], sums[12]);
 
         // The four chances add up to 1.
         var scale = Vector<double>.One / (yy + yn + ny + nn);
@@ -177,5 +161,93 @@ internal sealed class PairKernel
         Set(SecondSpread, yb + nb);
 
         void Set(int target, Vector<double> value) => value.CopyTo(_results, target * _stride + at);
+    }
+
+    /// <summary>Adds up over the nodes for one answer and a vector of others.</summary>
+    /// <param name="values">The values of the others.</param>
+    /// <param name="owns">The values of the vector with the one answer.</param>
+    /// <param name="lane">The place of the answer in that vector.</param>
+    /// <param name="sums">Receives the sums.</param>
+    internal static void AddNodes(ReadOnlySpan<double> values, ReadOnlySpan<double> owns, int lane, Span<Vector<double>> sums)
+    {
+        // Y, N, B and T are the values times the chance of a yes, that of a no, both, and both and ability.
+        Vector<double> yy = default, yn = default, yb = default, yt = default;
+        Vector<double> ny = default, nn = default, nb = default, nt = default;
+        Vector<double> by = default, bn = default, bb = default;
+        Vector<double> ty = default, tn = default;
+        var lanes = Vector<double>.Count;
+        for (var start = 0; start < values.Length; start += PairTable.Rows * lanes)
+        {
+            var part = values.Slice(start, PairTable.Rows * lanes);
+            var own = owns.Slice(start, PairTable.Rows * lanes);
+            var yes = new Vector<double>(part);
+            var no = new Vector<double>(part[lanes..]);
+            var both = new Vector<double>(part[(2 * lanes)..]);
+            var times = new Vector<double>(part[(3 * lanes)..]);
+            var ownYes = new Vector<double>(own[lane]);
+            yy = Vector.MultiplyAddEstimate(ownYes, yes, yy);
+            yn = Vector.MultiplyAddEstimate(ownYes, no, yn);
+            yb = Vector.MultiplyAddEstimate(ownYes, both, yb);
+            yt = Vector.MultiplyAddEstimate(ownYes, times, yt);
+            var ownNo = new Vector<double>(own[lanes + lane]);
+            ny = Vector.MultiplyAddEstimate(ownNo, yes, ny);
+            nn = Vector.MultiplyAddEstimate(ownNo, no, nn);
+            nb = Vector.MultiplyAddEstimate(ownNo, both, nb);
+            nt = Vector.MultiplyAddEstimate(ownNo, times, nt);
+            var ownBoth = new Vector<double>(own[2 * lanes + lane]);
+            by = Vector.MultiplyAddEstimate(ownBoth, yes, by);
+            bn = Vector.MultiplyAddEstimate(ownBoth, no, bn);
+            bb = Vector.MultiplyAddEstimate(ownBoth, both, bb);
+            var ownTimes = new Vector<double>(own[3 * lanes + lane]);
+            ty = Vector.MultiplyAddEstimate(ownTimes, yes, ty);
+            tn = Vector.MultiplyAddEstimate(ownTimes, no, tn);
+        }
+
+        (sums[0], sums[1], sums[2], sums[3]) = (yy, yn, yb, yt);
+        (sums[4], sums[5], sums[6], sums[7]) = (ny, nn, nb, nt);
+        (sums[8], sums[9], sums[10], sums[11], sums[12]) = (by, bn, bb, ty, tn);
+    }
+
+    /// <summary>Does the same without vector instructions, which take many times as long if the processor has none.</summary>
+    internal static void AddNodesOneByOne(ReadOnlySpan<double> values, ReadOnlySpan<double> owns, int lane,
+        Span<Vector<double>> sums)
+    {
+        var lanes = Vector<double>.Count;
+        Span<double> results = stackalloc double[NodeSums * lanes];
+        for (var other = 0; other < lanes; other++)
+        {
+            double yy = 0, yn = 0, yb = 0, yt = 0, ny = 0, nn = 0, nb = 0, nt = 0, by = 0, bn = 0, bb = 0, ty = 0, tn = 0;
+            for (var start = 0; start < values.Length; start += PairTable.Rows * lanes)
+            {
+                var part = values.Slice(start + other, 3 * lanes + 1);
+                var own = owns.Slice(start + lane, 3 * lanes + 1);
+                var (yes, no, both, times) = (part[0], part[lanes], part[2 * lanes], part[3 * lanes]);
+                var (ownYes, ownNo, ownBoth, ownTimes) = (own[0], own[lanes], own[2 * lanes], own[3 * lanes]);
+                yy += ownYes * yes;
+                yn += ownYes * no;
+                yb += ownYes * both;
+                yt += ownYes * times;
+                ny += ownNo * yes;
+                nn += ownNo * no;
+                nb += ownNo * both;
+                nt += ownNo * times;
+                by += ownBoth * yes;
+                bn += ownBoth * no;
+                bb += ownBoth * both;
+                ty += ownTimes * yes;
+                tn += ownTimes * no;
+            }
+
+            ReadOnlySpan<double> all = [yy, yn, yb, yt, ny, nn, nb, nt, by, bn, bb, ty, tn];
+            for (var row = 0; row < all.Length; row++)
+            {
+                results[row * lanes + other] = all[row];
+            }
+        }
+
+        for (var row = 0; row < sums.Length; row++)
+        {
+            sums[row] = new Vector<double>(results[(row * lanes)..]);
+        }
     }
 }

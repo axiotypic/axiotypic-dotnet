@@ -170,33 +170,54 @@ internal sealed class PairShares
             return;
         }
 
-        var sums = new double[after * rows.Length];
+        // What is left of an answer is 1 for a yes and 0 for a no, less the chance of a yes. Multiply that of the first item by the
+        // weights, and find the average of its product with that of each later item.
         var yes = _simulator.GetYes(items[place]);
-        var left = new double[yes.Length];
+        var nodes = yes.Length;
+        using var left = new PooledBuffer<double>(draws.Count * nodes);
         for (var draw = 0; draw < draws.Count; draw++)
         {
-            // What is left of an answer is 1 for a yes and 0 for a no, less the chance of a yes.
-            var answers = draws.GetAnswers(draw);
-            var weights = draws.GetWeights(draw);
-            PinnedPrimitives.Subtract(answers[place] ? 1.0 : 0, yes, left);
-            PinnedPrimitives.Multiply(weights, left, left);
-            var all = PinnedPrimitives.Sum<double>(left);
-            for (var i = 0; i < after; i++)
+            var target = left.Values.Slice(draw * nodes, nodes);
+            PinnedPrimitives.Subtract(draws.GetAnswers(draw)[place] ? 1.0 : 0, yes, target);
+            PinnedPrimitives.Multiply(draws.GetWeights(draw), target, target);
+        }
+
+        using var chancesOfYes = new PooledBuffer<double>(nodes * after);
+        for (var i = 0; i < after; i++)
+        {
+            var values = _simulator.GetYes(items[place + 1 + i]);
+            for (var node = 0; node < nodes; node++)
             {
-                var item = items[place + 1 + i];
-                var derivative = (answers[place + 1 + i] ? all : 0) - PinnedPrimitives.Dot(left, _simulator.GetYes(item));
-                var square = draws.People * derivative * derivative;
-                squares[item - items[place] - 1] += square;
-                chances[item - items[place] - 1] += draws.Leverages[draw] * square;
-                var target = sums.AsSpan(i * rows.Length, rows.Length);
-                PinnedPrimitives.MultiplyAdd(draws.GetDerivatives(draw), draws.People * derivative, target, target);
+                chancesOfYes.Values[node * after + i] = values[node];
             }
         }
 
+        using var derivatives = new PooledBuffer<double>(draws.Count * after);
+        var allDerivatives = new TensorSpan<double>(derivatives.Values, [draws.Count, after], []);
+        Axiotypic.Numerics.LinearAlgebra.Matrix.Multiply(new ReadOnlyTensorSpan<double>(left.Values, [draws.Count, nodes], []),
+            new ReadOnlyTensorSpan<double>(chancesOfYes.Values, [nodes, after], []), allDerivatives);
+        for (var draw = 0; draw < draws.Count; draw++)
+        {
+            var answers = draws.GetAnswers(draw)[(place + 1)..];
+            var all = PinnedPrimitives.Sum((ReadOnlySpan<double>)left.Values.Slice(draw * nodes, nodes));
+            var target = derivatives.Values.Slice(draw * after, after);
+            for (var i = 0; i < after; i++)
+            {
+                target[i] = (answers[i] ? all : 0) - target[i];
+                var square = draws.People * target[i] * target[i];
+                squares[items[place + 1 + i] - items[place] - 1] += square;
+                chances[items[place + 1 + i] - items[place] - 1] += draws.Leverages[draw] * square;
+            }
+        }
+
+        using var allSums = new PooledBuffer<double>(after * rows.Length);
+        var sums = allSums.Values;
+        Axiotypic.Numerics.LinearAlgebra.Matrix.Multiply(allDerivatives, draws.AllDerivatives,
+            new TensorSpan<double>(sums, [after, rows.Length], []), draws.People, 0, transposeLeft: true);
         for (var i = 0; i < after; i++)
         {
             AddTo(products.AsSpan((items[place + 1 + i] - items[place] - 1) * _layout.Count, _layout.Count), rows,
-                sums.AsSpan(i * rows.Length, rows.Length));
+                sums.Slice(i * rows.Length, rows.Length));
         }
     }
 

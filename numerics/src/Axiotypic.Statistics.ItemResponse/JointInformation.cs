@@ -172,73 +172,74 @@ internal sealed class JointInformation
     /// <summary>Adds the products of the derivatives of some draws.</summary>
     private void AddDraws(AnswerDraws[] batch, int workers, CancellationToken cancellationToken)
     {
-        // Each thread fills whole rows, so the threads never write to the same number.
-        var partsOfRow = new List<(AnswerDraws Part, int Place)>?[_layout.Count];
-        var partsOfItem = new List<(AnswerDraws Part, int Place)>?[_layout.ItemCount];
-        foreach (var part in batch)
+        // Add the products in order, so that the sums do not depend on the number of threads.
+        var products = new (double[] Fitted, double[] Functions, double[] Own)[batch.Length];
+        ReplicateLoop.Run(batch.Length, workers, () => batch, (part, all) => products[part] = Multiply(all[part], _hasPairs),
+            finish: null, progress: null, cancellationToken);
+        for (var part = 0; part < batch.Length; part++)
         {
-            for (var place = 0; place < part.Rows.Length; place++)
+            var (items, rows) = (batch[part].Set.Items, batch[part].Rows);
+            for (var i = 0; i < rows.Length; i++)
             {
-                (partsOfRow[part.Rows[place]] ??= []).Add((part, place));
+                AddTo(_fitted.AsSpan(rows[i] * _layout.Count, _layout.Count), rows, products[part].Fitted.AsSpan(i * rows.Length));
             }
 
-            for (var place = 0; place < part.Set.Items.Length; place++)
+            if (_hasPairs)
             {
-                (partsOfItem[part.Set.Items[place]] ??= []).Add((part, place));
+                continue;
             }
-        }
 
-        ReplicateLoop.Run(_layout.Count, workers, () => new double[_layout.Count], (row, sums) =>
-        {
-            foreach (var (part, place) in partsOfRow[row] ?? [])
-            {
-                AddRow(part, draw => part.GetDerivatives(draw)[place], sums, _fitted.AsSpan(row * _layout.Count, _layout.Count));
-            }
-        }, finish: null, progress: null, cancellationToken);
-        if (_hasPairs)
-        {
-            return;
-        }
-
-        ReplicateLoop.Run(_layout.ItemCount, workers, () => new double[_layout.Count], (item, sums) =>
-        {
-            foreach (var (part, place) in partsOfItem[item] ?? [])
+            for (var place = 0; place < items.Length; place++)
             {
                 for (var extra = 0; extra < ExtraCount; extra++)
                 {
-                    var function = Functions - ExtraCount + extra;
-                    AddRow(part, draw => part.GetFunctions(draw, place)[function], sums,
-                        _cross.AsSpan((item * ExtraCount + extra) * _layout.Count, _layout.Count));
+                    AddTo(_cross.AsSpan((items[place] * ExtraCount + extra) * _layout.Count, _layout.Count), rows,
+                        products[part].Functions.AsSpan((place * Functions + Functions - ExtraCount + extra) * rows.Length));
                 }
 
-                var own = _own.AsSpan(item * Functions * Functions, Functions * Functions);
-                for (var draw = 0; draw < part.Count; draw++)
-                {
-                    ReadOnlySpan<double> values = part.GetFunctions(draw, place);
-                    for (var function = 0; function < Functions; function++)
-                    {
-                        var target = own.Slice(function * Functions, Functions);
-                        PinnedPrimitives.MultiplyAdd(values, part.People * values[function], target, target);
-                    }
-                }
+                const int Squares = Functions * Functions;
+                var own = _own.AsSpan(items[place] * Squares, Squares);
+                PinnedPrimitives.Add(own, products[part].Own.AsSpan(place * Squares, Squares), own);
             }
-        }, finish: null, progress: null, cancellationToken);
+        }
+
+        static void AddTo(Span<double> target, int[] rows, ReadOnlySpan<double> values)
+        {
+            for (var i = 0; i < rows.Length; i++)
+            {
+                target[rows[i]] += values[i];
+            }
+        }
     }
 
-    /// <summary>Adds the products of one value of each draw with the derivatives of that draw.</summary>
-    private static void AddRow(AnswerDraws part, Func<int, double> getValue, double[] sums, Span<double> target)
+    /// <summary>Multiplies the derivatives of some draws by each other, and those for the functions of every item by them.</summary>
+    /// <returns>Those products, and for each item the products of its own three functions.</returns>
+    private static (double[] Fitted, double[] Functions, double[] Own) Multiply(AnswerDraws draws, bool hasPairs)
     {
-        var used = sums.AsSpan(0, part.Rows.Length);
-        used.Clear();
-        for (var draw = 0; draw < part.Count; draw++)
+        var (items, rows) = (draws.Set.Items.Length, draws.Rows.Length);
+        var fitted = new double[rows * rows];
+        Axiotypic.Numerics.LinearAlgebra.Matrix.Multiply(draws.AllDerivatives, draws.AllDerivatives,
+            new TensorSpan<double>(fitted, [rows, rows], []), draws.People, 0, transposeLeft: true);
+        if (hasPairs)
         {
-            PinnedPrimitives.MultiplyAdd(part.GetDerivatives(draw), part.People * getValue(draw), used, used);
+            return (fitted, [], []);
         }
 
-        for (var i = 0; i < used.Length; i++)
+        var functions = new double[items * Functions * rows];
+        Axiotypic.Numerics.LinearAlgebra.Matrix.Multiply(draws.AllFunctions, draws.AllDerivatives,
+            new TensorSpan<double>(functions, [items * Functions, rows], []), draws.People, 0, transposeLeft: true);
+        var own = new double[items * Functions * Functions];
+        for (var draw = 0; draw < draws.Count; draw++)
         {
-            target[part.Rows[i]] += used[i];
+            var values = draws.GetFunctions(draw);
+            for (var i = 0; i < own.Length; i++)
+            {
+                var (place, one, other) = (i / (Functions * Functions), i / Functions % Functions, i % Functions);
+                own[i] += draws.People * values[place * Functions + one] * values[place * Functions + other];
+            }
         }
+
+        return (fitted, functions, own);
     }
 
     private void AddPatterns(List<AnsweredSet> sets, int workers, List<PairShares.SetPairs>? pairs,
