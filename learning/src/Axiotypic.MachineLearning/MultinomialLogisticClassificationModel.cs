@@ -24,7 +24,10 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
     private readonly double[] _slopes;
     private readonly double[] _intercepts;
 
-    // What each intercept loses when it is rounded to a double.
+    // The score of each class for a row of zeros. The intercepts are these, rounded to a double.
+    private readonly ExactProductSum[] _exactIntercepts;
+
+    // What each intercept loses when it is rounded. This is rounded too.
     private readonly double[] _interceptRemainders;
 
     // Takes over the arrays, so the caller must not change them later. The slopes of the first class come first.
@@ -35,10 +38,12 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
         _centers = centers;
         _slopes = slopes;
         _intercepts = new double[classes.Count];
+        _exactIntercepts = new ExactProductSum[classes.Count];
         _interceptRemainders = new double[classes.Count];
         for (var k = 0; k < _intercepts.Length; k++)
         {
             var sum = CenteredScore(k);
+            _exactIntercepts[k] = sum;
             _intercepts[k] = sum.GetSum();
 
             // An exact sum takes finite numbers only.
@@ -190,7 +195,7 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
             var scores = new ExactProductSum[probabilities.Length];
             for (var k = 0; k < scores.Length; k++)
             {
-                scores[k] = CenteredScore(k);
+                scores[k] = _exactIntercepts[k];
                 var slopes = SlopesOf(k);
                 for (var j = 0; j < slopes.Length; j++)
                 {
@@ -236,9 +241,8 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
             var scores = new ExactProductSum[probabilities.Length];
             for (var k = 0; k < scores.Length; k++)
             {
+                scores[k] = _exactIntercepts[k];
                 var slopes = SlopesOf(k);
-                scores[k].AddProduct(_intercepts[k], 1);
-                scores[k].AddProduct(_interceptRemainders[k], 1);
                 for (var i = 0; i < columns.Length; i++)
                 {
                     scores[k].AddProduct(values[i], slopes[columns[i]]);

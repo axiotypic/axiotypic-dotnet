@@ -91,7 +91,9 @@ public sealed class MultinomialLogisticClassifier : MulticlassClassifier<Multino
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features);
         var encoded = MulticlassTargets.EncodeTraining(Classes, targets);
-        return new MultinomialLogisticSolver(features, encoded, Classes.Count, Penalty, cancellationToken).Solve(this);
+        var model = new MultinomialLogisticSolver(features, encoded, Classes.Count, Penalty, cancellationToken).Solve(this);
+        cancellationToken.ThrowIfCancellationRequested();
+        return model;
     }
 
     /// <inheritdoc/>

@@ -284,8 +284,29 @@ public sealed class SparseMultinomialLogisticTests
         Assert.InRange(probabilities[1], 0.99, 1);
     }
 
+    [Fact]
+    public void AnInterceptThatTwoDoublesCannotHoldIsExact()
+    {
+        // The features equal the centers, so the scores are −1 and 1. Two doubles hold the terms 2¹²⁰ and 2⁶⁰ of the
+        // intercepts, but not the 1, which decides the label.
+        double[] centers = [Math.ScaleB(1, 120), Math.ScaleB(1, 60)];
+        var original = new MultinomialLogisticClassificationModel(new("A", "B"), [-1, 1], centers, [1, 1, -1, -1], 1, 0, 0);
+        using var file = new MemoryStream();
+        original.Save(file);
+        file.Position = 0;
+        var loaded = MultinomialLogisticClassificationModel.Load(file);
+        var likely = 1 / (1 + Math.Exp(-2));
+        foreach (var model in new[] { original, loaded })
+        {
+            AssertClose([1 - likely, likely], Values(model.PredictProbabilities(Tensor.Create(centers, [1, 2]))), 1e-15);
+            AssertClose([1 - likely, likely], Values(model.PredictProbabilities(Sparse(centers, 2))), 1e-15);
+            Assert.Equal(["B"], model.PredictLabels(Sparse(centers, 2)));
+        }
+    }
+
     // The fit uses one thread whatever the limit is, so the counter of this thread sees every allocation.
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AHundredThousandColumnsNeedNoDenseMatrix()
     {
         // A dense matrix would need 4 GB.
@@ -418,6 +439,20 @@ public sealed class SparseMultinomialLogisticTests
         await DelayedCancellation.RunAsync(TimeSpan.FromMilliseconds(100), token =>
             Assert.Throws<OperationCanceledException>(() => Classifiers.MultinomialLogistic(s_classes, 1e-9, 1e-15)
                 .Fit(features, targets, cancellationToken: token)));
+    }
+
+    // The first point already meets the tolerance, so this fit never starts a search that would notice the request. It must
+    // take much longer than the delay.
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public async Task CancellationStopsAFitWithoutIterations()
+    {
+        const int Rows = 1024;
+        string[] targets = [.. Enumerable.Range(0, Rows).Select(row => $"{row}")];
+        var plan = Classifiers.MultinomialLogistic(new ClassLabels(targets), 1);
+        var features = SparseMatrix.FromCoordinates<double>(Rows, 1, [], [], []);
+        await DelayedCancellation.RunAsync(TimeSpan.FromMilliseconds(100), token =>
+            Assert.Throws<OperationCanceledException>(() => plan.Fit(features, targets, cancellationToken: token)));
     }
 
     // The words of a document follow a typical pattern: a few are common and most are rare. A word whose number leaves a
