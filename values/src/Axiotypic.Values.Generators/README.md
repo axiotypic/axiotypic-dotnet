@@ -122,9 +122,9 @@ let inline negate<'T when 'T :> INegatableValue<'T>> (value: 'T) = -value
 ### Default guard
 
 A value type is a struct, so `default(TSelf)` skips the constructor and its validation. Some value types accept their
-default, such as a count that can be zero. Others reject it but can still format it: `Tag.Empty` is
-the default `Tag`, and is written to JSON as `""`, which cannot be read back. A type whose `IsValidValue` rejects the
-default, such as an index that starts at one, can set `RejectDefault = true`.
+default, such as a count that can be zero. Others reject it but can still format it: `Tag.Empty` is the default `Tag`,
+and formats as empty text. A type whose `IsValidValue` rejects the default, such as an index that starts at one, can set
+`RejectDefault = true`.
 
 Use `TryGetValue` when the wrapper may be uninitialized. It returns `false` and sets the output to `default(T)` if
 the field holds a default value that `IsValidValue` rejects. For a reference type, a null field always fails without
@@ -149,11 +149,12 @@ Conversions to `T` and `AsciiString`, `AsAsciiString()`, formatting (including U
 `TryGetValue`.
 
 The shared JSON converters check the guard before they write a value or a property name, even if the type has a custom
-formatter. `Equals`, `GetHashCode`, `CompareTo` and the equality and comparison operators still read the field directly.
-The guard adds no field, so the struct's size and layout do not change. Calling a member you write yourself bypasses the
-guard. Generated formatting overloads check the guard before calling a custom formatter, unless you set
-`TryFormatDefault`. A matching `TryGetValue(out T)` that you declare in a partial struct takes precedence over the
-generated method.
+formatter. Without the guard, they still throw `InvalidOperationException` for a default that they could not read back,
+because `TryParse` rejects its text or `TryFromValue` rejects its number. `Equals`, `GetHashCode`,
+`CompareTo` and the equality and comparison operators still read the field directly. The guard adds no field, so the
+struct's size and layout do not change. Calling a member you write yourself bypasses the guard. Generated formatting
+overloads check the guard before calling a custom formatter, unless you set `TryFormatDefault`. A matching
+`TryGetValue(out T)` that you declare in a partial struct takes precedence over the generated method.
 
 #### Write text for the default
 
@@ -265,8 +266,14 @@ Conversions between signed and unsigned integers of the same width keep every bi
 128-bit pairs and the native pair `nint` and `nuint`. For example, a converter stores `ulong.MaxValue` as `-1` in a
 `long` column. Other numeric conversions use a checked context, including conversions between native and fixed-width
 integers. Converting a fractional value to an integer drops the fraction, so `1.99` stored as `int` reads back as `1`.
+If the type rejects zero, storing `0.5` as `int` throws.
 
 Stored text that is not a valid value throws `FormatException` from `Parse`.
+
+`ToStore` passes each result to `FromStore`, and throws `InvalidOperationException` if it cannot be read back. An
+uninitialized value often cannot, so use a nullable property for a missing value. Up to version 0.27.0, `ToStore` stored
+such a value as empty text or zero. Before you rebuild a converter with a later version,
+[look for those rows](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.EntityFrameworkCore/README.md#find-empty-text-that-is-already-stored).
 
 ### Diagnostics
 
@@ -280,6 +287,7 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
 | `AXVG0006` | Error    | The generator cannot complete the EF Core converter, for example because the class or a containing type lacks `partial`, or the store type has no suitable conversion. |
 | `AXVG0007` | Error    | The struct is generic or a record, the outermost type is file-local, or the struct or a containing type lacks `partial`. |
 | `AXVG0008` | Error    | An unsigned wrapper with a generated unary minus declares `INegatableValue<TSelf>`. |
+| `AXVG0009` | Warning  | A value type declares `Equals(TSelf)`, implements `IEquatable<TSelf>.Equals` explicitly or overrides `Equals(object)`, but does not override `GetHashCode()`. See [Custom equality](#custom-equality). |
 
 ### Customization hooks
 
@@ -292,11 +300,34 @@ Stored text that is not a valid value throws `FormatException` from `Parse`.
   qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
 - Implement `IEquatable<TSelf>.Equals` or `IComparable<TSelf>.CompareTo` explicitly and the generator emits a public
   member that calls it, so the operators use your implementation. If you change equality, override `GetHashCode()`
-  so that equal values have the same hash code.
+  too. See [Custom equality](#custom-equality).
 - Explicit implementations for other types, such as `IEquatable<object>.Equals` and `IParsable<int>.Parse`, leave
   the wrapper's own members in place.
 - Generated convenience overloads also call explicit implementations of `IFormattable.ToString`,
   `ISpanFormattable.TryFormat` and `ISpanParsable<TSelf>.TryParse`.
+
+### Custom equality
+
+Equal values must have equal hash codes. Otherwise `HashSet<T>` and `Dictionary<TKey, TValue>` can fail to find a value
+that they hold. The generated `GetHashCode()` hashes the whole underlying value, so it may not match an `Equals` that
+you write. `AXVG0009` asks you to override it. A `new` method that hides it is not enough, because collections never
+call that method. Hash only what `Equals` compares:
+
+```csharp
+[EquatableValue(MaxSerializedCharLength = 11)]
+public readonly partial struct Modulo : IEquatableValue<Modulo, int>
+{
+    public static bool IsValidValue(int value) => true;
+
+    public bool Equals(Modulo other) => _value % 10 == other._value % 10;
+
+    public override int GetHashCode() => _value % 10;
+}
+```
+
+The generator does not work out what your `Equals` compares, so it also warns when the generated hash code would be
+right. To keep that hash code, write it yourself: `public override int GetHashCode() => _value.GetHashCode();`. If the
+underlying type is a reference type, use `_value?.GetHashCode() ?? 0`.
 
 ## Pipeline
 

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.MachineLearning.Trees;
 
@@ -17,16 +18,18 @@ namespace Axiotypic.MachineLearning.Trees;
 public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegressionModel>,
     IRowSubsetRegressor<BoostedTreesRegressionModel>
 {
-    private readonly WeightedRegressionMetric[] _metrics;
+    private readonly ValidationScore[] _scores;
+    private readonly ValidationScore? _unsupportedScore;
 
     internal EarlyStoppingRegressor(BoostedTreesRegressor plan, ValidationSplit holdout, int patience,
-        WeightedRegressionMetric[] metrics, bool higherIsBetter)
+        ValidationScore[] scores)
     {
         Plan = plan;
         Holdout = holdout;
         Patience = patience;
-        _metrics = metrics;
-        HigherIsBetter = higherIsBetter;
+        _scores = scores;
+        Scores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
+        _unsupportedScore = Array.Find(scores, score => !score.AcceptsWeights);
     }
 
     /// <summary>Gets the original plan. Its tree count is the maximum number of rounds to try.</summary>
@@ -39,7 +42,13 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     public int Patience { get; }
 
     /// <summary>Gets whether a higher value of the first metric is better.</summary>
-    public bool HigherIsBetter { get; }
+    public bool HigherIsBetter => _scores[0].Best == BestScore.Largest;
+
+    /// <summary>Gets the scores in report order. The first score selects the number of trees.</summary>
+    public IReadOnlyList<ValidationScore> Scores { get; }
+
+    /// <summary>Gets whether every watched score can use row weights.</summary>
+    public bool AcceptsWeights => _unsupportedScore is null;
 
     /// <summary>Gets whether a feature may be missing. NaN follows the learned direction at each split.
     /// Infinity is invalid.</summary>
@@ -47,7 +56,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
 
     IRegressor<BoostedTreesRegressionModel> IRowSubsetRegressor<BoostedTreesRegressionModel>.ForRows(int sourceCount,
         int[] rows) => Holdout.RowCount is null ? this
-        : new EarlyStoppingRegressor(Plan, Holdout.HoldoutForRows(sourceCount, rows), Patience, _metrics, HigherIsBetter);
+        : new EarlyStoppingRegressor(Plan, Holdout.HoldoutForRows(sourceCount, rows), Patience, _scores);
 
     /// <summary>Fits a regression model and selects how many trees to keep using held-out rows.</summary>
     /// <param name="features">A nonempty matrix with one observation per row and one feature per column.
@@ -82,6 +91,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     /// held-out scores use the supplied weights.</para></remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">The matrix, targets, weights, holdout or options are invalid.</exception>
+    /// <exception cref="NotSupportedException">A watched score cannot use the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">The first metric returned NaN.</exception>
     /// <exception cref="OverflowException">A residual or tree update is outside the supported numeric range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
@@ -109,6 +119,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     /// held-out scores use the supplied weights.</para></remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">The matrix, targets, weights, holdout or options are invalid.</exception>
+    /// <exception cref="NotSupportedException">A watched score cannot use the supplied weights.</exception>
     /// <exception cref="InvalidOperationException">The monitor has already been used or the first metric returned NaN.</exception>
     /// <exception cref="OverflowException">A residual or tree update is outside the supported numeric range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
@@ -124,6 +135,11 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     private BoostedTreesRegressionModel FitCore(Tensor<double> features, double[] targets, double[]? weights,
         BoostingProgress? progress, FitOptions? options, CancellationToken cancellationToken)
     {
+        if (weights is not null && _unsupportedScore is { } unsupported)
+        {
+            throw new NotSupportedException($"The score '{unsupported.Name}' does not support row weights.");
+        }
+
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         cancellationToken.ThrowIfCancellationRequested();
@@ -138,17 +154,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
 
         var divided = StoppingRows.Divide(Holdout, features, weights, settings.Seed!.Value);
         var (training, heldOut) = divided;
-        double[] heldOutWeights;
-        if (weights is null)
-        {
-            heldOutWeights = new double[heldOut.Length];
-            Array.Fill(heldOutWeights, 1);
-        }
-        else
-        {
-            heldOutWeights = RowWeights.Select(weights, heldOut);
-        }
-
+        var heldOutWeights = weights is null ? null : RowWeights.Select(weights, heldOut);
         var run = new BoostingRun(Plan.Settings,
             DenseData.CopyRows(view, training, cancellationToken).AsReadOnlyTensorSpan([training.Length, width]),
             RowWeights.Select(targets, training), divided.SelectTrainingWeights(weights), settings, cancellationToken);
@@ -157,10 +163,10 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         var heldOutTargets = RowWeights.Select(targets, heldOut);
         var predictions = new double[heldOut.Length];
         Array.Fill(predictions, run.Start);
-        var scores = Array.ConvertAll(_metrics, _ => new List<double>());
+        var scores = Array.ConvertAll(_scores, _ => new List<double>());
         var best = 0;
         Score();
-        progress?.Publish(0, scores[0][0], best, scores[0][0]);
+        progress?.Publish(0, scores[0][0], best, scores[0][0], _scores[0].Name);
         for (var trees = 1; trees <= Plan.Trees && trees - best <= Patience; trees++)
         {
             run.AddTree();
@@ -172,20 +178,21 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
                 best = trees;
             }
 
-            progress?.Publish(trees, score, best, scores[0][best]);
+            progress?.Publish(trees, score, best, scores[0][best], _scores[0].Name);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         var model = new BoostedTreesRegressionModel(run.GetEnsemble(best), new EarlyStoppingReport(heldOut, scores, newCategories));
         cancellationToken.ThrowIfCancellationRequested();
+        progress?.Complete(model.TreeCount);
         return model;
 
         void Score()
         {
-            for (var i = 0; i < _metrics.Length; i++)
+            for (var i = 0; i < _scores.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                scores[i].Add(_metrics[i](heldOutTargets, predictions, heldOutWeights));
+                scores[i].Add(_scores[i].MeasureValues(heldOutTargets, predictions, heldOutWeights));
             }
 
             if (double.IsNaN(scores[0][^1]))

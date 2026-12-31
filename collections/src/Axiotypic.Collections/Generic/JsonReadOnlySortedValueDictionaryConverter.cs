@@ -41,14 +41,22 @@ public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : J
 
     JsonTypeInfo ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
     {
+        var contents = CollectionJsonContext.Dictionary<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(
+            options, convertKey: ArrivalNameConverter.Wrap);
+
+        // A caller's converter can leave the names as they are, so remove marks only if this contract adds them.
+        var hasMarks = contents.KeyInfo?.Converter is ArrivalNameConverter;
         return JsonMetadataServices.CreateImmutableDictionaryInfo<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(
-            options, CollectionJsonContext.Dictionary<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue>(options),
+            options, contents,
             items =>
             {
                 // As in Read, distinct JSON names that compare equal keep the last value or count as duplicates.
                 var entries = new SortedDictionary<TKey, TValue>();
-                foreach (var (key, value) in items)
+                foreach (var (arrival, value) in items)
                 {
+                    var key = hasMarks
+                        ? (TKey)(object)ArrivalNameConverter.Remove((string)(object)arrival, options)
+                        : arrival;
                     if (!entries.TryAdd(key, value))
                     {
                         entries[key] = options.AllowDuplicateProperties

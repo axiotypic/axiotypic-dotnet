@@ -117,6 +117,68 @@ public sealed class ValueConverterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => MassToDoubleConverter.FromStore(amount));
     }
 
+    public static TheoryData<ValueConverter, object> ReadableDefaults => new()
+    {
+        { AgeInMonthsToInt16Converter.Default, default(AgeInMonths) },
+        { AgeInMonthsToInt32Converter.Default, default(AgeInMonths) },
+        { BinaryValueToBase64StringConverter.Default, default(BinaryValue) },
+        { BinaryValueToByteArrayConverter.Default, default(BinaryValue) },
+        { CodeToStringConverter.Default, Code.Empty },
+        { DateMonthOnlyToDateOnlyConverter.Default, default(DateMonthOnly) },
+        { EmailAddressToStringConverter.Default, EmailAddress.Empty },
+        { LengthToDoubleConverter.Default, default(Length) },
+        { LikePatternToStringConverter.Default, LikePattern.Empty },
+        { MassToDoubleConverter.Default, default(Mass) },
+        { UriAsciiPathToStringConverter.Default, UriAsciiPath.Empty },
+        { UriSlugToStringConverter.Default, UriSlug.Empty },
+        { YearDateToStringConverter.Default, YearDate.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReadableDefaults))]
+    public void A_meaningful_default_is_stored_and_reads_back(ValueConverter converter, object value)
+    {
+        ArgumentNullException.ThrowIfNull(converter);
+
+        Assert.Equal(value, converter.ConvertFromProvider(converter.ConvertToProvider(value)));
+    }
+
+    public static TheoryData<ValueConverter, object> UnreadableDefaults => new()
+    {
+        { AlphaCodeToStringConverter.Default, default(AlphaCode) },
+        { AlphaNumericCodeToStringConverter.Default, default(AlphaNumericCode) },
+        { IdentifierToStringConverter.Default, Identifier.Empty },
+        { LabelToStringConverter.Default, Label.Empty },
+        { TagToStringConverter.Default, Tag.Empty },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnreadableDefaults))]
+    public void A_default_that_could_not_be_read_is_not_stored(ValueConverter converter, object value)
+    {
+        ArgumentNullException.ThrowIfNull(converter);
+        ArgumentNullException.ThrowIfNull(value);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => converter.ConvertToProvider(value));
+        Assert.Contains(value.GetType().Name, exception.Message, StringComparison.Ordinal);
+        Assert.IsType<FormatException>(exception.InnerException);
+        Assert.Throws<FormatException>(() => converter.ConvertFromProvider(""));
+        Assert.Throws<FormatException>(() => converter.ConvertFromProvider("  "));
+    }
+
+    [Fact]
+    public void Every_converter_is_checked_with_the_default_of_its_type()
+    {
+        var tested = ReadableDefaults.Concat(UnreadableDefaults).Select(static row => row.Data.Item1.GetType());
+        var converters = typeof(TagToStringConverter).Assembly.GetExportedTypes()
+            .Where(static type => type.IsAssignableTo(typeof(ValueConverter)));
+
+        Assert.Equal(converters.Order(s_byName), tested.Order(s_byName));
+    }
+
+    private static readonly Comparer<Type> s_byName =
+        Comparer<Type>.Create(static (left, right) => string.CompareOrdinal(left.Name, right.Name));
+
     [Fact]
     public void Null_is_passed_through()
     {

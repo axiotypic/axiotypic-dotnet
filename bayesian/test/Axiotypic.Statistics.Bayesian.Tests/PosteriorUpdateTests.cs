@@ -518,6 +518,37 @@ public sealed class PosteriorUpdateTests
     }
 
     [Fact]
+    public void FiniteLogLikelihoodsCannotExcludeDrawsByOverflowingWithinOneBatch()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("p", new Uniform(0, 1));
+        var prior = model.SamplePrior(32, 45, token);
+        var update = prior.BeginUpdate();
+        var term = -double.MaxValue * update.Retain("p");
+        update.AddLogLikelihood(term);
+        update.AddLogLikelihood(term);
+
+        // Only the draws above one half overflow. Silently dropping them would leave a usable posterior.
+        Assert.InRange(prior["p"].Probability(p => p > 0.5), 1.0 / prior.Draws, 1 - 1.0 / prior.Draws);
+        Assert.Throws<ArithmeticException>(() => update.Update(cancellationToken: token));
+    }
+
+    [Fact]
+    public void OverflowInALikelihoodIsNotAnImpossibleObservation()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var prior = model.SamplePrior(8, 17, token);
+        var update = prior.BeginUpdate();
+        update.Retain("x");
+        // Each log density is about −1.125 × 10^308. Only the sum over the two rows overflows.
+        update.Observe("y", new Normal(0, 1), [1.5e154, 1.5e154]);
+        Assert.Throws<ArithmeticException>(() => update.Update(cancellationToken: token));
+    }
+
+    [Fact]
     public void ReweightingRejectsInvalidEvidenceAndForeignExpressions()
     {
         var token = TestContext.Current.CancellationToken;

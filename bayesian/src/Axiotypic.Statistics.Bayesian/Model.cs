@@ -97,8 +97,10 @@ public sealed partial class Model
     /// prior draws if they share an uncertain input, such as a mean.
     /// <para>
     /// The sampler moves along the whole real line. The model therefore chooses a coordinate from the values that the
-    /// prior allows, and adds the change of variables to the density. The coordinate is the value itself for any real
-    /// number, the logarithm for a positive number and the log odds of the fraction along a bounded interval.
+    /// prior allows, and adds the change of variables to the density. An unrestricted value is its own coordinate.
+    /// With only a lower bound, the coordinate is the logarithm of the distance above it. With only an upper bound,
+    /// it is minus the logarithm of the distance below it. With both bounds, it is the log odds of the fraction
+    /// along the interval.
     /// For example, a beta prior gives the sampler the coordinate ln(p / (1 − p)), but the expression and the
     /// saved draws both give p.
     /// </para>
@@ -590,6 +592,7 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
             DeclaredPriors = [.. _priors],
+            ScaleChecks = [.. _scaleChecks],
             Owner = _owner,
         };
     }

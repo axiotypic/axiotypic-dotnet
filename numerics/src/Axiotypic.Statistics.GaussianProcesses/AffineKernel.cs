@@ -16,9 +16,6 @@ internal sealed class AffineKernel : Kernel
     // Column 0 is the intercept and column k + 1 is feature k. A pair of two columns stands for both orders.
     private readonly record struct CoefficientPair(int First, int Second, double Covariance);
 
-    // The error of a rounded product is a double if the product is at least this large: 2^-969.
-    private const double ExactErrorLimit = 2.0041683600089728E-292;
-
     // The sum of several variances can need more bits, or more range, than a double.
     private readonly ExactProductSum _exactLinear;
     private readonly ExactProductSum _exactConstant;
@@ -34,15 +31,24 @@ internal sealed class AffineKernel : Kernel
         _exactLinear.AddProduct(linearVariance, 1);
         _exactConstant.AddProduct(constantVariance, 1);
         (_linear, _constant) = (linearVariance, constantVariance);
+        Growth = linearVariance == 0 ? BoundPower(constantVariance) : LinearGrowth;
     }
 
-    private AffineKernel(in ExactProductSum linear, in ExactProductSum constant, CoefficientPair[] pairs)
+    private AffineKernel(in ExactProductSum linear, in ExactProductSum constant, CoefficientPair[] pairs,
+        int work = 1, int growth = LinearGrowth)
+        : base(work: work)
     {
+        Growth = growth;
         _pairs = pairs;
         (_exactLinear, _exactConstant) = (linear, constant);
         (_linear, _constant) = (linear.GetSum(), constant.GetSum());
         (_linearError, _constantError) = (RoundingError(linear, _linear), RoundingError(constant, _constant));
     }
+
+    // A trend adds at most 2^62 products of three doubles, each smaller than 2^3072.
+    // Carry the original bound through folding so grouping cannot change the precision.
+    private const int LinearGrowth = 3072 + 62;
+    internal int Growth { get; }
 
     internal AffineKernel Combine(AffineKernel other)
     {
@@ -50,7 +56,8 @@ internal sealed class AffineKernel : Kernel
         linear.Add(other._exactLinear);
         var constant = _exactConstant;
         constant.Add(other._exactConstant);
-        return new AffineKernel(linear, constant, [.. _pairs, .. other._pairs]);
+        return new AffineKernel(linear, constant, [.. _pairs, .. other._pairs],
+            CompositeKernel.CombinedWork(this, other), KernelPlan.Growth(Growth, other.Growth, product: false));
     }
 
     // The covariance of a linear trend, from the symmetric covariance matrix of its coefficients. Equal and independent
@@ -82,6 +89,11 @@ internal sealed class AffineKernel : Kernel
         constant.AddProduct(covariance[0], 1);
         return new AffineKernel(default, constant, [.. pairs]);
     }
+
+    // Use the rounded constant in a plan only when it represents the entire covariance.
+    internal double ExactConstant => !CanBeNegative && _constantError == 0 ? _constant : double.NaN;
+
+    internal override bool CanTruncate => false;
 
     internal override double Maximum => CanBeNegative ? double.PositiveInfinity : _constant;
 
@@ -182,20 +194,22 @@ internal sealed class AffineKernel : Kernel
         }
 
         const int shift = CompensatedSum.ScaledPower;
+        // A sum of slope variances can round to 1 with a nonzero error. Its error still needs scaling.
+        var unitSlope = variance == 1 && _linearError == 0;
         for (var k = 0; k < x.Length; k++)
         {
             var a = x[k];
             var b = y[k];
             // Shrink the larger factor or enlarge the smaller one before multiplying.
             // The unscaled product can overflow or underflow even for a normal covariance.
-            if (variance != 1 && (variance < 1) == (Math.Abs(a) < Math.Abs(b)))
+            if (!unitSlope && (variance < 1) == (Math.Abs(a) < Math.Abs(b)))
             {
                 (a, b) = (b, a);
             }
 
             var (scale, scaleError) = (variance, _linearError);
             var scaled = scale * a;
-            if (scale != 1 && scaled != 0 && Math.Abs(scaled) < ExactErrorLimit && Math.Abs(b) > 1)
+            if (!unitSlope && scaled != 0 && Math.Abs(scaled) < ExactErrorLimit && Math.Abs(b) > 1)
             {
                 // A small intermediate, or its rounding error, can lose significant bits
                 // before multiplication by a large b. Transfer an exact power of two

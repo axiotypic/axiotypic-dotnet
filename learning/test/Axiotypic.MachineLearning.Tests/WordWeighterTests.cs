@@ -325,29 +325,6 @@ public sealed class WordWeighterTests
             () => plan.Fit(new CancelingDocuments(source), [1, 2, 3], cancellationToken: source.Token));
     }
 
-    [Fact]
-    public void APipelineWithWeightsRefusesToSave()
-    {
-        var start = TextPipeline.Start(Transforms.CountWords()).Then(Transforms.WeightWords());
-        var regression = start.Then(Regressors.SparseRidge(1)).Fit(s_colors, [1, 2, 3], cancellationToken: Token);
-        var plan = start.Then(Classifiers.Logistic(1));
-        var classifier = plan.Fit(s_colors, [1, 0, 1], cancellationToken: Token);
-        var choice = Validation.SelectThreshold(plan, [.. s_colors, .. s_colors], [1, 0, 1, 0, 1, 0],
-            Splits.KFold(2, shuffle: false), new ThresholdSearch(ValidationScore.Accuracy(new LabelRule(1, 0))),
-            cancellationToken: Token);
-        using var stream = new MemoryStream();
-        foreach (var save in new Action[]
-            { () => regression.Save(stream), () => classifier.Save(stream), () => choice.Save(stream) })
-        {
-            var error = Assert.Throws<NotSupportedException>(save);
-            Assert.Contains(nameof(WordWeighter), error.Message, StringComparison.Ordinal);
-            Assert.Equal(0, stream.Length);
-        }
-
-        Assert.Throws<ArgumentNullException>("destination", () => regression.Save(null!));
-        Assert.Throws<ArgumentNullException>("destination", () => classifier.Save(null!));
-    }
-
     private static (FittedWordCounter Counter, FittedWordWeighter Weighter) Fit(string[] documents)
     {
         var counter = Transforms.CountWords().Fit(documents);

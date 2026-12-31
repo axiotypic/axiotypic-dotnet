@@ -100,3 +100,17 @@ let ``a caller can search from several starting points`` () =
     Assert.InRange(usual.LogLikelihood, -23.0, -22.0)
     Assert.Equal(-21.7174, wider.LogLikelihood, 1e-3)
     Assert.Equal(-0.0373, wider.Coefficients[1], 1e-3)
+
+[<Fact>]
+let ``a fit says if the people separate the answers`` () =
+    // The example of the package's guide. Two more people with both answers prevent the separation.
+    let fit (correct: int array) =
+        let isRight = correct |> Array.collect (fun n -> Array.init 4 (fun question -> if question < n then 1 else 0))
+        let ids = Array.init isRight.Length (fun row -> 1 + row / 4)
+        let person = Series.Create(ids, name = "person", categories = CategorySet<int>([| 1 .. correct.Length |]))
+        let answers = Bernoulli(Series.Create(isRight, name = "right")).On(Intercept + Varying(Intercept, person))
+        GeneralizedLinearMixedModel.Fit(answers).GetFitOrThrow()
+
+    let people = [| 4; 4; 4; 4; 0; 0; 0; 0; 0; 0 |]
+    Assert.True((fit people).IsSeparated)
+    Assert.False((fit (Array.append people [| 2; 1 |])).IsSeparated)

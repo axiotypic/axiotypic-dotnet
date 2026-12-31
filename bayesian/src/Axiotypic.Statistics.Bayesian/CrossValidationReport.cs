@@ -37,6 +37,9 @@ public sealed class CrossValidationReport : IContentSource
     public bool IsComplete => Elpd.HasValue;
     /// <summary>Gets the total log predictive density, or null if any fold is incomplete.</summary>
     public double? Elpd { get; }
+    /// <summary>Gets the exception that the progress callback threw, or null. Its message can include caller data.</summary>
+    /// <remarks>It does not affect the attempts. The callback got no more reports. See <see cref="RefitProgress"/>.</remarks>
+    public Exception? ProgressFailure { get; internal init; }
 
     /// <summary>Describes each fold and the sum of its held-out log scores.</summary>
     /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
@@ -50,6 +53,7 @@ public sealed class CrossValidationReport : IContentSource
             new("Units", attempt => attempt.Units.Count),
             new("ELPD", FoldScore) { Alignment = CellAlignment.End })
             .WithKeptInputs(_keepsInputs ? Attempts.Count : 0, Attempts.Count, options)
+            .WithProgressFailure(ProgressFailure, options)
             .WithTotal(Elpd, options);
 
         RichText FoldScore(ValidationFold fold)

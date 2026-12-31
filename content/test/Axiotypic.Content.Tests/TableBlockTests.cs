@@ -250,6 +250,8 @@ public sealed class TableBlockTests
         Assert.Throws<ArgumentException>("value", () => new TableBlock([new("a")], []) { Notes = default });
         Assert.Throws<ArgumentException>("value", () => new TableBlock([new("a")], []) { Notes = [null!] });
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock([new("a")], []) { Omitted = new(1, 1) });
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock([new("a")], []) { RoundedDigits = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock(Table(ContentOptions.Default, 0.1 + 0.2)) { RoundedDigits = -1 });
         Assert.Throws<ArgumentException>("columns", () => TableBlock.Create<int>(ContentOptions.Default, [1]));
         Assert.Throws<ArgumentException>("columns", () => TableBlock.Create<int>(ContentOptions.Default, [1], [null!]));
         Assert.Throws<ArgumentOutOfRangeException>(() => new OmittedRows(-1, 1));
