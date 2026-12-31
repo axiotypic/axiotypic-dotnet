@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+
 namespace Axiotypic.Typography.Tests;
 
 public class TextStyleTests
@@ -96,6 +98,52 @@ public class TextStyleTests
         else
         {
             Assert.Throws<ArgumentException>(() => new TextStyle(s_face, 1) { Features = [.. features] });
+        }
+    }
+
+    [Theory]
+    [InlineData(UnsupportedText.Reject)]
+    [InlineData(UnsupportedText.Replace)]
+    public void AStyleKeepsItsChoiceForUnsupportedText(UnsupportedText choice)
+    {
+        Assert.Equal(choice, new TextStyle(s_face, 1) { UnsupportedText = choice }.UnsupportedText);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    [InlineData(42)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    public void AnUndefinedChoiceForUnsupportedTextIsRefused(int number)
+    {
+        var choice = (UnsupportedText)number;
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>(
+            "value", () => new TextStyle(s_face, 1) { UnsupportedText = choice });
+
+        Assert.Equal(choice, error.ActualValue);
+        Assert.Contains(nameof(TextStyle.UnsupportedText), error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnErrorInTheFeaturesNamesTheSettingAndTheArgument()
+    {
+        AssertRefused("null", [null!]);
+        AssertRefused("null", [new("kern"), null!]);
+        AssertRefused("'kern' has the values 1 and 0", [new("kern"), new("kern", 0)]);
+        AssertRefused("'kern' has the values 1 and 2", [new("kern"), new("tnum"), new("kern", 2)]);
+        AssertRefused("'pnum' and 'tnum'", [new("tnum"), new("pnum")]);
+        AssertRefused("'lnum' and 'onum'", [new("lnum"), new("onum")]);
+        AssertRefused("'sups' and 'subs'", [new("sups"), new("subs")]);
+
+        static void AssertRefused(string reason, ImmutableArray<FontFeature> features)
+        {
+            // The exact type, so that a null feature is not reported as a null array.
+            var error = Assert.Throws<ArgumentException>("value", () => new TextStyle(s_face, 1) { Features = features });
+
+            Assert.Contains(nameof(TextStyle.Features), error.Message, StringComparison.Ordinal);
+            Assert.Contains(reason, error.Message, StringComparison.Ordinal);
         }
     }
 

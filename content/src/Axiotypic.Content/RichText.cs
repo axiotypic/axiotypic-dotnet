@@ -97,7 +97,7 @@ public sealed class RichText : IEquatable<RichText>
     /// <summary>Makes important text, which is usually bold.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with its style.</returns>
-    public static RichText Strong(string text) => FromRuns(new TextRun(text, RunStyle.Strong));
+    public static RichText Strong(string text) => Styled(text, RunStyle.Strong);
 
     /// <summary>Makes text important, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
     /// <param name="text">The text. Its links stay, and so do code and equations, because a part has only one style.</param>
@@ -107,7 +107,7 @@ public sealed class RichText : IEquatable<RichText>
     /// <summary>Makes stressed text, which is usually italic.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with its style.</returns>
-    public static RichText Emphasis(string text) => FromRuns(new TextRun(text, RunStyle.Emphasis));
+    public static RichText Emphasis(string text) => Styled(text, RunStyle.Emphasis);
 
     /// <summary>Makes text stressed, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
     /// <param name="text">The text. Its links stay, and so do code and equations, because a part has only one style.</param>
@@ -117,7 +117,7 @@ public sealed class RichText : IEquatable<RichText>
     /// <summary>Makes a name or a value from a program.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with its style.</returns>
-    public static RichText Code(string text) => FromRuns(new TextRun(text, RunStyle.Code));
+    public static RichText Code(string text) => Styled(text, RunStyle.Code);
 
     /// <summary>Makes text a value from a program, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
     /// <param name="text">The text. Its links and equations stay, and its other styles do not.</param>
@@ -140,7 +140,8 @@ public sealed class RichText : IEquatable<RichText>
     public static RichText Link(string text, Uri target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return FromRuns(new TextRun(text, Target: target));
+        ArgumentNullException.ThrowIfNull(text);
+        return FromRuns(new TextRun(text, Target: TextRun.Allowed(target)));
     }
 
     /// <summary>Makes text a link, such as a number from <see cref="ContentOptions.Text(OptionsTextHandler)"/>.</summary>
@@ -152,7 +153,7 @@ public sealed class RichText : IEquatable<RichText>
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(target);
-        _ = new TextRun("", Target: target); // Checks the address even if the text has no parts.
+        _ = TextRun.Allowed(target); // Checks the address even if the text has no parts.
         return Join(text.Runs.Select(run => run with { Target = target }));
     }
 
@@ -177,7 +178,7 @@ public sealed class RichText : IEquatable<RichText>
     /// <param name="value">The text.</param>
     /// <exception cref="InvalidOperationException">The text is complete.</exception>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public void AppendLiteral(string value) => Unfinished().Add(new TextRun(value));
+    public void AppendLiteral(string value) => Unfinished().Add(new TextRun(value ?? throw new ArgumentNullException(nameof(value))));
 
     /// <summary>Adds a string. The compiler calls it. Do not call it in your own code.</summary>
     /// <param name="value">The string. A <see langword="null"/> adds nothing.</param>
@@ -233,6 +234,12 @@ public sealed class RichText : IEquatable<RichText>
     {
         ArgumentNullException.ThrowIfNull(text);
         return Join(text.Runs.Select(run => run.Style is RunStyle.Code || run.Equation is not null ? run : run with { Style = style }));
+    }
+
+    private static RichText Styled(string text, RunStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return FromRuns(new TextRun(text, style));
     }
 
     internal static RichText Join(IEnumerable<TextRun> runs)
