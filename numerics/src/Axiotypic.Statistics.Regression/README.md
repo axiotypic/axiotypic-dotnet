@@ -2312,7 +2312,8 @@ differ by only 1.1, so these few data do not rule out either explanation.
   [adaptive quadrature](#counts-with-few-observations-per-group) and repeat the fit with more nodes.
 - **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
   Increase `MaxIterations`.
-- **Gaussian fits** already search again if the residuals suggest a higher maximum. With this setting, they always do.
+- **Gaussian fits** already search again if the residuals, or a few other points, suggest a higher maximum. With this
+  setting, they always do.
 - **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
   `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
 - **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.
@@ -2765,16 +2766,28 @@ intercept and a slope, and eight for an intercept and two slopes. More columns h
 then uses only the one with equal signs, and those where one column after the first has the opposite sign. This adds two
 searches for each column, and the result can depend on the order of the rows.
 
-A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
-and `Iterations` counts the steps of the attempt that gave the result. With
-[`UseSeveralStarts`](#search-from-several-starting-points), the solver always does this for a Gaussian model.
+The sizes above also miss some maxima where two terms both matter but have different sizes. So with several varying
+terms, the solver also looks at two points for each term. There, the group deviations of this term are 30 or 300
+residual standard deviations, and those of the other terms are 3. It searches from such a point only if the log
+likelihood there is at most 10 below the first result.
+
+The residuals do not show every lower maximum. One group deviation can also hold variation that belongs to another. For
+example, the intercepts can seem to vary most when the slopes do. The residuals are then no larger than they should be.
+So for every model with two or more varying columns, the solver looks at one more point for each column. This column
+has group deviations three times as large as the largest in the first result, and the other columns have small ones. If
+only one column has any in the first result, the solver skips that column. The solver searches from there, again only
+if the log likelihood is at most 10 below the first result. With ordinary data, this usually takes just one evaluation
+of the likelihood for each column.
+
+A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each
+attempt, and `Iterations` counts the steps of the attempt that gave the result. With
+[`UseSeveralStarts`](#search-from-several-starting-points), the solver always does all of this for a Gaussian model.
 
 This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
 of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
-low, and no other was more than 0.01 too low. We also fitted 22,600 small random models with several group variances,
-again with many difficult ones. We compared each with more than 100 other searches, 40 of them from random points. 35
-results were too low, by up to 5.4. An intercept and a slope vary in all 35. With `UseSeveralStarts`, 19 were too low, by
-up to 4.0.
+low, and no other was more than 0.01 too low. We also fitted 32,600 random models with several group variances, again
+with many difficult ones, and compared each with searches from 25 random points. 52 results were too low, by up to 8.9.
+A slope varies in 51 of them. With `UseSeveralStarts`, 48 were too low, also by up to 8.9.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search

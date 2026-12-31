@@ -35,6 +35,9 @@ internal sealed partial class MixedModelSolver
     // system of the group effects can be too close to singular to factor.
     private const double FreeEffects = 1e6;
 
+    // Climb from some points only if their log likelihood is at most this much below the first peak.
+    private const double NearbyLikelihood = 10;
+
     // A difference in the log likelihood that is negligible for inference.
     private const double LikelihoodTolerance = 0.01;
 
@@ -244,15 +247,12 @@ internal sealed partial class MixedModelSolver
         }
 
         var best = Climb(origin);
-        if (useSeveralStarts || (best.Found && !_counts && MayBeLower(best.Dispersion)))
+        if (useSeveralStarts || (best.Found && !_counts))
         {
             // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
             var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
             var highest = peak;
-            // The points of a ladder have no correlations. The likelihood along it may not show a peak that has a strong one.
-            var climbs = _counts ? _design.Extremes().Select(start => Climb(start))
-                : ClimbLadders().Concat(_design.Correlated().Select(start => Climb(start)));
-            foreach (var next in climbs)
+            foreach (var next in _counts ? _design.Extremes().Select(start => Climb(start)) : ClimbAgain(best))
             {
                 if (!next.Found)
                 {
@@ -269,6 +269,42 @@ internal sealed partial class MixedModelSolver
 
             // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
             best = peak is null || (failed is not null && failed.Value < highest!.Value - LikelihoodTolerance) ? failed! : peak;
+        }
+
+        // Search a Gaussian likelihood for a higher peak. After most climbs, this takes only a few evaluations.
+        IEnumerable<Peak> ClimbAgain(Peak first)
+        {
+            if (useSeveralStarts || MayBeLower(first.Dispersion))
+            {
+                foreach (var next in ClimbWidely(first))
+                {
+                    yield return next;
+                }
+            }
+
+            if (!first.Found)
+            {
+                yield break;
+            }
+
+            // At a lower peak, one group effect can also hold variation that belongs to another. The residuals do not show this.
+            double[] effects = [.. Enumerable.Range(0, _design.ParameterCount).Select(j => first.Point[j] / first.Units[j] * units[j])];
+            foreach (var start in _design.Alone(effects).Where(start => IsNear(start, first)))
+            {
+                yield return Climb(start);
+            }
+        }
+
+        // The points of a ladder have no correlations, and equal or small effects. The likelihood along it may not show a peak with a
+        // strong correlation or with different sizes. So also climb from fixed points of both kinds.
+        IEnumerable<Peak> ClimbWidely(Peak first) =>
+            ClimbLadders().Concat(_design.Correlated().Select(start => Climb(start)))
+                .Concat(_design.Unequal().Where(start => !first.Found || IsNear(start, first)).Select(start => Climb(start)));
+
+        bool IsNear(double[] start, Peak peak)
+        {
+            units.CopyTo(scales, 0);
+            return At(start).Value < peak.Value + NearbyLikelihood;
         }
 
         // A climb never ends at a lower likelihood than it starts from. But its steps can be long, so it can cross a low point to a
