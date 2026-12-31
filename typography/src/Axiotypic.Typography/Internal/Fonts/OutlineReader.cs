@@ -280,30 +280,27 @@ internal sealed class OutlineReader
         FontSpan data, ComponentFlags flags, ref int at)
     {
         var start = at;
-        if (flags.HasFlag(ComponentFlags.HasScale))
+        switch (flags & (ComponentFlags.HasScale | ComponentFlags.HasTwoScales | ComponentFlags.HasMatrix))
         {
-            at += 2;
-            var scale = data.Fraction(start);
-            return (scale, 0, 0, scale);
+            case 0:
+                return (1, 0, 0, 1);
+            case ComponentFlags.HasScale:
+                at += 2;
+                var scale = data.Fraction(start);
+                return (scale, 0, 0, scale);
+            case ComponentFlags.HasTwoScales:
+                at += 4;
+                return (data.Fraction(start), 0, 0, data.Fraction(start + 2));
+            case ComponentFlags.HasMatrix:
+                at += 8;
+                return (
+                    data.Fraction(start),
+                    data.Fraction(start + 2),
+                    data.Fraction(start + 4),
+                    data.Fraction(start + 6));
+            default:
+                throw data.Damaged("has conflicting transform flags");
         }
-
-        if (flags.HasFlag(ComponentFlags.HasTwoScales))
-        {
-            at += 4;
-            return (data.Fraction(start), 0, 0, data.Fraction(start + 2));
-        }
-
-        if (flags.HasFlag(ComponentFlags.HasMatrix))
-        {
-            at += 8;
-            return (
-                data.Fraction(start),
-                data.Fraction(start + 2),
-                data.Fraction(start + 4),
-                data.Fraction(start + 6));
-        }
-
-        return (1, 0, 0, 1);
     }
 
     private static void Place(Span<Point> points, double xx, double xy, double yx, double yy, double dx, double dy)

@@ -58,7 +58,9 @@ internal static class NormalKernels
         for (var i = 0; i < output.Length; i++)
         {
             var row = x[isCommon ? 0 : i];
-            output[i] = constants[i] + CountTerm(hits[i], row, success) + CountTerm(failures[i], -row, failure);
+            // A row without trials adds nothing, but still needs a probability.
+            output[i] = double.IsNaN(row) ? double.NaN
+                : constants[i] + CountTerm(hits[i], row, success) + CountTerm(failures[i], -row, failure);
         }
     }
 
@@ -95,14 +97,42 @@ internal static class NormalKernels
     private static double CountSlope(double x, double hits, double failures) =>
         (hits == 0 ? 0 : WeightedLogSlope(x, hits)) - (failures == 0 ? 0 : WeightedLogSlope(-x, failures));
 
+    /// <summary>Gets the standard normal quantile of the probability with these log odds.</summary>
+    internal static double QuantileAtLogOdds(double logOdds)
+    {
+        // The two tails have the same shape, so work below the median. There the probability keeps its digits.
+        if (logOdds > 0)
+        {
+            return -QuantileAtLogOdds(-logOdds);
+        }
+
+        if (logOdds > -700 || double.IsNegativeInfinity(logOdds))
+        {
+            return NormalFunctions.Quantile(VariableDraws.Logistic(logOdds));
+        }
+
+        // The probability is too small for a double, but its logarithm rounds to the log odds. Solve for that logarithm.
+        // Its curve bends down, so each step of Newton's method moves up and stops short of the root.
+        var x = -Math.Sqrt(-2 * logOdds);
+        for (var i = 0; i < 4; i++)
+        {
+            x += (logOdds - LogProbability(x)) / WeightedLogSlope(x, 1);
+        }
+
+        return x;
+    }
+
+    /// <summary>Gets the slope of the log probability.</summary>
+    internal static double LogSlope(double x) => WeightedLogSlope(x, 1);
+
     // Below zero, take exp(-x² / 2) out of the tail before the logarithm. The tail alone rounds to zero near -38.5.
     // Halve x before multiplying, because its square can overflow when half of it does not.
-    private static double LogProbability(double x) => x < 0
+    internal static double LogProbability(double x) => x < 0
         ? Math.Log(NormalFunctions.ScaledTail(-x)) - (0.5 * x * x)
         : VectorFunctions.LogOnePlus(-NormalFunctions.Tail(x));
 
     // The density divided by the probability. Below zero both have the factor exp(-x² / 2), which cancels.
-    private static double WeightedLogSlope(double x, double weight) => x < 0
+    internal static double WeightedLogSlope(double x, double weight) => x < 0
         ? weight / (NormalFunctions.SqrtTwoPi * NormalFunctions.ScaledTail(-x))
         : WeightedDensity(x, weight, 1 - NormalFunctions.Tail(x));
 

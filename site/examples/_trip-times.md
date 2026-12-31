@@ -18,7 +18,7 @@
 **Coefficients of a Gaussian fit, on the scale of the response**
 
 | Term | Estimate | Std. error | Statistic | df | p-value | Lower | Upper |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ------------ | ---------: | --------: | ----------: | ---: | --------: | -------: | -------: |
 | Intercept | 5 | 1.4226 | 3.5147 | 6 | 0.0126 | 1.519 | 8.481 |
 | Kilometers | 3 | 0.28172 | 10.649 | 6 | < 0.0001 | 2.3107 | 3.6893 |
 

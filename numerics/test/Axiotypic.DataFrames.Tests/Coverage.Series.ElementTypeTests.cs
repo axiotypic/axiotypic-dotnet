@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Reflection;
+using Axiotypic.DataFrames.Serialization;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames;
@@ -112,6 +113,19 @@ public sealed class SeriesElementTypeTests
         _ = Assert.Throws<ArgumentException>(() => Series.Create(new ReadOnlySpan<nint>(values), "named"));
         _ = Assert.Throws<ArgumentException>(() => ReadOnlySeries.Create(new ReadOnlySpan<nint>(values)));
         _ = Assert.Throws<ArgumentException>(() => ReadOnlySeries.Create(new ReadOnlySpan<nint>(values), "named"));
+    }
+
+    [Fact]
+    public void ElementwiseOperations_RejectAnUnsupportedResultTypeBeforeCalculation()
+    {
+        // An external series may hold a type that a Series<T> result cannot hold.
+        var values = new CoverageJsonCustomSeries<nint>(SeriesDataType.Int64, isNumeric: true, isNullable: false, nint.MinValue);
+        var zero = new CoverageJsonCustomSeries<nint>(SeriesDataType.Int64, isNumeric: true, isNullable: false, 0);
+
+        _ = Assert.Throws<ArgumentException>(() => values.Abs());
+        _ = Assert.Throws<ArgumentException>(() => values.Divide((nint)0));
+        _ = Assert.Throws<ArgumentException>(() => values.Divide(zero));
+        Assert.True(values.LessThan(zero)[0]);
     }
 
     [Fact]

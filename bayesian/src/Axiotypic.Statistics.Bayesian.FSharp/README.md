@@ -311,10 +311,10 @@ See an [example in both languages][loops].
 ## Priors
 
 `parameter` takes any continuous distribution and declares one value. The built-in distributions are `Normal`, `HalfNormal`,
-`LogNormal`, `Beta`, `Uniform`, `Gamma`, `Exponential`, `StudentT` and `HalfStudentT`. `parameterOn` declares one value
-per element of a named dimension, and `parameterBy` one per fitted group. Inputs can be floats or expressions, except
-that `Uniform` takes two fixed finite floats in increasing order. Use `parameter "sigma" (Uniform(0., 50.))`
-for a scale between 0 and 50. With `observeValues`, both endpoints are allowed.
+`LogNormal`, `Beta`, `Uniform`, `Gamma`, `InverseGamma`, `Exponential`, `StudentT` and `HalfStudentT`. `parameterOn`
+declares one value per element of a named dimension, and `parameterBy` one per fitted group. Inputs can be floats or
+expressions, except that `Uniform` takes two fixed finite floats in increasing order. Use
+`parameter "sigma" (Uniform(0., 50.))` for a scale between 0 and 50. With `observeValues`, both endpoints are allowed.
 
 ```fsharp
 let spreads =
@@ -373,6 +373,7 @@ let line (x: float array) (y: float array) =
 | `studentT 4. 0. 1.` | Four degrees of freedom, center zero and scale 1 give variance 2 and heavier tails than a normal. |
 | `halfStudentT 4. 1.` | Take the absolute value of a centered t draw. Large values are more plausible than with `halfNormal 1.`. |
 | `gamma 6. 2.` | Divide shape 6 by rate 2 for a mean of 3. |
+| `inverseGamma 3. 1.` | Take the reciprocal of a gamma draw with shape 3 and rate 1. The mean is 1 / (3 − 1) = 0.5. |
 | `exponential 4.` | With four events per hour, the average wait is 1/4 hour. |
 | `beta 2. 6.` | A probability with mean 2 / (2 + 6) = 0.25. |
 | `binomial 0.25` | Each trial has probability 0.25 of success. The response supplies the number of trials. |
@@ -597,10 +598,11 @@ open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Statistics.GaussianProcesses
 
-let basis = HilbertSpaceBasis(center = 5., halfWidth = 19., count = 16)
+// Inputs from 0 to 10, and length scales from 2.5 to 6.5
+let basis = HilbertSpaceBasis.ForLengthScales(0., 10., 2.5, 6.5)
 let curve =
     bayes {
-        let! length = parameter "length" (logNormal (log 4.) 0.25)
+        let! length = parameter "length" (inverseGamma 17. 65.)
         let! sd = parameter "sd" (HalfNormal 1.)
         let! trend = approximateGaussianProcess "trend" [| 0.; 2.; 2.; 4.; 10. |] basis length (sd * sd)
         do! observeValues "y" (Normal(trend.Values, Expr.Constant 1.)) [| 0.2; 0.5; 0.1; 1.1; 0.4 |]
@@ -656,10 +658,11 @@ let prior = model.SamplePrior(1000, 42UL)
 let slopes = prior["school.slope.effect"].Draws(0)
 ```
 
-The declared order starts with school A, even though the first row is for B. The values in `slopes` are
-A's deviations from the common slope on the log odds scale. Add them to the corresponding draws of the
-common slope to get A's slopes. Three schools give little information about a correlation. With many rows per school,
-use `groupEffectsWith` to [sample the coefficients of each school][group-means].
+The declared order starts with school A, even though the first row is for B. The values in `slopes` are A's deviations
+from the common slope on the log odds scale. Add them to the corresponding draws of the common slope to get A's slopes.
+Three schools give little information about a correlation. With many rows per school, use `groupEffectsWith` to [sample
+the coefficients of each school][group-means]. If the data hold every group that you want to describe, use
+`zeroSumEffects` to [make the effects add up to zero][zero-sum].
 
 Use a prior for a positive scale. Give an array that you bind to a name the type `RealDistribution array`,
 as above. An array written inside a call to `Correlated` needs no type.
@@ -701,8 +704,9 @@ See the [full school example][schools], [public signatures][signatures] and [exe
 ## Choose a target acceptance
 
 During warmup, the sampler adjusts its step size to approach a target acceptance rate. Start at 0.9. A divergence
-means that a numerical trajectory became unreliable. If divergences occur after warmup, try 0.95. A higher target
-usually gives smaller steps, which can take longer and hit the depth limit more often. If fits are consistently
+means that a numerical trajectory became unreliable. If divergences occur after warmup, [look at the model
+first][core-warning]. If its group effects are already noncentered and no prior has very heavy tails, try 0.95. A higher
+target usually gives smaller steps, which can take longer and hit the depth limit more often. If fits are consistently
 reliable, compare 0.8 for speed. With the model from the globe example, keep the seed and run lengths fixed while
 changing the target.
 
@@ -935,6 +939,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
+[core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
@@ -942,6 +947,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
 [group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
+[zero-sum]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-effects-add-up-to-zero
 [reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx

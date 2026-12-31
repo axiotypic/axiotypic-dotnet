@@ -81,24 +81,18 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(split);
         cancellationToken.ThrowIfCancellationRequested();
         var classes = plan.Classes;
-        var scoring = new Scoring(scores, classifier: true, classes);
+        var scoring = new Scoring(scores, classifier: true, severalClasses: true) { Classes = classes };
         scoring.CheckRows(targets.Length);
-        if (scoring.FitWeights is not null
-            && plan is not IWeightedMulticlassClassifier<TModel> { AcceptsWeights: true })
+        if (scoring.FitWeights is not null)
         {
-            throw RowWeights.ClassifierNotSupported(plan);
+            RequireWeightedFit(plan);
         }
 
-        DenseData.TrainingShape(features.Lengths, targets.Length);
-        DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
-        var observed = classes.EncodeTargets(targets);
-        MulticlassTargets.CheckEveryClass(classes, observed, scoring.FitWeights,
-            scoring.FitWeights is null ? nameof(targets) : nameof(scores), hasWeights: scoring.FitWeights is not null);
+        var observed = CheckClassRows(classes, features, targets, scoring, plan.AcceptsMissingFeatures);
 
         var run = FitOptions.Resolve(options);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-        CheckFoldClasses(classes, observed, assignments, split, scoring.FitWeights,
-            scoring.FitWeights is null ? nameof(split) : nameof(scores));
+        CheckFoldClasses(classes, observed, assignments, split, scoring.FitWeights);
         scores.Progress?.Begin(split.Folds);
         var result = (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds,
             Array.ConvertAll(observed, position => (double)position), scoring, run,
@@ -115,13 +109,7 @@ public static partial class Validation
             (rows, training, _, weights, options) =>
             {
                 var labels = MulticlassTargets.Select<string>(targets, rows);
-                var model = weights is null ? plan.Fit(training, labels, options, cancellationToken)
-                    : ((IWeightedMulticlassClassifier<TModel>)plan).FitWeighted(training, labels, weights, options,
-                        cancellationToken);
-
-                // Another order would move every probability to the wrong class without any other sign.
-                return plan.Classes.Equals(model.Classes) ? model : throw new InvalidOperationException(
-                    "The fitted model must have the classes of its plan, in the same order.");
+                return FitClasses(plan, training, labels, weights, options, cancellationToken);
             },
             (model, rows, probabilities) =>
             {
@@ -134,10 +122,44 @@ public static partial class Validation
             },
             cancellationToken, fitWeights, outputs: plan.Classes.Count);
 
+    private static TModel FitClasses<TModel>(IMulticlassClassifier<TModel> plan, Tensor<double> features,
+        string[] targets, double[]? weights, FitOptions options, CancellationToken cancellationToken)
+        where TModel : IMulticlassClassificationModel
+    {
+        var model = weights is null ? plan.Fit(features, targets, options, cancellationToken)
+            : ((IWeightedMulticlassClassifier<TModel>)plan).FitWeighted(features, targets, weights, options,
+                cancellationToken);
+
+        // Another order would move every probability to the wrong class without any other sign.
+        return plan.Classes.Equals(model.Classes) ? model : throw new InvalidOperationException(
+            "The fitted model must have the classes of its plan, in the same order.");
+    }
+
+    private static void RequireWeightedFit<TModel>(IMulticlassClassifier<TModel> plan)
+        where TModel : IMulticlassClassificationModel
+    {
+        if (plan is not IWeightedMulticlassClassifier<TModel> { AcceptsWeights: true })
+        {
+            throw RowWeights.ClassifierNotSupported(plan);
+        }
+    }
+
+    // Checks all rows before a split divides them, and returns the position of each row's class.
+    private static int[] CheckClassRows(ClassLabels classes, Tensor<double> features, string[] targets, Scoring scoring,
+        bool acceptsMissingFeatures)
+    {
+        DenseData.TrainingShape(features.Lengths, targets.Length);
+        DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: acceptsMissingFeatures);
+        var observed = classes.EncodeTargets(targets);
+        MulticlassTargets.CheckEveryClass(classes, observed, scoring.FitWeights,
+            scoring.FitWeights is null ? nameof(targets) : "scores", hasWeights: scoring.FitWeights is not null);
+        return observed;
+    }
+
     // Finds the first fold whose training rows lack a class, before any fold is fitted. A fold does so if it holds out
     // every row of the class that counts, so the time does not grow with the number of folds times classes.
     private static void CheckFoldClasses(ClassLabels classes, int[] observed, int[] assignments, ValidationSplit split,
-        double[]? weights, string parameter)
+        double[]? weights)
     {
         const int Unknown = -2;
         var onlyFold = new int[classes.Count];
@@ -168,6 +190,6 @@ public static partial class Validation
             : "Rows with weight 0 do not count.";
         var counted = weights is null ? "" : " with a weight above 0";
         throw new ArgumentException($"The training rows of fold {fold}{counted} have no example of {names}. A classifier "
-            + $"needs one of every declared class. {advice}", parameter);
+            + $"needs one of every declared class. {advice}", weights is null ? nameof(split) : "scores");
     }
 }

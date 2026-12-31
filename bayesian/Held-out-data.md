@@ -89,7 +89,9 @@ var revised = loo.WithExactRefits(new Dictionary<int, double> { [0] = exact });
 
 Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recalculates totals and standard errors,
 and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
-on the score and `HasExactRefits` on a comparison.
+on the score and `HasExactRefits` on a comparison. If the score is from [an analysis
+plan](Analysis-plans.md#compare-two-models-of-one-study), no comparison accepts the new score, because nothing shows which
+rows your values are for. `RefitFlagged` in the next section has no such limit.
 
 ## Refit warned LOO units
 
@@ -123,8 +125,9 @@ one call at a time. Completion order does not change the order or streams in `At
 
 Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
 Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
-inputs independent of the withheld data. It refuses row-dependent inputs, custom likelihoods, `AddLogDensity`,
-multiple observation factors, joint Gaussian process observations and scores supplied with `FromValues`.
+inputs independent of the withheld data. It refuses `AddLogDensity`, multiple observation factors, joint Gaussian
+process observations and scores supplied with `FromValues`. It also refuses custom likelihoods and any input with one
+value per row, such as a predictor, unless you [keep the inputs](#keep-the-inputs-of-a-regression).
 
 For learned transformations, use `loo.RefitFlagged(options, rebuild)` or call `rebuild(loo.LeaveOut(unit))`
 for one unit. The [C# and F# examples](samples/Refits)
@@ -134,6 +137,81 @@ Build a fresh model with any other training factors and call `split.Prepare(mode
 It supplies the responses and any corresponding trial counts or reporting ranges. Both laws use the same
 parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
 check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
+
+## Keep the inputs of a regression
+
+A regression has a predictor with one value per row. Without a builder, `CrossValidate`, `LeaveOut` and `RefitFlagged`
+refuse such a model by default. They cannot see how you calculated the predictor, and it may hold information about the
+responses that you want to predict.
+
+If you did not calculate any prior or input from the responses, tell the refits to keep them. Here nine pupils in three
+classes took a test before and after a course. `hours` is the time that each pupil studied, less a planned time, and
+`gain` is the change in the test score.
+
+```csharp
+double[] hours = [-1.5, 0.5, 1, -1, 0, 1.5, -0.5, 0.5, -0.5];
+double[] gain = [-0.4, 1.6, 0.9, -1.4, 0.5, 1.2, 0.1, -0.9, -1.3];
+int[] pupils = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+var lessons = new Model();
+var a = lessons.Parameter("a", new Normal(0, 2));
+var b = lessons.Parameter("b", new Normal(0, 2));
+lessons.Observe("gain", new Normal(a + b * hours, 1), gain);
+var report = lessons.CrossValidate("gain", pupils, new NutsOptions(72300), HeldOutInputs.KeepAsFitted);
+Console.WriteLine(report);
+```
+
+```fsharp
+let hours = [| -1.5; 0.5; 1.; -1.; 0.; 1.5; -0.5; 0.5; -0.5 |]
+let gain = [| -0.4; 1.6; 0.9; -1.4; 0.5; 1.2; 0.1; -0.9; -1.3 |]
+let pupils = [| 0..8 |]
+let lessons = Model()
+let a = lessons.Parameter("a", Normal(0., 2.))
+let b = lessons.Parameter("b", Normal(0., 2.))
+let mean = a + b * Expr.Constant(System.ReadOnlySpan hours)
+lessons.Observe("gain", Normal(mean, 1.), System.ReadOnlySpan<float> gain)
+let report =
+    lessons.CrossValidate("gain", System.ReadOnlySpan pupils, NutsOptions 72300UL, HeldOutInputs.KeepAsFitted)
+printf "%O" report
+```
+
+Each fit has the priors and inputs of the model that you declared. It leaves out only the likelihood of the held-out
+rows. The score of a row is the log of its average likelihood over the draws of that fit. The report says that the fits
+kept the inputs, so a reader can tell how you made the score. `LeaveOut` and `RefitFlagged` take the same choice.
+
+### Which inputs can you keep?
+
+You can keep a predictor that someone measured or fixed without using the responses. Examples are an age, a dose, a date
+and the hours above. These inputs leak, because each can carry a held-out response into the training fit:
+
+- an average of the responses, for example of each class
+- the previous response in a series
+- a missing predictor that you filled in from the responses
+- a prior that you set from the responses
+
+The last one also matters without this choice. The refits keep the priors of the model unless a builder sets new ones.
+
+The [KeptInputs programs][kept-inputs] replace the hours with the average gain of each class. Every average includes the
+gain of the pupil that a fit leaves out. If each fit keeps the averages, the exact total score is −13.48. If a builder
+calculates them again from the training pupils, it is −15.32. A model with only the intercept scores −14.21. So the leak
+makes the class averages look useful when they make the predictions worse. The library cannot detect this.
+
+It is also possible to center a predictor on the mean of all rows and keep the result. The center uses no responses.
+But it depends on the predictors of the held-out rows, so the prior of the intercept refers to a slightly different
+point than it would with a center from the training rows. If this matters, calculate the center in a builder.
+
+### Groups and parameters without a prior
+
+If a fold holds every row of a group, that fit has no data about the effect of the group. Its draws come from the prior
+of the effect, given the draws of the other parameters. The score then averages over the effects that a new group could
+have. With `units`, the rows of the group share one effect at each draw.
+
+If only the held-out rows use a [parameter without a prior][free-parameter], nothing limits its value in that fit. The
+fit stops with an error that names the parameter, such as `a[2]`. Give the parameter a prior. A row that multiplies the
+parameter by zero, or that has no trials, does not count as a use.
+
+The choice also accepts a `CustomDistribution`, a `CustomCountDistribution` and terms from `ObserveLogLikelihoods`. The
+term of each row must use the response of that row only. Otherwise the terms of the training rows can still hold a
+held-out response.
 
 ## How much does a row change a posterior mean?
 
@@ -160,6 +238,9 @@ Use the same scalar and scale in both fits. When you center a predictor separate
 refer to different predictor values. Compare predictions at a fixed value instead. The library checks the scalar
 name, shape and role. You are responsible for the calculation and its units.
 
+If an input has one value per row, `model.LeaveOut` alone refuses the model. If it is fair to
+[keep the inputs](#keep-the-inputs-of-a-regression), pass `split => model.LeaveOut(split, HeldOutInputs.KeepAsFitted)`.
+
 The [batch examples](samples/Workflow) use an explicit builder for row-dependent inputs. They pass `requiredPopulations`
 to `InfluenceTarget` because both processes must remain represented. A deletion that removes the last member of a
 required population fails with an explanation. Group labels used for display have no effect on deletion.
@@ -168,6 +249,9 @@ The full fit must pass `CheckSampling`. Results follow request order, and seeds 
 As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, canceled or unstarted row has no
 omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
 `row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
+
+A mean can stay the same while the rest of the posterior changes. The [LaunchRisk sample](samples/LaunchRisk/README.md)
+refits without each row and measures the change in the whole posterior and in the predictions.
 
 ## Predict new participants with grouped cross-validation
 
@@ -198,7 +282,8 @@ printf "%O" report
 Each fold's score sums the joint scores of its participants. Read `report.Pointwise` for the fold, unit key and
 score of each participant, as in the [grouped examples][group-folds].
 
-Automatic deletion has the same restrictions as `LeaveOut`. Use `split.Prepare` for training and held-out
+Without a builder, `CrossValidate` has the same restrictions as `LeaveOut`. For a regression, you can
+[keep the inputs](#keep-the-inputs-of-a-regression) instead. In a builder, use `split.Prepare` for training and held-out
 laws that factor by row given the training draw. The score sums the log likelihoods within each unit before
 averaging likelihoods over draws. Learn transformations on `split.Training(column)` and reuse them for prediction.
 
@@ -342,6 +427,8 @@ leading three. Check these warnings even when the test does not reject. To repai
 predictions for the omitted observation from the refitted model.
 
 [group-folds]: samples/GroupFolds
+[kept-inputs]: samples/KeptInputs
+[free-parameter]: Groups.md#compose-a-varying-intercept
 [visit-trends]: samples/VisitTrends
 [batch-forecasts]: samples/BatchForecasts
 [forecast-backtest]: ../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data

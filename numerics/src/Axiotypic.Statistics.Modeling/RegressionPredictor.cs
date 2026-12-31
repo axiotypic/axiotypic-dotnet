@@ -11,9 +11,14 @@ namespace Axiotypic.Statistics.Modeling;
 /// <summary>A fitted regression reduced to what predictions need, with a small file of its own.</summary>
 /// <remarks>
 /// <para>
-/// Create one with <c>ToPredictor</c> on a fit from Axiotypic.Statistics.Regression. A program that only loads and predicts
-/// needs this package and not that one. The numbers have the same bits as those of <c>PredictMean</c> on the fit, before and
-/// after a save.
+/// Create one with <c>ToPredictor</c> on a fit from Axiotypic.Statistics.Regression, or on a compiled model from
+/// Axiotypic.Statistics.Bayesian with its draws. A program that only loads and predicts needs this package and not those.
+/// </para>
+/// <para>
+/// From a fit, a prediction is the mean at the estimated coefficients. It has the same bits as <c>PredictMean</c> on the fit,
+/// before and after a save. From a Bayesian posterior, it averages the means using the weight of each draw. For example,
+/// two equally weighted draws with log odds of 0 and 2 give probabilities of 0.5 and 0.881, with an average of 0.690.
+/// The average log odds of 1 would give 0.731.
 /// </para>
 /// <para>
 /// A row with a missing number or category gives NaN. An unknown category, and a missing or unknown group, is an error that
@@ -29,12 +34,10 @@ namespace Axiotypic.Statistics.Modeling;
 public sealed class RegressionPredictor : IFramePredictor
 {
     private readonly PredictorState _state;
-    private readonly DesignSchema _population;
 
     internal RegressionPredictor(PredictorState state)
     {
         _state = state;
-        _population = state.Schema.Population!;
         Inputs = ImmutableCollectionsMarshal.AsImmutableArray(state.ListInputs());
         (Family, DefaultScale) = state.Link switch
         {
@@ -53,9 +56,9 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <summary>Gets the name of the response, or null if the fit did not know it.</summary>
     public string? ResponseName => _state.ResponseName;
 
-    /// <summary>Gets the columns that a frame needs, each once: predictors, then groups, the offset or exposure, and the trials.</summary>
+    /// <summary>Lists the predictors, groups, offset or exposure and trials in that order, each column once.</summary>
     /// <remarks>
-    /// Two columns are not always read. Only <see cref="PredictionScale.ExpectedSuccesses"/> reads the trials, and
+    /// Only <see cref="PredictionScale.ExpectedSuccesses"/> reads the trials, and
     /// <see cref="PredictionScale.Rate"/> does not read the exposure.
     /// </remarks>
     public IReadOnlyList<PredictorInput> Inputs { get; }
@@ -67,12 +70,24 @@ public sealed class RegressionPredictor : IFramePredictor
     /// </remarks>
     public PredictionScale DefaultScale { get; }
 
-    /// <summary>Gets whether the predictor has the uncertainty of its coefficients, which intervals need.</summary>
+    /// <summary>Gets whether the predictor comes from one set of estimates or from the draws of a posterior.</summary>
+    public PredictorSource Source => _state.Posterior is null ? PredictorSource.Estimate : PredictorSource.Posterior;
+
+    /// <summary>Gets the number of draws of a posterior, or zero for an estimate.</summary>
+    /// <remarks>It counts the draws of all chains, without those that had a weight of zero.</remarks>
+    public int DrawCount => _state.Posterior?.DrawCount ?? 0;
+
+    /// <summary>Gets what the predictor records about the sampling of a posterior, or null for an estimate.</summary>
+    public PosteriorChecks? PosteriorChecks => _state.Posterior?.Checks;
+
+    /// <summary>Gets whether an estimate has the covariance of its coefficients, which its intervals need.</summary>
     /// <remarks>It is false for a mixed fit, for a Gaussian fit without residual degrees of freedom, and after
-    /// <see cref="PredictorOptions.IncludeCovariance"/> was false.</remarks>
+    /// <see cref="PredictorOptions.IncludeCovariance"/> was false. It is also false for a posterior, because the draws show the
+    /// uncertainty.</remarks>
     public bool HasCovariance => _state.Covariance is not null;
 
-    /// <summary>Gets whether the estimated covariance of any group effects was near a rank boundary. False without groups.</summary>
+    /// <summary>Gets whether the estimated covariance of any group effects was near a rank boundary. False without groups and for a
+    /// posterior.</summary>
     /// <remarks>Such a fit can still predict well. But one of its variances is close to zero, or two effects are close to
     /// perfectly correlated, so check the full fit.</remarks>
     public bool IsSingular => _state.IsSingular;
@@ -86,7 +101,7 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <summary>Gets what the file keeps from the training rows, which is always <see cref="SavedTrainingData.None"/>.</summary>
     /// <remarks>
     /// That does not make the file anonymous. It has the category and group keys, which can name a person. If a group had one
-    /// row, its effect describes that row. The file of a Gaussian fit can hold one training response and one value of each
+    /// row, its effect describes that row. The file of a Gaussian estimate can hold one training response and one value of each
     /// predictor exactly.
     /// </remarks>
     public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
@@ -111,8 +126,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="data">The frame.</param>
     /// <exception cref="ArgumentException">A column is missing, appears twice or has the wrong type. Or a value is not finite, or is
     /// an unknown category, a missing or unknown group, or an exposure that is not positive.</exception>
-    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
-    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian estimate with groups almost cancel, with its offset
+    /// or with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data) => Predict(data, DefaultScale);
 
@@ -126,8 +141,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The model does not have the scale, or <see cref="Predict(IReadOnlyDataFrame)"/> would
     /// refuse the frame. For expected successes, a number of trials can also be negative or have a fraction.</exception>
-    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
-    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian estimate with groups almost cancel, with its offset
+    /// or with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public double[] Predict(IReadOnlyDataFrame data, PredictionScale scale)
     {
@@ -141,8 +156,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="destination">One element for each row.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or <see cref="Predict(IReadOnlyDataFrame)"/>
     /// would refuse the frame.</exception>
-    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
-    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian estimate with groups almost cancel, with its offset
+    /// or with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination) => PredictInto(data, destination, DefaultScale);
 
@@ -152,8 +167,8 @@ public sealed class RegressionPredictor : IFramePredictor
     /// <param name="scale">The scale.</param>
     /// <exception cref="ArgumentException">The destination has the wrong length, or
     /// <see cref="Predict(IReadOnlyDataFrame, PredictionScale)"/> would refuse the frame or the scale.</exception>
-    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian model with groups almost cancel, with its offset or
-    /// with each other, and a coefficient does not have enough digits for what is left.</exception>
+    /// <exception cref="InvalidOperationException">The terms of a row of a Gaussian estimate with groups almost cancel, with its offset
+    /// or with each other, and a coefficient does not have enough digits for what is left.</exception>
     /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination, PredictionScale scale)
     {
@@ -166,6 +181,58 @@ public sealed class RegressionPredictor : IFramePredictor
         }
 
         Predict(frame, scale).CopyTo(destination);
+    }
+
+    /// <summary>Predicts each row in every draw of a posterior, on <see cref="DefaultScale"/>.</summary>
+    /// <remarks><see cref="Predict(IReadOnlyDataFrame)"/> gives the weighted average of these numbers for each row.</remarks>
+    /// <param name="data">The frame.</param>
+    /// <exception cref="InvalidOperationException">The predictor comes from an estimate, which has no draws.</exception>
+    /// <exception cref="ArgumentException"><see cref="Predict(IReadOnlyDataFrame)"/> would refuse the frame, or the result does
+    /// not fit in one array.</exception>
+    /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double in some
+    /// draw.</exception>
+    public PredictionDraws PredictDraws(IReadOnlyDataFrame data) => PredictDraws(data, DefaultScale);
+
+    /// <summary>Predicts each row in every draw of a posterior, on a scale.</summary>
+    /// <remarks>
+    /// Use it for a summary of your own, such as the chance that a mean is above a limit. The result takes 8 bytes for each row
+    /// and draw.
+    /// </remarks>
+    /// <param name="data">The frame.</param>
+    /// <param name="scale">The scale.</param>
+    /// <exception cref="InvalidOperationException">The predictor comes from an estimate, which has no draws.</exception>
+    /// <exception cref="ArgumentException"><see cref="Predict(IReadOnlyDataFrame, PredictionScale)"/> would refuse the frame or
+    /// the scale, or the result does not fit in one array.</exception>
+    /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double in some
+    /// draw.</exception>
+    public PredictionDraws PredictDraws(IReadOnlyDataFrame data, PredictionScale scale)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (_state.Posterior is not { } posterior)
+        {
+            throw new InvalidOperationException("This predictor comes from an estimate, which has no draws. Use Predict.");
+        }
+
+        CheckScale(scale);
+        var index = new FrameColumnIndex(data, nameof(data));
+        if ((long)index.RowCount * posterior.DrawCount > Array.MaxLength)
+        {
+            throw new ArgumentException($"{index.RowCount} rows in {posterior.DrawCount} draws do not fit in one array. " +
+                "Predict fewer rows at a time.", nameof(data));
+        }
+
+        var frame = new PredictorFrame(_state, index, scale);
+        var values = new double[frame.RowCount * posterior.DrawCount];
+        for (var i = 0; i < frame.RowCount; i++)
+        {
+            var draws = values.AsSpan(i * posterior.DrawCount, posterior.DrawCount);
+            if (!PredictRow(posterior, frame, i, scale, draws))
+            {
+                draws.Fill(double.NaN);
+            }
+        }
+
+        return new PredictionDraws(values, frame.RowCount, posterior.DrawCount, scale, posterior.Weights);
     }
 
     private void CheckScale(PredictionScale scale)
@@ -187,108 +254,95 @@ public sealed class RegressionPredictor : IFramePredictor
         }
     }
 
-    private double[] Predict(FrameColumnIndex frame, PredictionScale scale)
+    private double[] Predict(FrameColumnIndex data, PredictionScale scale)
     {
-        // Read every column before calculating any row, so that a problem with a column comes first.
-        const string Parameter = "data";
-        var inputs = ReadInputs(_population);
-        var groups = _state.Schema.Groups.ToDictionary(group => group.Name,
-            group => group.MapSeries(Find(group.Name, group.KeyType), Parameter), StringComparer.Ordinal);
-        var blocks = new BlockRows[_state.Effects.Count];
-        for (var b = 0; b < blocks.Length; b++)
-        {
-            var (group, design, _) = _state.Schema.Varying[b];
-            blocks[b] = new BlockRows(design, design == _population ? inputs : ReadInputs(design), groups[group.Name],
-                _state.Effects[b]);
-        }
-
-        double[]? offsets = null;
-        if (_state.Offset is { } offset && scale != PredictionScale.Rate)
-        {
-            offsets = offset.Type.ReadNumbers(offset.Name, Find(offset.Name, offset.Type.ItemType), Parameter);
-            if (_state.IsLogExposure)
-            {
-                Offset.TakeLogs(offset.Name, offsets, allowMissing: true, Parameter);
-            }
-        }
-
-        var trials = scale == PredictionScale.ExpectedSuccesses && _state.Trials is { } column
-            ? column.Type.ReadCounts(column.Name, Find(column.Name, column.Type.ItemType), Parameter)
-            : null;
+        var frame = new PredictorFrame(_state, data, scale);
         var results = new double[frame.RowCount];
-        var row = new double[_population.ColumnCount];
-        var sharedColumns = FindSharedColumns(groups, [(_population, row), .. blocks.Select(block => (block.Design, block.Row))]);
+        if (_state.Posterior is { } posterior)
+        {
+            var draws = new double[posterior.DrawCount];
+            for (var i = 0; i < results.Length; i++)
+            {
+                results[i] = PredictRow(posterior, frame, i, scale, draws) ? posterior.Average(draws, scale) : double.NaN;
+                CheckPrediction(!double.IsInfinity(results[i]), i);
+            }
+
+            return results;
+        }
+
         var residualScale = _state is { Effects.Count: > 0, ResidualScale: { } deviation } ? deviation : double.PositiveInfinity;
+        var row = frame.Row;
         for (var i = 0; i < results.Length; i++)
         {
-            _population.WriteRow(i, inputs, row, null);
-            var predictor = Evaluate(row, offsets?[i]);
-            var loses = offsets is not null && RegressionSpec.LosesDigits(row, _state.Coefficients.Span, predictor, residualScale);
-            foreach (var block in blocks)
+            if (frame.Read(i))
             {
-                predictor = block.Add(i, predictor);
-            }
-
-            foreach (var shared in sharedColumns)
-            {
-                shared.Check(i, Parameter);
-            }
-
-            if (!double.IsFinite(predictor))
-            {
-                if (!row.Contains(double.NaN) && !(offsets is not null && double.IsNaN(offsets[i])) &&
-                    trials?.Missing[i] != true && !Array.Exists(blocks, block => block.HasMissing))
-                {
-                    throw new OverflowException($"The predictor overflowed at row {i}.");
-                }
-
                 results[i] = double.NaN;
                 continue;
             }
 
+            var predictor = Evaluate(row.Population, row.Offset);
+            var loses = row.Offset is not null &&
+                RegressionSpec.LosesDigits(row.Population, _state.Coefficients.Span, predictor, residualScale);
+            for (var b = 0; b < row.Blocks.Length; b++)
+            {
+                var columns = row.Blocks[b];
+                var effects = _state.Effects[b].Span.Slice(row.Groups[b] * columns.Length, columns.Length);
+                for (var j = 0; j < columns.Length; j++)
+                {
+                    predictor += columns[j] * effects[j];
+                }
+            }
+
+            CheckPredictor(double.IsFinite(predictor), i);
             if (loses)
             {
                 throw RegressionSpec.LostDigits(i);
             }
 
-            results[i] = Restore(predictor, scale, trials, i);
-            if (double.IsInfinity(results[i]))
-            {
-                throw new OverflowException($"The prediction overflowed at row {i}.");
-            }
+            results[i] = Restore(predictor, scale, frame.Trials, i);
+            CheckPrediction(!double.IsInfinity(results[i]), i);
         }
 
         return results;
+    }
 
-        double[][] ReadInputs(DesignSchema design) =>
-            [.. design.Inputs.Select(input => input.Read(Find(input.Name, input.ItemType)))];
-
-        IReadOnlySeries Find(string name, Type itemType)
+    /// <summary>Predicts one row in each draw, or returns false if the row has a missing value.</summary>
+    private bool PredictRow(PredictorPosterior posterior, PredictorFrame frame, int index, PredictionScale scale, Span<double> draws)
+    {
+        if (frame.Read(index))
         {
-            var series = !frame.TryFind(name, out var match) ? throw FrameExtensions.Missing(name, Parameter)
-                : match.Second is not null ? throw FrameExtensions.Ambiguous(name, Parameter)
-                : frame[match.First].Series;
-            series.CheckValues(name, itemType, Parameter);
-            return series;
+            return false;
+        }
+
+        posterior.Evaluate(frame.Row, 0, draws);
+        CheckPredictor(VectorKernels.AllFinite(draws), index);
+        if (scale != PredictionScale.LinearPredictor)
+        {
+            foreach (ref var value in draws)
+            {
+                value = Restore(value, scale, frame.Trials, index);
+            }
+
+            CheckPrediction(VectorKernels.AllFinite(draws), index);
+        }
+
+        return true;
+    }
+
+    private static void CheckPredictor(bool isFinite, int row)
+    {
+        if (!isFinite)
+        {
+            throw new OverflowException($"The predictor overflowed at row {row}.");
         }
     }
 
-    /// <summary>Finds each design that has a predictor with the name of a group.</summary>
-    private static List<SharedColumn> FindSharedColumns(Dictionary<string, GroupIndex> groups, (DesignSchema Schema, double[] Row)[] designs)
+    private static void CheckPrediction(bool isFinite, int row)
     {
-        var found = new List<SharedColumn>();
-        foreach (var (schema, row) in designs.DistinctBy(design => design.Schema))
+        if (!isFinite)
         {
-            foreach (var input in schema.Inputs)
-            {
-                if (groups.TryGetValue(input.Name, out var group))
-                {
-                    found.Add(new SharedColumn(group, input, row.AsMemory(schema.Term(input.Name).ColumnIndices[0], input.ColumnCount)));
-                }
-            }
+            throw new OverflowException($"The prediction overflowed at row {row}.");
         }
-
-        return found;
     }
 
     // Each kind of fit adds its products in its own way, and the last bit can depend on it. See PredictMean of the fits.
@@ -296,11 +350,6 @@ public sealed class RegressionPredictor : IFramePredictor
     {
         if (_state.Solver is { } solver)
         {
-            if (row.Contains(double.NaN))
-            {
-                return double.NaN;
-            }
-
             var predictors = solver.HasIntercept ? row[1..] : row;
             var prediction = solver.Predict(predictors);
             return offset is { } number ? solver.AddOffset(prediction, predictors, number) : prediction;
@@ -319,46 +368,6 @@ public sealed class RegressionPredictor : IFramePredictor
         }
 
         var mean = RegressionSpec.Mean(Link, predictor);
-        return trials is null ? mean
-            : trials.Missing[row] ? double.NaN
-            : RegressionSpec.ExpectedSuccesses(mean, predictor, trials.Values[row]);
-    }
-
-    /// <summary>The rows of one varying block in one call.</summary>
-    private sealed class BlockRows(DesignSchema design, double[][] inputs, GroupIndex groups, ReadOnlyMemory<double> effects)
-    {
-        public DesignSchema Design => design;
-
-        /// <summary>Gets the columns of the last row.</summary>
-        public double[] Row { get; } = new double[design.ColumnCount];
-
-        /// <summary>Gets whether the last row had a missing value.</summary>
-        public bool HasMissing => Row.Contains(double.NaN);
-
-        /// <summary>Adds the effects of the group of one row to its predictor.</summary>
-        public double Add(int index, double predictor)
-        {
-            design.WriteRow(index, inputs, Row, null);
-            var values = effects.Span.Slice(groups.Codes[index] * Row.Length, Row.Length);
-            for (var j = 0; j < Row.Length; j++)
-            {
-                predictor += Row[j] * values[j];
-            }
-
-            return predictor;
-        }
-    }
-
-    /// <summary>A column that is both a group and a predictor of one design.</summary>
-    /// <remarks>
-    /// The two can compare values in different ways. For example, a group can ignore the sign of its keys while a slope uses it.
-    /// The fits refuse a row for which the key that they find is not the value of the predictor, and so does this.
-    /// </remarks>
-    private sealed class SharedColumn(GroupIndex groups, DesignInput input, ReadOnlyMemory<double> columns)
-    {
-        private readonly double[] _expected = new double[columns.Length];
-
-        /// <summary>Checks the row that the design holds now.</summary>
-        public void Check(int row, string parameter) => groups.ValidateRow(input, row, columns.Span, _expected, parameter);
+        return trials is null ? mean : RegressionSpec.ExpectedSuccesses(mean, predictor, trials.Values[row]);
     }
 }
