@@ -60,7 +60,7 @@ public sealed class FittedFeaturePlan
     /// <c>Schema.ColumnCount</c> columns. There is no intercept column.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a predictor is incompatible or the matrix is too large.</exception>
-    /// <exception cref="OverflowException">A standardized result is outside the finite double range.</exception>
+    /// <exception cref="OverflowException">A scaled result is outside the finite double range.</exception>
     public DesignMatrix Transform(IReadOnlyDataFrame data) => Encode(Index(data), null, default).Matrix;
 
     internal (DesignMatrix Matrix, double[] Workspace) Encode(FrameColumnIndex data, int[]? sourceRows,
@@ -88,7 +88,7 @@ public sealed class FittedFeaturePlan
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a predictor is incompatible, or the destination has
     /// the wrong shape or shares storage between rows or columns.</exception>
-    /// <exception cref="OverflowException">A standardized result is outside the finite double range.</exception>
+    /// <exception cref="OverflowException">A scaled result is outside the finite double range.</exception>
     public void TransformInto(IReadOnlyDataFrame data, TensorSpan<double> destination)
     {
         var frame = Index(data);

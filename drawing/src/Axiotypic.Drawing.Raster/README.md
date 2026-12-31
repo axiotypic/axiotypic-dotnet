@@ -46,6 +46,58 @@ let export (file: Stream) =
     buffer
 ```
 
+## Put a dense part in an SVG file as a bitmap
+
+Thousands of marks can make an SVG file large and slow to open. Draw them with `DrawPart` and give them a name. Then
+`MixedSvgWriter` embeds that part as a transparent PNG and keeps everything else as vectors, in the same order.
+
+```csharp
+var dots = new PathBuilder();
+dots.AddEllipse(new PointD(0, 0), 2, 2);
+var positions = new PointD[20_000];
+for (int i = 0; i < positions.Length; i++)
+    positions[i] = new PointD(300.0 * i / positions.Length, 100 + 80 * Math.Sin(i));
+
+var cloud = new PictureBuilder(new SizeD(300, 200));
+cloud.DrawSymbols(dots.Build(), positions, new Rgba32(70, 130, 180, 80));
+
+var page = new PictureBuilder(new SizeD(300, 200));
+page.DrawPart(cloud.Build(), "cloud");
+page.DrawLine(new PointD(0, 100), new PointD(300, 100), new Pen(Colors.Black, 1));
+
+using var mixed = File.Create("cloud.svg");
+MixedSvgWriter.Write(page.Build(), mixed, ["cloud"], scale: 3.125);
+```
+
+```fsharp
+let dots = PathBuilder()
+dots.AddEllipse(PointD(0., 0.), 2., 2.)
+let positions = Array.init 20_000 (fun i -> PointD(300. * float i / 20_000., 100. + 80. * sin (float i)))
+
+let cloud = PictureBuilder(SizeD(300., 200.))
+cloud.DrawSymbols(dots.Build(), positions, Rgba32(70uy, 130uy, 180uy, 80uy))
+
+let page = PictureBuilder(SizeD(300., 200.))
+page.DrawPart(cloud.Build(), "cloud")
+page.DrawLine(PointD(0., 100.), PointD(300., 100.), Pen(Colors.Black, 1.))
+
+let saveMixed () =
+    use mixed = File.Create "cloud.svg"
+    MixedSvgWriter.Write(page.Build(), mixed, [ "cloud" ], scale = 3.125)
+```
+
+- **Resolution.** The scale is pixels per logical unit, and a logical inch is 96 units. The value 3.125 gives 300 pixels
+  per inch. Zooming in further shows the pixels.
+- **When it helps.** Compare the two files. A bitmap of a few hundred marks is usually larger than the marks. Text
+  encoding makes the PNG a third larger in the file. Rendering also takes longer than writing vectors.
+- **Names.** A name selects every part that has it, including those in nested pictures. An unknown name throws
+  `ArgumentException`. With no names, the file is the same as from `SvgWriter`.
+- **Images.** Each one covers the marks that show. Selected parts with nothing drawn between them share one image.
+- **Limits.** The [limits below](#scope-and-limits) apply to each image. All images are ready before writing starts, so
+  a part that exceeds a limit leaves the stream untouched.
+- **Large images.** Programs that read SVG with libxml2 at its default settings reject a PNG of about 7.5 MB or more,
+  because its encoded text passes 10 million characters. Lower the scale for them.
+
 ## Read the pixels
 
 Each row contains red, green, blue and alpha bytes in that order, from left to right. Row zero is at the top.

@@ -9,8 +9,8 @@ namespace Axiotypic.Statistics.Modeling;
 /// <remarks>
 /// AnalysisPlanTests.fs in the F# test project starts each test here in a new process, and gives both languages one folder.
 /// It holds the plan, <c>study.bits</c> for the design and the weights of each study as they were before the plan was
-/// saved, a record of the first study, and a record of the second as its replication. Run alone, each test uses its own
-/// folder and <see cref="Load"/> writes the files before reading them.
+/// saved, a record of the first study, a record of the second as its replication, and a public report of each. Run alone,
+/// each test uses its own folder and <see cref="Load"/> writes the files before reading them.
 /// </remarks>
 public sealed class PlanExchangeTests
 {
@@ -45,7 +45,26 @@ public sealed class PlanExchangeTests
         // The replication starts from the record in the file, which the other language can have made.
         recordStream.Position = 0;
         Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "replication.run")), RecordBytes(Replicate(RunRecord.Load(recordStream))));
+
+        // Each report says what this language says about the record, and can be made again from its own file.
+        CheckReport(folder, "original", parent: null, reason: "No start had a finite density.", estimate: 1.2);
+        CheckReport(folder, "replication", parent: "original", reason: null, estimate: null);
     });
+
+    private static void CheckReport(string folder, string name, string? parent, string? reason, double? estimate)
+    {
+        var record = RunRecord.Load(new MemoryStream(File.ReadAllBytes(Path.Combine(folder, $"{name}.run"))));
+        var bytes = File.ReadAllBytes(Path.Combine(folder, $"{name}.report.json"));
+        Assert.Equal(bytes, ReportBytes(Report(record)));
+
+        var report = PublicReport.Load(new MemoryStream(bytes));
+        Assert.Equal(bytes, ReportBytes(PublicReport.Create(record, report.Disclosure)));
+        Assert.Equal((name, "v1", 9, 4101UL), (report.StudyId, report.Revision, report.RowCount, report.Seed));
+        Assert.Equal(AnalysisKind.Planned, report.Disclosure.Kind);
+        Assert.Equal(parent, report.Parent?.StudyId);
+        Assert.Equal(reason, report.Outcomes[1].Reason);
+        Assert.Equal(estimate, report.Outcomes[0].Effects.SingleOrDefault()?.Estimate);
+    }
 
     private static void SaveAll(string folder)
     {
@@ -54,6 +73,23 @@ public sealed class PlanExchangeTests
         File.WriteAllBytes(Path.Combine(folder, "study.bits"), Bits(plan));
         File.WriteAllBytes(Path.Combine(folder, "original.run"), RecordBytes(Record(plan)));
         File.WriteAllBytes(Path.Combine(folder, "replication.run"), RecordBytes(Replicate(Record(plan))));
+        File.WriteAllBytes(Path.Combine(folder, "original.report.json"), ReportBytes(Report(Record(plan))));
+        File.WriteAllBytes(Path.Combine(folder, "replication.report.json"), ReportBytes(Report(Replicate(Record(plan)))));
+    }
+
+    // The F# half makes the same choices. The report of the replication does not say why its second method was blocked.
+    private static PublicReport Report(RunRecord record)
+    {
+        var disclosure = Disclosure.Create(AnalysisKind.Planned, "https://example.org/analysis, commit 4f2a", "Ask the data committee.")
+            .WithRemark("The counts are made up.").WithSignificantDigits(2).ReleaseDetails(ReplicationStudy.Wald, "standardError");
+        return PublicReport.Create(record, record.Request.Parent is null ? disclosure.ReleaseReason(ReplicationStudy.Nuts) : disclosure);
+    }
+
+    private static byte[] ReportBytes(PublicReport report)
+    {
+        using var stream = new MemoryStream();
+        report.Save(stream);
+        return stream.ToArray();
     }
 
     private static RunRecord Record(AnalysisPlan plan)

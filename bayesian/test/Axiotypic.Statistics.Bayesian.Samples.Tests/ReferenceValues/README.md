@@ -594,3 +594,36 @@ Allow 0.04 for the estimated mean of p and the first two probabilities. For the 
 is only 0.005183, so use 0.002. These bounds cover Monte Carlo error and exclude zero for all three probabilities.
 
 [years]: ../../Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#coal-mining-counts
+
+## Study planning
+
+[`StudyPlanningTests`](../StudyPlanningTests.cs) checks the [StudyPlanning sample](../../../samples/StudyPlanning/README.md).
+It makes the same simulated studies as the programs, from the same seed, and works out each posterior without a sampler.
+
+Let each group have n pupils, and let d be the difference between the two averages and m the average of the two. S is the
+sum of squared deviations of all scores from the average of their own group. Given the noise standard deviation s, these
+three are independent:
+
+```text
+d ~ Normal(gain, s √(2/n))      m ~ Normal(center, s / √(2n))      S / s² ~ chi-squared with 2n − 2 degrees of freedom
+```
+
+The priors are Normal(0, 5) for the gain, Normal(50, 20) for the center and half-normal with scale 20 for s. With the gain
+and the center integrated out, s has this weight:
+
+```text
+w(s) = s^(2 − 2n) exp(−S / (2s²) − s² / 800) N(d; 0, 25 + 2s²/n) N(m; 50, 400 + s²/(2n))
+```
+
+N(x; a, v) is the normal density at x with mean a and variance v. Given s, the gain is normal with mean k d and variance
+2k s²/n, where k = 25 / (25 + 2s²/n). The test adds up the weights at 300 values of s from 3 to 32.9.
+
+The probability of a gain and the ends of the interval from a fit have random errors, so a fit can meet a goal that the
+exact posterior just misses. For each study, the test works out the chance that a fit with 1,000 independent draws would
+meet the goal. The fits have more effective draws than that. The number of studies that meet the goal then has a mean and
+a variance, which are sums over the studies. The limit is 4.5 standard deviations and half a study. For the last goal the
+test multiplies two chances, as if the two errors were independent.
+
+The fourth plan draws from the earlier fit, which the test does not repeat. There it checks only that the shares agree
+with each other. The mean and standard deviation of the gain in the earlier fit may differ from the exact values by a
+quarter of a standard deviation, and by rounding.

@@ -142,7 +142,17 @@ public sealed partial class MultivariateNormal
             }
         }
 
-        return new Expr(Operation.MultivariateNormal, rows, Mean, Parameters)
+        // For each measurement in turn, every row keeps the position of its mean, or -1 if the measurement is missing.
+        var means = new int[count];
+        for (var j = 0; j < Columns; j++)
+        {
+            for (var i = 0; i < rows; i++)
+            {
+                means[j * rows + i] = double.IsNaN(data[i * Columns + j]) ? -1 : MeanIndex(i, j);
+            }
+        }
+
+        return new Expr(Operation.MultivariateNormal, rows, Mean, Parameters, indices: means)
         {
             Multivariate = new MultivariateNormalNode(this, data),
         };
