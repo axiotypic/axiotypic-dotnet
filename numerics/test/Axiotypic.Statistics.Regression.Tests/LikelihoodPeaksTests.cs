@@ -134,6 +134,57 @@ public sealed class LikelihoodPeaksTests
         Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
     }
 
+    [Fact]
+    public void CorrelatedStartsNeedAClearExcessOfTheResidualVariance()
+    {
+        // The variance of the residuals at the first peak is 1.036 times the one within the groups in the first example, and 1.091
+        // times in the second. All searches end at the same peak, so count the evaluations.
+        int[] groups = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
+        double[] x = [-5, -1, -3, -4, -6, -5, -3, -2, 17, 15, 18, 18, 18, 16, -15, -16, -17, -15, -16, -15];
+        RegressionSpec At(double[] y) => new Example(Maximum, y, [x], Line(groups, 1, 1)).Specify();
+        var small = At([-4, 2, 3, 4, -3, -5, 4, 0, -1, 2, -5, -5, -1, 4, 5, 0, -3, -1, -3, -5]);
+        var clear = At([-1, -3, -4, -1, 2, 0, -3, 0, 5, -5, 4, -1, 1, -4, -1, -5, -2, 4, 0, 2]);
+
+        // The check itself takes one evaluation.
+        Assert.InRange(CountEvaluations(small, Maximum), 1, CountEvaluations(small, Maximum, useSeveralStarts: true) - 4);
+        Assert.Equal(CountEvaluations(clear, Maximum, useSeveralStarts: true) + 1, CountEvaluations(clear, Maximum));
+    }
+
+    [Fact]
+    public void TheResidualVarianceIsCheckedOnce()
+    {
+        int[] groups = [0, .. Enumerable.Repeat(1, 10), .. Enumerable.Repeat(2, 10)];
+        double[] y = [2, .. Enumerable.Range(0, 20).Select(i => i % 2 == 0 ? 1.0 : -1)];
+        var one = new DesignMatrixBuilder(y.Length).Intercept().Build();
+        var spec = new RegressionSpec(one, Response.Gaussian(y), Link.Identity).WithVarying(
+            GroupIndex.Create(Series.Create(groups, name: "g"), [0, 1, 2]), one);
+        Assert.Equal(CountEvaluations(spec, Restricted, useSeveralStarts: true) + 1, CountEvaluations(spec, Restricted));
+    }
+
+    [Fact]
+    public void AWideTermAddsFewStarts()
+    {
+        // Six columns have 15 pairs, but the usual fit tries only the first. Few rows are left, so it does not skip that one.
+        var random = new Philox(42);
+        var groups = Enumerable.Range(0, 70).Select(i => i / 7).ToArray();
+        double[] Draw() => [.. groups.Select(_ => random.NextDouble() - 0.5)];
+        var y = Draw();
+        var design = Enumerable.Range(0, 5).Aggregate(new DesignMatrixBuilder(y.Length).Intercept(),
+            (builder, j) => builder.Continuous<double>($"x{j}", Draw())).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity).WithVarying(
+            GroupIndex.Create(Series.Create(groups, name: "g"), [.. Enumerable.Range(0, 10)]), design, Covariance.Unstructured);
+        Assert.InRange(CountEvaluations(spec, Restricted), 1, CountEvaluations(spec, Restricted, useSeveralStarts: true) / 5);
+    }
+
+    [Fact]
+    public void TheUsualFitHasCorrelatedStartsForEachTerm()
+    {
+        // Both terms have two columns and few rows are left, so the usual fit makes the same searches as one with several starts.
+        var example = new Example(Maximum, [3, 13, 13, -2, -7, -4, 2, -1, 2, 9, 23, -11], [[0, 3, 2, -1, -2, -1, -1, 0, 0, 1, 1, 0]],
+            Line([.. s_triples, 3, 3, 3], 1, 1), Line([0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2], 1, 1));
+        Assert.Equal(CountEvaluations(example.Specify(), Maximum, useSeveralStarts: true), CountEvaluations(example.Specify(), Maximum));
+    }
+
     [Theory]
     [InlineData(1e-6)]
     [InlineData(0.01)]
@@ -278,6 +329,15 @@ public sealed class LikelihoodPeaksTests
 
         Assert.IsType<NotConverged>(GeneralizedLinearMixedModel.Fit(At(1, Maximum).Specify(), Maximum).Value);
         Assert.IsType<MixedModelFit>(GeneralizedLinearMixedModel.Fit(At(1, Restricted).Specify(), Restricted).Value);
+    }
+
+    private static int CountEvaluations(RegressionSpec spec, MixedModelMethod method, bool useSeveralStarts = false)
+    {
+        var count = 0;
+        var cancellation = new FitCancellation(TestContext.Current.CancellationToken, trial => count += trial == FitTrial.Objective ? 1 : 0);
+        GeneralizedLinearMixedModel.FitCore(spec, method, 300, 1e-6, MixedModelFactorization.Automatic, 25, null, cancellation,
+            useSeveralStarts: useSeveralStarts).GetFitOrThrow();
+        return count;
     }
 
     // The covariance of a term holds the variance of the intercept. For a line, the covariance and the variance of the slope follow.

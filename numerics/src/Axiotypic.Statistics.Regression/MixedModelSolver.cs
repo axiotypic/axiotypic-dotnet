@@ -246,7 +246,8 @@ internal sealed partial class MixedModelSolver
         }
 
         var best = Climb(origin);
-        if (useSeveralStarts || (best.Found && !_counts && MayBeLower(best.Dispersion)))
+        var excess = useSeveralStarts ? double.PositiveInfinity : best.Found && !_counts ? Excess(best.Dispersion) : 0;
+        if (excess > 1)
         {
             // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
             var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
@@ -287,9 +288,9 @@ internal sealed partial class MixedModelSolver
 
             // The likelihood at these points says little about where a climb ends, so climb from each of them. That takes long with
             // many rows, so first check that the variance of the residuals is clearly too large.
-            if (useSeveralStarts || MayBeLower(best.Dispersion, ClearExcess))
+            if (excess > ClearExcess)
             {
-                foreach (var start in _design.Correlated())
+                foreach (var start in _design.Correlated(allPairs: useSeveralStarts))
                 {
                     yield return Climb(start);
                 }
@@ -371,19 +372,19 @@ internal sealed partial class MixedModelSolver
         }
 
         // At a lower peak, the residuals hold variation that belongs to the groups. Their variance is then larger than within the
-        // groups, here by more than this factor.
-        bool MayBeLower(double dispersion, double excess = 1)
+        // groups. Return the ratio of the two, or infinity if the variance within the groups cannot tell.
+        double Excess(double dispersion)
         {
             var degrees = _n - _p - _d;
             if (degrees < FewDegrees)
             {
-                return true;
+                return double.PositiveInfinity;
             }
 
             units.CopyTo(scales, 0);
             var value = Objective(_design.Uncorrelated(FreeEffects), gradient);
             var squares = _dispersion * (_method == MixedModelMethod.RestrictedMaximumLikelihood ? _n - _p : _n);
-            return !double.IsFinite(value) || dispersion > excess * squares / degrees;
+            return double.IsFinite(value) ? dispersion / (squares / degrees) : double.PositiveInfinity;
         }
 
         best.Point.CopyTo(point, 0);

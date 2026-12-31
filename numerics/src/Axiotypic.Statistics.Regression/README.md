@@ -2695,10 +2695,11 @@ and `Iterations` counts the steps of the attempt that gave the result. With
 
 None of these sizes comes with a correlation. If an intercept and a slope vary together, the highest maximum can be at a
 strong correlation, and the likelihoods at the 12 sizes may give no sign of it. The solver therefore also starts four
-searches for each pair of columns in a term with `Covariance.Unstructured`. They have standard deviations of 10 or 100
-and correlations of 0.95 or -0.95. A term with two columns has one pair, and a term with four has six. To save time, the
-solver skips these searches if the residual variance is less than 5% larger than the variance within the groups, unless
-fewer than 10 rows are left as above or you set `UseSeveralStarts`.
+searches for each term with `Covariance.Unstructured`. In these, the first two columns of the term have standard
+deviations of 10 or 100 and a correlation of 0.95 or -0.95. To save time, the solver skips these searches if the residual
+variance is less than 5% larger than the variance within the groups, unless fewer than 10 rows are left as above. With
+`UseSeveralStarts`, it never skips them, and it starts four for every pair of columns. A term with two columns has one
+pair, and a term with six has 15.
 
 This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
 of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
@@ -2707,7 +2708,8 @@ searches from all 12 sizes, two were too low.
 
 We also made 6,400 fits in which an intercept and a slope vary together, and compared them with searches from 84 starting
 points. 34 were too low, by up to 1.7. With `UseSeveralStarts`, 19 were. These data had three to eight groups, and we
-chose many of them to be difficult. In 1,000 fits to more ordinary data, none was too low.
+chose many of them to be difficult. In 1,000 fits to more ordinary data, none was too low. In 1,720 fits with three
+varying columns, 11 were too low, and 2 with `UseSeveralStarts`.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search

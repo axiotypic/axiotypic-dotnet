@@ -147,12 +147,13 @@ internal sealed partial class MixedDesign
     }
 
     // The effects are uncorrelated on every ladder, so a peak at a strong correlation can lie far from all of them. These points have
-    // a strong correlation between two columns of a term. The data decide which sign and which size lead to the highest peak.
-    internal IEnumerable<double[]> Correlated()
+    // a strong correlation between two columns of a term. The data decide which sign and which size lead to the highest peak. The
+    // number of pairs grows with the square of the number of columns, so take only the first of each term unless all are wanted.
+    internal IEnumerable<double[]> Correlated(bool allPairs)
     {
         return
             from block in FactorBlocks
-            from row in Enumerable.Range(0, block.Order)
+            from row in Enumerable.Range(0, allPairs ? block.Order : Math.Min(block.Order, 2))
             from column in Enumerable.Range(0, row)
             from size in s_correlatedSizes
             from correlation in s_correlations
