@@ -1274,19 +1274,6 @@ public class SvgWriterTests
         return Assert.Single(root.Descendants().Select(element => Attribute(element, name)).OfType<string>());
     }
 
-    private sealed class ForwardOnlyStream : MemoryStream
-    {
-        public override bool CanSeek => false;
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
-    }
-
     private sealed class FailingStream(bool failWrite, bool failFlush) : MemoryStream
     {
         public override void Flush()
