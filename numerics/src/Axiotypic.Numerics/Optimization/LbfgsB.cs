@@ -49,12 +49,12 @@ public static partial class LbfgsB
 
         options = Lbfgs.Check(options);
         var capacity = options.Capacity;
-        if (capacity > (Array.MaxLength - 14L * n) / (4L * n + 5))
+        if (capacity > (Array.MaxLength - 16L * n) / (4L * n + 5))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The L-BFGS-B workspace is too large.");
         }
 
-        using var storage = new PooledBuffer<double>(14 * n + capacity * (4 * n + 5));
+        using var storage = new PooledBuffer<double>(16 * n + capacity * (4 * n + 5));
         using var order = new PooledBuffer<int>(n);
         var search = new Search(lowerBounds, upperBounds, storage.Values, order.Values, capacity);
         return search.Run(objective, initialPoint.ToArray(), options);
@@ -76,6 +76,7 @@ public static partial class LbfgsB
         private readonly Span<double> _solution;
         private readonly Span<double> _times;
         private readonly Span<double> _tail;
+        private readonly Span<double> _kept;
         private readonly Span<int> _order;
         private readonly Span<double> _steps;
         private readonly Span<double> _changes;
@@ -110,7 +111,8 @@ public static partial class LbfgsB
             _times = storage.Slice(10 * n, n);
             _tail = storage.Slice(11 * n, n);
             var size = n * capacity;
-            storage = storage[(12 * n)..];
+            _kept = storage.Slice(12 * n, 2 * n);
+            storage = storage[(14 * n)..];
             _steps = storage[..size];
             _changes = storage.Slice(size, size);
             _basis = storage.Slice(2 * size, 2 * size);
@@ -165,7 +167,7 @@ public static partial class LbfgsB
 
                 iterations++;
                 status = options.Stop(nextNorm, iterations, evaluations)
-                    ?? plateau.Advance(nextValue, nextNorm, evaluations);
+                    ?? plateau.Advance(point, _trial, nextValue, nextNorm, evaluations);
                 if (status is null)
                 {
                     AddCorrection(point);

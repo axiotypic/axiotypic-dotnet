@@ -174,16 +174,78 @@ public sealed class RoundedLossTests
         }
     }
 
-    [Fact]
-    public void AHundredEvaluationsWithoutALowerLossOrGradientEndTheSearch()
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 2e9)]
+    [InlineData(true, 2e9)]
+    public void ALargeConstantDoesNotHideAClimbToAMaximum(bool bounded, double constant)
     {
+        // The first trial lands on the maximum at 1, where the slope is zero. The loss is 0.5 higher there than at the
+        // start, which is less than the allowance for rounding with the constant. The minimum is at 1 - sqrt(3) / 2.
+        var (status, _, point) = Search(bounded, Quartic, [0], new());
+        Assert.Equal(SolverStatus.Converged, status);
+        Assert.Equal(1 - Math.Sqrt(3) / 2, point[0], 1e-6);
+
+        double Quartic(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            var t = x[0] - 1;
+            gradient[0] = 4 * t * t * t - 3 * t;
+            return constant + t * t * t * t - 1.5 * t * t;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASearchThatStillMovesIsNotStoppedWithoutALowerLossOrGradient(bool bounded)
+    {
+        // Each parameter depends only on its neighbors, so the middle of the gradient keeps its first value until a change
+        // arrives from the ends. The constant hides the decrease in the loss meanwhile. The equations
+        // -x[i-1] + 2x[i] - x[i+1] = force / stiffness have the solution x[i] = (i + 1)(n - i) force / (2 stiffness).
+        const int n = 200;
+        const double stiffness = 1e6;
+        const double force = 1e-5;
+        var (status, _, point) = Search(bounded, Chain, new double[n], new());
+        Assert.Equal(SolverStatus.Converged, status);
+
+        // A gradient of 1e-6 is a tenth of the force, so each parameter can be wrong by a tenth.
+        for (var i = 0; i < n; i++)
+        {
+            var expected = (i + 1.0) * (n - i) * force / (2 * stiffness);
+            Assert.Equal(expected, point[i], 0.1001 * expected);
+        }
+
+        static double Chain(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            var sum = 0.0;
+            for (var i = 0; i < n; i++)
+            {
+                var left = x[i] - (i == 0 ? 0 : x[i - 1]);
+                var right = x[i] - (i == n - 1 ? 0 : x[i + 1]);
+                gradient[i] = stiffness * (left + right) - force;
+                sum += 0.5 * stiffness * left * left - force * x[i];
+            }
+
+            return 1e6 + (sum + 0.5 * stiffness * x[^1] * x[^1]);
+        }
+    }
+
+    [Fact]
+    public void AHundredEvaluationsWithoutProgressEndTheSearch()
+    {
+        double[] start = [1, 1e6];
+        double[] still = [1 + 1e-9, 1e6];
+        double[] moved = [1 + 1e-7, 1e6];
         var plateau = new RoundingPlateau(1, 1);
-        Assert.Null(plateau.Advance(1, 1, 100));
-        Assert.Null(plateau.Advance(2, 0.9, 101)); // A lower gradient starts the count again.
-        Assert.Null(plateau.Advance(1, 0.9, 200));
-        Assert.Null(plateau.Advance(0.5, 2, 201)); // So does a lower loss, even with a larger gradient.
-        Assert.Null(plateau.Advance(0.6, 0.95, 300)); // Neither of these is the lowest so far.
-        Assert.Equal(SolverStatus.Stagnation, plateau.Advance(0.5, 0.9, 301));
+        Assert.Null(plateau.Advance(start, still, 1, 1, 100));
+        Assert.Null(plateau.Advance(start, still, 2, 0.9, 101)); // A lower gradient starts the count again.
+        Assert.Null(plateau.Advance(start, still, 1, 0.9, 200));
+        Assert.Null(plateau.Advance(start, still, 0.5, 2, 201)); // So does a lower loss, even with a larger gradient.
+        Assert.Null(plateau.Advance(start, still, 0.6, 0.95, 300)); // Neither of these is the lowest so far.
+        Assert.Null(plateau.Advance(start, moved, 0.6, 0.95, 301)); // So does movement in the smaller parameter.
+        Assert.Null(plateau.Advance(start, still, 0.5, 0.9, 400));
+        Assert.Equal(SolverStatus.Stagnation, plateau.Advance(start, still, 0.5, 0.9, 401));
     }
 
     private static void AssertConverged(bool bounded, ObjectiveGradient loss, double[] expected, double tolerance,

@@ -12,6 +12,7 @@ public static partial class LbfgsB
             out double trialValue, out double trialNorm)
         {
             trialValue = trialNorm = double.NaN;
+            var (keptValue, keptNorm) = (double.NaN, double.NaN);
             var slope = PinnedPrimitives.Dot<double>(_gradient, _direction);
             var divisor = 1.0;
             if (!double.IsNormal(slope))
@@ -50,6 +51,13 @@ public static partial class LbfgsB
                     return SolverStatus.EvaluationLimit;
                 }
 
+                if (bracket.Checking)
+                {
+                    _trial.CopyTo(_kept);
+                    _trialGradient.CopyTo(_kept[_trial.Length..]);
+                    (keptValue, keptNorm) = (trialValue, trialNorm);
+                }
+
                 SetTrial(point, bracket.Step);
                 if (_trial.SequenceEqual(point))
                 {
@@ -67,6 +75,13 @@ public static partial class LbfgsB
 
                 if (bracket.Advance(trialValue, trialSlope, trialNorm) is { } status)
                 {
+                    if (status == SolverStatus.Converged && bracket.Checking)
+                    {
+                        _kept[.._trial.Length].CopyTo(_trial);
+                        _kept[_trial.Length..].CopyTo(_trialGradient);
+                        (trialValue, trialNorm) = (keptValue, keptNorm);
+                    }
+
                     return status;
                 }
             }

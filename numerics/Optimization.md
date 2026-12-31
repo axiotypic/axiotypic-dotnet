@@ -202,15 +202,20 @@ temporary storage from the array pool. The initial vector is copied. Never retai
 
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
 `0.9`. Near a minimum, rounding can hide the decrease in the loss. If the predicted decrease and the absolute change are
-both at most `2^-30 * abs(previous loss)`, about 1e-9 of it, the search judges the trial by its slopes and not by the
-change in the loss. These are the approximate Wolfe conditions of
-[Hager and Zhang (2005)](https://doi.org/10.1137/030601880). The loss can then rise by up to that amount in a step.
-`Converged` still needs a gradient within the tolerance. See [how the number of rows affects
-rounding](#sum-the-loss-over-many-rows).
+both at most `2^-30 * abs(previous loss)`, about 1e-9 of it, the search judges the trial by its slopes. These are the
+approximate Wolfe conditions of [Hager and Zhang (2005)](https://doi.org/10.1137/030601880). If the loss rises by more
+than `2^-46` of it, the search also evaluates the middle of the step. It accepts the trial only if the three slopes show
+a decrease, because two flat slopes can also belong to a minimum and a maximum. The loss can then rise by up to the
+first amount in a step. `Converged` still needs a gradient within the tolerance. See
+[how the number of rows affects rounding](#sum-the-loss-over-many-rows).
 
-If the tolerance is smaller than the rounding error of the gradient, no point may meet it. After 100 evaluations with no
-new lowest loss or gradient norm, the search stops with `Stagnation`. A search can also end near the minimum with
-`LineSearchFailed`. Compare `GradientNorm` with the tolerance, and choose a larger tolerance if the result is good
+A large constant in the loss hides real changes as well as rounding. Leave out terms that do not depend on the
+parameters.
+
+If the tolerance is smaller than the rounding error of the gradient, no point may meet it. The search stops with
+`Stagnation` after 100 evaluations without progress. A step makes progress if it gives a new lowest loss or gradient
+norm, or changes a parameter by more than `2^-26`, about 1.5e-8, of its value. A search can also end near the minimum
+with `LineSearchFailed`. Compare `GradientNorm` with the tolerance, and choose a larger tolerance if the result is good
 enough.
 
 A loss with more rounding error than the search allows can end it in the same way. First look for cancellation in the
@@ -289,6 +294,10 @@ double NegativeLogLikelihood(ReadOnlySpan<double> point, Span<double> gradient)
 
 var logistic = Lbfgs.Minimize(NegativeLogLikelihood, [0, 0]);
 ```
+
+This corrects only the additions. Each term can still lose accuracy. For example, with `eta` at 40 and `y` at 1, this
+term and its residual both round to zero, but each should be about 4e-18 in size. If the log-odds can be that large, use
+[`Losses.BinaryCrossEntropyFromLogits`](#batch-losses), which keeps them.
 
 The gradient is a sum too, and its rounding error also grows with the rows. `GradientTolerance` is absolute, so with many
 rows either raise it or divide both the loss and the gradient by the number of rows.

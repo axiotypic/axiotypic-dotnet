@@ -319,14 +319,20 @@ public sealed class LbfgsTests
         double initialNorm, double derivative, int ulps, bool accepted)
     {
         var result = Lbfgs.Minimize(Objective, [0],
-            new() { GradientTolerance = 0, MaxIterations = 1, MaxLineSearchEvaluations = 1 });
-        Assert.Equal(accepted ? 1 : 0, result.Iterations);
-        Assert.Equal(accepted ? 1 : 0, result.Point.Span[0]);
-        Assert.Equal(!accepted, result.Status == SolverStatus.LineSearchFailed);
+            new() { GradientTolerance = 0, MaxIterations = 1, MaxLineSearchEvaluations = 2 });
+        // The first trial is at 1. After rejecting it, the search can accept a shorter step.
+        Assert.Equal(accepted, result.Point.Span[0] == 1);
+        if (accepted)
+        {
+            // A larger increase needs a second call, halfway. The result must still describe the first trial.
+            Assert.Equal(ulps > 64 ? 3 : 2, result.Evaluations);
+            Assert.Equal(1 + Math.ScaleB(ulps, -52), result.Value);
+            Assert.Equal(Math.Abs(derivative), result.GradientNorm);
+        }
 
         double Objective(ReadOnlySpan<double> point, Span<double> gradient)
         {
-            gradient[0] = point[0] == 0 ? -initialNorm : derivative;
+            gradient[0] = point[0] == 0 ? -initialNorm : point[0] == 1 ? derivative : 0.5 * (derivative - initialNorm);
             return point[0] == 0 ? 1 : 1 + Math.ScaleB(ulps, -52);
         }
     }

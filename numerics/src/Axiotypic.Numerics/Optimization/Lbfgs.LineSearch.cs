@@ -7,15 +7,23 @@ public static partial class Lbfgs
 {
     private static SolverStatus Search(ObjectiveGradient objective, LbfgsOptions options,
         ReadOnlySpan<double> point, double value, double norm, ReadOnlySpan<double> direction, double slope, double step,
-        Span<double> trial, Span<double> trialGradient, ref int evaluations, out double trialValue, out double trialNorm)
+        Span<double> trial, Span<double> trialGradient, Span<double> kept, ref int evaluations, out double trialValue, out double trialNorm)
     {
         trialValue = trialNorm = double.NaN;
+        var (keptValue, keptNorm) = (double.NaN, double.NaN);
         var bracket = new WolfeBracket(value, slope, divisor: 1, limit: double.PositiveInfinity, step);
         for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
         {
             if (evaluations == options.MaxEvaluations)
             {
                 return SolverStatus.EvaluationLimit;
+            }
+
+            if (bracket.Checking)
+            {
+                trial.CopyTo(kept);
+                trialGradient.CopyTo(kept[trial.Length..]);
+                (keptValue, keptNorm) = (trialValue, trialNorm);
             }
 
             PinnedPrimitives.MultiplyAdd(direction, bracket.Step, point, trial);
@@ -35,6 +43,13 @@ public static partial class Lbfgs
 
             if (bracket.Advance(trialValue, trialSlope, trialNorm) is { } status)
             {
+                if (status == SolverStatus.Converged && bracket.Checking)
+                {
+                    kept[..trial.Length].CopyTo(trial);
+                    kept[trial.Length..].CopyTo(trialGradient);
+                    (trialValue, trialNorm) = (keptValue, keptNorm);
+                }
+
                 return status;
             }
         }

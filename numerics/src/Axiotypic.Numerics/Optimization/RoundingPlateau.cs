@@ -10,11 +10,12 @@ namespace Axiotypic.Numerics.Optimization;
 /// </remarks>
 internal struct RoundingPlateau(double value, double norm)
 {
-    // A search that converges can go many steps without a new minimum of the gradient norm, while rounding hides the
-    // decrease in the loss. Fits of up to 50 correlated predictors, Rosenbrock functions and quadratics with a condition
-    // number of 10,000 took up to 53 steps, with little more than one evaluation in each. Steps that follow only rounding
-    // error take several.
+    // A search that converges can go this long without a new minimum of the gradient norm, while rounding hides the
+    // decrease in the loss. Its steps still move the point, so they must also be small before the search stops.
     private const int Limit = 100;
+
+    // The largest relative change in a parameter that does not count as movement, about 1.5e-8.
+    private static readonly double s_movement = Math.ScaleB(1, -26);
 
     private double _lowestValue = value;
     private double _lowestNorm = norm;
@@ -22,9 +23,10 @@ internal struct RoundingPlateau(double value, double norm)
 
     /// <summary>Records an accepted step and the number of evaluations so far.</summary>
     /// <returns><see cref="SolverStatus.Stagnation"/> to stop, or null to continue.</returns>
-    public SolverStatus? Advance(double value, double norm, int evaluations)
+    public SolverStatus? Advance(ReadOnlySpan<double> previous, ReadOnlySpan<double> point, double value, double norm,
+        int evaluations)
     {
-        if (value < _lowestValue || norm < _lowestNorm)
+        if (value < _lowestValue || norm < _lowestNorm || Moved(previous, point))
         {
             _lowestValue = Math.Min(value, _lowestValue);
             _lowestNorm = Math.Min(norm, _lowestNorm);
@@ -33,5 +35,19 @@ internal struct RoundingPlateau(double value, double norm)
         }
 
         return evaluations - _start >= Limit ? SolverStatus.Stagnation : null;
+    }
+
+    // Compare each parameter with its own size, because one large parameter must not hide the movement of the others.
+    private static bool Moved(ReadOnlySpan<double> previous, ReadOnlySpan<double> point)
+    {
+        for (var i = 0; i < point.Length; i++)
+        {
+            if (Math.Abs(point[i] - previous[i]) > s_movement * Math.Abs(point[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

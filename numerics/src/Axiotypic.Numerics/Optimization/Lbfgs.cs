@@ -19,13 +19,14 @@ public static partial class Lbfgs
     /// <remarks>
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When both the predicted
     /// and observed changes are at most 2^-30 of the previous value, they can be rounding error, and the
-    /// search judges the step by its directional derivatives alone. An accepted step can then raise the
-    /// value by up to that amount. After 100 evaluations with no new lowest value or gradient norm, the
-    /// search stops with <see cref="SolverStatus.Stagnation"/>. Non-finite trial values or derivatives cause
-    /// backtracking. If a search along a quasi-Newton direction fails, the solver drops the saved pairs and
-    /// tries steepest descent once from the same point. An invalid initial evaluation stops the search
-    /// immediately. Exceptions from the objective propagate to the caller. Storage is linear in the number
-    /// of parameters times the history size.
+    /// search judges the step by its directional derivatives. If the value rises, it also evaluates the
+    /// middle of the step, and accepts the step only if the three derivatives show a decrease. The value can
+    /// then rise by up to that amount. The search stops with <see cref="SolverStatus.Stagnation"/> after 100
+    /// evaluations in which no step changes any parameter by more than 2^-26 of it and none gives a new lowest
+    /// value or gradient norm. Non-finite trial values or derivatives cause backtracking. If a search along a
+    /// quasi-Newton direction fails, the solver drops the saved pairs and tries steepest descent once from the
+    /// same point. An invalid initial evaluation stops the search immediately. Exceptions from the objective
+    /// propagate to the caller. Storage is linear in the number of parameters times the history size.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The objective is null.</exception>
     /// <exception cref="ArgumentException">The initial point is empty or contains a non-finite value.</exception>
@@ -44,12 +45,12 @@ public static partial class Lbfgs
         options = Check(options);
         var n = initialPoint.Length;
         var capacity = options.Capacity;
-        if (capacity > (Array.MaxLength - 4L * n) / (2L * n + 2))
+        if (capacity > (Array.MaxLength - 6L * n) / (2L * n + 2))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The requested L-BFGS workspace is too large.");
         }
 
-        using var storage = new PooledBuffer<double>(4 * n + 2 * capacity * (n + 1));
+        using var storage = new PooledBuffer<double>(6 * n + 2 * capacity * (n + 1));
         return Solve(objective, initialPoint.ToArray(), options, capacity, storage.Values);
     }
 
@@ -61,7 +62,8 @@ public static partial class Lbfgs
         var direction = storage.Slice(n, n);
         var trial = storage.Slice(2 * n, n);
         var trialGradient = storage.Slice(3 * n, n);
-        var history = new History(n, capacity, storage[(4 * n)..]);
+        var kept = storage.Slice(4 * n, 2 * n);
+        var history = new History(n, capacity, storage[(6 * n)..]);
 
         var value = Evaluate(objective, point, gradient);
         var norm = Norm(gradient);
@@ -81,7 +83,7 @@ public static partial class Lbfgs
             }
 
             var search = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
-                ref evaluations, out var trialValue, out var trialNorm);
+                kept, ref evaluations, out var trialValue, out var trialNorm);
             if (search != SolverStatus.Converged)
             {
                 if (search != SolverStatus.EvaluationLimit && history.Clear())
@@ -96,7 +98,7 @@ public static partial class Lbfgs
 
             iterations++;
             status = options.Stop(trialNorm, iterations, evaluations)
-                ?? plateau.Advance(trialValue, trialNorm, evaluations);
+                ?? plateau.Advance(point, trial, trialValue, trialNorm, evaluations);
             if (status is null)
             {
                 history.Add(point, gradient, trial, trialGradient);

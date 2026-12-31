@@ -22,15 +22,25 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
     // difference of two sums of up to 2^22 terms. Hager and Zhang allow 1e-6 of the loss.
     private readonly double _roundoff = Math.ScaleB(Math.Abs(value), -30);
 
+    // Accept an increase up to this size without another evaluation to check it.
+    private readonly double _negligible = Math.ScaleB(Math.Abs(value), -46);
+
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
     private Sample _low = new(0, value, slope, Unresolved: true);
     private Sample _high = new(double.NaN, double.NaN, double.NaN, Unresolved: false);
     private double _width = double.PositiveInfinity;
     private bool _haveFiniteTrial;
+    private Sample _held;
 
     /// <summary>The next step to try.</summary>
     public double Step { get; private set; } = step;
+
+    /// <summary>
+    /// Whether <see cref="Step"/> is only a check on the trial before it, which the caller must keep. If the check passes,
+    /// <see cref="Advance"/> accepts the kept trial, and this stays true.
+    /// </summary>
+    public bool Checking { get; private set; }
 
     /// <summary>The status of a search that has used all its trials.</summary>
     public readonly SolverStatus Failure =>
@@ -38,13 +48,30 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
 
     /// <summary>Judges the trial at <see cref="Step"/> and chooses the next one.</summary>
     /// <returns>
-    /// <see cref="SolverStatus.Converged"/> to accept the trial, <see cref="SolverStatus.Stagnation"/>
+    /// <see cref="SolverStatus.Converged"/> to accept the trial, or the kept one if <see cref="Checking"/> is
+    /// true, <see cref="SolverStatus.Stagnation"/>
     /// if no other step is left, or null to continue.
     /// </returns>
     public SolverStatus? Advance(double trialValue, double trialSlope, double trialNorm)
     {
         var finite = double.IsFinite(trialValue) && double.IsFinite(trialSlope) && double.IsFinite(trialNorm);
         _haveFiniteTrial |= finite;
+        if (Checking)
+        {
+            if (finite && Decreases(trialSlope, _held.Slope))
+            {
+                return SolverStatus.Converged;
+            }
+
+            // The rise is real. Continue between the best step and the rejected one.
+            Checking = false;
+            _high = _held;
+            if (Step <= _low.Step)
+            {
+                return Next(bracketed: true);
+            }
+        }
+
         // A small fraction of a subnormal slope can round to zero even when
         // the step is large enough to produce a measurable decrease.
         var rate = Decrease * slope;
@@ -66,13 +93,29 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
         var flatter = normalRate
             ? Math.Abs(trialSlope) <= -Curvature * slope
             : Math.Abs(trialSlope / slope) <= Curvature;
+        var sample = new Sample(Step, trialValue, trialSlope, unresolved);
         if (finite && sufficient && (flatter || (Step == limit && trialSlope < 0)))
         {
-            return SolverStatus.Converged;
+            // Two flat ends do not show that the loss fell between them. The trial can be at a maximum.
+            // If the loss rose, a third slope halfway tells rounding error from a real increase.
+            var half = 0.5 * Step;
+            if (!unresolved || trialValue - value <= _negligible || (half == _low.Step && Decreases(_low.Slope, trialSlope)))
+            {
+                return SolverStatus.Converged;
+            }
+
+            if (half != _low.Step)
+            {
+                _held = sample;
+                Checking = true;
+                Step = half;
+                return null;
+            }
+
+            sufficient = false;
         }
 
         var bracketed = !double.IsNaN(_high.Step);
-        var sample = new Sample(Step, trialValue, trialSlope, unresolved);
         var comparable = _low.Step > 0 && !(unresolved && _low.Unresolved);
         if (!finite || !sufficient || (comparable && trialValue >= _low.Value))
         {
@@ -92,9 +135,18 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
             _low = sample;
         }
 
+        return Next(bracketed);
+    }
+
+    private SolverStatus? Next(bool bracketed)
+    {
         Step = bracketed ? Interpolate() : Math.Min(2 * Step, Math.Min(limit, double.MaxValue));
         return Step == _low.Step || Step == _high.Step ? SolverStatus.Stagnation : null;
     }
+
+    // Simpson's rule gives the change in the loss from the slopes at the start, halfway and at the trial. It is exact for
+    // polynomials of degree four or less, and has none of the rounding error of the loss.
+    private readonly bool Decreases(double middle, double end) => slope / 6 + middle / 1.5 + end / 6 <= Decrease * slope;
 
     // Fit a quadratic to the two values and the slope at low, where the divisor restores the scale of the
     // slope. A steep value at high puts every vertex next to low, so the bracket would shrink by only a
