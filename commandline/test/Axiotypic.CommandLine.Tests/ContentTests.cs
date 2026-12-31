@@ -164,6 +164,28 @@ public sealed class ContentTests
         Assert.Empty(buffer.ToString());
     }
 
+    // The table does not look at the token after it cancels, so only the check before the next block can stop the writer.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_cancellation_stops_the_writer_before_the_next_block(bool isNested)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var buffer = new StringWriter();
+        var image = new ImageBlock("Counts", ImageSource.Svg(_ => Assert.Fail("The writer went on.")));
+        var content = RichContent.Create(new TableBlock([new("n")], [["1"]]), image);
+        var writer = new ResultWriter<RichContent>
+        {
+            Content = (result, _) => isNested ? RichContent.Create(new RawBlock("text/html", "<hr>", result)) : result,
+            TableWriter = (_, _) => cancellation.Cancel(),
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            writer.WriteAsync(content, OutputFormat.Text, buffer, new TerminalSettings { Width = 80 }, cancellation.Token));
+
+        Assert.Empty(buffer.ToString());
+    }
+
     [Theory]
     [InlineData("nothing")]
     [InlineData("the second figure")]
