@@ -10,10 +10,10 @@ using System.Text.Json.Nodes;
 namespace Axiotypic.Benchmarking.Suite;
 
 /// <summary>
-/// A program that times the cases in its Cases directory against another library and against an older version. The
-/// project of the suite gives it the name of the other library and one library of Axiotypic that the cases use.
+/// A program that times the cases in its Cases directory against another library, whose name it gets, and against an
+/// older version of Axiotypic.
 /// </summary>
-internal sealed class SuiteProgram(string directory, string other, Assembly library)
+internal sealed class SuiteProgram(string directory, string other)
 {
     internal static readonly string[] Parts = ["one-thread", "all-threads"];
 
@@ -25,6 +25,11 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
     ];
 
     private readonly string _script = Path.Combine(directory, "../../../eng/benchmarks/suite/serve.py");
+
+    // Naming a type of a library here would tie every case to it, also in an older version that lacks the type.
+    private static bool IsDebugBuild => typeof(SuiteProgram).Assembly.GetReferencedAssemblies()
+        .Where(name => name.Name!.StartsWith("Axiotypic.", StringComparison.Ordinal)).Select(Assembly.Load)
+        .Any(Machine.IsDebugBuild);
 
     private string Usage => $"""
         Compare.cs run <file> [part ...] [case ...] [--repeats <n>] [--no-python]
@@ -45,7 +50,7 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
     internal int Run(string[] args)
     {
         string[] names = [.. _cases.Select(c => c.Name)];
-        if (args is ["run" or "versions", ..] && Machine.IsDebugBuild(library))
+        if (args is ["run" or "versions", ..] && IsDebugBuild)
         {
             Console.Error.WriteLine("This is a Debug build, which can be ten times as slow. Add '-c Release' before the '--'.");
             return 2;
@@ -93,7 +98,7 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
 
         string[] inputs = [.. Directory.EnumerateFiles(Path.Combine(directory, "Cases"), "*.cs").Order(StringComparer.Ordinal), "cases.py"];
         var machine = Machine.Read(directory, about, Machine.Hash(directory, "", inputs), "",
-            Machine.Hash(Path.GetDirectoryName(_script)!, "", "Case.cs", "SuiteProgram.cs", "serve.py", "../TurnTimer.cs"), repeats);
+            Machine.Hash(Path.GetDirectoryName(_script)!, "", "Case.cs", "FixedRandom.cs", "SuiteProgram.cs", "serve.py", "../TurnTimer.cs"), repeats);
         if (ResultFile.Open(file, machine.ToRow(), Console.Error) is not { } results)
         {
             return 2;
@@ -151,18 +156,24 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
         }
     }
 
-    // Checks the answers and then times the calls, so that no time counts for a wrong answer.
+    // Asks each new process for an answer before it times anything. A process whose solver stops early ends there, so its
+    // short time cannot count, also when there is nothing to compare with.
     private List<JsonObject> TimeOnce(string part, Case item, int size, int repeat, string? inputs)
     {
         using var ours = Start("axiotypic", Environment.ProcessPath!, item, size, part, repeat);
         using var theirs = inputs is null ? null : Python(part, item, size, inputs);
         var rows = new List<JsonObject>();
-        if (theirs is not null && repeat == 0)
+        var answer = Answer(ours);
+        if (theirs is not null)
         {
-            var row = Row(part, item, size, "check");
-            row["gap"] = Agree(item, ours, theirs);
-            row["tolerance"] = item.Tolerance;
-            rows.Add(row);
+            var gap = Agree(item, answer, Answer(theirs));
+            if (repeat == 0)
+            {
+                var row = Row(part, item, size, "check");
+                row["gap"] = gap;
+                row["tolerance"] = item.Tolerance;
+                rows.Add(row);
+            }
         }
 
         WorkerProcess[] workers = theirs is null ? [ours] : [ours, theirs];
@@ -172,7 +183,7 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
         {
             var row = Row(part, item, size, "time");
             row["engine"] = worker.Name;
-            row["threads"] = Threads(part);
+            row["threads"] = worker == ours ? Threads(part, item) : JsonNode.Parse(theirs!.Send(new { command = "threads" }).GetRawText());
             row["seconds"] = seconds;
             rows.Add(row);
         }
@@ -212,11 +223,7 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
                 // New processes for each pair, because the memory layout and the choices of the JIT differ between processes.
                 using var before = Start("old", program, item, size, part.Measure, pair);
                 using var after = Start("new", Environment.ProcessPath!, item, size, part.Measure, pair);
-                if (pair == 0)
-                {
-                    Agree(item, after, before);
-                }
-
+                Agree(item, Answer(after), Answer(before));
                 var oldFirst = pair % 2 == 0;
                 var timer = Timer(oldFirst ? [before, after] : [after, before]);
                 timer.WarmUp();
@@ -231,13 +238,10 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
     }
 
     // Returns the gap between the answers.
-    private static double Agree(Case item, WorkerProcess first, WorkerProcess second)
-    {
-        var (a, b) = (Answer(first), Answer(second));
-        return item.Disagreement(a, b) is { } problem ? throw new InvalidDataException(problem) : item.Gap(a, b);
+    private static double Agree(Case item, double[] first, double[] second) =>
+        item.Disagreement(first, second) is { } problem ? throw new InvalidDataException(problem) : item.Gap(first, second);
 
-        static double[] Answer(WorkerProcess worker) => worker.Send(new { command = "answer" }).Deserialize<double[]>()!;
-    }
+    private static double[] Answer(WorkerProcess worker) => worker.Send(new { command = "answer" }).Deserialize<double[]>()!;
 
     private static TurnTimer Timer(WorkerProcess[] workers) =>
         new([.. workers.Select(w => (Func<double>)(() => w.Send(new { command = "time", seconds = 0.05 }).GetDouble()))]);
@@ -245,11 +249,12 @@ internal sealed class SuiteProgram(string directory, string other, Assembly libr
     private IEnumerable<(Case Case, int Size)> Rows(Selection selection) =>
         from item in _cases where selection.Names.Contains(item.Name) from size in item.Sizes select (item, size);
 
-    private static int Threads(string part) => part == "one-thread" ? 1 : Environment.ProcessorCount;
+    // The most threads that a call of Axiotypic may use.
+    private static int Threads(string part, Case item) => part == "one-thread" || !item.UsesThreads ? 1 : Environment.ProcessorCount;
 
     // A cache line holds eight numbers. Over eight processes, the arrays start at each place in it once.
     private static WorkerProcess Start(string name, string program, Case item, int size, string part, int repeat) =>
-        new(name, new(program, ["serve", item.Name, $"{size}", $"{Threads(part)}", $"{repeat % 8}"]));
+        new(name, new(program, ["serve", item.Name, $"{size}", $"{Threads(part, item)}", $"{repeat % 8}"]));
 
     private WorkerProcess Python(string part, Case item, int size, string inputs) =>
         new(other.ToLowerInvariant(), PythonEnvironment.Start(directory, part == "one-thread" ? 1 : null,

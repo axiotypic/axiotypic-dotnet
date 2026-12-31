@@ -38,10 +38,14 @@ internal abstract class Case
     internal abstract Calculation Prepare(int size, Dictionary<string, double[]> inputs, int threads);
 
     /// <summary>
-    /// How far one answer is from another. By default, it is the largest difference divided by the largest number.
+    /// How far one answer is from another. By default, it is the largest difference divided by the largest number, or 0
+    /// when every number is 0.
     /// </summary>
-    internal virtual double Gap(double[] ours, double[] theirs) =>
-        ours.Zip(theirs, (a, b) => Math.Abs(a - b)).Max() / Math.Max(ours.Max(Math.Abs), theirs.Max(Math.Abs));
+    internal virtual double Gap(double[] ours, double[] theirs)
+    {
+        var scale = Math.Max(ours.Max(Math.Abs), theirs.Max(Math.Abs));
+        return scale == 0 ? 0 : ours.Zip(theirs, (a, b) => Math.Abs(a - b)).Max() / scale;
+    }
 
     /// <summary>
     /// Says why two answers differ, or returns null when they agree. An answer that is missing or not finite never agrees.

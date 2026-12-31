@@ -4,7 +4,6 @@
 using System.Numerics.Tensors;
 using Axiotypic.Benchmarking.Suite;
 using Axiotypic.Numerics.LinearAlgebra;
-using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Numerics.SciPyComparison;
 
@@ -21,15 +20,15 @@ internal sealed class LeastSquaresCase : Case
 
     internal override Dictionary<string, double[]> Inputs(int size)
     {
-        var rng = new Pcg64Dxsm(1793);
+        var rng = new FixedRandom(1793);
         var design = new double[20 * size * size];
         var response = new double[20 * size];
         for (var row = 0; row < response.Length; row++)
         {
-            response[row] = rng.NextDouble();
+            response[row] = rng.Next();
             for (var column = 0; column < size; column++)
             {
-                var value = column == 0 ? 1 : (2 * rng.NextDouble()) - 1;
+                var value = column == 0 ? 1 : (2 * rng.Next()) - 1;
                 design[(row * size) + column] = value;
                 response[row] += value / (1 + column);
             }

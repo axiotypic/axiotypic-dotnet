@@ -68,8 +68,13 @@ internal sealed partial class OldVersion : IDisposable
         Replace(Path.Combine(root, Shared), Path.Combine(tree, Shared));
         Replace(Path.Combine(root, Shared, "suite"), Path.Combine(tree, Shared, "suite"));
 
+        // A project can be newer than the commit. Without it, the cases that need it do not compile, and the others do.
+        var entry = Path.Combine(program, "Compare.cs");
+        var lines = File.ReadAllLines(entry);
+        File.WriteAllLines(entry, WithoutMissingProjects(lines, path => File.Exists(Path.Combine(program, path))));
+
         // The analyzers do not change the program. The code passed them, or will, in its own checkout.
-        string[] command = ["build", Path.Combine(program, "Compare.cs"), "-c", "Release", "-o", build, "-p:RunAnalyzers=false"];
+        string[] command = ["build", entry, "-c", "Release", "-o", build, "-p:RunAnalyzers=false"];
         string output;
         while (!TryRun("dotnet", command, out output))
         {
@@ -88,6 +93,13 @@ internal sealed partial class OldVersion : IDisposable
         }
 
         Program = Path.Combine(build, Path.GetFileName(Environment.ProcessPath!));
+    }
+
+    /// <summary>The lines of a program without the references to project files that do not exist.</summary>
+    internal static IEnumerable<string> WithoutMissingProjects(IEnumerable<string> lines, Func<string, bool> exists)
+    {
+        const string project = "#:project ";
+        return lines.Where(line => !line.StartsWith(project, StringComparison.Ordinal) || exists(line[project.Length..].Trim()));
     }
 
     /// <summary>

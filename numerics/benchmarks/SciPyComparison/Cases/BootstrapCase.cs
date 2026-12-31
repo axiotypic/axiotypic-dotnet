@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Benchmarking.Suite;
-using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics;
 
 namespace Axiotypic.Numerics.SciPyComparison;
@@ -28,8 +27,8 @@ internal sealed class BootstrapCase : Case
 
     internal override Dictionary<string, double[]> Inputs(int size)
     {
-        var rng = new Pcg64Dxsm(438);
-        return new() { ["sample"] = [.. Enumerable.Range(0, size).Select(_ => -Math.Log(1 - rng.NextDouble()))] };
+        var rng = new FixedRandom(438);
+        return new() { ["sample"] = [.. Enumerable.Range(0, size).Select(_ => -Math.Log(1 - rng.Next()))] };
     }
 
     internal override Calculation Prepare(int size, Dictionary<string, double[]> inputs, int threads)
@@ -41,7 +40,12 @@ internal sealed class BootstrapCase : Case
             interval => [interval.Lower, interval.Upper]);
     }
 
-    /// <summary>The larger difference between two ends, divided by the width of the first interval.</summary>
+    /// <summary>
+    /// The larger difference between two ends, divided by the width of the second interval. It is infinite when an
+    /// interval does not end above its start.
+    /// </summary>
     internal override double Gap(double[] ours, double[] theirs) =>
-        Math.Max(Math.Abs(ours[0] - theirs[0]), Math.Abs(ours[1] - theirs[1])) / (ours[1] - ours[0]);
+        ours[0] < ours[1] && theirs[0] < theirs[1]
+            ? Math.Max(Math.Abs(ours[0] - theirs[0]), Math.Abs(ours[1] - theirs[1])) / (theirs[1] - theirs[0])
+            : double.PositiveInfinity;
 }

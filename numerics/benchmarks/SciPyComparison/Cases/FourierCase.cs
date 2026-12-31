@@ -3,7 +3,6 @@
 
 using System.Numerics;
 using Axiotypic.Benchmarking.Suite;
-using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.SignalProcessing;
 
 namespace Axiotypic.Numerics.SciPyComparison;
@@ -21,11 +20,8 @@ internal sealed class FourierCase : Case
 
     internal override Dictionary<string, double[]> Inputs(int size)
     {
-        var rng = new Pcg64Dxsm(5127);
-        var (real, imaginary) = (new double[size], new double[size]);
-        rng.Fill(real);
-        rng.Fill(imaginary);
-        return new() { ["real"] = real, ["imaginary"] = imaginary };
+        var rng = new FixedRandom(5127);
+        return new() { ["real"] = rng.Values(size), ["imaginary"] = rng.Values(size) };
     }
 
     internal override Calculation Prepare(int size, Dictionary<string, double[]> inputs, int threads)

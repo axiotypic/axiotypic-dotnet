@@ -6,6 +6,9 @@ serve.py serve <suite> <case> <size> <file>   Read one JSON command per line unt
 The suite is a directory whose cases.py has a dictionary CASES. For each name of a case, it holds a function that takes
 the size and the input arrays. The function does the work that is not timed and returns two functions: the call to time,
 and one that turns its result into the array to compare with Axiotypic. PACKAGES names the packages to report.
+
+The threads in the results are the most that the libraries for matrix routines may use, or null when none of them tells.
+Accelerate, which macOS supplies, does not.
 """
 
 import json
@@ -16,6 +19,7 @@ from importlib.metadata import version
 
 import numpy as np
 import scipy
+from threadpoolctl import threadpool_info
 
 
 def reply(value):
@@ -67,6 +71,8 @@ def main():
             if not np.isfinite(values).all():
                 raise ArithmeticError(f"An answer of {name} is not finite.")
             reply(values.tolist())
+        elif command["command"] == "threads":
+            reply(max((pool["num_threads"] for pool in threadpool_info()), default=None))
         else:
             reply(seconds_per_call(call, command["seconds"]))
 

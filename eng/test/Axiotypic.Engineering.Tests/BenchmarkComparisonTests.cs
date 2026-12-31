@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using Axiotypic.Benchmarking;
 using Axiotypic.Benchmarking.Suite;
+using Axiotypic.Numerics.SciPyComparison;
 using Axiotypic.Statistics.Bayesian.PyMCComparison;
 
 namespace Axiotypic.Engineering;
@@ -156,6 +157,36 @@ public sealed class BenchmarkComparisonTests
         Assert.NotNull(item.Disagreement([1, 1000], [1, 1000, 1]));
         Assert.NotNull(item.Disagreement([1, double.NaN], [1, 1000]));
         Assert.NotNull(item.Disagreement([], []));
+        Assert.Null(item.Disagreement([0, 0], [0, 0]));
+        Assert.NotNull(item.Disagreement([0, 0], [0, 1e-300]));
+    }
+
+    // The first outputs of SplitMix64 for the seed 1234567 are 6457827717110365317 and 3203168211198807973.
+    [Fact]
+    public void TheInputsComeFromAFixedSequence() =>
+        Assert.Equal([(6457827717110365317 >> 11) / Math.Pow(2, 53), (3203168211198807973 >> 11) / Math.Pow(2, 53)],
+            new FixedRandom(1234567).Values(2));
+
+    [Fact]
+    public void ABootstrapIntervalMustEndAboveItsStart()
+    {
+        var item = new BootstrapCase();
+
+        Assert.Null(item.Disagreement([1, 2], [1.05, 2]));
+        Assert.NotNull(item.Disagreement([1, 2], [1.1, 2]));
+        Assert.NotNull(item.Disagreement([2, 1], [1, 2]));
+        Assert.NotNull(item.Disagreement([1, 2], [2, 1]));
+        Assert.NotNull(item.Disagreement([1, 1], [1, 1]));
+    }
+
+    [Fact]
+    public void AnOlderVersionBuildsWithoutTheProjectsThatItLacks()
+    {
+        string[] lines = ["#:property A=b", "#:project ../old.csproj", "#:project ../new.csproj", "return 0;"];
+
+        var left = OldVersion.WithoutMissingProjects(lines, path => path == "../old.csproj");
+
+        Assert.Equal(["#:property A=b", "#:project ../old.csproj", "return 0;"], left);
     }
 
     [Fact]
