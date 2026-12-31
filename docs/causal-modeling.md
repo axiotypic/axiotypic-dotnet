@@ -137,7 +137,9 @@ if (estimate.Summary.Count > 0 && draws.Summary.Count > 0)
 
 The target is the fixed set of training students, with equal weight per student. The binding supplies a plan only
 when both the graph check (`Report`) and the data and scope check (`DataReport`) pass. Use `TryGetPlan` to branch on
-that decision or `RequirePlan()` to throw an exception that retains both reports. `Compare` accepts the two observed
+that decision or `RequirePlan()` to throw an exception that retains both reports. `DataReport.Status` keeps a check that
+never ran (`NotEvaluated`) apart from a pass, a failure and an unsupported specification (`Unverified`). Without a
+predictor for the treatment, for example, nothing can test its support. `Compare` accepts the two observed
 treatment levels in either order, including observed spellings of a category. The results retain the original fit
 or posterior, diagnostics and the named comparison. A failed fit leaves the graph check intact. Inspect the
 diagnostics before interpreting a result. An empty summary cannot be plotted.

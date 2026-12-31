@@ -12,6 +12,8 @@
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <!-- The figures name a level with the same digits as the summary table. -->
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian.Plot" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian.Tests" />
     <!-- The F# trial compares the public monitor with the internal run object. -->
     <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian.FSharp.Tests" />

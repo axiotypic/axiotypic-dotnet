@@ -211,7 +211,7 @@ public sealed class SavedTextClassifierTests
 
     // The word, the place in the file, the field and its new value. No value removes the field.
     [Theory]
-    [InlineData("UnknownVersion", "", "version", "3")]
+    [InlineData("UnknownVersion", "", "version", "4")]
     [InlineData("UnknownField", "", "extra", "1")]
     [InlineData("MissingField", "", "labelRule", "")]
     [InlineData("InvalidValue", "", "features", "0")]
@@ -319,6 +319,7 @@ public sealed class SavedTextClassifierTests
             .Then(SparsePipeline.Start(Transforms.ScaleSparse()).Then(Classifiers.Logistic(1)))
             .Fit(s_notes, s_noteLabels, cancellationToken: Token);
         AssertNoBytes("UnknownStep. ", nested.Save);
+        Assert.Throws<ArgumentNullException>("destination", () => nested.Save(null!));
         Assert.Throws<NotSupportedException>(() => nested.TrainingData);
 
         static void AssertNotSaved(string start, FittedTextClassificationPipeline<LogisticClassificationModel> pipeline) =>

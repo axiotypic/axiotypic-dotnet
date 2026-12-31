@@ -27,7 +27,7 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue((ulong)value);
+        writer.WriteNumberValue(JsonNumberValue.GetNumber<TValue, ulong>(value));
     }
 
     /// <inheritdoc/>
@@ -65,7 +65,8 @@ public class JsonUInt64ValueConverter<TValue> : JsonConverter<TValue>
 
         Span<char> buffer = stackalloc char[MaxDigits];
 
-        var result = ((ulong)value).TryFormat(buffer, out var charsWritten, provider: CultureInfo.InvariantCulture);
+        var number = JsonNumberValue.GetNumber<TValue, ulong>(value);
+        var result = number.TryFormat(buffer, out var charsWritten, provider: CultureInfo.InvariantCulture);
         Debug.Assert(result);
 
         writer.WritePropertyName(buffer[..charsWritten]);

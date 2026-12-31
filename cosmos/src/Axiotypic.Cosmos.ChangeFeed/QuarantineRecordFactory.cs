@@ -126,7 +126,7 @@ internal sealed class QuarantineRecordFactory
 
             // Without a ttl, the record would expire with the container's DefaultTimeToLive if it has one.
             TimeToLive = _options.QuarantineTimeToLive is { } timeToLive
-                ? (int)Math.Ceiling(timeToLive.TotalSeconds)
+                ? (int)BatchSettingsValidation.RoundUpToSeconds(timeToLive)
                 : QuarantinedChangeFeedItem.NeverExpires,
         };
     }

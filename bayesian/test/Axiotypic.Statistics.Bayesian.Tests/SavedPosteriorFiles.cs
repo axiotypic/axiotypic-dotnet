@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.GaussianProcesses;
 using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
@@ -264,6 +265,7 @@ internal static class SavedPosteriorFiles
         for (var chain = 0; chain < expected.Sampler?.Options.Chains; chain++)
         {
             Assert.Equal(expected.Sampler.Statistics(chain).ToArray(), actual.Sampler!.Statistics(chain).ToArray());
+            AssertSameWarmup(expected.Sampler.Warmup(chain), actual.Sampler.Warmup(chain));
         }
 
         Assert.Equal((expected.Import?.UpdateCount, expected.Import?.MoveCount, expected.Import?.Divergences),
@@ -290,6 +292,15 @@ internal static class SavedPosteriorFiles
                 Assert.Equal(first.Ancestors.ToArray(), second.Ancestors.ToArray());
                 break;
         }
+    }
+
+    // A record compares two arrays by reference, so compare the scales first and then the rest.
+    internal static void AssertSameWarmup(WarmupRecord? expected, WarmupRecord? actual)
+    {
+        Assert.NotNull(expected);
+        Assert.NotNull(actual);
+        Assert.Equal(Bits([.. expected.InverseMass]), Bits([.. actual.InverseMass]));
+        Assert.Equal(expected, actual with { InverseMass = expected.InverseMass });
     }
 
     internal static void AssertSameValues(DrawSet expected, DrawSet actual)
@@ -330,12 +341,23 @@ internal static class SavedPosteriorFiles
     }
 
     // Versions 1 and 2 have no record of the likelihood.
-    internal static Func<ParameterDraws> AsVersion(int version, byte[] bytes) => Change(bytes, (manifest, _) =>
+    internal static Func<ParameterDraws> AsVersion(int version, byte[] bytes) => Change(bytes, (manifest, arrays) =>
     {
         var content = manifest["content"]!.AsObject();
         content["version"] = version;
         content.Remove("responses");
+        if (version < 5)
+        {
+            RemoveTuning(content, arrays);
+        }
     });
+
+    // Version 5 adds the results of warm-up.
+    internal static void RemoveTuning(JsonObject content, Dictionary<string, FileArray> arrays)
+    {
+        RemoveArrays(content["sampler"]?["tuning"], arrays);
+        content["sampler"]?.AsObject().Remove("tuning");
+    }
 
     // A part that goes takes its arrays with it. Otherwise the check of the references fails first.
     internal static void RemoveArrays(JsonNode? node, Dictionary<string, FileArray> arrays)

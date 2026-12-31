@@ -256,7 +256,8 @@ round the smallest values to zero.
 that is three quarters of the way from 10 to 20, giving 17.5.
 
 `Quantiles` takes several probabilities or uses equally spaced probabilities. Ties can give repeated cut points, so
-the resulting groups can differ in size. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
+the resulting groups can differ in size. To put each row in its group, use
+[`QuantileBins`](#groups-of-about-equal-size). `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
 NumPy and R also default to linear interpolation at the same positions.
 
 Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
@@ -270,6 +271,51 @@ When a quantile falls between a negative and a positive integer or decimal, roun
 first can erase the result. When computing in `double`, `Quantile`, `Quantiles` and `Describe` keep the original
 pair if conversion could lose digits. `Median` does the same for a midpoint. For example,
 `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives −0.5. Converting the two values first would give zero.
+
+### Groups of about equal size
+
+`QuantileBins` takes a number of groups and returns the
+[bins](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins)
+that split a column into them. The edges are the quantiles of the values that are present.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var score = Col.Named<double>("score");
+ReadOnlyDataFrame training = [ReadOnlySeries.Create([31.0, 40, 44, 52, 47, 60], "score")];
+
+var thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high");
+var grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds));
+// thirds.Edges = 42.666666666666664, 48.666666666666664
+// group = low, low, middle, high, middle, high
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let score = Col.Named<float>("score")
+let training = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 31.; 40.; 44.; 52.; 47.; 60. |], "score"))
+
+let thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high")
+let grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds))
+```
+
+Use `thirds` on new scores to put them in the training groups. The ends are open, so a new score below 31 is low and one
+above 60 is high.
+
+Equal values always share a group. If many are equal, quantiles repeat and there are fewer groups than you asked for.
+`QuantileBins` then throws `ArgumentException`. Pass `allowFewer: true` to accept them and read how many there are from
+`Count`. By default a value equal to an edge goes in the group below it. `ClosedSide.Left` puts it in the group above.
+
+A method such as `InvertedCdf` picks one of the values as the edge. Closed on the left, the lowest group can then be
+empty, even if all values differ.
+
+An edge is a `double`. If a quantile rounds across a value, the edge moves to the nearest `double` that keeps the value
+in its group. Two large whole numbers can be too close for any `double` to separate them, and that is an error.
 
 ## Skewness, kurtosis and Describe
 
@@ -1852,6 +1898,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
@@ -1990,6 +2037,64 @@ the counts.
 A missing value gives NaN for both U and the p-value. An infinite value counts as the largest or the smallest. If all the
 values are equal, only one U is possible and the p-value is 1, where SciPy's approximation can give NaN. Values tie only
 if they are exactly equal, so round calculated values first if tiny differences should not count.
+
+### Compare several samples by rank
+
+`KruskalWallisTest.IndependentSamples` ranks the values of two or more independent samples together and compares the mean
+ranks. It uses only the order of the values. If one value is already larger than all the others, increasing it leaves the
+result unchanged.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [27, 31, 29, 35, 30];
+double[] second = [33, 38, 36, 40, 35, 41];
+double[] third = [25, 28, 24, 30, 26];
+
+var ranks = KruskalWallisTest.IndependentSamples([first, second, third]);
+var h = ranks.Statistic;                 // 11.27
+var degrees = ranks.DegreesOfFreedom;    // 2
+var chance = ranks.PValue;               // 0.0036
+var smallest = ranks.SmallestSampleSize; // 5
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let first = [| 27.; 31.; 29.; 35.; 30. |]
+let second = [| 33.; 38.; 36.; 40.; 35.; 41. |]
+let third = [| 25.; 28.; 24.; 30.; 26. |]
+
+let ranks = KruskalWallisTest.IndependentSamples [| first; second; third |]
+let h = ranks.Statistic   // 11.27
+let chance = ranks.PValue // 0.0036
+
+// A list of series needs its type.
+let columns: IReadOnlySeries<float> list = [ Series.Create first; Series.Create second; Series.Create third ]
+let same = KruskalWallisTest.IndependentSamples columns
+```
+
+- **What a small p-value means.** It is evidence that the samples do not all come from one distribution. The test does not
+  say which samples differ, so it does not replace a comparison of each pair.
+- **Different spreads.** A small p-value points to larger values in one population only if the distributions have similar
+  shapes and spreads. Take 10 values with a standard deviation of 10 and 100 values with one of 1, from normal
+  distributions with the same mean. The p-value was below 0.05 in 24% of 20,000 simulated data sets. With 55 values in
+  each sample, it was in 9%.
+- **Medians.** The test compares medians only if the distributions have the same shape and spread. If one is wider or
+  leans to one side, the test can reject although the medians are equal.
+- **Ties.** Equal values get their mean rank, and the statistic allows for them. If all values are equal, the statistic
+  and the p-value are NaN.
+- **Small samples.** The p-value comes from a chi-squared approximation, so check `SmallestSampleSize`. A common rule is
+  that every sample should have at least five values. For the samples [1, 2], [3, 4] and [5, 6], the approximation gives
+  0.102. Only 6 of the 90 ways to share out the six ranks give a statistic as large, so the exact p-value is 0.067.
+- **Many ties.** The approximation can also be poor for larger samples if most values are equal. Take nine zeros and a one
+  in the first sample, and 90 zeros in the second. The approximation gives 0.0027. The one is in the smaller sample in 10
+  of its 100 possible places, so the exact p-value is 0.10.
+- **Input.** Pass a list of arrays or of series, which can differ in length. An empty sample, or a missing or infinite
+  value, throws `NumericsArgumentException`.
+
+Do not use it for repeated measurements of the same subjects, because it treats every value as independent.
 
 ### Adjust p-values for several tests
 

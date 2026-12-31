@@ -25,4 +25,18 @@ public enum ItemFitError
 
     /// <summary>The fit stopped before the values settled.</summary>
     NotConverged = 3,
+
+    /// <summary>
+    /// The items do not link all the groups. Two groups are linked if both answered an item, or if a chain of such pairs joins
+    /// them. The answers cannot say how able the people of one group are beside those of a group without a link to it. This
+    /// also happens if the fit set aside the last item that they share.
+    /// </summary>
+    UnlinkedGroup = 4,
+
+    /// <summary>
+    /// The answers do not settle the mean or the spread of ability in a group. This happens if everyone in a group gives the
+    /// same answers, or if the items that it shares with the others say too little. A small group or a short test can also
+    /// make a group look as if all its people had the same ability.
+    /// </summary>
+    UnresolvedGroup = 5,
 }

@@ -23,6 +23,6 @@ public class JsonByteValueConverter<TValue> : JsonConverter<TValue>
     public override void Write(Utf8JsonWriter writer, TValue value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteNumberValue((byte)value);
+        writer.WriteNumberValue(JsonNumberValue.GetNumber<TValue, byte>(value));
     }
 }
