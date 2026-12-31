@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Regression;
@@ -119,7 +120,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 return fit;
             }
 
-            var decrease = TensorPrimitives.Dot(_score, delta);
+            var decrease = PinnedPrimitives.Dot(_score, delta);
             var accepted = false;
             for (var scale = 1.0; scale >= 1e-12; scale *= 0.5)
             {

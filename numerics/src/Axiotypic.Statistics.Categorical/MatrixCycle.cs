@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -28,7 +29,7 @@ internal sealed class MatrixCycle
         _logs = new double[rows];
         Means = new double[rows];
         if (!problem.InitialCounts.IsEmpty)
-            TensorPrimitives.Log(problem.InitialCounts, _logs);
+            PinnedPrimitives.Log(problem.InitialCounts, _logs);
         else if (problem.Offset is { } offset)
             offset.Values.CopyTo(_logs);
     }
@@ -128,7 +129,7 @@ internal sealed class MatrixCycle
 
     internal MarginCheck Check(CancellationToken cancellationToken)
     {
-        TensorPrimitives.Exp(_logs, Means);
+        PinnedPrimitives.Exp(_logs, Means);
         var smallest = TensorPrimitives.Min<double>(Means);
         // A later sweep can bring a finite log mean back into range. Avoid multiplying infinity by zero in
         // unrelated columns, and distinguish a row that no column can ever change.

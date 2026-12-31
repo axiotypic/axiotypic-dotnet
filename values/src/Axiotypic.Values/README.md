@@ -181,4 +181,7 @@ double-based `Length`, `Mass` and `Volume` types have their own abbreviations. A
 to JSON as text, such as `"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was
 given. The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
 
+In JSON, the decimal separator is always a point, and digits cannot be grouped. Reading `"2,5 L"` or `"1,250.5 L"` throws
+`JsonException`. Write `"2.5 L"` or `"1250.5 L"`. To read text that a person typed, call `TryParse` with their culture.
+
 F# callers can use this API directly or add `Axiotypic.Values.FSharp` for typed bindings.

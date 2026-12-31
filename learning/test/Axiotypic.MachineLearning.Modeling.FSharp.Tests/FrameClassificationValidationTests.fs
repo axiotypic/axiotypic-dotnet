@@ -99,3 +99,18 @@ let AnUnannotatedRidgePlanStillResolvesToTheOriginalOverloads () =
     let expected = (validate ridge).PooledScore
     Assert.Equal(expected, (repeat ridge).MeanPooledScore)
     Assert.Equal(expected, (repeatNamed ridge).MeanPooledScore)
+
+[<Fact>]
+let AFunctionWithoutTypesStillResolvesToAPlanForTwoLabels () =
+    let split = Splits.GroupKFold(2, [| 10; 10; 20; 20 |], shuffle = false)
+    let scores = ValidationScores ValidationScore.BrierScore
+    // No argument has a type here. The package consumer tests check the same call with F# 11.
+    let validate classifier data target = FrameValidation.CrossValidate(scores, classifier, data, target, split)
+    let expected = FrameValidation.CrossValidate(scores, plan, visits, outcome, split, FitOptions())
+    Assert.Equal<float>(expected.Predictions, (validate plan visits outcome).Predictions)
+
+[<Fact>]
+let ANamedClassifierWithoutATypeIsTheOneForTwoLabels () =
+    let chain (inputs: FeaturePlan) named = inputs.Then(classifier = named)
+    let classifier = Classifiers.Logistic 1.
+    Assert.Same(classifier, (chain (Features.Combine(Col.Named<float>("hours").ImputeMean())) classifier).Classifier)

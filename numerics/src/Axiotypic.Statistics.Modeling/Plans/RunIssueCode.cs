@@ -116,4 +116,13 @@ public enum RunIssueCode
 
     /// <summary>A comparison needs the draws of both studies. It has none for one of them, or not the ones that its record describes.</summary>
     DrawsUnavailable,
+
+    /// <summary>The request analyzes a run again with a study of another name, or with another version of its data.</summary>
+    ReanalysisStudyChanged,
+
+    /// <summary>The request analyzes a run again, and the rows are not those of that run, or a column of its plan cannot be read.</summary>
+    ReanalysisRowsChanged,
+
+    /// <summary>The request analyzes a run again with the same plan and the same seed, which is a replay.</summary>
+    ReanalysisUnchanged,
 }
