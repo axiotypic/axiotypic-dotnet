@@ -16,7 +16,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Optimizers, differential equations | SciPy on a few standard problems | [Published collections](#later-additions) of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | None that needs work now |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), whose [gradients](#what-the-gradient-check-does) also match Stan's, [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
 [Bayesian](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) guides to reference values
@@ -213,8 +213,34 @@ each night and before a release.
   omitted Jacobian for the residual scale of `sblrc-blr`. [Part 8](#what-the-three-new-posteriors-add) lists the errors
   tried on its models.
 - **Limits.** Only Eight Schools and the two Gaussian processes test the priors closely. For Eight Schools, a half-Cauchy
-  scale of 5.5 instead of 5 still passed. In the other six the data outweigh the priors. There the check misses a prior
-  scale that is wrong by 10%, and an omitted Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`.
+  scale of 5.5 instead of 5 still passed. In the other six the data outweigh the priors. Two of those, the logistic
+  regressions, have flat priors. In the other four, the check misses a prior scale that is wrong by 10%. It also misses
+  an omitted Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`. The [next check](#what-the-gradient-check-does)
+  finds both kinds of error.
+
+#### What the gradient check does
+
+[PublishedGradientTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedGradientTests.cs) compares the log
+densities and gradients of the same nine models with Stan's at fixed points. It draws no samples, so its result has no
+random noise, and it runs on every build. The [guide to the reference
+values](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#gradients-from-stan) says how to
+run Stan again.
+
+- **Points.** Each model has five points within one posterior standard deviation of the reference mean, and five random
+  ones within 2 of zero in unconstrained coordinates.
+- **Limit.** At each point, the largest difference in any derivative may be 1e-8 of the largest derivative, or of 1 if
+  that is larger. The [comparison with PyMC](../bayesian/benchmarks/PyMCComparison/README.md) uses the same limit. It was
+  fixed before the first comparison.
+- **Log densities.** Ours can differ from Stan's by a constant, such as the log 2 of a half-normal prior. The test
+  compares the change from the first point to each of the others.
+- **Result.** In the first run on Linux x64, eight models agreed to within 6e-14. The Gaussian process with Poisson data
+  differed by up to 1.1e-9. Its covariance is close to singular near the posterior, with a condition number of up to 2e9,
+  so both programs lose digits. A calculation at 60 digits put the error at up to 8e-10 for Stan and 4e-10 for us.
+- **Deliberate errors.** Prior scales that are all 10% too large must fail at every point near the posterior, and so must
+  an omitted Jacobian. The test tries both in `sblrc-blr`, `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`. The
+  smallest difference was 3.7e-7, which is 37 times the limit. At some of the random points, four of the six errors
+  stayed within the limit, because the derivatives from the data are so large there.
+- **What it leaves out.** It tests the density and not the sampler. It cannot see a constant that we leave out.
 
 The [NUTS review](bayesian-nuts/README.md) checks a different risk. On Neal's funnel we know how often draws should
 reach the narrow end and can compare two parameterizations against that exact probability.

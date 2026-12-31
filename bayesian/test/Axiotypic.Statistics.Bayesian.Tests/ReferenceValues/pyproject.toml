@@ -15,6 +15,11 @@ arviz = [
     "arviz-stats[xarray]==1.4.0",
     "numpy==2.6.0",
 ]
+# Gradients from Stan need BridgeStan, which compiles each model with make and a C++ compiler.
+stan = [
+    "bridgestan==2.9.0",
+    "numpy==2.6.0",
+]
 
 [tool.uv]
 # A script to run, not a package to build.
