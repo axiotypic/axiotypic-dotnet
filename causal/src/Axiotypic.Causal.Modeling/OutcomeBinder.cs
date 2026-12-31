@@ -64,13 +64,16 @@ public static class OutcomeBinder
         }
 
         OutcomePlan? plan = null;
+        var support = BindingStatus.NotEvaluated;
         var exposure = report.Mapping.FirstOrDefault(s => s.Role == SourceRole.Predictor && s.Variable == question.Treatment);
         if (findings.Count == 0 && exposure is not null)
         {
             plan = InterventionRows.CreatePlan(report, snapshot, exposure, findings);
+            support = findings.Any(d => d.Code is ModelCode.NonBinaryTreatment or ModelCode.EmptyStratum)
+                ? BindingStatus.Failed : BindingStatus.Passed;
         }
 
-        return new(report, new([.. findings]), plan);
+        return new(report, new([.. findings], support), plan);
     }
 
     private static bool IsContinuous(Type type) =>

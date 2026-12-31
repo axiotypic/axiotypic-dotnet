@@ -45,7 +45,7 @@ public sealed class OutcomeBindingTests
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment + Baseline + Formula.Continuous<int>("b"));
         var binding = graph.TotalEffect(t, y).BindOutcome(recipe, frame);
         Assert.True(binding.Report.Passed);
-        var finding = Reject(binding, ModelCode.EmptyStratum);
+        var finding = Reject(binding, ModelCode.EmptyStratum, BindingStatus.Failed);
         Assert.Equal(0, finding.Row);
         Assert.Equal([a, b], finding.Variables);
     }
@@ -59,7 +59,7 @@ public sealed class OutcomeBindingTests
         frame["t"] = Series.Create([first, second, third, fourth]);
         var binding = Question().BindOutcome(Recipe, frame);
         Assert.True(binding.Report.Passed);
-        Assert.Equal("t", Reject(binding, ModelCode.NonBinaryTreatment).SourceName);
+        Assert.Equal("t", Reject(binding, ModelCode.NonBinaryTreatment, BindingStatus.Failed).SourceName);
     }
 
     [Fact]
@@ -71,7 +71,13 @@ public sealed class OutcomeBindingTests
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<long>("t") + Baseline);
         var binding = Question().BindOutcome(recipe, frame);
         Assert.True(binding.Report.Passed);
-        Assert.Equal("t", Reject(binding, ModelCode.UnsupportedTerm).SourceName);
+        Assert.Equal("t", Reject(binding, ModelCode.UnsupportedTerm, BindingStatus.Passed).SourceName);
+        Assert.Equal("The data could not be verified. Treatment support passed its check.", Verdict(binding));
+
+        // A failed graph check must not hide the problem.
+        var mismatch = Question().AdjustFor().BindOutcome(recipe, frame);
+        Assert.Contains(mismatch.Report.Diagnostics, d => d.Code == ModelCode.SetMismatch);
+        Assert.Equal("t", Reject(mismatch, ModelCode.UnsupportedTerm, BindingStatus.Passed).SourceName);
     }
 
     [Fact]
@@ -82,7 +88,7 @@ public sealed class OutcomeBindingTests
         var recipe = Formula.Gaussian<int>("y").On(Formula.Intercept + Formula.Continuous<double>("t") + Baseline);
         var binding = Question().BindOutcome(recipe, frame);
         Assert.True(binding.Report.Passed);
-        var finding = Reject(binding, ModelCode.UnsupportedTerm);
+        var finding = Reject(binding, ModelCode.UnsupportedTerm, BindingStatus.Passed);
         Assert.Equal(ModelSeverity.Unverified, finding.Severity);
         Assert.Equal("t", finding.SourceName);
     }
@@ -102,7 +108,7 @@ public sealed class OutcomeBindingTests
         // the effect of the interaction even with a very large coefficient.
         var binding = question.BindOutcome(recipe, frame);
         Assert.True(binding.Report.Passed);
-        Reject(binding, ModelCode.UnsupportedTerm);
+        Reject(binding, ModelCode.UnsupportedTerm, BindingStatus.Passed);
 
         frame["s"] = Series.Create([1, 1, -1, -1, 0, 0]);
         var plan = question.BindOutcome(recipe, frame).RequirePlan();
@@ -116,7 +122,7 @@ public sealed class OutcomeBindingTests
         frame["t"] = Series.Create([0, 0, 1, 1]);
         var binding = Question().AdjustFor().BindOutcome(Recipe, frame);
         Assert.Contains(binding.Report.Diagnostics, d => d.Code == ModelCode.SetMismatch);
-        Reject(binding, ModelCode.EmptyStratum);
+        Reject(binding, ModelCode.EmptyStratum, BindingStatus.Failed);
     }
 
     [Fact]
@@ -146,6 +152,49 @@ public sealed class OutcomeBindingTests
         var absent = question.BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + Baseline), frame);
         Assert.Contains(absent.Report.Diagnostics, d => d.Code == ModelCode.TreatmentAbsent);
         NoPlan(absent);
+        NotEvaluated(absent);
+    }
+
+    [Fact]
+    public void AnAbsentTreatmentWithOneLevelIsNotReportedAsSupported()
+    {
+        var frame = Frame();
+        frame["t"] = Series.Create([0, 0, 0, 0]);
+        var binding = Question().BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + Baseline), frame);
+
+        Assert.Contains(binding.Report.Diagnostics, d => d.Code == ModelCode.TreatmentAbsent);
+        NotEvaluated(binding);
+        NoPlan(binding);
+        Assert.StartsWith("No comparison plan. Check the graph and data reports for TreatmentAbsent.\n",
+            Assert.Throws<OutcomeBindingException>(binding.RequirePlan).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnotherFindingWithAnAbsentTreatmentKeepsItsStatusAndSaysThatSupportWasNotChecked()
+    {
+        var frame = Frame();
+        frame["s"] = Series.Create<NaInt<int>>([0, 0, NaInt<int>.Na, 1]);
+        var question = Question();
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<NaInt<int>>("s"));
+        var missing = question.BindOutcome(recipe, frame);
+        Reject(missing, ModelCode.MissingValues);
+        Assert.Equal("The data failed the checks. Treatment support was not checked.", Verdict(missing));
+
+        var counts = question.BindOutcome(Formula.Poisson("y").On(Formula.Intercept + Baseline), Frame());
+        Reject(counts, ModelCode.UnsupportedTerm);
+        Assert.Equal("The data could not be verified. Treatment support was not checked.", Verdict(counts));
+    }
+
+    [Fact]
+    public void AFailureTakesPrecedenceOverAnUnverifiedFinding()
+    {
+        var frame = Frame();
+        frame["s"] = Series.Create<NaInt<int>>([0, 0, NaInt<int>.Na, 1]);
+        var recipe = Formula.Poisson("y").On(Formula.Intercept + Treatment + Formula.Continuous<NaInt<int>>("s"));
+        var report = Question().BindOutcome(recipe, frame).DataReport;
+        Assert.Equal([ModelCode.MissingValues, ModelCode.UnsupportedTerm], report.Diagnostics.Select(d => d.Code));
+        Assert.Equal(BindingStatus.Failed, report.Status);
+        Assert.Equal(BindingStatus.NotEvaluated, report.TreatmentSupport);
     }
 
     [Fact]
@@ -163,7 +212,7 @@ public sealed class OutcomeBindingTests
         frame["t"] = Series.Create([0, 1, 0, 0]);
         var unsupported = question.BindOutcome(recipe, frame);
         Assert.True(unsupported.Report.Passed);
-        Assert.Equal(2, Reject(unsupported, ModelCode.EmptyStratum).Row);
+        Assert.Equal(2, Reject(unsupported, ModelCode.EmptyStratum, BindingStatus.Failed).Row);
     }
 
     [Fact]
@@ -208,6 +257,9 @@ public sealed class OutcomeBindingTests
         var binding = question.AdjustFor().BindOutcome(Recipe, frame);
         Assert.Contains(binding.Report.Diagnostics, d => d.Code == ModelCode.SetMismatch);
         Assert.True(binding.DataReport.Passed);
+        Assert.Equal(BindingStatus.Passed, binding.DataReport.Status);
+        Assert.Equal(BindingStatus.Passed, binding.DataReport.TreatmentSupport);
+        Assert.Equal("The data passed the checks.", Verdict(binding));
         NoPlan(binding);
     }
 
@@ -227,6 +279,7 @@ public sealed class OutcomeBindingTests
         Assert.Equal(ModelCode.LatentEndpoint, actual.Code);
         Assert.Same(Assert.Single(check.Diagnostics).Adjustment, actual.Adjustment);
         NoPlan(binding);
+        NotEvaluated(binding);
         var invalid = VariableMap.Create().Map(t, "y");
         Assert.Throws<ArgumentException>("map", () => question.BindOutcome(Recipe, frame, invalid));
         Assert.Throws<ArgumentException>("map", () => question.CheckOutcome(Recipe.Bind(frame), invalid));
@@ -242,14 +295,30 @@ public sealed class OutcomeBindingTests
         Assert.Equal(4, plan.Compare(1, 0).TreatedRows.RowCount);
     }
 
-    private static ModelDiagnostic Reject(OutcomeBinding binding, ModelCode code)
+    // Without a support result, the finding must have stopped the check of treatment support.
+    private static ModelDiagnostic Reject(OutcomeBinding binding, ModelCode code,
+        BindingStatus support = BindingStatus.NotEvaluated)
     {
         NoPlan(binding);
         Assert.False(binding.DataReport.Passed);
         var finding = Assert.Single(binding.DataReport.Diagnostics);
         Assert.Equal(code, finding.Code);
+        Assert.Equal(code == ModelCode.UnsupportedTerm ? BindingStatus.Unverified : BindingStatus.Failed, binding.DataReport.Status);
+        Assert.Equal(support, binding.DataReport.TreatmentSupport);
         return finding;
     }
+
+    private static void NotEvaluated(OutcomeBinding binding)
+    {
+        Assert.False(binding.DataReport.Passed);
+        Assert.Empty(binding.DataReport.Diagnostics);
+        Assert.Equal(BindingStatus.NotEvaluated, binding.DataReport.Status);
+        Assert.Equal(BindingStatus.NotEvaluated, binding.DataReport.TreatmentSupport);
+        Assert.Equal("The data checks are incomplete. Treatment support was not checked. The graph report gives the reason.",
+            Verdict(binding));
+    }
+
+    private static string Verdict(OutcomeBinding binding) => binding.DataReport.ToString().Split('\n')[0];
 
     private static void NoPlan(OutcomeBinding binding)
     {
