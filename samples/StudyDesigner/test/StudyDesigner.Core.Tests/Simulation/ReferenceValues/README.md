@@ -58,5 +58,5 @@ lowest and highest rate must be within four standard errors of r:
 4 √( r (1 − r) (1/n + 1/N) )
 ```
 
-This treats the two runs as independent. The .NET run is not, because both use the seed 1702. Its 200 studies are the
-first 200 of the 2,000, so the difference varies about 10% less than the rule assumes, and the limit is a little wide.
+This is for two independent runs, so they need different seeds. The reference used 1702 and the comparison uses 1703. With
+the same seed, the 200 studies would be the first 200 of the 2,000.

@@ -80,10 +80,13 @@ public class PosteriorSimulationTests
         // round differently and draw other samples. A 95% interval for each share would then fail for about three seeds in ten,
         // so the limit is four standard errors.
         var reference = SharedCases.Load().ReferenceRates;
-        var inputs = reference.Inputs.ToStudyInputs(reference.ComparisonStudies);
+        var inputs = reference.Inputs.ToStudyInputs(reference.ComparisonStudies, reference.ComparisonSeed);
         var result = PosteriorSimulation.Run(
             inputs, reference.Inputs.Size, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
 
+        // Equal seeds would repeat some of the studies, and the rule is for independent runs.
+        Assert.Equal(1702UL, reference.ReferenceSeed);
+        Assert.NotEqual(reference.ReferenceSeed, reference.ComparisonSeed);
         Assert.Equal(2000, reference.ReferenceStudies);
         Assert.Equal(200, reference.ComparisonStudies);
         Assert.Equal(4, reference.StandardErrors);

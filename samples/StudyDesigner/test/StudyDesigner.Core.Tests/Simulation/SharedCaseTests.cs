@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Distributions;
@@ -58,6 +60,19 @@ public class SharedCaseTests
     }
 
     [Fact]
+    public void SeedThatIsANumber_IsRefused()
+    {
+        // A reader that stores numbers as doubles would round a large seed, so every seed in the file must be text.
+        var text = SharedCases.ReadText();
+        Assert.All(["seed", "analysisSeed", "referenceSeed", "comparisonSeed"], name =>
+        {
+            var changed = new Regex($"\"{name}\": \"([0-9]+)\"").Replace(text, $"\"{name}\": $1", 1);
+            Assert.NotEqual(text, changed);
+            Assert.Throws<JsonException>(() => SharedCases.Parse(changed));
+        });
+    }
+
+    [Fact]
     public void Model_HasTheSameLogDensityAndGradient()
     {
         var section = s_cases.Models;
@@ -76,10 +91,18 @@ public class SharedCaseTests
             var gradient = new double[model.CoordinateCount];
             var logDensity = model.Evaluate(row.Coordinates, gradient);
 
-            // The file gives the noise itself and its logarithm, which is the coordinate that the sampler moves.
-            Assert.Equal(row.Parameters.Keys, model.Parameters.Select(parameter => parameter.Name));
-            Assert.Equal(ParameterTransform.Log, model.Parameters[1].Transform);
-            Check(row.Parameters["noise"], Math.Exp(row.Coordinates[1]));
+            // The file names each parameter and gives the coordinates in the order of the model. The coordinate of the noise is
+            // its logarithm.
+            string[] names = row.Design == StudyDesign.TwoGroups ? ["gain", "noise", "center"] : ["gain", "noise"];
+            Assert.Equal(names, model.Parameters.Select(parameter => parameter.Name));
+            Assert.Equal(names.Order(), row.Parameters.Keys.Order());
+            Assert.Equal(names.Length, row.Coordinates.Length);
+            Assert.All(model.Parameters, (parameter, i) =>
+            {
+                var isNoise = parameter.Name == "noise";
+                Assert.Equal(isNoise ? ParameterTransform.Log : ParameterTransform.Identity, parameter.Transform);
+                Check(row.Parameters[parameter.Name], isNoise ? Math.Exp(row.Coordinates[i]) : row.Coordinates[i]);
+            });
             Check(row.LogDensity, logDensity);
             Assert.Equal(row.Gradient.Length, gradient.Length);
             Assert.All(row.Gradient, (slope, i) => Check(slope, gradient[i]));
@@ -106,15 +129,11 @@ public class SharedCaseTests
 
             PosteriorSimulation.ThrowIfBroken(report);
             Assert.Equal(expected.WithoutAnswer, report.Failed);
-            Check(expected.Goals.Claims, SimulatedShare.Count(report, Claims));
-            Check(expected.Goals.Narrow, SimulatedShare.Count(report, IsNarrow));
-            Check(expected.Goals.NarrowClaims, SimulatedShare.Count(report, answer => Claims(answer) && IsNarrow(answer)));
-            Check(expected.Goals.Success, SimulatedShare.Count(report, Claims, gain => gain > 0));
-
-            // Limits_AreTheOnesInTheSharedCases checks that the app compares in the same way.
-            bool Claims(StudyAnswer answer) => answer.ProbabilityOfGain > row.ClaimAbove;
-
-            bool IsNarrow(StudyAnswer answer) => answer.Width <= row.NarrowWidth;
+            var shares = PosteriorSimulation.CountGoals(report, row.ClaimAbove, row.NarrowWidth);
+            Check(expected.Goals.Claims, shares.Claims);
+            Check(expected.Goals.Narrow, shares.Narrow);
+            Check(expected.Goals.NarrowClaims, shares.NarrowClaims);
+            Check(expected.Goals.Success, shares.Success);
 
             void Check(SharedCases.ExpectedGoal goal, SimulatedShare share)
             {
@@ -148,41 +167,6 @@ public class SharedCaseTests
             Assert.Single(s_cases.Outcomes.Cases, row => row.Name == name).Expected!.Goals;
     }
 
-    [Fact]
-    [Trait("Tier", "Slow")]
-    public void Limits_AreTheOnesInTheSharedCases()
-    {
-        // This one samples. It sets the limits to the answers of two studies, so a wrong comparison changes a count.
-        var inputs = Examples.Simulation with { Gain = 2, Studies = 20 };
-        const int Size = 12;
-        var beliefs = new NormalDistribution(inputs.Gain, inputs.GainStandardDeviation);
-        var report = StudySimulation.Run([Size], (int)inputs.Studies, (ulong)inputs.Seed,
-            (size, random) =>
-            {
-                var gain = beliefs.Sample(random);
-                return new SimulatedStudy<StudyData>(StudyData.Draw(inputs, size, gain, random), gain);
-            },
-            (data, study, token) => Analyze(null, inputs, data, study.AnalysisSeed, token),
-            cancellationToken: TestContext.Current.CancellationToken)[0];
-        PosteriorSimulation.ThrowIfBroken(report);
-
-        // The first study must have a gain, and the second must make a claim. Otherwise no count depends on the comparison.
-        StudyAnswer[] found = [.. report.Outcomes.Where(outcome => outcome is { Failure: null, Truth: > 0 })
-            .Select(outcome => outcome.Result)];
-        var claimAbove = found.Select(answer => answer.ProbabilityOfGain).Where(chance => chance is >= 0.5 and <= 0.999).Min();
-        double[] widths = [.. found.Where(Claims).Select(answer => answer.Width).Order()];
-        var narrowWidth = widths[widths.Length / 2];
-
-        var result = PosteriorSimulation.Run(inputs with { ClaimAbove = claimAbove, NarrowWidth = narrowWidth }, Size, new(),
-            Environment.ProcessorCount, TestContext.Current.CancellationToken);
-
-        Assert.Equal(SimulatedShare.Count(report, Claims, gain => gain > 0), result.Success);
-        Assert.Equal(
-            SimulatedShare.Count(report, answer => Claims(answer) && answer.Width <= narrowWidth), result.UncertainNarrowClaims);
-
-        bool Claims(StudyAnswer answer) => answer.ProbabilityOfGain > claimAbove;
-    }
-
     private static StudySimulationReport<StudyAnswer> Report(SharedCases.OutcomeCase row)
     {
         // One worker starts the studies in order, so each one takes the next outcome.
@@ -203,14 +187,9 @@ public class SharedCaseTests
             maxDegreeOfParallelism: 1, cancellationToken: TestContext.Current.CancellationToken)[0];
     }
 
-    // The app keeps these two methods to itself. The first argument only names the class, which is static.
+    // The app keeps this method to itself. The first argument only names the class, which is static.
     [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
     private static safe extern Model CreateModel(
         [UnsafeAccessorType("StudyDesigner.Core.Simulation.PosteriorSimulation, StudyDesigner.Core")] object? simulation,
         StudyInputs inputs, StudyData data);
-
-    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
-    private static safe extern StudyAnswer Analyze(
-        [UnsafeAccessorType("StudyDesigner.Core.Simulation.PosteriorSimulation, StudyDesigner.Core")] object? simulation,
-        StudyInputs inputs, StudyData data, ulong seed, CancellationToken cancellationToken);
 }

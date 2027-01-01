@@ -280,9 +280,10 @@ ABOUT = {
         "one for the highest count. Nothing is expected if the program failed, because a fault is not a missing fit."
     ),
     "referenceRates": (
-        "Rates of a full simulation in bayesian/samples/StudyPlanning. Simulate comparisonStudies studies for each "
-        "truth. With r a rate here, the middle of the lowest and highest rate must be within standardErrors * sqrt(r *"
-        " (1 - r) * (1 / referenceStudies + 1 / comparisonStudies)) of r."
+        "Rates of a full simulation in bayesian/samples/StudyPlanning with referenceSeed. Simulate comparisonStudies "
+        "studies for each truth with comparisonSeed. The seeds differ, so the two runs are independent. With r a rate "
+        "here, the middle of the lowest and highest rate must be within standardErrors * "
+        "sqrt(r * (1 - r) * (1 / referenceStudies + 1 / comparisonStudies)) of r."
     ),
 }
 
@@ -309,12 +310,13 @@ def main():
         "referenceRates": {
             "about": ABOUT["referenceRates"],
             "referenceStudies": 2000,
+            "referenceSeed": "1702",
             "comparisonStudies": 200,
+            "comparisonSeed": "1703",
             "standardErrors": 4,
             "inputs": {
                 "design": "twoGroups",
                 "size": 70,
-                "seed": "1702",
                 "gain": 5.0,
                 "gainStandardDeviation": 3.0,
                 "standardDeviation": 10.0,

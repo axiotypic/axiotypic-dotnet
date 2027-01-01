@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -22,26 +23,27 @@ internal sealed record SharedCases(
         NumberHandling = JsonNumberHandling.Strict,
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+        Converters = { new SeedConverter(), new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
-    public static SharedCases Load() => JsonSerializer.Deserialize<SharedCases>(
-        File.ReadAllText(Path.Combine(
-            AppContext.BaseDirectory, "Simulation", "ReferenceValues", "study-designer-simulation.json")),
-        s_options)!;
+    public static SharedCases Load() => Parse(ReadText());
+
+    public static SharedCases Parse(string text) => JsonSerializer.Deserialize<SharedCases>(text, s_options)!;
+
+    public static string ReadText() => File.ReadAllText(Path.Combine(
+        AppContext.BaseDirectory, "Simulation", "ReferenceValues", "study-designer-simulation.json"));
 
     internal sealed record SeedSection(double AbsoluteTolerance, SeedCase[] Cases);
 
-    /// <summary>The seeds are text in the file, because a JSON reader can round a large number.</summary>
     internal sealed record SeedCase(
         StudyDesign Design,
-        [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] ulong Seed,
+        ulong Seed,
         int Size,
         int Replicate,
         double Gain,
         double? GainStandardDeviation,
         double StandardDeviation,
-        [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] ulong AnalysisSeed,
+        ulong AnalysisSeed,
         double TrueGain,
         double[]? FirstUsual,
         double[] FirstChanged);
@@ -82,12 +84,17 @@ internal sealed record SharedCases(
         int LowestCount, int HighestCount, double LowestRate, double HighestRate, double WilsonLower, double WilsonUpper);
 
     internal sealed record RateSection(
-        int ReferenceStudies, int ComparisonStudies, double StandardErrors, RateInputs Inputs, Rates Rates);
+        int ReferenceStudies,
+        ulong ReferenceSeed,
+        int ComparisonStudies,
+        ulong ComparisonSeed,
+        double StandardErrors,
+        RateInputs Inputs,
+        Rates Rates);
 
     internal sealed record RateInputs(
         StudyDesign Design,
         int Size,
-        [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] ulong Seed,
         double Gain,
         double GainStandardDeviation,
         double StandardDeviation,
@@ -96,11 +103,11 @@ internal sealed record SharedCases(
         double ClaimAbove,
         double NarrowWidth)
     {
-        public StudyInputs ToStudyInputs(int studies) => new()
+        public StudyInputs ToStudyInputs(int studies, ulong seed) => new()
         {
             Analysis = AnalysisKind.PosteriorProbability,
             Design = Design,
-            Seed = Seed,
+            Seed = seed,
             Gain = Gain,
             GainIsUncertain = true,
             GainStandardDeviation = GainStandardDeviation,
@@ -115,4 +122,17 @@ internal sealed record SharedCases(
 
     internal sealed record Rates(
         double FalseClaims, double Claims, double NarrowClaims, double Narrow, double Success, double UncertainNarrowClaims);
+
+    // Every unsigned number in the file is a seed. Seeds are text, because a JSON reader can round a large number.
+    private sealed class SeedConverter : JsonConverter<ulong>
+    {
+        public override ulong Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String
+            && ulong.TryParse(reader.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var seed)
+                ? seed
+                : throw new JsonException("A seed must be a whole number, written as text.");
+
+        public override void Write(Utf8JsonWriter writer, ulong value, JsonSerializerOptions options) =>
+            throw new NotSupportedException();
+    }
 }
