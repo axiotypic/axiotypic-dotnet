@@ -46,8 +46,9 @@ public sealed class FittedTextMulticlassClassificationPipeline<TModel> where TMo
     public SavedTrainingData TrainingData => MulticlassClassifierFormat.TrainingDataOf(Model);
 
     /// <summary>Tries to get what a saved file of this pipeline would keep from the training documents.</summary>
-    /// <remarks>Use this instead of <see cref="TrainingData"/> if the final model may have no saved form. It writes nothing and
-    /// checks only the final model. <see cref="Save"/> can still fail, for example if the file exceeds a limit.
+    /// <remarks>Use this instead of <see cref="TrainingData"/> if you are unsure whether this pipeline's file format supports
+    /// the final model. A model that can be saved alone may have no place in the format. This method writes nothing and checks
+    /// only the final model. <see cref="Save"/> can still fail, for example if the file exceeds a limit.
     /// The file also holds the words, so <see cref="SavedTrainingData.None"/> does not make it anonymous.</remarks>
     /// <param name="value">The value of <see cref="TrainingData"/> if this returns true. Ignore it if this returns false. It
     /// is then <see cref="SavedTrainingData.None"/>, which says nothing about the pipeline.</param>

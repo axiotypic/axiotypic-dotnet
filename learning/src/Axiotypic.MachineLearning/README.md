@@ -2736,9 +2736,9 @@ ridge. The file then also holds the number of rows and exact sums made from the 
 exact results made from those sums. With few rows, these can reveal the rows. The one exception is a ridge fit in which
 every feature is constant and the intercept is not penalized. It keeps only the mean, so it gives `None`.
 
-**Check first.** `TrainingData` throws `NotSupportedException` if the pipeline has no saved form. If you do not know
-which model a pipeline ends in, call `TryGetSavedTrainingData`. Every fitted pipeline that can end in a model without a
-saved form has this method, including those for classifiers, sparse features and documents.
+**Check first.** `TrainingData` throws `NotSupportedException` if the pipeline's file format does not support the last
+model. If you are unsure whether it does, call `TryGetSavedTrainingData`. Some models, such as boosted trees, can be
+saved alone but not in a pipeline. The pipelines for classifiers, sparse features and documents have this method too.
 
 ```csharp
 string kept = model.TryGetSavedTrainingData(out var trainingData)
