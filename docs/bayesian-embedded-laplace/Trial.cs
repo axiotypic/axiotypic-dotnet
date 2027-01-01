@@ -35,28 +35,30 @@ switch (args)
         Accuracy(name, rest.Length == 0 ? 1 : int.Parse(rest[0], CultureInfo.InvariantCulture),
             rest.Length < 2 ? 10_000 : int.Parse(rest[1], CultureInfo.InvariantCulture));
         break;
-    case ["times", var name, .. var seeds]:
-        Times(name, seeds.Length == 0 ? [1, 2, 3, 4, 5] : Array.ConvertAll(seeds, seed => ulong.Parse(seed, CultureInfo.InvariantCulture)));
+    case ["times", var name, .. var forms]:
+        Times(name, Array.ConvertAll(forms, Enum.Parse<Form>));
         break;
     default:
-        throw new ArgumentException("Use check, accuracy <case> [<dataset>] [<draws>] or times <case> [<seeds>].");
+        throw new ArgumentException("Use check, accuracy <case> [<dataset>] [<draws>] or times <case> [<form> ...].");
 }
 
-// Compares long runs of each form with a long run of NUTS on all the values. Rows with "hidden" summarize the gaps over the
+// Compares long runs of each form with a long run of NUTS on all the values. The last columns of a setting give the time of
+// each run, the searches and the failures. Rows with "hidden" summarize the gaps over the
 // hidden values.
 void Accuracy(string name, int dataset, int draws)
 {
     var item = Case.Create(name, root, dataset);
-    var reference = Run(item, item.Forms[1], new NutsOptions(1001) { Warmup = 1000, Draws = draws });
+    var warmup = Math.Min(1000, draws / 2);
+    var reference = Run(item, item.Forms[1], new NutsOptions(1001) { Warmup = warmup, Draws = draws });
     foreach (var form in item.Forms.Where(form => form != item.Forms[1]))
     {
-        var other = Run(item, form, new NutsOptions(2001) { Warmup = 1000, Draws = form == Form.Embedded ? 10_000 : draws });
+        var other = Run(item, form, new NutsOptions(2001) { Warmup = warmup, Draws = draws });
         foreach (var setting in item.Settings)
         {
             var (a, b) = (reference.Fit[setting].Summary(), other.Fit[setting].Summary());
             var error = Math.Sqrt(Math.Pow(a.MonteCarloStandardError, 2) + Math.Pow(b.MonteCarloStandardError, 2)) / a.StandardDeviation;
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{name},{dataset},{form},{setting},{a.Mean:G6},{a.StandardDeviation:G6},{b.Mean:G6},{b.StandardDeviation:G6},{(b.Mean - a.Mean) / a.StandardDeviation:F4},{error:F4},{b.StandardDeviation / a.StandardDeviation:F4},{a.BulkEffectiveSampleSize:F0},{b.BulkEffectiveSampleSize:F0},{Findings(reference.Fit)},{Findings(other.Fit)},{other.Searches},{other.Failures}"));
+                $"{name},{dataset},{form},{setting},{a.Mean:G6},{a.StandardDeviation:G6},{b.Mean:G6},{b.StandardDeviation:G6},{(b.Mean - a.Mean) / a.StandardDeviation:F4},{error:F4},{b.StandardDeviation / a.StandardDeviation:F4},{a.BulkEffectiveSampleSize:F0},{b.BulkEffectiveSampleSize:F0},{Findings(reference.Fit)},{Findings(other.Fit)},{reference.Sampling:F1},{other.Sampling:F1},{other.Searches},{other.Failures}"));
         }
 
         if (reference.Hidden.Length == 0)
@@ -79,25 +81,30 @@ void Accuracy(string name, int dataset, int draws)
             var label = i switch { 0 => "mean", 1 => "5%", _ => "95%" };
             double[] sizes = [.. gaps.Select(gap => Math.Abs(gap[i]))];
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{name},{dataset},{form},hidden {label},,,,,{gaps.Average(gap => gap[i]):F4},,,,,,,{Quantile(sizes, 0.5):F4},{sizes.Max():F4}"));
+                $"{name},{dataset},{form},hidden {label},,,,,{gaps.Average(gap => gap[i]):F4},,,,,,,,,{Quantile(sizes, 0.5):F4},{sizes.Max():F4}"));
         }
     }
 }
 
-// Times the default settings of the sampler. The forms take turns, after one run of each that does not count.
-void Times(string name, ulong[] seeds)
+// Times five seeds at the default settings of the sampler. The forms take turns. Runs that do not count come first, until
+// those of each form have taken two seconds, so that the compiler has optimized the code.
+void Times(string name, Form[] forms)
 {
     var item = Case.Create(name, root);
-    foreach (var seed in seeds.Prepend(0UL))
+    forms = forms.Length == 0 ? item.Forms : forms;
+    foreach (var form in forms)
     {
-        foreach (var form in item.Forms)
+        for (var spent = 0.0; spent < 2;)
+        {
+            spent += Run(item, form, new NutsOptions(10) { Warmup = 100, Draws = 100 }).Sampling;
+        }
+    }
+
+    for (var seed = 1UL; seed <= 5; seed++)
+    {
+        foreach (var form in forms)
         {
             var run = Run(item, form, new NutsOptions(seed + 10));
-            if (seed == 0)
-            {
-                continue;
-            }
-
             var summaries = item.Settings.Select(setting => (Setting: setting, Summary: run.Fit[setting].Summary())).ToArray();
             var (weakest, summary) = summaries.MinBy(pair => pair.Summary.BulkEffectiveSampleSize);
             var steps = Enumerable.Range(0, 4).Average(chain => run.Fit.Statistics(chain).ToArray().Average(draw => draw.LeapfrogSteps));
