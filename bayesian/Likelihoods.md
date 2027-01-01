@@ -796,6 +796,7 @@ For [leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy), th
 `LikelihoodKind.Censored` marks a response with at least one censored row. Comparisons require the same reports and
 truncation limits in the same order. If any measurement in a cross-validation unit is censored,
 `ValidationUnit.ValueRanges` gives all its reports. Checks that need a single measured value cannot use censored reports.
+To check times until an event, [compare survival curves](Predictions.md#compare-survival-curves).
 
 [Saved draws](Saved-draws.md) now use posterior file version 4. It records one-sided prior bounds, separate bounds for
 each parameter element and the censored score type. The reader also accepts versions 1 through 3. The file omits the

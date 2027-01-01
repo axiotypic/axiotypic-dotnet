@@ -365,6 +365,85 @@ this pairing. For [new groups](Groups.md#predict-for-previously-unseen-groups), 
 `UsesNewGroups` records whether that outcome drew fresh effects. Rows for one new group share its effect within a
 draw and receive separate observation noise. A seeded conditional mean still lacks that noise, so the check refuses it.
 
+## Compare survival curves
+
+`CheckPredictions` refuses a response with [censored values](Likelihoods.md#fit-censored-and-truncated-values), because
+some rows have no measured value to compare. If the response is the time until an event, such as a relapse, use
+`CheckSurvival`. It gives the [survival curve](../numerics/src/Axiotypic.Statistics/README.md#survival-curves) of the
+observed data, and one for each simulated data set.
+
+```csharp
+var model = new Model();
+var scale = model.Parameter("scale", new LogNormal(2, 1));
+ValueRange[] weeks =
+[
+    ValueRange.Exactly(6), ValueRange.Exactly(7), ValueRange.Above(10),
+    ValueRange.Exactly(13), ValueRange.Above(16), ValueRange.Above(22),
+];
+model.Observe("relapse", new Weibull(1.5, scale), weeks);
+var fit = model.Sample(new NutsOptions(42));
+var check = model.CheckSurvival(fit, "relapse", 43);
+
+foreach (var week in new double[] { 6, 12, 18 })
+{
+    var simulated = new List<double>();
+    for (var chain = 0; chain < fit.Chains; chain++)
+    {
+        for (var draw = 0; draw < fit.Draws; draw++)
+        {
+            simulated.Add(check.GetSimulated(chain, draw).SurvivalProbability(week));
+        }
+    }
+
+    simulated.Sort();
+    var tail = simulated.Count / 20;
+    Console.WriteLine($"{week}: observed {check.Observed.SurvivalProbability(week):F2}, " +
+        $"middle 90% of simulations that follow everyone {simulated[tail]:F2} to {simulated[^(tail + 1)]:F2}");
+}
+```
+
+```fsharp
+let weeks =
+    [| ValueRange.Exactly 6.; ValueRange.Exactly 7.; ValueRange.Above 10.
+       ValueRange.Exactly 13.; ValueRange.Above 16.; ValueRange.Above 22. |]
+
+let model =
+    bayes {
+        let! scale = parameter "scale" (LogNormal(2., 1.))
+        do! observeValueRanges "relapse" (weibull 1.5 scale) weeks
+    }
+    |> build
+
+let fit = model.Sample(NutsOptions 42UL)
+let check = model.CheckSurvival(fit, "relapse", 43UL)
+
+for week in [ 6.; 12.; 18. ] do
+    let simulated =
+        [| for chain in 0 .. fit.Chains - 1 do
+               for draw in 0 .. fit.Draws - 1 -> check.GetSimulated(chain, draw).SurvivalProbability week |]
+        |> Array.sort
+
+    let tail = simulated.Length / 20
+    let observed = check.Observed.SurvivalProbability week
+    printfn "%g: observed %.2f, middle 90%% of simulations that follow everyone %.2f to %.2f" week observed simulated[tail] simulated[simulated.Length - 1 - tail]
+```
+
+- **What the range means.** It is the spread of curves from complete data, in which everyone is followed until the event.
+  The observed curve rests on fewer people once some have left, so it varies more. People leaving early can alone put
+  it outside the range although the model is right. To judge how unusual the observed curve is, a simulation must also
+  follow the study's rule for how long it watched each person.
+- **Which times to compare.** Stop at `check.Observed.LastTime`. Nobody was followed for longer, but the simulated curves
+  go on until the last simulated event.
+- **Simulated data.** Everyone has the event, because `Simulate` draws the underlying time. Draws with zero weight have
+  no simulation. After `Reweight`, ask `HasSimulation` first and take the weights from `check.Simulations.Weights()`.
+  The example treats every draw alike.
+- **Groups that were followed for different lengths of time.** Suppose one arm of a trial has longer times and was also
+  followed for longer. One curve for both arms can then miss the simulated curves although the model is right. Give each
+  arm its own `Observe`, with the parameters that they share, and check each one.
+- **What it refuses.** Each event needs its own time, so an event known only to lie between two visits throws
+  `InvalidOperationException` and names the row. So do a negative time, observed or simulated, and truncation limits that
+  differ between rows.
+
 ## Simulate a mediator and an outcome
 
 If we increase A by one unit, how much does D change? A can affect D directly and through a mediator M. The
