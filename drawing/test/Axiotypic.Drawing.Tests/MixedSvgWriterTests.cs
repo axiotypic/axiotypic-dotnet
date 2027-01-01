@@ -448,6 +448,33 @@ public class MixedSvgWriterTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CancellationWhileReadingNamesStopsBeforeWriting(bool hasName)
+    {
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var stream = new MemoryStream();
+        var page = new PictureBuilder(s_page);
+        page.DrawPart(new PictureBuilder(s_page).Build(), "empty");
+
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            MixedSvgWriter.Write(page.Build(), stream, Names(), 1, cancellationToken: source.Token));
+
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal(0, stream.Length);
+
+        IEnumerable<string> Names()
+        {
+            source.Cancel();
+            if (hasName)
+            {
+                yield return "empty";
+                Assert.Fail("The writer asked for another name after cancellation.");
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(8000, 8000)]
     [InlineData(65_536, 10)]
     public void TheMarginDoesNotCountTowardTheLimit(int width, int height)
