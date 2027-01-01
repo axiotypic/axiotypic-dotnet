@@ -1,0 +1,776 @@
+{
+  "description": "What Study Designer says about causal graphs, for apps in other languages too. CausalCasesTests checks it, and graphs.py calculates it with NumPy and SciPy. study is a file in the format of study-designer-files.json. effect, finds and spread are in standard deviations. finds is the coefficient of the cause in a regression with the adjusted variables. The standard error is spread divided by the square root of people less the adjusted variables and 3. power is for a one-sided t test at level 0.025 in the direction of finds, with the people of the study. The people in a choice are the smallest size with the target power, up to 100,000. null is a result that does not exist, and not zero. current is the choice of the study. Its noSize says why people is null: biased, noEffect, overLimit or impossible. impossible names a variable whose causes explain more than all of it, and then there are no numbers. choices has every choice of measured variables in order. The valid ones come first, and of those the one that needs the fewest people. Of the others, the ones with the fewest variables come first. Those with equally many go by the sum of 2 to the power of each variable's place, from 0, among the ones to choose from. faults are the reasons for bias in order, and the app explains the first. fix is a variable to add to the choice or to take out, or null if neither helps. obstacle is the reason that no choice removes. A remedy measures a variable, or chooses the cause at random. In the second, arrows has the effects in the standard deviations of the new study, rounded to six decimals. predictions are the pairs without a link among people who are alike in some variables. Each of plans sends the current choice to the planner. before has the settings that the planner had. Its standardDeviation is the points in one standard deviation of the outcome, or null for an empty box. inputs is what the planner then has, or null if it gets nothing. It keeps the points, and the other settings in before change to those of the graph page. Its gain is never negative, and lowersOutcome says that a lower outcome is the gain. sizeForPower is the size with the target power, and sizeForSuccess the one with the same chance averaged over the plausible gains, both up to 1,000,000. tolerances are the largest absolute differences. A value without one must be equal: counts, sizes, names, order, what is valid and why something is missing.",
+  "tolerances": {
+    "effect": 1e-12,
+    "explained": 1e-12,
+    "finds": 1e-12,
+    "spread": 1e-12,
+    "gain": 1e-12,
+    "standardDeviation": 0,
+    "gainStandardDeviation": 1e-12,
+    "level": 0,
+    "targetPercent": 0,
+    "power": 1e-09,
+    "standardError": 1e-12,
+    "criticalEstimate": 1e-09,
+    "smallestGain": 1e-09,
+    "success": 1e-09,
+    "ceiling": 1e-12
+  },
+  "analyses": [
+    {
+      "name": "tutoring",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [
+          {"name": "Prior grade", "isMeasured": true, "x": 0.5, "y": 0},
+          {"name": "Exam version", "isMeasured": true, "x": 1, "y": 0.02},
+          {"name": "Distance", "isMeasured": true, "x": 0, "y": 0.02},
+          {"name": "Tutoring", "isMeasured": true, "x": 0.16, "y": 0.37},
+          {"name": "Practice", "isMeasured": true, "x": 0.5, "y": 0.68},
+          {"name": "Score", "isMeasured": true, "x": 0.84, "y": 0.37},
+          {"name": "Survey reply", "isMeasured": true, "x": 0.5, "y": 1}
+        ],
+        "arrows": [
+          {"from": "Prior grade", "to": "Tutoring", "effect": 0.4},
+          {"from": "Distance", "to": "Tutoring", "effect": -0.4},
+          {"from": "Tutoring", "to": "Practice", "effect": 0.4},
+          {"from": "Prior grade", "to": "Score", "effect": 0.4},
+          {"from": "Exam version", "to": "Score", "effect": 0.45},
+          {"from": "Practice", "to": "Score", "effect": 0.2},
+          {"from": "Tutoring", "to": "Score", "effect": 0.12},
+          {"from": "Tutoring", "to": "Survey reply", "effect": 0.3},
+          {"from": "Score", "to": "Survey reply", "effect": 0.3}
+        ],
+        "adjusted": ["Prior grade", "Exam version"],
+        "cause": "Tutoring",
+        "outcome": "Score",
+        "people": 150,
+        "targetPercent": 80
+      },
+      "effect": 0.2,
+      "current": {"adjusted": ["Prior grade", "Exam version"], "valid": true, "faults": [], "finds": 0.20000000000000004, "spread": 0.7969435661444588, "power": 0.8513043590237264, "people": 132},
+      "choices": [
+        {"adjusted": ["Prior grade", "Exam version"], "valid": true, "faults": [], "finds": 0.20000000000000004, "spread": 0.7969435661444588, "power": 0.8513043590237264, "people": 132},
+        {"adjusted": ["Prior grade", "Exam version", "Distance"], "valid": true, "faults": [], "finds": 0.20000000000000007, "spread": 0.8857532520569212, "power": 0.7677960258042578, "people": 162},
+        {"adjusted": ["Prior grade"], "valid": true, "faults": [], "finds": 0.20000000000000004, "spread": 0.9360504666899516, "power": 0.7273590023377778, "people": 178},
+        {"adjusted": ["Prior grade", "Distance"], "valid": true, "faults": [], "finds": 0.20000000000000004, "spread": 1.0403619279733716, "power": 0.6329489917004224, "people": 220},
+        {
+          "adjusted": [],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}],
+          "finds": 0.36000000000000004,
+          "spread": 0.932952303175248,
+          "power": 0.996405142873605,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}],
+          "finds": 0.36000000000000004,
+          "spread": 0.8172514912803769,
+          "power": 0.9995619769718134,
+          "people": null
+        },
+        {
+          "adjusted": ["Distance"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}],
+          "finds": 0.39047619047619053,
+          "spread": 1.015079054817084,
+          "power": 0.9960641732561113,
+          "people": null
+        },
+        {
+          "adjusted": ["Practice"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.28,
+          "spread": 0.9980934205726818,
+          "power": 0.9203639467377928,
+          "people": null
+        },
+        {
+          "adjusted": ["Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.23218673218673222,
+          "spread": 0.9726712298595279,
+          "power": 0.8173975536337454,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version", "Distance"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}],
+          "finds": 0.3904761904761905,
+          "spread": 0.8884334859498014,
+          "power": 0.9995120042189344,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Practice"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.12000000000000002,
+          "spread": 0.984876110168661,
+          "power": 0.30768290389940134,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version", "Practice"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.28,
+          "spread": 0.868975861355796,
+          "power": 0.9709149290769961,
+          "people": null
+        },
+        {
+          "adjusted": ["Distance", "Practice"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.3104761904761905,
+          "spread": 1.0718428828577815,
+          "power": 0.9338429702845692,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.10323334631866,
+          "spread": 0.9551396015084513,
+          "power": 0.2523738389945325,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.2597303360312814,
+          "spread": 0.8631164525133578,
+          "power": 0.9494635385903963,
+          "people": null
+        },
+        {
+          "adjusted": ["Distance", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.260462393912789,
+          "spread": 1.0478161954564449,
+          "power": 0.8446004763056602,
+          "people": null
+        },
+        {
+          "adjusted": ["Practice", "Survey reply"],
+          "valid": false,
+          "faults": [
+            {"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"},
+            {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"},
+            {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}
+          ],
+          "finds": 0.16392779393916054,
+          "spread": 1.0202716231169613,
+          "power": 0.48485779133457546,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Exam version", "Practice"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.12,
+          "spread": 0.8308658707866723,
+          "power": 0.4058195941170669,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Distance", "Practice"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.11999999999999988,
+          "spread": 1.0801535319856455,
+          "power": 0.2625047201491186,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version", "Distance", "Practice"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.31047619047619046,
+          "spread": 0.9323112722637341,
+          "power": 0.977765629136003,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Exam version", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.12826578188903348,
+          "spread": 0.8234608902252759,
+          "power": 0.45891113805772166,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Distance", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.10323334631865982,
+          "spread": 1.0496806245137413,
+          "power": 0.21546457191561816,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version", "Distance", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.2886532301444895,
+          "spread": 0.9288315195474559,
+          "power": 0.9594612270356381,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Practice", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.033489081347383265,
+          "spread": 0.9922025390994479,
+          "power": 0.059662672968430426,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version", "Practice", "Survey reply"],
+          "valid": false,
+          "faults": [
+            {"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"},
+            {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"},
+            {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}
+          ],
+          "finds": 0.19004243574007718,
+          "spread": 0.8995015802494701,
+          "power": 0.71175399842484,
+          "people": null
+        },
+        {
+          "adjusted": ["Distance", "Practice", "Survey reply"],
+          "valid": false,
+          "faults": [
+            {"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"},
+            {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"},
+            {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}
+          ],
+          "finds": 0.1922703770912672,
+          "spread": 1.089106829511935,
+          "power": 0.5574337166359531,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Exam version", "Distance", "Practice"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}],
+          "finds": 0.11999999999999997,
+          "spread": 0.9112442627762203,
+          "power": 0.34616206292366625,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Exam version", "Distance", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.12826578188903354,
+          "spread": 0.9047620271327123,
+          "power": 0.39128240947758475,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Exam version", "Practice", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.057027634652226676,
+          "spread": 0.8474002248257511,
+          "power": 0.12290980487882788,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Distance", "Practice", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.033489081347383244,
+          "spread": 1.079823681256155,
+          "power": 0.05574149176969246,
+          "people": null
+        },
+        {
+          "adjusted": ["Exam version", "Distance", "Practice", "Survey reply"],
+          "valid": false,
+          "faults": [
+            {"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"},
+            {"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"},
+            {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}
+          ],
+          "finds": 0.21903539196956326,
+          "spread": 0.9591786106302447,
+          "power": 0.7741360480113021,
+          "people": null
+        },
+        {
+          "adjusted": ["Prior grade", "Exam version", "Distance", "Practice", "Survey reply"],
+          "valid": false,
+          "faults": [{"kind": "mediator", "variable": "Practice", "sources": [], "fix": "Practice"}, {"kind": "result", "variable": "Survey reply", "sources": ["Tutoring", "Score"], "fix": "Survey reply"}],
+          "finds": 0.05702763465222693,
+          "spread": 0.922085696468411,
+          "power": 0.10973882431773331,
+          "people": null
+        }
+      ],
+      "predictions": [
+        {"first": "Prior grade", "second": "Exam version", "alike": []},
+        {"first": "Prior grade", "second": "Distance", "alike": []},
+        {"first": "Prior grade", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Prior grade", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Exam version", "second": "Distance", "alike": []},
+        {"first": "Exam version", "second": "Tutoring", "alike": []},
+        {"first": "Exam version", "second": "Practice", "alike": []},
+        {"first": "Exam version", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Distance", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Distance", "second": "Score", "alike": ["Prior grade", "Tutoring"]},
+        {"first": "Distance", "second": "Survey reply", "alike": ["Prior grade", "Tutoring"]},
+        {"first": "Practice", "second": "Survey reply", "alike": ["Tutoring", "Score"]}
+      ],
+      "plans": [
+        {
+          "before": {"standardDeviation": 10, "analysis": "posteriorProbability", "claim": "gainOrLoss", "level": 0.05},
+          "inputs": {
+            "cause": "Tutoring",
+            "outcome": "Score",
+            "adjusted": ["Prior grade", "Exam version"],
+            "spread": 0.7969435661444588,
+            "lowersOutcome": false,
+            "gain": 2.0,
+            "standardDeviation": 10,
+            "gainStandardDeviation": 1.0,
+            "analysis": "pValue",
+            "claim": "gainOnly",
+            "level": 0.025,
+            "people": 150,
+            "targetPercent": 80
+          },
+          "results": {
+            "degreesOfFreedom": 146,
+            "standardError": 0.6618256086681734,
+            "criticalEstimate": 1.3079961657902501,
+            "smallestGain": 1.8664686547982494,
+            "power": 0.8513043590237264,
+            "success": 0.7180619292197251,
+            "sizeForPower": {"status": "found", "size": 132},
+            "sizeForSuccess": {"status": "found", "size": 231, "ceiling": 0.9772498680518208}
+          }
+        }
+      ]
+    },
+    {
+      "name": "tutoring without adjustment",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [
+          {"name": "Prior grade", "isMeasured": true, "x": 0.5, "y": 0},
+          {"name": "Exam version", "isMeasured": true, "x": 1, "y": 0.02},
+          {"name": "Distance", "isMeasured": true, "x": 0, "y": 0.02},
+          {"name": "Tutoring", "isMeasured": true, "x": 0.16, "y": 0.37},
+          {"name": "Practice", "isMeasured": true, "x": 0.5, "y": 0.68},
+          {"name": "Score", "isMeasured": true, "x": 0.84, "y": 0.37},
+          {"name": "Survey reply", "isMeasured": true, "x": 0.5, "y": 1}
+        ],
+        "arrows": [
+          {"from": "Prior grade", "to": "Tutoring", "effect": 0.4},
+          {"from": "Distance", "to": "Tutoring", "effect": -0.4},
+          {"from": "Tutoring", "to": "Practice", "effect": 0.4},
+          {"from": "Prior grade", "to": "Score", "effect": 0.4},
+          {"from": "Exam version", "to": "Score", "effect": 0.45},
+          {"from": "Practice", "to": "Score", "effect": 0.2},
+          {"from": "Tutoring", "to": "Score", "effect": 0.12},
+          {"from": "Tutoring", "to": "Survey reply", "effect": 0.3},
+          {"from": "Score", "to": "Survey reply", "effect": 0.3}
+        ],
+        "adjusted": [],
+        "cause": "Tutoring",
+        "outcome": "Score",
+        "people": 150,
+        "targetPercent": 80
+      },
+      "effect": 0.2,
+      "current": {
+        "adjusted": [],
+        "valid": false,
+        "faults": [{"kind": "commonCause", "variable": "Prior grade", "sources": [], "fix": "Prior grade"}],
+        "finds": 0.36000000000000004,
+        "spread": 0.932952303175248,
+        "power": 0.996405142873605,
+        "people": null,
+        "noSize": "biased"
+      },
+      "predictions": [
+        {"first": "Prior grade", "second": "Exam version", "alike": []},
+        {"first": "Prior grade", "second": "Distance", "alike": []},
+        {"first": "Prior grade", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Prior grade", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Exam version", "second": "Distance", "alike": []},
+        {"first": "Exam version", "second": "Tutoring", "alike": []},
+        {"first": "Exam version", "second": "Practice", "alike": []},
+        {"first": "Exam version", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Distance", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Distance", "second": "Score", "alike": ["Prior grade", "Tutoring"]},
+        {"first": "Distance", "second": "Survey reply", "alike": ["Prior grade", "Tutoring"]},
+        {"first": "Practice", "second": "Survey reply", "alike": ["Tutoring", "Score"]}
+      ],
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+    },
+    {
+      "name": "a cause of both that nobody measures",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [
+          {"name": "Prior grade", "isMeasured": true, "x": 0.5, "y": 0},
+          {"name": "Exam version", "isMeasured": true, "x": 1, "y": 0.02},
+          {"name": "Distance", "isMeasured": true, "x": 0, "y": 0.02},
+          {"name": "Tutoring", "isMeasured": true, "x": 0.16, "y": 0.37},
+          {"name": "Practice", "isMeasured": true, "x": 0.5, "y": 0.68},
+          {"name": "Score", "isMeasured": true, "x": 0.84, "y": 0.37},
+          {"name": "Survey reply", "isMeasured": true, "x": 0.5, "y": 1},
+          {"name": "Motivation", "isMeasured": false, "x": 0.9, "y": 0.9}
+        ],
+        "arrows": [
+          {"from": "Prior grade", "to": "Tutoring", "effect": 0.4},
+          {"from": "Distance", "to": "Tutoring", "effect": -0.4},
+          {"from": "Tutoring", "to": "Practice", "effect": 0.4},
+          {"from": "Prior grade", "to": "Score", "effect": 0.4},
+          {"from": "Exam version", "to": "Score", "effect": 0.45},
+          {"from": "Practice", "to": "Score", "effect": 0.2},
+          {"from": "Tutoring", "to": "Score", "effect": 0.12},
+          {"from": "Tutoring", "to": "Survey reply", "effect": 0.3},
+          {"from": "Score", "to": "Survey reply", "effect": 0.3},
+          {"from": "Motivation", "to": "Tutoring", "effect": 0.3},
+          {"from": "Motivation", "to": "Score", "effect": 0.3}
+        ],
+        "adjusted": ["Prior grade", "Exam version"],
+        "cause": "Tutoring",
+        "outcome": "Score",
+        "people": 150,
+        "targetPercent": 80
+      },
+      "effect": 0.2,
+      "current": {
+        "adjusted": ["Prior grade", "Exam version"],
+        "valid": false,
+        "faults": [{"kind": "commonCause", "variable": "Motivation", "sources": [], "fix": null}],
+        "finds": 0.3071428571428571,
+        "spread": 0.7620907511085344,
+        "power": 0.9978882838221983,
+        "people": null,
+        "noSize": "biased"
+      },
+      "obstacle": {"kind": "commonCause", "variable": "Motivation", "sources": [], "fix": null},
+      "remedies": [
+        {
+          "measure": "Motivation",
+          "random": false,
+          "choice": {"adjusted": ["Prior grade", "Exam version", "Motivation"], "valid": true, "faults": [], "finds": 0.19999999999999996, "spread": 0.7371114795831993, "power": 0.8987300842352287, "people": 115}
+        },
+        {
+          "measure": null,
+          "random": true,
+          "choice": {"adjusted": ["Prior grade", "Exam version"], "valid": true, "faults": [], "finds": 0.2108186, "spread": 0.7434900303037291, "power": 0.9239162979769431, "people": 105},
+          "arrows": [
+            {"from": "Tutoring", "to": "Practice", "effect": 0.4},
+            {"from": "Prior grade", "to": "Score", "effect": 0.421637},
+            {"from": "Exam version", "to": "Score", "effect": 0.474342},
+            {"from": "Practice", "to": "Score", "effect": 0.210819},
+            {"from": "Tutoring", "to": "Score", "effect": 0.126491},
+            {"from": "Tutoring", "to": "Survey reply", "effect": 0.308444},
+            {"from": "Score", "to": "Survey reply", "effect": 0.292615},
+            {"from": "Motivation", "to": "Score", "effect": 0.316228}
+          ]
+        }
+      ],
+      "predictions": [
+        {"first": "Prior grade", "second": "Exam version", "alike": []},
+        {"first": "Prior grade", "second": "Distance", "alike": []},
+        {"first": "Prior grade", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Prior grade", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Exam version", "second": "Distance", "alike": []},
+        {"first": "Exam version", "second": "Tutoring", "alike": []},
+        {"first": "Exam version", "second": "Practice", "alike": []},
+        {"first": "Exam version", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Distance", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Distance", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Practice", "second": "Survey reply", "alike": ["Tutoring", "Score"]}
+      ],
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+    },
+    {
+      "name": "a decrease",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [
+          {"name": "Prior grade", "isMeasured": true, "x": 0.5, "y": 0},
+          {"name": "Exam version", "isMeasured": true, "x": 1, "y": 0.02},
+          {"name": "Distance", "isMeasured": true, "x": 0, "y": 0.02},
+          {"name": "Tutoring", "isMeasured": true, "x": 0.16, "y": 0.37},
+          {"name": "Practice", "isMeasured": true, "x": 0.5, "y": 0.68},
+          {"name": "Score", "isMeasured": true, "x": 0.84, "y": 0.37},
+          {"name": "Survey reply", "isMeasured": true, "x": 0.5, "y": 1}
+        ],
+        "arrows": [
+          {"from": "Prior grade", "to": "Tutoring", "effect": 0.4},
+          {"from": "Distance", "to": "Tutoring", "effect": -0.4},
+          {"from": "Tutoring", "to": "Practice", "effect": 0.4},
+          {"from": "Prior grade", "to": "Score", "effect": 0.4},
+          {"from": "Exam version", "to": "Score", "effect": 0.45},
+          {"from": "Practice", "to": "Score", "effect": 0.2},
+          {"from": "Tutoring", "to": "Score", "effect": -0.5},
+          {"from": "Tutoring", "to": "Survey reply", "effect": 0.3},
+          {"from": "Score", "to": "Survey reply", "effect": 0.3}
+        ],
+        "adjusted": ["Prior grade", "Exam version"],
+        "cause": "Tutoring",
+        "outcome": "Score",
+        "people": 60,
+        "targetPercent": 98
+      },
+      "effect": -0.42,
+      "current": {"adjusted": ["Prior grade", "Exam version"], "valid": true, "faults": [], "finds": -0.42, "spread": 0.841978961393081, "power": 0.953058691772465, "people": 72},
+      "predictions": [
+        {"first": "Prior grade", "second": "Exam version", "alike": []},
+        {"first": "Prior grade", "second": "Distance", "alike": []},
+        {"first": "Prior grade", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Prior grade", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Exam version", "second": "Distance", "alike": []},
+        {"first": "Exam version", "second": "Tutoring", "alike": []},
+        {"first": "Exam version", "second": "Practice", "alike": []},
+        {"first": "Exam version", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
+        {"first": "Distance", "second": "Practice", "alike": ["Tutoring"]},
+        {"first": "Distance", "second": "Score", "alike": ["Prior grade", "Tutoring"]},
+        {"first": "Distance", "second": "Survey reply", "alike": ["Prior grade", "Tutoring"]},
+        {"first": "Practice", "second": "Survey reply", "alike": ["Tutoring", "Score"]}
+      ],
+      "plans": [
+        {
+          "before": {"standardDeviation": null, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "inputs": {
+            "cause": "Tutoring",
+            "outcome": "Score",
+            "adjusted": ["Prior grade", "Exam version"],
+            "spread": 0.841978961393081,
+            "lowersOutcome": true,
+            "gain": 4.2,
+            "standardDeviation": 10,
+            "gainStandardDeviation": 2.1,
+            "analysis": "pValue",
+            "claim": "gainOnly",
+            "level": 0.025,
+            "people": 60,
+            "targetPercent": 98
+          },
+          "results": {
+            "degreesOfFreedom": 56,
+            "standardError": 1.1353241999363173,
+            "criticalEstimate": 2.2743276664058136,
+            "smallestGain": 4.637466357871337,
+            "power": 0.9530586917724652,
+            "success": 0.7901538907692764,
+            "sizeForPower": {"status": "found", "size": 72},
+            "sizeForSuccess": {"status": "outOfReach", "size": null, "ceiling": 0.9772498680518208}
+          }
+        }
+      ]
+    },
+    {
+      "name": "effects that no data can have",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [{"name": "T", "isMeasured": true, "x": 0.0, "y": 0.5}, {"name": "B", "isMeasured": true, "x": 0.5, "y": 0.5}, {"name": "Y", "isMeasured": true, "x": 1.0, "y": 0.5}],
+        "arrows": [{"from": "T", "to": "Y", "effect": 0.9}, {"from": "B", "to": "Y", "effect": 0.5}],
+        "adjusted": [],
+        "cause": "T",
+        "outcome": "Y",
+        "people": 150,
+        "targetPercent": 80
+      },
+      "effect": null,
+      "impossible": {"variable": "Y", "explained": 1.06},
+      "current": {"adjusted": [], "valid": true, "faults": [], "finds": null, "spread": null, "power": null, "people": null, "noSize": "impossible"},
+      "predictions": [{"first": "T", "second": "B", "alike": []}],
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+    },
+    {
+      "name": "effects that cancel",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [{"name": "T", "isMeasured": true, "x": 0.0, "y": 0.5}, {"name": "M", "isMeasured": true, "x": 0.5, "y": 0.5}, {"name": "Y", "isMeasured": true, "x": 1.0, "y": 0.5}],
+        "arrows": [{"from": "T", "to": "M", "effect": 0.3}, {"from": "M", "to": "Y", "effect": 0.3}, {"from": "T", "to": "Y", "effect": -0.09}],
+        "adjusted": [],
+        "cause": "T",
+        "outcome": "Y",
+        "people": 150,
+        "targetPercent": 80
+      },
+      "effect": 0,
+      "current": {"adjusted": [], "valid": true, "faults": [], "finds": 0, "spread": 1.0, "power": 0.02500000000000001, "people": null, "noSize": "noEffect"},
+      "predictions": [],
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+    },
+    {
+      "name": "a small effect",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [{"name": "T", "isMeasured": true, "x": 0.0, "y": 0.5}, {"name": "Y", "isMeasured": true, "x": 1.0, "y": 0.5}],
+        "arrows": [{"from": "T", "to": "Y", "effect": 0.01}],
+        "adjusted": [],
+        "cause": "T",
+        "outcome": "Y",
+        "people": 50000,
+        "targetPercent": 80
+      },
+      "effect": 0.01,
+      "current": {"adjusted": [], "valid": true, "faults": [], "finds": 0.01, "spread": 0.9999499987499375, "power": 0.6087665842415688, "people": 78486},
+      "predictions": [],
+      "plans": [
+        {
+          "before": {"standardDeviation": 15, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "inputs": {
+            "cause": "T",
+            "outcome": "Y",
+            "adjusted": [],
+            "spread": 0.9999499987499375,
+            "lowersOutcome": false,
+            "gain": 0.15,
+            "standardDeviation": 15,
+            "gainStandardDeviation": 0.075,
+            "analysis": "pValue",
+            "claim": "gainOnly",
+            "level": 0.025,
+            "people": 50000,
+            "targetPercent": 80
+          },
+          "results": {
+            "degreesOfFreedom": 49998,
+            "standardError": 0.06708069759028563,
+            "criticalEstimate": 0.13147893421001616,
+            "smallestGain": 0.1879359007005061,
+            "power": 0.6087665842415688,
+            "success": 0.5727514138368435,
+            "sizeForPower": {"status": "found", "size": 78486},
+            "sizeForSuccess": {"status": "found", "size": 140603, "ceiling": 0.9772498680518208}
+          }
+        }
+      ]
+    },
+    {
+      "name": "an effect that only the planner finds a size for",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [{"name": "T", "isMeasured": true, "x": 0.0, "y": 0.5}, {"name": "Y", "isMeasured": true, "x": 1.0, "y": 0.5}],
+        "arrows": [{"from": "T", "to": "Y", "effect": 0.005}],
+        "adjusted": [],
+        "cause": "T",
+        "outcome": "Y",
+        "people": 1000,
+        "targetPercent": 80
+      },
+      "effect": 0.005,
+      "current": {"adjusted": [], "valid": true, "faults": [], "finds": 0.005, "spread": 0.999987499921874, "power": 0.03575403723100432, "people": null, "noSize": "overLimit"},
+      "predictions": [],
+      "plans": [
+        {
+          "before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "inputs": {
+            "cause": "T",
+            "outcome": "Y",
+            "adjusted": [],
+            "spread": 0.999987499921874,
+            "lowersOutcome": false,
+            "gain": 0.05,
+            "standardDeviation": 10,
+            "gainStandardDeviation": 0.025,
+            "analysis": "pValue",
+            "claim": "gainOnly",
+            "level": 0.025,
+            "people": 1000,
+            "targetPercent": 80
+          },
+          "results": {
+            "degreesOfFreedom": 998,
+            "standardError": 0.3166992187953053,
+            "criticalEstimate": 0.621472763104488,
+            "smallestGain": 0.8881147854527093,
+            "power": 0.03575403723100432,
+            "success": 0.03566329380928281,
+            "sizeForPower": {"status": "found", "size": 313953},
+            "sizeForSuccess": {"status": "found", "size": 562437, "ceiling": 0.9772498680518208}
+          }
+        }
+      ]
+    },
+    {
+      "name": "an effect too small for any study",
+      "study": {
+        "format": "study-designer-causal-graph",
+        "version": 1,
+        "variables": [
+          {"name": "T", "isMeasured": true, "x": 0.0, "y": 0.5},
+          {"name": "A", "isMeasured": true, "x": 0.3333333333333333, "y": 0.5},
+          {"name": "B", "isMeasured": true, "x": 0.6666666666666666, "y": 0.5},
+          {"name": "Y", "isMeasured": true, "x": 1.0, "y": 0.5}
+        ],
+        "arrows": [{"from": "T", "to": "A", "effect": 0.01}, {"from": "A", "to": "B", "effect": 0.01}, {"from": "B", "to": "Y", "effect": 0.01}],
+        "adjusted": [],
+        "cause": "T",
+        "outcome": "Y",
+        "people": 150,
+        "targetPercent": 80
+      },
+      "effect": 1.0000000000000002e-06,
+      "current": {"adjusted": [], "valid": true, "faults": [], "finds": 1.0000000000000002e-06, "spread": 0.9999999999995, "power": 0.0250007040361728, "people": null, "noSize": "overLimit"},
+      "predictions": [{"first": "T", "second": "B", "alike": ["A"]}, {"first": "T", "second": "Y", "alike": ["A"]}, {"first": "A", "second": "Y", "alike": ["B"]}],
+      "plans": [
+        {
+          "before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "inputs": {
+            "cause": "T",
+            "outcome": "Y",
+            "adjusted": [],
+            "spread": 0.9999999999995,
+            "lowersOutcome": false,
+            "gain": 1e-05,
+            "standardDeviation": 10,
+            "gainStandardDeviation": 5e-06,
+            "analysis": "pValue",
+            "claim": "gainOnly",
+            "level": 0.025,
+            "people": 150,
+            "targetPercent": 80
+          },
+          "results": {
+            "degreesOfFreedom": 148,
+            "standardError": 0.8247860988419101,
+            "criticalEstimate": 1.629878362341428,
+            "smallestGain": 2.3258377540414448,
+            "power": 0.0250007040361728,
+            "success": 0.02443195372837968,
+            "sizeForPower": {"status": "largestSizeTooSmall", "size": null},
+            "sizeForSuccess": {"status": "largestSizeTooSmall", "size": null, "ceiling": 0.9772498680518208}
+          }
+        }
+      ]
+    }
+  ]
+}
