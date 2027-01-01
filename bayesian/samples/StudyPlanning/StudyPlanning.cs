@@ -75,7 +75,7 @@ void Plan(string heading, Func<IRandomSource, (double Center, double Gain, doubl
             var fit = Analysis(data.Usual, data.Lesson).Sample(options, cancellationToken: cancellationToken);
 
             // A study without a sound fit has no answer. It counts as missing.
-            fit.CheckSampling().ThrowIfFailed();
+            fit.CheckSampling(null, cancellationToken).ThrowIfFailed();
             var gain = fit["gain"];
             return new Answer(gain.Probability(points => points > 0), gain.Quantile(0.975) - gain.Quantile(0.025));
         });

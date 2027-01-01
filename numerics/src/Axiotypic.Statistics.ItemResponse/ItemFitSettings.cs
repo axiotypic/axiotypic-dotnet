@@ -31,4 +31,7 @@ internal sealed record ItemFitSettings
     /// discrimination of 88 instead of 2.3 with a value of 2.
     /// </summary>
     internal double FewestPeopleBehindShape { get; init; } = 5;
+
+    /// <summary>Runs on the calling thread after each round of updates. The Newton steps do not count as rounds.</summary>
+    internal Action? RoundFinished { get; init; }
 }

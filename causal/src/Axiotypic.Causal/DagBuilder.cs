@@ -14,7 +14,7 @@ namespace Axiotypic.Causal;
 public sealed class DagBuilder
 {
     private readonly List<DagVariable> _variables = [];
-    private readonly List<(DagVariable From, DagVariable To)> _arrows = [];
+    private readonly List<DagArrow> _arrows = [];
     private int _savedVariables;
     private int _savedArrows;
 
@@ -37,7 +37,7 @@ public sealed class DagBuilder
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
-        _arrows.Add((from, to));
+        _arrows.Add(new(from, to));
         return this;
     }
 
@@ -76,9 +76,10 @@ public sealed class DagBuilder
 
         var parents = new List<DagVariable>?[_variables.Count];
         var children = new List<DagVariable>?[_variables.Count];
-        HashSet<(DagVariable, DagVariable)> edges = [];
-        foreach (var (from, to) in _arrows)
+        HashSet<DagArrow> edges = [];
+        foreach (var arrow in _arrows)
         {
+            var (from, to) = arrow;
             if (!from.BelongsTo(_variables) || !to.BelongsTo(_variables))
             {
                 errors.Add(new(DagFaultCode.ForeignHandle, [from, to]));
@@ -91,7 +92,7 @@ public sealed class DagBuilder
                 continue;
             }
 
-            if (!edges.Add((from, to)))
+            if (!edges.Add(arrow))
             {
                 errors.Add(new(DagFaultCode.DuplicateArrow, [from, to]));
                 continue;
@@ -117,7 +118,7 @@ public sealed class DagBuilder
             return false;
         }
 
-        dag = new([.. _variables], incoming, outgoing, order);
+        dag = new([.. _variables], incoming, outgoing, order, [.. _arrows]);
         _savedVariables = _variables.Count;
         _savedArrows = _arrows.Count;
         return true;

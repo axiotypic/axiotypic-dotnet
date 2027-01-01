@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A measure that <see cref="ParameterDraws.CheckSampling"/> checks.</summary>
+/// <summary>A measure that <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> checks.</summary>
 /// <remarks>
 /// R-hat checks whether chains agree. Bulk effective sample size measures the
 /// information in the middle of the distribution, while tail effective sample size
