@@ -318,14 +318,17 @@ update. It prints a dash for each unavailable statistic.
   If only some of the rows come from weighted draws, it gives their numbers.
 
 To read the printed R-hat in code, use the property `RankNormalizedRHat` or the column `rankNormalizedRHat` of
-`ToDataFrame()`. `CheckSampling()` tests the same number and also calls it rank R-hat. The property `RHat` and the column
-`rHat` hold a different statistic, the classic split R-hat on the original scale. It can miss chains with the same mean
-but different spreads. In [one such example](Convergence.md#inspect-one-quantity), the classic value is 0.987 and the
-rank-normalized one is 1.871. Only the second is above the limit of 1.01.
+`ToDataFrame()`. `CheckSampling()` also calls it rank R-hat, and tests the unrounded number when it can. After
+resampling, a table can show an R-hat that the check lists in `Unavailable`. An empty `Findings` then does not mean that
+the value passed.
 
-Up to version 0.27, the heading of the last column was `rhat`, and the notes about one chain used that word too. The number
-has not changed. If your code reads the printed text, look for `rank R-hat`. The heading is wider and now contains a space.
-To avoid depending on the text, read the rows or the data frame.
+The property `RHat` and the column `rHat` hold a different statistic, the classic split R-hat on the original scale. It
+can miss chains with the same mean but different spreads. In [one such example](Convergence.md#inspect-one-quantity),
+the classic value is 0.987 and the rank-normalized one is 1.871. Only the second is above the limit of 1.01.
+
+In version 0.27.0, the last column was headed `rhat`. The notes about one chain are new since then and also use
+`rank R-hat`. The number has not changed. If your code reads the printed text, look for `rank R-hat`. The heading is
+wider and now contains a space. To avoid depending on the text, read the rows or the data frame.
 
 The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
 an array, call `ToArray()` in C# or `Seq.toArray` in F#.

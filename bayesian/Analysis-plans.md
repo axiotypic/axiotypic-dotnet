@@ -101,7 +101,7 @@ Each effect has these details. A number that cannot be calculated is text that s
 | `probabilityPositive` | The share of the draws above zero |
 | `posteriorStandardDeviation` | How uncertain the quantity is, given the data and the prior |
 | `estimateSimulationError`, `lowerSimulationError`, `upperSimulationError`, `probabilitySimulationError` | The Monte Carlo standard error of each reported number. More draws make it smaller. |
-| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity. Here `rHat` is the rank-normalized R-hat, unlike the column `rHat` of a [summary table](Posterior-draws.md#read-a-summary-table). With one chain, it compares only its two halves. |
+| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity. Here `rHat` matches the printed `rank R-hat` and the `rankNormalizedRHat` column of [the data frame returned by `SummaryTable.ToDataFrame()`](Posterior-draws.md#read-a-summary-table). The frame's `rHat` column holds classic split R-hat. With one chain, rank R-hat compares only its two halves. |
 | `impliedPriorMean`, `impliedPriorStandardDeviation` | What the prior says about the quantity before any data |
 
 ## Compare a study with its replication

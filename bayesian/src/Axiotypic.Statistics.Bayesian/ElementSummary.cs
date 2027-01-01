@@ -17,8 +17,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <see cref="BulkEffectiveSampleSize"/> and <see cref="TailEffectiveSampleSize"/>.
 /// </param>
 /// <param name="RHat">
-/// The classic split R-hat on the original scale. It is not the rank R-hat that a printed table shows and
-/// <see cref="ParameterDraws.CheckSampling"/> tests. For that, use <see cref="RankNormalizedRHat"/>.
+/// The classic split R-hat on the original scale. It is not the rank R-hat that a printed table and
+/// <see cref="ParameterDraws.CheckSampling"/> use. For that, use <see cref="RankNormalizedRHat"/>.
 /// </param>
 /// <remarks>
 /// The standard deviation measures how much the quantity varies across draws. The Monte Carlo standard error
