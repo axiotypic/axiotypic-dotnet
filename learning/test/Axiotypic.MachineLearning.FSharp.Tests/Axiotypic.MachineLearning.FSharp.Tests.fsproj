@@ -20,6 +20,7 @@
     <Compile Include="PrincipalComponentsTests.fs" />
     <Compile Include="SparseRidgeTests.fs" />
     <Compile Include="TextClassificationPipelineTests.fs" />
+    <Compile Include="TextMulticlassTests.fs" />
     <Compile Include="TextPipelineTests.fs" />
     <Compile Include="TextThresholdTests.fs" />
     <PackageReference Include="FSharp.Core" />

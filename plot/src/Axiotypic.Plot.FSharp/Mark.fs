@@ -25,6 +25,10 @@ module Mark =
 
     let stepColumns (position: StepPosition) (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Step(x, y, position)
 
+    let text (x: 'X array) (y: 'Y array) (labels: (string | null) array) : Layer = Mark.Text(x, y, labels)
+
+    let textColumns (x: Column<'X>) (y: Column<'Y>) (labels: Column<string>) : Layer = Mark.Text(x, y, labels)
+
     let residuals (fitted: float array) (residuals: float array) : Layer =
         System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
         System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)
@@ -66,6 +70,9 @@ module Mark =
     let withMarkerSize (diameter: float) (layer: Layer) : Layer = layer.WithMarkerSize diameter
 
     let withFillPattern (pattern: FillPattern) (layer: Layer) : Layer = layer.WithFillPattern pattern
+
+    let withTextPlacement (placement: TextPlacement) (distance: float) (layer: Layer) : Layer =
+        layer.WithTextPlacement(placement, distance)
 
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
 

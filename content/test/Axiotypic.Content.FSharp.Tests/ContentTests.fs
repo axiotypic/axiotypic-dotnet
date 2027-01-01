@@ -131,6 +131,27 @@ let ``A table takes functions, and a copy adds a title and notes`` () =
     )
 
 [<Fact>]
+let ``A table speaks of rounding only for a column that it shows`` () =
+    let render (most: int) rounded =
+        let options = ContentOptions(MaxColumns = Nullable most)
+
+        let columns =
+            [|
+                for column in 0..2 ->
+                    ContentColumn<int>($"c{column}", (fun row -> if column = rounded then box 1.23456789 else box row))
+            |]
+
+        let table = TableBlock(TableBlock.Create(options, [ 1 ], columns), CanDropColumns = true)
+        Assert.Equal(Nullable 6, table.RoundedDigits)
+        TextContentWriter.Render(table, options)
+
+    let note = "Some numbers are rounded"
+    Assert.DoesNotContain(note, render 2 1)
+    Assert.Contains("1 of 3 columns is not shown.", render 2 1)
+    Assert.Contains(note, render 2 0)
+    Assert.Contains(note, render 3 1)
+
+[<Fact>]
 let ``A formatter can add to the usual content of its value`` () =
     let formatters =
         ContentFormatters.Empty.With<DoseSummary>(fun summary options ->
@@ -161,6 +182,40 @@ let ``The output stays open unless the caller hands it over`` () =
         page.WriteLine "closed"
 
     Assert.False closedStream.CanWrite
+
+/// A writer from outside the library. It says when it releases what it owns.
+type private OwningWriter(steps: ResizeArray<string>, fails: string) =
+    inherit ContentWriter(TextWriter.Null, null)
+
+    let step name =
+        steps.Add name
+
+        if name = fails then raise (IOException name)
+
+    override _.WriteCore _ = step "block"
+    override _.WriteEnd() = step "end"
+
+    override _.Dispose(disposing: bool) =
+        if disposing then step "release"
+
+        base.Dispose disposing
+
+[<Theory>]
+[<InlineData("", "block end release")>]
+[<InlineData("block", "block release")>]
+[<InlineData("end", "block end release")>]
+let ``A writer releases what it owns once, also if the end of the document fails`` (fails: string) (expected: string) =
+    let steps = ResizeArray()
+    let writer = new OwningWriter(steps, fails)
+    writer.WriteLine "pending"
+
+    if fails = "" then
+        writer.Dispose()
+    else
+        Assert.Equal(fails, Assert.Throws<IOException>(fun () -> writer.Dispose()).Message)
+
+    writer.Dispose()
+    Assert.Equal(expected, String.Join(' ', steps))
 
 [<Fact>]
 let ``The settings of a terminal give styles and a width`` () =

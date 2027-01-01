@@ -15,12 +15,11 @@ internal static class TableLimit
     /// <returns>The table to show, and every note that belongs below it.</returns>
     public static (TableBlock Table, ImmutableArray<RichText> Notes) Apply(TableBlock table, ContentOptions options)
     {
-        var notes = table.RoundedDigits is { } digits ? table.Notes.Add(TableNotes.Rounded(digits, options)) : table.Notes;
         var total = table.Columns.Length;
         var showsColumns = table.Rows.Length > 0 || table.Omitted is { } || table.EmptyText is null;
         if (!table.CanDropColumns || !showsColumns || options.MaxColumns is not { } most || total <= most)
         {
-            return (table, notes);
+            return (table, Notes(total, 0));
         }
 
         var last = most / 2;
@@ -31,7 +30,11 @@ internal static class TableLimit
                 Title = table.Title,
                 Omitted = table.Omitted,
             },
-            notes.Add(TableNotes.Dropped(total - most, total, isTooWide: false, options)));
+            Notes(first, last).Add(TableNotes.Dropped(total - most, total, isTooWide: false, options)));
+
+        // Digits that were lost in a column that is left out are no concern of the reader.
+        ImmutableArray<RichText> Notes(int first, int last) =>
+            table.SaysRounded(first, last) && table.RoundedDigits is { } digits ? table.Notes.Add(TableNotes.Rounded(digits, options)) : table.Notes;
 
         IEnumerable<T> Keep<T>(ImmutableArray<T> values, T mark) => [.. values[..first], mark, .. values[^last..]];
     }
