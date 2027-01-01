@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Everything that does not depend on a user interface, so that each app shows the same results. -->
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StudyDesigner.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
+    <ProjectReference Include="../../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../../../../drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
+    <ProjectReference Include="../../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+    <ProjectReference Include="../../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+  </ItemGroup>
+
+</Project>

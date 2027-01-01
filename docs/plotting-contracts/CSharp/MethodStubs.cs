@@ -14,4 +14,9 @@ public static class MethodStubs
         public Layer ColorBy<T>(Column<T> column)
             where T : notnull => throw null!;
     }
+
+    extension(Figure figure)
+    {
+        public SurfacePanel? Surface => throw null!;
+    }
 }

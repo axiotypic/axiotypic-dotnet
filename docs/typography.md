@@ -196,6 +196,9 @@ identity, collection index and, in later releases, normalized variation coordina
 glyph by family name or by its numeric ID alone. Avoid retaining a large document through a tiny
 text slice. A finished line owns the relevant text and holds references to its resolved faces.
 
+A style never changes. `style.WithSize(size)` makes one with the same settings at another size, and keeps nothing that
+layout stored for the old size. It returns the same style if the size is equal.
+
 ## Coordinates and metrics
 
 Keep outline coordinates in the font's design space with y increasing upwards. Line positions use

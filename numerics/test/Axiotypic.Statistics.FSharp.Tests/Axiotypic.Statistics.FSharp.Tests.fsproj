@@ -22,8 +22,11 @@
     <Compile Include="PlannedProportionTestTests.fs" />
     <Compile Include="PValueAdjustmentTests.fs" />
     <Compile Include="StudySimulationTests.fs" />
+    <Compile Include="NamedWritesTests.fs" />
+    <Compile Include="TukeyTestTests.fs" />
     <Compile Include="ResamplingTests.fs" />
     <Compile Include="SampleShapeTests.fs" />
+    <Compile Include="SurvivalTests.fs" />
     <Compile Include="UniformityTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -47,33 +47,30 @@ posterior. If you drew each one separately, the link would be lost.
 
 | Goal | A study meets it if |
 | --- | --- |
-| Claim a gain | the posterior probability of a gain is above 0.975 |
-| Claim a gain that is there | it claims a gain, and its true gain is above zero |
-| Narrow interval | the 95% interval for the gain is no wider than 7 points |
-| Claim and narrow interval | both |
+| Claim | the posterior probability of a gain is above 0.975 |
+| Right claim | it claims a gain, and its true gain is above zero |
+| Narrow | the 95% interval for the gain is no wider than 7 points |
+| Claim and narrow | it claims a gain, and the interval is narrow |
 
-If the true gain varies between studies, the second goal gives the **probability of success**. Authors do not agree on
-this name. [Kunzmann and others (2021)][kunzmann] compare several definitions, so say which one you use.
+If the true gain varies between studies, the share of right claims is the **probability of success**. Authors do not agree
+on this name. [Kunzmann and others (2021)][kunzmann] compare several definitions, so say which one you use.
 
 ## Results
 
 Each cell has the share of studies that meet the goal, with a 95% interval for the random error of the simulation.
 
-| Idea | Goal | 50 in each group | 70 in each group |
-| --- | --- | ---: | ---: |
-| There is no gain | Claim a gain | 1.4% (0.9 to 2.0) | 1.6% (1.1 to 2.2) |
-| | Narrow interval | 22.8% (21.0 to 24.6) | 97.4% (96.6 to 98.0) |
-| The gain is 5 points | Claim a gain | 63.0% (60.9 to 65.1) | 80.1% (78.3 to 81.8) |
-| | Narrow interval | 22.9% (21.1 to 24.8) | 97.4% (96.6 to 98.0) |
-| | Claim and narrow interval | 15.8% (14.3 to 17.5) | 78.5% (76.7 to 80.3) |
-| The gain is uncertain | Claim a gain | 58.5% (56.3 to 60.6) | 67.0% (65.0 to 69.1) |
-| | Claim a gain that is there | 58.5% (56.3 to 60.6) | 67.0% (64.9 to 69.0) |
-| | Claim and narrow interval | 13.8% (12.4 to 15.4) | 65.3% (63.2 to 67.4) |
-| The earlier study is the guide | Claim a gain | 51.5% (49.3 to 53.7) | 60.9% (58.7 to 63.0) |
-| | Claim a gain that is there | 51.4% (49.2 to 53.6) | 60.9% (58.7 to 63.0) |
-| | Claim and narrow interval | 38.8% (36.6 to 40.9) | 57.6% (55.5 to 59.8) |
+| Idea | In each group | Claim | Right claim | Narrow | Claim and narrow |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| There is no gain | 50 | 1.4% (0.9 to 2.0) | 0.0% (0.0 to 0.2) | 22.8% (21.0 to 24.6) | 0.3% (0.1 to 0.7) |
+| | 70 | 1.6% (1.1 to 2.2) | 0.0% (0.0 to 0.2) | 97.4% (96.6 to 98.0) | 1.6% (1.1 to 2.2) |
+| The gain is 5 points | 50 | 63.0% (60.9 to 65.1) | 63.0% (60.9 to 65.1) | 22.9% (21.1 to 24.8) | 15.8% (14.3 to 17.5) |
+| | 70 | 80.1% (78.3 to 81.8) | 80.1% (78.3 to 81.8) | 97.4% (96.6 to 98.0) | 78.5% (76.7 to 80.3) |
+| The gain is uncertain | 50 | 58.5% (56.3 to 60.6) | 58.5% (56.3 to 60.6) | 22.6% (20.8 to 24.4) | 13.8% (12.4 to 15.4) |
+| | 70 | 67.0% (65.0 to 69.1) | 67.0% (64.9 to 69.0) | 97.0% (96.2 to 97.7) | 65.3% (63.2 to 67.4) |
+| The earlier study is the guide | 50 | 52.3% (50.1 to 54.5) | 52.2% (50.1 to 54.4) | 64.6% (62.5 to 66.7) | 39.2% (37.1 to 41.4) |
+| | 70 | 60.9% (58.7 to 63.0) | 60.8% (58.6 to 62.9) | 91.3% (90.0 to 92.5) | 57.2% (55.1 to 59.4) |
 
-The program also prints the rows that this table leaves out.
+Every study had an answer.
 
 - **A gain of 5 points needs about 70 pupils in each group** if you want to find it in 80% of studies. With 50, the
   study would miss it more than one time in three.
@@ -92,13 +89,14 @@ The simulation shows what follows from the assumptions. It does not show that th
 
 ## When a fit does not pass its checks
 
-The program throws an exception if a fit does not pass `CheckSampling`, and the study then has no answer. It does not
-draw new data, because the data that are hard to fit may differ from the rest. If any study is missing, a cell shows the
-lowest and the highest share that are possible, such as `62.0-62.5%`. The interval in brackets then allows for the
-missing studies as well as the random error.
+The program calls `ThrowIfFailed` on the result of [`CheckSampling`][convergence]. If a fit does not pass, this throws an
+exception, and the study then has no answer. The program does not draw new data, because the data that are hard to fit may
+differ from the rest. If any study is missing, a cell shows the lowest and the highest share that are possible, such as
+`62.0-62.5%`. The interval in brackets then allows for the missing studies as well as the random error. The last column
+counts the studies without an answer.
 
-A study without a true gain cannot claim a gain that is there, even if we never see its answer. `GetRate` cannot know
-this, so its highest share counts every missing study. The program takes such studies out again for that goal.
+A study without a true gain cannot make a right claim, even if we never see its answer. For that goal the program gives
+`GetRate` a second function, which looks only at the true gain. `GetRate` then does not count such a study as missing.
 
 The fourth plan depends on the fit of the earlier study. If that fit does not pass its checks, the program prints the
 warnings and leaves the plan out.
@@ -151,6 +149,7 @@ simulated studies. That is 2.2%, with a 95% interval from 1.2% to 3.9%. To repea
   how.
 
 [simulated-studies]: ../../../numerics/src/Axiotypic.Statistics/README.md#simulated-studies
+[convergence]: ../../Convergence.md
 [kunzmann]: https://doi.org/10.1080/00031305.2021.1901782
 [coordinates]: ../../Groups.md#choose-what-the-sampler-moves
 [batch-studies]: ../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#batch-studies

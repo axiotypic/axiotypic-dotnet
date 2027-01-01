@@ -221,6 +221,28 @@ public class GalleryTests
     }
 
     [Fact]
+    public void Contours()
+    {
+        (double X, double Y)[] observations = [(-1, -1), (0, 1), (1, 0)];
+        // The root mean squared error of a line.
+        double Error(double slope, double intercept) =>
+            Math.Sqrt(observations.Average(point => Square(point.Y - intercept - (slope * point.X))));
+        static double Square(double value) => value * value;
+
+        var errors = Mark.Contours(Error, new(-2, 3), new(-2, 2), 41, 33, [1, 1.5, 2, 2.5]).WithKey("error").WithTitle("Error");
+        var panel = Panel.Create(errors)
+            .WithX(Axis.Linear().WithTitle("Slope")).WithY(Axis.Linear().WithTitle("Intercept"));
+        var figure = Figure.Single(panel).WithTitle("Error of a line by slope and intercept");
+
+        var (layout, _) = Compare("contours", figure, Gallery.contours());
+        Assert.Empty(layout.Diagnostics);
+        Assert.Contains(
+            "Error (lines of equal value), levels 1, 1.5, 2, 2.5, 1353 grid positions, 0 missing. "
+                + "Lowest value 0.7071 at Slope 0.5 and Intercept 0.",
+            figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Histogram()
     {
         double[] values = [0, 1, 1, 2, 4];

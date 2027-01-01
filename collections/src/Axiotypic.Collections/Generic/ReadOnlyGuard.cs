@@ -12,12 +12,4 @@ internal static class ReadOnlyGuard
     {
         return new("Cannot change a read-only collection.");
     }
-
-    public static void ThrowIf(bool isReadOnly)
-    {
-        if (isReadOnly)
-        {
-            throw Error();
-        }
-    }
 }

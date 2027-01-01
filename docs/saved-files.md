@@ -75,10 +75,11 @@ The top level has exactly two fields:
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
 `axiotypic.frame-multinomial-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
-`axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.clusters`,
-`axiotypic.boosted-trees`, `axiotypic.item-bank`, `axiotypic.item-response-fit`, `axiotypic.run-record`,
-`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` and an `axiotypic.public-report`
-are [plain JSON](#the-fields-of-an-analysis-plan) and do not have this layout.
+`axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`,
+`axiotypic.text-multiclass-classifier`, `axiotypic.clusters`, `axiotypic.boosted-trees`, `axiotypic.item-bank`,
+`axiotypic.item-response-fit`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
+`axiotypic.analysis-plan` and an `axiotypic.public-report` are [plain JSON](#the-fields-of-an-analysis-plan) and do not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -191,10 +192,10 @@ it.
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population, [boosted trees](#the-fields-of-boosted-trees) without categories and a sampling record that names no
-  target keep the version before, because the newest one only adds a part that they do not have. A
-  [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) gets the oldest
-  version that has its steps.
+  population or a method with code of its own, [boosted trees](#the-fields-of-boosted-trees) without categories, and a
+  sampling record that names no target and no starting values for only some parameters keep an earlier version, because
+  a newer one only adds a part that they do not have. A [text pipeline](#the-fields-of-a-text-pipeline) or
+  [classifier](#the-fields-of-a-text-classifier) gets the oldest version that has its steps.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -1300,6 +1301,57 @@ save it alone.
 `MultinomialLogisticClassificationModel.Load` reads one with a model alone. Each fails with `UnsupportedContent` for the
 other kind, and the message names the right method.
 
+## The fields of a text classifier for several classes
+
+MachineLearning also owns `axiotypic.text-multiclass-classifier`, for a classifier for several classes that takes
+documents. It has the same five fields as [a classifier for several classes](#the-fields-of-a-classifier-for-several-classes),
+and `features` is the number of words. All fields are always present.
+
+```json
+{
+  "format": "axiotypic.text-multiclass-classifier",
+  "version": 1,
+  "features": 2,
+  "elementType": "float64",
+  "classes": ["billing", "delivery", "returns"],
+  "tieRule": "firstDeclared",
+  "steps": [
+    { "kind": "wordCounter", "unicodeVersion": "18.0.0", "words": ["café", "the"] },
+    { "kind": "sparseScaler", "scales": { "array": "scales" } },
+    {
+      "kind": "multinomialLogistic",
+      "penalty": 3,
+      "centerScores": { "array": "centerScores" },
+      "centers": { "array": "centers" },
+      "slopes": { "array": "slopes" },
+      "iterations": 4,
+      "errorBound": 1E-09
+    }
+  ]
+}
+```
+
+**Steps.** There is one `wordCounter` or `wordAndPairCounter`, then perhaps one `sparseScaler` or one `wordWeighter`, and
+then one `multinomialLogistic` step. The first has the fields and checks of
+[a text pipeline](#the-fields-of-a-text-pipeline), with its rules for [pairs of words](#pairs-of-words) and for a file from
+another version of Unicode. [Word weights](#word-weights) are also the same. The classes, the tie rule and the last step
+have the fields and checks of a classifier for several classes.
+
+**One version.** The two older formats for documents gained pairs and weights in versions 2 and 3. No library reads this
+format without them, so version 1 has both.
+
+**Why a separate format.** The label rule of `axiotypic.text-classifier` has two numbers and a threshold. The format
+`axiotypic.multiclass-classifier` takes numbers and not text. New steps in either would have needed a new version.
+
+**Training data.** The file always says `none`, because it holds no document. It does hold the words and the labels, which
+can include names. A scale, a weight or a slope can also describe one document, if no other document has that word.
+
+**What cannot be saved.** An application's own model and a pipeline inside a pipeline fail with `UnknownStep` before the
+first byte. A label with half of a Unicode character fails with `InvalidText`.
+
+**Loading.** `TextPipeline.LoadMulticlassClassifier<TModel>` reads every file of this format. The other methods fail with
+`UnknownFormat`.
+
 ## The fields of clusters
 
 MachineLearning also owns `axiotypic.clusters`, for the centers of [k-means clusters](machine-learning-api.md#k-means).
@@ -2031,11 +2083,16 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
 | `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
 | `methods` | From version 2. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
-| `population` | Version 3 only. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
+| `code` | Version 4 only, and only for a method with code of its own. It has the `source`, the `revision` and the `entryPoint` of the code. |
+| `population` | From version 3. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
 | `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. It is the text `"unknown"` if the plan cannot say which numbers the method draws. |
 
-- **The reader accepts all three versions.** Version 1 has no methods. The writer uses version 2 for a plan without a
-  reference population. Version 3 adds one required field, `population`.
+- **The reader accepts all four versions.** If any method has `code`, the writer uses version 4. Otherwise it uses
+  version 3 for a plan with a `population` and version 2 for a plan without one. Version 1 has no methods, and the
+  writer no longer uses it. Version 3 must have a `population`. In version 4 at least one method must have `code`, and
+  the `population` is optional.
+- **A plan names code and does not hold it.** The reader checks that all three texts of `code` are there, and it opens
+  nothing. It refuses a `source` that is a web address with a user name or a password.
 - **The population fixes the quantity across studies.** Each cell has a `profile` in the plan's input units, a
   nonnegative integer number of `trials` and a `group` of `fitted`, `newGroup` or `averageOverGroups`. Counts must sum
   to a positive number. The `prediction` is `probabilityPerTrial` or `expectedSuccesses`. See the
@@ -2374,7 +2431,7 @@ plan of the first:
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning | Item response |
 | --- | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.frame-multinomial-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` | `axiotypic.item-bank` and `axiotypic.item-response-fit` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.frame-multinomial-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.text-multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` | `axiotypic.item-bank` and `axiotypic.item-response-fit` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all | Reads all |
 | In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, classes and tie rule of one for several classes, number of components and clusters. For trees, their number, the starting value and the categories. | Names of items and groups, the model, the shape, the prior, counts, the log likelihood, items set aside |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, axes, weights, slopes, centers, exact ridge numbers, nodes of trees | Discrimination, difficulty, their standard errors, answers and yes answers |

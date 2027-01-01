@@ -16,14 +16,14 @@ public sealed class DagittyReferenceTests
         {
             if (item.Line != 0)
             {
-                var fault = Assert.Throws<DagittyFormatException>(() => Dagitty.Read(item.Text));
+                var fault = DagittyParseTests.FailEveryWay(item.Text);
                 Assert.Equal((item.Line, item.Column), (fault.Line, fault.Column));
                 continue;
             }
 
-            var result = Dagitty.Read(item.Text);
+            var result = DagittyParseTests.ReadEveryWay(item.Text);
             Check(result);
-            Check(Dagitty.Read(result.Write()));
+            Check(DagittyParseTests.ReadEveryWay(result.Write()));
 
             void Check(Dagitty document)
             {

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.MachineLearning;
 
@@ -15,6 +16,37 @@ public sealed class MulticlassValidationTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static ValidationScores Scores => new(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy);
+
+    [Fact]
+    public void TooManyProbabilitiesAreRejectedBeforeValidationStarts()
+    {
+        // Each fold has one row of every class. The probabilities of all the rows need one element more than 2^31 - 1.
+        const int Classes = 32_768;
+        string[] labels = [.. Enumerable.Range(0, Classes).Select(position => $"class {position}")];
+        string[] y = [.. labels, .. labels];
+        var plan = Classifiers.MultinomialLogistic(new ClassLabels(labels), penalty: 1);
+        var text = TextPipeline.Start(Transforms.CountWords()).Then(plan);
+        var x = Column(new double[2 * Classes]);
+        var words = SparseMatrix.FromCoordinates<double>(2 * Classes, 1, [0], [0], [1]);
+        var documents = Enumerable.Repeat("word", 2 * Classes).ToArray();
+        var split = Splits.FromAssignments([.. new int[Classes], .. Enumerable.Repeat(1, Classes)]);
+        var progress = new ValidationProgress();
+        var scores = new ValidationScores(ValidationScore.LogLoss) { Progress = progress };
+        Action[] calls =
+        [
+            () => Validation.CrossValidate(scores, plan, x, y, split, cancellationToken: Token),
+            () => Validation.CrossValidate(scores, plan, words, y, split, cancellationToken: Token),
+            () => Validation.CrossValidate(scores, text, documents, y, split, cancellationToken: Token),
+            () => Validation.SelectBest(scores, [plan, plan], x, y, split, cancellationToken: Token),
+            () => Validation.SelectBest(scores, [text, text], documents, y, split, cancellationToken: Token),
+        ];
+        foreach (var call in calls)
+        {
+            var error = Assert.Throws<ArgumentException>("targets", call);
+            Assert.Contains("The classes times the rows", error.Message, StringComparison.Ordinal);
+            Assert.Equal(0, progress.Read().FoldCount);
+        }
+    }
 
     [Theory]
     [InlineData(1)]

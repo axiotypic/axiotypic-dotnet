@@ -94,6 +94,40 @@ public static class CosmosSessionTokenExtensions
     }
 
     /// <summary>
+    /// Sets the session token of a request for an item and the container that it came from.
+    /// </summary>
+    /// <remarks>
+    /// It replaces both earlier values, so progress with no token or no owner clears that one. Other properties stay as
+    /// they are. See <see cref="SetSessionTokenOwner"/> for what happens to <see cref="RequestOptions.Properties"/>.
+    /// </remarks>
+    /// <param name="options">The options of the request.</param>
+    /// <param name="progress">The progress to carry.</param>
+    public static void SetSessionProgress(this ItemRequestOptions options, CosmosSessionProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        options.SetSessionTokenOwner(progress.OwnerId);
+        options.SessionToken = progress.Token;
+    }
+
+    /// <summary>
+    /// Sets the session token of a query and the container that it came from.
+    /// </summary>
+    /// <remarks>
+    /// It replaces both earlier values, so progress with no token or no owner clears that one. Other properties stay as
+    /// they are. See <see cref="SetSessionTokenOwner"/> for what happens to <see cref="RequestOptions.Properties"/>.
+    /// </remarks>
+    /// <param name="options">The options of the request.</param>
+    /// <param name="progress">The progress to carry.</param>
+    public static void SetSessionProgress(this QueryRequestOptions options, CosmosSessionProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        options.SetSessionTokenOwner(progress.OwnerId);
+        options.SessionToken = progress.Token;
+    }
+
+    /// <summary>
     /// Merges the session token of a response into the token of options that you use for several requests, such as
     /// the pages of a query.
     /// </summary>
@@ -117,21 +151,15 @@ public static class CosmosSessionTokenExtensions
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(responseHeaders);
 
-        if (responseHeaders.GetSessionTokenOwner() is { } owner
-            && GetOwner(options.Properties) != owner)
+        var current = new SessionProgress(token, GetOwner(options.Properties));
+        var next = current.Advance(SessionProgress.FromHeaders(responseHeaders));
+
+        if (next.OwnerId != current.OwnerId)
         {
-            options.SetSessionTokenOwner(owner);
-            return responseHeaders.Session;
+            options.SetSessionTokenOwner(next.OwnerId);
         }
 
-        if (string.IsNullOrEmpty(responseHeaders.Session))
-        {
-            return token;
-        }
-
-        return CosmosSessionTokens.TryMerge(token, responseHeaders.Session, out var merged)
-            ? merged
-            : responseHeaders.Session;
+        return next.Token;
     }
 
     // A caller's dictionary can ignore case. The handler does not, and neither does SetSessionTokenOwner.

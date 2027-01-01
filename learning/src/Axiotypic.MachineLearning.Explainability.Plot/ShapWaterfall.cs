@@ -114,7 +114,7 @@ public sealed class ShapWaterfall : ShapChart
         }
 
         return Mark.Line(Column.Copy(x, present), Categories(y, labels))
-            .WithColor(new(117, 133, 149, 255)).WithLineWidth(1).WithKey("path");
+            .WithColor(new(117, 133, 149, 255)).WithLineWidth(1).WithDashes(LineDashes.Dotted).WithKey("path");
     }
 
     // Every layer on the axis needs the same categories, including rows without a bar of this sign.
@@ -131,7 +131,7 @@ public sealed class ShapWaterfall : ShapChart
             var lower = indices.Select(i => Math.Min(steps[i].Start, steps[i].End)).ToArray();
             var upper = indices.Select(i => Math.Max(steps[i].Start, steps[i].End)).ToArray();
             layers.Add(Mark.RangeX(Categories(positions, labels), Column.Copy(lower), Column.Copy(upper), caps: false)
-                .WithColor(color).WithLineWidth(8).WithKey(positive ? "increases" : "decreases"));
+                .WithColor(color).WithLineWidth(8).WithDashes(LineDashes.Solid).WithKey(positive ? "increases" : "decreases"));
         }
     }
 }

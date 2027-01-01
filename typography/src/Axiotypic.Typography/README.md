@@ -50,6 +50,21 @@ count from the start of the baseline, with y pointing down.
   face and the fallbacks used on the line.
 - **`InkBounds`** has the edges of what the line paints. It has no value for an empty text or one of spaces.
 
+### Use the same style at another size
+
+`WithSize` makes a style with the same font, fallbacks, features, language and choice for unsupported text. This sets a
+smaller caption in the style of the label above. The original style does not change.
+
+```csharp
+var caption = style.WithSize(style.Size * 0.85);
+var captionLine = TextLayout.SingleLine("AV office", caption);
+```
+
+```fsharp
+let caption = style.WithSize(style.Size * 0.85)
+let captionLine = TextLayout.SingleLine("AV office", caption)
+```
+
 ### Text that it cannot set
 
 `SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
@@ -150,36 +165,53 @@ both.
 Load the font once and keep it. Any number of threads can use it at the same time.
 
 ```csharp
+using System.Text;
 using Axiotypic.Typography;
 
 using var stream = File.OpenRead("NotoSans-Regular.ttf");
 var face = FontFace.Load(stream); // It copies the font, so you can close the stream.
 
-// Print the outline of glyph 36, an A, at a size of 12.
-var scale = 12.0 / face.UnitsPerEm;
-foreach (var segment in face.GetOutline(36).Segments)
+// Print the outline of an A at a size of 12.
+if (face.TryGetGlyphId(new Rune('A'), out var glyphId))
 {
-    Console.WriteLine($"{segment.Kind} {segment.X * scale} {segment.Y * scale}");
+    var scale = 12.0 / face.UnitsPerEm;
+    foreach (var segment in face.GetOutline(glyphId).Segments)
+    {
+        Console.WriteLine($"{segment.Kind} {segment.X * scale} {segment.Y * scale}");
+    }
 }
 ```
 
 ```fsharp
 open Axiotypic.Typography
 open System.IO
+open System.Text
 
 let face =
     use stream = File.OpenRead "NotoSans-Regular.ttf"
     FontFace.Load stream // It copies the font, so you can close the stream.
 
-// Print the outline of glyph 36, an A, at a size of 12.
-let scale = 12. / float face.UnitsPerEm
+// Print the outline of an A at a size of 12.
+match face.TryGetGlyphId(Rune 'A') with
+| true, glyphId ->
+    let scale = 12. / float face.UnitsPerEm
 
-for segment in face.GetOutline(36).Segments do
-    printfn $"{segment.Kind} {segment.X * scale} {segment.Y * scale}"
+    for segment in face.GetOutline(glyphId).Segments do
+        printfn $"{segment.Kind} {segment.X * scale} {segment.Y * scale}"
+| _ -> printfn "The font has no A."
 ```
 
-A glyph ID is the position of a glyph in one font. An outline is in font units, with y pointing up. Fill it with the
+A glyph ID is the position of a glyph in one font, from zero to `GlyphCount - 1`. `GetOutline` throws an
+`ArgumentOutOfRangeException` for any other number. An outline is in font units, with y pointing up. Fill it with the
 nonzero rule.
+
+`TryGetGlyphId` looks up one Unicode scalar value in the character map of one face. It takes a `Rune`, so a symbol above
+U+FFFF, such as `𝒩`, works like a letter. If the map has no glyph for the character, it returns `false` and sets the
+ID to zero. Glyph zero is a real glyph, the one that the font shows for a missing character.
+
+Use it to inspect a font, not to set text. It does not shape text, form ligatures, apply variation sequences, check that
+layout supports the script or try a fallback face. `TextLayout` does those. To draw a line, use the glyph IDs and the
+`Face` of each run.
 
 ## Which fonts it reads
 

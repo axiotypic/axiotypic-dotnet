@@ -12,6 +12,9 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// in its own units, such as <c>"2 L"</c>. The default value, which has no units, is the empty string.
 /// The amount uses the invariant culture. Group separators are refused, so <c>"2,5 L"</c> is an error.
 /// </summary>
+/// <remarks>
+/// A volume in a custom unit is written in microliters, because only the built-in units can be read.
+/// </remarks>
 public class JsonStringVolumeConverter : JsonConverter<Volume>
 {
     /// <summary>
@@ -44,6 +47,18 @@ public class JsonStringVolumeConverter : JsonConverter<Volume>
     public override void Write(Utf8JsonWriter writer, Volume value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        writer.WriteStringValue(value.ToString(null, CultureInfo.InvariantCulture));
+
+        // The reader knows only the built-in units, and a custom unit can reuse the abbreviation of one. Equality compares
+        // microliters, so the volume that is read back equals this one.
+        var text = value.Units is { } units && !IsBuiltIn(units)
+            ? value.ToString(null, CultureInfo.InvariantCulture, UnitOfVolume.Microliter)
+            : value.ToString(null, CultureInfo.InvariantCulture);
+
+        writer.WriteStringValue(text);
+    }
+
+    private static bool IsBuiltIn(UnitOfVolume units)
+    {
+        return UnitOfVolume.TryParse(units.Abbreviation, out var builtIn) && builtIn == units;
     }
 }

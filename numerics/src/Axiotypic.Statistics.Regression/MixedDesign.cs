@@ -38,6 +38,14 @@ internal sealed partial class MixedDesign
     // but the likelihood there is more often close to that of the first peak. So it costs more searches.
     private const double AloneFactor = 3;
 
+    // The largest standard deviation at the points that cover all sizes, relative to the smallest one in a ladder.
+    private const double SpreadRange = 1e5;
+
+    // The number of these points. If a term has correlations, many of the best points lead to the same peak. So a smaller set finds
+    // more peaks for the same number of climbs.
+    private const int SpreadPoints = 100;
+    private const int CorrelatedSpreadPoints = 20;
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
@@ -224,6 +232,69 @@ internal sealed partial class MixedDesign
                 yield return point;
             }
         }
+    }
+
+    // Points that cover the sizes of all entries of the factors evenly, on a log scale, and both signs of those off the diagonal. Each
+    // coordinate grows by a fixed step and keeps only its fraction. The steps are powers of 1 / g, where g solves
+    // g^(d + 1) = g + 1 for d coordinates. Martin Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences" (2018).
+    internal IEnumerable<double[]> Spread()
+    {
+        var count = FactorBlocks.Any(block => block.Order > 1) ? CorrelatedSpreadPoints : SpreadPoints;
+        var ratio = 2.0;
+        for (var k = 0; k < 50; k++)
+        {
+            ratio = Math.Pow(1 + ratio, 1.0 / (ParameterCount + 1));
+        }
+
+        for (var k = 1; k <= count; k++)
+        {
+            var point = new double[ParameterCount];
+            for (var j = 0; j < point.Length; j++)
+            {
+                var place = (0.5 + k * Math.Pow(ratio, -(j + 1))) % 1;
+                point[j] = _entries[j].Row == _entries[j].Column ? Size(place)
+                    : place < 0.5 ? -Size(1 - 2 * place) : Size(2 * place - 1);
+            }
+
+            yield return point;
+        }
+
+        static double Size(double place) => s_rungs[0] * Math.Pow(SpreadRange, place);
+    }
+
+    // The point with the better sign for each column, and its value there. A lower value is better. If a column changes its sign, so do
+    // its covariances. The order of the rows can do this to an orthonormal column. So try both signs of each column after the first in
+    // turn, while the later ones have no covariances yet. Each column adds two evaluations. To try all combinations would double them.
+    internal (double[] Point, double Value) ChooseSigns(double[] point, Func<double[], double> evaluate)
+    {
+        double[] chosen = [.. point.Select((size, j) => Diagonal(j) == j ? size : 0)];
+        double? value = null;
+        foreach (var (first, order) in FactorBlocks)
+        {
+            var signs = new double[order];
+            signs[0] = 1;
+            for (var column = 1; column < order; column++)
+            {
+                var (same, opposite) = (WithColumn(column, 1), WithColumn(column, -1));
+                var (valueOfSame, valueOfOpposite) = (evaluate(same), evaluate(opposite));
+                (chosen, value, signs[column]) = valueOfSame <= valueOfOpposite || !double.IsFinite(valueOfOpposite)
+                    ? (same, valueOfSame, 1) : (opposite, valueOfOpposite, -1);
+            }
+
+            double[] WithColumn(int column, double sign)
+            {
+                double[] next = [.. chosen];
+                for (var k = 0; k < column; k++)
+                {
+                    var j = first + Packed(column, k);
+                    next[j] = sign * signs[k] * point[j];
+                }
+
+                return next;
+            }
+        }
+
+        return (chosen, value ?? evaluate(chosen));
     }
 
     // A point whose group effects all have this size, or only those of one term. The others are then small, unless they have a size.

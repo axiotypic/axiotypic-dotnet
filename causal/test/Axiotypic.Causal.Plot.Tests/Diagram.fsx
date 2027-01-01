@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+#r "Axiotypic.Core.dll"
 #r "Axiotypic.Content.dll"
+#r "Axiotypic.DataFrames.dll"
 #r "Axiotypic.Causal.dll"
 #r "Axiotypic.Causal.Modeling.dll"
 #r "Axiotypic.Causal.Plot.dll"
@@ -13,6 +15,7 @@ open System
 open System.IO
 open Axiotypic.Causal
 open Axiotypic.Causal.Plot
+open Axiotypic.DataFrames
 open Axiotypic.Drawing
 open Axiotypic.Plot
 
@@ -51,6 +54,11 @@ let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
 render (original.Highlight(question.CheckAdjustment [||]))
 render (adjusted.AdjustmentView())
 render (adjusted.Intervene(tutoring, value = 1.))
+// A typed value converts by itself or through a factory.
+render (adjusted.InterveneAt(tutoring, "yes"))
+render (adjusted.InterveneAt(tutoring, 9007199254740993L))
+render (adjusted.InterveneAt(tutoring, value = SeriesValue.FromInt32 1))
+render (adjusted.InterveneAt(tutoring, DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks 1L))
 
 // The arrows of this graph cross in declaration order, and one of them skips a layer.
 let course = DagBuilder()

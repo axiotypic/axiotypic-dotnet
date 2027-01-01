@@ -37,6 +37,7 @@ public sealed class DiagramLayout : IContentSource
     public ImmutableArray<DiagramArrow> HiddenArrows { get; }
 
     /// <summary>Gets the caption explaining which arrows the view hides, or null for the original graph.</summary>
+    /// <remarks>An intervention value is escaped as in <see cref="Summary"/>.</remarks>
     public string? Caption { get; }
 
     /// <summary>Gets the node centers by ordinal ID for reuse with <see cref="DagLayout.WithPositions"/>.</summary>
