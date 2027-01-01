@@ -1,0 +1,4 @@
+Median dose: 2.15
+Fieller: from 1.62 to 2.88
+Delta, Transformed: from 1.65 to 2.81
+Delta, Original: from 1.58 to 2.73

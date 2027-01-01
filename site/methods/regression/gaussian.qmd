@@ -151,11 +151,10 @@ after an earlier factor has brought the columns closer to orthogonal. We read [v
 - **Missing values give `MissingData`.** The code leaves out no rows.
 - **`Covariance` gives no warning about rounding.** If rounding could change the standard errors by more than 1%, the
   tests throw an exception, but this property still returns its numbers. [The
-  guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#when-rounding-could-change-a-test)
+  guide](../../guides/regression/rounding-in-tests.qmd)
   gives the rules.
 
-The guide also has [examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-gaussian-model)
-in C# and F#.
+The guide also has [examples](../../guides/regression/fit-a-gaussian-model.qmd) in C# and F#.
 
 ## Validation
 

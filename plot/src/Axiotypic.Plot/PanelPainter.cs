@@ -53,7 +53,7 @@ internal sealed record LegendEntry(
         var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
         foreach (var layer in layers)
         {
-            if (string.IsNullOrWhiteSpace(layer.Title))
+            if (string.IsNullOrWhiteSpace(layer.Title) || layer.Kind == MarkKind.Text)
             {
                 continue;
             }
@@ -136,6 +136,7 @@ internal static partial class PanelPainter
         double tickLength,
         FigureStyle style,
         Rgba32 page,
+        Action<PictureBuilder, string, Rgba32> drawTexts,
         CancellationToken cancellationToken)
     {
         var theme = style.Theme;
@@ -153,7 +154,11 @@ internal static partial class PanelPainter
                 continue;
             }
 
-            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
+            if (layer.Kind == MarkKind.Text)
+            {
+                drawTexts(builder, layer.Key, color);
+            }
+            else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
                 var vertical = layer.Kind == MarkKind.RuleX;
                 var scale = vertical ? x : y;
@@ -222,7 +227,8 @@ internal static partial class PanelPainter
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
 
-    private static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
+    /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
+    internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
         // A layer without a series belongs to the frame of the plot, so it looks like an axis.
         var color = layer.Series is { } series ? _colors[series % _colors.Length] : Ink(theme);

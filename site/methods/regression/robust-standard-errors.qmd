@@ -183,7 +183,7 @@ It keeps them as the rows of a matrix. If there are more rows than columns, it r
 - **Rows of different groups must be independent.** If pupils depend on others in their school, and not only on those in
   their class, make each school a group.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#choose-standard-errors)
+[The guide](../../guides/regression/choose-standard-errors.qmd)
 helps to choose a method, and has the full table of the simulation.
 
 ## Validation

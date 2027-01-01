@@ -1,0 +1,175 @@
+---
+title: Choose standard errors
+description: Allow for unequal variances, groups of rows and neighboring periods.
+---
+
+A standard error estimates how much an estimate would vary across repeated samples. The usual calculation assumes
+independent rows and the variance specified by the model. When these assumptions fail, intervals can be too narrow and
+tests can reject a true hypothesis too often. `WithErrors` keeps the coefficients and changes how you estimate their
+uncertainty.
+
+{{< include _examples.qmd >}}
+
+## Compare three methods
+
+Ten pupils from five schools have a score and an age. The example fits one line and gives the interval of its slope with
+three methods.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/StandardErrors/StandardErrors.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/StandardErrors/StandardErrors.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/StandardErrors/StandardErrors.txt >}}
+```
+
+Each pair of scores comes from one school. With five schools, the grouped test has four degrees of freedom.
+
+| Your rows | Method | Name in the results |
+| --- | --- | --- |
+| Independent, with the variance specified by the model | Use the fit itself | Usual |
+| Independent, but some vary more than others, such as large customers | `ErrorMethod.UnequalVariance()` | `HC3` |
+| In groups that share something, such as visits by one patient or pupils of one school | `ErrorMethod.Groups(keys)` | `Groups` |
+| One for each month, quarter or other period, in order | `ErrorMethod.NearbyPeriods(periods)` | `Equal-weighted cosine` |
+
+The result of `WithErrors` also has `ToDataFrame`, whose `method` column names the method, and `Covariance`, `Estimate`,
+`TTest` and `WaldTest`, and `GetConfidenceIntervals` for the means of a Gaussian fit. It takes the errors and the
+degrees of freedom from one method, so the two cannot be mixed. The fit itself never changes its errors. There are no
+prediction intervals, because these methods do not say how much a new row varies.
+
+A committed
+[simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/RobustErrorSimulationTests.cs)
+counts how often a 95% interval holds the true slope, in 10,000 sets of data. So does
+[another](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/CosineErrorSimulationTests.cs)
+for months:
+
+| Data | Usual errors | Chosen method |
+| --- | ---: | ---: |
+| 50 rows whose standard deviation grows with the square of the predictor | 88% | 94% with `HC3` |
+| 40 groups of 10 rows, with a correlation of 0.5 in a group | 60% | 93% with `Groups` |
+| 10 groups of 10 rows, with the same correlation | 58% | 88% with `Groups` |
+| 10 groups, one of 55 rows and nine of 5, with the same correlation | 53% | 81% with `Groups` |
+| 6 groups of 10 rows, with the same correlation | 56% | 84% with `Groups` |
+| 40 groups, one of 400 rows and 39 of 1, with the same correlation | 50% | 64% with `Groups` |
+| 120 months, with a correlation of 0.8 between neighboring months in the predictor and in the errors | 65% | 90% with `Equal-weighted cosine` |
+
+## Unequal variance
+
+- **Variants.** A fit pulls itself toward each row, so residuals can understate the noise. The pull is the leverage of
+  the row, `h`. `HC0` does not correct for it. `HC1` multiplies each square by n / (n − p), for p coefficients. `HC2`
+  divides each square by 1 − h, and `HC3` by (1 − h)².
+- **Default.** `HC3` usually gives the widest intervals of the four, the safer mistake with few rows. It is also the
+  default of `vcovHC` in R's [sandwich](https://zeileis.codeberg.page/sandwich/). With many rows and no large leverage,
+  the four methods usually give similar answers.
+- **A leverage of 1.** The fit then always passes through the row, whatever its value. `HC2` and `HC3` would divide by
+  zero, so they throw `InvalidOperationException` and name the row. This applies from 1 − 1.5e-8, because rounding can
+  hide a leverage of 1. sandwich warns from the same value. `HC0` and `HC1` still give a covariance matrix but refuse
+  the test for a coefficient that depends on this row alone.
+- **Reference.** Tests use a t distribution with n − p degrees of freedom for a Gaussian fit, and a normal distribution
+  for a logistic or Poisson fit.
+
+## Groups of rows
+
+- **Correction.** For G groups and n rows, the variance is multiplied by G / (G − 1), and for a Gaussian fit by (n − 1)
+  / (n − p) as well. Both are the defaults of `vcovCL` in sandwich.
+- **Degrees of freedom.** Tests use a t distribution with G − 1 degrees of freedom, or n − p if that is fewer. A joint
+  test uses an F distribution with the same number. In R, `coeftest` of the lmtest package uses n − p for `lm` and a
+  normal distribution for `glm`, unless you pass `df`. Its intervals are then shorter. For a logistic or Poisson fit, a
+  95% interval here is 15% wider with 10 groups and 4% wider with 30.
+- **Few groups.** The intervals are still too short, as the table shows for six and for ten groups. Groups of very
+  different sizes make it worse.
+- **One large group.** `DegreesOfFreedom` counts the groups and does not show how much each one matters. With one group
+  of 400 rows among 39 single rows it is 39, and yet the interval held the slope in only 64% of cases. Look at the sizes
+  of your groups. If a few hold most of the rows, do not trust the interval.
+- **A predictor that changes only between groups,** such as the size of a school. More rows in each group add little,
+  and one large group can settle most of the estimate. It then rests on fewer groups than G − 1 suggests. Every group in
+  the table is of this kind.
+- **A category that one group has.** If one school alone had a treatment, its rows cannot show how much schools vary. An
+  error that rests on it alone is refused. The difference from the other schools still has an error, but it is far too
+  small.
+- **Limits.** One group is refused. A joint test needs more groups than restrictions.
+
+## Nearby periods
+
+If income is high this month for a reason that the model does not know, it is often high next month too. Each month then
+tells you less than a new, independent row would. If the predictor also drifts slowly, the usual interval for its slope
+is far too short.
+
+The example treats the ten rows above as months. It also draws [blocks of neighboring
+rows](bootstrap-a-fit.qmd#block-bootstrap-intervals), for comparison.
+
+::: {.panel-tabset}
+
+### C# program for months
+
+```csharp
+{{< include ../../../numerics/samples/NearbyPeriods/NearbyPeriods.cs >}}
+```
+
+### F# script for months
+
+```fsharp
+{{< include ../../../numerics/samples/NearbyPeriods/NearbyPeriods.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/NearbyPeriods/NearbyPeriods.txt >}}
+```
+
+**Do not trust the short interval from the blocks.** Ten months hold only about three blocks of three, too few to show
+how much the slope varies.
+
+- **Order.** The method depends on the order of the rows. With the months of the simulation in a random order, the
+  interval held the slope in only 67% of cases. `PeriodSequence.Create` therefore throws `ArgumentException` if a row is
+  out of order, or skips or repeats a period, and names the row. A fit needs complete rows and never drops one itself,
+  so you may have dropped an empty March. February and April are then neighbors, and the method is not valid. Drop the
+  same row from the dates, and the gap is found. The periods are those of
+  [Resampler](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#resampling).
+- **Method.** It compares the residuals with slow waves, one for each of v cosine terms, and gives each wave the same
+  weight. For n rows, v is 0.4 n^(2/3) rounded down, and tests use a t distribution with v degrees of freedom. For 120
+  months, v is 9. Both follow [Lazarus, Lewis, Stock and Watson (2018)](https://doi.org/10.1080/07350015.2018.1506926).
+- **Several coefficients.** `WaldTest` multiplies the F statistic by (v − q + 1) / v for q restrictions, and compares it
+  with an F distribution with q and v − q + 1 degrees of freedom. `Scaling` holds the factor. For two coefficients and
+  independent months, this test kept the true values in 95% of simulated cases, and 93% without the correction. With a
+  correlation of 0.8 between neighboring months, it kept them in only 88%, less than a test of one coefficient. A test
+  of more than v restrictions is refused.
+- **Short series.** Fewer than 4 rows are refused. From 4 to 11 rows give one term, and a 95% interval is then 12.7
+  standard errors on each side. A slope of 2 with a standard error of 0.5 gets an interval from −4.4 to 8.4. From 12 to
+  20 rows give two terms and 4.3 standard errors. `DegreesOfFreedom` is the number of terms, in each result and in the
+  table. These intervals are honest about how little a short history says, and are seldom useful.
+- **Still too short.** Even with 120 months, the interval held the slope in 90% of cases and not 95%. With a correlation
+  of 0.95 between neighboring months it held 78%, and with 60 months and a correlation of 0.8 it held 88%. Treat a
+  result near the limit as unsettled.
+
+## Fits that these methods take
+
+These methods treat a row of a binomial fit, with all its trials, as one observation. `GeneralizedLinearModel` has no
+row weights. It never drops a dependent column, so a fit that exists has an estimate for every coefficient. An
+[`EstimableFit`](estimate-aliased-contrasts.qmd) has no `WithErrors`. To use one of these methods on an aliased design,
+leave out the columns that repeat others and fit it again. A difference between groups does not depend on which column
+you leave out. Mixed-effects fits have [methods of their own](test-a-mixed-model.qmd).
+
+R's sandwich agrees with each variant and with groups, for Gaussian, logistic and Poisson fits, with an offset and
+without an intercept. The [script and the
+values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md)
+are in the repository. A [separate
+script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/cosine_errors.py)
+with SciPy agrees on the cosine method for the same kinds of fit.

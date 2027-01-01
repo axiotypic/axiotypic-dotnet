@@ -20,7 +20,8 @@ namespace Axiotypic.Plot;
 /// <b>The rule.</b> Try automatic steps that give at least two ticks. Count axes can have fewer because
 /// their automatic ticks fall on whole numbers. Keep every visible tick the caller chose.
 /// A label counts for the room that it really takes: one that is well inside the plot area needs none
-/// beside it. A larger page can therefore never be refused when a smaller one is not.
+/// beside it. A larger page can therefore never be refused when a smaller one is not, except for a label of a text layer, which
+/// gets no room of its own.
 /// </para>
 /// </remarks>
 internal sealed partial class FigureLayout
@@ -160,7 +161,7 @@ internal sealed partial class FigureLayout
         }
 
         var result = layout.Draw(margins, bounds, style, page, series, problems, cancellationToken);
-        faults = result.Diagnostics;
+        faults = result?.Diagnostics ?? problems.DrainToImmutable();
         return result;
 
         bool Check(string? label, string? channel)
@@ -658,13 +659,19 @@ internal sealed partial class FigureLayout
     private (double Start, double Length) YTitleColumn =>
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
 
-    private DrawnPanel Draw(
+    private DrawnPanel? Draw(
         Margins margins, RectD bounds, FigureStyle style, Rgba32 page, ImmutableArray<LegendEntry> series,
         ImmutableArray<PlotDiagnostic>.Builder diagnostics, CancellationToken cancellationToken)
     {
         var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
         var x = Scale(_panel.X, area.X, area.Right);
         var y = Scale(_panel.Y, area.Bottom, area.Y);
+
+        var measurer = _text.ForPanel();
+        if (PlaceTexts(measurer, x, y, style.Theme, diagnostics, cancellationToken) is not { } texts)
+        {
+            return null;
+        }
 
         // The picture uses local coordinates. An offset can make distinct positions round together on the page.
         var placed = new RectD(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
@@ -676,7 +683,7 @@ internal sealed partial class FigureLayout
         CheckStyles(series, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(
-            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page, cancellationToken);
+            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page, DrawTexts, cancellationToken);
         foreach (var label in labels)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -689,7 +696,17 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], style, new(Padding, box.Y, _sampleWidth, box.Height));
         }
 
-        return new(builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), labels, diagnostics.DrainToImmutable());
+        return new(
+            builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
+            diagnostics.DrainToImmutable());
+
+        void DrawTexts(PictureBuilder picture, string layer, Rgba32 color)
+        {
+            foreach (var label in texts[layer])
+            {
+                measurer.Draw(picture, label, color);
+            }
+        }
 
         static PlotScale? Scale(PreparedScale scale, double start, double end)
         {

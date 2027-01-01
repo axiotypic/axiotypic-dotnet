@@ -1,0 +1,107 @@
+---
+title: Check a logistic regression
+description: Look for rows that the model describes badly, compare counts with predictions and rank smaller models.
+---
+
+A fit always gives numbers, even if the model describes the data badly. These checks compare the model with the rows,
+and with models that have fewer terms.
+
+**These checks need a version later than 0.27.0.**
+
+{{< include _examples.qmd >}}
+
+## Check the rows and the predictions
+
+The example checks the model from [the previous guide](fit-logistic-regression.qmd), in which each row contains ten
+trials. The association measures compare individual outcomes, so a success and a failure from the same row tie. The area
+under the ROC curve gives such a pair half credit. Leverage and residuals describe a whole row.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/LogitChecks/LogitChecks.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/LogitChecks/LogitChecks.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/LogitChecks/LogitChecks.txt >}}
+```
+
+For one trial, omit the trial counts in `Predict`. For new observations, use the fitted schema to encode the rows.
+`Extrapolated` flags a value outside the training range of an encoded column. New combinations of values can still be
+far from every observation. A missing predictor gives a missing prediction.
+
+## Compare counts in intervals
+
+`FixedBins` uses tenths by default. The example uses five intervals instead, because two of its fitted probabilities,
+0.3 and 0.7, lie on a boundary between tenths. Rounding would decide their interval. A boundary belongs to the interval
+on its right, with 1 in the last interval. Every interval has an observed success count and two expected counts.
+`Fitted` adds the predicted probabilities over trials. `Midpoint` assigns each trial the midpoint of its interval. Each
+discrepancy adds the squared difference in counts divided by the expected count, for successes alone. Empty intervals
+contribute zero. With few trials per profile, especially one, a chi-squared test on the row deviances or Pearson
+residuals can be misleading.
+
+## Leave out a row
+
+Both deletions in the example omit the entire first row and keep the fitted schema. `CoefficientChanges` and
+`ProbabilityChanges` subtract the original values from the values after deletion. The probabilities include the
+prediction for the omitted row. Check `Status` first. An exact refit can report separation even when one scoring step
+gives finite coefficients. At unit leverage the standardized residuals are null and there is no one-step estimate.
+
+## Rank subsets
+
+The example forces age into every subset and retains the two best of the first and the last method. The intercept stays
+in every model that started with one. All columns of a categorical term enter together, and an interaction requires both
+main effects.
+
+::: {.panel-tabset}
+
+### C# program for subsets
+
+```csharp
+{{< include ../../../numerics/samples/RankedSubsets/RankedSubsets.cs >}}
+```
+
+### F# script for subsets
+
+```fsharp
+{{< include ../../../numerics/samples/RankedSubsets/RankedSubsets.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/RankedSubsets/RankedSubsets.txt >}}
+```
+
+**The three scores do not show which subset is best.** The subsets add 0, 2 and 4 columns to the forced model, and
+`Score` compares only additions of the same size. So 6.550 does not favor the interaction over the group alone.
+
+| Method | Ranking | What the method fits |
+| --- | --- | --- |
+| `Exact` | Smallest AIC | Each subset by maximum likelihood |
+| `Score` | Largest efficient score statistic | Only the forced model. Compare additions of the same size. |
+| `WorkingResponse` | Smallest Mallows’s Cₚ | Each subset by weighted least squares at the full fit |
+
+`Ranked` lists successes and `Failures` lists the terms and reason for each unsuccessful evaluation. A score needs no
+candidate estimates. The working coefficients are a single scoring step and can differ from a refit. Cₚ uses the
+binomial dispersion of one unless you supply a common scale. Its sample size counts rows. Keep the grouping fixed when
+comparing criteria.
+
+With a limit on the number of results, the working search can skip branches. Removing columns cannot decrease the
+weighted residual sum of squares when the weights and response stay fixed. Adding the smallest remaining penalty
+therefore gives a lower bound on Cₚ. Pass `useBounds: false` in C# or `useBounds = false` in F# to enumerate every
+subset. Searches allow up to 20 optional terms and can grow exponentially.

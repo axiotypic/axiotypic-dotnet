@@ -1,0 +1,4 @@
+School 4: 6.85, school 1: 1.15
+A new school: 4.00
+Degrees of freedom for the mean: 3.00
+With the Kenward-Roger adjustment: 3.00

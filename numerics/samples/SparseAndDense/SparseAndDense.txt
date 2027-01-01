@@ -1,0 +1,3 @@
+Chosen: Sparse
+Sparse: log likelihood -21.344, singular False
+Dense: log likelihood -21.344, singular False
