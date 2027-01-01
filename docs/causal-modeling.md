@@ -128,7 +128,7 @@ var estimate = comparison.FitGlm();
 var draws = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
 
 var diagram = CausalPlot.Diagram(dag).Highlight(binding.Report);
-if (estimate.Summary.Count > 0 && draws.Summary.Count > 0)
+if (estimate.Summary.Count > 0)
 {
     var effects = CausalPlot.Effects(estimate.Summary, draws.Summary);
     Console.Write(effects);
