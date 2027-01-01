@@ -1963,6 +1963,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | --- | --- | --- |
 | `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
+| [`KolmogorovSmirnovTest.TwoSample(x, y)`](#compare-two-whole-distributions) | `ks_2samp` | Do two independent samples come from the same distribution? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
@@ -2747,6 +2748,65 @@ for both W and its probability because the sample has no spread.
 `LinearRegression.Fit` and `ShapiroWilkTest.Normality` calculate in `double`. A missing or infinite observation gives
 NaN for the estimated quantities. `LeastSquares` and `MultipleLinearRegression` throw `NumericsArgumentException` for
 one. Remove unwanted observations before calling any of them, keeping pairs together.
+
+## Compare two whole distributions
+
+`TTest.TwoSample` compares two means. `KolmogorovSmirnovTest.TwoSample` also detects a difference in spread or shape. For
+any value, each sample has a share of its observations at or below it. The test finds where the two shares differ most.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] before = [12, 15, 11, 18, 14, 13];
+double[] after = [16, 21, 19, 14, 22, 20, 17];
+
+var gap = KolmogorovSmirnovTest.TwoSample(before, after);
+var size = gap.Statistic;  // 0.690
+var where = gap.Location;  // 15
+var sign = gap.Sign;       // 1
+var chance = gap.PValue;   // 0.0676
+var method = gap.Method;   // Exact
+
+// Is the share of the first sample larger somewhere?
+var smaller = KolmogorovSmirnovTest.TwoSample(before, after, AlternativeHypothesis.Greater).PValue; // 0.0338
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let before = [| 12.; 15.; 11.; 18.; 14.; 13. |]
+let after = [| 16.; 21.; 19.; 14.; 22.; 20.; 17. |]
+
+let gap = KolmogorovSmirnovTest.TwoSample(ReadOnlySpan before, ReadOnlySpan after)
+let size, where, sign = gap.Statistic, gap.Location, gap.Sign // 0.690, 15 and 1
+let chance = gap.PValue                                       // 0.0676
+
+let smaller =
+    KolmogorovSmirnovTest.TwoSample(ReadOnlySpan before, ReadOnlySpan after, AlternativeHypothesis.Greater).PValue // 0.0338
+```
+
+At 15, five of the six values before and one of the seven after are at or below. The sign is 1 because the first sample
+has the larger share. If several gaps are equally large, `Location` is the smallest value at which one occurs.
+
+- **One-sided tests.** `Greater` looks for some value with a larger share of the first sample at or below it, and `Less`
+  for one with a larger share of the second. SciPy and R use the same names. Moving a whole population to smaller values
+  makes its share larger, so `TTest` uses the names the other way round.
+- **What a small one-sided p-value means.** It does not show that the first sample tends to have smaller values. If one
+  sample holds 1 to 10 and 31 to 40, and the other 11 to 30, both have a mean of 20.5. Half of the first lies below all
+  of the second and half above, so `Greater` and `Less` both give 0.0061.
+- **Ties.** The exact p-value supposes that every way to share out the observed values between the samples is equally
+  likely. So it is right for rounded or discrete values too. SciPy's exact p-value ignores ties, and can be much larger.
+- **Exact or approximate.** `PValueMethod.Automatic` is exact if the product of the sample sizes is at most 100 million,
+  as for two samples of 10,000. Larger samples use Smirnov's approximation. `PValueMethod.Exact` has no limit. Its time
+  grows at most with that product. `Method` says which one you got.
+- **Error of the approximation.** It is usually too large. The figures here are the largest errors found, and not
+  limits. With at least 10,000 values in each sample, it was up to 3% too large where the exact p-value is near 0.05,
+  and up to 5% where that is near 0.001. If one sample is small, the approximation is poor however large the other is.
+  With 10 values against a million, it was up to 1.5 times an exact p-value near 0.05 and 2.5 times one near 0.001. Use
+  `Exact` then. Ties make the approximation larger still, so check `HasTies`.
+- **Input.** Values can be infinite, because only their order matters. An empty sample or a missing value throws
+  `NumericsArgumentException`.
 
 ## Tests of an even spread
 
