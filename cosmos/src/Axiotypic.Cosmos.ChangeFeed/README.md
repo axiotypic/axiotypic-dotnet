@@ -197,15 +197,14 @@ var record = new QuarantinedChangeFeedItem
 await store.QuarantineAsync(record, cancellationToken);
 ```
 
-To leave out the document, for example because it is too large, replace `Document` with these two properties. Compute the
-hash from the document as it was delivered, because white space and escapes change it.
+To leave out the document, for example because it is too large, store a copy without it. The copy has the document's hash,
+and the store accepts it even if an earlier record has the document:
 
 ```csharp
-DocumentTruncated = true,
-DocumentHash = QuarantinedChangeFeedItem.ComputeDocumentHash(document),
+await store.QuarantineAsync(record.WithoutDocument(), cancellationToken);
 ```
 
-In F#, a record without its document is:
+In F#:
 
 ```fsharp
 let record =
@@ -220,21 +219,28 @@ let record =
         LastFailure = now,
         Quarantined = now,
         Attempts = [||],
-        DocumentTruncated = true,
-        DocumentHash = QuarantinedChangeFeedItem.ComputeDocumentHash document
+        Document = document
     )
+
+task { do! store.QuarantineAsync(record.WithoutDocument(), cancellationToken) }
 ```
+
+If you have only the hash of the document, set `DocumentTruncated` and `DocumentHash`. `ComputeDocumentHash` computes it
+from the document as it was delivered. White space and escapes change the hash, and Cosmos does not keep them. So if an
+earlier record has the document, the store may be unable to check it against the hash alone, and then refuses the new
+record.
 
 Up to version 0.27.0, the store saved some records that it then refused when they arrived again. Now it throws an
 `ArgumentException` and writes nothing. Change a record that it refuses as follows:
 
 | Record | Change |
 | --- | --- |
-| No document, and `DocumentTruncated` is not set | Set `Document`, or set `DocumentTruncated` and `DocumentHash` |
-| No document and no valid `DocumentHash` | Set `DocumentHash` with `ComputeDocumentHash` |
+| No document, and `DocumentTruncated` is not set | Set `Document`, and call `WithoutDocument` to leave it out |
+| No document and no valid `DocumentHash` | Call `WithoutDocument` on a record that has the document |
 | A document, and `DocumentTruncated` is set | Remove one of them |
 | A `DocumentHash` of other text, such as the document before you edited it | Leave out `DocumentHash`, or leave out the document |
-| A document that is JSON `null` or undefined | Leave it out |
+| A document that is JSON `null` or undefined | Call `WithoutDocument` |
+| An `Id` that the SDK cannot read back, such as one with `/`, `%20` or a space at the end | Use `CreateId` |
 
 A record that is already stored with its document but no hash is accepted if its document matches. One that is stored
 with neither does not show which document it is of, so the store throws an `InvalidOperationException` when the item

@@ -364,6 +364,115 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{"id":"order-1","note":"plain"}""")]
+    [InlineData("""{ "id": "order-1", "note": "plain" }""")]
+    [InlineData("""{"id":"order-1","note":"caf\u00e9"}""")]
+    public async Task AcceptsARetryThatLeavesOutTheStoredDocument(string json)
+    {
+        var record = Create(JsonElement.Parse(json));
+        await QuarantineAsync(record);
+        var stored = Assert.Single(_gateway.Read("quarantine")).ToJsonString();
+
+        await QuarantineAsync(record.WithoutDocument());
+
+        Assert.Equal(stored, Assert.Single(_gateway.Read("quarantine")).ToJsonString());
+    }
+
+    [Fact]
+    public async Task AcceptsARetryWithTheDocumentThatTheStoredRecordLeftOut()
+    {
+        var record = Create(JsonElement.Parse("""{ "id": "order-1", "note": "caf\u00e9" }"""));
+        await QuarantineAsync(record.WithoutDocument());
+        var stored = Assert.Single(_gateway.Read("quarantine"));
+        Assert.False(stored.ContainsKey("document"));
+        Assert.True((bool)stored["document_truncated"]!);
+
+        await QuarantineAsync(record);
+
+        Assert.Equal(stored.ToJsonString(), Assert.Single(_gateway.Read("quarantine")).ToJsonString());
+    }
+
+    [Fact]
+    public async Task RefusesARecordWithoutItsDocumentIfTheStoredDocumentIsDifferent()
+    {
+        var candidate = Create(JsonElement.Parse("""{ "id": "order-1", "note": "plain" }""")).WithoutDocument();
+        WriteDirectly(Create(JsonElement.Parse("""{ "note": "different" }"""), hash: candidate.DocumentHash));
+
+        await AssertRefusesAsync(candidate);
+    }
+
+    [Theory]
+    [InlineData(
+        """{"id":"order-1","partition":"customer-1","_l\u0073n":7}""",
+        """{"id":"order-1","partition":"customer-1","_lsn":8}""")]
+    [InlineData(
+        """{ "_l\u0073n": 7, "id": "order-1", "partition": "customer-1" }""",
+        """{ "_l\u0073n": 8, "id": "order-1", "partition": "customer-1" }""")]
+    public async Task AcceptsARetryOfADocumentWithAnEscapedSequenceNumberName(string json, string later)
+    {
+        var record = Create(JsonElement.Parse(json));
+        await QuarantineAsync(record);
+        await QuarantineAsync(record);
+        await QuarantineAsync(Create(JsonElement.Parse(later)));
+        _ = Assert.Single(_gateway.Read("quarantine"));
+
+        // The processor accepts it too.
+        using var gateway = new InMemoryCosmosGateway();
+        _ = gateway.AddContainer("quarantine", "/partition");
+        using var client = gateway.CreateClient();
+        var batches = new ChangeFeedBatchProcessor(
+            "orders-search",
+            new ChangeFeedHostOptions { DatabaseName = "shop", SourceContainerName = "orders" },
+            new CosmosChangeFeedQuarantineStore(client.GetContainer("shop", "quarantine")));
+        var processor = new ScriptedItemProcessor { Fallback = _ => ChangeFeedItemException.Permanent("Unknown.") };
+
+        for (var delivery = 0; delivery < 2; delivery++)
+        {
+            await batches.ProcessBatchAsync(
+                processor, "0", [JsonElement.Parse(delivery == 0 ? json : later)], TestContext.Current.CancellationToken);
+        }
+
+        _ = Assert.Single(gateway.Read("quarantine"));
+    }
+
+    // The SDK puts the id in a URL to read the record, which changes each of these.
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("abc ")]
+    [InlineData("abc\t")]
+    [InlineData("abc\n")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData("a?b")]
+    [InlineData("a#b")]
+    [InlineData("a%20b")]
+    [InlineData("a%2Fb")]
+    public async Task RefusesToWriteAnIdThatCannotBeRead(string id)
+    {
+        await AssertDoesNotWriteAsync(Create(JsonElement.Parse("{}"), id: id), "CreateId");
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData(" abc")]
+    [InlineData("a b.")]
+    [InlineData("100%")]
+    [InlineData("a%zz+&=;:,@'\"<>|^`{}[]")]
+    [InlineData("café 😀")]
+    public async Task AcceptsARetryOfARecordWithAnotherId(string id)
+    {
+        var record = Create(JsonElement.Parse("""{ "id": "order-1" }"""), id: id);
+
+        await QuarantineAsync(record);
+        await QuarantineAsync(record);
+
+        Assert.Equal(id, (string?)Assert.Single(_gateway.Read("quarantine"))["id"]);
+    }
+
+    [Theory]
     [InlineData("""{ "id": "order-1", "note": "one" }""", """{ "id": "order-1", "note": "two" }""")]
     [InlineData("""{"id":"order-1","note":"one"}""", """{"id":"order-1","note":"two"}""")]
     public async Task RefusesADifferentDocumentInARecordMadeWithoutAHash(string first, string second)
@@ -605,6 +714,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
         string reason = "It can't be processed.",
         string documentType = "order.placed",
         int? timeToLive = null,
+        string? id = null,
         JsonElement? delivered = null)
     {
         var at = new DateTimeOffset(2026, 8, day, 12, 0, 0, TimeSpan.Zero);
@@ -623,7 +733,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
 
         return new QuarantinedChangeFeedItem
         {
-            Id = QuarantinedChangeFeedItem.CreateId("orders-search", source),
+            Id = id ?? QuarantinedChangeFeedItem.CreateId("orders-search", source),
             Partition = source.Partition,
             Processor = "orders-search",
             ProcessorVersion = processorVersion,

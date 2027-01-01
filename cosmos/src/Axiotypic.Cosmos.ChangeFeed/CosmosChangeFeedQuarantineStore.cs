@@ -21,8 +21,7 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// It refuses to write a record that it could not accept again. To create a valid one, set
 /// <see cref="QuarantinedChangeFeedItem.Document"/> and leave out
 /// <see cref="QuarantinedChangeFeedItem.DocumentHash"/>, which the store then computes. To leave out the document,
-/// set <see cref="QuarantinedChangeFeedItem.DocumentTruncated"/> to <see langword="true"/> and the hash to the
-/// result of <see cref="QuarantinedChangeFeedItem.ComputeDocumentHash"/>.
+/// store the result of <see cref="QuarantinedChangeFeedItem.WithoutDocument"/>.
 /// </para>
 /// </remarks>
 public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
@@ -44,6 +43,8 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
     /// <exception cref="ArgumentException">
     /// The record could not be accepted if it were stored again, so it was not written. Either
     /// <list type="bullet">
+    /// <item><description>its id is empty, or changes in the URL that the SDK reads it from, as a <c>/</c>, a space at
+    /// the end or <c>%20</c> does,</description></item>
     /// <item><description>it has neither a document nor <see cref="QuarantinedChangeFeedItem.DocumentTruncated"/>, or
     /// it has both,</description></item>
     /// <item><description>it leaves out the document and has no valid hash,</description></item>
@@ -61,6 +62,14 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
     public async ValueTask QuarantineAsync(QuarantinedChangeFeedItem item, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
+
+        if (!IsReadableId(item.Id))
+        {
+            throw new ArgumentException(
+                "Cosmos could store the record's Id, but the SDK could not read it back. Set it to the result of "
+                + "QuarantinedChangeFeedItem.CreateId, or use only ASCII letters, digits and hyphens.",
+                nameof(item));
+        }
 
         item = WithVerifiedDocumentHash(item);
 
@@ -105,6 +114,18 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
             throw new InvalidOperationException(
                 $"The quarantine container already has a different record with the id '{item.Id}'.");
         }
+    }
+
+    // In gateway mode, the SDK puts the id in a URL without escaping it. A URL loses white space at the end, decodes
+    // %20 and gives characters such as ? and # another meaning, so the SDK would then ask for a different record.
+    private static bool IsReadableId(string? id)
+    {
+        const string Path = "/docs/";
+
+        return !string.IsNullOrEmpty(id)
+            && !id.Contains('/', StringComparison.Ordinal)
+            && Uri.TryCreate("https://localhost" + Path + id, UriKind.Absolute, out var uri)
+            && string.Equals(Uri.UnescapeDataString(uri.AbsolutePath), Path + id, StringComparison.Ordinal);
     }
 
     private static bool Equivalent(QuarantinedChangeFeedItem existing, QuarantinedChangeFeedItem candidate)
@@ -211,8 +232,8 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
             return IsHash(item.DocumentHash)
                 ? item
                 : throw new ArgumentException(
-                    "A record that leaves out its document must have the document's hash in lowercase hexadecimal. Set "
-                    + "DocumentHash to the result of QuarantinedChangeFeedItem.ComputeDocumentHash.",
+                    "A record that leaves out its document must have the document's hash in lowercase hexadecimal. Use "
+                    + "WithoutDocument, or set DocumentHash to the result of ComputeDocumentHash.",
                     nameof(item));
         }
 
@@ -220,8 +241,7 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
         {
             // A null document reads back as one that is missing, and an undefined one cannot be written.
             throw new ArgumentException(
-                "A document that is null or undefined cannot be stored. Leave it out, and set DocumentTruncated and "
-                + "DocumentHash.",
+                "A document that is null or undefined cannot be stored. Use WithoutDocument to leave it out.",
                 nameof(item));
         }
 
@@ -236,7 +256,7 @@ public sealed class CosmosChangeFeedQuarantineStore : IChangeFeedQuarantineStore
             ? item
             : throw new ArgumentException(
                 "The record's DocumentHash is not the hash of its Document. Leave it out, or set it to the result of "
-                + "QuarantinedChangeFeedItem.ComputeDocumentHash.",
+                + "ComputeDocumentHash.",
                 nameof(item));
     }
 

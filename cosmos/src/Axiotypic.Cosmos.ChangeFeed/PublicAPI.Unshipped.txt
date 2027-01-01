@@ -1,4 +1,5 @@
 #nullable enable
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchProcessor.ChangeFeedBatchProcessor(string! processorName, Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions! options, Axiotypic.Cosmos.ChangeFeed.IChangeFeedQuarantineStore! quarantineStore) -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>() -> T
+Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.WithoutDocument() -> Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem!
 static Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.ComputeDocumentHash(System.Text.Json.JsonElement document) -> string!

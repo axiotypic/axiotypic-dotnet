@@ -45,8 +45,6 @@ public sealed class QuarantinedChangeFeedItem
 
     private static readonly char[] s_forbiddenIdCharacters = ['/', '\\', '?', '#', '"'];
 
-    private string? _documentHash;
-
     /// <summary>
     /// Gets the record's id, as <see cref="CreateId"/> builds it.
     /// </summary>
@@ -144,11 +142,7 @@ public sealed class QuarantinedChangeFeedItem
     /// <see cref="CosmosChangeFeedQuarantineStore"/> computes it and stores it. A record without a document needs it.
     /// </remarks>
     [JsonPropertyName("document_sha256")]
-    public string? DocumentHash
-    {
-        get => _documentHash;
-        init => _documentHash = value;
-    }
+    public string? DocumentHash { get; init; }
 
     /// <summary>
     /// Gets the source document as the feed delivered it, even when <see cref="Document"/> leaves it out.
@@ -174,7 +168,8 @@ public sealed class QuarantinedChangeFeedItem
     /// name, source id and ETag. The hash alone identifies the record. A new version of a source
     /// document has a new ETag, and so a record of its own.
     /// </remarks>
-    /// <param name="processorName">The processor name.</param>
+    /// <param name="processorName">The processor name. If it has a percent sign before two hexadecimal digits, which a
+    /// host does not allow, <see cref="CosmosChangeFeedQuarantineStore"/> refuses the id.</param>
     /// <param name="provenance">The source document's provenance.</param>
     /// <returns>An id that Cosmos accepts.</returns>
     public static string CreateId(string processorName, ChangeFeedItemProvenance provenance)
@@ -191,6 +186,37 @@ public sealed class QuarantinedChangeFeedItem
         var prefix = Sanitize(processorName).Truncate(MaxPrefixLength);
 
         return string.Create(CultureInfo.InvariantCulture, $"{prefix}-{hash}");
+    }
+
+    /// <summary>
+    /// Copies the record without its <see cref="Document"/>, for example because the document is too large to store.
+    /// </summary>
+    /// <remarks>
+    /// The copy has the document's <see cref="DocumentHash"/>, and <see cref="DocumentTruncated"/> is
+    /// <see langword="true"/>. It also keeps a reference to the document, which is not stored.
+    /// <see cref="CosmosChangeFeedQuarantineStore"/> needs it to compare the copy with an earlier record that has the
+    /// document. Do not dispose the <see cref="JsonDocument"/> that holds it until the copy has been stored.
+    /// </remarks>
+    /// <returns>The copy, or this record if it already leaves out its document.</returns>
+    /// <exception cref="InvalidOperationException">The record has no document and does not say that it leaves it out,
+    /// or its <see cref="DocumentHash"/> is not that of its document.</exception>
+    public QuarantinedChangeFeedItem WithoutDocument()
+    {
+        if (Document is not { } document)
+        {
+            return DocumentTruncated
+                ? this
+                : throw new InvalidOperationException("The record has no document to leave out.");
+        }
+
+        var documentHash = ComputeDocumentHash(document);
+
+        if (!string.IsNullOrEmpty(DocumentHash) && !string.Equals(DocumentHash, documentHash, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The record's DocumentHash is not the hash of its Document.");
+        }
+
+        return Copy(document: null, documentTruncated: true, documentHash, deliveredDocument: document);
     }
 
     /// <summary>
@@ -262,13 +288,37 @@ public sealed class QuarantinedChangeFeedItem
     }
 
     /// <summary>
-    /// Copies the record with another <see cref="DocumentHash"/>.
+    /// Copies the record with a <see cref="DocumentHash"/>.
     /// </summary>
     internal QuarantinedChangeFeedItem WithDocumentHash(string documentHash)
     {
-        var copy = (QuarantinedChangeFeedItem)MemberwiseClone();
-        copy._documentHash = documentHash;
-        return copy;
+        return Copy(Document, DocumentTruncated, documentHash, DeliveredDocument);
+    }
+
+    private QuarantinedChangeFeedItem Copy(
+        JsonElement? document,
+        bool documentTruncated,
+        string documentHash,
+        JsonElement? deliveredDocument)
+    {
+        return new QuarantinedChangeFeedItem
+        {
+            Id = Id,
+            Partition = Partition,
+            Processor = Processor,
+            ProcessorVersion = ProcessorVersion,
+            Source = Source,
+            Reason = Reason,
+            FirstFailure = FirstFailure,
+            LastFailure = LastFailure,
+            Quarantined = Quarantined,
+            Attempts = Attempts,
+            Document = document,
+            DocumentTruncated = documentTruncated,
+            DocumentHash = documentHash,
+            DeliveredDocument = deliveredDocument,
+            TimeToLive = TimeToLive,
+        };
     }
 
     /// <summary>
@@ -277,8 +327,9 @@ public sealed class QuarantinedChangeFeedItem
     /// </summary>
     internal static bool IsSequenceNumber(JsonProperty property)
     {
-        // Compared without decoding it, which can throw.
-        return JsonMarshal.GetRawUtf8PropertyName(property).SequenceEqual("_lsn"u8);
+        // Decoding a name that is not text throws.
+        return JsonElementExtensions.IsText(JsonMarshal.GetRawUtf8PropertyName(property))
+            && property.NameEquals("_lsn"u8);
     }
 
     // The lengths keep the hashed text unambiguous. Without them ("ab", "c") and ("a", "bc") would be equal.
