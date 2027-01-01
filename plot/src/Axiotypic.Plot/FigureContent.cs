@@ -118,7 +118,19 @@ internal static class FigureContent
         }
 
         var omitted = table.OmittedRows.Length;
-        if (source is not FunctionSource)
+        if (source is ContourSource)
+        {
+            if (omitted > 0)
+            {
+                notes.Add(options.Text($"The grid has no finite value at {omitted:N0} {(omitted == 1 ? "position" : "positions")}."));
+            }
+
+            if (!table.EmptyLevels.IsEmpty)
+            {
+                notes.Add(options.Text($"No line at {PreparedFigure.DescribeLevels(table.EmptyLevels, options.FormatProvider)}."));
+            }
+        }
+        else if (source is not FunctionSource)
         {
             Note(omitted, "with a missing value");
         }

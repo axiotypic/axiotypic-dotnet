@@ -5,6 +5,7 @@ module Axiotypic.Typography.FSharp.Tests.TextLayoutTests
 
 open System
 open System.IO
+open System.Threading
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 open Xunit
@@ -85,6 +86,30 @@ let ``The result of a try can be read by pattern`` () =
     Assert.Equal("Hebr at 2, length 2, faces 1", describe "a \u05D0\u05D1" UnsupportedText.Reject)
     Assert.Equal("LineBreak at 1, length 1", describe "a\nb" UnsupportedText.Reject)
     Assert.Equal("1889 with 1 replaced", describe "A\U0001F600B" UnsupportedText.Replace)
+
+[<Fact>]
+let ``A try with a token gives the same pattern`` () =
+    use source = new CancellationTokenSource()
+    let style = TextStyle(noto, size = 1000.)
+
+    let describe text =
+        match TextLayout.TrySingleLine(text, style, source.Token) with
+        | true, NonNull line, diagnostics -> $"{line.Advance} with {diagnostics.Length} replaced"
+        | _, _, diagnostics -> $"{(Assert.Single diagnostics).Code}"
+
+    Assert.Equal("4054 with 0 replaced", describe "AV office")
+    Assert.Equal("LineBreak", describe "a\nb")
+
+    source.Cancel()
+
+    let error = Assert.Throws<OperationCanceledException>(fun () -> describe "AV office" |> ignore)
+
+    Assert.Equal(source.Token, error.CancellationToken)
+
+    // The style is still usable, and the call without a token means what it did.
+    match TextLayout.TrySingleLine("AV office", style) with
+    | true, NonNull line, _ -> Assert.Equal(4054., line.Advance)
+    | _ -> failwith "The line was not set."
 
 [<Fact>]
 let ``A line that cannot be set throws with its diagnostics`` () =

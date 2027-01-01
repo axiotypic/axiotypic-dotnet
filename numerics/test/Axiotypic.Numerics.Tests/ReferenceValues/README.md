@@ -39,6 +39,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `exact_tests.py` | `exact_tests.json` | P-values of [Fisher's and McNemar's exact tests](../../../src/Axiotypic.Statistics/README.md#exact-tests-for-small-tables), from every table with the same totals and whole-number fractions, and of the [exact binomial test](../../../src/Axiotypic.Statistics/README.md#exact-test-of-one-proportion), from every count. It stops if SciPy disagrees. |
 | `false_discovery.py` | `false_discovery.json` | [P-values adjusted](../../../src/Axiotypic.Statistics/README.md#adjust-p-values-for-several-tests) with the methods of Benjamini and Hochberg and of Benjamini and Yekutieli, which fractions calculate from the definitions. It stops if SciPy disagrees. |
 | `kruskal_wallis.py` | `kruskal_wallis.json` | The [Kruskal-Wallis test](../../../src/Axiotypic.Statistics/README.md#compare-several-samples-by-rank), with the statistic from fractions and the p-value from mpmath with 50 digits. It stops if SciPy disagrees. |
+| `survival.py` | `survival.json` | [Survival curves](../../../src/Axiotypic.Statistics/README.md#survival-curves) with Greenwood's standard errors and medians, and the [log-rank test](../../../src/Axiotypic.Statistics/README.md#compare-survival-between-groups), from fractions, with square roots and p-values from mpmath with 50 digits. It stops if SciPy or NumPy disagrees. See [the trial and the tolerances](#survival-times). |
 | `rank_tests.py` | `rank_tests.json` | P-values of the [Mann-Whitney U test](../../../src/Axiotypic.Statistics/README.md#compare-two-samples-by-rank), from whole-number counts of the label assignments, and normal approximations that mpmath calculates with 50 digits. It lists every assignment for small samples, and stops if a second way of counting or SciPy disagrees. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values and log densities that mpmath calculates to at least 50 digits, and the gamma and beta parameters that suit a range with a known probability. It stops if SciPy disagrees. |
@@ -46,6 +47,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `noncentral_f.py` | `noncentral_f.json` | Tails, densities, means and variances of the noncentral F distribution, which mpmath calculates from every term of a series or, for a large noncentrality or many degrees of freedom, from an integral. It stops if the two disagree on six points where both work, or if SciPy disagrees. |
 | `noncentral_t.py` | `noncentral_t.json` | Tails, densities, means and variances of the noncentral t distribution, which mpmath calculates from a published series or, for a large noncentrality or many degrees of freedom, from an integral. It stops if the two disagree on five points where both work, or if SciPy disagrees. |
 | `studentized_range.py` | `studentized_range.json` | Tails, densities, means and variances of the [studentized range](../../../src/Axiotypic.Statistics/README.md#largest-difference-between-means), which mpmath calculates with 32 digits from other integrals than the library. It takes about 15 minutes on four cores. It stops if the tails do not add up to one, if two ways to calculate them disagree on five points, or if SciPy disagrees. |
+| `tukey.py` | `tukey.json` | [Tukey's test](../../../src/Axiotypic.Statistics/README.md#compare-every-pair-of-groups) of invented groups of equal and unequal sizes, with the differences and the variance from fractions, and the p-values and intervals from SciPy. The smallest p-values come from the integrals in `studentized_range.py`. It takes about two minutes. It stops if SciPy's own Tukey test disagrees. |
 | `discrete_distributions.py` | `discrete_distributions.json` | Probabilities, their logarithms, tails and quantiles of the Poisson, binomial, hypergeometric and negative binomial distributions, which mpmath calculates to at least 50 digits. It sums the two tails separately, and stops if they do not add up to one or if SciPy disagrees. Some negative binomial counts spread too widely for that. A power series gives their lower tail, and the script stops if the series disagrees with the sums for a case where both work. |
 | `distribution_fits.py` | `distribution_fits.json` | Normal, exponential and Poisson distributions [fitted to samples by maximum likelihood](../../../src/Axiotypic.Statistics/README.md#fit-a-sample), from exact fractions, with log likelihoods that mpmath adds up with 80 digits. It stops if parameters nearby are more likely, or if a search by SciPy's `stats.fit` ends elsewhere. `fixed` records that the search keeps the start of the exponential and Poisson distributions at zero. SciPy cannot search 5 of the 23 samples, which have extreme values. |
 | `lkj.py` | `lkj.json` | Factors, correlations and log densities of the [LKJ prior](../../../../docs/multiple-varying-slopes.md#implement-the-lkj-prior), which mpmath derives from the published density with at least 80 digits. It stops if the closed forms or SciPy disagree. |
@@ -67,6 +69,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `nist_anova.py` | `nist_anova.json` | The observations of NIST's 11 analysis of variance datasets, with every certified result and the [digits to require](#digits-to-require) of each. The Regression tests read it. |
 | `cosine_errors.py` | `cosine_errors.json` | [Equal-weighted cosine errors](../../../../site/guides/regression/choose-standard-errors.qmd#nearby-periods) of five regressions, with NumPy solutions and SciPy's discrete cosine transform. mpmath gives the number of terms for each length of series. The Regression tests read it. |
 | `interpolation.py` | `interpolation.json` | [Linear, cubic, PCHIP, Akima and Hermite interpolation, with derivatives, integrals and solutions, and moving averages](../../../Interpolation.md) from NumPy and SciPy. |
+| `special_functions.py` | `special_functions.json` | The [log gamma and digamma functions](../../../src/Axiotypic.Numerics/README.md#special-functions) from mpmath with 60 digits, next to their zeros and at both ends of the range. It stops if SciPy disagrees, or a series where SciPy loses digits. |
 | `savitzky_golay.py` | `savitzky_golay.json` | SciPy's [Savitzky–Golay](../../../Interpolation.md) coefficients and filtered signals, checked against NumPy polynomial fits. |
 | `integration.py` | `integration.json` | [Sampled and adaptive integrals](../../../Integration.md) and Gauss–Legendre rules from SciPy, checked against NumPy and exact results, and Gauss–Hermite rules to 40 digits from mpmath. With `--print-rule` it writes no file and derives the Gauss–Kronrod constants. |
 | `ode.py` | `ode.json` | [Trajectories, dense output and event times](../../../Differential-equations.md) from SciPy, checked against exact solutions where there are any, and fixed-step results from NumPy matrix powers. |
@@ -84,6 +87,30 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `scalar_minimization.py` | `scalar_minimization.json` | Minima on an interval from SciPy, checked against NumPy. |
 | `root_finding.py` | `root_finding.json` | Zeros between two bounds from SciPy. NumPy checks the polynomials. |
 | `root_finding_problems.py` | `root_finding_problems.json` | The starting intervals and roots of 199 [published root-finding problems](#published-root-finding-problems), which mpmath confirms. |
+
+## Survival times
+
+One case of `survival.py` is a trial of 42 patients with leukemia, from
+[Freireich and others (1963)](https://doi.org/10.1182/blood.V21.6.699.699). The other times are invented.
+
+The times of the trial were first entered from memory. On 1 January 2027, a script compared all 42 with the
+[data for section 1.2](https://www.mcw.edu/-/media/MCW/Departments/Biostatistics/datafromsection12.txt?la=en) of Klein
+and Moeschberger's *Survival Analysis*, which the Medical College of Wisconsin publishes. Every time and every mark for
+a patient still in remission agreed. That file calls the times months. The issue and the
+[University of Iowa](https://iowabiostat.github.io/data-sets/Freireich1963/Freireich1963.html) call them weeks. No one
+has yet compared the times with the paper itself.
+
+The trial put patients into 21 matched pairs and chose the treatment at random within each pair. The log-rank reference
+treats the two groups as independent and ignores the pairs. So it checks the arithmetic, and is not an analysis to copy.
+
+These relative tolerances were set before the library had any code to compare:
+
+| Value | Tolerance | Reason |
+| --- | --- | --- |
+| Times, counts and medians | None | They are whole numbers or halfway between two |
+| Probabilities and standard errors | 1e-13 | Each step of the curve can round, and the longest has about 200 |
+| Log-rank statistic | 1e-12 | It adds up hundreds of tables and solves a small linear system |
+| P-value | 1e-11 | An error in the statistic has a larger effect in the tail |
 
 ## Values from R
 

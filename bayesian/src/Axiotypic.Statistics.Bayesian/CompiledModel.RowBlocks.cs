@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
+using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -46,19 +47,36 @@ public sealed partial class CompiledModel
         private readonly bool _active;
         private readonly BlockStep[] _steps;
         private readonly (int Start, int Length, int Offset)[] _shared = [];
+        // For each part, the derivatives in its copy that its rows can change.
+        private readonly (int Offset, int Length)[][] _touched = [];
 
         // The members are the nodes that only this factor uses, one row at a time, in evaluation order. The last is
         // the operand of the sum. The positions locate every other operand in the workspace of the whole graph.
-        internal RowBlocks(List<Expr> members, Dictionary<Expr, int> positions, HashSet<Expr> active, HashSet<Expr> zeros)
+        internal RowBlocks(List<Expr> members, Dictionary<Expr, int> positions, HashSet<Expr> active, HashSet<Expr> zeros,
+            Dictionary<Expr, RowTerm[]> sums)
         {
             _rows = members[^1].Length;
             _active = active.Contains(members[^1]);
             var shared = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+            // The lookups that read each shared operand, or null if anything else reads it too.
+            var lookups = new Dictionary<Expr, List<int[]>?>(ReferenceEqualityComparer.Instance);
             var sharedLength = 0;
             foreach (var node in members)
             {
-                Share(node, node.Left, isRight: false);
-                Share(node, node.Right, isRight: true);
+                if (sums.TryGetValue(node, out var terms))
+                {
+                    foreach (var term in terms)
+                    {
+                        Share(term.Value, term.HasValueByRow(_rows), term.Lookup?.Indices);
+                        Share(term.Factor, term.HasFactorByRow(_rows), null);
+                    }
+
+                    continue;
+                }
+
+                Share(node.Left, node.Left is not null && ReadsRows(node, node.Left, isRight: false),
+                    node.Operation == Operation.Gather ? node.Indices : null);
+                Share(node.Right, node.Right is not null && ReadsRows(node, node.Right, isRight: true), null);
             }
 
             _blocks = ((_rows - 1) / BlockRows) + 1;
@@ -68,6 +86,8 @@ public sealed partial class CompiledModel
             {
                 _sharedLength = sharedLength;
                 _shared = [.. shared.Select(entry => (positions[entry.Key], entry.Key.Length, entry.Value))];
+                _touched = [.. Enumerable.Range(0, _parts).Select(part => shared.Select(entry =>
+                    Touched(part, entry.Key, entry.Value)).ToArray())];
             }
 
             var offsets = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
@@ -76,25 +96,69 @@ public sealed partial class CompiledModel
             for (var i = 0; i < _steps.Length; i++)
             {
                 var node = members[i];
-                _steps[i] = new BlockStep(node, i * BlockRows, Locate(node, node.Left, isRight: false),
-                    Locate(node, node.Right, isRight: true), zeros.Contains(node));
+                if (sums.TryGetValue(node, out var terms))
+                {
+                    _steps[i] = new BlockStep(node, i * BlockRows, default, default, new RowSum(terms, _rows, Locate), false);
+                    work += terms.Length;
+                }
+                else
+                {
+                    _steps[i] = new BlockStep(node, i * BlockRows,
+                        Locate(node.Left, node.Left is not null && ReadsRows(node, node.Left, isRight: false)),
+                        Locate(node.Right, node.Right is not null && ReadsRows(node, node.Right, isRight: true)), null,
+                        zeros.Contains(node));
+                    work += Work(node);
+                }
+
                 offsets.Add(node, i * BlockRows);
-                work += Work(node);
             }
 
             RepaysWorkers = _parts > 1 && work * _rows >= MinimumSharedWork;
             WorkspaceLength = checked(BlockLength + (2 * _sharedLength));
 
-            void Share(Expr node, Expr? operand, bool isRight)
+            void Share(Expr? operand, bool byRow, int[]? indices)
             {
-                if (operand is not null && active.Contains(operand) && !ReadsRows(node, operand, isRight)
-                    && shared.TryAdd(operand, sharedLength))
+                if (operand is null || !active.Contains(operand) || byRow)
+                {
+                    return;
+                }
+
+                if (shared.TryAdd(operand, sharedLength))
                 {
                     sharedLength = checked(sharedLength + operand.Length);
+                    lookups.Add(operand, []);
                 }
+
+                if (indices is null)
+                {
+                    lookups[operand] = null;
+                }
+
+                lookups[operand]?.Add(indices!);
             }
 
-            Operand Locate(Expr node, Expr? operand, bool isRight)
+            // In data sorted by group, a part looks up only a few neighboring groups.
+            (int, int) Touched(int part, Expr operand, int offset)
+            {
+                if (lookups[operand] is not { } reads)
+                {
+                    return (offset, operand.Length);
+                }
+
+                var first = FirstBlock(part) * BlockRows;
+                var end = Math.Min(_rows, FirstBlock(part + 1) * BlockRows);
+                var (lowest, highest) = (int.MaxValue, 0);
+                foreach (var indices in reads)
+                {
+                    var rows = indices.AsSpan(first, end - first);
+                    lowest = Math.Min(lowest, TensorPrimitives.Min<int>(rows));
+                    highest = Math.Max(highest, TensorPrimitives.Max<int>(rows));
+                }
+
+                return (offset + lowest, highest - lowest + 1);
+            }
+
+            Operand Locate(Expr? operand, bool byRow)
             {
                 if (operand is null)
                 {
@@ -102,7 +166,7 @@ public sealed partial class CompiledModel
                 }
 
                 var isActive = active.Contains(operand);
-                if (!ReadsRows(node, operand, isRight))
+                if (!byRow)
                 {
                     var target = !isActive ? -1 : _parts > 1 ? shared[operand] : positions[operand];
                     return new Operand(Source.Whole, positions[operand], operand.Length, target);
@@ -194,9 +258,9 @@ public sealed partial class CompiledModel
             var sum = EvaluatePart(0, values, derivatives, block, total);
             for (var part = 1; part < _parts && double.IsFinite(sum); part++)
             {
-                next.Clear();
+                ClearTouched(part, next);
                 sum += EvaluatePart(part, values, derivatives, block, next);
-                VectorKernels.Add(total, next, total);
+                AddTouched(part, next, total);
             }
 
             AddShared(total, derivatives);
@@ -226,7 +290,16 @@ public sealed partial class CompiledModel
                         for (var part = Take(); part < _parts; part = Take())
                         {
                             var shared = results.AsSpan(part * stride, _sharedLength);
-                            shared.Clear();
+                            // The first copy becomes the total.
+                            if (part == 0)
+                            {
+                                shared.Clear();
+                            }
+                            else
+                            {
+                                ClearTouched(part, shared);
+                            }
+
                             // Two parts write to different rows of the derivatives.
                             results[(part * stride) + _sharedLength] = EvaluatePart(part, workspace.AsSpan(0, size),
                                 workspace.AsSpan(size, size), block, shared);
@@ -243,7 +316,7 @@ public sealed partial class CompiledModel
                 for (var part = 1; part < _parts; part++)
                 {
                     sum += results[(part * stride) + _sharedLength];
-                    VectorKernels.Add(total, results.AsSpan(part * stride, _sharedLength), total);
+                    AddTouched(part, results.AsSpan(part * stride, _sharedLength), total);
                 }
 
                 AddShared(total, workspace.AsSpan(size, size));
@@ -279,12 +352,19 @@ public sealed partial class CompiledModel
                 foreach (var step in _steps)
                 {
                     var output = blockValues.Slice(step.Offset, count);
-                    var left = step.Left.Values(step.Node.Left, first, count, values, blockValues);
-                    var right = step.Right.Values(step.Node.Right, first, count, values, blockValues);
-                    Step.ForwardRows(step.Node, first, left, right, output);
-                    if (step.AllowsLogOfZero)
+                    if (step.Sum is not null)
                     {
-                        Step.RefuseOverflow(step.Node, left, right, output, default, 0, count);
+                        step.Sum.Forward(first, values, blockValues, output);
+                    }
+                    else
+                    {
+                        var left = step.Left.Values(step.Node.Left, first, count, values, blockValues);
+                        var right = step.Right.Values(step.Node.Right, first, count, values, blockValues);
+                        Step.ForwardRows(step.Node, first, left, right, output);
+                        if (step.AllowsLogOfZero)
+                        {
+                            Step.RefuseOverflow(step.Node, left, right, output, default, 0, count);
+                        }
                     }
 
                     if (!IsAccepted(output, step.AllowsLogOfZero))
@@ -305,6 +385,13 @@ public sealed partial class CompiledModel
                 for (var j = _steps.Length - 1; j >= 0; j--)
                 {
                     var step = _steps[j];
+                    if (step.Sum is not null)
+                    {
+                        step.Sum.Reverse(first, blockDerivatives.Slice(step.Offset, count), values, blockValues,
+                            derivatives, blockDerivatives, shared);
+                        continue;
+                    }
+
                     if (!step.Left.Active && !step.Right.Active)
                     {
                         continue;
@@ -323,6 +410,23 @@ public sealed partial class CompiledModel
         }
 
         private int FirstBlock(int part) => (int)((long)part * _blocks / _parts);
+
+        // Nothing reads or writes the rest of the copy.
+        private void ClearTouched(int part, Span<double> copy)
+        {
+            foreach (var (offset, length) in _touched[part])
+            {
+                copy.Slice(offset, length).Clear();
+            }
+        }
+
+        private void AddTouched(int part, ReadOnlySpan<double> copy, Span<double> total)
+        {
+            foreach (var (offset, length) in _touched[part])
+            {
+                VectorKernels.Accumulate(total.Slice(offset, length), copy.Slice(offset, length));
+            }
+        }
 
         private void AddShared(ReadOnlySpan<double> total, Span<double> derivatives)
         {
@@ -357,7 +461,8 @@ public sealed partial class CompiledModel
             Operation.NormalPrior or Operation.NormalData => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand joins the distribution inputs. They must all be common to every row.
-            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData =>
+            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData
+                or Operation.GammaScaleLog or Operation.GammaScaleData =>
                 node.Right!.Length == 2,
             Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
             // The check copies the terms, so it is worth a block only with the operation that gives them.
@@ -384,13 +489,14 @@ public sealed partial class CompiledModel
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
                 or Operation.BetaProbit or Operation.BetaCloglog
                 or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
-                or Operation.InverseGammaData or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
+                or Operation.InverseGammaData or Operation.GammaScaleLog or Operation.GammaScaleData
+                or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
                 or Operation.NegativeBinomialLog or Operation.PoissonRange or Operation.Phi or Operation.LogPhi
                 or Operation.BinomialOfProbit or Operation.OrderedLogistic => 64,
             _ => 1,
         };
 
-        private enum Source
+        internal enum Source
         {
             None,
             Data,
@@ -399,12 +505,12 @@ public sealed partial class CompiledModel
             Whole,
         }
 
-        private readonly record struct BlockStep(Expr Node, int Offset, Operand Left, Operand Right,
+        private readonly record struct BlockStep(Expr Node, int Offset, Operand Left, Operand Right, RowSum? Sum,
             bool AllowsLogOfZero);
 
         // Where a block finds an operand: in the data of a constant, among the values of the block, in the same rows of a
         // whole vector, or as a whole vector that every block shares. The target is the matching place for derivatives.
-        private readonly record struct Operand(Source Source, int Offset, int Length, int Target)
+        internal readonly record struct Operand(Source Source, int Offset, int Length, int Target)
         {
             internal bool Active => Source != Source.None && Target >= 0;
 

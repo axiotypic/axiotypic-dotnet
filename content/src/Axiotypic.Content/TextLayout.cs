@@ -127,17 +127,20 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
 
     /// <summary>
     /// Writes the path of a saved file on one line, also if the line is too long. A line break would become part of a copy of the
-    /// path. The path is the text of the link, because a program cannot find out whether the terminal shows links.
+    /// path. The path is the text of the link, because a program cannot find out whether the terminal shows links. Without a link,
+    /// a path that the output cannot show as it is gives way to its address, which still leads to the file.
     /// </summary>
     private void WritePath(string path)
     {
         var shown = Show(path);
+        var address = LinkAddress.OfSavedFile(path, OperatingSystem.IsWindows());
 
         // The sequence for a link: https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda. The address is ASCII and
         // has no control character.
-        output.WriteLine(terminal.UsesEscapes && LinkAddress.OfSavedFile(path, OperatingSystem.IsWindows()) is { } address
-            ? $"\e]8;;{address}\e\\{shown}\e]8;;\e\\"
-            : shown);
+        output.WriteLine(
+            address is null ? shown
+            : terminal.UsesEscapes ? $"\e]8;;{address}\e\\{shown}\e]8;;\e\\"
+            : shown == path ? shown : address);
     }
 
     private void WriteList(ListBlock list)
@@ -195,12 +198,6 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
 
     private void WriteTable(TableBlock table)
     {
-        var notes = table.Notes.Select(note => Show(note));
-        if (table.RoundedDigits is { } digits)
-        {
-            notes = notes.Append(Show(TableNotes.Rounded(digits, options)));
-        }
-
         TableText.Write(
             new TextTable
             {
@@ -209,7 +206,10 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 AlignsEnd = [.. table.Columns.Select(column => column.Alignment is CellAlignment.End)],
                 Rows = [.. table.Rows.Select(row => (StyledText[])[.. row.Select(cell => Show(cell))])],
                 Omitted = table.Omitted is { } omitted ? (omitted.Index, Show(TableNotes.Omitted(omitted, options))) : null,
-                Notes = [.. notes],
+                Notes = [.. table.Notes.Select(note => Show(note))],
+                RoundedNote = table.RoundedDigits is { } digits
+                    ? (first, last) => table.SaysRounded(first, last) ? Show(TableNotes.Rounded(digits, options)) : default(StyledText?)
+                    : null,
                 EmptyMessage = table.EmptyText is { } text ? Show(text) : default(StyledText?),
                 DroppedColumns = table.CanDropColumns ? (count, total, isTooWide) => Show(TableNotes.Dropped(count, total, isTooWide, options)) : null,
                 MostColumns = options.MaxColumns ?? int.MaxValue,

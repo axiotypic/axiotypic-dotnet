@@ -201,13 +201,41 @@ recursion costs O(nm) time and storage for n parameters and m saved pairs. Each 
 temporary storage from the array pool. The initial vector is copied. Never retain references to the callback buffers.
 
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
-`0.9`. A summed loss can round up slightly even when the gradient has almost vanished. If the predicted decrease and
-absolute change are both within `2^-46 * abs(previous loss)`, a trial can also pass the decrease test by halving the
-gradient infinity norm. The curvature condition still applies.
+`0.9`. Near the minimum, the rounding error of a summed loss can be larger than the change from one step to the next. If
+the predicted decrease is within `2^-46 * abs(previous loss)` and the absolute change is within
+`2^-40 * abs(previous loss)`, the search uses the slopes at the two ends of the step instead of the two losses. For a
+quadratic loss, half the sum of those slopes times the step is the exact change. The curvature condition still applies.
+If the computed loss rises, the search also evaluates the point halfway along the step. It keeps the step only if the
+three slopes together show a decrease. That extra call counts toward `MaxEvaluations`.
 
-A loss with more rounding error than that can end the search with `LineSearchFailed` or `Stagnation` close
-to the minimum. First look for cancellation in the loss, for example between correlated predictors, and
-remove it. If the gradient is still more accurate than the loss, search again from the last point x₀ with
+A long sum with many equal terms, such as the loss for one yes-or-no predictor, can have a larger rounding error. So near
+the end of a search both limits are `2^-30 * abs(previous loss)`. The end is when the predicted decrease is at most
+`2^-10` of the decrease since the initial point. If the computed loss rises on a step that needs these wider limits, its
+three slopes must also lie close to a straight line. A search that starts very close to the minimum has little decrease
+to compare with, so it can still fail on such a loss.
+
+The gradient has rounding error too. If that error is above `GradientTolerance`, the search seldom converges. It stops
+with `Stagnation` after 100 steps judged by their slopes without progress. Progress is a new smallest gradient norm. A
+fall in the computed loss counts too, unless the loss has risen since that norm was reached, because noise can also
+lower it. The last point can still be close to the minimum. Sum the gradient more accurately, or raise the tolerance.
+
+The rounding error of a plain sum grows with the number of terms. If it changes the loss by more than these limits, the
+search can end with `LineSearchFailed` or `Stagnation` close to the minimum. First look for cancellation in the loss and
+remove it. For a long sum, or one whose terms have both signs, keep what each addition loses and add it at the end:
+
+```csharp
+double sum = 0, lost = 0;
+foreach (var term in terms)
+{
+    var next = sum + term;
+    lost += Math.Abs(sum) >= Math.Abs(term) ? sum - next + term : term - next + sum;
+    sum = next;
+}
+
+var loss = sum + lost;
+```
+
+If the loss still has too much error but the gradient does not, search again from the last point x₀ with
 gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is the change in a quadratic, so
 it is only valid near the minimum. Reject a trial if its true loss rises by more than the rounding error. The
 [mixed-model solver](../site/guides/regression/limits-of-mixed-models.qmd#derivatives-and-rounding) does this.
@@ -227,13 +255,42 @@ the search. The extra trials count toward `MaxEvaluations`.
 | `GradientTolerance` | 1e-6 | Stop when the largest absolute gradient component is at most this value |
 | `MaxIterations` | 1,000 | Limit on accepted steps |
 | `MaxEvaluations` | 10,000 | Total objective calls including the start and rejected trials |
-| `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction |
+| `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction, without the midpoints |
+| `InitialStep` | `null` | Largest change in any parameter on the first trial. `null` uses 1, or the absolute value of the parameter with the steepest slope if that is larger |
 
 Supply a nonempty, finite starting vector. Use consistent scales for the parameters and choose a gradient tolerance
 appropriate to the units and magnitude of the loss. For maximum likelihood estimation, minimize the negative log
 likelihood and supply its gradient. Fit positive parameters in log coordinates when appropriate and apply the
 chain rule. For a nonconvex loss, compare several starting points. A small gradient alone cannot distinguish a
 local minimum from a saddle point.
+
+### Choose the first step
+
+`Converged` means that the gradient is small, not that the point is a minimum. The gradient is also small where the loss
+is level. If the nearest minimum is much narrower than the first step, the search can jump over it and stop on level
+ground. Set `InitialStep` to no more than about the width of the narrowest minimum that matters, in the units of the
+parameters:
+
+```csharp
+// The loss is about 1 on the left and 0.5 on the right of a narrow valley near 0.1.
+static double Valley(ReadOnlySpan<double> point, Span<double> gradient)
+{
+    var z = (point[0] - 0.1) / 0.05;
+    var valley = 5 * Math.Exp(-0.5 * z * z);
+    var step = 1 / (1 + Math.Exp(-(point[0] - 0.1) / 0.02));
+    gradient[0] = valley * z / 0.05 - 0.5 * step * (1 - step) / 0.02;
+    return 1 - 0.5 * step - valley;
+}
+
+var missed = Lbfgs.Minimize(Valley, [-0.05]); // Converged at 0.95, where the loss is 0.5
+var found = Lbfgs.Minimize(Valley, [-0.05], new() { InitialStep = 0.01 }); // Converged at 0.103, where it is -4.26
+```
+
+The same length applies if the solver drops its saved pairs and tries steepest descent again. A short first step costs
+little, because each trial doubles the last until the search has gone far enough. But it can double at most 39 times with
+the default `MaxLineSearchEvaluations`. A length below about `1e-10` of the distance to the minimum can therefore fail
+with `LineSearchFailed`. Later steps can still be long, so a short first step does not ensure that the search finds the
+nearest minimum. L-BFGS-B uses the option in the same way, but keeps every parameter within its bounds.
 
 ### Set the gradient to zero with `Fill`
 
@@ -493,7 +550,7 @@ Invalid arguments throw before the search begins. Exceptions from callbacks prop
 | `InvalidBracket` | The endpoint values have the same nonzero sign. Supply a bracket containing a sign change. |
 | `NonFiniteValue` | A scalar search reports the offending sample. Vector solvers stop on invalid starting evaluations and can retry invalid trial steps. |
 | `LineSearchFailed` | L-BFGS or L-BFGS-B exhausted its line search budget without finding an acceptable step. Check the gradient, the objective's domain and its rounding error. |
-| `Stagnation` | The solver cannot make further representable progress. |
+| `Stagnation` | The solver cannot make further representable progress. L-BFGS and L-BFGS-B also report this if rounding error keeps the gradient above the tolerance. |
 | `NotStarted` | A default-initialized scalar result. |
 
 On a budget limit the minimizer reports the best sample seen and the root solver reports

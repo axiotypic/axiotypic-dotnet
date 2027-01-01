@@ -91,7 +91,30 @@ public sealed class ProcessEndingTests
         var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => run.InTime());
 
         Assert.False(exception.Result.IsStopIncomplete);
+        // Nothing was captured, so nothing is missing.
+        exception.Result.EnsureCompleteOutput();
         await TestProgram.AssertEndedAsync(Directory.GetFiles(directory.FullName).Select(file => int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture)));
+    }
+
+    // Windows shows the exit code before it has taken back the memory. The libraries of the program are open until then.
+    [Fact]
+    public async Task A_run_waits_until_the_program_has_ended()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows shows the exit code before the program has ended.");
+        SafeProcessHandle? program = null;
+
+        // The run cannot return before the line is dealt with, so the number still belongs to the program.
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["id", "fill:1024"])
+        {
+            OnLine = line => program = SafeProcessHandle.Open(TestProgram.Id(line.Content)),
+        });
+
+        using (program)
+        {
+            Assert.True(program!.TryWaitForExit(TimeSpan.Zero, out _));
+        }
+
+        Assert.Equal(0, result.ExitCode);
     }
 
     // Windows takes a while to end a program that has a lot of memory, and closes its files in that time.
@@ -182,6 +205,7 @@ public sealed class ProcessEndingTests
         Assert.EndsWith("\ndone", result.StandardOutput, StringComparison.Ordinal);
         Assert.Equal("warning", result.StandardError);
         Assert.False(result.IsOutputIncomplete);
+        result.EnsureCompleteOutput();
     }
 
     [Fact]
@@ -208,6 +232,8 @@ public sealed class ProcessEndingTests
         Assert.Single(result.Lines);
         Assert.True(result.IsOutputIncomplete);
         Assert.False(result.IsStopIncomplete);
+        result.EnsureSuccess();
+        Assert.Same(result, Assert.Throws<ProcessOutputIncompleteException>(result.EnsureCompleteOutput).Result);
     }
 
     // The system can give the number of a program that has ended to another one, while the run waits for what it left behind.
@@ -239,6 +265,7 @@ public sealed class ProcessEndingTests
         Assert.False(result.IsStopIncomplete);
         // It could have written more.
         Assert.True(result.IsOutputIncomplete);
+        Assert.Throws<ProcessOutputIncompleteException>(result.EnsureCompleteOutput);
         await TestProgram.AssertEndedAsync(TestProgram.Ids(result));
     }
 
@@ -568,6 +595,48 @@ public sealed class ProcessEndingTests
         Assert.True(exception.Result.IsOutputIncomplete);
         Assert.Equal(3, exception.Result.ExitCode);
         Assert.Equal("The run of /bin/sh was canceled. The program, or something that it started, could not be stopped and may still be running.", exception.Message);
+        Assert.Throws<ProcessFailedException>(exception.Result.EnsureSuccess);
+        Assert.Throws<ProcessOutputIncompleteException>(exception.Result.EnsureCompleteOutput);
+    }
+
+    [Fact]
+    public async Task A_success_says_what_could_not_be_stopped()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
+        using var cancellation = new CancellationTokenSource();
+        // As above, but the program succeeds. It writes its own number first, so that the run is canceled only after it has ended.
+        string[] arguments = ["-c", "echo id $$; setsid sh -c 'echo id $$; sleep 30' & exit 0"];
+        var hasEnded = false;
+
+        var result = await s_runner.RunAsync(
+            new ProcessCommand("/bin/sh", arguments)
+            {
+                StopTimeout = TimeSpan.FromMilliseconds(300),
+                OnLine = line =>
+                {
+                    if (hasEnded)
+                    {
+                        cancellation.Cancel();
+                        return;
+                    }
+
+                    TestProgram.WaitUntilEnded(line.Content);
+                    hasEnded = true;
+                },
+            },
+            cancellation.Token).InTime();
+
+        var ids = TestProgram.Ids(result);
+        Assert.Equal(2, ids.Count);
+        using var left = Process.GetProcessById(ids[1]);
+        left.Kill(entireProcessTree: true);
+        Assert.True(result.IsStopIncomplete);
+        result.EnsureSuccess();
+        var incomplete = Assert.Throws<ProcessOutputIncompleteException>(result.EnsureCompleteOutput);
+        Assert.Same(result, incomplete.Result);
+        Assert.Equal(
+            "The output of /bin/sh may be incomplete, because the run was stopped. The program, or something that it started, could not be stopped and may still be running.",
+            incomplete.Message);
     }
 
     // The reading then waits for the caller, so it does not show that something else holds the output open.
@@ -660,7 +729,9 @@ public sealed class ProcessEndingTests
 
         (await RunAsync(command)).EnsureSuccess();
         var captured = (await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)).Trim();
-        (await s_runner.RunInTerminalAsync(command, TestContext.Current.CancellationToken).InTime()).EnsureSuccess();
+        var result = await s_runner.RunInTerminalAsync(command, TestContext.Current.CancellationToken).InTime();
+        result.EnsureSuccess();
+        result.EnsureCompleteOutput();
         var inTerminal = (await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)).Trim();
 
         Assert.NotEqual(own, captured);

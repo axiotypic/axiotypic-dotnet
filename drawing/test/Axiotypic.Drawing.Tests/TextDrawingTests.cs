@@ -166,7 +166,7 @@ public class TextDrawingTests
         var minus = Line("−", DejaVuSans.Regular, 32);
         var origin = new PointD(2 + (5.0 / 64), 16 + (7.0 / 64));
         var label = Build(builder => builder.DrawText(minus, origin, Colors.Black));
-        var turn = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(12, 2));
+        var turn = Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(12, 2));
         var page = new PictureBuilder(new SizeD(12, 32));
         page.DrawPicture(label, turn, new(10.25, 3, 17.75, 3.5));
         var picture = page.Build();
@@ -221,8 +221,8 @@ public class TextDrawingTests
             builder.DrawText(small, new(10, 20), Colors.Black);
             builder.DrawText(small, new(10, 40), Colors.Blue);
             builder.DrawText(large, new(60, 40), Colors.Black);
-            builder.DrawPicture(child, Affine2D.Translation(200, 0));
-            builder.DrawPicture(child, Affine2D.Translation(240, 0));
+            builder.DrawPicture(child, Affine2D.CreateTranslation(200, 0));
+            builder.DrawPicture(child, Affine2D.CreateTranslation(240, 0));
         })));
 
         Assert.Equal(2, Definitions(root).Length);
@@ -472,7 +472,9 @@ public class TextDrawingTests
         // An axis title that reads upward. In font units, the box of A runs from 16 to 1384 across and 0 to 1493 up. At
         // size 20.48 a unit is 0.01. A quarter turn to the left sends (x, y) to (y, -x).
         var label = Build(builder => builder.DrawText(Line("A", DejaVuSans.Regular, 20.48), new(0, 0), Colors.Black));
-        var place = Affine2D.Scaling(scale).Then(Affine2D.RotationDegrees(-90)).Then(Affine2D.Translation(60, 50));
+        var place = Affine2D.CreateScale(scale)
+            .Then(Affine2D.CreateRotationDegrees(-90))
+            .Then(Affine2D.CreateTranslation(60, 50));
 
         var marks = Read(builder => builder.DrawPicture(label, place));
 
@@ -635,7 +637,7 @@ public class TextDrawingTests
         var picture = Build(builder =>
         {
             Draw(builder, "first");
-            builder.DrawPicture(child, Affine2D.RotationDegrees(90).Then(Affine2D.Translation(200, 0)));
+            builder.DrawPicture(child, Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(200, 0)));
             Draw(builder, "fourth");
             builder.DrawPicture(child, Affine2D.Identity);
             Draw(builder, "first");
@@ -681,7 +683,7 @@ public class TextDrawingTests
         var root = Parse(Write(Build(builder =>
         {
             builder.DrawPicture(before, Affine2D.Identity);
-            builder.DrawPicture(after, Affine2D.Translation(100, 0));
+            builder.DrawPicture(after, Affine2D.CreateTranslation(100, 0));
         })));
 
         Assert.Equal(["first", "first", "second"], root.Descendants(Svg("title")).Select(title => title.Value));
@@ -701,8 +703,8 @@ public class TextDrawingTests
         {
             return Build(builder =>
             {
-                builder.DrawPicture(picture, Affine2D.Translation(10, 20));
-                builder.DrawPicture(picture, Affine2D.Translation(10, 40));
+                builder.DrawPicture(picture, Affine2D.CreateTranslation(10, 20));
+                builder.DrawPicture(picture, Affine2D.CreateTranslation(10, 40));
             });
         }
 
@@ -733,7 +735,7 @@ public class TextDrawingTests
             picture = Build(builder =>
             {
                 builder.DrawPicture(half, Affine2D.Identity);
-                builder.DrawPicture(half, Affine2D.Translation(1, 0));
+                builder.DrawPicture(half, Affine2D.CreateTranslation(1, 0));
             });
             if (i == 3)
             {
@@ -830,7 +832,7 @@ public class TextDrawingTests
         var label = Build(builder => builder.DrawText(Line("AV", s_noto, size), new(0, 0), Colors.Black));
 
         var marks = Read(builder =>
-            builder.DrawPicture(label, Affine2D.Scaling(scale).Then(Affine2D.Translation(50, 40))));
+            builder.DrawPicture(label, Affine2D.CreateScale(scale).Then(Affine2D.CreateTranslation(50, 40))));
 
         AssertBoxes(expected.Select(glyph => glyph.At(50, 40, 0.02)), marks);
     }
@@ -887,7 +889,7 @@ public class TextDrawingTests
         var title = new PictureBuilder(new(0, 0));
         title.DrawText(name, new(0, 0), Colors.Black);
         var chart = new PictureBuilder(new(page.Width, page.Height));
-        chart.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90).Then(Affine2D.Translation(30, 200)));
+        chart.DrawPicture(title.Build(), Affine2D.CreateRotationDegrees(-90).Then(Affine2D.CreateTranslation(30, 200)));
 
         // In font units of 1/128, the ink runs from -6 to 11713 + 113 + 1038 along the line, 1638 up and 426 down.
         var ink = chart.Build().InkBounds!.Value;

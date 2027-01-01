@@ -18,7 +18,7 @@ public sealed class ModelScopeTests
             "get_Root" or nameof(Model.Compile) or nameof(Model.Sample) or nameof(Model.SamplePrior)
             or nameof(Model.FindBestFit) or nameof(Model.CheckDerivatives) or nameof(Model.CompareChains)
             or nameof(Model.CheckPredictions) or nameof(Model.CheckStatistics) or nameof(Model.CheckSuppliedStatistics)
-            or nameof(Model.LogLikelihood) or nameof(Model.LogPrior) or nameof(Model.Sensitivity)
+            or nameof(Model.CheckSurvival) or nameof(Model.LogLikelihood) or nameof(Model.LogPrior) or nameof(Model.Sensitivity)
             or nameof(Model.RefitFlagged) or nameof(Model.LeaveOut) or nameof(Model.CrossValidate)
             or nameof(Model.ValidateForecasts) or nameof(Model.ValidateForecastsAt)
             or nameof(Model.PredictExpectedResponse) or nameof(Model.Simulate) or nameof(Model.Calculate)

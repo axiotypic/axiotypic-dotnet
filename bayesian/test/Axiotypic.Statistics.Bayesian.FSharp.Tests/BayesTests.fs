@@ -70,7 +70,16 @@ let ``Predictive intervals and randomized percentiles use each row's trials and 
             for bound, p in [ interval.Lower, 0.125; interval.Upper, 0.875 ] do
                 Assert.True(probability (fun x -> x < bound) < p)
                 Assert.True(probability (fun x -> x <= bound) >= p)
-        Assert.Equal(CredibleInterval(0., 0., 1.), intervals[2])
+        let atZero =
+            CredibleInterval(
+                0.,
+                0.,
+                1.,
+                Level = 0.75,
+                Kind = SummaryInterval.Central,
+                QuantileMethod = Axiotypic.Statistics.QuantileMethod.InvertedCdf
+            )
+        Assert.Equal(atZero, intervals[2])
 
 [<Fact>]
 let ``A grouped predictive gap keeps ties weights and both joint draw indices`` () =
@@ -1182,6 +1191,26 @@ let ``Saved proportions refuse categories with other keys`` () =
     Assert.Throws<ArgumentException>(fun () -> texts.PredictExpectedResponse(loaded) |> ignore) |> ignore
 
 [<Fact>]
+let ``A table refuses cells that group keys name but accepts their names`` () =
+    let children = GroupIndex.Create(Series.Create([| 7; 8 |], name = "child"), [| 7; 8 |])
+    let side = Dimension.ForGroups children
+    let inner = bayes { let! _ = zeroSumTable "p" side side 1. in return () } |> build
+    let cells = nonNull (inner.SamplePrior(5, 1UL).["p"].Dimension)
+    let names = Dimension(cells.Name, nonNull cells.ElementNames)
+    let prior = dirichlet (Array.replicate 4 (Expr.FromDouble 1.))
+
+    let check name (declare: Dimension -> Model) =
+        let error = Assert.Throws<ArgumentException>(fun () -> declare cells |> ignore)
+        Assert.Equal(name, error.ParamName)
+        declare names |> ignore
+
+    check "dimension" (fun cells -> bayes { let! _ = proportionsBy "q" children cells prior in return () } |> build)
+    check "rows" (fun cells -> bayes { let! _ = zeroSumTable "q" cells side 1. in return () } |> build)
+
+    check "columns" (fun cells ->
+        bayes { let! _ = zeroSumTableWith "q" side cells 1. ZeroSumCoordinates.EffectScale in return () } |> build)
+
+[<Fact>]
 let ``Category counts keep rows together for fitting and prediction`` () =
     let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
     let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
@@ -1336,7 +1365,7 @@ let ``Gamma and Student priors and overdispersed counts work in a fit and an upd
     let updated = batch.Update()
     let means = batch.PredictExpectedResponse updated
     Assert.Equal(1. / updated["rate"].Draws()[0], means["wait"].Draws()[0], 12)
-    Assert.Equal<float>(fit["mean"].Draws(), means["events"].Draws())
+    Assert.Equal<float>(fit["mean"].Draws(), means["events"].Draws 0)
 
 [<Fact>]
 let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
@@ -1504,8 +1533,8 @@ let ``A uniform scale keeps its bounds through fitting, prediction, reload and u
     stream.Position <- 0L
     let loaded = ParameterDraws.Load<Posterior> stream
     Assert.Equal<float>(fit["sigma"].Draws(), loaded["sigma"].Draws())
-    Assert.All(model.PredictExpectedResponse(loaded).["offset"].Draws(), (fun x -> Assert.Equal(1., x)))
-    Assert.Equal<float>(model.Simulate(fit, 25UL).["height"].Draws(), model.Simulate(loaded, 25UL).["height"].Draws())
+    Assert.All(model.PredictExpectedResponse(loaded).["offset"].Draws 0, (fun x -> Assert.Equal(1., x)))
+    Assert.Equal<float>(model.Simulate(fit, 25UL).["height"].Draws 0, model.Simulate(loaded, 25UL).["height"].Draws 0)
 
     let batch = loaded.BeginUpdate()
     let sigma = batch.Retain "sigma"
@@ -1547,8 +1576,8 @@ let ``Any continuous distribution describes data, outcomes and scores in a fit a
     batch.Observe("more", Beta(known, Expr.FromDouble 4.), ReadOnlySpan<float>([| 0.3 |]))
     batch.Outcome("next", HalfNormal(known), 2)
     let updated = batch.Update()
-    Assert.All(batch.Simulate(updated, 13UL).["next"].Draws(), (fun x -> Assert.True(x >= 0.)))
-    let means = batch.PredictExpectedResponse(updated).["next"].Draws()
+    Assert.All(batch.Simulate(updated, 13UL).["next"].Draws 0, (fun x -> Assert.True(x >= 0.)))
+    let means = batch.PredictExpectedResponse(updated).["next"].Draws 0
     Assert.Equal(sqrt (2. / Math.PI) * updated["size"].Draws()[3], means[3], 12)
 
     let outside = observeValues "shares" (Beta(2., 2.)) [| 0.5; 1. |]

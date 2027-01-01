@@ -129,6 +129,17 @@ match TextLayout.TrySingleLine(label, style) with
         printfn "%A at %d, length %d" diagnostic.Code diagnostic.Start diagnostic.Length
 ```
 
+To let the caller stop the work, pass a cancellation token after the style. Both methods then throw an
+`OperationCanceledException`, which is not a diagnostic. The style stays usable.
+
+```csharp
+var isSet = TextLayout.TrySingleLine(label, style, cancellationToken, out var line, out var diagnostics);
+```
+
+```fsharp
+let isSet, line, diagnostics = TextLayout.TrySingleLine(label, style, cancellationToken)
+```
+
 ### Languages and features
 
 A style can name the language of its text and turn font features on or off. This one asks for the Serbian letter
@@ -178,6 +189,9 @@ configured byte limit before committing to large allocations. Represent a font i
 identity, collection index and, in later releases, normalized variation coordinates. Never key a
 glyph by family name or by its numeric ID alone. Avoid retaining a large document through a tiny
 text slice. A finished line owns the relevant text and holds references to its resolved faces.
+
+A style never changes. `style.WithSize(size)` makes one with the same settings at another size, and keeps nothing that
+layout stored for the old size. It returns the same style if the size is equal.
 
 ## Coordinates and metrics
 

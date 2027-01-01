@@ -13,7 +13,7 @@ const double Normal975 = 1.959963984540054;
 
 // The four groups have proportions 4/20, 32/80, 56/80 and 16/20. The fractions follow from those counts, and R agrees.
 var comparison = TutoringStudy.Compare();
-var tutoring = comparison.FitGlm();
+var tutoring = comparison.FitLogistic();
 var error = Math.Sqrt(173.0 / 32000);
 tutoring.Fit.GetFitOrThrow();
 Labels(tutoring.Summary, "All 200 training rows, equally weighted");
@@ -24,6 +24,20 @@ Near(error, tutoring.StandardError, 1e-12);
 Check(tutoring.Summary[2].Interval == EffectInterval.Confidence, "The difference has a confidence interval.");
 Near(0.15 - Normal975 * error, tutoring.Summary[2].Lower, 1e-12);
 Near(0.15 + Normal975 * error, tutoring.Summary[2].Upper, 1e-12);
+
+// The original entry point gives the same estimate, and a canceled token stops the new one.
+Check(comparison.FitGlm().StandardError == tutoring.StandardError, "Both entry points fit the same model.");
+var canceled = new CancellationToken(canceled: true);
+try
+{
+    comparison.FitLogistic(canceled);
+    throw new InvalidOperationException("The fit must stop.");
+}
+catch (OperationCanceledException stopped)
+{
+    Check(stopped.CancellationToken == canceled, "The exception holds the caller's token.");
+    Console.WriteLine("Stopped a canceled fit");
+}
 
 // Twelve scores. The means of the four groups are 40, 50, 70 and 66, and lm in R gives the same interval.
 var builder = new DagBuilder();

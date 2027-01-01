@@ -130,9 +130,46 @@ At a terminal, text fits the available width where possible. A frame shows up to
 six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows`, `MaxColumns`
 and `MaxDigits` to `null` so the frame keeps all rows, columns and digits.
 
-HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also saves each
-figure as a temporary HTML page and prints its path. The page can contain private data. Delete it when you finish with
-it. If making or writing the text fails, or the command is canceled first, the writer deletes the pages that it saved.
+HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also
+[saves each figure](#choose-whether-to-save-figures) as a temporary HTML page and prints its path.
+
+### Choose whether to save figures
+
+A saved page can contain private data. If your tool handles confidential data, or must leave no files behind, set `Files`
+to `Never`. The text then has only the title and description of each figure, and the image is not made.
+
+```csharp
+var results = new ResultWriter<Report>
+{
+    Content = (report, options) => options.GetContent(report),
+    Files = SavedFiles.Never,
+};
+```
+
+```fsharp
+let results =
+    ResultWriter<Report>(Content = (fun report options -> options.GetContent report), Files = SavedFiles.Never)
+```
+
+| `Files` | When text output saves a figure |
+| --- | --- |
+| `AtTerminal`, the default | Only if the text goes to a terminal |
+| `Always` | Also if the text is redirected or in memory. The path is then part of the redirected text |
+| `Never` | Not at all |
+
+This setting changes only text. Markdown, HTML and JSON save no files.
+
+- **If a page cannot be saved, the write still succeeds.** The text then has `The figure could not be saved.` and the
+  reason in place of the path. A script that reads the path must allow for this. An error while the image is made reaches
+  your command.
+- **The path can be an address.** This happens if the output has no links and cannot show the path exactly, for example
+  because its encoding lacks a character. The text then has an address such as `file:///tmp/caf%C3%A9/counts.html`. In
+  .NET, `new Uri(address).LocalPath` gives the path.
+- **After a successful write, the pages are yours.** The writer never deletes them, even if your command fails later. Delete
+  them, or tell your users to, when nobody needs them.
+- **After an error or a cancellation, the writer tries to delete the pages that it saved.** A page can stay if the system
+  refuses to delete it, or if the process ends first. You get the original error, and nothing reports the page that
+  stayed. If no page may ever reach the disk, use `Never`.
 
 ## Write a result
 
@@ -442,10 +479,88 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 
 ## Show progress
 
-Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Give it a function that reads the latest counts.
-The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
-uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package. A tool can supply any counts
-that are safe to read on another thread.
+Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Use `StartCounter` to show one `ProgressCounter`, or
+`Start` with a function that reads several counts. The display stops when you dispose it.
+
+### Show one count
+
+In a loop, call `Increment` as each item finishes. `using` clears the display before you write the result.
+
+```csharp
+var counter = new ProgressCounter("Files", files.Length);
+var bytes = 0L;
+using (ProgressDisplay.StartCounter(parsed, counter))
+{
+    foreach (var file in files)
+    {
+        bytes += new FileInfo(file).Length;
+        counter.Increment();
+    }
+}
+
+parsed.InvocationConfiguration.Output.WriteLine(bytes);
+```
+
+```fsharp
+let counter = ProgressCounter("Files", int64 files.Length)
+let mutable bytes = 0L
+
+do
+    use _ = ProgressDisplay.StartCounter(parsed, counter)
+
+    for file in files do
+        bytes <- bytes + FileInfo(file).Length
+        counter.Increment()
+
+parsed.InvocationConfiguration.Output.WriteLine bytes
+```
+
+A `ProgressCounter` is also an `IProgress<long>`. Pass it to a method that reports how many it has finished so far. The
+method needs no reference to this package. `CopyAsync` here is your own.
+
+```csharp
+var counter = new ProgressCounter("Bytes", source.Length);
+using (ProgressDisplay.StartCounter(parsed, counter))
+{
+    await CopyAsync(source, target, counter, cancellationToken);
+}
+```
+
+```fsharp
+let counter = ProgressCounter("Bytes", source.Length)
+
+do!
+    task {
+        use _ = ProgressDisplay.StartCounter(parsed, counter)
+        do! copyAsync source target counter token
+    }
+```
+
+| Call | What it does to the count |
+| --- | --- |
+| `Report(10)` | Sets it to 10. A second `Report(10)` leaves it at 10. |
+| `Increment(2)` | Adds 2. `Increment()` adds 1. |
+
+- Use one of the two for each counter. If a method reports the whole count, do not add to it as well, because its next
+  report replaces what you added.
+- Several threads can share a counter. Every `Increment` counts. Of several calls to `Report`, the last to arrive wins,
+  even if its count is lower, so parallel workers should call `Increment`.
+- Leave out the total if you do not know it. The display then shows the count without a bar. Set `Total` when you find
+  out, for example from the header of a file.
+- After the display stops, the counter still counts, but nothing shows it.
+- For a method that takes another type, such as `IProgress<int>`, write a class whose `Report` calls the counter's.
+  Avoid `Progress<T>` with whole counts. In a console program it passes each report to the thread pool, where an older
+  one can arrive last.
+
+The [CountProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/CountProgress)
+has a loop, a method and two parallel tasks with a row each.
+
+### Show several counts
+
+Pass `Start` a function that returns one `ProgressStep` for each row. For counters of your own, that is
+`() => [low.Read(), high.Read()]`. You can also read counts that a library keeps, if they are safe to read on another
+thread. The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
+uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package.
 
 In C#, pass the same `progress` to the calculation and to the function that the display calls.
 
@@ -487,6 +602,8 @@ let result =
 do! writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, token)
 ```
 
+### What the display shows
+
 The display waits a quarter of a second before reading. At a terminal it draws at most ten times a second.
 Each row shows the count and elapsed minutes and seconds. With a positive total and enough room, it adds a bar.
 It never predicts the finish time. Even after the last replicate the calculation still has to find the interval.
@@ -504,8 +621,9 @@ Replicates  [###############---------------]   50%  2,000 of 4,000  0:12
   Text that goes straight to `Console.Error` gets mixed up with the rows.
 - Call `display.WriteLine("Finished the first batch.")` for a message that matters only while the display runs. It
   escapes control characters. After the display stops, including on cancellation, this call does nothing.
-- Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the
-  result yourself, dispose the display first. The runner also clears it before reporting errors or cancellation.
+- Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the result
+  yourself, dispose the display first. `using` and `await using` do the same. The runner also clears it before reporting
+  errors or cancellation.
 
 Redirected standard error and `TERM=dumb` get plain lines after the initial delay and then at most once every
 30 seconds. Set `writeToLog: false` in C# or `writeToLog = false` in F# to omit these updates. The check for a
@@ -558,11 +676,50 @@ With no option and both standard input and standard error connected to a termina
 Only `y` and `yes`, ignoring case, mean yes. An empty line, any other text and the end of input mean no. Ctrl+C
 stops the wait. End the command then, because the console can still be reading that line.
 
-If either stream is redirected, `AskAsync` throws a `ConfirmationRequiredException` by default. The runner shows only
-its message, such as `Cannot ask for confirmation without a terminal. Pass --yes to proceed.`, and returns
-`FailureExitCode`. You need not list the exception in `IsExpected`. To preserve existing scripts, a tool can pass
-`allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the action without a question or
-an option whenever input or error is redirected. Redirecting just the result still leaves the question in place.
+### When the command cannot ask
+
+If you omit the option and either stream is redirected, nobody can see the question or answer it. An error writer of
+your own counts as redirected. Redirecting just the result still leaves the question in place. Pass a
+`NonInteractiveConfirmation` to choose what happens:
+
+| Value | Without the option or a terminal |
+| --- | --- |
+| `RequireExplicitYes`, the default | `AskAsync` throws a `ConfirmationRequiredException` |
+| `Decline` | `AskAsync` returns `false` and writes nothing |
+| `AssumeYes` | `AskAsync` returns `true` and writes nothing |
+
+```csharp
+var agreed = await Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmation.Decline, token);
+```
+
+```fsharp
+let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmation.Decline, token)
+```
+
+For the exception, the runner shows only its message, such as
+`Cannot ask for confirmation without a terminal. Pass --yes to proceed.`, and returns `FailureExitCode`. You need not
+list the exception in `IsExpected`. With `Decline`, say what the command skipped, because the user sees no question. Choose
+`AssumeYes` only for an action that is safe without consent, or to keep existing scripts working.
+
+An explicit option always comes first, so `--yes=false` declines even with `AssumeYes`.
+
+An overload takes a Boolean, `allowNonInteractive`, in place of the value. `false` means `RequireExplicitYes` and `true`
+means `AssumeYes`. A call that leaves out both, or passes a bare `default` in C#, uses the Boolean.
+
+### Answer the questions from your own code
+
+Pass a reader to `RunAsync`, before the writers. It tells the runner that someone can answer, so the command asks whatever
+the writers are and even if the console is redirected. This lets a [test](#test-a-command-line) or a program with its own
+window answer.
+
+- Each question takes one line. The end of the input means no.
+- `NonInteractiveConfirmation` does not apply, because the command can ask.
+- `Console.In` is the exception. If you pass it, the command asks only when standard input and standard error are both a
+  terminal, as without a reader. Text from a pipe then cannot give consent. If you set `Console.InputEncoding`, do so
+  before you get `Console.In`, because .NET then replaces that reader.
+- The runner does not dispose the reader. After a cancellation, a read can still be in progress when the run returns. Do
+  not use the reader again then.
+- A command that reads `Console.In` itself does not get the reader.
 
 ## How a run ends
 
@@ -634,7 +791,8 @@ pipe has stopped reading. After a cancellation this cannot hold up the exit code
 
 - The command has `CancellationTimeout` to end, even if it is itself waiting to write.
 - The runner then has one second to clear the display and write the last message. If the writer still blocks, the run
-  returns the same exit code without that message. With the default limit, the run ends within about 16 seconds.
+  returns the same exit code without that message. With the default limit, the run ends within about 16 seconds. The
+  second starts when the runner's own thread gets a processor, so a busy computer does not lose the message.
 - With `Timeout.InfiniteTimeSpan`, a command that waits to write can wait for good. Only the last second has a limit.
 
 The runner writes its notice and its last message in order. It leaves out a notice that is out of date by the time the
@@ -644,9 +802,9 @@ A write that has begun cannot be stopped. It can end after `RunAsync` has return
 then stay on the screen. The runner and the display start no other write after that, so you can dispose a writer of your
 own. The write in progress may then fail, and the runner ignores that. A command that did not end in time can still write.
 
-`DisposeAsync` of a `ProgressDisplay` waits for a write in progress, and so does everything that the command writes to
-`parsed.InvocationConfiguration.Error`. Without a cancellation the runner waits for the writer too. Canceling the caller's
-token once the command has ended does not shorten a wait that has already begun.
+Disposing of a `ProgressDisplay` waits for a write in progress, and so does everything that the command writes to
+`parsed.InvocationConfiguration.Error`. Without a cancellation the runner waits for the writer too. Canceling the
+caller's token once the command has ended does not shorten a wait that has already begun.
 
 ### Cancel from your own code
 
@@ -768,6 +926,33 @@ var exitCode = await Tool.Create().RunAsync(["count", "missing.txt"], output, er
 Assert.Equal(3, exitCode);
 Assert.Empty(output.ToString());
 Assert.StartsWith("Could not find file", error.ToString());
+```
+
+To test a command that [asks](#ask-before-an-action), pass the answers in a reader before the writers. This runs the `clean`
+command from that section:
+
+```csharp
+using var input = new StringReader("no\n");
+using var output = new StringWriter();
+using var error = new StringWriter();
+
+var exitCode = await Tool.Create().RunAsync(["clean"], input, output, error);
+
+Assert.Equal(2, exitCode);
+Assert.Empty(output.ToString());
+Assert.Equal("Delete the cache? [y/N] ", error.ToString());
+```
+
+```fsharp
+use input = new StringReader "no\n"
+use output = new StringWriter()
+use error = new StringWriter()
+
+let exitCode = Tool.create().RunAsync([| "clean" |], input, output, error).GetAwaiter().GetResult()
+
+Assert.Equal(2, exitCode)
+Assert.Empty(output.ToString())
+Assert.Equal("Delete the cache? [y/N] ", error.ToString())
 ```
 
 ## Divide a large tool into groups

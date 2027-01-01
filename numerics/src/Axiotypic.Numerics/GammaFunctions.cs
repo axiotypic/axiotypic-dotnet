@@ -13,6 +13,7 @@ internal static class GammaFunctions
     // A Debug build allocates each time it uses a span of constants. Read the coefficients only once.
     private static readonly double[] s_stirling = DistributionCoefficients.ScaledStirlingError.ToArray();
     private static readonly double[] s_digamma = DistributionCoefficients.ScaledDigammaError.ToArray();
+    private static readonly double[] s_logGammaRatio = DistributionCoefficients.LogGammaRatio.ToArray();
 
     // The odd reciprocals from 1/3.
     private static readonly double[] s_oddReciprocals =
@@ -79,6 +80,14 @@ internal static class GammaFunctions
     /// <summary>Gets <c>ln Γ(z)</c> for a positive argument, or NaN for any other.</summary>
     public static double LogGamma(double z)
     {
+        if (z is >= 0.5 and <= 3.0)
+        {
+            // The logarithm is zero at 1 and 2, where Stirling's formula would subtract nearly equal numbers. Multiply by
+            // the distances from the zeros, which are exact nearby. Adding zero turns the -0 at a zero into 0.
+            var ratio = EvenOddPolynomial((1.0 / (z + 1.25)) - 0.4, s_logGammaRatio);
+            return ((1.0 - z) * (2.0 - z) * ratio) + 0.0;
+        }
+
         return z is > 0.0 and < double.PositiveInfinity
             ? (z * (Math.Log(z) - 1.0)) + LogGammaRemainder(z)
             : double.NaN;
@@ -467,11 +476,14 @@ internal static class GammaFunctions
     }
 
     // Fit the small corrections directly, without subtracting the leading terms from a rounded log gamma
-    // or digamma. The change of variable maps [1/2, 12] to [0.46, -0.46]. Evaluate the even and odd powers
-    // independently so the processor can work on both at once. Both fits have 24 coefficients.
-    private static double CorrectionPolynomial(double z, double[] coefficients)
+    // or digamma. The change of variable maps [1/2, 12] to [0.46, -0.46].
+    private static double CorrectionPolynomial(double z, double[] coefficients) =>
+        EvenOddPolynomial((1.0 / (z + 0.5)) - 0.54, coefficients);
+
+    // Evaluate the even and odd powers independently so the processor can work on both at once. Every fit has an even
+    // number of coefficients.
+    private static double EvenOddPolynomial(double t, double[] coefficients)
     {
-        var t = (1.0 / (z + 0.5)) - 0.54;
         var square = t * t;
         var even = coefficients[^2];
         var odd = coefficients[^1];

@@ -15,6 +15,17 @@ public sealed record LbfgsOptions
     /// </summary>
     public double GradientTolerance { get; init; } = 1e-6;
 
+    /// <summary>
+    /// Largest change in any parameter on the first trial step. Null uses 1, or the absolute value of the parameter
+    /// with the steepest slope if that is larger. Defaults to null.
+    /// </summary>
+    /// <remarks>
+    /// Set this if the search could step over a nearby minimum. Later trials can be longer, so this does not limit the
+    /// whole search. If the solver drops its saved correction pairs and starts again, it uses the same length. A length
+    /// too small to change the parameter with the steepest slope is raised until it does.
+    /// </remarks>
+    public double? InitialStep { get; init; }
+
     /// <summary>Maximum number of accepted steps. Defaults to 1000.</summary>
     public int MaxIterations { get; init; } = 1000;
 
@@ -25,6 +36,15 @@ public sealed record LbfgsOptions
     public int MaxLineSearchEvaluations { get; init; } = 40;
 
     internal int Capacity => Math.Min(HistorySize, Math.Min(MaxIterations, MaxEvaluations));
+
+    // The length of a step along the steepest descent direction, whose largest component is at this coordinate. The
+    // default grows with the coordinate because a unit step can round away. The lower limit is at least one unit in the
+    // last place.
+    internal double SteepestStep(double coordinate)
+    {
+        var size = Math.Abs(coordinate);
+        return InitialStep is { } step ? Math.Max(step, Math.ScaleB(size, -52)) : Math.Max(1, size);
+    }
 
     // Check a finite iterate before saving a correction pair that only the next step would use.
     internal SolverStatus? Stop(double norm, int iterations, int evaluations)

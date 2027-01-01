@@ -12,6 +12,48 @@ public sealed class SummaryTableTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(1, 50, true)]
+    [InlineData(1, 3, false)] // R-hat is undefined, so the table shows a dash.
+    [InlineData(2, 50, false)]
+    public void ANoteSaysWhenRHatComparesTheHalvesOfOneChain(int chains, int draws, bool hasNote)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(3) { Chains = chains, Warmup = 50, Draws = draws }, cancellationToken: Token);
+        foreach (var table in new[] { fit.Summary(0.9, Token), fit["x"].Summaries(new SummaryOptions(), Token), fit.Quantities.Summary(Token) })
+        {
+            var notes = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks)).Notes.Select(note => note.ToString());
+            Assert.Equal(hasNote, notes.Contains("With one chain, rhat compares only its two halves."));
+        }
+    }
+
+    // Both fits have the same parameter, so only a mark can show which R-hat compares the halves of one chain.
+    [Theory]
+    [InlineData(1, 50, 2, 50, true, "* means one chain, so rhat compares only its two halves.")]
+    [InlineData(1, 3, 2, 50, false, null)] // The only R-hat comes from two chains.
+    [InlineData(1, 50, 2, 3, false, "With one chain, rhat compares only its two halves.")]
+    [InlineData(1, 50, 1, 50, false, "With one chain, rhat compares only its two halves.")]
+    [InlineData(2, 50, 2, 50, false, null)]
+    public void ATableOfSeveralFitsMarksEachRHatFromOneChain(int chains, int draws, int otherChains, int otherDraws, bool hasMark, string? note)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        ElementDraws[] quantities = [.. Fit(chains, draws).Quantities, .. Fit(otherChains, otherDraws).Quantities];
+        foreach (var order in new[] { quantities, [.. quantities.Reverse()] })
+        {
+            var table = order.Summary(Token);
+            var block = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks));
+            var unmarked = table.Select(row => double.IsNaN(row.RankNormalizedRHat) ? "-" : row.RankNormalizedRHat.ToString("F3", CultureInfo.InvariantCulture));
+            Assert.Equal(unmarked.Zip(order, (value, quantity) => hasMark && quantity.Variable.Chains == 1 ? value + "*" : value),
+                block.Rows.Select(row => row[^1].ToString()));
+            Assert.Equal(note, block.Notes.Select(text => text.ToString()).SingleOrDefault(text => text.Contains("one chain", StringComparison.Ordinal)));
+        }
+
+        Posterior Fit(int count, int length) =>
+            model.Sample(new NutsOptions(3) { Chains = count, Warmup = 50, Draws = length }, cancellationToken: Token);
+    }
+
     [Fact]
     public void WeightsDetermineMomentsAndBothIntervals()
     {
@@ -37,7 +79,7 @@ public sealed class SummaryTableTests
         Assert.Equal(["-", "-", "-"], columns[^3..]);
 
         var shortest = weighted.Summaries(new SummaryOptions(0.5, SummaryInterval.Shortest), token);
-        Assert.Equal(row with { Upper = 0 }, Assert.Single(shortest));
+        Assert.Equal(row with { Upper = 0, IntervalKind = SummaryInterval.Shortest, QuantileMethod = null }, Assert.Single(shortest));
         Assert.StartsWith("50% shortest interval", shortest.ToString(), StringComparison.Ordinal);
         Assert.Contains("lower  upper", shortest.ToString(), StringComparison.Ordinal);
         Assert.Equal(row, Assert.Single(weighted.Summaries(0.5, token)));
@@ -124,11 +166,17 @@ public sealed class SummaryTableTests
         var table = new SummaryTable([row], new SummaryOptions());
         var frame = table.ToDataFrame();
         Assert.Equal(["name", "mean", "standardDeviation", "lower", "upper", "monteCarloStandardError",
-            "effectiveSampleSize", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "rankNormalizedRHat"],
+            "effectiveSampleSize", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "rankNormalizedRHat",
+            "intervalLevel", "intervalKind", "quantileMethod"],
             frame.Select(column => column.Name));
         Assert.Equal("x", ((Series<string>)frame[0])[0]);
         Assert.Equal([Math.PI, 1.2, -9, 10, 1.2 / Math.Sqrt(40.2), 40.2, 1.01, 34.5, double.NaN, 1.001],
-            frame.Skip(1).Cast<Series<double>>().Select(column => column[0]));
+            frame.Skip(1).Take(10).Cast<Series<double>>().Select(column => column[0]));
+
+        // No one said how the limits of this row were chosen.
+        Assert.True(double.IsNaN(((Series<double>)frame["intervalLevel"]!)[0]));
+        Assert.True(((Series<NaValue<string>>)frame["intervalKind"]!)[0].IsNa);
+        Assert.True(((Series<NaValue<string>>)frame["quantileMethod"]!)[0].IsNa);
         ((Series<double>)frame["mean"]!)[0] = 0;
         Assert.Equal(Math.PI, table[0].Mean);
     }

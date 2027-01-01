@@ -345,8 +345,8 @@ do not know it, `GaussianProcessRegressors.EstimatedLengthScale` chooses one fro
 length scale with the highest [log marginal likelihood](#how-fitting-and-prediction-work). You still choose the variance
 of the kernel, the noise variance and any trend, and the fit leaves them alone.
 
-Pass one squared exponential or exponential kernel. The search starts at its length scale. In this example, the readings
-follow a sine wave and the search moves from 1 hour to about 1.8 hours.
+Pass one squared exponential, Matérn or exponential kernel. The search starts at its length scale. In this example, the
+readings follow a sine wave and the search moves from 1 hour to about 1.8 hours.
 
 ```csharp
 using System;
@@ -431,6 +431,61 @@ them](#average-over-an-unknown-variance-and-length-scale).
 In a pipeline, the length scale is in the units that the earlier steps produce. After `Transforms.Standardize`, those are
 standard deviations. In cross-validation each fold estimates its own length scale. To check every fold, call
 `Validation.CrossValidateWithModels` and read `LengthScaleEstimate` from each of its `FoldModels`.
+
+### Compare kernels
+
+The [kernel guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#choose-how-smooth-the-curves-are)
+says when to choose each kernel. If that leaves you with several, estimate a length scale for each one and compare the
+highest log marginal likelihoods. Use the same training data, kernel variance, noise variance and trend every time. This
+example uses `times` and `readings` from above.
+
+```csharp
+(string Name, Kernel Start)[] choices =
+[
+    ("Squared exponential", Kernels.SquaredExponential(variance: 1, lengthScale: 1)),
+    ("Matérn 5/2", Kernels.Matern52(variance: 1, lengthScale: 1)),
+    ("Matérn 3/2", Kernels.Matern32(variance: 1, lengthScale: 1)),
+    ("Exponential", Kernels.Exponential(variance: 1, lengthScale: 1)),
+];
+foreach (var choice in choices)
+{
+    var found = GaussianProcessRegressors.EstimatedLengthScale(choice.Start, noiseVariance: 0.01)
+        .Fit(times, readings).LengthScaleEstimate!;
+    Console.WriteLine($"{choice.Name}: {found.LengthScale:F2} hours, {found.LogMarginalLikelihood:F2}");
+}
+// Squared exponential: 1.80 hours, -3.90
+// Matérn 5/2: 2.19 hours, -5.50
+// Matérn 3/2: 2.37 hours, -6.31
+// Exponential: 3.11 hours, -7.83
+```
+
+```fsharp
+let choices =
+    [ "Squared exponential", Kernels.SquaredExponential(variance = 1., lengthScale = 1.)
+      "Matérn 5/2", Kernels.Matern52(variance = 1., lengthScale = 1.)
+      "Matérn 3/2", Kernels.Matern32(variance = 1., lengthScale = 1.)
+      "Exponential", Kernels.Exponential(variance = 1., lengthScale = 1.) ]
+
+for name, kernel in choices do
+    let model =
+        GaussianProcessRegressors
+            .EstimatedLengthScale(kernel, noiseVariance = 0.01)
+            .Fit(times, readings)
+
+    let found = nonNull model.LengthScaleEstimate
+    printfn $"{name}: {found.LengthScale:F2} hours, {found.LogMarginalLikelihood:F2}"
+// Squared exponential: 1.80 hours, -3.90
+// Matérn 5/2: 2.19 hours, -5.50
+// Matérn 3/2: 2.37 hours, -6.31
+// Exponential: 3.11 hours, -7.83
+```
+
+The readings follow a sine wave, which is as smooth as the squared exponential kernel assumes, so that kernel has the
+highest value. Each kernel has its own best length scale, because the same length scale means a different correlation in
+each.
+
+Check `Converged` for each one. Small differences do not settle the choice. With few rows, or rows far apart, the data
+say little about smoothness. Use what you know about the quantity, and check predictions on rows that you left out.
 
 ## Average over an unknown variance and length scale
 
@@ -655,13 +710,13 @@ and a retry can reuse training covariances that the canceled call finished compu
   [UnknownScale](#average-over-an-unknown-variance-and-length-scale) includes the uncertainty about the overall
   variance and a short list of kernels.
 - **A prior mean of zero, unless you add a trend.** Before seeing data, the expected function value is zero. With a
-  squared exponential or exponential kernel alone, predictions tend back toward zero far from all training rows.
+  squared exponential, Matérn or exponential kernel alone, predictions tend back toward zero far from all training rows.
   [Add a trend](#add-an-uncertain-trend) for a known baseline or an uncertain line. A constant kernel models an
   uncertain offset with prior mean zero, as in the line example.
 - **Gaussian noise.** Given the variance, errors are independent with mean zero and the same variance in every row.
   With zero noise, the function must pass through the training points. Some data and kernels make this impossible.
-- **Feature units.** Each squared exponential or exponential term uses one length scale across the columns that it
-  uses. A feature with a much wider range can dominate distances. A pipeline can standardize the columns before
+- **Feature units.** Each squared exponential, Matérn or exponential term uses one length scale across the columns that
+  it uses. A feature with a much wider range can dominate distances. A pipeline can standardize the columns before
   fitting, or you can [give each kernel its own columns](#use-different-kernels-for-space-and-time).
 
 ### Standardize the inputs
@@ -747,6 +802,28 @@ then require extra work at higher precision. Every trial of a search for the len
 can reuse high-precision training covariances across calls with a cache budget of 64 MiB. The [guide][conditioning]
 explains the checks, and the [benchmarks][timings] show how much the first and later predictions can cost.
 
+**A mean close to zero can take seconds, even with ordinary noise.** This happens when large terms nearly cancel, so
+that rounding could change the leading digits of the mean. If the mean is below a threshold that depends on the query,
+the model calculates it again at higher precision. In one test with 500 rows, such a prediction took 9.5 seconds, and an
+ordinary one took 0.04 milliseconds. The next slow one took 0.3 seconds, because the model had kept the training
+covariances. A query far from every training row also has a mean near zero. Its terms are tiny themselves, so it usually
+needs no extra work.
+
+This is rare with ordinary noise and more common with little noise. For a model with 500 rows and a kernel variance of
+1, we drew random queries and counted those that took more than 0.1 seconds:
+
+| Noise variance | Slow predictions | Queries |
+| ---: | ---: | ---: |
+| 0.04 | 1 | 400,000 |
+| 0.0025 | 41 | 400,000 |
+| 0.0001 | 104 | 40,041 |
+
+You cannot turn this off. To limit the wait, [pass a cancellation token](#cancel-a-prediction) to the fitted model. The
+prediction methods of a pipeline do not take one. Reuse the fitted model, so that later predictions can reuse the
+training covariances that fit in its cache. The cache holds every pair of about 750 rows with one squared exponential
+kernel. The model evaluates the other pairs again for each slow prediction. A query that needs still higher precision
+replaces the whole cache, which can cost as much as the first. The [benchmark][near-zero] has more timings.
+
 `Fit` adds only the supplied noise variance to the diagonal. It throws `InvalidOperationException` if the
 matrix is singular to working precision, for example with a repeated row and no noise. It also rejects
 positive noise too small to resolve relative to any training diagonal entry. With a linear kernel, those
@@ -758,6 +835,104 @@ prior variances or covariances too. These can overflow even when the final answe
 
 Several threads can predict from one model at the same time.
 
+### Predict from many locations
+
+The time for a fit grows with the cube of the number of rows. In one test, a fit took 1.5 seconds with 3,000 rows and 23
+seconds with 10,000. For locations, divide the rows into groups of neighbors with [k-means][k-means] and fit one model
+to each group. A new place gets its prediction from the model of the nearest group.
+
+```csharp
+using System.Linq;
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
+
+// The height in meters at 900 places, 1 km apart.
+double[][] places = [.. from east in Enumerable.Range(0, 30)
+                        from north in Enumerable.Range(0, 30)
+                        select new double[] { east, north }];
+double[] heights = [.. places.Select(place => 50 + 20 * Math.Sin(place[0] / 4) + 10 * Math.Cos(place[1] / 3))];
+var mean = heights.Average();
+
+var groups = Clusterers.KMeans(clusters: 6).Fit(Matrix(places), new FitOptions { Seed = 1 });
+var local = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(variance: 200, lengthScale: 5), noiseVariance: 0.01);
+
+int[] numbers = groups.Assign(Matrix(places));
+var models = new ExactGaussianProcessModel[6];
+for (var group = 0; group < models.Length; group++)
+{
+    int[] rows = [.. Enumerable.Range(0, places.Length).Where(row => numbers[row] == group)];
+    models[group] = local.Fit(Matrix([.. rows.Select(row => places[row])]), [.. rows.Select(row => heights[row] - mean)]);
+}
+
+Console.WriteLine(PredictHeight([2.5, 7.5]));   // About 53.7
+Console.WriteLine(PredictHeight([20.5, 18.5])); // About 41.6
+
+double PredictHeight(double[] place)
+{
+    var query = Matrix([place]);
+    return mean + models[groups.Assign(query)[0]].Predict(query)[0];
+}
+
+static Tensor<double> Matrix(double[][] rows) => Tensor.Create(rows.SelectMany(row => row).ToArray(), [rows.Length, 2]);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
+
+let matrix (rows: float[][]) =
+    Tensor.Create(Array.concat rows, ReadOnlySpan [| nativeint rows.Length; 2n |])
+
+// The height in meters at 900 places, 1 km apart.
+let places = [| for east in 0. .. 29. do for north in 0. .. 29. -> [| east; north |] |]
+let heights = [| for place in places -> 50. + 20. * sin (place[0] / 4.) + 10. * cos (place[1] / 3.) |]
+let mean = Array.average heights
+
+let groups = Clusterers.KMeans(clusters = 6).Fit(matrix places, FitOptions(Seed = 1UL))
+let kernel = Kernels.SquaredExponential(variance = 200., lengthScale = 5.)
+let local = GaussianProcessRegressors.Exact(kernel, noiseVariance = 0.01)
+
+let numbers = groups.Assign(matrix places)
+
+let models =
+    [|
+        for group in 0 .. 5 do
+            let rows = [| for row in 0 .. places.Length - 1 do if numbers[row] = group then row |]
+            let features = matrix [| for row in rows -> places[row] |]
+            local.Fit(features, [| for row in rows -> heights[row] - mean |])
+    |]
+
+let predictHeight place =
+    let query = matrix [| place |]
+    mean + models[groups.Assign(query)[0]].Predict(query)[0]
+
+let first = predictHeight [| 2.5; 7.5 |]    // About 53.7
+let second = predictHeight [| 20.5; 18.5 |] // About 41.6
+```
+
+The true heights are 53.69 and 41.61. Nine hundred rows would also fit in one model. The example is small so that it
+runs quickly.
+
+- **Start with about 500 rows in each group,** as in the test below. Then 60 small fits replace one with 30,000 rows,
+  which would need about 13 GiB. K-means does not make groups of equal size, so check the largest one.
+- **Scale the columns first.** K-means and the kernel both use distances. [Standardize](#standardize-the-inputs) columns
+  with different units. Learn the scales, the mean and the groups from the training rows only.
+- **Expect small jumps.** Two places on either side of a border between groups use different models. Each model also
+  knows nothing about the rows of the other groups, so its variance near a border is larger than one model of all rows
+  would give.
+
+In a test with 30,000 heights along [roads in Denmark][roads], whole roads were held out. The error was 4.17 m for a
+model in each group. It was 4.98 m for the average of the nearest training rows, 5.85 m for boosted trees and 7.42 m for
+one model of 3,000 of the rows.
+
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
+[k-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters
 [length-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/LengthScale.md
+[near-zero]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#means-near-zero
+[roads]: https://archive.ics.uci.edu/dataset/246/3d+road+network+north+jutland+denmark
 [timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#little-noise

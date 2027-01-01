@@ -30,6 +30,16 @@ const double Rough1 = 0.60653065971263342360;
 const double Rough4 = 0.36787944117144232160;
 const double Rough5 = 0.32692189535175791127;
 double[] rough = [1, Rough1, Rough5, Rough1, 1, Rough4, Rough5, Rough4, 1];
+
+// The Matérn formulas for a variance of 1 and a length scale of 2.
+const double Slope1 = 0.78488765395745065448;
+const double Slope4 = 0.48335772459650765060;
+const double Slope5 = 0.42346851483873414486;
+double[] slope = [1, Slope1, Slope5, Slope1, 1, Slope4, Slope5, Slope4, 1];
+const double Curve1 = 0.82864914241812531308;
+const double Curve4 = 0.52399410883182031059;
+const double Curve5 = 0.45830790898343493970;
+double[] curve = [1, Curve1, Curve5, Curve1, 1, Curve4, Curve5, Curve4, 1];
 var sum = new double[9];
 for (var i = 0; i < sum.Length; i++)
 {
@@ -42,6 +52,8 @@ var smoothKernel = Kernels.SquaredExponential(variance: 1, lengthScale: 2);
 CheckFeatures("constant", constantKernel, constant);
 CheckFeatures("linear", linearKernel, linear);
 CheckFeatures("squared exponential", smoothKernel, smooth);
+CheckFeatures("Matern 3/2", Kernels.Matern32(variance: 1, lengthScale: 2), slope);
+CheckFeatures("Matern 5/2", Kernels.Matern52(variance: 1, lengthScale: 2), curve);
 CheckFeatures("exponential", Kernels.Exponential(variance: 1, lengthScale: 2), rough);
 CheckFeatures("sum by operator", constantKernel + linearKernel + smoothKernel, sum);
 CheckFeatures("sum by method", Kernels.Sum(constantKernel, linearKernel).Add(smoothKernel), sum);
