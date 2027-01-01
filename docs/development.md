@@ -39,8 +39,11 @@ This page covers the layout of the repository, the checks that CI runs and the t
 
 ## What CI checks
 
-- **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
-  [the tests that the change can affect](#which-tests-a-pull-request-runs), and
+- **Drafts.** A draft runs lint, the Ubuntu x64 build with the code analyzers, and the tests that the change can affect.
+  Workflows that start only for certain files, such as the proofs, run as usual. The other builds, the samples, the
+  packages and the site wait until you mark the pull request as ready for review, and any of them can then fail.
+- **Every pull request that is ready for review.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64),
+  runs [the tests that the change can affect](#which-tests-a-pull-request-runs), and
   [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64,
   except on the sample programs. The other builds also run F# scripts from `docs/`. The
   [site workflow](../.github/workflows/site.yml) builds the [documentation site](../site/README.md) and publishes
@@ -60,8 +63,9 @@ This page covers the layout of the repository, the checks that CI runs and the t
   add the tests that need a SQL Server, every sample in a clean checkout and the packages of every family. If a pull
   request breaks something that its own checks left out, it shows here, up to a day later.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
-  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
-  Lint also compiles the examples on the plotting pages.
+  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs, and it also
+  compiles the examples on the plotting pages. The site build runs once the pull request is ready for review. On a
+  draft, only lint runs, and GitHub waits for the rest.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models on five
