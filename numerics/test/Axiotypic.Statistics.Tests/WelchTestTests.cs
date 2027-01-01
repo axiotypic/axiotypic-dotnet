@@ -355,6 +355,17 @@ public sealed class WelchTestTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
+    public void MeansThatAreAsFarApartAsABigIntegerAllowsAreNotEqual()
+    {
+        // F is about 2 to the power of 2³¹, and that exponent does not fit in an int.
+        var n = BigInteger.One << (1 << 30);
+        var test = WelchTest.IndependentSamples<BigInteger>([[0, 1], [n, n + 1]]);
+        Assert.Equal((double.PositiveInfinity, 0.0), (test.Statistic, test.PValue));
+        AssertClose(2.0, test.DenominatorDegreesOfFreedom, Tolerance);
+    }
+
+    [Fact]
     public void AListIsNotReadByIndex()
     {
         // Finding an item of an F# list takes time in proportion to its index.

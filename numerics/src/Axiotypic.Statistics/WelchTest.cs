@@ -192,7 +192,11 @@ public static class WelchTest
         var squareLessOne = numerator * (numerator + 2.0);
         var scaled = between.GetSum() / numerator / (1.0 + (2.0 * (numerator - 1.0) * lambda / squareLessOne));
         var denominator = squareLessOne / (3.0 * lambda);
-        var statistic = new ScaledNumber(scaled, 2 * power);
+
+        // Twice the power for a huge BigInteger does not fit in an int. F is infinite and the p-value zero long before this
+        // limit.
+        const int PowerLimit = 1 << 20;
+        var statistic = new ScaledNumber(scaled, 2 * Math.Clamp(power, -PowerLimit, PowerLimit));
 
         return new WelchTestResult
         {
