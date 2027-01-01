@@ -216,7 +216,8 @@ internal static class PathBounds
             var left = Mix(Mix(y0, y1, t), middle, t);
             var right = Mix(middle, Mix(y2, y3, t), t);
             var offset = Mix(left, right, t);
-            if (origin == 0 && Math.Abs(offset) * ((1 << HalfPrecision) / scale) < Math.Abs(start))
+            var largest = Math.Max(Math.Max(Math.Abs(y0), Math.Abs(y1)), Math.Max(Math.Abs(y2), Math.Abs(y3)));
+            if (origin == 0 && Math.Abs(offset) * (1 << HalfPrecision) < largest)
             {
                 // When half the bits cancel, even evaluating at a rounded root can miss the turn.
                 // Use the original heights because scaling for the slopes can erase a subnormal endpoint.

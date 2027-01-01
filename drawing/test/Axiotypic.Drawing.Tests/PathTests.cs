@@ -487,6 +487,23 @@ public class PathTests
         Assert.InRange(bounds.Y, expected - (change * 2e-15), expected);
     }
 
+    [Fact]
+    public void CubicBoundsIncludeATurnNearAnEndMuchSmallerThanTheControls()
+    {
+        // Y = (8t - 7)² (3000 + 3e13 (1 - t)) - 1536 t³ is exactly -1029 at t = 7/8, where it is still decreasing.
+        // X runs in reverse.
+        const double Start = 1_470_000_000_147_000;
+        const double Control1 = -139_999_999_965_000;
+        const double Control2 = 9_999_999_987_000;
+        const double End = 1464;
+        var curve = Cubic(new(End, Start), new(Control2, Control1), new(Control1, Control2), new(Start, End));
+        var bounds = curve.Bounds!.Value;
+
+        // The slope there is -3528 and the curvature is 2 × 64 × 3.75e12, so the turn is less than 1e-7 lower.
+        Assert.InRange(bounds.X, -1029 - 1e-7, -1029);
+        Assert.InRange(bounds.Y, -1029 - 1e-7, -1029);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(-1)]
