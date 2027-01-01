@@ -4,14 +4,14 @@
 namespace Axiotypic.Statistics.Bayesian.Stan;
 
 // The posteriors were chosen before the first comparison with the reference draws. A trial with another seed recorded the
-// time and the mixing of each, and did not read the reference. docs/numerical-validation.md names the posteriors that are
-// left out and says why.
+// time and the mixing of each, and did not read the reference. README.md has every result. It also names the posteriors
+// that are left out, with the reason. One of them was in the first comparison and did not meet the rules for mixing.
 internal static class StanPosteriors
 {
     public const string EightSchools = "eight_schools-eight_schools_noncentered";
 
-    // 37 posteriors with 178 parameters. Each parameter has a mean and a mean square.
-    public const int Comparisons = 356;
+    // 36 posteriors with 174 parameters. Each parameter has a mean and a mean square.
+    public const int Comparisons = 348;
 
     public static IReadOnlyList<StanPosterior> All { get; } =
     [
@@ -50,7 +50,6 @@ internal static class StanPosteriors
         new("mesquite-logmesquite_logvolume"),
         new("mesquite-mesquite"),
         new("nes2000-nes"),
-        new("one_comp_mm_elim_abs-one_comp_mm_elim_abs"),
         new("wells_data-wells_dist"),
     ];
 }
