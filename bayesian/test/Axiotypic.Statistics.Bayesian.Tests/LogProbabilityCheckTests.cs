@@ -159,7 +159,7 @@ public sealed class LogProbabilityCheckTests
         var options = new NutsOptions(1829) { Chains = 1, Warmup = 20, Draws = 20 };
         AssertNamesRow(Record.Exception(() => model.Sample(options, cancellationToken: Token)), "row 0 of 'y'");
         AssertNamesRow(Record.Exception(() => model.Sample(options, [[0.0]], Token)), "row 0 of 'y'");
-        AssertNamesRow(Record.Exception(() => model.FindBestFit(new BestFitOptions(1829), cancellationToken: Token)), "row 0 of 'y'");
+        AssertNamesRow(Record.Exception(() => model.FitMaximumLikelihood(new BestFitOptions(1829), cancellationToken: Token)), "row 0 of 'y'");
     }
 
     [Fact]

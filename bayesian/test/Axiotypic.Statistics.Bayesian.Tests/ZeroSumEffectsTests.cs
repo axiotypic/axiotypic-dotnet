@@ -503,7 +503,7 @@ public sealed class ZeroSumEffectsTests
             var effects = model.ZeroSumEffects("group", x + 1, new Dimension("group", 3), coordinates);
             model.Observe("measured", new Normal(x, 1), [observed]);
             model.Observe("y", new Normal(effects, 1), [-1, 0, 1]);
-            return model.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
+            return model.FitMaximumLikelihood(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
         }
     }
 
@@ -546,7 +546,7 @@ public sealed class ZeroSumEffectsTests
     public void NeitherFormHasASingleBestFit(ZeroSumCoordinates coordinates)
     {
         var model = Declare(5, (m, scale, dimension) => m.ZeroSumEffects("group", scale, dimension, coordinates));
-        var flat = Assert.IsType<FlatLikelihood>(model.FindBestFit(new BestFitOptions(1), cancellationToken: Token).Value);
+        var flat = Assert.IsType<FlatLikelihood>(model.FitMaximumLikelihood(new BestFitOptions(1), cancellationToken: Token).Value);
         Assert.Equal(coordinates == ZeroSumCoordinates.StandardNormal ? null : "scale", flat.Parameter);
     }
 

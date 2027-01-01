@@ -12,7 +12,7 @@ using static Axiotypic.Statistics.Bayesian.Functions;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>
-/// Compares <see cref="Model.FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> with known answers. No test
+/// Compares <see cref="Model.FitMaximumLikelihood(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> with known answers. No test
 /// here samples with NUTS.
 /// </summary>
 public sealed class FindBestFitTests
@@ -33,10 +33,10 @@ public sealed class FindBestFitTests
     private static readonly BestFitOptions s_options = new(1434);
 
     private static BestFitResult Fit(Model model, BestFitOptions? options = null, double[][]? starts = null) =>
-        model.FindBestFit(options ?? s_options, starts, TestContext.Current.CancellationToken);
+        model.FitMaximumLikelihood(options ?? s_options, starts, TestContext.Current.CancellationToken);
 
     private static BestFitResult FitFrom(Model model, BestFitOptions options, params IReadOnlyDictionary<string, double[]>[] sets) =>
-        model.FindBestFit(options, sets, TestContext.Current.CancellationToken);
+        model.FitMaximumLikelihood(options, sets, TestContext.Current.CancellationToken);
 
     private static Dictionary<string, double[]> Values(params (string Name, double[] Values)[] starts) =>
         starts.ToDictionary(start => start.Name, start => start.Values);
@@ -414,7 +414,7 @@ public sealed class FindBestFitTests
     public void InvalidArgumentsThrow()
     {
         var model = TwoClusters();
-        Assert.Throws<ArgumentNullException>("options", () => model.FindBestFit(null!, null, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>("options", () => model.FitMaximumLikelihood(null!, null, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>("options.Searches", () => Fit(model, s_options with { Searches = 0 }));
         var one = s_options with { Searches = 1 };
         Assert.Throws<ArgumentException>("initialPositions", () => Fit(model, one, []));
@@ -427,12 +427,12 @@ public sealed class FindBestFitTests
     [Fact]
     public void CancellationStopsTheSearches()
     {
-        Assert.Throws<OperationCanceledException>(() => TwoClusters().FindBestFit(s_options, null, new CancellationToken(true)));
+        Assert.Throws<OperationCanceledException>(() => TwoClusters().FitMaximumLikelihood(s_options, null, new CancellationToken(true)));
 
         // Reading the last starting point cancels, so the method is past its first check.
         using var source = new CancellationTokenSource();
         Assert.Throws<OperationCanceledException>(() =>
-            TwoClusters().FindBestFit(s_options with { Searches = 2 }, new CancelingStarts(source), source.Token));
+            TwoClusters().FitMaximumLikelihood(s_options with { Searches = 2 }, new CancelingStarts(source), source.Token));
     }
 
     [Fact]
@@ -443,7 +443,7 @@ public sealed class FindBestFitTests
         string Text()
         {
             // "R" writes every bit of a number.
-            var fit = model.FindBestFit(s_options, null, token).GetFitOrThrow();
+            var fit = model.FitMaximumLikelihood(s_options, null, token).GetFitOrThrow();
             return FormattableString.Invariant($"{fit.LogLikelihood:R} {fit.SearchesThatAgree} ") + string.Join(' ',
                 fit.Estimates.Select(estimate => FormattableString.Invariant($"{estimate.Value:R} {estimate.StandardError:R}")));
         }
