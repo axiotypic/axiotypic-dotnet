@@ -1,8 +1,8 @@
 # Trial of an embedded Laplace approximation
 
 The recommendation is to [stop](../bayesian-embedded-laplace.md). The embedded method missed the speed limit on all 12
-models. It was accurate for curves of up to 111 points, where a faster method exists. It was wrong for small groups,
-where it gained the most speed.
+models. It was accurate for curves, where a faster method exists. It was wrong for small groups, where it gained the
+most speed.
 
 ## The method
 
@@ -110,7 +110,7 @@ The first runs of `groups-30` and `factory` were inconclusive, so the table show
 | `normal-20` | `noise` | 0.022 ± 0.022 | `noise` | 1.03 | Met |
 | `poisson-20` | `length` | 0.008 ± 0.021 | `beta` | 1.02 | Met |
 | `poisson-100` | `length` | -0.007 ± 0.036 | `length` | 1.02 | Met |
-| `poisson-300` |  |  |  |  | Not finished |
+| `poisson-300` | `beta` | -0.010 ± 0.062 | `beta` | 1.03 | Met |
 | `negative-binomial-100` | `precision` | -0.016 ± 0.022 | `beta` | 1.03 | Met |
 | `groups-2` | `sd` | -1.287 ± 0.022 | `beta` | 0.85 | missed 5 |
 | `groups-5` | `sd` | -0.620 ± 0.021 | `sd` | 0.91 | missed 5 |
@@ -127,8 +127,8 @@ The first runs of `groups-30` and `factory` were inconclusive, so the table show
 - **`factory` lies on the limit.** Even the longer run cannot say on which side.
 - **`CheckSampling` cannot see these errors.** Every embedded fit with two answers per group passed, with the wrong
   answer. That check asks whether the draws represent the density, and not whether the density is right.
-- **The other forms agree with the reference.** The means of the waves were within 0.03 and those of the group means
-  within 0.08, on every model and dataset.
+- **The other forms agree with the reference.** The means of the waves were within 0.05 and those of the group means
+  within 0.08, on every model and dataset. For the waves at 300 points, simulation error leaves the result inconclusive.
 
 ### Hidden values
 
@@ -140,6 +140,7 @@ table gives the median and the largest size over all hidden values and datasets,
 | `normal-20` | 0.00, 0.01 | 0.01, 0.02 | 0.03, 0.06 |
 | `poisson-20` | 0.06, 0.07 | 0.08, 0.11 | 0.10, 0.14 |
 | `poisson-100` | 0.03, 0.05 | 0.02, 0.08 | 0.05, 0.08 |
+| `poisson-300` | 0.02, 0.03 | 0.08, 0.12 | 0.01, 0.06 |
 | `negative-binomial-100` | 0.01, 0.03 | 0.02, 0.05 | 0.08, 0.11 |
 | `groups-2` | 0.40, 0.43 | 0.29, 0.89 | 0.29, 0.91 |
 | `groups-5` | 0.21, 0.37 | 0.32, 0.74 | 0.34, 0.73 |
@@ -189,7 +190,9 @@ variance of 20 million or more. The derivative checks had no failures.
 
 - No correlated effects, such as a level and a slope for each group, and no beta-binomial counts.
 - One simulated dataset for each curve, and one kind of covariance.
-- At `poisson-300`, the standard normal form has one fit and not five. Its accuracy run has not finished yet.
+- At `poisson-300`, the standard normal form has one fit and not five. It took 63 minutes for 500 warm-up iterations and
+  1,000 draws from each chain at a target acceptance of 0.99. That fit is also the reference. Other work ran on the
+  machine for part of that time.
 
 ## The rules
 

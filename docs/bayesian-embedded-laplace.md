@@ -20,17 +20,17 @@ timings and before any accuracy run. [The rules](bayesian-embedded-laplace/READM
   result was 2.3 times, for groups with two answers each.
 - **For curves behind counts, waves are faster.** `ApproximateGaussianProcess` replaces the curve with a weighted sum of
   waves. It was 1.6 times as fast as the embedded method at 20 points, 8 to 12 times with about 100 and 66 times with
-  300. It also met both accuracy limits with up to 111 points. With normal errors, `ObserveGaussianProcess` is exact and
-  faster than both.
+  300. It also met both accuracy limits with up to 111 points. At 300 points its largest gap was 0.05 posterior standard
+  deviations, but simulation error leaves that result inconclusive. With normal errors, `ObserveGaussianProcess` is
+  exact and faster than both.
 - **For small groups, it gives wrong answers.** With two answers per group, its estimate of the standard deviation
   between groups was more than one posterior standard deviation too low. With ten, it was still 0.3 too low. These are
   the groups where it gained the most speed.
 
-The method did have two strengths. It met both accuracy limits on every curve with up to 111 points, and all 60 of its
-timed fits passed `CheckSampling`. The report has no accuracy result for the curve with 300 points. At the default
-settings, 24 of 30 fits with waves failed that check, usually because of one to four divergences. A target acceptance of
-0.99 fixes this. Then 29 of 30 passed, and with about 100 points or more they were still at least 4 times as fast as the
-embedded method.
+The method did have two strengths. It met both accuracy limits on every curve, and all 60 of its timed fits passed
+`CheckSampling`. At the default settings, 24 of 30 fits with waves failed that check, usually because of one to four
+divergences. A target acceptance of 0.99 fixes this. Then 29 of 30 passed, and with about 100 points or more they were
+still at least 4 times as fast as the embedded method.
 
 ## What would change it
 
