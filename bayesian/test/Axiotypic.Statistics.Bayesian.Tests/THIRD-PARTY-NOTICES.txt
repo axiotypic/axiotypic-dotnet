@@ -19,6 +19,7 @@ https://github.com/stan-dev/posteriordb
 
 Files:
 - ReferenceValues/published_posteriors.json
+- ReferenceValues/stan_gradients.json
 
 BSD 3-Clause License
 
