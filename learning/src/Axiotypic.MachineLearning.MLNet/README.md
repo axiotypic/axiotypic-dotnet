@@ -193,7 +193,8 @@ with :? ArgumentException as error ->
 | Missing, empty or repeated in training | `WithFeatureNames` throws `ArgumentException` | Uses the slots by position |
 
 The comparison is case-sensitive, and the adapter never reorders slots. If a view has no names, use the original model,
-which `named.Model` also returns. A matrix has no names either, so `named.Predict(matrix)` uses positions.
+which `named.Model` also returns. A matrix has no names either, so `named.Predict(matrix)` uses positions. If you bind a
+model again, the names must be the same and in the same order. Otherwise the call throws `ArgumentException`.
 
 `Concatenate` in ML.NET names a slot after its scalar input column. Slots from a vector without names get an empty name,
 so you cannot bind a model to them. To bind inside an ML.NET pipeline, pass `bindFeatureNames: true` to

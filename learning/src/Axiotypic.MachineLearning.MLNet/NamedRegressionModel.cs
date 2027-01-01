@@ -38,28 +38,43 @@ namespace Axiotypic.MachineLearning.MLNet;
 public sealed class NamedRegressionModel : IRegressionModel
 {
     /// <summary>Copies the names and keeps a reference to the model.</summary>
-    /// <param name="model">A fitted model.</param>
+    /// <param name="model">A fitted model. If it is already a <see cref="NamedRegressionModel"/>, its names must equal
+    /// <paramref name="featureNames"/>, and the new instance holds the model inside it.</param>
     /// <param name="featureNames">One name per model feature, in training order. Each name must be nonempty and
     /// distinct under ordinal, case-sensitive comparison.</param>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="featureNames"/> is null.</exception>
     /// <exception cref="ArgumentException">The number of names differs from <see cref="IRegressionModel.FeatureCount"/>,
-    /// or a name is null, empty or repeated.</exception>
+    /// or a name is null, empty or repeated. Or the model is already bound to other names or another order.</exception>
     public NamedRegressionModel(IRegressionModel model, IEnumerable<string> featureNames)
+        : this(model, featureNames, nameof(featureNames))
+    {
+    }
+
+    internal NamedRegressionModel(IRegressionModel model, IEnumerable<string> featureNames, string parameterName)
     {
         ArgumentNullException.ThrowIfNull(model);
-        ArgumentNullException.ThrowIfNull(featureNames);
-        Model = model;
+        ArgumentNullException.ThrowIfNull(featureNames, parameterName);
         FeatureNames = new ReadOnlyListCollection<string>(featureNames);
         if (FeatureNames.Count != model.FeatureCount)
         {
             throw new ArgumentException($"The model has {model.FeatureCount} features, but there are {FeatureNames.Count} names.",
-                nameof(featureNames));
+                parameterName);
         }
 
-        CheckDistinct(FeatureNames, nameof(featureNames));
+        CheckDistinct(FeatureNames, parameterName);
+
+        // The inner model uses positions, so other names here would let a view with swapped slots pass the check.
+        if (model is NamedRegressionModel named)
+        {
+            named.CheckSameNames(FeatureNames, parameterName);
+            model = named.Model;
+        }
+
+        Model = model;
     }
 
-    /// <summary>Gets the fitted model without the names. Use it to score by position.</summary>
+    /// <summary>Gets the fitted model without the names. Use it to score by position. It is never a
+    /// <see cref="NamedRegressionModel"/>.</summary>
     public IRegressionModel Model { get; }
 
     /// <summary>Gets the feature names in training order.</summary>
@@ -96,6 +111,18 @@ public sealed class NamedRegressionModel : IRegressionModel
             {
                 throw new ArgumentException($"Slot {slot} of column '{column.Name}' is named '{names[slot]}', but the model was " +
                     $"trained with '{FeatureNames[slot]}' there. Supply the slots in training order.", parameterName);
+            }
+        }
+    }
+
+    private void CheckSameNames(IReadOnlyList<string> names, string parameterName)
+    {
+        for (var slot = 0; slot < names.Count; slot++)
+        {
+            if (!string.Equals(names[slot], FeatureNames[slot], StringComparison.Ordinal))
+            {
+                throw new ArgumentException($"Feature {slot} is already bound to the name '{FeatureNames[slot]}', and not " +
+                    $"'{names[slot]}'. Use the names from training, in the same order.", parameterName);
             }
         }
     }

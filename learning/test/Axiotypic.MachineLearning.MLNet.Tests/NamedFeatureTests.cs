@@ -106,6 +106,33 @@ public sealed class NamedFeatureTests
     }
 
     [Fact]
+    public void BindingAgainCannotChangeTheOrder()
+    {
+        var named = Model.WithFeatureNames(Train);
+        var swapped = Query([2, 5], ["parcels", "km"]);
+
+        // With only the new names, the swapped view would pass the check and score 20 by position.
+        var error = Assert.Throws<ArgumentException>("features", () => named.WithFeatureNames(swapped));
+        Assert.Contains("Feature 0 is already bound to the name 'km'", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("featureNames", () => new NamedRegressionModel(named, ["parcels", "km"]));
+        Assert.Throws<ArgumentException>("featureNames", () => new NamedRegressionModel(named, ["km", "Parcels"]));
+    }
+
+    [Fact]
+    public void BindingAgainToTheSameNamesKeepsThePositionalModel()
+    {
+        var model = Model;
+        var named = model.WithFeatureNames(Train);
+
+        foreach (var again in (NamedRegressionModel[])[named.WithFeatureNames(Train), new NamedRegressionModel(named, s_names)])
+        {
+            Assert.Same(model, again.Model);
+            Assert.Equal(s_names, again.FeatureNames);
+            Assert.Equal(17, Assert.Single(again.Model.Predict(Query([5, 2], null), cancellationToken: Token)), 1e-9);
+        }
+    }
+
+    [Fact]
     public void ANamedModelOwnsItsNames()
     {
         string[] names = [.. s_names];
@@ -153,6 +180,27 @@ public sealed class NamedFeatureTests
         Assert.Throws<ArgumentNullException>("input", () => stage.Fit(null!));
     }
 
+    [Fact]
+    public void AStageThatBindsNamesNeedsThemInTheShape()
+    {
+        var context = new MLContext(seed: 1);
+        var regressor = Regressors.OrdinaryLeastSquares();
+        var stage = new RegressionStage<OrdinaryLeastSquaresRegressionModel>(regressor, bindFeatureNames: true);
+
+        // A mapping without inputs has the shape of its output class, which cannot name its slots.
+        var unnamed = ShapeOf<UnnamedFeatures>();
+        var error = Assert.Throws<ArgumentException>("inputSchema", () => stage.GetOutputSchema(unnamed));
+        Assert.Contains("'Features' has no slot names", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Score", new RegressionStage<OrdinaryLeastSquaresRegressionModel>(regressor).GetOutputSchema(unnamed)
+            .Select(column => column.Name));
+
+        var named = context.Transforms.Concatenate("Features", nameof(Trip.Km), nameof(Trip.Parcels)).GetOutputSchema(ShapeOf<Trip>());
+        Assert.Contains("Score", stage.GetOutputSchema(named).Select(column => column.Name));
+
+        SchemaShape ShapeOf<T>() where T : class, new() => context.Transforms
+            .CustomMapping<object, T>((_, _) => { }, contractName: null).GetOutputSchema(new SchemaShape([]));
+    }
+
     private static IDataView Query(double[] row, string[]? names) =>
         DataViews.FromMatrix(Tensor.Create(row, [1, row.Length]), featureNames: names);
 
@@ -180,6 +228,14 @@ public sealed class NamedFeatureTests
         public float Parcels { get; set; } = parcels;
 
         public float Label { get; set; } = label;
+    }
+
+    private sealed class UnnamedFeatures
+    {
+        [VectorType(2)]
+        public double[] Features { get; set; } = [];
+
+        public double Label { get; set; }
     }
 
     private sealed class Scored

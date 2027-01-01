@@ -133,14 +133,15 @@ public static class DataViews
     /// <see cref="NamedRegressionModel"/>.</remarks>
     /// <exception cref="ArgumentNullException">The model, view or column name is null.</exception>
     /// <exception cref="ArgumentException">The feature column is missing, has the wrong type or has a different width
-    /// from the model. Or it has no slot names, or a name is empty or repeated.</exception>
+    /// from the model. Or it has no slot names, or a name is empty or repeated. Or the model is already bound to other
+    /// names or another order.</exception>
     public static NamedRegressionModel WithFeatureNames(this IRegressionModel model, IDataView view, string features = "Features")
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(view);
         var column = Columns.Find(view.Schema, features);
         CheckWidth(model, FeatureReader.CheckWidth(column), features);
-        return new NamedRegressionModel(model, NamedRegressionModel.ReadNames(column, nameof(features)));
+        return new NamedRegressionModel(model, NamedRegressionModel.ReadNames(column, nameof(features)), nameof(features));
     }
 
     /// <summary>Reads a training view once and fits an Axiotypic regressor to the collected rows.</summary>

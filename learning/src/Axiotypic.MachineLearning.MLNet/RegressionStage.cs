@@ -71,25 +71,34 @@ public sealed class RegressionStage<TModel>(IRegressor<TModel> regressor, string
         var column = Columns.Find(input.Schema, features);
         _ = FeatureReader.CheckWidth(column);
         var names = NamedRegressionModel.ReadNames(column, nameof(features));
-        return new(new NamedRegressionModel(_regressor.Fit(input, features, label), names), features);
+        return new(new NamedRegressionModel(_regressor.Fit(input, features, label), names, nameof(features)), features);
     }
 
     /// <summary>Checks the training column types and describes the output before fitting.</summary>
     /// <param name="inputSchema">Column names and types provided by the preceding stage.</param>
     /// <returns>The input shape with a scalar Single column named <c>Score</c>.</returns>
     /// <remarks>This checks that the feature vectors have a fixed size. It does not inspect individual rows.
+    /// If the stage binds feature names, the feature column must declare slot names. Only <see cref="Fit"/> can check
+    /// their text, because the shape does not hold it.
     /// The adapter uses ML.NET's custom mapping to describe the score column without reading data.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="inputSchema"/> is null.</exception>
-    /// <exception cref="ArgumentException">A required column is missing, holds keys or has the wrong type.</exception>
+    /// <exception cref="ArgumentException">A required column is missing, holds keys or has the wrong type. Or the stage
+    /// binds feature names, and the feature column declares none.</exception>
     public SchemaShape GetOutputSchema(SchemaShape inputSchema)
     {
         ArgumentNullException.ThrowIfNull(inputSchema);
-        Check(features, SchemaShape.Column.VectorKind.Vector, "a vector of Single or Double with a fixed length");
-        Check(label, SchemaShape.Column.VectorKind.Scalar, "a Single or Double number");
+        var vector = Check(features, SchemaShape.Column.VectorKind.Vector, "a vector of Single or Double with a fixed length");
+        if (bindFeatureNames && !vector.Annotations.Any(annotation => annotation.Name == "SlotNames" &&
+            annotation.Kind == SchemaShape.Column.VectorKind.Vector && annotation.ItemType == TextDataViewType.Instance))
+        {
+            throw new ArgumentException($"Column '{features}' has no slot names, so the stage cannot bind them.", nameof(inputSchema));
+        }
+
+        _ = Check(label, SchemaShape.Column.VectorKind.Scalar, "a Single or Double number");
         return new MLContext().Transforms.CustomMapping<NoInput, ScoreOutput>((_, _) => { }, contractName: null)
             .GetOutputSchema(inputSchema);
 
-        void Check(string name, SchemaShape.Column.VectorKind kind, string expected)
+        SchemaShape.Column Check(string name, SchemaShape.Column.VectorKind kind, string expected)
         {
             if (inputSchema.Where(column => column.Name == name).ToArray() is not [.., var column])
             {
@@ -101,6 +110,8 @@ public sealed class RegressionStage<TModel>(IRegressor<TModel> regressor, string
             {
                 throw new ArgumentException($"Column '{name}' must be {expected}, and not a key.", nameof(inputSchema));
             }
+
+            return column;
         }
     }
 
