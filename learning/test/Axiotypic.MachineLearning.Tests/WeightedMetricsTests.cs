@@ -664,6 +664,29 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
+    public void AMeanKeepsLightRowsInATieWhenOppositeScoresCancel()
+    {
+        var large = Math.ScaleB(1, 100);
+        var light = 1 / large;
+
+        // The two unit weights cancel. The light row contributes 1, though 1 + light rounds to 1.
+        var full = Metrics.Rank([1, 1, 0], [large, large, -large], [1, light, 1]);
+        Assert.Equal(0.5, full.Top(3).MeanScore);
+        Assert.Equal(0.5, full.TopShare(1).MeanScore);
+        Assert.Equal(0.5, Assert.Single(full.Divide(1)).MeanScore);
+
+        // With one place for the last two rows, take half of each. Their light row contributes -0.5.
+        var partial = Metrics.Rank([1, 0, 0], [large, -large, -large], [0.5, 1, light]);
+        Assert.Equal(-0.5, partial.Top(2).MeanScore);
+
+        // A cut at half the weight includes an extra half of the light weight. A cut at exactly 1 does not.
+        var halves = Metrics.Rank([1, 0, 0], [large, -large, -large], [0.5, 1.5, light]);
+        Assert.Equal(-0.5, halves.TopShare(0.5).MeanScore);
+        Assert.Equal(-0.5, halves.Divide(2)[0].MeanScore);
+        Assert.Equal(0, halves.TopWeight(1).MeanScore);
+    }
+
+    [Fact]
     public void TheMeanOfTinyScoresKeepsLightRows()
     {
         // The two rows have equal weights, so the mean is (1e-250 + 1e-270) / 2.
