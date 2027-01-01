@@ -669,13 +669,19 @@ is. Each action returns another view, so an app can keep several views of one fi
 positions and keys without a window.
 
 ```csharp
-var view = ViewState.Create(prepared).SelectAt(layout, position);
-view = view.Zoom(layout, position, 1.25).Apply(ViewAction.SelectNext);
+var view = ViewState.Create(prepared);
+var layout = view.VisibleFigure.Layout(new SizeD(640, 480), style);
+var position = layout.Panels[0].PlotArea.Center;
+view = view.SelectAt(layout, position).Zoom(layout, position, 1.25).Apply(ViewAction.SelectNext);
 ```
 
 ```fsharp
+let start = View.create prepared
+let layout = start.VisibleFigure.Layout(SizeD(640., 480.), style)
+let position = layout.Panels[0].PlotArea.Center
+
 let view =
-    View.create prepared
+    start
     |> View.selectAt layout position
     |> View.zoom layout position 1.25
     |> View.apply ViewAction.SelectNext
