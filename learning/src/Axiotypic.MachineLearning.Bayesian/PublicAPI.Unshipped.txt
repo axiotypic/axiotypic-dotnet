@@ -13,6 +13,7 @@ Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.ReferenceCount.get -> int
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.Scale.get -> Axiotypic.Statistics.Modeling.PredictionScale
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.SummarizeBaseValue(int row, double level = 0.95) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary!
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.SummarizeContribution(int row, int input, double level = 0.95) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary!
+Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.SummarizeMeanAbsoluteContribution(int input, double level = 0.95) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary!
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.SummarizePrediction(int row, double level = 0.95) -> Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary!
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.Values.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>

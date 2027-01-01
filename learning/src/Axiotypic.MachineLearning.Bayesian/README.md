@@ -209,6 +209,22 @@ run the signed mean for group was +4.13 percentage points. The mean magnitude wa
 decreases also count toward the size of a change. The ranking reports 0.0697819 on the probability scale.
 Use `SummarizeContribution` for the direction at one query. `ContentOptions.MaxRows` limits the inputs displayed.
 
+`SummarizeMeanAbsoluteContribution` returns the same summary for one input before it is rounded, on the scale in
+`result.Scale`. The ranking always shows a central 95% interval. Pass another level to this method if you need one.
+
+```csharp
+var groupSize = result.SummarizeMeanAbsoluteContribution(result.InputNames.IndexOf("group"), level: 0.90);
+Console.WriteLine($"Group changes the prediction by {100 * groupSize.Mean:F2} percentage points on average");
+Console.WriteLine($"Central {groupSize.Level:P0} interval {100 * groupSize.Lower:F2} to {100 * groupSize.Upper:F2}");
+```
+
+```fsharp
+let groupPosition = result.InputNames.ToArray() |> Array.findIndex ((=) "group")
+let groupSize = result.SummarizeMeanAbsoluteContribution(groupPosition, level = 0.90)
+printfn "Group changes the prediction by %.2f percentage points on average" (100. * groupSize.Mean)
+printfn "Central %.0f%% interval %.2f to %.2f" (100. * groupSize.Level) (100. * groupSize.Lower) (100. * groupSize.Upper)
+```
+
 The credible intervals describe uncertainty in the chosen model output due to uncertainty in the coefficients.
 They exclude random variation in future observations. Exact enumeration removes the need to sample input
 orders. A finite set of posterior draws still gives an estimate. Check for divergences and compare chains.
@@ -344,6 +360,7 @@ are supplied directly, so this example needs no sampler. Start a new program for
 
 The normalized weights are 1/4 and 3/4. The mean signed contribution is `(−2 + 3 × 4) / 4 = 2.5`, and
 `ProbabilityPositive` is 0.75. The mean absolute contribution in the printed ranking is `(2 + 3 × 4) / 4 = 3.5`.
+The absolute value comes first. Taking it after the average over draws would give 2.5.
 The starting value of 3 plus the signed mean of 2.5 gives the mean prediction of 5.5.
 
 ```csharp
@@ -370,7 +387,8 @@ var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
 System.Console.WriteLine($"Mean {effect.Mean}, interval [{effect.Lower}, {effect.Upper}]");
 System.Console.WriteLine($"Probability of a positive contribution {effect.ProbabilityPositive:P0}"); // 75%
 System.Console.WriteLine(result.BaseValues[0, 1, 0] + result.Values[0, 1, 0, 0]); // Second draw, 3 + 4 = 7.
-System.Console.WriteLine(result); // Mean absolute contribution of x is 3.5.
+System.Console.WriteLine(result.SummarizeMeanAbsoluteContribution(input: 0).Mean); // (2 + 3 * 4) / 4 = 3.5
+System.Console.WriteLine(result); // The ranking shows the same 3.5 for x.
 ```
 
 In F#, `[| 1n; 2n; 2n |]` gives the tensor dimensions as native integers. It describes one chain, two draws
@@ -404,7 +422,8 @@ printfn "Second draw weight %g" weight // 0.75
 let start = result.BaseValues[ReadOnlySpan<nativeint>([| 0n; 1n; 0n |])]
 let change = result.Values[ReadOnlySpan<nativeint>([| 0n; 1n; 0n; 0n |])]
 printfn "%g" (start + change) // Second draw, 3 + 4 = 7.
-printfn "%O" result // Mean absolute contribution of x is 3.5.
+printfn "%g" (result.SummarizeMeanAbsoluteContribution 0).Mean // (2 + 3 * 4) / 4 = 3.5
+printfn "%O" result // The ranking shows the same 3.5 for x.
 ```
 
 The central 50% interval runs from the 25th to the 75th percentile. The cumulative weight reaches 25%

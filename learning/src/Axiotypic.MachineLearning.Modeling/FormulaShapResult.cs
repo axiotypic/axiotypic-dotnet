@@ -95,20 +95,69 @@ public sealed class FormulaShapResult : IContentSource
         return _values.AsSpan(row * _names.Length, _names.Length);
     }
 
+    /// <summary>Averages the size of one input's contribution over the queries, ignoring its sign.</summary>
+    /// <param name="input">The zero-based position in <see cref="InputNames"/>.</param>
+    /// <returns>The mean absolute contribution on <see cref="Scale"/>.</returns>
+    /// <remarks>Contributions of −2 and +2 have a mean of zero and a mean absolute value of 2. Every query has
+    /// equal weight. <see cref="ToContent"/> ranks the inputs by this value and rounds it only for display.
+    /// On the probability scale, multiply by 100 for percentage points. Each call reads every query.</remarks>
+    /// <example>
+    /// List the inputs, largest first. Ties keep the order of <see cref="InputNames"/>, as in the printed ranking.
+    /// In C#, call <c>Ranking.Print(result)</c>.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Linq;
+    /// using Axiotypic.MachineLearning.Modeling;
+    ///
+    /// public static class Ranking
+    /// {
+    ///     public static void Print(FormulaShapResult result)
+    ///     {
+    ///         var ranked = result.InputNames.ToArray()
+    ///             .Select((name, input) =&gt; (Name: name, Size: result.GetMeanAbsoluteContribution(input)))
+    ///             .OrderByDescending(item =&gt; item.Size);
+    ///         foreach (var (name, size) in ranked)
+    ///         {
+    ///             Console.WriteLine($"{name} {size:G4} on the {result.Scale} scale");
+    ///         }
+    ///     }
+    /// }
+    /// </code>
+    /// In F#, call <c>ranking result</c>. <c>List.sortByDescending</c> keeps the order of ties and
+    /// <c>Array.sortByDescending</c> may not.
+    /// <code language="fsharp">
+    /// open Axiotypic.MachineLearning.Modeling
+    ///
+    /// let ranking (result: FormulaShapResult) =
+    ///     result.InputNames.ToArray()
+    ///     |&gt; List.ofArray
+    ///     |&gt; List.mapi (fun input name -&gt; name, result.GetMeanAbsoluteContribution input)
+    ///     |&gt; List.sortByDescending snd
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">The index is negative or exceeds the last input index.</exception>
+    public double GetMeanAbsoluteContribution(int input)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(input);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(input, _names.Length);
+        return ShapReport.MeanAbsolute(_values, input, _names.Length);
+    }
+
     /// <summary>Ranks inputs by the average size of their contributions, ignoring sign.</summary>
     /// <param name="options">Display settings. <see cref="ContentOptions.MaxRows"/> limits the inputs shown.</param>
     /// <returns>A table in descending order of mean absolute contribution. Ties keep input order.
     /// A single base value appears only if every query has that value.</returns>
     /// <remarks>Every query has equal weight. Contributions of −0.2 and 0.4 give an average
     /// magnitude of <c>(0.2 + 0.4) / 2 = 0.3</c>. The signed average would be 0.1.
-    /// Use <see cref="GetValues"/> to see the direction for one query.</remarks>
+    /// Use <see cref="GetMeanAbsoluteContribution"/> to read the values before rounding and
+    /// <see cref="GetValues"/> to see the direction for one query.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var shown = Math.Min(_names.Length, options.MaxRows ?? _names.Length);
         var ranked = Enumerable.Range(0, _names.Length)
-            .Select(i => (Name: _names[i], Mean: MeanAbsolute(_values, i, _names.Length)))
+            .Select(i => (Name: _names[i], Mean: GetMeanAbsoluteContribution(i)))
             .OrderByDescending(item => item.Mean)
             .Take(shown);
         var table = TableBlock.Create(options, ranked,
@@ -119,14 +168,14 @@ public sealed class FormulaShapResult : IContentSource
         RichText baseline = "The base value varies between queries.";
         if (_baseValues.All(value => value == _baseValues[0]))
         {
-            var cell = TableBlock.Create(options, [_baseValues[0]], new ContentColumn<double>("Base value", value => value));
-            baseline = options.Text($"The base value is {cell.Rows[0][0]}.");
-            digits ??= cell.RoundedDigits;
+            var (baseValue, baseDigits) = ShapReport.Number(options, _baseValues[0]);
+            baseline = options.Text($"The base value is {baseValue}.");
+            digits ??= baseDigits;
         }
 
         return RichContent.Create(new TableBlock(table)
         {
-            Notes = [Description(options, Method, Scale, _predictions.Length, ReferenceCount), baseline],
+            Notes = [ShapReport.Description(options, Method, Scale.ToString(), _predictions.Length, ReferenceCount), baseline],
             RoundedDigits = digits,
             Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
         });
@@ -135,20 +184,4 @@ public sealed class FormulaShapResult : IContentSource
     /// <summary>Formats the input ranking with the invariant culture and default display limits.</summary>
     /// <returns>A plain text table of mean absolute contributions and notes about the comparison.</returns>
     public override string ToString() => TextContentWriter.Render(this);
-
-    internal static RichText Description(ContentOptions options, ShapMethod method, PredictionScale scale,
-        int queries, int reference) =>
-        options.Text($"{method} SHAP on the {scale} scale for {queries} query {(queries == 1 ? "row" : "rows")} and {reference} reference {(reference == 1 ? "row" : "rows")}.");
-
-    internal static double MeanAbsolute(ReadOnlySpan<double> values, int input, int inputs)
-    {
-        var queries = values.Length / inputs;
-        var total = new CompensatedTotal();
-        for (var row = 0; row < queries; row++)
-        {
-            total.Add(Math.Abs(values[row * inputs + input]));
-        }
-
-        return total.DivideBy(queries);
-    }
 }

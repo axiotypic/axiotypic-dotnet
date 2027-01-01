@@ -11,7 +11,8 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// <para>
 /// Use <see cref="PosteriorShapResult.SummarizeBaseValue"/> for the reference mean,
 /// <see cref="PosteriorShapResult.SummarizePrediction"/> for a query prediction or
-/// <see cref="PosteriorShapResult.SummarizeContribution"/> for one input's signed change.
+/// <see cref="PosteriorShapResult.SummarizeContribution"/> for one input's signed change. Use
+/// <see cref="PosteriorShapResult.SummarizeMeanAbsoluteContribution"/> for the average size of its changes.
 /// Each summary uses the same output scale as the explanation.
 /// </para>
 /// <para>

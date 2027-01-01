@@ -183,11 +183,61 @@ public sealed class PosteriorShapTests
             Assert.Equal(previous, double.Parse(row[1].ToString(), CultureInfo.InvariantCulture), Tolerance);
             Assert.Equal(values[2], double.Parse(row[2].ToString(), CultureInfo.InvariantCulture), Tolerance);
             Assert.Equal(values[97], double.Parse(row[3].ToString(), CultureInfo.InvariantCulture), Tolerance);
+            var summary = result.SummarizeMeanAbsoluteContribution(input);
+            Assert.Equal([summary.Mean, summary.Lower, summary.Upper],
+                row.Skip(1).Select(cell => double.Parse(cell.ToString(), CultureInfo.InvariantCulture)));
         }
 
         var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
         Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
         Assert.Equal(table.Rows[0][0].ToString(), Assert.Single(limited.Rows)[0].ToString());
+    }
+
+    [Fact]
+    public void MagnitudesAreAveragedOverQueriesBeforeTheDrawsAreWeighted()
+    {
+        ReadOnlyDataFrame rows =
+        [
+            ReadOnlySeries.Create([1d, 1], name: "a"),
+            ReadOnlySeries.Create([1d, 1], name: "b"),
+            ReadOnlySeries.Create([0d, 4], name: "x"),
+            ReadOnlySeries.Create([1d, 2], name: "y"),
+        ];
+        var terms = Formula.Continuous<double>("a") + Formula.Continuous<double>("b") + Formula.Continuous<double>("x");
+        var spec = Formula.Gaussian("y").On(Formula.Intercept + terms).Bind(rows);
+
+        // The mean of x is 2, so a slope of 1 gives -2 and +2, and a slope of -2 gives +4 and -4.
+        // The middle draw is missing and has no weight.
+        var beta = Tensor.Create<double>([1, 0, 0, 1, double.NaN, 0, 0, 0, 1, 0, 0, -2], [1, 3, 4]);
+        var result = PosteriorShap.ExactFromCoefficients(spec, beta, rows, rows, PredictionScale.Mean,
+            Tensor.Create<double>([1, 0, 3], [1, 3]), cancellationToken: Token);
+        Assert.Equal(2.5, result.SummarizeContribution(0, 2).Mean);
+        Assert.Equal(-2.5, result.SummarizeContribution(1, 2).Mean);
+
+        // The magnitudes are 2 and 4 with weights 1/4 and 3/4. Averaging over draws first would give 2.5.
+        var half = result.SummarizeMeanAbsoluteContribution(2, 0.5);
+        Assert.Equal((3.5, 0.5, 2, 4), (half.Mean, half.Level, half.Lower, half.Upper));
+        Assert.Equal(1, half.ProbabilityPositive);
+        Assert.Equal(QuantileMethod.InvertedCdf, half.QuantileMethod);
+
+        // At 40% the lower endpoint is the 30th percentile, which is past the first quarter of the weight.
+        var narrower = result.SummarizeMeanAbsoluteContribution(2, 0.4);
+        Assert.Equal((3.5, 0.4, 4, 4), (narrower.Mean, narrower.Level, narrower.Lower, narrower.Upper));
+        Assert.Equal(0.95, result.SummarizeMeanAbsoluteContribution(2).Level);
+
+        // The other two inputs tie at zero and keep their order.
+        Assert.Equal(0, result.SummarizeMeanAbsoluteContribution(0).Mean);
+        Assert.Equal(0, result.SummarizeMeanAbsoluteContribution(1).ProbabilityPositive);
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(ContentOptions.Default).Blocks));
+        Assert.Equal(["x", "a", "b"], table.Rows.Select(row => row[0].ToString()));
+
+        // The base values of the two weighted draws are 1 + 2 = 3 and 1 - 4 = -3.
+        Assert.Contains("The posterior mean of the base value is -1.5.", result.ToString(), StringComparison.Ordinal);
+
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => result.SummarizeMeanAbsoluteContribution(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => result.SummarizeMeanAbsoluteContribution(3));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => result.SummarizeMeanAbsoluteContribution(0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => result.SummarizeMeanAbsoluteContribution(0, 1));
     }
 
     [Fact]
