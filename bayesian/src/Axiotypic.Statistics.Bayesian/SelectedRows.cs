@@ -149,7 +149,8 @@ internal static class SelectedRows
             Operation.Multinomial or Operation.MultinomialOfLog => Categories(node, elements),
             Operation.PoissonRange or Operation.NegativeBinomial or Operation.NegativeBinomialLog => Counts(node, elements),
             Operation.BetaLogit or Operation.BetaProbit or Operation.BetaCloglog or Operation.GammaLog or
-                Operation.GammaData or Operation.InverseGammaData => ByElement(node, elements, joins: 1),
+                Operation.GammaData or Operation.InverseGammaData or Operation.GammaScaleLog or Operation.GammaScaleData =>
+                    ByElement(node, elements, joins: 1),
             Operation.StudentT or Operation.HalfStudentTLog => ByElement(node, elements, joins: 2),
             // These data are the bounds or the inputs of a prior, common to all elements.
             Operation.ScaledLogistic or Operation.NormalPrior => ByElement(node, elements, hasCommonData: true),

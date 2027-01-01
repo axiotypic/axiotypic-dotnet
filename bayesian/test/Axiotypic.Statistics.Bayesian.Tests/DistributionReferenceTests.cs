@@ -38,8 +38,8 @@ public sealed class DistributionReferenceTests
         {
             var cases = new TheoryData<string, string>();
             foreach (var group in new[]
-                { "gammaPrior", "gammaData", "studentPrior", "studentData", "halfStudentPrior", "halfStudentData",
-                    "inverseGammaPrior", "inverseGammaData", "negativeBinomial", "negativeBinomialLog" })
+                { "gammaPrior", "gammaData", "gammaScalePrior", "gammaScaleData", "studentPrior", "studentData",
+                    "halfStudentPrior", "halfStudentData", "inverseGammaPrior", "inverseGammaData", "negativeBinomial", "negativeBinomialLog" })
             {
                 foreach (var test in s_data.GetProperty(group).EnumerateArray())
                 {
@@ -71,13 +71,15 @@ public sealed class DistributionReferenceTests
         RealDistribution distribution = group switch
         {
             "gammaPrior" or "gammaData" => new Gamma(model.FreeParameter("shape"), model.FreeParameter("rate")),
+            "gammaScalePrior" or "gammaScaleData" =>
+                Gamma.FromShapeAndScale(model.FreeParameter("shape"), model.FreeParameter("scale")),
             "inverseGammaPrior" or "inverseGammaData" =>
                 new InverseGamma(model.FreeParameter("shape"), model.FreeParameter("scale")),
             "studentPrior" or "studentData" => new StudentT(model.FreeParameter("degrees"),
                 model.FreeParameter("location"), model.FreeParameter("scale")),
             _ => new HalfStudentT(model.FreeParameter("degrees"), model.FreeParameter("scale")),
         };
-        if (group is "gammaPrior" or "inverseGammaPrior" or "studentPrior" or "halfStudentPrior")
+        if (group is "gammaPrior" or "gammaScalePrior" or "inverseGammaPrior" or "studentPrior" or "halfStudentPrior")
         {
             model.Parameter("x", distribution);
             Check(test, model, inputs);

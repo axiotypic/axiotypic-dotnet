@@ -115,6 +115,20 @@ public sealed class RowsWithoutTrialsTests
         Assert.Equal(kept.Gradient[0], all.Gradient[1], 1e-13);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e-200)]
+    public void AnInfiniteUpstreamDerivativeContributesNothingWithoutTrials(double shape)
+    {
+        // The log probability is zero for every shape, but the derivative of the quotient with respect to it overflows.
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.AddLogDensity(new BetaBinomial(x, 2).LogProbabilities(Response.Binomial([0], [0])) / 1e-310);
+        var gradient = new double[1];
+        Assert.Equal(0, model.Compile().Evaluate([shape], gradient));
+        Assert.Equal(0, gradient[0]);
+    }
+
     [Fact]
     public void SimulationsGiveZeroEvenForTinyBetaShapes()
     {

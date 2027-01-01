@@ -321,7 +321,6 @@ internal sealed partial class MixedModelSolver
 
         bool IsNear(double[] start, Peak peak) => ValueAt(start) < peak.Value + NearbyLikelihood;
 
-        // A climb can change the units. A starting point is always in the original ones.
         double ValueAt(double[] start)
         {
             units.CopyTo(scales, 0);

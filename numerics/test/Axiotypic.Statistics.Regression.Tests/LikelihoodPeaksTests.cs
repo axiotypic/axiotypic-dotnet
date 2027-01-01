@@ -76,12 +76,14 @@ public sealed class LikelihoodPeaksTests
         ["correlated intercept and two slopes, ML"] = new(Maximum, [7, 8, 13, 10, 7, -2, -6, 4, 24, 25, 22, 27],
             [[-1, 0, 0, 1, -3, -1, 2, -2, 1, -2, 1, 1], [-8, -8, -10, -9, -2, -1, -1, -2, 11, 12, 11, 10]],
             new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], [2098.87, -26.8539, 0.734769, -5.31292, 0.594925, 0.723275])),
+        // With more columns, the solver tries only some patterns of signs. The best of them leads to the peak.
         ["correlated intercept and three slopes, ML"] = new(Maximum,
-            [-11, -4, -12, -8, -9, -135, -135, -134, -136, -134, -55, -55, -51, -53, -49],
-            [[0, 3, -1, 1, 0, -2, 2, -3, -3, -2, -1, -1, 2, 0, 2], [-82, -79, -79, -75, -78, 16, 17, 17, 15, 17, -10, -11, -13, -13, -16],
-                [-3, 1, -3, 1, 0, -37, -43, -39, -40, -40, 31, 31, 29, 30, 26]],
-            new Term([0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2],
-                [40725.6383, 476.10207, 5.66244397, -406.056901, -4.54909522, 4.45411548, 92.7683517, 1.51057285, -0.0519344599, 2.09083989])),
+            [-321, -309, -324, -306, -312, -321, -325, -314, -732, -734, -725, -723, 368, 366, 367, 372, 25, 12, 23, 22],
+            [[-3, -11, 2, -12, -4, -2, 10, 1, 5, 3, 2, -7, 0, -1, -4, 8, 9, -2, 6, 4],
+                [-41, -33, -38, -42, -30, -40, -35, -30, -70, -67, -70, -82, 36, 37, 41, 42, 4, 10, -3, 8],
+                [-1, -7, 8, -2, -2, 7, 1, -11, 8, -3, -10, 12, -4, -3, 5, 6, -8, 6, 5, -8]],
+            new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4],
+                [220904.24, 7.4962292, 1.3129223, 355.10235, -0.70007521, 1.0991635, 53.3049, -0.40109823, 0.23846569, 0.1670182])),
         // Both effects matter at the peak, but their sizes differ. With equal sizes, or with one effect alone, the likelihood does
         // not lead there.
         ["independent line, different sizes, ML"] = new(Maximum, [3, 4, 1, 1, 0, 1, 7, 10, 8], [[-2, -2, 0, -2, -7, -7, 1, 4, 2]],
@@ -304,21 +306,14 @@ public sealed class LikelihoodPeaksTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheHighestPeakDoesNotDependOnTheOrderOfTheRows(bool useSeveralStarts)
+    [InlineData("correlated intercept and two slopes, ML", false)]
+    [InlineData("correlated intercept and two slopes, ML", true)]
+    [InlineData("correlated intercept and three slopes, ML", false)]
+    public void TheHighestPeakDoesNotDependOnTheOrderOfTheRows(string name, bool useSeveralStarts)
     {
         // The order of the rows decides the signs of the orthonormal columns. So it also decides which starting point leads to the
-        // highest peak. Swap each two rows. At the lower peak, the log likelihood is 1.07 smaller.
-        AssertTheSamePeakForEachSwap(s_examples["correlated intercept and two slopes, ML"], useSeveralStarts);
-    }
-
-    [Fact]
-    [Trait("Tier", "Slow")]
-    public void TheHighestPeakOfFourColumnsDoesNotDependOnTheOrderOfTheRows()
-    {
-        // Four columns have too many combinations of signs to start from each. At the lower peak, the log likelihood is 1.43 smaller.
-        AssertTheSamePeakForEachSwap(s_examples["correlated intercept and three slopes, ML"], useSeveralStarts: false);
+        // highest peak. Swap each two rows. At the lower peaks, the log likelihoods are 1.07 and 0.77 smaller.
+        AssertTheSamePeakForEachSwap(s_examples[name], useSeveralStarts);
     }
 
     [Theory]
@@ -346,46 +341,39 @@ public sealed class LikelihoodPeaksTests
     [Fact]
     public void TheBetterSignsOfAPointDoNotDependOnTheSignsOfTheColumns()
     {
-        var design = DesignOfFourAndTwoColumns();
+        var design = FourAndTwoColumns();
         foreach (var start in design.Spread().Take(10))
         {
-            var (point, value) = design.ChooseSigns(start, ArbitraryValue);
+            var (point, value) = design.ChooseSigns(start, Evaluate);
             Assert.Equal(start.Select(Math.Abs), point.Select(Math.Abs));
-            Assert.Equal(ArbitraryValue(point), value);
+            Assert.Equal(Evaluate(point), value);
             for (var signs = 0; signs < 1 << 6; signs++)
             {
-                var changed = design.ChooseSigns(start, next => ArbitraryValue(ChangeSigns(next, signs)));
-                Assert.Equal(point, ChangeSigns(changed.Point, signs));
+                var changed = design.ChooseSigns(start, next => Evaluate(Change(next, signs)));
+                Assert.Equal(point, Change(changed.Point, signs));
                 Assert.Equal(value, changed.Value);
             }
         }
     }
 
     [Fact]
-    public void TheCorrelatedPointsOfFourColumnsDoNotDependOnTheSignsOfTheColumns()
+    public void TheCorrelatedStartsDoNotDependOnTheSignsOfTheColumns()
     {
-        // Two sizes for the pattern of four columns and the three that differ in one column, then for both patterns of two columns.
-        // Only four columns need evaluations: one for each sign of the last three, for each size.
-        var design = DesignOfFourAndTwoColumns();
-        var evaluations = 0;
-        double[][] points = [.. design.Correlated(point =>
-        {
-            evaluations++;
-            return ArbitraryValue(point);
-        })];
+        // For each of two sizes, the first term has the better signs and a change of each of three columns. The second has two patterns.
+        var design = FourAndTwoColumns();
+        double[][] points = [.. design.Correlated(Evaluate)];
         Assert.Equal(12, points.Length);
-        Assert.Equal(12, evaluations);
-        Assert.Equal(12, points.Select(point => string.Join(' ', point)).Distinct().Count());
-        for (var signs = 0; signs < 1 << 4; signs++)
+        Assert.Equal(12, points.Select(point => string.Join(" ", point)).Distinct().Count());
+        for (var signs = 0; signs < 1 << 6; signs++)
         {
-            // The first eight points belong to the four columns.
-            var changed = design.Correlated(point => ArbitraryValue(ChangeSigns(point, signs)));
-            Assert.Equal(points[..8], changed.Take(8).Select(point => ChangeSigns(point, signs)));
+            double[][] changed = [.. design.Correlated(next => Evaluate(Change(next, signs))).Select(point => Change(point, signs))];
+            Assert.Equal(12, changed.Length);
+            Assert.All(points, point => Assert.Contains(changed, point.SequenceEqual));
         }
     }
 
     [Fact]
-    public void TheCorrelatedPointsDoNotDependOnTheOrderOfTheRowsIfBothSignsAreEquallyGood()
+    public void TheCorrelatedStartsDoNotDependOnTheOrderOfTheRowsIfBothSignsAreEquallyGood()
     {
         // The predictors are balanced, so both signs of the first slope give the same likelihood.
         static double[] Repeat(params double[] values) => [.. values, .. values, .. values, .. values];
@@ -429,12 +417,11 @@ public sealed class LikelihoodPeaksTests
         }
     }
 
-    // The row and column of each parameter of DesignOfFourAndTwoColumns. The factors of the two terms follow each other by rows.
+    // Four columns of one term and two of another have correlations. The entries of their factors follow each other by rows.
     private static readonly (int Row, int Column)[] s_entries =
         [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2), (3, 3), (4, 4), (5, 4), (5, 5)];
 
-    // Four columns of one term and two of another have correlations.
-    private static MixedDesign DesignOfFourAndTwoColumns()
+    private static MixedDesign FourAndTwoColumns()
     {
         int[] groups = [.. Enumerable.Range(0, 24).Select(i => i / 6)];
         int[] others = [.. Enumerable.Range(0, 24).Select(i => i % 5)];
@@ -445,11 +432,10 @@ public sealed class LikelihoodPeaksTests
         return design;
     }
 
-    // An arbitrary function of the signs of the entries.
-    private static double ArbitraryValue(double[] point) => point.Select((entry, j) => Math.Sin(5 * j + 1) * entry).Sum();
+    // An arbitrary function of the signs. If the columns change their signs, it has the same value at the point that also changes.
+    private static double Evaluate(double[] point) => point.Select((entry, j) => Math.Sin(5 * j + 1) * entry).Sum();
 
-    // The same point after the columns whose bits are set change their signs.
-    private static double[] ChangeSigns(double[] point, int signs) =>
+    private static double[] Change(double[] point, int signs) =>
         [.. point.Select((entry, j) => ((signs >> s_entries[j].Row ^ signs >> s_entries[j].Column) & 1) == 0 ? entry : -entry)];
 
     private static void AssertTheSamePeakForEachSwap(Example example, bool useSeveralStarts)

@@ -165,15 +165,18 @@ compiled against an earlier version fails to load.
 1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
    base class needs no comparer.
 2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
-3. Replace each comparison that needs the old rule. The compiler does not find them. They still compile, and compare by
-   the rule of the base class.
+3. Replace each comparison and each hash that needs the old rule. The compiler does not find them. They still compile,
+   and use the rule of the base class. If a type that holds the collection replaces only one of the two, its equal
+   values can have different hashes, and a `HashSet` or `Dictionary` then fails to find them.
 
 | Language | Old code | New code |
 | --- | --- | --- |
 | C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
 | C# | `x != y` | `!comparer.Equals(x, y)` |
+| C# | `x.GetHashCode()` | `comparer.GetHashCode(x)` |
 | F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
 | F# | `x <> y` | `not (comparer.Equals(x, y))` |
+| F# | `hash x` or `x.GetHashCode()` | `comparer.GetHashCode x` |
 
 ## Views and copies
 
@@ -251,6 +254,70 @@ To correct a subclass that has this fault, add the selector to its call of the b
 collection needs no change. A class that derives from your subclass and overrides `GetKeyForItem` does. Its override no
 longer sets the keys, so add a constructor to your subclass that takes a selector, and pass one from the derived class.
 Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
+
+## Give a subclass a list or set that you already have
+
+A class that derives from `ReadOnlyValueCollection<T>`, `ReadOnlyValueSet<T>` or `ValueSet<T>` can pass its own
+`List<T>` or `HashSet<T>` to the base constructor. A `CollectionOwnership` value says what happens to it:
+
+- **`Copy`** copies the items. You can go on using the original. A copied set keeps its comparer.
+- **`Transfer`** stores the items in that list or set, without a copy. Do not use the original again. A later change to
+  it would also change the collection, and its hash code.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+sealed class Names(IEnumerable<string> names)
+    : ReadOnlyValueSet<string>(new HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer);
+
+// The caller keeps the list, so the collection copies it.
+sealed class Scores(List<int> scores) : ReadOnlyValueCollection<int>(scores, CollectionOwnership.Copy);
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+type Names(names: seq<string>) =
+    inherit ReadOnlyValueSet<string>(HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer)
+
+// The caller keeps the list, so the collection copies it.
+type Scores(scores: List<int>) =
+    inherit ReadOnlyValueCollection<int>(scores, CollectionOwnership.Copy)
+```
+
+A class that derives from `ListCollection<T>` and passes a `List<T>` always shares it. A change to either shows in both.
+To copy the items instead, cast the list to `IEnumerable<T>`.
+
+### Update constructor calls from 0.27.0
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `new ListCollection<int>(count: 10)` | `new ListCollection<int>(capacity: 10)` |
+| `: ReadOnlyValueCollection<int>(items, noCopy: true)` | `: ReadOnlyValueCollection<int>(items, CollectionOwnership.Transfer)` |
+| `: ReadOnlyValueSet<int>(set, noCopy: true)` | `: ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: ValueSet<int>(set, noCopy: true)` | `: ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: base(isReadOnly)` in a class that derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` | `: base()` |
+
+In F#, make the same changes:
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `ListCollection<int>(count = 10)` | `ListCollection<int>(capacity = 10)` |
+| `inherit ReadOnlyValueCollection<int>(items, noCopy = true)` | `inherit ReadOnlyValueCollection<int>(items, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyValueSet<int>(set, noCopy = true)` | `inherit ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ValueSet<int>(set, noCopy = true)` | `inherit ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyKeyedValueCollection<string, int>(true)` | `inherit ReadOnlyKeyedValueCollection<string, int>()` |
+
+- **Capacity.** The constructor still creates an empty list. A negative capacity now names `capacity` in
+  `ArgumentOutOfRangeException.ParamName`.
+- **Ownership.** `noCopy` accepted only `true`. Use `CollectionOwnership.Copy` if your class does not own the list or set.
+- **Keyed collections.** Both values of `isReadOnly` created the same read-only collection.
+- **Rebuild.** Rebuild each subclass that called a constructor with `noCopy` or `isReadOnly`. A compiled call to one of
+  them throws `MissingMethodException`.
 
 ## Migrate writes to a mutable collection
 

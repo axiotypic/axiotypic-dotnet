@@ -135,8 +135,8 @@ public sealed class EffectPlot : IContentSource
         double height = Math.Max(graph.Size.Height, plotSize.Height);
         double left = graph.Size.Width + textStyle.Size;
         var page = new PictureBuilder(new(left + plotSize.Width, height));
-        page.DrawPicture(graph, Affine2D.Translation(0, (height - graph.Size.Height) / 2));
-        page.DrawPicture(plot, Affine2D.Translation(left, (height - plotSize.Height) / 2));
+        page.DrawPicture(graph, Affine2D.CreateTranslation(0, (height - graph.Size.Height) / 2));
+        page.DrawPicture(plot, Affine2D.CreateTranslation(left, (height - plotSize.Height) / 2));
         return page.Build();
     }
 

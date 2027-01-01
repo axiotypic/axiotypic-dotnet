@@ -96,6 +96,7 @@ words:
   - backtests
   - Bakirov
   - Balakrishnan
+  - Barndorff
   - barycenters
   - Bateman
   - Bateson
@@ -150,6 +151,7 @@ words:
   - cdist
   - Chandrupatla
   - chebyfit
+  - Chernoff
   - chisquare
   - chordality
   - chordless
@@ -589,6 +591,7 @@ words:
   - netsdk
   - netstandard
   - neumaier
+  - Neoverse
   - newbyteorder
   - nextafter
   - Neyman
@@ -686,6 +689,7 @@ words:
   - pointwise
   - pois
   - polychoric
+  - polyfit
   - polyroots
   - polyval
   - Polzer
@@ -845,6 +849,7 @@ words:
   - slogdet
   - Smirnov
   - smyth
+  - Snijders
   - snupkg
   - Sobol
   - spearmanr

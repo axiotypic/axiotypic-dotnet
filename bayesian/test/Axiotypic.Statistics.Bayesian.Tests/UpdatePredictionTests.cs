@@ -28,9 +28,9 @@ public sealed class UpdatePredictionTests
         Assert.Equal(weighted.Weights(), expected.Weights());
         Assert.Equal(weighted["e"].Draws(), expected["observed"].Draws());
         Assert.Equal(weighted["e"].Draws(), expected["future"].Draws(1));
-        Assert.Equal(replicated["future"].Draws(), group.Simulate(weighted, 53, token)["future"].Draws());
-        Assert.NotEqual(replicated["future"].Draws(), replicated["future"].Draws(1));
-        Assert.NotEqual(replicated["future"].Draws(), group.Simulate(weighted, 54, token)["future"].Draws());
+        Assert.Equal(replicated["future"].Draws(0), group.Simulate(weighted, 53, token)["future"].Draws(0));
+        Assert.NotEqual(replicated["future"].Draws(0), replicated["future"].Draws(1));
+        Assert.NotEqual(replicated["future"].Draws(0), group.Simulate(weighted, 54, token)["future"].Draws(0));
         // Var(E[y|e]) = 2/3, Var(y) = 2/3 + 1.
         Assert.InRange(Math.Abs(expected["future"].Summary(0, 0.9, token).Mean - 1), 0, 0.04);
         Assert.InRange(Math.Abs(Math.Pow(expected["future"].Summary(0, 0.9, token).StandardDeviation, 2) - 2.0 / 3), 0, 0.05);

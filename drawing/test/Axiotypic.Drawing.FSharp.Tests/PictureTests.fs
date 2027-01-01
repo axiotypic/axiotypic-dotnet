@@ -208,7 +208,11 @@ let ``The README chart has the stated bounds`` () =
 
     let page = PictureBuilder(SizeD(260., 200.))
     page.DrawPicture(chart, Affine2D.Identity)
-    page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)), RectD(0., 0., 50., 100.))
+    page.DrawPicture(
+        chart,
+        Affine2D.CreateScale(2.).Then(Affine2D.CreateTranslation(100., 0.)),
+        RectD(0., 0., 50., 100.)
+    )
 
     Assert.Equal(Nullable(RectD(4., 16.5, 72., 74.5)), chart.InkBounds)
     Assert.Equal(Nullable(RectD(4., 16.5, 196., 165.5)), page.Build().InkBounds)
@@ -232,8 +236,8 @@ let ``The design page chart is placed twice`` () =
     let chart = builder.Build()
 
     let page = PictureBuilder(SizeD(200., 100.))
-    page.DrawPicture(chart, Affine2D.Translation(5., 5.))
-    page.DrawPicture(chart, Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(195., 5.)))
+    page.DrawPicture(chart, Affine2D.CreateTranslation(5., 5.))
+    page.DrawPicture(chart, Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(195., 5.)))
 
     Assert.Equal(Nullable(RectD(0., 9., 90., 72.)), chart.InkBounds)
     Assert.Equal(Nullable(RectD(5., 5., 181., 90.)), page.Build().InkBounds)

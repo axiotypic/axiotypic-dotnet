@@ -109,6 +109,7 @@ internal sealed class ItemFitter
             for (var round = 0; round < rounds && change > limit; round++)
             {
                 change = Improve();
+                _settings.RoundFinished?.Invoke();
                 if (FindExtremeCurve())
                 {
                     return _error;

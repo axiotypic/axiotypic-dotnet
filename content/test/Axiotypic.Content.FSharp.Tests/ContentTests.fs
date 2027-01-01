@@ -30,15 +30,17 @@ let private write (action: ContentWriter -> unit) =
 
     lines (output.ToString())
 
-/// Runs a test as a machine set to German would.
-let private inGerman action =
+/// Runs a test as a machine set to another culture would.
+let private inCulture (name: string) action =
     let previous = CultureInfo.CurrentCulture
-    CultureInfo.CurrentCulture <- CultureInfo.GetCultureInfo "de-DE"
+    CultureInfo.CurrentCulture <- CultureInfo.GetCultureInfo name
 
     try
         action ()
     finally
         CultureInfo.CurrentCulture <- previous
+
+let private inGerman action = inCulture "de-DE" action
 
 [<Fact>]
 let ``The examples in the design give the same text in F# as in C#, on a machine set to German`` () =
@@ -281,6 +283,54 @@ let ``The output stays open unless the caller hands it over`` () =
 
     Assert.False closedStream.CanWrite
 
+[<Fact>]
+let ``A reader sees a paragraph when the program ends it and flushes the output`` () =
+    use stream = new MemoryStream()
+    use output = new StreamWriter(stream, NewLine = "\n")
+    let shown () = Text.Encoding.UTF8.GetString(stream.ToArray())
+    let page = new MarkdownContentWriter(output)
+    page.EndParagraph()
+    page.WriteLine "First"
+    page.Write "Second"
+    output.Flush()
+    Assert.Equal("", shown ())
+
+    page.EndParagraph()
+    page.EndParagraph()
+    output.Flush()
+    Assert.Equal("First\\\nSecond\n", shown ())
+
+    page.Write "Third"
+    output.Flush()
+    Assert.Equal("First\\\nSecond\n", shown ())
+    page.Dispose()
+    Assert.Equal("First\\\nSecond\n\nThird\n", shown ())
+    Assert.Throws<ObjectDisposedException>(fun () -> page.EndParagraph()) |> ignore
+
+[<Fact>]
+let ``A section of a live report shows a paragraph once when the program ends it`` () =
+    use stream = new MemoryStream()
+    use output = new StreamWriter(stream, NewLine = "\n")
+    let shown () = Text.Encoding.UTF8.GetString(stream.ToArray())
+    use live = new HtmlContentWriter(output)
+    let report = ContentReport("Study", live)
+    let section = report.AddSection "A"
+    section.Write "a1"
+    section.EndParagraph()
+    output.Flush()
+    let first = "<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n"
+    Assert.Equal(first, shown ())
+
+    section.EndParagraph()
+    section.Write "a2"
+    section.EndParagraph()
+    output.Flush()
+    Assert.Equal(first + "<p>a2</p>\n", shown ())
+    Assert.Equal(shown (), HtmlContentWriter.Render report)
+
+    section.Dispose()
+    Assert.Throws<ObjectDisposedException>(fun () -> section.EndParagraph()) |> ignore
+
 /// A writer from outside the library. It says when it releases what it owns.
 type private OwningWriter(steps: ResizeArray<string>, fails: string) =
     inherit ContentWriter(TextWriter.Null, null)
@@ -416,6 +466,92 @@ let ``Equal texts and headings are equal in F#, and a style can go on a string o
     Assert.True((TableHeading("Dose", CellAlignment.End) = TableHeading("Dose", CellAlignment.End)))
     Assert.Equal<RichText list>([ mean ], [ "24,8" ] |> List.map RichText.Strong)
     Assert.Equal<RichText list>([ mean ], [ german.Format $"{24.8167:F1}" ] |> List.map RichText.Strong)
+
+let private markdown (options: ContentOptions) (action: MarkdownContentWriter -> unit) =
+    use output = new StringWriter(NewLine = "\n")
+
+    do
+        use page = new MarkdownContentWriter(output, options)
+        action page
+
+    output.ToString()
+
+[<Theory>]
+[<InlineData("de-DE", "en-US", ".")>]
+[<InlineData("en-US", "de-DE", ",")>]
+let ``Each call with Format in its name keeps styles, links, digits and escaping``
+    (machine: string)
+    (writer: string)
+    (separator: string)
+    =
+    inCulture machine (fun () ->
+        let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo writer)
+        let total, name = RichText.Strong "Total", "<b> & *x*"
+        let link = RichText.Link("protocol", Uri "https://example.com/a")
+        let number, known = 1234.5678, true
+
+        let shown =
+            @"**Total** of \<b> & \*x\* in the [protocol](https://example.com/a): "
+            + $"1234{separator}57 and 0{separator}30000000000000004\n"
+
+        let html =
+            "<strong>Total</strong> of &lt;b&gt; &amp; *x* in the <a href=\"https://example.com/a\">protocol</a>: "
+            + $"1234{separator}57 and 0{separator}30000000000000004"
+
+        let text = options.Format $"{total} of {name} in the {link}: {number:F2} and {0.1 + 0.2}"
+
+        for write in
+            [
+                (fun (page: MarkdownContentWriter) ->
+                    page.WriteFormat $"{total} of {name} in the {link}: {number:F2} and {0.1 + 0.2}")
+                (fun page -> page.WriteLineFormat $"{total} of {name} in the {link}: {number:F2} and {0.1 + 0.2}")
+                // Each branch of an F# condition keeps its values, unlike one in C#.
+                (fun page ->
+                    page.WriteLineFormat(
+                        if known then $"{total} of {name} in the {link}: {number:F2} and {0.1 + 0.2}" else $"none"
+                    ))
+            ] do
+            Assert.Equal(shown, markdown options write)
+
+        Assert.Equal(
+            "# " + shown,
+            markdown options (fun page ->
+                page.WriteHeadingFormat(1, $"{total} of {name} in the {link}: {number:F2} and {0.1 + 0.2}"))
+        )
+
+        Assert.Equal(shown, MarkdownContentWriter.Render(text, options))
+        Assert.Equal($"<p>{html}</p>\n", HtmlContentWriter.Render(text, options)))
+
+[<Fact>]
+let ``Calls without Format in their name still compile, and F# makes their text first`` () =
+    inGerman (fun () ->
+        let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+        let strong = RichText.Strong "dose"
+        let made = $"The {strong} is {1.5:F1}"
+
+        for write in
+            [
+                (fun (page: MarkdownContentWriter) -> page.WriteHeading(1, $"The {strong} is {1.5:F1}"))
+                (fun page -> page.WriteHeading(1, made))
+                (fun page -> page.WriteHeading(1, $"The {strong} is " + $"{1.5:F1}"))
+                (fun page ->
+                    page.WriteHeading(1, (if strong.Runs.IsEmpty then "none" else $"The {strong} is {1.5:F1}")))
+            ] do
+            Assert.Equal("# The dose is 1.5\n", markdown options write)
+
+        Assert.Equal("The dose is 1.5\n", markdown options (fun page -> page.WriteLine $"The {strong} is {1.5:F1}"))
+        Assert.Equal("The dose is 1.5\n", MarkdownContentWriter.Render($"The {strong} is {1.5:F1}", options))
+
+        for write in
+            [
+                (fun (page: MarkdownContentWriter) ->
+                    page.WriteHeading(1, page.Options.Format $"The {strong} is {1.5:F1}"))
+                (fun page -> page.WriteHeadingFormat(1, $"The {strong} is {1.5:F1}"))
+            ] do
+            Assert.Equal("# The **dose** is 1,5\n", markdown options write)
+
+        Assert.Equal("# **dose**\n", markdown options (fun page -> page.WriteHeading(1, strong)))
+        Assert.Equal("# dose\n", markdown options (fun page -> page.WriteHeading(1, "dose"))))
 
 [<Fact>]
 let ``Render gives the Markdown or the HTML of one value`` () =

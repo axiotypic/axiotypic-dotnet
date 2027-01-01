@@ -275,6 +275,8 @@ public sealed partial class CompiledModel
                 case Operation.GammaLog:
                 case Operation.GammaData:
                 case Operation.InverseGammaData:
+                case Operation.GammaScaleLog:
+                case Operation.GammaScaleData:
                     GammaKernels.Evaluate(node, x, y, output);
                     return;
                 case Operation.StudentT:
@@ -566,6 +568,8 @@ public sealed partial class CompiledModel
                 case Operation.GammaLog:
                 case Operation.GammaData:
                 case Operation.InverseGammaData:
+                case Operation.GammaScaleLog:
+                case Operation.GammaScaleData:
                     GammaKernels.Evaluate(node, x, y, default, upstream, dx, dy);
                     return;
                 case Operation.StudentT:

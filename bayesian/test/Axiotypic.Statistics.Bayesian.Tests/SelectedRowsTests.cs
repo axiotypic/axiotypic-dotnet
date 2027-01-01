@@ -105,6 +105,9 @@ public sealed class SelectedRowsTests
         ["gamma"] = v => new Gamma(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
         ["inverse gamma"] = v => new InverseGamma(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
         ["gamma from logs"] = v => new Expr(Operation.GammaLog, Rows, v.Row, Expr.Join(v.PositiveRow, v.PositiveShared)),
+        ["gamma from a scale"] = v => Gamma.FromShapeAndScale(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
+        ["gamma from logs and a scale"] = v =>
+            new Expr(Operation.GammaScaleLog, Rows, v.Row, Expr.Join(v.PositiveRow, v.PositiveShared)),
         ["Student t"] = v => new StudentT(1 + v.PositiveRow, v.Row, v.PositiveShared).LogDensities(s_continuous),
         ["half Student t from logs"] = v => new Expr(Operation.HalfStudentTLog, Rows, v.Row,
             Expr.Join(1 + v.PositiveShared, Expr.Join(Expr.Constant(0), v.PositiveRow))),
