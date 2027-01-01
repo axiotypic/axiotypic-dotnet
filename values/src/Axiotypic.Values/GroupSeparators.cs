@@ -28,13 +28,16 @@ internal static class GroupSeparators
     public static bool AreUsual(ReadOnlySpan<char> number, NumberStyles style, NumberFormatInfo format)
     {
         // A custom sign can itself contain digits. As .NET does, try the positive sign first.
-        if (StartsWithSymbol(number, format.PositiveSign))
+        if ((style & NumberStyles.AllowLeadingSign) != 0)
         {
-            number = number[format.PositiveSign.Length..];
-        }
-        else if (StartsWithSymbol(number, format.NegativeSign))
-        {
-            number = number[format.NegativeSign.Length..];
+            if (StartsWithSymbol(number, format.PositiveSign))
+            {
+                number = number[format.PositiveSign.Length..];
+            }
+            else if (StartsWithSymbol(number, format.NegativeSign))
+            {
+                number = number[format.NegativeSign.Length..];
+            }
         }
 
         // .NET has already found a digit. Skip any remaining sign or space before it.
@@ -122,12 +125,14 @@ internal static class GroupSeparators
         var allowsDecimalPoint = (style & NumberStyles.AllowDecimalPoint) != 0;
         var digits = 0;
         var separators = 0;
+        var spacesAtEnd = 0;
 
         while (!number.IsEmpty)
         {
             if (char.IsAsciiDigit(number[0]))
             {
                 digits++;
+                spacesAtEnd = 0;
                 number = number[1..];
             }
 
@@ -135,11 +140,22 @@ internal static class GroupSeparators
             else if (!(allowsDecimalPoint && StartsWithSymbol(number, format.NumberDecimalSeparator))
                 && StartsWithSymbol(number, format.NumberGroupSeparator))
             {
+                var length = format.NumberGroupSeparator.Length;
                 separators++;
-                number = number[format.NumberGroupSeparator.Length..];
+                spacesAtEnd = number[..length].ContainsAnyExcept(' ') ? 0 : spacesAtEnd + 1;
+                number = number[length..];
             }
             else
             {
+                // In 1 250 -, the last space is not a separator. .NET allows only an ordinary space there, and none before
+                // a decimal separator or an exponent.
+                if ((style & NumberStyles.AllowTrailingWhite) != 0
+                    && number[0] is not ('e' or 'E' or '\0')
+                    && !(allowsDecimalPoint && StartsWithSymbol(number, format.NumberDecimalSeparator)))
+                {
+                    separators -= spacesAtEnd;
+                }
+
                 break;
             }
         }

@@ -152,6 +152,68 @@ public class QuantityGroupingTests
         Assert.Equal(Mass.FromKilograms(2.5), mass);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("de-DE")]
+    [InlineData("fr-FR")]
+    [InlineData("hi-IN")]
+    [InlineData("sv-SE")] // .NET reads a hyphen for its minus sign, U+2212
+    public void Mass_reads_every_pattern_for_a_negative_number(string culture)
+    {
+        const NumberStyles style = NumberStyles.Number | NumberStyles.AllowParentheses;
+        var format = (NumberFormatInfo)CultureInfo.GetCultureInfo(culture).NumberFormat.Clone();
+
+        for (var pattern = 0; pattern <= 4; pattern++)
+        {
+            format.NumberNegativePattern = pattern;
+
+            foreach (var amount in new[] { -5d, -1250, -1234567 })
+            {
+                foreach (var numberFormat in new[] { "N0", "N2" })
+                {
+                    var text = amount.ToString(numberFormat, format);
+
+                    foreach (var typed in new[] { text, text.Replace(format.NegativeSign, "-", StringComparison.Ordinal) })
+                    {
+                        Assert.True(Mass.TryParse($"{typed} kg", style, format, out var mass), typed);
+                        Assert.Equal(Mass.FromKilograms(amount), mass);
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("12 50 -")]
+    [InlineData("1 250  5 -")]
+    [InlineData("1 250 ,5")]
+    [InlineData("1 250 e1")]
+    [InlineData("1 250\u202F-")] // .NET allows only an ordinary space before a sign
+    public void Mass_refuses_a_space_in_other_places_before_the_end(string amount)
+    {
+        const NumberStyles style = NumberStyles.Number | NumberStyles.AllowExponent;
+        var format = CultureInfo.GetCultureInfo("fr-FR");
+
+        Assert.True(double.TryParse(amount, style, format, out _));
+        Assert.False(Mass.TryParse($"{amount} kg", style, format, out _));
+    }
+
+    [Fact]
+    public void Mass_reads_a_sign_only_where_the_style_allows_one()
+    {
+        // Without a leading sign in the style, .NET reads the 1 as a digit.
+        var format = new NumberFormatInfo { PositiveSign = "1", NegativeSign = "2" };
+
+        foreach (var digit in new[] { 1, 2 })
+        {
+            Assert.True(Mass.TryParse($"{digit} kg", NumberStyles.AllowThousands, format, out var mass));
+            Assert.Equal(Mass.FromKilograms(digit), mass);
+            Assert.True(Mass.TryParse($"{digit},250 kg", NumberStyles.AllowThousands, format, out mass));
+            Assert.Equal(Mass.FromKilograms((digit * 1000) + 250), mass);
+            Assert.False(Mass.TryParse($"{digit},2 kg", NumberStyles.AllowThousands, format, out _));
+        }
+    }
+
     private static void InCulture(string name, Action check)
     {
         var previous = CultureInfo.CurrentCulture;

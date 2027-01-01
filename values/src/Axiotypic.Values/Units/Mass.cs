@@ -128,6 +128,11 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// currency. In en-US, "1,250.5 kg" is then read, and "2,5 kg" is refused because it probably has a decimal comma.
     /// "2,500 kg" is read as 2500, even if the writer meant 2.5. To refuse every group separator, use
     /// <see cref="NumberStyles.Float"/>.
+    /// <para>
+    /// Avoid styles that allow a currency symbol, such as <see cref="NumberStyles.Any"/>. .NET then also accepts the
+    /// decimal separator for currency. In en-NL, where that is a point and digits are grouped as in "1.250", it reads
+    /// "1.250 kg" as 1.25. <see cref="NumberStyles.Float"/> with <see cref="NumberStyles.AllowThousands"/> reads 1250.
+    /// </para>
     /// </remarks>
     public static bool TryParse([NotNullWhen(true)] string? value, NumberStyles style, IFormatProvider? formatProvider, out Mass mass)
     {
