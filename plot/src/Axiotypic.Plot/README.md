@@ -345,6 +345,45 @@ The lines are one unit wide, in a faint tint of the axis color. They lie behind 
 rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
 change no limits, ticks, tables or legends. Panels that share an axis choose separately.
 
+## Compare distances in any direction
+
+By default, each axis fills the space on the page. One unit of x and one unit of y then have different lengths, so a
+distance on the page depends on its direction. When both axes use the same unit, call `WithEqualUnits` to give them the
+same length. Here a route has legs of 5 km and 10 km. On the page, the second leg is twice as long as the first.
+
+```csharp
+using Axiotypic.Plot;
+
+var route = Plots.Line([0, 3, 11], [0, 4, -2])
+    .WithX(Axis.Linear().WithTitle("East (km)"))
+    .WithY(Axis.Linear().WithTitle("North (km)"))
+    .WithEqualUnits();
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let route =
+    Plots.line [| 0; 3; 11 |] [| 0; 4; -2 |]
+    |> Panel.withX (Axis.linear |> Axis.withTitle "East (km)")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "North (km)")
+    |> Panel.withEqualUnits true
+```
+
+The plot area becomes narrower or lower and moves to the middle of the space that it had. The titles of the axes move
+with it. The limits stay the same, so the setting never hides a value. The summary says that the units are equal.
+Pass `false` to restore the default.
+
+- **Both axes must be linear.** `Prepare` reports `AxisTypeMismatch` for each category, logarithmic, square-root or UTC
+  axis.
+- **Very different ranges.** With limits of 0 to 1,000 and 0 to 1, one axis has no room for its labels. Layout then reports
+  `NotEnoughSpace`. Set limits that are closer in size, or leave the setting out.
+- **Shared axes.** Panels that share an axis keep the same length for it. So one length for a unit holds in all panels with
+  the setting that share an axis, directly or through another panel. The panel with the least room sets it. A panel without
+  the setting only follows the length of the axis that it shares.
+
+In F#, `MeasuredPlot.withEqualUnits true` compiles only if both axes have the same unit of measure.
+
 ## Change the margin around the data
 
 By default, Plot adds 5% of the data range at each end of a continuous axis. Here the doses run from 1 to 3 and the

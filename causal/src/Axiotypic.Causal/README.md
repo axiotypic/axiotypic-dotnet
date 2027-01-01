@@ -489,6 +489,44 @@ when it finds a cycle. `Build()` throws a `DagBuildException` with the same faul
 Every successful build saves a new snapshot. Edits leave earlier graphs unchanged. Use `DiscardChanges()` to undo all
 declarations since the last successful build. Before the first success it clears the builder.
 
+## Find a variable by its ID
+
+DAGitty text gives names and no handles. `GetVariable` returns the original handle for a name, so every query on that
+graph accepts it. It throws `KeyNotFoundException` if the graph has no such variable. If a name can be missing, use
+`TryGetVariable`.
+
+### Find it in C#
+
+```csharp
+using Axiotypic.Causal;
+
+var graph = Dagitty.Read("dag { X -> Y }").Graph;
+var x = graph.GetVariable("X");
+var question = graph.TotalEffect(x, graph.GetVariable("Y"));
+if (!graph.TryGetVariable("Z", out var z))
+{
+    Console.WriteLine("The graph has no Z.");
+}
+```
+
+### Find it in F\#
+
+```fsharp
+open Axiotypic.Causal
+
+let graph = Dagitty.Read("dag { X -> Y }").Graph
+let x = graph.GetVariable "X"
+let question = graph.TotalEffect(x, graph.GetVariable "Y")
+
+match graph.TryGetVariable "Z" with
+| true, NonNull z -> printfn "Z has %d direct causes." (graph.Parents z).Count
+| _ -> printfn "The graph has no Z."
+```
+
+IDs compare ordinally, so `x` does not find `X`. A blank ID is never found, and a null ID throws `ArgumentNullException`.
+Two graphs that you read from the same text have different handles. Look a name up in the graph that you want to query.
+The first lookup indexes every variable, and later ones take constant time on average.
+
 ## Inspect the graph
 
 - `Variables` keeps declaration order. `TopologicalOrder` puts parents before children. Both include isolated variables.

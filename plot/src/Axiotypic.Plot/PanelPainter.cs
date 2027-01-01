@@ -272,7 +272,7 @@ internal static partial class PanelPainter
                 builder.DrawLine(new(left, y), new(left + shown, y), pen);
                 builder.DrawLine(
                     new(left + width - shown, y), new(left + width, y),
-                    new(pen.Color, pen.Width) { Cap = pen.Cap, Join = pen.Join, Dashes = pen.Dashes, DashPhase = pen.Dashes.IsEmpty ? 0 : shown });
+                    new(pen) { DashPhase = pen.Dashes.IsEmpty ? 0 : shown });
             }
         }
 

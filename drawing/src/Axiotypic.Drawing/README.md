@@ -269,6 +269,29 @@ let rows = [| 4; 7 |]
 builder.DrawNumberedSymbols(disc.Build(), visits, rows, Colors.White)
 ```
 
+## Reuse a pen
+
+Copy a pen to change one option and keep the rest, including the miter limit.
+
+```csharp
+var dashed = new Pen(Colors.Black, 2) { Dashes = [4, 2], MiterLimit = 10 };
+var shifted = new Pen(dashed) { DashPhase = 1 };
+var solid = new Pen(dashed) { Dashes = [] };
+```
+
+```fsharp
+open System.Collections.Immutable
+
+let dashed = Pen(Colors.Black, 2., Dashes = ImmutableArray.Create(4., 2.), MiterLimit = 10.)
+let shifted = Pen(dashed, DashPhase = 1.)
+let solid = Pen(dashed, Dashes = ImmutableArray.Empty)
+```
+
+`Dashes` and `DashPhase` are in logical units along the path. They do not depend on the width of the pen. The first pen
+draws 4 units and skips 2. The second starts 1 unit into the pattern, so it draws 3, skips 2 and then draws 4. Matplotlib
+and R usually multiply dash lengths by the line width. To match them, multiply the lengths yourself. Round and square caps
+make each dash longer by the width of the pen in total, and each gap shorter by the same amount.
+
 ## What to know
 
 - **Coordinates.** X grows to the right and Y grows downward. Inputs must be finite. Arithmetic on points, vectors
@@ -286,7 +309,8 @@ builder.DrawNumberedSymbols(disc.Build(), visits, rows, Colors.White)
   `Colors.Green` is dark. `new Rgba32 { R = 255 }` leaves the alpha at zero, so nothing shows. Use `Rgba32.FromRgb` for
   an opaque color.
 - **Pens.** The defaults are those of SVG: pointed corners up to a limit of 4, ends that stop at the last point, and
-  solid lines. A transform that enlarges a picture widens its strokes too.
+  solid lines. A transform that enlarges a picture widens its strokes too. A pen never changes, but `new Pen(pen)` copies
+  one so that you can [change some options](#reuse-a-pen).
 - **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later
   marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in line.
 - **Rectangles that touch.** Fill them in one `FillRectangles` call to avoid faint seams. Overlaps receive the color

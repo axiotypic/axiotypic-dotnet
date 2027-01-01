@@ -275,7 +275,7 @@ internal sealed partial class Logistic
         }
     }
 
-    internal Run Measure(bool laplace, int chains, int warmup, int retained, int seed)
+    internal Run Measure(bool laplace, int chains, int warmup, int retained, int seed, bool newGroup = true)
     {
         var start = Stopwatch.GetTimestamp();
         var count = chains * retained;
@@ -299,7 +299,7 @@ internal sealed partial class Logistic
         }
 
         var fit = Stopwatch.GetTimestamp();
-        var prediction = _groups ? PredictGroups(draws, new Philox(seed + 2000), out var means)
+        var prediction = _groups ? PredictGroups(draws, new Philox(seed + 2000), out var means, newGroup)
             : Predict(draws, out means);
         var end = Stopwatch.GetTimestamp();
         return new Run(prediction, Stopwatch.GetElapsedTime(start, fit).TotalMilliseconds,

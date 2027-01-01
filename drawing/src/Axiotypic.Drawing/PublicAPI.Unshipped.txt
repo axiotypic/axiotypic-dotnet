@@ -6,6 +6,7 @@ abstract Axiotypic.Drawing.PictureSink.EndPicture() -> void
 abstract Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
 Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
+Axiotypic.Drawing.Pen.Pen(Axiotypic.Drawing.Pen! source) -> void
 Axiotypic.Drawing.Picture.Replay(Axiotypic.Drawing.PictureSink! sink) -> void
 Axiotypic.Drawing.PictureBuilder.DrawCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Pen! pen) -> void
 Axiotypic.Drawing.PictureBuilder.DrawEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Pen! pen) -> void
