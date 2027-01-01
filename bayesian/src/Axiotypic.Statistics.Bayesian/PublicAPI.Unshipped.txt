@@ -1,5 +1,6 @@
 #nullable enable
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.LogLikelihood(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
+Axiotypic.Statistics.Bayesian.BayesianLogitResult.Score.get -> Axiotypic.Statistics.Bayesian.PredictiveScore?
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Sensitivity(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.SensitivityResult!
 Axiotypic.Statistics.Bayesian.Categorical
 Axiotypic.Statistics.Bayesian.Categorical.Categorical(params Axiotypic.Statistics.Bayesian.DistributionInput[]! predictors) -> void
@@ -65,6 +66,8 @@ Axiotypic.Statistics.Bayesian.GroupedProportions.this[int category].get -> Axiot
 Axiotypic.Statistics.Bayesian.HeldOutInputs
 Axiotypic.Statistics.Bayesian.HeldOutInputs.KeepAsFitted = 1 -> Axiotypic.Statistics.Bayesian.HeldOutInputs
 Axiotypic.Statistics.Bayesian.HeldOutInputs.Refuse = 0 -> Axiotypic.Statistics.Bayesian.HeldOutInputs
+Axiotypic.Statistics.Bayesian.HeldOutUnit
+Axiotypic.Statistics.Bayesian.HeldOutUnit.Column.get -> string?
 Axiotypic.Statistics.Bayesian.InputDerivatives
 Axiotypic.Statistics.Bayesian.InputDerivatives.Count.get -> int
 Axiotypic.Statistics.Bayesian.InputDerivatives.InputDerivatives() -> void
@@ -197,13 +200,17 @@ const Axiotypic.Statistics.Bayesian.ChainComparison.MinLogProbability = -9.21034
 override Axiotypic.Statistics.Bayesian.ChainComparison.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.DerivativeCheck.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.DerivativeComparison.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.HeldOutUnit.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.ValueRange.GetHashCode() -> int
+static Axiotypic.Statistics.Bayesian.BayesianLogit.PlanWithScore(string! id, Axiotypic.Statistics.Bayesian.CoefficientPrior! prior, Axiotypic.Statistics.Bayesian.NutsRecipe! recipe, double level, Axiotypic.Statistics.Bayesian.HeldOutUnit! heldOut, params string![]! estimandIds) -> Axiotypic.Statistics.Modeling.Plans.MethodSpec!
 static Axiotypic.Statistics.Bayesian.BayesianLogit.Replay(Axiotypic.Statistics.Modeling.Plans.BoundAnalysis! bound, Axiotypic.Statistics.Modeling.Plans.RunRecord! original, string! methodId, Axiotypic.Statistics.Bayesian.Sampling.SamplingRecord! sampling, int maxDegreeOfParallelism = -1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BayesianLogitResult!
 static Axiotypic.Statistics.Bayesian.DistributionSupport.Above(double lower) -> Axiotypic.Statistics.Bayesian.DistributionSupport!
 static Axiotypic.Statistics.Bayesian.DistributionSupport.Below(double upper) -> Axiotypic.Statistics.Bayesian.DistributionSupport!
 static Axiotypic.Statistics.Bayesian.Functions.Custom(string! name, Axiotypic.Statistics.Bayesian.Expr![]! inputs, int length, Axiotypic.Statistics.Bayesian.ValueFunction! values, Axiotypic.Statistics.Bayesian.DerivativeFunction! derivatives, int workspaceLength = 0) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.InverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.LogInverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.HeldOutUnit.Group(string! column) -> Axiotypic.Statistics.Bayesian.HeldOutUnit!
+static Axiotypic.Statistics.Bayesian.HeldOutUnit.Row.get -> Axiotypic.Statistics.Bayesian.HeldOutUnit!
 static Axiotypic.Statistics.Bayesian.InducedPrior.Cloglog(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
 static Axiotypic.Statistics.Bayesian.InducedPrior.Probit(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
 static Axiotypic.Statistics.Bayesian.Truncated.ByRow(Axiotypic.Statistics.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<double> lower = default(System.ReadOnlySpan<double>), System.ReadOnlySpan<double> upper = default(System.ReadOnlySpan<double>)) -> Axiotypic.Statistics.Bayesian.Truncated!
