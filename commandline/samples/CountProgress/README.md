@@ -5,7 +5,7 @@ many numbers they have checked. The default limit is 10,000.
 
 | Command | How the count changes |
 | --- | --- |
-| `loop` | An ordinary loop calls `Increment()` after each number. |
+| None | An ordinary loop calls `Increment()` after each number. |
 | `method` | A method that takes `IProgress<long>` calls `Report` with how many numbers it has checked since the start. |
 | `halves` | Two tasks each have a counter. The display reads both and shows a row for each. |
 
@@ -13,8 +13,8 @@ From the repository root, run [CountProgress.cs](CountProgress.cs) or [CountProg
 .NET SDK.
 
 ```shell
-dotnet run --file commandline/samples/CountProgress/CountProgress.cs -c Release -- loop
-dotnet fsi commandline/samples/CountProgress/CountProgress.fsx loop
+dotnet run --file commandline/samples/CountProgress/CountProgress.cs -c Release
+dotnet fsi commandline/samples/CountProgress/CountProgress.fsx
 ```
 
 Both write the same result to standard output.
@@ -27,10 +27,10 @@ A run this short ends before the first update. Try a higher limit and save the r
 the terminal through standard error.
 
 ```shell
-dotnet run --file commandline/samples/CountProgress/CountProgress.cs -c Release -- halves 20000000 > primes.txt
+dotnet run --file commandline/samples/CountProgress/CountProgress.cs -c Release -- halves --limit 20000000 > primes.txt
 ```
 
-Ctrl+C cancels `method` and `halves`, which pass on the token that their actions get. The action of `loop` is
+Ctrl+C cancels `method` and `halves`, which pass on the token that their actions get. The action of the loop is
 synchronous and gets no token, so Ctrl+C ends the whole program at once. See
 [Show progress](../../src/Axiotypic.CommandLine/README.md#show-progress) for log output and how to write a message
 while the display is running.

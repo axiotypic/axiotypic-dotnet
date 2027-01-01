@@ -33,10 +33,11 @@ let countPrimes first last (progress: IProgress<int64>) (token: CancellationToke
     primes
 
 let limit =
-    Argument<int>(
-        "limit",
+    Option<int>(
+        "--limit",
         Description = "The last number to check, from 2 to 100000000.",
-        DefaultValueFactory = fun _ -> 10_000
+        DefaultValueFactory = (fun _ -> 10_000),
+        Recursive = true
     )
 
 limit.Validators.Add(fun result ->
@@ -44,10 +45,11 @@ limit.Validators.Add(fun result ->
     if last < 2 || last > 100_000_000 then result.AddError "Choose a limit from 2 to 100000000.")
 
 // The loop finishes one number at a time, so it adds to the count.
-let loop = Command("loop", "Count in an ordinary loop.")
-loop.Add limit
+let root = RootCommand "Counts prime numbers in an ordinary loop and shows how far it is."
 
-loop.SetAction(
+root.Add limit
+
+root.SetAction(
     Func<ParseResult, int>(fun parsed ->
         let last = parsed.GetRequiredValue limit
         let numbers = ProgressCounter("Numbers", int64 last)
@@ -68,7 +70,7 @@ loop.SetAction(
 
 // The method knows how many numbers it has checked, so it reports the whole count.
 let method = Command("method", "Count in a method that takes IProgress<int64>.")
-method.Add limit
+root.Add method
 
 method.SetAction(
     Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
@@ -87,7 +89,7 @@ method.SetAction(
 
 // Each half has a counter and a row of its own. The display reads both at once.
 let halves = Command("halves", "Count in two halves at the same time.")
-halves.Add limit
+root.Add halves
 
 halves.SetAction(
     Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
@@ -114,11 +116,6 @@ halves.SetAction(
         })
 )
 
-let tool =
-    let root = RootCommand "Counts prime numbers and shows how far it is."
-    root.Add loop
-    root.Add method
-    root.Add halves
-    CommandLineRunner(root, ParseErrorExitCode = 2, FailureExitCode = 3, CancellationExitCode = 4)
+let tool = CommandLineRunner(root, ParseErrorExitCode = 2, FailureExitCode = 3, CancellationExitCode = 4)
 
 tool.RunAsync(fsi.CommandLineArgs[1..]).GetAwaiter().GetResult() |> exit

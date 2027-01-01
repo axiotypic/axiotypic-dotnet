@@ -12,9 +12,9 @@ public sealed class CountProgressTests
     [InlineData("CountProgress.fsx")]
     public async Task EveryCommandWritesTheSameCountWithoutProgressInTheResult(string sample)
     {
-        foreach (var command in (string[])["loop", "method", "halves"])
+        foreach (var arguments in (string[][])[[], ["method"], ["halves"], ["method", "--limit", "10000"]])
         {
-            var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, command);
+            var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, arguments);
             result.EnsureSuccess();
             Assert.Equal("1229 primes", result.StandardOutput);
             Assert.DoesNotContain('\u001B', result.StandardError);
@@ -26,7 +26,7 @@ public sealed class CountProgressTests
     [InlineData("CountProgress.fsx")]
     public async Task ALimitOutsideTheRangeIsRefused(string sample)
     {
-        var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, "loop", "1");
+        var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, "--limit", "1");
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.StandardOutput);
         Assert.Contains("Choose a limit", result.StandardError, StringComparison.Ordinal);

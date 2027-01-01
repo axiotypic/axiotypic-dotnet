@@ -6,7 +6,12 @@
 using System.CommandLine;
 using Axiotypic.CommandLine;
 
-var limit = new Argument<int>("limit") { Description = "The last number to check, from 2 to 100000000.", DefaultValueFactory = _ => 10_000 };
+var limit = new Option<int>("--limit")
+{
+    Description = "The last number to check, from 2 to 100000000.",
+    DefaultValueFactory = _ => 10_000,
+    Recursive = true,
+};
 limit.Validators.Add(result =>
 {
     if (result.GetValueOrDefault<int>() is < 2 or > 100_000_000)
@@ -16,8 +21,8 @@ limit.Validators.Add(result =>
 });
 
 // The loop finishes one number at a time, so it adds to the count.
-var loop = new Command("loop", "Count in an ordinary loop.") { limit };
-loop.SetAction(parsed =>
+var root = new RootCommand("Counts prime numbers in an ordinary loop and shows how far it is.") { limit };
+root.SetAction(parsed =>
 {
     var last = parsed.GetRequiredValue(limit);
     var numbers = new ProgressCounter("Numbers", last);
@@ -36,7 +41,8 @@ loop.SetAction(parsed =>
 });
 
 // The method knows how many numbers it has checked, so it reports the whole count.
-var method = new Command("method", "Count in a method that takes IProgress<long>.") { limit };
+var method = new Command("method", "Count in a method that takes IProgress<long>.");
+root.Add(method);
 method.SetAction(async (parsed, cancellationToken) =>
 {
     var last = parsed.GetRequiredValue(limit);
@@ -51,7 +57,8 @@ method.SetAction(async (parsed, cancellationToken) =>
 });
 
 // Each half has a counter and a row of its own. The display reads both at once.
-var halves = new Command("halves", "Count in two halves at the same time.") { limit };
+var halves = new Command("halves", "Count in two halves at the same time.");
+root.Add(halves);
 halves.SetAction(async (parsed, cancellationToken) =>
 {
     var last = parsed.GetRequiredValue(limit);
@@ -69,7 +76,7 @@ halves.SetAction(async (parsed, cancellationToken) =>
     await parsed.InvocationConfiguration.Output.WriteLineAsync($"{primes.Sum()} primes".AsMemory(), cancellationToken).ConfigureAwait(false);
 });
 
-return await new CommandLineRunner(new RootCommand("Counts prime numbers and shows how far it is.") { loop, method, halves })
+return await new CommandLineRunner(root)
 {
     ParseErrorExitCode = 2,
     FailureExitCode = 3,
