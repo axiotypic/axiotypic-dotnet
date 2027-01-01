@@ -207,7 +207,7 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 | Nullable samples | `Column.FromNullable(readings)` | `Column.ofValueOptions readings` |
 | Text with nulls | `Column.FromNullable(groups)` | `Column.FromNullable groups` |
 | Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
-| Keys with an explicit order | `Column.Categorical(stages, order)` | `Column.ofCategorical order stages` |
+| Keys with an explicit order | `Column.Categorical(stageNames, stageOrder)` | `Column.ofCategorical stageOrder stageNames` |
 | Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
 | Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
 
