@@ -696,15 +696,18 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], style, new(Padding, box.Y, _sampleWidth, box.Height));
         }
 
+        // The painter has named each layer. The panel also has the axes, the labels and its own legend.
+        var picture = new PictureBuilder(_size);
+        picture.DrawPart(builder.Build(), _panel.Key);
         return new(
-            builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
+            picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
             diagnostics.DrainToImmutable());
 
-        void DrawTexts(PictureBuilder picture, string layer, Rgba32 color)
+        void DrawTexts(PictureBuilder marks, string layer, Rgba32 color)
         {
             foreach (var label in texts[layer])
             {
-                measurer.Draw(picture, label, color);
+                measurer.Draw(marks, label, color);
             }
         }
 
