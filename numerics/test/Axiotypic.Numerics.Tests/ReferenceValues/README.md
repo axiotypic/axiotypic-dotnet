@@ -91,7 +91,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 One case of `survival.py` is a trial of 42 patients with leukemia, from
 [Freireich and others (1963)](https://doi.org/10.1182/blood.V21.6.699.699). The other times are invented.
 
-AI first entered the times of the trial from memory. On 1 January 2027, a script compared all 42 with the
+The times of the trial were first entered from memory. On 1 January 2027, a script compared all 42 with the
 [data for section 1.2](https://www.mcw.edu/-/media/MCW/Departments/Biostatistics/datafromsection12.txt?la=en) of Klein
 and Moeschberger's *Survival Analysis*, which the Medical College of Wisconsin publishes. Every time and every mark for
 a patient still in remission agreed. That file calls the times months. The issue and the
