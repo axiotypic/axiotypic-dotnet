@@ -49,6 +49,10 @@ let change = draw["change"]
 let coefficient = draw["beta", 1]
 ```
 
+Element positions start at zero, and a scalar has only element 0. A negative position, or one past the last element,
+throws `ArgumentOutOfRangeException`. A name that the draws do not have throws `KeyNotFoundException`. To test a position
+before you use it, compare it with `posterior["beta"].Length`.
+
 | Operation | Axes | Ownership |
 | --- | --- | --- |
 | `v.ChainValues(c)` | draw, element | Borrowed read-only view |
@@ -162,8 +166,9 @@ update. It prints a dash for each unavailable statistic.
   come from a fit with several chains, a `*` marks each value from one chain. See
   [convergence and sampling precision](Convergence.md).
 
-The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
-an array, call `ToArray()` in C# or `Seq.toArray` in F#.
+The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. An index that
+is negative, or not less than `Count`, throws `ArgumentOutOfRangeException`. If you need an array, call `ToArray()` in C#
+or `Seq.toArray` in F#.
 
 ## Cancel a summary table
 
