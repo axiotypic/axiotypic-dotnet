@@ -6,6 +6,7 @@ module Axiotypic.MachineLearning.Explainability.Plot.FSharp.Tests.ShapPlotTests
 open System.IO
 open System.Text
 open Axiotypic.Content
+open Axiotypic.Drawing.Raster
 open Axiotypic.MachineLearning.Explainability.Plot
 open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Plot
@@ -74,3 +75,18 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     let noted = notes.With<ShapChart>(fun chart _ -> chart.ToContent ContentOptions.Default)
 
     Assert.Equal(HtmlContentWriter.Render distribution, write noted)
+
+    let images =
+        ContentFormatters.Empty.With<ShapChart>(fun chart _ ->
+            let image = chart.ToContent(ContentOptions.Default).Blocks[0] :?> ImageBlock
+            let png = ImageSource.Png(fun stream -> PngWriter.Write(chart.Layout().Picture, stream, scale = 2.0))
+            RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+
+    Assert.Contains("data:image/png;base64,", write images)
+
+    let retitled =
+        ContentFormatters.Empty.With<ShapChart>(fun chart inner ->
+            let size = chart.Layout().Picture.Size
+            inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle 14.)))
+
+    Assert.Contains("<figcaption>Figure 1</figcaption>", write retitled)

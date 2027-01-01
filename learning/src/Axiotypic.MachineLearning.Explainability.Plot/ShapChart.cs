@@ -100,9 +100,10 @@ public abstract class ShapChart : IContentSource
     /// them in. A formatter for <see cref="Figure"/> can return any blocks. If it calls
     /// <see cref="ContentOptions.GetContent"/> with the same figure, that asks the other formatters that apply to the figure. If
     /// none of them replaces the content, the result is the image at the size of <see cref="Layout"/>.
-    /// The members of the figure itself, such as <see cref="Axiotypic.Plot.Figure.ToContent"/>, keep its default page size, which
-    /// can be too small for the labels. To draw a chart another way, add a formatter for <see cref="ShapChart"/> and call
-    /// <see cref="Layout"/>.
+    /// The members of the figure itself, such as <see cref="Axiotypic.Plot.Figure.ToContent"/>, keep its default page size. So does
+    /// a changed copy, such as one from <see cref="Axiotypic.Plot.Figure.WithTitle"/>. That page can be too small for the labels,
+    /// and the writer then throws a <see cref="PlotException"/>. To draw a chart another way, add a formatter for
+    /// <see cref="ShapChart"/> and call <see cref="Layout"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>

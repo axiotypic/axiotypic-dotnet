@@ -80,6 +80,7 @@ probability standard errors by 100 to compare them with the plotted changes.
 [distribution]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/distribution.png?raw=true
 [explain]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Explainability/README.md#calculate-a-contribution-by-hand
 [formatters]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own
+[png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-figures-as-png-images
 [worked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#a-prediction-we-can-check-by-hand
 
 ## Draw both figures in C# and F#
@@ -246,8 +247,10 @@ let page = HtmlContentWriter.Render(distribution, ContentOptions(Formatters = no
 
 `inner.GetContent(figure)` asks the other formatters that apply to the figure, such as an earlier one for `Figure`. If
 none of them replaces the content, it gives the usual image, on a page that fits the chart's labels. Do not assume that
-the result is an `ImageBlock`. Use this call in place of `figure.ToContent(inner)` or `figure.Layout()`. Those draw the
-default page of 640 by 480, which can be too small for long names.
+the result is an `ImageBlock`. Pass the same figure, and do not use `figure.ToContent(inner)` or `figure.Layout()`.
+Those two draw the default page of 640 by 480, and so does `inner.GetContent` for a changed copy, such as
+`figure.WithTitle("Figure 1")`. That page can be too small for long names or many inputs, and the writer then throws a
+`PlotException`.
 
 To treat these charts differently from other figures, add a formatter for `ShapChart`. It comes before one for `Figure`,
 whatever the order you add them in. This one keeps the original content of the chart:
@@ -262,6 +265,48 @@ let original = notes.With<ShapChart>(fun chart _ -> chart.ToContent ContentOptio
 
 `ContentOptions.Default` has no formatters, the invariant culture and a limit of 20 rows. For another culture or limit,
 pass your own options, without a formatter for `Figure`.
+
+The formatter that [writes figures as PNG images][png] calls `figure.Layout()`, so give these charts a formatter of their
+own beside it. `chart.Layout()` chooses a page that fits the labels. This example needs the `Axiotypic.Drawing.Raster`
+package:
+
+```csharp
+using Axiotypic.Drawing.Raster;
+
+var images = ContentFormatters.Empty.With<ShapChart>((chart, _) =>
+{
+    var image = (ImageBlock)chart.ToContent(ContentOptions.Default).Blocks[0];
+    var png = ImageSource.Png(stream => PngWriter.Write(chart.Layout().Picture, stream, scale: 2));
+    return RichContent.Create(new ImageBlock(image.Description, png) { Title = image.Title, Data = image.Data });
+});
+```
+
+```fsharp
+open Axiotypic.Drawing.Raster
+
+let images =
+    ContentFormatters.Empty.With<ShapChart>(fun chart _ ->
+        let image = chart.ToContent(ContentOptions.Default).Blocks[0] :?> ImageBlock
+        let png = ImageSource.Png(fun stream -> PngWriter.Write(chart.Layout().Picture, stream, scale = 2.0))
+        RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+```
+
+To change the figure itself, lay out the copy at the size of the chart. The image of a layout has no tables:
+
+```csharp
+var retitled = ContentFormatters.Empty.With<ShapChart>((chart, inner) =>
+{
+    var size = chart.Layout().Picture.Size;
+    return inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle(14)));
+});
+```
+
+```fsharp
+let retitled =
+    ContentFormatters.Empty.With<ShapChart>(fun chart inner ->
+        let size = chart.Layout().Picture.Size
+        inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle 14.)))
+```
 
 ### Choose the comparison and units
 

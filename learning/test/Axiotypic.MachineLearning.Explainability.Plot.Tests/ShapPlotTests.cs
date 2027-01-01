@@ -1,11 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Numerics.Tensors;
 using System.Text;
 using System.Xml.Linq;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Drawing.Raster;
 using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Plot;
@@ -107,6 +110,47 @@ public sealed class ShapPlotTests
             var image = Image(new ContentOptions { Formatters = formatters }.GetContent(chart).Blocks);
             Assert.Equal(Svg(chart), Svg(image));
         }
+    }
+
+    [Fact]
+    public void AFormatterThatDrawsTheFigureAnotherWayNeedsTheSizeOfTheChart()
+    {
+        // The formatter of the Content guide draws every figure at its default size.
+        var figures = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+            Png(Image(figure.ToContent(inner).Blocks), () => figure.Layout()));
+        var charts = figures.With<ShapChart>((chart, _) => Png(Image(chart.ToContent(ContentOptions.Default).Blocks), chart.Layout));
+        var copies = ContentFormatters.Empty.With<Figure>((figure, inner) => inner.GetContent(figure.WithTitle("Figure 1")));
+        var sized = copies.With<ShapChart>((chart, inner) => inner.GetContent(
+            chart.Figure.WithTitle("Figure 1").Layout(chart.Layout().Picture.Size, Figure.DefaultTextStyle(14), CultureInfo.InvariantCulture)));
+        foreach (var chart in LongCharts())
+        {
+            Assert.Throws<PlotException>(() => Write(figures));
+            Assert.Throws<PlotException>(() => Write(copies));
+
+            // A PNG file gives its width and height in the 8 bytes that start at byte 16.
+            var size = chart.Layout().Picture.Size;
+            var png = Write(charts);
+            Assert.Equal(2 * size.Width, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), 1d);
+            Assert.Equal(2 * size.Height, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)), 1d);
+
+            var svg = XElement.Parse(Encoding.UTF8.GetString(Write(sized)));
+            Assert.Equal("Figure 1", svg.Element(svg.Name.Namespace + "title")?.Value);
+            Assert.Equal(XElement.Parse(Svg(chart)).Attribute("viewBox")?.Value, svg.Attribute("viewBox")?.Value);
+
+            byte[] Write(ContentFormatters formatters)
+            {
+                using var stream = new MemoryStream();
+                Image(new ContentOptions { Formatters = formatters }.GetContent(chart).Blocks).Source.WriteTo(stream);
+                return stream.ToArray();
+            }
+        }
+
+        static RichContent Png(ImageBlock image, Func<PlotLayout> layout) => RichContent.Create(
+            new ImageBlock(image.Description, ImageSource.Png(stream => PngWriter.Write(layout().Picture, stream, scale: 2)))
+            {
+                Title = image.Title,
+                Data = image.Data,
+            });
     }
 
     [Fact]
