@@ -211,7 +211,13 @@ let encodePng (picture: Picture) scale =
 - **Retry.** The same picture fails again at the same scale. After a failure, dispose the stream and start with a new one,
   or set its length to zero if it can seek. A new scale gives an image of another size, so ask `GetPixelSize` again and
   allocate a new buffer for `RenderInto`.
-- **SVG instead.** `SvgWriter` has none of these limits. A viewer can still be slow to open a very dense file.
+- **SVG instead.** `SvgWriter` has none of these limits, so it suits a picture with too many marks, points or edges. A
+  viewer can still be slow to open a very dense file.
+- **Limits of SVG viewers.** Some viewers reject a file with very deep nesting, or lose marks that are scaled extremely
+  or lie far from the page. For `NestingTooDeep`, `CurveTooLarge` and `ClipNotInvertible`, change the picture before you
+  write it as SVG. The
+  [README of Drawing](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md#use-the-svg-file)
+  gives the numbers.
 - **Partial output.** `TooManySteps` and `TooMuchScanlineWork` can stop a picture after some rows are written. The other
   reasons come up before the first row. Discard the output in every case, because a later version can check at another time.
 - **Other failures.** An invalid argument, a canceled call, a calculation that overflows and a stream that fails throw
