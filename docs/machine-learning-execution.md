@@ -441,7 +441,9 @@ Keep training graphs, posterior draws and arbitrary ONNX execution outside this 
 ### Export trial
 
 [`Axiotypic.MachineLearning.Onnx`](../learning/src/Axiotypic.MachineLearning.Onnx/OnnxExporter.cs) exports a
-standardizer and a ridge model as one graph, in double or single precision. It has no package. The
+standardizer and a ridge model as one graph, in double or single precision. It has no package. The usual call takes
+`FittedPipeline<RidgeRegressionModel>`, so a pipeline with another model does not compile. An overload takes
+`FittedPipeline<IRegressionModel>`, for a loaded pipeline, and checks the model when it runs. The
 [tests](../learning/test/Axiotypic.MachineLearning.Onnx.Tests/OnnxExporterTests.cs) compare the pipeline, a copy that
 was saved and loaded, and the graph in ONNX Runtime.
 
