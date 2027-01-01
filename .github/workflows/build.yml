@@ -30,12 +30,6 @@ on:
         required: false
         type: string
         default: ''
-      item-response-simulations:
-        description: Whether to run the long simulations of the item response tests, which use every processor for
-          minutes.
-        required: false
-        type: boolean
-        default: true
       fsharp-scripts:
         description: Whether to run the F# scripts in docs against the build.
         required: false
@@ -111,14 +105,8 @@ jobs:
         env:
           TESTS: ${{ inputs.tests != '' && 'artifacts/tests.slnf' || 'Axiotypic.slnx' }}
           TEST_FILTER: ${{ inputs.test-filter }}
-          ITEM_RESPONSE_SIMULATIONS: ${{ inputs.item-response-simulations }}
         run: |
           read -ra options <<< "$TEST_FILTER"
-          if [[ "$ITEM_RESPONSE_SIMULATIONS" != true ]]; then
-            for name in AbilityCheck ItemCheck ItemFit ItemPairCheck; do
-              options+=(--filter-not-class "Axiotypic.Statistics.ItemResponse.${name}SimulationTests")
-            done
-          fi
           dotnet test --solution "$TESTS" --no-build --configuration Release "${options[@]}"
 
       # Each script takes a few seconds and mostly uses one processor, so they run four at a time. xargs runs them all

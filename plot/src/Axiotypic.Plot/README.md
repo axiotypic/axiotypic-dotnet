@@ -61,9 +61,9 @@ let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
-Both languages use the same types. Figure equality compares the title, description, theme, grid, sharing settings,
-axes and layers in paint order. For each layer it includes the data, style, title, key and whether the caller chose
-the key. For Q–Q plots the comparison includes the distribution.
+Both languages use the same types. Figure equality compares the title, description, theme, background, choice of legend,
+grid, sharing settings, axes and layers in paint order. For each layer it includes the data, style, title, key and
+whether the caller chose the key. For Q–Q plots the comparison includes the distribution.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -236,7 +236,7 @@ explicit key. The first occurrence sets the order, color and noncolor cues. A se
 sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
 agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
 layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
-restore local legends.
+restore local legends. Add `WithLegend(false)` to match the series and [draw no legend](#fit-a-figure-into-an-app).
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -701,7 +701,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
   [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
   Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
-  still fits when enlarged. A category axis never drops a label, so many categories need a larger page.
+  still fits when enlarged, unless the figure [names positions with text](#name-positions-with-text). A category axis
+  never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -802,6 +803,65 @@ Start a prefix with an ASCII letter, and use only ASCII letters, digits, hyphens
 elements need no prefix. Such an element hides the title and description in the file, so describe the figure in its
 `alt` attribute.
 
+## Fit a figure into an app
+
+An app has a background of its own, and often a legend of its own too. `WithBackground` changes the color of the page, and
+`WithLegend(false)` hides the legends but keeps the titles of the layers. SVG, PNG and bitmaps all follow both choices.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+
+var week = Column.Copy([1, 2, 3]);
+var planned = Mark.Line(week, Column.Copy([10, 12, 14])).WithTitle("Planned")
+    .WithColor(Colors.SteelBlue).WithDashes(LineDashes.Dashed);
+var measured = Mark.Line(week, Column.Copy([11, 15, 14])).WithTitle("Measured")
+    .WithColor(Colors.Maroon).WithDashes(LineDashes.Solid);
+var figure = Figure.Single(Panel.Create(planned, measured))
+    .WithBackground(Colors.Transparent)
+    .WithLegend(false);
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let week = Column.ofArray [| 1; 2; 3 |]
+
+let planned =
+    Mark.lineColumns week (Column.ofArray [| 10; 12; 14 |])
+    |> Mark.withTitle "Planned"
+    |> Mark.withColor Colors.SteelBlue
+    |> Mark.withDashes LineDashes.Dashed
+
+let measured =
+    Mark.lineColumns week (Column.ofArray [| 11; 15; 14 |])
+    |> Mark.withTitle "Measured"
+    |> Mark.withColor Colors.Maroon
+    |> Mark.withDashes LineDashes.Solid
+
+let figure =
+    Panel.create [ planned; measured ]
+    |> Figure.single
+    |> Figure.withBackground Colors.Transparent
+    |> Figure.withLegend false
+```
+
+- **Page.** `Colors.Transparent` leaves the page unpainted, so whatever is behind the figure shows through. A PNG or
+  bitmap has clear pixels there. Any other color covers the whole page, including the space between the panels of a grid.
+- **Ink.** The [theme](#style-a-layer) still chooses the color of the text, the axes and each series. On a dark
+  background use `PlotTheme.Dark`.
+- **Outlines.** The outline of a marker, the line between two bins and the light parts of a violin have the color of the
+  page. Plot cannot see what is behind a transparent page, so it uses the background of the theme for them. If you know
+  the color behind the figure, name that color instead of `Colors.Transparent`.
+- **Titles.** Hiding the legend does not change which layers form a series. In a grid with a shared legend, two layers
+  with the same title but different keys are [separate series](#compare-panels-on-common-axes). The summary and the
+  tables still use the titles. The plot areas take the room of the legend, and a title that is too long for a legend no
+  longer stops the layout.
+- **Your legend.** Choose the color, dashes and marker of each layer, as here, so that your legend can show the same
+  ones. The layout still reports `IndistinctSeries` for two series that look alike without color.
+
 ## Export a PNG
 
 Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
@@ -829,7 +889,8 @@ let writePng (layout: PlotLayout) =
     layout.WritePng(png, scale = 2.)
 ```
 
-`WritePng` leaves the stream open. For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
+`WritePng` leaves the stream open. The page is opaque unless you [choose a transparent
+background](#fit-a-figure-into-an-app). For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
 reading its rows. For one output at the default page size, call `figure.WritePng(stream)` or `figure.ToBitmap()`.
 [Drawing.Raster][raster] also accepts a caller-owned buffer. For interactive figures in the browser, use SVG to
 avoid rendering a dense bitmap on the UI thread.
@@ -1360,7 +1421,8 @@ without color. There are six such styles by default. If two titled series with t
 one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once. Line widths and marker sizes do
 not count as a difference. Untitled layers other than rules count toward the six but are not checked.
 
-Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
+Use `WithTheme(PlotTheme.Dark)` for a dark page, and `WithBackground` for a page of [another
+color](#fit-a-figure-into-an-app). `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses
 the layer key when there is no title. In the SVG title and generated summary, characters that XML cannot represent
 become U+FFFD. An explicit description must already be valid XML text.
@@ -1406,6 +1468,56 @@ hide caps beyond the limits. Equal endpoints draw a single cap or, without caps,
 
 The table keeps the original types in `position`, `lower` and `upper`. Each complete interval has one row in
 source order, even when outside the plot. `SourceRows` holds its original index and `OmittedRows` lists missing rows.
+
+## Name positions with text
+
+Use `Mark.Text` to write a label at each position. Here the third town has no label, so its point has no name.
+
+```csharp
+using Axiotypic.Plot;
+
+double[] east = [0, 3, 7, 11];
+double[] north = [0, 4, 1, -2];
+var names = Mark.Text(east, north, ["Ashby", "Brook", null, "Castle Hill"]).WithTextPlacement(TextPlacement.Below, 8);
+var panel = Plots.Points(east, north).Add(names.WithKey("names"))
+    .WithX(Axis.Linear().WithMargin(0.1)).WithY(Axis.Linear().WithMargin(0.1));
+var labels = Figure.Single(panel).Prepare().GetTable("names").Values<string>("label");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let east = [| 0.; 3.; 7.; 11. |]
+let north = [| 0.; 4.; 1.; -2. |]
+
+let names =
+    Mark.text east north [| "Ashby"; "Brook"; null; "Castle Hill" |]
+    |> Mark.withTextPlacement TextPlacement.Below 8.
+    |> Mark.withKey "names"
+
+let wide = Axis.linear |> Axis.withMargin 0.1
+let panel = Plots.points east north |> Panel.add names |> Panel.withX wide |> Panel.withY wide
+let labels = (panel |> Figure.single |> Figure.prepare).GetTable("names").Values<string>("label")
+```
+
+Positions take the same types as points. For columns, use the same `Mark.Text` in C# and `Mark.textColumns` in F#.
+
+- **Place.** A label is above its position by default, 6 units from it. Choose `Above`, `Below`, `Left`, `Right` or
+  `Center`, and a distance to the nearest edge of the text. The height of the text includes the room that its font keeps
+  above and below the letters. The side is that of the page, so a reversed axis moves the position and not the side.
+- **Missing values.** A row without a position or a label is left out, and so is one with a blank label. The table keeps
+  `x`, `y` and `label` for the others, with their row numbers and those left out. The summary gives the number of labels.
+- **Limits.** Only the positions count for automatic limits. A position outside fixed limits has a row in the table but
+  no label on the page.
+- **Edges.** A label can go past the plot area. If it would leave the page, or its cell in a grid, layout reports
+  `NotEnoughSpace` with its row. Use another place, a [wider margin](#change-the-margin-around-the-data) or wider fixed
+  limits. A larger page does not always help. Layout keeps no room for labels, and other ticks can make the space beside
+  the plot area smaller.
+- **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
+  that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
+  series color and has no legend entry, even with a title.
+- **Overlaps.** Labels stay where you put them, even if they overlap.
 
 ## Fill an area to a baseline
 

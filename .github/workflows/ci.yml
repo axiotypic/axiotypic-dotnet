@@ -4,10 +4,15 @@ name: CI
 # The merge queue repeats the checks of a pull request on top of main and the pull requests ahead of it. Pull requests
 # from forks run without secrets and with a read-only token.
 
+# A draft runs only the Ubuntu x64 build, with the analyzers, so that drafts leave the runners to the merge queue. The
+# rules for main require checks that a draft never reports, so it cannot merge before the full run.
+
 # This does not run on main, because main moves to a commit that the merge queue has already checked. full.yml runs
 # every test each night.
 on:
   pull_request:
+    # Marking a draft as ready starts the checks that it skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
 
@@ -78,17 +83,23 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       runner: ubuntu-26.04
-      analyzers: false
+      # On a draft, no other build runs them.
+      analyzers: ${{ github.event.pull_request.draft == true }}
       tests: ${{ needs.changes.outputs.tests }}
-      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
-      item-response-simulations: false
+      test-filter: >-
+        --filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.AbilityCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemPairCheckSimulationTests
 
   # These publish and run every sample program, which takes too long to repeat in all five builds. A manual run skips
   # this job, because its builds run every test. full.yml runs the sample tests on every runner and without SIMD.
   sample-tests:
     name: sample tests
     needs: changes
-    if: needs.changes.outputs.sample-tests != ''
+    if: github.event.pull_request.draft != true && needs.changes.outputs.sample-tests != ''
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     env:
@@ -123,7 +134,8 @@ jobs:
   samples:
     needs: changes
     if: >-
-      ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' && needs.changes.outputs.samples != '[]' }}
+      ${{ !cancelled() && github.event.pull_request.draft != true
+      && needs.changes.outputs.prose-only != 'true' && needs.changes.outputs.samples != '[]' }}
     uses: ./.github/workflows/samples.yml
     with:
       families: ${{ needs.changes.outputs.samples }}
@@ -131,7 +143,8 @@ jobs:
   ubuntu:
     name: build (ubuntu-26.04) / build
     needs: [changes, linux-x64, sample-tests, samples]
-    if: ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' }}
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.prose-only != 'true' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     steps:
@@ -153,8 +166,9 @@ jobs:
 
   build:
     needs: changes
-    # A skipped or failed comparison leaves the filter empty. Run everything unless the run was canceled.
-    if: ${{ !cancelled() }}
+    # A skipped or failed comparison leaves the filter empty. Run everything unless this is a draft or the run was
+    # canceled.
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -163,34 +177,43 @@ jobs:
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
-    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64, and alone runs the published posteriors,
-    # which take seven to eight minutes of processor time. The two Arm64 builds with SIMD run the long item response
-    # simulations, because the x64 builds come closest to their time limit. Keep the runner as the only matrix value
-    # because the rules for main name each check.
+    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. It alone runs the published posteriors and the
+    # simulations of item response models in AbilityCheckSimulationTests, ItemCheckSimulationTests,
+    # ItemFitSimulationTests and ItemPairCheckSimulationTests, which take many minutes of processor time. Keep the runner
+    # as the only matrix value because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
       tests: ${{ needs.changes.outputs.tests }}
       test-filter: >-
         ${{ matrix.runner != 'windows-11-vs2026-arm'
-        && '--filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests' || '' }}
-      item-response-simulations: ${{ matrix.runner != 'windows-2025-vs2026' }}
+        && '--filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.AbilityCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemPairCheckSimulationTests' || '' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
-  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors and the long item response
-  # simulations, which take several minutes without SIMD. full.yml runs them on every runner and without SIMD, each
-  # night and before a release.
+  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors and
+  # the simulations of item response models, as the other builds do, except Windows Arm64. full.yml runs them on every
+  # runner and without SIMD, each night and before a release.
   scalar:
     needs: changes
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     uses: ./.github/workflows/build.yml
     with:
       runner: ubuntu-26.04-arm
       hardware-intrinsics: false
       analyzers: false
       tests: ${{ needs.changes.outputs.tests }}
-      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
-      item-response-simulations: false
+      test-filter: >-
+        --filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.AbilityCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemPairCheckSimulationTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}

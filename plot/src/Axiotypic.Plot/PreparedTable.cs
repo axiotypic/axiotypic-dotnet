@@ -17,6 +17,7 @@ namespace Axiotypic.Plot;
 /// A step line keeps x and y for each complete observation. Its corners add no rows.
 /// A residual plot keeps the fitted value and signed residual of each complete pair, in input order.
 /// An area has x, y and the baseline for each complete row.
+/// Text has x, y and the label for each complete row, including positions outside the axis limits.
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
