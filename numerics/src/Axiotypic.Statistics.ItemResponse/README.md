@@ -531,8 +531,8 @@ With the normal curve, five of the eight good items look bad. With an estimated 
   still a p-value.
 - **The p-value works if people answered different items.** We simulated 1,000 sets of 20 items for 500 people, and
   1,000 sets of two forms with 1,000 people. Ability was normal. With both models, 4.4% to 5.5% of the sets had a
-  p-value below 0.05. In tests of 4, 5 and 8 items it was 4.0% to 5.8%, and for groups of 500 people it was 4.1% to
-  6.4%. For a group of only 40 people it was 5.7% with the Rasch model and 7.3% with the two-parameter model.
+  p-value below 0.05. In tests of 4, 5 and 8 items it was 4.0% to 5.8%, and for groups of 500 people it was 4.2% to
+  6.3%. For a group of only 40 people it was 5.4% with the Rasch model and 6.5% with the two-parameter model.
 - **It is less exact if earlier answers choose the later items.** The check does not know that rule. In 2,000 simulated
   sets of such a test, 7.3% had a p-value below 0.05 with the Rasch model, and 3.4% with the two-parameter model.
 - **A check can miss a problem.** We simulated 500 people with 20 items, where three people in ten came from a higher
