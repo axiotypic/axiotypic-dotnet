@@ -414,18 +414,20 @@ def beta_data_case(alpha, beta, observed):
     )
 
 
-def gamma_density_case(shape, rate, value, prior):
+def gamma_density_case(shape, rate, value, prior, scaled=False):
+    """With scaled, the second input is the scale, and b is its exact reciprocal."""
     a, b, u = map(mpf, (shape, rate, value))
+    b = 1 / b if scaled else b
     x = exp(u) if prior else u
     z = b * x
     density = a * log(b) + (a - 1) * log(x) - z - loggamma(a)
-    name = f"shape={shape!r} rate={rate!r} value={value!r}"
+    name = f"shape={shape!r} {'scale' if scaled else 'rate'}={rate!r} value={value!r}"
     if 0.01 < a < 100 and 0.01 < b < 100 and 1e-10 < x < 1e10:
-        check(name, density, stats.gamma.logpdf(float(x), shape, scale=1 / rate))
-    derivatives = [log(z) - psi(0, a), a / b - x]
+        check(name, density, stats.gamma.logpdf(float(x), shape, scale=rate if scaled else 1 / rate))
+    derivatives = [log(z) - psi(0, a), (z - a) * b if scaled else a / b - x]
     shift = fabs(log(a / b)) if prior and fabs(log(z / a)) < 1 else 0
     excess = fabs(a - z) + a * shift
-    scales = [fabs(log(z / a)) + 1 / a + shift, excess / b]
+    scales = [fabs(log(z / a)) + 1 / a + shift, excess * b if scaled else excess / b]
     if prior:
         derivatives.append(a - z)
         scales.append(excess)
@@ -617,6 +619,36 @@ def main():
                 (3, 1e-300, 1e300),
                 (1e15, 1e16, 0.1),
                 (1e300, 1e300, 1),
+            ]
+        ],
+        "gammaScalePrior": [
+            gamma_density_case(*c, prior=True, scaled=True)
+            for c in [
+                (2.5, 0.25, -0.5),
+                (2.5, 3, 4),
+                (1, 2, 0.3),
+                (0.01, 3, -1000),
+                (1e-300, 2, -1),
+                (1e100, 1e-100, 1e-50),
+                (1e15, 3e-15, 1.1),
+                (2, 1, 700),
+                (2, 1e-300, -690),
+                (2, 1e300, 690),
+            ]
+        ],
+        "gammaScaleData": [
+            gamma_density_case(*c, prior=False, scaled=True)
+            for c in [
+                (2.5, 0.25, 0.4),
+                (1, 2, 0.3),
+                (0.2, 3, SMALLEST),
+                (3, 1e300, 1e300),
+                (1e15, 1e-16, 0.1),
+                (1e100, 1e-100, 1),
+                (2.0**116, 3 * 2.0**-116, 3),
+                (2.0**116, 3 * 2.0**-116, 3 + 2**-51),
+                (3, 1e-308, 2.5e-308),
+                (3, LARGEST, LARGEST),
             ]
         ],
         "inverseGammaPrior": [

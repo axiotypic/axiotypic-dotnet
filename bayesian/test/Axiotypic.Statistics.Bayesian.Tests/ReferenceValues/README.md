@@ -310,6 +310,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 | `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `gammaScalePrior`, `gammaScaleData` | The same, with a scale in place of the rate | As above, with scales from 1e-308 to the largest `double` and values one rounding error from the mean |
 | `inverseGammaPrior`, `inverseGammaData` | Log density and derivatives for shape, scale and any free coordinate | Values from the smallest to the largest `double`, shapes from 1e-300 to 1e300, and values close to the mean at large shapes |
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
@@ -384,7 +385,7 @@ The same factor of 16 × ε applies to these distributions:
 - For gamma shape a, rate b and value x, set z = b x. The density scale includes `d(a, z)`, the log of the shape
   and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
   and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
-  the digamma by a logarithm, bounded by 1/a.
+  the digamma by a logarithm, bounded by 1/a. For a scale s, b is the exact reciprocal.
 - For inverse gamma shape a, scale b and value x, set z = b / x. The scales are those of the gamma distribution, with one
   change. The density is flat at z = a, so for a prior near the mean the rounding of the log mean counts only through its
   square. `density` in the JSON is the log density of x itself, without the change of variables. The tests compare it

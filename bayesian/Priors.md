@@ -77,10 +77,9 @@ let byScale = Gamma.FromShapeAndScale(shape = 2., scale = 0.25)
 ```
 
 `FromShapeAndScale` takes numbers or expressions, like the constructor. In F#, convert a calculation first, as in
-`Gamma.FromShapeAndScale(2., DistributionInput.FromExpr(a * b))`. The density uses the rate 1/s. That is too large for a
-`double` if the scale is below about 5.6e-309. A constant that small throws `ArgumentOutOfRangeException`. If an
-expression gives one, a fit rejects the position, and a prior draw, a prediction or an update throws
-`ArithmeticException`.
+`Gamma.FromShapeAndScale(2., DistributionInput.FromExpr(a * b))`. The calculations use the scale itself and not a rounded
+reciprocal. A constant shape or scale that is not positive throws `ArgumentOutOfRangeException`. If an expression gives
+one, a fit rejects the position, and a prior draw, a prediction or an update throws `ArithmeticException`.
 
 `Exponential(rate)` uses the same calculation and random draws as `Gamma(1, rate)`. At rate 2, the mean waiting time
 is 1/2 and the chance of waiting longer than one time unit is exp(−2). `InverseGamma(shape, scale)` takes

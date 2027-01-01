@@ -93,16 +93,17 @@ public sealed class ParameterConventionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AScaleExpressionGivesTheDensityAndGradientsOfItsReciprocalRate(bool commonShape)
+    public void AScaleExpressionGivesTheDensityAndGradientsOfAnExactReciprocalRate(bool commonShape)
     {
         var pair = new Dimension("row", 2);
         var actual = Build(true);
         var expected = Build(false);
-        double[] point = commonShape ? [2.5, 0.25, 3, -0.7, 0.4] : [0.5, 2.5, 3, -0.7, 0.4];
+        // The scales are powers of two, so their reciprocals are exact.
+        double[] point = commonShape ? [2.5, 0.25, 4, -0.7, 0.4] : [0.5, 2.5, 4, -0.7, 0.4];
         var gradient = new double[point.Length];
         var reference = new double[point.Length];
-        Assert.Equal(expected.Evaluate(point, reference), actual.Evaluate(point, gradient));
-        Assert.Equal(reference, gradient);
+        Assert.Equal(expected.Evaluate(point, reference), actual.Evaluate(point, gradient), 1e-12);
+        Assert.All(reference.Zip(gradient), pair => Assert.Equal(pair.First, pair.Second, 1e-12));
         GraphTests.CheckGradient(actual, point);
 
         CompiledModel Build(bool useScale)
@@ -173,28 +174,81 @@ public sealed class ParameterConventionTests
         Assert.Contains("'shape' and 'scale'", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AConstantScaleNeedsAReciprocalThatFits()
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(1e-310)]
+    [InlineData(3e-308)]
+    [InlineData(double.MaxValue)]
+    public void AScaleWorksWhereItsReciprocalDoesNotFit(double scale)
     {
-        // The reciprocal of 2⁻¹⁰²⁴ is 2¹⁰²⁴, just above the largest double. The next double up has a finite reciprocal.
-        var tooSmall = Math.ScaleB(1, -1024);
-        Assert.Throws<ArgumentOutOfRangeException>("scale", () => Gamma.FromShapeAndScale(1, tooSmall));
-        Assert.Throws<ArgumentOutOfRangeException>("scale", () => Gamma.FromShapeAndScale(1, double.Epsilon));
-        Assert.Throws<ArgumentOutOfRangeException>("scale", () => Gamma.FromShapeAndScale(1, Expr.Constant([1, tooSmall])));
+        // At shape one the log density is -log(s) - x / s. For the logarithm of x, it is log(x / s) - x / s.
+        var law = Gamma.FromShapeAndScale(1, scale);
+        Assert.Equal(-Math.Log(scale) - 1, LogDensity(model => model.Observe("wait", law, [scale])), 1e-11);
+        var prior = new Model();
+        prior.Parameter("wait", law);
+        Assert.Equal(-1, prior.Compile().Evaluate([Math.Log(scale)], new double[1]), 1e-11);
+    }
 
-        // At shape one the log density is -log(s) - x / s.
-        foreach (var scale in new[] { Math.BitIncrement(tooSmall), double.MaxValue })
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALargeShapeKeepsTheMeanThatTheScaleGives(bool expression)
+    {
+        // The standard deviation is the mean times 2⁻⁵⁸, far less than the rounding error of a rate. The mean is exactly 3.
+        var shape = Math.ScaleB(1, 116);
+        var scale = 3 / shape;
+        // By Stirling's formula the log density at the mean is log(a / 2π) / 2 - log(3). The next term is 1 / (12 a).
+        var expected = (58 * Math.Log(2)) - (0.5 * Math.Log(2 * Math.PI)) - Math.Log(3);
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.AddLogDensity(-x * x);
+        model.Observe("wait", Gamma.FromShapeAndScale(shape, expression ? scale * (1 + x) : scale), [3]);
+        Assert.Equal(expected, model.Compile().Evaluate([0], new double[1]), 1e-12);
+        // Dividing the values by 3 gives mean one, where the rate is exact.
+        var unit = LogDensity(other => other.Observe("wait", new Gamma(shape, rate: shape), [1]));
+        Assert.Equal(unit - Math.Log(3), expected, 1e-12);
+    }
+
+    [Fact]
+    public void ASharedScaleHasTheGradientOfARepeatedOne()
+    {
+        // Each row adds 0.75 u to the slope for a rate. Three of these overflow.
+        var u = Math.ScaleB(1, 1023);
+        var x = u / 4;
+        foreach (var unit in new[] { Expr.Constant(u), Expr.Constant([u, u, u]) })
         {
-            var law = Gamma.FromShapeAndScale(1, scale);
-            Assert.Equal(-Math.Log(scale) - 1, LogDensity(model => model.Observe("wait", law, [scale])), 1e-11);
+            var model = new Model();
+            var t = model.FreeParameter("t");
+            model.Observe("wait", Gamma.FromShapeAndScale(1, t * unit), [x, x, x]);
+            var gradient = new double[1];
+            // Each row has log density -log(t u) - 1 / (4 t), with slope -1 / t + 1 / (4 t²).
+            Assert.Equal(-3 * ((1023 * Math.Log(2)) + 0.25), model.Compile().Evaluate([1], gradient), 1e-10);
+            Assert.Equal(-2.25, gradient[0], 1e-13);
+        }
+    }
+
+    [Fact]
+    public void DrawsUseTheScaleItself()
+    {
+        static double[] Draw(Gamma law)
+        {
+            var model = new Model();
+            model.Parameter("x", law);
+            return model.SamplePrior(50, 11, TestContext.Current.CancellationToken)["x"].Draws();
+        }
+
+        var unit = Draw(new Gamma(2.5, rate: 1));
+        foreach (var scale in new[] { 0.3, 7, 1e-300, 1e300 })
+        {
+            var draws = Draw(Gamma.FromShapeAndScale(2.5, scale));
+            Assert.All(unit.Zip(draws), pair => Assert.Equal(1, pair.Second / scale / pair.First, 1e-12));
         }
     }
 
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]
-    [InlineData(1e-310)]
-    public void AFitRejectsAScaleExpressionWithoutAPositiveFiniteRate(double scale)
+    public void AFitRejectsAScaleExpressionThatIsNotPositive(double scale)
     {
         foreach (var observed in new[] { false, true })
         {
@@ -214,9 +268,9 @@ public sealed class ParameterConventionTests
     }
 
     [Theory]
-    [InlineData(-1, "Invalid shape or scale for 'wait'")]
-    [InlineData(1e-310, "'wait'")]
-    public void ADrawNeedsAScaleExpressionWithAPositiveFiniteRate(double factor, string message)
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void ADrawNeedsAPositiveScale(double factor)
     {
         var token = TestContext.Current.CancellationToken;
         var model = new Model();
@@ -224,11 +278,15 @@ public sealed class ParameterConventionTests
         model.Outcome("wait", Gamma.FromShapeAndScale(2, x * factor), 1);
         var draws = model.SamplePrior(5, 7, token);
         var error = Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 8, token));
-        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        Assert.Contains("Invalid shape or scale for 'wait'", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(draws, token));
 
         var prior = new Model();
         prior.Parameter("wait", Gamma.FromShapeAndScale(2, prior.Parameter("x", new Uniform(0.5, 1)) * factor));
         Assert.Throws<ArithmeticException>(() => prior.SamplePrior(5, 7, token));
+
+        var batch = draws.BeginUpdate();
+        batch.Observe("later", Gamma.FromShapeAndScale(2, batch.Retain("x") * factor), [1]);
+        Assert.Throws<ArithmeticException>(() => batch.Update(cancellationToken: token));
     }
 }
