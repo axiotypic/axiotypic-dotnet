@@ -3,7 +3,7 @@
 
 using System.Collections.Immutable;
 using Axiotypic.Plot;
-using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics;
 using static StudyDesigner.Core.StudyText;
 
 namespace StudyDesigner.Core.Charts;
@@ -11,9 +11,6 @@ namespace StudyDesigner.Core.Charts;
 /// <summary>The charts of a study with a t test.</summary>
 internal static class PlanCharts
 {
-    // How far the curve of an estimate goes from its center, in standard errors. Its height there is too small to see.
-    private const double Reach = 3.7;
-
     public static ImmutableArray<StudyChart> Create(StudyPlan plan) => plan.ProbabilityOfSuccess is { } success
         ? [Estimates(plan), Sizes(plan), Found(plan, success), Differences(plan)]
         : [Estimates(plan), Sizes(plan), Differences(plan)];
@@ -21,59 +18,65 @@ internal static class PlanCharts
     private static StudyChart Estimates(StudyPlan plan)
     {
         var (gain, limit) = (plan.Inputs.Gain, plan.CriticalEstimate);
-        var (nothing, expected) = (Curve(0), Curve(gain));
+        var (nothing, expected) = (new EstimateCurve(plan.Planned, 0), new EstimateCurve(plan.Planned, gain));
         var twoSided = plan.Inputs.Claim == StudyClaim.GainOrLoss;
-        var highest = expected.Density(gain);
-        var reach = Reach * plan.Planned.StandardError;
-        var first = twoSided ? double.Min(-reach, -1.1 * limit) : -reach;
-        var last = double.Max(gain + reach, 1.1 * limit);
+        var first = double.Min(double.Min(nothing.First, expected.First), twoSided ? -1.1 * limit : 0);
+        var last = double.Max(double.Max(nothing.Last, expected.Last), 1.1 * limit);
 
         var labels = ImmutableArray.CreateBuilder<ChartLabel>();
         labels.Add(new($"Counts as a gain: above {Rounded(limit)}", ChartLabel.AtTop(limit),
             [LabelPlace.BelowRight, LabelPlace.BelowLeft]));
-        if (limit < gain + reach)
+        if (limit < expected.Last)
         {
-            labels.Add(ShareLabel(plan.Planned.Power, expected, limit, gain + reach));
+            // In the middle of the shaded part, a third of the way up. If that part is too low for text, above it.
+            var center = double.Clamp(expected.GetMiddleAbove(limit), limit, expected.Last);
+            var height = expected.GetHeight(center);
+            var (at, places) = height > 0.2 * expected.Highest
+                ? (height / 3, ImmutableArray.Create(LabelPlace.Center, LabelPlace.Right))
+                : (height, [LabelPlace.AboveRight, LabelPlace.Above]);
+            labels.Add(new(Percent(expected.GetShareAbove(limit)), ChartLabel.At(center, at), places));
         }
 
         var size = Size(plan.Inputs.Design, plan.Inputs.PlannedSize);
         var counts = twoSided
-            ? $"above about {Rounded(limit)} points counts as a gain, and one below {Rounded(-limit)} as a loss"
-            : $"above about {Rounded(limit)} points counts as a gain";
+            ? $"With {size}, an estimate above {Rounded(limit)} points counts as a gain, and one below {Rounded(-limit)} as a loss. " +
+                $"If the gain is {Entered(gain)}, {Percent(expected.GetShareAbove(limit))} of studies find a gain and " +
+                $"{Percent(expected.GetShareBelow(-limit))} a loss. If there is none, {Percent(plan.Inputs.Level)} find one or the other."
+            : $"With {size}, an estimate above {Rounded(limit)} points counts as a gain. That happens in " +
+                $"{Percent(plan.Planned.Power)} of studies if the gain is {Entered(gain)}, and in {Percent(plan.Inputs.Level)} if there is none.";
         return new("estimates", "What one study might estimate",
-            $"With {size}, an estimate {counts}. {(twoSided ? "One of the two" : "That")} happens in {Percent(plan.Planned.Power)} of " +
-            $"studies if the gain is {Entered(gain)}, and in {Percent(plan.Inputs.Level)} if there is none.",
+            $"{counts} Each estimate is scaled to the planned spread, because the test uses the spread that each study finds.",
             palette =>
             {
                 List<Layer> layers = [];
-                Shade(nothing, limit, reach, ChartColor.Muted, 0.6);
+                Shade(nothing, limit, nothing.Last, ChartColor.Muted, 0.6);
                 if (twoSided)
                 {
-                    Shade(nothing, -reach, -limit, ChartColor.Muted, 0.6);
-                    Shade(expected, gain - reach, -limit, ChartColor.Power, 0.22);
+                    Shade(nothing, nothing.First, -limit, ChartColor.Muted, 0.6);
+                    Shade(expected, expected.First, -limit, ChartColor.Power, 0.22);
                     layers.Add(ChartMarks.Limit(-limit));
                 }
 
-                Shade(expected, limit, gain + reach, ChartColor.Power, 0.22);
+                Shade(expected, limit, expected.Last, ChartColor.Power, 0.22);
                 layers.Add(ChartMarks.Limit(limit));
-                layers.Add(Line(nothing, 0, ChartColor.Muted));
-                layers.Add(Line(expected, gain, ChartColor.Power));
-                return Panel.Create([.. layers]).WithX(ChartMarks.Amounts(first, last, "Estimated gain (points)"))
-                    .WithY(ChartMarks.Densities(highest));
+                layers.Add(Line(nothing, ChartColor.Muted));
+                layers.Add(Line(expected, ChartColor.Power));
+                return Panel.Create([.. layers]).WithX(ChartMarks.Amounts(first, last, "Estimated gain, scaled (points)"))
+                    .WithY(ChartMarks.Densities(double.Max(nothing.Highest, expected.Highest)));
 
-                void Shade(NormalDistribution curve, double from, double to, ChartColor color, double opacity)
+                void Shade(EstimateCurve curve, double from, double to, ChartColor color, double opacity)
                 {
                     if (from < to)
                     {
                         var x = Grid.Between(from, to, 61).ToArray();
-                        layers.Add(ChartMarks.Fill(x, x.Select(curve.Density), color, opacity, palette));
+                        layers.Add(ChartMarks.Fill(x, x.Select(curve.GetHeight), color, opacity, palette));
                     }
                 }
 
-                Layer Line(NormalDistribution curve, double center, ChartColor color)
+                Layer Line(EstimateCurve curve, ChartColor color)
                 {
-                    var x = Grid.Between(center - reach, center + reach, 121).ToArray();
-                    return ChartMarks.Curve(x, x.Select(curve.Density), color, palette);
+                    var x = Grid.Between(curve.First, curve.Last, 361).ToArray();
+                    return ChartMarks.Curve(x, x.Select(curve.GetHeight), color, palette);
                 }
             })
         {
@@ -84,8 +87,6 @@ internal static class PlanCharts
             ],
             Labels = labels.ToImmutable(),
         };
-
-        NormalDistribution Curve(double center) => new(center, plan.Planned.StandardError);
     }
 
     private static StudyChart Sizes(StudyPlan plan)
@@ -175,6 +176,8 @@ internal static class PlanCharts
         {
             null => forPower,
             { Size: { } needed } => $"{forPower} Allowing for the uncertainty in the gain, it takes {Count(needed)}.",
+            { Status: PlannedSizeStatus.LargestSizeTooSmall } tried =>
+                $"{forPower} Allowing for the uncertainty in the gain, no size up to {Count(tried.LargestSize)} does.",
             _ => $"{forPower} Allowing for the uncertainty in the gain, no size is enough.",
         };
     }
@@ -270,11 +273,4 @@ internal static class PlanCharts
             plan.ByGain.FirstOrDefault(point => value(point) >= height, plan.ByGain[^1]);
     }
 
-    // Puts a share in the middle of its shaded part, a third of the way up.
-    private static ChartLabel ShareLabel(double share, NormalDistribution curve, double from, double to)
-    {
-        var middle = curve.Quantile((curve.CumulativeProbability(from) + 1) / 2);
-        var center = double.Clamp(middle, from, to);
-        return new(Percent(share), ChartLabel.At(center, curve.Density(center) / 3), [LabelPlace.Center, LabelPlace.Right]);
-    }
 }

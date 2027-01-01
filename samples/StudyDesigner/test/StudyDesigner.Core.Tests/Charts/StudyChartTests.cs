@@ -39,8 +39,33 @@ public class StudyChartTests
     {
         var chart = GetCharts(Examples.Plan with { Claim = StudyClaim.GainOrLoss, Level = 0.05, Size = 8 })[0];
 
-        Assert.Contains("one below \u221210.7 as a loss. One of the two happens in 15.4% of studies if the gain is 5, and in 5.0% if",
-            chart.Subtitle, StringComparison.Ordinal);
+        Assert.Contains("one below \u221210.7 as a loss. If the gain is 5, 15.2% of studies find a gain and 0.2% a loss. If there is " +
+            "none, 5.0% find one or the other.", chart.Subtitle, StringComparison.Ordinal);
+        Assert.Contains("; 15.2%.", chart.Description, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(StudyDesign.OneGroup, 3, "With 3 people, an estimate above 24.8 points counts as a gain. That happens in 7.9% of studies")]
+    [InlineData(StudyDesign.TwoGroups, 3, "With 3 per group, an estimate above 22.7 points counts as a gain. That happens in 7.0% of studies")]
+    [InlineData(StudyDesign.TwoGroups, 64, "With 64 per group, an estimate above 3.5 points counts as a gain. That happens in 80.1% of studies")]
+    public void ShadedEstimates_AreThePower(StudyDesign design, int size, string subtitle)
+    {
+        // The shares come from SciPy 1.18.1. The limit in points of a small study depends on the spread that the study finds, so a
+        // normal curve around the gain has far less above the planned limit: 0.03% and not 7.9% for the first study.
+        var plan = new StudyPlanner().Plan(
+            Examples.Plan with { Design = design, Size = size }, TestContext.Current.CancellationToken);
+        var (limit, curve) = (plan.CriticalEstimate, new EstimateCurve(plan.Planned, plan.Inputs.Gain));
+        var shaded = Grid.Between(limit, curve.Last, 2001).Select(curve.GetHeight).ToArray();
+        var area = (shaded.Sum() - ((shaded[0] + shaded[^1]) / 2)) * (curve.Last - limit) / 2000 / plan.Planned.StandardError;
+
+        Assert.StartsWith(subtitle, PlanPage.Create(plan).Charts[0].Subtitle, StringComparison.Ordinal);
+        Assert.Equal(plan.Planned.Power, curve.GetShareAbove(limit), 1e-9);
+        Assert.Equal(plan.Inputs.Level, new EstimateCurve(plan.Planned, 0).GetShareAbove(limit), 1e-9);
+
+        // The curve leaves out its thin ends.
+        Assert.InRange(area, plan.Planned.Power - 0.005, plan.Planned.Power);
+        Assert.All([curve.First, curve.Last], end => Assert.Equal(0.001, curve.GetHeight(end) / curve.Highest, 1e-5));
+        Assert.Equal(curve.Highest, Grid.Between(curve.First, curve.Last, 2001).Max(curve.GetHeight), 1e-4);
     }
 
     [Fact]

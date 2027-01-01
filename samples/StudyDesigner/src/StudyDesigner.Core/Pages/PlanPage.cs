@@ -31,18 +31,16 @@ public static class PlanPage
         var target = Target(plan.Inputs);
         return plan.SizeForSuccess switch
         {
-            { Status: PlannedSizeStatus.OutOfReach } size => new(true, $"No size reaches {target}", WhyOutOfReach(plan, size)),
-            { Status: PlannedSizeStatus.LargestSizeTooSmall } size =>
-                new(true, $"No size up to {Count(size.LargestSize)} reaches {target}", WhyOutOfReach(plan, size)),
+            { Status: PlannedSizeStatus.OutOfReach } size => new(true, $"No size reaches {target}",
+                $"The highest possible is {Percent(size.Ceiling)}, because {Percent(plan.ShareBelowZero)} of the plausible gains are below zero."),
+            { Status: PlannedSizeStatus.LargestSizeTooSmall } size => new(true, $"No size up to {Count(size.LargestSize)} reaches {target}",
+                $"A larger one would, because the highest possible is {Percent(size.Ceiling)}."),
             _ => plan.SizeForPower.Size is null
                 ? new(true, $"No size up to {Count(plan.SizeForPower.LargestSize)} reaches {target}",
                     "The gain is very small next to the standard deviation.")
                 : null,
         };
     }
-
-    private static string WhyOutOfReach(StudyPlan plan, PlannedSize size) =>
-        $"The highest possible is {Percent(size.Ceiling)}, because {Percent(plan.ShareBelowZero)} of the plausible gains are below zero.";
 
     private static ImmutableArray<ResultTile> GetTiles(StudyPlan plan)
     {

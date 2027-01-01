@@ -69,18 +69,22 @@ internal sealed class PowerPage : Component<PowerPageProps>
         var page = !isComplete ? StudyPage.ForProblems(inputs)
             : isPlan ? plan
             : SimulationPage.Create(simulation?.IsFor(inputs) == true ? simulation with { Inputs = inputs } : new(inputs));
+
+        // A plan takes a moment, so after an edit the page still shows the one for the earlier inputs.
+        var isCurrent = page?.Inputs == inputs;
         var isWide = windowWidth >= Parts.WideWindow;
         var resultsWidth = windowWidth - (2 * Parts.PagePadding) - (isWide ? Parts.InputsWidth + Parts.Gap : 0);
         var form = Component<InputsPanel, InputsPanelProps>(new(inputs, update));
         var results = page is null
             ? Empty()
             : Component<ResultsPanel, ResultsPanelProps>(new(page, resultsWidth,
-                () => simulating.Current!.Start(inputs), () => simulating.Current!.Stop()));
+                    () => simulating.Current!.Start(inputs), () => simulating.Current!.Stop()))
+                .Opacity(isCurrent ? 1 : 0.5).OpacityTransition(TimeSpan.FromMilliseconds(200)).ItemStatus(isCurrent ? "" : "Updating");
 
         return Grid([GridSize.Star()], [GridSize.Star()],
             ScrollView(VStack(Parts.Gap,
                 Parts.Header("Power and assurance", "How likely is this study to find a gain, and how many people does it need?",
-                    page is { Tiles.IsEmpty: false } ? () => (StudyReport.ToMarkdown(page), StudyReport.ToHtml(page)) : null,
+                    isCurrent && page is { Tiles.IsEmpty: false } ? () => (StudyReport.ToMarkdown(page), StudyReport.ToHtml(page)) : null,
                     isComplete ? () => setIsCodeOpen(true) : null),
                 Parts.Split(isWide, [GridSize.Px(Parts.InputsWidth), GridSize.Star()], form, results)).Padding(Parts.PagePadding)),
             Component<CodeDialog, CodeDialogProps>(new(isCodeOpen && isComplete ? StudyCode.Create(inputs) : null,
