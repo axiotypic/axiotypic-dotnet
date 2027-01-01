@@ -257,7 +257,8 @@ printf "%O" report
 ```
 
 `Original` keeps every score and Pareto warning. `Score` replaces only units whose training fit passed
-`CheckSampling` and gave a finite log predictive density. For a group the calculation sums log likelihoods
+`CheckSampling` and gave a finite log predictive density. A fit with [one chain](Convergence.md#explore-with-one-chain)
+cannot pass, so set `Chains` to at least two in the options of every refit. For a group the calculation sums log likelihoods
 within each draw, then takes the log of the mean joint likelihood across draws. A replacement still has Monte
 Carlo error. It supplies neither a predictive percentile nor an estimate of a posterior quantity.
 

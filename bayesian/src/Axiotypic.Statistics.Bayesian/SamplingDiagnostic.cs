@@ -16,7 +16,7 @@ public enum SamplingDiagnostic
     Divergences,
     /// <summary>Number of transitions stopped by the depth limit in one chain.</summary>
     MaximumDepthHits,
-    /// <summary>Rank-normalized split R-hat of one quantity.</summary>
+    /// <summary>Rank-normalized split R-hat of one quantity. With one chain it compares only the two halves.</summary>
     RankNormalizedRHat,
     /// <summary>Effective sample size in the bulk of one quantity.</summary>
     BulkEffectiveSampleSize,

@@ -26,8 +26,10 @@ public sealed class PosTagToStringConverter : ValueConverter<PosTag, string>
     /// Converts a <see cref="PosTag"/> to its string representation.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="value"/> is uninitialized.</exception>
     public static string ConvertTo(PosTag value)
     {
+        UninitializedValue.ThrowIfDefault(value);
         return value.ToString();
     }
 

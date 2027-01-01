@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Bayesian.Sampling;
@@ -12,7 +13,7 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 /// density. It extends the path in stages, looking for a turn back toward earlier points. It selects a state
 /// along the path for the next draw. A numerical failure or the depth limit can also stop expansion.
 /// <para>
-/// Use <see cref="Model.Sample"/> for draws on the scales used in the model. This lower-level interface
+/// Use <see cref="Model.Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/> for draws on the scales used in the model. This lower-level interface
 /// works directly with the unrestricted coordinates of an <see cref="ILogDensity"/>.
 /// </para>
 /// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see> introduced the No-U-Turn
@@ -75,6 +76,58 @@ public static class NutsSampler
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(progress);
+        BeginMonitor(progress, options);
+        return RunMonitored(target, options, progress.Monitor, initialPositions, cancellationToken);
+    }
+
+    /// <summary>Records a run whose chains start at values on the scales of the model.</summary>
+    /// <remarks>
+    /// The record holds the start of each chain on the scale of the sampler. <see cref="CompiledModel.Sample(NutsOptions,
+    /// ReadOnlySpan{IReadOnlyDictionary{string, double[]}}, CancellationToken)"/> describes the starting values. Values that
+    /// do not fit the model throw before the run begins. A rejected start or an exception from the target returns a failed run
+    /// without draws.
+    /// </remarks>
+    /// <param name="target">The model that has the parameters.</param>
+    /// <param name="options">The seed, number of chains and settings for each chain.</param>
+    /// <param name="startingValues">One set of values for all chains, or one per chain.</param>
+    /// <param name="progress">A new monitor for the counts of each chain, or null.</param>
+    /// <param name="cancellationToken">Cancels the run without returning partial chains.</param>
+    /// <exception cref="ArgumentNullException">The target or the options are null.</exception>
+    /// <exception cref="ArgumentException">A setting or a starting value is invalid, or the monitor has another number of chains.</exception>
+    /// <exception cref="InvalidOperationException">Another call already used this monitor, or direct gathers in the density omit an
+    /// element of a free vector with no other use in the density.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the run.</exception>
+#pragma warning disable RS0026 // The required starting values separate the overloads. No call without them can select this one.
+    [OverloadResolutionPriority(-1)] // A null or an empty list by position keeps the meaning that it had before.
+    public static SamplingRun SampleRecorded(CompiledModel target, NutsOptions options,
+        ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues, SamplingProgress? progress = null,
+        CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Check(nameof(options));
+        var starts = target.ToPositions(startingValues, options.Chains);
+        if (progress is null)
+        {
+            return SampleRecordedCore(target, options, starts, MassAdaptationMode.Position, cancellationToken, drawMissing: true);
+        }
+
+        BeginMonitor(progress, options);
+        return RunMonitored(target, options, progress.Monitor, starts, cancellationToken, drawMissing: true);
+    }
+
+    internal static NutsSample SampleFromValues(CompiledModel target, NutsOptions options,
+        ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Check(nameof(options));
+        return SampleCore(target, options, target.ToPositions(startingValues, options.Chains), null, MassAdaptationMode.Position,
+            cancellationToken, drawMissing: true);
+    }
+
+    private static void BeginMonitor(SamplingProgress progress, NutsOptions options)
+    {
         if (progress.Monitor.ChainCount != options.Chains)
         {
             throw new ArgumentException("Supply a monitor with one entry per chain.", nameof(progress));
@@ -83,7 +136,6 @@ public static class NutsSampler
         // A run with a wrong setting must not use up the monitor.
         options.Check(nameof(options));
         progress.Monitor.Begin();
-        return RunMonitored(target, options, progress.Monitor, initialPositions, cancellationToken);
     }
 
     // The internal trial also tracks provisional agreement for one coordinate.
@@ -95,13 +147,13 @@ public static class NutsSampler
     }
 
     private static SamplingRun RunMonitored(ILogDensity target, NutsOptions options, NutsProgress progress,
-        IReadOnlyList<double[]>? initialPositions, CancellationToken cancellationToken)
+        IReadOnlyList<double[]>? initialPositions, CancellationToken cancellationToken, bool drawMissing = false)
     {
         var status = SamplingStatus.Failed;
         try
         {
             var run = SampleRecordedCore(target, options, initialPositions, MassAdaptationMode.Position,
-                cancellationToken, progress: progress);
+                cancellationToken, progress: progress, drawMissing: drawMissing);
             status = run.Succeeded ? SamplingStatus.Completed : SamplingStatus.Failed;
             return run;
         }
@@ -118,14 +170,15 @@ public static class NutsSampler
 
     internal static SamplingRun SampleRecordedCore(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions, MassAdaptationMode mode, CancellationToken cancellationToken,
-        StepFactory? optimizer = null, NutsProgress? progress = null)
+        StepFactory? optimizer = null, NutsProgress? progress = null, bool drawMissing = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         var capture = new SamplingCapture();
         NutsSample sample;
         try
         {
-            sample = SampleCore(target, options, initialPositions, capture, mode, cancellationToken, optimizer, progress);
+            sample = SampleCore(target, options, initialPositions, capture, mode, cancellationToken, optimizer, progress,
+                drawMissing);
         }
         catch (Exception error) when (capture.Started)
         {
@@ -139,9 +192,11 @@ public static class NutsSampler
         return new(sample.Record, sample, null);
     }
 
+    // With drawMissing, NaN stands for a coordinate that the caller did not set. The sampler draws it.
     private static NutsSample SampleCore(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, MassAdaptationMode mode,
-        CancellationToken cancellationToken, StepFactory? optimizer = null, NutsProgress? progress = null)
+        CancellationToken cancellationToken, StepFactory? optimizer = null, NutsProgress? progress = null,
+        bool drawMissing = false)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
@@ -174,7 +229,7 @@ public static class NutsSampler
         }
 
         var length = options.Draws * coordinates;
-        var supplied = initialPositions is null ? [] : CopyStarts(initialPositions, coordinates);
+        var supplied = initialPositions is null ? [] : CopyStarts(initialPositions, coordinates, drawMissing);
         capture?.Begin(options.Chains, limit, coordinates, supplied);
         var starts = new LeapfrogState[options.Chains];
         var streams = new Philox[options.Chains];
@@ -182,9 +237,9 @@ public static class NutsSampler
         {
             cancellationToken.ThrowIfCancellationRequested();
             streams[i] = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
-            starts[i] = supplied.IsEmpty
-                ? DrawStart(target, integrator, streams[i], i, capture, cancellationToken)
-                : StartAt(integrator, supplied[i], i, capture);
+            starts[i] = supplied.IsEmpty || HasMissing(supplied[i])
+                ? DrawStart(target, integrator, streams[i], supplied.IsEmpty ? [] : supplied[i], i, capture, cancellationToken)
+                : StartAt(integrator, supplied[i], i, capture, drawMissing ? "startingValues" : nameof(initialPositions));
         }
 
         spare?.Start(options.Chains);
@@ -246,13 +301,14 @@ public static class NutsSampler
     }
 
     // Checks every vector before the first evaluation. The copy keeps the record true if the caller changes a vector.
-    private static ImmutableArray<ImmutableArray<double>> CopyStarts(IReadOnlyList<double[]> initialPositions, int coordinates)
+    private static ImmutableArray<ImmutableArray<double>> CopyStarts(IReadOnlyList<double[]> initialPositions, int coordinates,
+        bool drawMissing)
     {
         var supplied = ImmutableArray.CreateBuilder<ImmutableArray<double>>(initialPositions.Count);
         for (var i = 0; i < initialPositions.Count; i++)
         {
             var position = initialPositions[i];
-            if (position is null || position.Length != coordinates || !Numerics.VectorKernels.AllFinite(position))
+            if (position is null || position.Length != coordinates || (!drawMissing && !Numerics.VectorKernels.AllFinite(position)))
             {
                 throw new ArgumentException($"Chain {i} needs a finite starting value for each of the {coordinates} coordinates.",
                     nameof(initialPositions));
@@ -264,21 +320,32 @@ public static class NutsSampler
         return supplied.MoveToImmutable();
     }
 
-    private static LeapfrogState StartAt(LeapfrogIntegrator integrator, ImmutableArray<double> initialPositions, int chain,
-        SamplingCapture? capture)
+    private static LeapfrogState StartAt(LeapfrogIntegrator integrator, ImmutableArray<double> position, int chain,
+        SamplingCapture? capture, string parameterName)
     {
         var state = new LeapfrogState(integrator);
-        var accepted = integrator.TryStart(state, initialPositions.AsSpan(), new double[initialPositions.Length], out var rejection);
-        capture?.Attempt(chain, initialPositions, accepted, rejection);
+        var accepted = integrator.TryStart(state, position.AsSpan(), new double[position.Length], out var rejection);
+        capture?.Attempt(chain, position, accepted, rejection);
         return accepted ? state : throw new ArgumentException($"Chain {chain} cannot start at the supplied position. " +
-            (rejection.Process?.FailureMessage ?? "The log density and its gradient must be finite there."), nameof(initialPositions));
+            (rejection.Process?.FailureMessage ?? "The log density and its gradient must be finite there."), parameterName);
     }
 
-    // SamplingRecord.Load checks this versioned sequence without evaluating the target.
-    internal static double DrawStartCoordinate(Philox rng) => StartRadius * ((2 * rng.NextDouble()) - 1);
+    internal static bool HasMissing(ImmutableArray<double> supplied) => supplied.Any(double.IsNaN);
+
+    // SamplingRecord.Load checks this versioned sequence without evaluating the target. A supplied coordinate uses up its
+    // word too, so a value for one parameter does not move the random start of another.
+    internal static double StartCoordinate(Philox rng, ImmutableArray<double> supplied, int coordinate)
+    {
+        var drawn = StartRadius * ((2 * rng.NextDouble()) - 1);
+        return supplied.IsEmpty || double.IsNaN(supplied[coordinate]) ? drawn : supplied[coordinate];
+    }
 
     internal static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
-        SamplingCapture? capture, CancellationToken cancellationToken)
+        SamplingCapture? capture, CancellationToken cancellationToken) =>
+        DrawStart(target, integrator, rng, [], chain, capture, cancellationToken);
+
+    private static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng,
+        ImmutableArray<double> supplied, int chain, SamplingCapture? capture, CancellationToken cancellationToken)
     {
         var state = new LeapfrogState(integrator);
         var position = new double[integrator.CoordinateCount];
@@ -290,7 +357,7 @@ public static class NutsSampler
             cancellationToken.ThrowIfCancellationRequested();
             for (var j = 0; j < position.Length; j++)
             {
-                position[j] = DrawStartCoordinate(rng);
+                position[j] = StartCoordinate(rng, supplied, j);
             }
 
             var accepted = integrator.TryStart(state, position, momentum, out var rejection);
@@ -313,6 +380,7 @@ public static class NutsSampler
         };
         var detail = process is null ? "" : $" {process.FailureMessage}";
         throw new ArgumentException($"Chain {chain} found no valid starting point in {StartTries} tries. {cause}{detail} " +
-            "Check the model, or supply initial positions.", nameof(target));
+            (supplied.IsEmpty ? "Check the model, or supply initial positions."
+                : "Every try kept the starting values that you set. Check them and the model."), nameof(target));
     }
 }

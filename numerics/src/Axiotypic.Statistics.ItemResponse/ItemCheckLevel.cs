@@ -45,11 +45,8 @@ public sealed class ItemCheckLevel
     /// <summary>Writes the range, the people and the two shares in the invariant culture.</summary>
     public override string ToString()
     {
-        var culture = CultureInfo.InvariantCulture;
-        var range = double.IsInfinity(Lower) ? string.Create(culture, $"below {Upper:0.#}")
-            : double.IsInfinity(Upper) ? string.Create(culture, $"above {Lower:0.#}")
-            : string.Create(culture, $"{Lower:0.#} to {Upper:0.#}");
-        return double.IsNaN(PersonCount) ? $"{range}: the answers cannot tell" : string.Create(culture,
+        var range = AbilityRanges.Describe(Lower, Upper);
+        return double.IsNaN(PersonCount) ? $"{range}: the answers cannot tell" : string.Create(CultureInfo.InvariantCulture,
             $"{range}: {PersonCount:F0} people, {YesShare:F2} said yes, and the model expects {ModelShare:F2}");
     }
 }
