@@ -466,8 +466,9 @@ Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken
 
 `TryLayout` takes the token after the culture and before the two outputs. For the default page, call
 `figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
-Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels as
-well as during mark placement, so even an axis with many categories can stop before drawing.
+Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels, between runs and
+clusters within a label, and during mark placement, so even an axis with many categories can stop before drawing. It
+does not check while the font's rules shape a run.
 
 A canceled or failed render can leave some rows written.
 Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.
