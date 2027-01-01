@@ -75,6 +75,11 @@ the source leaves the snapshot intact. If an item is a reference, both collectio
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
 An array or a plain `List<T>` needs no temporary copy.
 
+The constructors and `CreateRange` methods of `ReadOnlyValueCollection<T>` and `ReadOnlyListCollection<T>` never give
+the source access to the new collection's storage. An array, a plain `List<T>` or `HashSet<T>`, or one of this library's
+own lists is copied once. Any other source, including a query or a subclass, is copied through a temporary array.
+`ReadOnlyListCollection.CreateRange` shares the storage of another `ReadOnlyListCollection<T>` instead.
+
 The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>` wraps
 an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
