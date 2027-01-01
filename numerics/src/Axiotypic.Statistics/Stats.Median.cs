@@ -73,8 +73,9 @@ public static partial class Stats
     /// <remarks>
     /// The comparer also decides which middle value is the smaller. With a descending comparer,
     /// <see cref="MedianMethod.SmallerOfMiddleTwo"/> gives the larger number.
-    /// To leave the values as they are, call <see cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>, which
-    /// rounds and converts in the same way.
+    /// To leave the values as they are, call <see cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>. If this
+    /// comparer reverses the two middle values, the last digit of their mean can differ between the two calls for a
+    /// <see cref="decimal"/>, <see cref="Decimal64"/> or <see cref="Decimal128"/> result.
     /// If a middle value does not fit <typeparamref name="TResult"/>, the call throws after it has sorted the values.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="comparer"/> is <see langword="null"/>.</exception>

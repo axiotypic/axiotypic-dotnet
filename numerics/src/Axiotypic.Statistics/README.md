@@ -37,7 +37,7 @@ let mean = Stats.Mean<float>(ReadOnlySpan before) // 12.2
 
 In C#, the first form works on an array, a `Span<T>`, a `ReadOnlySpan<T>` or a `ReadOnlyTensorSpan<T>`. For a `List<T>`,
 call `Sequence.Mean(list)`. In F#, call the methods by name and pass a `ReadOnlySpan`. `Stats.MedianInPlace` sorts your
-values, so you can call it only by name.
+values, so you can call it only by name. The same is true of the older `Stats.Median` overloads that take a comparer.
 
 A method writes to a caller's span or returns a value. Median, quantiles, `Describe`, the correlation ratio and every
 correlation except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a
@@ -325,9 +325,12 @@ array, span or tensor, `x.Quantiles(p)` writes equally spaced cuts over `p`. On 
 The comparer of `MedianInPlace` sets the order of the sort. If a value is missing, the values keep their order, and the
 median is missing if the result type supports it. Otherwise the call throws `OverflowException`.
 
-On an array, a span or a tensor view of neighboring elements, `MedianInPlace` avoids the copy that `Median` makes. A call
-that fails can leave these values sorted, for example if the median does not fit the result type. For a tensor view that
-skips elements, it sorts a temporary copy and writes it back only if the call succeeds.
+The older `Median` overloads that take a comparer sort your values in the same way. `Median` without a comparer works on
+a copy and leaves them as they are.
+
+On an array, a span or a tensor view of neighboring elements, `MedianInPlace` avoids that copy. A call that fails can
+leave these values sorted, for example if the median does not fit the result type. For a tensor view that skips
+elements, it sorts a temporary copy and writes it back only if the call succeeds.
 
 ### Groups of about equal size
 
