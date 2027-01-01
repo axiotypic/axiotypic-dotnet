@@ -211,7 +211,7 @@ differ by only 1.1, so these few data do not rule out either explanation.
   between the groups than within them. In 4,427 simulated sets of counts with varying slopes or two groupings, the usual
   fit was at a lower maximum in 71. With this setting, 6 were. The largest error in the log likelihood fell from 6.8 to
   1.6. We compared each fit with searches from 31 other points, and many of the sets were difficult on purpose.
-- **Time.** These fits took about six times as long.
+- **Time.** These fits of counts took about six times as long.
 - **Groups with only zeros or only successes.** The likelihoods of counts are approximations. For such groups, they can
   be too high at very large variances, and a higher value is then no proof of a better fit. This is common with yes/no
   answers. Do not trust a result with a very large variance. Check if the [groups separate the
@@ -220,7 +220,10 @@ differ by only 1.1, so these few data do not rule out either explanation.
 - **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
   Increase `MaxIterations`.
 - **Gaussian fits** already search again if the residuals, or a few other points, suggest a higher maximum. With this
-  setting, they always do.
+  setting, they always do. If two or more columns vary, they also search from the best 10 of 20 or 100 other points. In
+  63,100 simulated sets, many of them difficult, the usual fit was at a lower maximum in 99, and with this setting in 3.
+  Models with up to about 30 rows took 2 to 9 times as long, and ordinary ones with 160 or more rows 10 to 30 times. See
+  [the limits of these searches](limits-of-mixed-models.qmd#more-than-one-maximum).
 - **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
   `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
 - **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.

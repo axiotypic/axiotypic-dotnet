@@ -74,4 +74,25 @@ public static partial class Column
 
         return new(ImmutableCollectionsMarshal.AsImmutableArray(copy), present: present);
     }
+
+    /// <summary>Copies an array of objects or text that can be null. A null is a missing value.</summary>
+    /// <remarks>Empty text is present.</remarks>
+    /// <typeparam name="T">The type of the values without null.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+    public static Column<T> FromNullable<T>(T?[] values)
+        where T : class
+    {
+        // A column can hold a null, which is then a missing value.
+        return Copy<T>(values!);
+    }
+
+    /// <summary>Copies a span of objects or text that can be null. A null is a missing value.</summary>
+    /// <remarks>Empty text is present.</remarks>
+    /// <typeparam name="T">The type of the values without null.</typeparam>
+    public static Column<T> FromNullable<T>(ReadOnlySpan<T?> values)
+        where T : class
+    {
+        // A column can hold a null, which is then a missing value.
+        return Copy<T>(values!);
+    }
 }

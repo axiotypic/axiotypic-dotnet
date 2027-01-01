@@ -219,6 +219,9 @@ Uninterrupted calls kept the same ordered statistics and probability bounds for 
 - The search for [minimal adjustment sets][sets] checks the token while exploring branches, when checking existence
   at a limit of zero and when looking for one more set. Finding an extra set gives `IsComplete = false`. Cancellation
   throws even if some sets are ready. A check of an adjustment formula can finish before the search stops.
+- The enumeration of [simple paths][paths] in a causal graph is lazy. The call checks its other arguments, and the
+  enumeration checks the token. It does so at each request for a path, even at a limit of zero, and at each step of the
+  search between two paths. The caller keeps the paths it already has.
 - [Figure layout][prepare] checks before preparation and while placing and drawing marks. Preparation runs to
   completion. In a [trial with 100,000 points][plot-trial], one worker took about 1 ms to prepare the figure. A stop
   1 ms into layout took a median of 21.5 ms to take effect with a check only at the end and 1.1 ms with checks inside
@@ -283,6 +286,17 @@ A copy and its mean, or a sort already in progress, can finish. If a check obser
 `OperationCanceledException` with the caller's token and returns no partial estimates or draws. An extra predictor
 outside the checked model still gives an unverified report without sampling.
 
+#### Logistic regression comparisons
+
+[`FitLogistic`][fit-logistic] passes the caller's token to the [count solver](#regression-fits-and-refits). It then
+predicts every training row at both treatment levels and averages the paired differences and their gradient. It checks
+before every 256th row in each of these three passes and once more before returning. Extreme predictor values can make the
+sum of the gradient overflow. The passes then run again with exact sums and the same checks.
+
+The solve for the standard error can finish after a request. If a check observes cancellation, the method throws
+`OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison or a
+response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
+
 ### Hierarchical clustering
 
 [`HierarchicalClustering.Fit`][clustering] checks before allocating distances and between blocks of pairs. The scalar
@@ -330,10 +344,12 @@ cancellation. They may lag the stop.
 ### Command line progress
 
 In an asynchronous command action, pass the action's token to the synchronous calculation. Give
-[`ProgressDisplay.Start`][display] a function that reads the latest counts. The display reads on its own thread
-after a quarter of a second. It writes to standard error at most ten times a second at a terminal. If the caller
-redirects standard error, the display writes plain lines at most once every 30 seconds by default. In the
-[C# and F# examples][display-example], `ResultWriter` stops the display before writing the interval to standard output.
+[`ProgressDisplay.Start`][display] a function that reads the latest counts. For a single count, give
+[`StartCounter`][counter] a `ProgressCounter`, which a loop can add to or a method can take as an `IProgress<long>`. The
+display reads on its own thread after a quarter of a second. It writes to standard error at most ten times a second at a
+terminal. If the caller redirects standard error, the display writes plain lines at most once every 30 seconds by
+default. In the [C# and F# examples][display-example], `ResultWriter` stops the display before writing the interval to
+standard output.
 
 The runner clears the display before reporting an error or [responding to Ctrl+C][cancel-command]. If the command
 is still running after a second and the wait limit allows it, the runner writes a notice once. The wait starts
@@ -465,6 +481,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [shuffle-study]: ../numerics/benchmarks/RefitCancellation/README.md#shuffling-within-small-blocks
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
+[paths]: ../causal/src/Axiotypic.Causal/Dag.cs
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
 [render]: ../drawing/src/Axiotypic.Drawing.Raster/Rasterizer.cs
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
@@ -475,6 +492,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
 [selection-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md#selected-quantities-and-individual-elements
 [logistic]: ../causal/src/Axiotypic.Causal.Bayesian/LogisticEstimation.cs
+[fit-logistic]: ../causal/src/Axiotypic.Causal.Regression/README.md#cancel-a-fit
 [cancel-logistic]: ../causal/src/Axiotypic.Causal.Bayesian/README.md#cancel-a-comparison
 [clustering]: ../numerics/src/Axiotypic.Statistics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
@@ -484,6 +502,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [ode-calls]: ../numerics/Differential-equations.md#cancel-a-solve
 [ode-comparison]: ../numerics/benchmarks/Differential-equations-performance.md#public-token-overloads
 [ode-study]: ../numerics/benchmarks/Differential-equations-performance.md#cancellation-during-a-solve
+[counter]: ../commandline/src/Axiotypic.CommandLine/README.md#show-one-count
 [display]: ../commandline/src/Axiotypic.CommandLine/README.md#show-progress
 [display-example]: ../commandline/samples/BootstrapProgress/README.md
 [cancel-command]: ../commandline/src/Axiotypic.CommandLine/README.md#cancel-a-command

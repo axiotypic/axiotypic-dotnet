@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 open System
+open System.Threading
 open Axiotypic.Causal
 
 let check condition (message: string) = if not condition then failwith message
@@ -45,6 +46,7 @@ separated prior reply [| tutoring |] false
 separated prior reply [| tutoring; passed |] true
 
 let question = graph.TotalEffect(tutoring, passed)
+check question.HasCausalPath "Tutoring can affect the result."
 let minimal = question.MinimalAdjustmentSets 1
 check (minimal.IsComplete && minimal.HasAdjustmentSet) "The search finds every set."
 same [ prior ] (Seq.exactlyOne minimal.Sets).Variables
@@ -83,6 +85,14 @@ check (not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail))) "Th
 let witness = nonNull trail
 same [ invitation; answer; interest ] witness.Variables
 same [ answer; followUp ] (witness.OpeningRoute(Seq.exactlyOne witness.Colliders))
+check (dag.IsDSeparated(invitation, interest)) "No conditioning set means the empty one."
+
+match dag.TryFindOpenTrail(invitation, interest, [| followUp |]) with
+| true, NonNull found -> same witness.Variables found.Variables
+| _ -> failwith "The follow-up opens a trail."
+
+same witness.Variables (Seq.exactlyOne (dag.SimplePaths(invitation, interest, 2)))
+same witness.Variables (Seq.exactlyOne (dag.SimplePaths(invitation, interest, 2, CancellationToken.None)))
 Console.WriteLine("Opened by " + names (witness.OpeningRoute answer))
 
 // A cycle is not a graph of causes.

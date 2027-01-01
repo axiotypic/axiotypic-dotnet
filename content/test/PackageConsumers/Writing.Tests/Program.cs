@@ -188,6 +188,12 @@ _ = new ListBlock(ListKind.Bulleted, $"Rows {1200}");
 _ = RichText.Strong($"Mean {12.345:F2}");
 #endif
 
+#if CHECK_CHOSEN_TEXT
+// C# makes the chosen text into a string first. WriteHeading would take it, without its style and in the culture of the machine.
+using var strict = new TextContentWriter(TextWriter.Null);
+strict.WriteHeadingFormat(1, args.Length is 0 ? $"The {RichText.Strong("mean")} is {12.345:F2}" : $"none");
+#endif
+
 internal sealed class DoseSummary(string drug, double mean, double lower, double upper) : IContentSource
 {
     public RichContent ToContent(ContentOptions options) => RichContent.Create(

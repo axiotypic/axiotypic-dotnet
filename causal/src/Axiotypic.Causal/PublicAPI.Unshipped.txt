@@ -1,5 +1,16 @@
 #nullable enable
 Axiotypic.Causal.AdjustmentCheck.HasFormula.get -> bool
 Axiotypic.Causal.Dag.GetVariable(string! id) -> Axiotypic.Causal.DagVariable!
+Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second) -> bool
+Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+Axiotypic.Causal.Dag.TryFindOpenTrail(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! given, out Axiotypic.Causal.OpenTrail? trail) -> bool
 Axiotypic.Causal.Dag.TryGetVariable(string! id, out Axiotypic.Causal.DagVariable? variable) -> bool
+Axiotypic.Causal.DagittyFault
+Axiotypic.Causal.DagittyFault.Column.get -> int
+Axiotypic.Causal.DagittyFault.Line.get -> int
+Axiotypic.Causal.DagittyFault.Reason.get -> string!
 Axiotypic.Causal.FrontDoorCheck.HasFormula.get -> bool
+Axiotypic.Causal.TotalEffectQuestion.HasCausalPath.get -> bool
+static Axiotypic.Causal.Dagitty.Parse(string! text) -> Axiotypic.Causal.Dagitty!
+static Axiotypic.Causal.Dagitty.TryParse(string? text, out Axiotypic.Causal.Dagitty? document) -> bool
+static Axiotypic.Causal.Dagitty.TryParseWithFault(string? text, out Axiotypic.Causal.Dagitty? document, out Axiotypic.Causal.DagittyFault? fault) -> bool

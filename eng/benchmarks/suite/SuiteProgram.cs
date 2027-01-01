@@ -141,7 +141,7 @@ internal sealed class SuiteProgram(string directory, string other)
                     results.Add(rows.Select(r => r.ToJsonString()));
                     Console.Error.WriteLine($"{clock.Elapsed:hh\\:mm\\:ss} {part} {item.Name} {size}: {string.Join(", ", rows.Where(r => r.ContainsKey("seconds")).GroupBy(r => (string)r["engine"]!).Select(g => $"{g.Key} {ReportTables.Digits(1e6 * g.Min(r => (double)r["seconds"]!))} µs"))}");
                 }
-                catch (InvalidDataException error)
+                catch (Exception error) when (error is InvalidDataException or WorkerEndedException)
                 {
                     failures.Add($"{part} {item.Name} {size} ({error.Message})");
                     Console.Error.WriteLine($"{clock.Elapsed:hh\\:mm\\:ss} {failures[^1]}");
@@ -218,33 +218,30 @@ internal sealed class SuiteProgram(string directory, string other)
             return 2;
         }
 
-        using var old = OldVersion.Build(directory, commit);
-        if (old is null)
+        return OldVersion.Compare(directory, commit, "case", old =>
         {
-            return 2;
-        }
-
-        var known = JsonSerializer.Deserialize<string[]>(Machine.Output(old.Program, "list")
-            ?? throw new InvalidOperationException($"The program built from {old.Commit} does not start."))!;
-        var rows = Rows(selection).ToDictionary(r => FormattableString.Invariant($"{r.Case.Name}, {r.Size:N0} {r.Case.Unit}"));
-        return VersionTable.Write((old.Commit, Machine.Commit(directory)), "case", ["Time on one thread", "Time on all threads"],
-            rows.Keys, pairs, limit, name =>
-            {
-                var (item, size) = rows[name];
-                return known.Contains(item.Name) ? Measure(name, item, size, old.Program, selection.Parts, pairs) : null;
-            }, Console.Out);
+            var known = JsonSerializer.Deserialize<string[]>(Machine.Output(old.Program, "list")
+                ?? throw new InvalidOperationException($"The program built from {old.Commit} does not start."))!;
+            var rows = Rows(selection).ToDictionary(r => FormattableString.Invariant($"{r.Case.Name}, {r.Size:N0} {r.Case.Unit}"));
+            return VersionTable.Write((old.Commit, Machine.Commit(directory)), "case", ["Time on one thread", "Time on all threads"],
+                rows.Keys, selection.Parts, pairs, limit, (name, parts, firstPair) =>
+                {
+                    var (item, size) = rows[name];
+                    return known.Contains(item.Name) ? Measure(name, item, size, old.Program, parts, firstPair, pairs) : null;
+                }, Console.Out);
+        }, Console.Out);
     }
 
-    private static Ratios[] Measure(string name, Case item, int size, string program, string[] parts, int pairs)
+    private static Ratios[] Measure(string name, Case item, int size, string program, string[] parts, int firstPair, int pairs)
     {
-        Ratios[] ratios = [.. Parts.Select(part => new Ratios(part, []))];
-        foreach (var part in ratios.Where(r => parts.Contains(r.Measure) && IsTimed(r.Measure, item, python: false)))
+        Ratios[] ratios = [.. Parts.Select(part => new Ratios(part, part, []))];
+        foreach (var part in ratios.Where(r => parts.Contains(r.Part) && IsTimed(r.Part, item, python: false)))
         {
-            for (var pair = 0; pair < pairs; pair++)
+            for (var pair = firstPair; pair < firstPair + pairs; pair++)
             {
                 // New processes for each pair, because the memory layout and the choices of the JIT differ between processes.
-                using var before = Start("old", program, item, size, part.Measure, pair);
-                using var after = Start("new", Environment.ProcessPath!, item, size, part.Measure, pair);
+                using var before = Start("old", program, item, size, part.Part, pair);
+                using var after = Start("new", Environment.ProcessPath!, item, size, part.Part, pair);
                 Agree(item, Answer(after), Answer(before));
                 var oldFirst = pair % 2 == 0;
                 var timer = Timer(oldFirst ? [before, after] : [after, before]);
