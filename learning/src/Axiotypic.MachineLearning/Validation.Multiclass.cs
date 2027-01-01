@@ -216,8 +216,8 @@ public static partial class Validation
         CheckFoldClasses(classes, observed, assignments, split, scoring.FitWeights);
         scores.Progress?.Begin(split.Folds);
         var result = (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds,
-            Array.ConvertAll(observed, position => (double)position), scoring, run, fitAndPredict, scoring.KeepModels,
-            planIndex: null, cancellationToken);
+            Array.ConvertAll(observed, position => (double)position), scoring, run, fitAndPredict, rule: null,
+            scoring.KeepModels, planIndex: null, cancellationToken);
         return new(classes, observed, scoring.ScoreWeights, result);
     }
 

@@ -217,7 +217,7 @@ public static partial class Validation
 
     private static CrossValidationResult ScoreThresholds(ThresholdSearch search, double[] encoded,
         double[] probabilities, double[]? weights, int[] assignments, int[] heldOut, int[][] testRows,
-        ulong seed, CancellationToken cancellationToken)
+        ulong seed, LabelRule? rule, CancellationToken cancellationToken)
     {
         var curve = search.Sweep(HeldOut(encoded), HeldOut(probabilities), weights is null ? null : HeldOut(weights),
             cancellationToken);
@@ -233,7 +233,11 @@ public static partial class Validation
                     RowWeights.Select(probabilities, rows), local, labels, curve.LabelRule));
         }
 
-        return new CrossValidationResult(seed, assignments, probabilities, scores, curve.BestScore) { Thresholds = curve };
+        return new CrossValidationResult(seed, assignments, probabilities, scores, curve.BestScore)
+        {
+            Thresholds = curve,
+            Labels = rule,
+        };
 
         double[] HeldOut(double[] values) => values.Length == heldOut.Length ? values : RowWeights.Select(values, heldOut);
     }

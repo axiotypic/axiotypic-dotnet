@@ -1148,12 +1148,15 @@ periods or prediction interval coverage.
 ### Score yes-or-no predictions
 
 [The metrics](../learning/src/Axiotypic.MachineLearning/README.md#score-yes-or-no-predictions) take spans of numbers and
-can score the output of any program. For probability and ranking metrics, use `model.LabelRule.EncodeTargets(targets)`
-once and reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-decision-rule) the original labels.
+can score the output of any program. `BrierScore`, `LogLoss`, `AreaUnderRocCurve`, `AveragePrecision` and `Rank` expect
+1 where the event happened and 0 where it did not. Each has a form for the original labels, such as
+`Metrics.BrierScoreFromLabels(targets, probabilities, model.LabelRule)`. Give `CrossValidate` and
+[decision tables](#score-a-fixed-decision-rule) the original labels too.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
 | Labels | Doubles, 0 or 1. Any other value is an error that names the row. | The metrics that return one number then fit `RegressionMetric`, so `CrossValidate` can use them. |
+| Original labels | Separate names that end in `FromLabels`, with the rule third and any weights last. | If 0 is the event, the original labels pass the check for 0 or 1 and give a wrong score. An overload with a rule would differ from the weighted one only in the type of its third argument. |
 | Sorting | `Metrics.Rank` sorts once and returns a `ScoreRanking`. The areas, curves, first rows and groups all come from it. | A report needs several of these for the same scores, and sorting takes most of the time. |
 | Equal scores | They form one threshold. A cut among them counts each place as the positive share of the tied rows, and reports how many rows are tied. | The order of the rows cannot change a result. A rule that favors one order would make a model with few different scores look better or worse than it is. |
 | Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
@@ -1232,6 +1235,8 @@ let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
 `NaN` for rows used only for training. `report.Selections[i].LabelRule` gives the rule for outer fold `i`.
 `report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
+`report.Outer.PositiveLabel` and `NegativeLabel` identify the event. Every report of a binary classifier has these two
+labels instead of a `LabelRule`, because a rule would also give a threshold that the folds or plans may not share.
 
 The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
 and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call

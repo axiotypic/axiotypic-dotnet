@@ -50,6 +50,58 @@ let ``zero as the positive label is the event scored by the metrics`` () =
     Assert.Equal(0.4375, Metrics.BrierScore(passed, probabilities))
     Assert.Equal(0.75, Metrics.Rank(observed, probabilities).AveragePrecision)
 
+[<Theory>]
+[<InlineData(1., 0.)>]
+[<InlineData(0., 1.)>]
+[<InlineData(0., 7.)>]
+let ``original labels and a rule give the same scores as encoded labels`` (positive, negative) =
+    let rule = LabelRule(positiveLabel = positive, negativeLabel = negative)
+    let labels = [| positive; negative; negative; positive |]
+    let probabilities = [| 0.8; 0.3; 0.6; 0.4 |]
+    let weights = [| 1.; 3.; 0.; 2. |]
+    let encoded = rule.EncodeTargets labels
+    Assert.Equal<float>([| 1.; 0.; 0.; 1. |], encoded)
+
+    // The squared errors are 0.04, 0.09, 0.36 and 0.36.
+    Assert.Equal(0.2125, Metrics.BrierScoreFromLabels(labels, probabilities, rule), 15)
+    Assert.Equal(1.03 / 6., Metrics.BrierScoreFromLabels(labels, probabilities, rule, weights), 15)
+    Assert.Equal(Metrics.LogLoss(encoded, probabilities), Metrics.LogLossFromLabels(labels, probabilities, rule))
+    Assert.Equal(
+        Metrics.LogLoss(encoded, probabilities, weights),
+        Metrics.LogLossFromLabels(labels, probabilities, rule, weights)
+    )
+
+    // The event wins three of the four pairs. Without the row of weight zero it wins both.
+    Assert.Equal(0.75, Metrics.AreaUnderRocCurveFromLabels(labels, probabilities, rule))
+    Assert.Equal(1., Metrics.AreaUnderRocCurveFromLabels(labels, probabilities, rule, weights))
+    Assert.Equal(5. / 6., Metrics.AveragePrecisionFromLabels(labels, probabilities, rule), 15)
+    Assert.Equal(1., Metrics.AveragePrecisionFromLabels(labels, probabilities, rule, weights))
+    Assert.Equal(0.5, Metrics.RankFromLabels(labels, probabilities, rule).Top(2).Recall)
+    Assert.Equal(1., Metrics.RankFromLabels(labels, probabilities, rule, weights).Top(2).Recall)
+
+    let error =
+        Assert.Throws<ArgumentException>(fun () ->
+            Metrics.BrierScoreFromLabels([| positive; 3.; negative; positive |], probabilities, rule, weights)
+            |> ignore)
+    Assert.Equal("labels", error.ParamName)
+    Assert.Contains("row 1", error.Message)
+
+[<Fact>]
+let ``a report without models still names the event`` () =
+    let labels = [| 7.; 0.; 7.; 0. |]
+    let features = column [| 1.; 2.; 3.; 4. |]
+    let split = Splits.KFold(2, shuffle = false)
+    let rule = LabelRule(positiveLabel = 0., negativeLabel = 7.)
+    let scores = ValidationScores(ValidationScore.BrierScore)
+    let report = Validation.CrossValidate(scores, Classifiers.PositiveShare rule, features, labels, split)
+    Assert.Empty report.FoldModels
+    Assert.Equal(Nullable 0., report.PositiveLabel)
+    Assert.Equal(Nullable 7., report.NegativeLabel)
+    Assert.Equal(report.PooledScore, Metrics.BrierScoreFromLabels(labels, Seq.toArray report.Predictions, rule))
+
+    let regression = Validation.CrossValidate(Regressors.Mean(), features, labels, split)
+    Assert.False regression.PositiveLabel.HasValue
+
 [<Fact>]
 let ``a classifier predicts on the same integer features it fitted`` () =
     let x = Tensor.Create([| 1; 2; 3; 4 |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
@@ -337,3 +389,4 @@ let ``a typed list uses the same cost for the plan and the rule in each outer fo
     Assert.Equal<float>(selected.PredictLabels features, report.Decisions)
     Assert.Equal(4., report.Outer.PooledScore)
     Assert.All(report.Selections, fun fold -> Assert.Equal(rule, fold.LabelRule))
+    Assert.Equal(Nullable 0., report.Outer.PositiveLabel)

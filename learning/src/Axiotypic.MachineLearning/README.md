@@ -807,8 +807,7 @@ double[] results = [0, 0, 0, 1];
 var eventRule = new LabelRule(positiveLabel: 0, negativeLabel: 1);
 var classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results);
 var p = classifier.PredictProbabilities(years);
-var observed = classifier.LabelRule.EncodeTargets(results); // [1, 1, 1, 0]
-double scoreForFailure = Metrics.BrierScore(observed, p); // 0.1875
+double scoreForFailure = Metrics.BrierScoreFromLabels(results, p, eventRule); // 0.1875
 ```
 
 ```fsharp
@@ -817,14 +816,17 @@ let results = [| 0.; 0.; 0.; 1. |]
 let eventRule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
 let classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results)
 let p = classifier.PredictProbabilities years
-let observed = classifier.LabelRule.EncodeTargets results // [| 1.; 1.; 1.; 0. |]
-let scoreForFailure = Metrics.BrierScore(observed, p) // 0.1875
+let scoreForFailure = Metrics.BrierScoreFromLabels(results, p, eventRule) // 0.1875
 ```
 
-Passing `results` directly would compare each probability of failure with 1 for a pass and give 0.4375. Reuse
-`observed` for `Metrics.LogLoss` and `Metrics.Rank`. Pass the original labels to `Fit` and `CrossValidate`. They encode
-the targets themselves. The example scores the training rows to show the arithmetic. To estimate performance on new
-cases, [hold out rows](#validate-a-classifier).
+`Metrics.BrierScore(results, p)` would compare each probability of failure with 1 for a pass and give 0.4375. It
+expects 1 where the event happened, and it cannot tell that these labels mean the opposite.
+
+`LogLossFromLabels`, `AreaUnderRocCurveFromLabels`, `AveragePrecisionFromLabels` and `RankFromLabels` take the same
+arguments. Each also takes row weights after the rule. The rule's threshold does not affect them. For a metric of your
+own, `eventRule.EncodeTargets(results)` gives the labels as 1 and 0, here `[1, 1, 1, 0]`. Pass the original labels to
+`Fit` and `CrossValidate`. They encode the targets themselves. The example scores the training rows to show the
+arithmetic. To estimate performance on new cases, [hold out rows](#validate-a-classifier).
 
 The positive label plays the role of
 [`pos_label` in scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html).
@@ -2122,6 +2124,13 @@ to [test the search](#test-the-selection-procedure). Read `report.Metrics` for a
 for the outer test scores and `result.Selections[i].Scores[j].Metrics` for candidate `j` in search `i`. Each list
 follows the order you supplied. The original `PooledScore`, `MeanFoldScore` and `FoldScores` give the primary results.
 
+**Check which label is the event.** `choice.PositiveLabel` is 0 here and `choice.NegativeLabel` is 7. The reports from
+`CrossValidate`, `CrossValidateRepeated` and the learning and validation curves have the same two properties, and printed
+reports of binary classifiers state both labels. They do not need `KeepModels`. For a nested search, read them from
+`result.Outer`. They are null for a regression. They say nothing about the threshold, because the plans can have
+different ones. After a [search for a threshold](#choose-a-text-classifier-and-its-threshold), each outer fold has its
+own rule in `Selections[i].LabelRule`, and `Decisions` holds the labels that those rules gave.
+
 **Read the scores.** For a measure `m`, `m.FoldScores[i]` gives the value and sample count on test fold `i`.
 `m.PooledScore` scores all test predictions together. `m.MeanFoldScore` gives every fold equal weight. `m.ComparedValue`
 uses the summary specified by `m.Score.Compared`. The two ranking measures use the mean by default. They share one
@@ -2207,9 +2216,9 @@ precedence over cancellation.
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
 [classifier](#predict-one-of-two-labels) or from any other program. Give each row the label 1 if the outcome happened and
 0 if it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome
-is more likely. If a model predicts another label as positive, [encode the observed labels](#predict-one-of-two-labels)
-with `model.LabelRule.EncodeTargets(targets)` for probability and ranking metrics. For
-[decisions](#count-decisions-and-their-costs), pass the original labels and the rule.
+is more likely. If the labels are coded in another way, use the methods whose names end in `FromLabels`, such as
+[`Metrics.BrierScoreFromLabels`](#predict-one-of-two-labels). They take the original labels and the rule, as the methods
+for [decisions](#count-decisions-and-their-costs) do.
 
 ```csharp
 double[] labels = [0, 0, 1, 1];
