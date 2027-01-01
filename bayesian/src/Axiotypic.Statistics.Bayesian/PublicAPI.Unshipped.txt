@@ -234,6 +234,46 @@ Axiotypic.Statistics.Bayesian.CrossValidationReport.ProgressFailure.get -> Syste
 Axiotypic.Statistics.Bayesian.ForecastValidationReport.ProgressFailure.get -> System.Exception?
 Axiotypic.Statistics.Bayesian.InfluenceReport.ProgressFailure.get -> System.Exception?
 Axiotypic.Statistics.Bayesian.RefitReport.ProgressFailure.get -> System.Exception?
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.ByChain(int element = 0) -> System.Collections.Generic.IReadOnlyList<double[]!>!
+Axiotypic.Statistics.Bayesian.VariableDraws.ByChain(int element) -> System.Collections.Generic.IReadOnlyList<double[]!>!
+Axiotypic.Statistics.Bayesian.VariableDraws.ByChain() -> System.Collections.Generic.IReadOnlyList<double[]!>!
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.Draws(int element = 0) -> double[]!
+Axiotypic.Statistics.Bayesian.VariableDraws.Draws(int element) -> double[]!
+Axiotypic.Statistics.Bayesian.VariableDraws.Draws() -> double[]!
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.Probability(System.Func<double, bool>! predicate, int element = 0) -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.Probability(System.Func<double, bool>! predicate, int element) -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.Probability(System.Func<double, bool>! predicate) -> double
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.ProbabilityPrecision(System.Func<double, bool>! predicate, int element = 0) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+Axiotypic.Statistics.Bayesian.VariableDraws.ProbabilityPrecision(System.Func<double, bool>! predicate, int element) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+Axiotypic.Statistics.Bayesian.VariableDraws.ProbabilityPrecision(System.Func<double, bool>! predicate) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.Quantile(double probability, int element = 0) -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.Quantile(double probability, int element) -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.Quantile(double probability) -> double
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.QuantilePrecision(double probability, int element = 0) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+Axiotypic.Statistics.Bayesian.VariableDraws.QuantilePrecision(double probability, int element) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+Axiotypic.Statistics.Bayesian.VariableDraws.QuantilePrecision(double probability) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+Axiotypic.Statistics.Bayesian.VariableDraws.ShortestInterval(double level) -> Axiotypic.Statistics.Bayesian.CredibleInterval
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviationPrecision(int element = 0) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviationPrecision(int element) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviationPrecision() -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
+*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.Summary(int element = 0, double level = 0.9) -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.VariableDraws.Summary(int element, double level) -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.VariableDraws.Summary(double level) -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.VariableDraws.Summary() -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.VariableDraws.Summary(int element) -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.VariableDraws.ShortestInterval() -> Axiotypic.Statistics.Bayesian.CredibleInterval
+Axiotypic.Statistics.Bayesian.ElementDraws.ByChain() -> System.Collections.Generic.IReadOnlyList<double[]!>!
+Axiotypic.Statistics.Bayesian.ElementDraws.CopyDrawsTo(System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Statistics.Bayesian.ElementDraws.Probability(System.Func<double, bool>! predicate) -> double
+Axiotypic.Statistics.Bayesian.ElementDraws.Quantile(double probability) -> double
+Axiotypic.Statistics.Bayesian.ElementDraws.ShortestInterval() -> Axiotypic.Statistics.Bayesian.CredibleInterval
+Axiotypic.Statistics.Bayesian.ElementDraws.ShortestInterval(double level) -> Axiotypic.Statistics.Bayesian.CredibleInterval
+Axiotypic.Statistics.Bayesian.ElementDraws.Summary() -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.ElementDraws.Summary(double level) -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.ElementDraws.Summary(double level, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.ElementSummary!
+Axiotypic.Statistics.Bayesian.DrawSet.GetQuantity(string! name) -> Axiotypic.Statistics.Bayesian.ElementDraws!
+Axiotypic.Statistics.Bayesian.DrawSet.GetQuantity(string! name, int element) -> Axiotypic.Statistics.Bayesian.ElementDraws!
+Axiotypic.Statistics.Bayesian.DrawSet.GetQuantity(string! name, string! label) -> Axiotypic.Statistics.Bayesian.ElementDraws!
 Axiotypic.Statistics.Bayesian.CompiledModel.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.CompiledModel.Sample(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Posterior!
 Axiotypic.Statistics.Bayesian.Model.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult

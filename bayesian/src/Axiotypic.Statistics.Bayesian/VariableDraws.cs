@@ -11,7 +11,9 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// Element indices start at zero. For example, for a vector of regression coefficients,
 /// <c>Summary(element: 1)</c> summarizes the second coefficient over every chain and draw.
-/// <see cref="ChainValues(int)"/> borrows storage. <see cref="Draws"/> and <see cref="ByChain"/> return copies.
+/// Use <see cref="Summaries()"/> for all of them, or <see cref="DrawSet.GetQuantity(string, string)"/> to choose one by
+/// its label. A method that needs one element can leave out the index only if the variable has a single element.
+/// <see cref="ChainValues(int)"/> borrows storage. <see cref="Draws()"/> and <see cref="ByChain()"/> return copies.
 /// </remarks>
 public sealed partial class VariableDraws
 {
@@ -319,8 +321,13 @@ public sealed partial class VariableDraws
         }
     }
 
+    /// <summary>Copies the draws of a scalar into a separate array for each chain, preserving draw order.</summary>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public IReadOnlyList<double[]> ByChain() => ByChain(OnlyElement());
+
     /// <summary>Copies one element into a separate array for each chain, preserving draw order.</summary>
-    public IReadOnlyList<double[]> ByChain(int element = 0)
+    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
+    public IReadOnlyList<double[]> ByChain(int element)
     {
         CheckElement(element);
         var result = new double[Chains][];
@@ -333,18 +340,33 @@ public sealed partial class VariableDraws
         return result;
     }
 
+    /// <summary>Copies the draws of a scalar into an array in chain order, with all draws of each chain together.</summary>
+    /// <remarks>
+    /// The array contains values only. After reweighting, averaging it directly ignores the weights.
+    /// Use <see cref="Mean()"/> for the weighted mean.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public double[] Draws() => Draws(OnlyElement());
+
     /// <summary>Copies one element into an array in chain order, with all draws of each chain together.</summary>
     /// <remarks>
     /// The array contains values only. After reweighting, averaging it directly ignores the weights.
     /// Use <see cref="Mean(int)"/> for the weighted mean.
     /// </remarks>
-    public double[] Draws(int element = 0)
+    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
+    public double[] Draws(int element)
     {
         CheckElement(element);
         var result = new double[checked(Chains * DrawsPerChain)];
         CopyDrawsTo(element, new TensorSpan<double>(result, [Chains, DrawsPerChain]));
         return result;
     }
+
+    /// <summary>Estimates a percentile of a scalar. For example, probability 0.5 gives the median.</summary>
+    /// <remarks>Follows the same rules as <see cref="Quantile(double, int)"/>.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is outside [0, 1] or NaN.</exception>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public double Quantile(double probability) => Quantile(probability, OnlyElement());
 
     /// <summary>Estimates a percentile of one element. For example, probability 0.5 gives the median.</summary>
     /// <remarks>
@@ -354,7 +376,7 @@ public sealed partial class VariableDraws
     /// <exception cref="ArgumentOutOfRangeException">
     /// The probability is outside [0, 1] or NaN, or the element index is out of range.
     /// </exception>
-    public double Quantile(double probability, int element = 0)
+    public double Quantile(double probability, int element)
     {
         if (probability is not (>= 0 and <= 1))
         {
@@ -366,15 +388,24 @@ public sealed partial class VariableDraws
             : ImportanceWeights.Quantiles(values, _weights.ToArray(), probability, probability).Lower;
     }
 
-    /// <summary>Estimates the probability of an event for a single element.</summary>
+    /// <summary>Estimates the probability of an event for a scalar.</summary>
     /// <remarks>
     /// For example, <c>fit["p"].Probability(p =&gt; p &gt; 0.5)</c> gives the fraction of draws with p above
-    /// one half. With weights, it sums the normalized weights of matching draws and skips zero-weight draws.
-    /// Exceptions from the predicate propagate to the caller.
+    /// one half. Weights count as in <see cref="Probability(Func{double, bool}, int)"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The predicate is null.</exception>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public double Probability(Func<double, bool> predicate) => Probability(predicate, OnlyElement());
+
+    /// <summary>Estimates the probability of an event for a single element.</summary>
+    /// <remarks>
+    /// For example, <c>fit["beta"].Probability(b =&gt; b &gt; 0, element: 1)</c> gives the fraction of draws with a
+    /// positive second coefficient. With weights, it sums the normalized weights of matching draws and skips
+    /// zero-weight draws. Exceptions from the predicate propagate to the caller.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The predicate is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The element index is out of range.</exception>
-    public double Probability(Func<double, bool> predicate, int element = 0)
+    public double Probability(Func<double, bool> predicate, int element)
     {
         ArgumentNullException.ThrowIfNull(predicate);
         CheckElement(element);
@@ -506,21 +537,35 @@ public sealed partial class VariableDraws
         SummaryCancellation cancellation) =>
         Enumerable.Range(0, Length).Select(i => Summary(i, options.Level, workspace, options.Interval, cancellation));
 
+    /// <summary>Summarizes a scalar with a central 90% interval. For a vector, use <see cref="Summaries()"/>.</summary>
+    /// <remarks>Gives the same result as <see cref="Summary(int, double)"/> for element 0 and level 0.9.</remarks>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public ElementSummary Summary() => Summary(OnlyElement());
+
+    /// <summary>Summarizes a scalar with a central interval of the specified probability.</summary>
+    /// <remarks>Gives the same result as <see cref="Summary(int, double)"/> for element 0.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public ElementSummary Summary(double level) => Summary(OnlyElement(), level);
+
+    /// <summary>Summarizes one element with a central 90% interval.</summary>
+    /// <remarks>Gives the same result as <see cref="Summary(int, double)"/> for level 0.9.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
+    public ElementSummary Summary(int element) => Summary(element, 0.9);
+
     /// <summary>Summarizes one element with a central interval, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
-    /// The default 90% interval uses the 5th and 95th percentiles from <see cref="Quantile"/>.
+    /// A 90% interval uses the 5th and 95th percentiles from <see cref="Quantile(double, int)"/>.
     /// For a continuous posterior, this estimates the middle 90% of the distribution given the model and data.
     /// The two endpoints can be different distances from the mean.
-    /// For the shortest contiguous interval, use <see cref="ShortestInterval"/>.
+    /// For the shortest contiguous interval, use <see cref="ShortestInterval(double, int)"/>.
     /// The name shows the design column, the group key or the element name if there is one. For a prediction of counts in
     /// several categories it shows the row and the category. Otherwise it shows the position.
     /// <paramref name="element"/> is always the position. After a selection there is no ESS, and R-hat exists only if
     /// there are several chains and each one selected from its own draws.
     /// </remarks>
-#pragma warning disable RS0027 // Requiring all three arguments on the token overload preserves existing calls.
-    public ElementSummary Summary(int element = 0, double level = 0.9) =>
-        Summary(element, level, CancellationToken.None);
-#pragma warning restore RS0027
+    /// <exception cref="ArgumentOutOfRangeException">Invalid element or level outside (0, 1).</exception>
+    public ElementSummary Summary(int element, double level) => Summary(element, level, CancellationToken.None);
 
     /// <summary>Summarizes one element with a central interval, checking for cancellation.</summary>
     /// <remarks>
@@ -543,6 +588,36 @@ public sealed partial class VariableDraws
     }
 
     internal string? ElementLabel(int element) => ElementLabel(Schema, Dimension, Length, element);
+
+    // Finds an element by the text that the caller or the design gave it. A position in a summary's name is not a label,
+    // and neither is the key of a group when another key has the same text.
+    internal int FindLabel(string label, string parameter)
+    {
+        if (Schema is null && !(Dimension is { HasLabels: true } && Dimension.ElementLabel(0) is not null))
+        {
+            throw new ArgumentException($"The elements of '{Name}' have no labels, or two groups have the same one. Choose " +
+                "an element by its position.", parameter);
+        }
+
+        var found = -1;
+        for (var i = 0; i < Length; i++)
+        {
+            if (!string.Equals(ElementLabel(i), label, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (found >= 0)
+            {
+                throw new ArgumentException($"Elements {found} and {i} of '{Name}' both have the label '{label}'. Choose " +
+                    "one by its position.", parameter);
+            }
+
+            found = i;
+        }
+
+        return found >= 0 ? found : throw new KeyNotFoundException($"'{Name}' has no element with the label '{label}'.");
+    }
 
     internal static string? ElementLabel(DesignSchema? schema, Dimension? dimension, int length, int element) =>
         schema is not null ? schema.Columns[element].DisplayName
