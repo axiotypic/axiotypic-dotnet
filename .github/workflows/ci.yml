@@ -78,6 +78,7 @@ jobs:
       runner: ubuntu-26.04
       analyzers: false
       tests: ${{ needs.changes.outputs.tests }}
+      item-response-simulations: false
 
   samples:
     needs: changes
@@ -119,8 +120,9 @@ jobs:
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
     # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. Ubuntu x64 and Windows Arm64 run the
-    # published posteriors, which take seven to eight minutes of processor time. Keep the runner as the only
-    # matrix value because the rules for main name each check.
+    # published posteriors, which take seven to eight minutes of processor time. The two Arm64 builds with SIMD
+    # run the long item response simulations, because the x64 builds come closest to their time limit. Keep the runner
+    # as the only matrix value because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
@@ -128,12 +130,14 @@ jobs:
       test-filter: >-
         ${{ matrix.runner != 'windows-11-vs2026-arm'
         && '--filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests' || '' }}
+      item-response-simulations: ${{ matrix.runner != 'windows-2025-vs2026' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
-  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors, which take several minutes
-  # without SIMD. full.yml runs them on every runner and without SIMD, each night and before a release.
+  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors and the long item response
+  # simulations, which take several minutes without SIMD. full.yml runs them on every runner and without SIMD, each
+  # night and before a release.
   scalar:
     needs: changes
     if: ${{ !cancelled() }}
@@ -144,4 +148,5 @@ jobs:
       analyzers: false
       tests: ${{ needs.changes.outputs.tests }}
       test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+      item-response-simulations: false
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}

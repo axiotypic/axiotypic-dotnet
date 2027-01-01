@@ -55,7 +55,8 @@ This page covers the layout of the repository, the checks that CI runs and the t
   that commit too.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) add the tests that need a SQL
   Server and the packages of every family. They also run
-  [the published posteriors](numerical-validation.md#what-the-posterior-check-does) on every runner.
+  [the published posteriors](numerical-validation.md#what-the-posterior-check-does) and the long simulations of the
+  item response tests on every runner.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
   Lint also compiles the examples on the plotting pages.
