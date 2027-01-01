@@ -70,10 +70,10 @@ This page covers the layout of the repository, the checks that CI runs and the t
   `PersonCheckSimulationTests` for item response models. The full checks add the tests that need a SQL Server, every
   sample in a clean checkout and the packages of every family. If a pull request breaks something that its own checks
   left out, it shows here, up to a day later.
-- **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
-  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs, and it also
-  compiles the examples on the plotting pages. The site build runs once the pull request is ready for review. On a
-  draft, only lint runs, and GitHub waits for the rest.
+- **Prose.** CI skips the five builds for changes confined to Markdown, `.qmd` files, `site/references.bib` and
+  `cspell.config.yaml`, except for Markdown that the compiler or tests read. The engineering tests check links in package
+  READMEs. Other tests run for a README only if a project links it as test data. Lint still runs and compiles the
+  examples on the plotting pages. The site build runs once the pull request is ready for review.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models and the SciPy
@@ -101,10 +101,12 @@ touches `eng/`, or a file that no project names, such as `Directory.Packages.pro
 checks cover do not count. These are `docs/`, `notes/`, `proofs/`, `site/`, and a family's `eng/`, `arviz-export/` and
 `test/PackageConsumers/`.
 
-[TestSelection.cs](../eng/src/Axiotypic.Engineering/TestSelection.cs) reads this from the project files. So a project
-must name a file outside its directory with a path that starts with `../`, and use no MSBuild property in it. A test must
-not find such a file in any other way, because CI would not run it when the file changes. To see what CI would run for
-your commits, compare with the commit where your branch left `main`:
+[TestSelection.cs](../eng/src/Axiotypic.Engineering/TestSelection.cs) reads this from the project files. A project must
+name a file outside its directory with a path that starts with `../` and uses no MSBuild property. If a test reads
+Markdown, also list it in `ProseThatBuildsRead` and in the second `git diff` in [ci.yml](../.github/workflows/ci.yml).
+Otherwise a change to that file alone will skip the test.
+
+To see what CI would run for your commits, compare with the commit where your branch left `main`:
 
 ```shell
 dotnet run --project eng/src/Axiotypic.Engineering -- select-tests artifacts/tests.slnf --since "$(git merge-base origin/main HEAD)"
