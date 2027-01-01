@@ -93,7 +93,7 @@ public sealed partial class UpdateModel
         _graph.Parameter(name, prior, dimension);
 
     /// <summary>Draws one new value per group from any continuous prior, conditional on the inputs of the prior.</summary>
-    /// <inheritdoc cref="Model.ParameterBy" path="/param|/returns|/remarks|/exception"/>
+    /// <inheritdoc cref="Model.ParameterBy(string, RealDistribution, GroupIndex)" path="/param|/returns|/remarks|/exception"/>
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _graph.ParameterBy(name, prior, groups);
 
