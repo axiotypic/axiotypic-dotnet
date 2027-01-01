@@ -11,7 +11,10 @@ using static Axiotypic.Statistics.Bayesian.Functions;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Compares <see cref="Model.FindBestFit"/> with known answers. No test here samples with NUTS.</summary>
+/// <summary>
+/// Compares <see cref="Model.FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> with known answers. No test
+/// here samples with NUTS.
+/// </summary>
 public sealed class FindBestFitTests
 {
     // Chosen before the first comparison: an estimate within 1e-5 of its standard error, and each standard error within a
@@ -31,6 +34,12 @@ public sealed class FindBestFitTests
 
     private static BestFitResult Fit(Model model, BestFitOptions? options = null, double[][]? starts = null) =>
         model.FindBestFit(options ?? s_options, starts, TestContext.Current.CancellationToken);
+
+    private static BestFitResult FitFrom(Model model, BestFitOptions options, params IReadOnlyDictionary<string, double[]>[] sets) =>
+        model.FindBestFit(options, sets, TestContext.Current.CancellationToken);
+
+    private static Dictionary<string, double[]> Values(params (string Name, double[] Values)[] starts) =>
+        starts.ToDictionary(start => start.Name, start => start.Values);
 
     [Fact]
     public void ABinomialModelMatchesTheReference()
@@ -228,6 +237,109 @@ public sealed class FindBestFitTests
         Assert.Equal(3, fit["mean"].Value, 1e-6);
         Assert.Equal(2, fit.SearchesThatAgree);
         Assert.Equal([[0], [10]], starts);
+    }
+
+    [Fact]
+    public void NamedStartsGiveTheSameFitAsTheirCoordinates()
+    {
+        var model = RecallModel([10, 9, 8, 5, 3], 1);
+        var two = s_options with { Searches = 2 };
+        double[][] coordinates = [.. new[] { (Start: 0.85, Rate: 0.1), (Start: 0.6, Rate: 0.3) }
+            .Select(p => new[] { Math.Log(p.Start / (1 - p.Start)), Math.Log(p.Rate) })];
+        var expected = Fit(model, two, coordinates).GetFitOrThrow();
+        var actual = FitFrom(model, two, Values(("start", [0.85]), ("rate", [0.1])), Values(("rate", [0.3]), ("start", [0.6]))).GetFitOrThrow();
+        Assert.Equal(2, actual.SearchesThatAgree);
+        foreach (var (first, second) in expected.Estimates.Zip(actual.Estimates))
+        {
+            Assert.Equal(first.Value, second.Value, 1e-6 * first.StandardError!.Value);
+        }
+    }
+
+    [Fact]
+    public void AStartChoosesThePeakThatOneSearchFinds()
+    {
+        // The data fix the square of x, so 2 and -2 fit equally well. Only the start decides which one a search finds.
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 5));
+        model.Observe("y", new Normal(x * x, 1), [4]);
+        var one = s_options with { Searches = 1 };
+        Assert.Equal(2, FitFrom(model, one, Values(("x", [1]))).GetFitOrThrow()["x"].Value, 1e-4);
+        Assert.Equal(-2, FitFrom(model, one, Values(("x", [-1]))).GetFitOrThrow()["x"].Value, 1e-4);
+        Assert.IsType<SeveralBestFits>(FitFrom(model, s_options with { Searches = 2 }, Values(("x", [1])), Values(("x", [-1]))).Value);
+    }
+
+    [Fact]
+    public void TheOtherParametersStartAtDrawsFromTheirPriors()
+    {
+        // The mean has no prior. The prior of each level depends on it, so a level can be drawn only from the value that the caller gave.
+        var inputs = new ConcurrentBag<double>();
+        var model = new Model();
+        var mean = model.FreeParameter("mean");
+        var near = new CustomDistribution("Near", DistributionSupport.Real, [mean], (value, p) => -(value - p[0]) * (value - p[0]),
+            (p, rng) =>
+            {
+                inputs.Add(p[0]);
+                return p[0] + NormalDistribution.Standard.Sample(rng);
+            });
+        var level = model.Parameter("level", near);
+        model.Observe("y", new Normal(mean, 1), [2, 4]);
+        model.Observe("z", new Normal(level, 1), [7]);
+        var fit = FitFrom(model, s_options with { Searches = 8 }, Values(("mean", [1000]))).GetFitOrThrow();
+        Assert.Equal(Enumerable.Repeat(1000.0, 8), inputs);
+        Assert.Equal(3, fit["mean"].Value, 1e-5);
+        Assert.Equal(7, fit["level"].Value, 1e-5);
+
+        // A named parameter is not drawn at all.
+        inputs.Clear();
+        _ = FitFrom(model, s_options with { Searches = 2 }, Values(("mean", [0]), ("level", [1])), Values(("mean", [5]))).GetFitOrThrow();
+        Assert.Equal([5], inputs);
+    }
+
+    [Fact]
+    public void ASetWithoutNamesGivesTheUsualFit()
+    {
+        var model = RecallModel([10, 9, 8, 5, 3], 1);
+        var expected = Fit(model).GetFitOrThrow();
+        var actual = FitFrom(model, s_options, Values()).GetFitOrThrow();
+        Assert.Equal(expected.Estimates, actual.Estimates);
+        Assert.Equal(expected.SearchesThatAgree, actual.SearchesThatAgree);
+    }
+
+    [Fact]
+    public void ACalculationThatIsUndefinedAtAStartDoesNotStopTheSearches()
+    {
+        // A best fit has no calculations, so this one need not exist at every draw from the prior.
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        _ = model.Deterministic("log", Log(x));
+        model.Observe("y", new Normal(x, 1), [2, 4]);
+        Assert.Throws<ArithmeticException>(() => model.SamplePrior(s_options.Searches, s_options.Seed, TestContext.Current.CancellationToken));
+        Assert.Equal(3, Fit(model).GetFitOrThrow()["x"].Value, 1e-5);
+    }
+
+    [Fact]
+    public void StartsThatCannotWorkThrow()
+    {
+        var model = RecallModel([10, 9, 8, 5, 3], 1);
+        var both = Values(("start", [0.85]), ("rate", [0.1]));
+        Reject(s_options, "The starting values name every parameter, so all 32 searches would be the same.", both);
+        Reject(s_options with { Searches = 3 }, "Supply one set of starting values for all searches, or one for each of the 3 searches. There are 2.",
+            both, both);
+        Reject(s_options, "'start[0]' cannot start at 1.5.", Values(("start", [1.5])));
+        Reject(s_options, "The model has no parameter named 'Rate'.", Values(("Rate", [0.1])));
+        Assert.True(FitFrom(model, s_options with { Searches = 1 }, both).Value is BestFit);
+        Assert.Throws<ArgumentNullException>("options", () => FitFrom(model, null!, both));
+        Assert.Throws<ArgumentOutOfRangeException>("options.Searches", () => FitFrom(model, s_options with { Searches = 0 }, both));
+
+        // One set leaves out a parameter that has no prior.
+        var free = new Model();
+        free.Observe("y", new Normal(free.FreeParameter("mean"), 1), [2, 4]);
+        Assert.Contains("'mean' has no prior", Assert.Throws<InvalidOperationException>(() =>
+            FitFrom(free, s_options with { Searches = 2 }, Values(("mean", [1])), Values())).Message, StringComparison.Ordinal);
+
+        void Reject(BestFitOptions options, string message, params IReadOnlyDictionary<string, double[]>[] sets) =>
+            Assert.StartsWith(message, Assert.Throws<ArgumentException>("startingValues", () => FitFrom(model, options, sets)).Message,
+                StringComparison.Ordinal);
     }
 
     [Fact]

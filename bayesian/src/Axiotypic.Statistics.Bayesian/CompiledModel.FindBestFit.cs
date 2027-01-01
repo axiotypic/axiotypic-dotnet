@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class CompiledModel
@@ -8,9 +10,35 @@ public sealed partial class CompiledModel
     // Terms that are zero for a positive scale and NaN for any other.
     internal List<Expr> ScaleChecks { get; init; } = [];
 
-    /// <inheritdoc cref="Model.FindBestFit"/>
+    /// <inheritdoc cref="Model.FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/>
     public BestFitResult FindBestFit(BestFitOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
+    {
+        CheckSearches(options, cancellationToken);
+        return Search(initialPositions is null ? DrawStarts(options, null, cancellationToken)
+            : CheckStarts(options, initialPositions), cancellationToken);
+    }
+
+    /// <inheritdoc cref="Model.FindBestFit(BestFitOptions, ReadOnlySpan{IReadOnlyDictionary{string, double[]}}, CancellationToken)"/>
+#pragma warning disable RS0026 // The required starting values separate the overloads. No call without them can select this one.
+    [OverloadResolutionPriority(-1)] // A null or an empty list by position keeps the meaning that it had before.
+    public BestFitResult FindBestFit(BestFitOptions options, ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues,
+        CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+    {
+        CheckSearches(options, cancellationToken);
+        var positions = ToPositions(startingValues, options.Searches, "searches");
+        if (options.Searches > 1 && startingValues.Length == 1 && !positions[0].Contains(double.NaN))
+        {
+            // Equal searches always agree, so their number would look like evidence.
+            throw new ArgumentException($"The starting values name every parameter, so all {options.Searches} searches would be the same. " +
+                "Supply one set for each search, or set Searches to 1.", nameof(startingValues));
+        }
+
+        return Search(DrawStarts(options, positions, cancellationToken), cancellationToken);
+    }
+
+    private void CheckSearches(BestFitOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.Searches <= 0)
@@ -30,9 +58,10 @@ public sealed partial class CompiledModel
         {
             throw new InvalidOperationException("A best fit needs observations. Declare them with Observe.");
         }
+    }
 
-        var starts = initialPositions is null ? DrawStarts(options, cancellationToken)
-            : CheckStarts(options, initialPositions);
+    private BestFitResult Search(double[][] starts, CancellationToken cancellationToken)
+    {
 
         // The density of a model also has its priors and the change of variables. Neither may move the estimates.
         var total = Functions.Sum(_observations[0].Terms);
@@ -53,25 +82,44 @@ public sealed partial class CompiledModel
         return new BestFitSearch(target, cancellationToken).Run(starts);
     }
 
-    private double[][] DrawStarts(BestFitOptions options, CancellationToken cancellationToken)
+    // Without supplied positions, these are the draws of SamplePrior. NaN stands for a coordinate to draw.
+    private double[][] DrawStarts(BestFitOptions options, double[][]? supplied, CancellationToken cancellationToken)
     {
+        bool Draws(int search, int parameter) => supplied is null || double.IsNaN(supplied[search][Parameters[parameter].Offset]);
+
+        var laws = new PriorSampler[Parameters.Count];
+        var draws = new VariableDraws[Parameters.Count];
         for (var i = 0; i < Parameters.Count; i++)
         {
+            if (!Enumerable.Range(0, options.Searches).Any(search => Draws(search, i)))
+            {
+                continue;
+            }
+
             if (_priors![i] == default)
             {
-                throw new InvalidOperationException(
-                    $"'{Parameters[i].Name}' has no prior to draw starting points from. Supply initialPositions.");
+                throw new InvalidOperationException($"'{Parameters[i].Name}' has no prior to draw starting points from. " +
+                    "Give it a starting value in every search.");
             }
+
+            laws[i] = PriorLaw(Parameters[i], _priors[i]);
+            draws[i] = new VariableDraws(1, options.Searches, Parameters[i]);
         }
 
-        var draws = SamplePrior(options.Searches, options.Seed, cancellationToken);
+        var rng = InferenceStreams.Create(options.Seed, InferenceOperation.Prior, 0, 0);
+        var workspace = new double[PriorSampler.Compile(laws)];
         var starts = new double[options.Searches][];
-        for (var i = 0; i < starts.Length; i++)
+        for (var search = 0; search < starts.Length; search++)
         {
-            starts[i] = new double[CoordinateCount];
-            foreach (var parameter in Parameters)
+            cancellationToken.ThrowIfCancellationRequested();
+            var position = starts[search] = supplied is null ? new double[CoordinateCount] : [.. supplied[search]];
+            for (var i = 0; i < Parameters.Count; i++)
             {
-                draws[parameter.Name].RestorePosition(0, i, starts[i].AsSpan(parameter.Offset, parameter.Length));
+                // A prior that depends on a named parameter sees the value that the caller gave.
+                if (Draws(search, i))
+                {
+                    DrawPrior(Parameters[i], laws[i], draws[i], position, workspace, rng, 0, search);
+                }
             }
         }
 
