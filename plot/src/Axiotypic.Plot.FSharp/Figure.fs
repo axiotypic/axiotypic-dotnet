@@ -54,3 +54,7 @@ module Figure =
     let withDescription (description: string) (figure: Figure) : Figure = figure.WithDescription description
 
     let withTheme (theme: PlotTheme) (figure: Figure) : Figure = figure.WithTheme theme
+
+    let withBackground (color: Rgba32) (figure: Figure) : Figure = figure.WithBackground color
+
+    let withLegend (show: bool) (figure: Figure) : Figure = figure.WithLegend show

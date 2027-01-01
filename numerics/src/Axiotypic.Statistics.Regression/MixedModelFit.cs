@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
@@ -54,6 +55,7 @@ public sealed partial class MixedModelFit : IContentSource
     private readonly double[]? _fitted;
     private readonly double[]? _residuals;
     private readonly ModelSchema? _modelSchema;
+    private StrongBox<bool?>? _overestimated;
 
     internal MixedModelFit(RegressionSpec spec, MixedModelMethod method, int order, int iterations, double gradient,
         MixedEstimates estimates, double[] factors, PopulationMeans? means = null)
@@ -223,6 +225,28 @@ public sealed partial class MixedModelFit : IContentSource
         }
     }
 
+    /// <summary>Whether the Laplace approximation made the standard deviation of the groups too large, or null if this fit cannot
+    /// tell.</summary>
+    /// <remarks>
+    /// <para>
+    /// This compares two likelihoods, both without the approximation. One is for the estimated standard deviation, and one is for a
+    /// value 1.25 times smaller. Each has the coefficients that are best for it. This is true if the smaller value is more likely.
+    /// The estimated standard deviation is then too large. The coefficients can be wrong too, in either direction.
+    /// <see cref="MixedModelMethod.AdaptiveQuadrature"/> with enough nodes gives better estimates of both.
+    /// </para>
+    /// <para>
+    /// This is null for a Laplace fit in three cases: it has several deviations for each row, <see cref="HasTrainingRows"/> is
+    /// false, or the calculation fails or needs too much work. It is false for a Gaussian fit and for a fit with several quadrature nodes, because they do
+    /// not use the approximation. The first use takes about as long as the fit did.
+    /// </para>
+    /// </remarks>
+    public bool? IsVariationOverestimated => QuadratureOrder != 1 ? false
+        : !HasTrainingRows || !HasOneDeviation ? null
+        : LazyInitializer.EnsureInitialized(ref _overestimated, () => new(LaplaceCheck.PrefersSmallerDeviation(this))).Value;
+
+    /// <summary>Whether each row has one group deviation. Adaptive quadrature and the check of a Laplace fit need this.</summary>
+    internal bool HasOneDeviation => Varying is [{ Schema.ColumnCount: 1 }];
+
     /// <summary>Whether rounding could change a t statistic of the population coefficients by more than about 0.01.</summary>
     /// <remarks>
     /// Rounding in a coefficient β_j moves the fitted values by a small part of the terms X_j β_j. In units of the residual
@@ -335,9 +359,11 @@ public sealed partial class MixedModelFit : IContentSource
     /// so its table has only the estimates and their standard errors.
     /// </para>
     /// <para>
-    /// A warning says if the fit is singular, if it <see cref="IsSeparated">separates</see> the answers, or why a Gaussian fit has
+    /// A warning says if the fit is singular, if it <see cref="IsSeparated">separates</see> the answers, if the
+    /// Laplace approximation overestimated how much the groups vary, or why a Gaussian fit has
     /// no tests. No number needs the training rows, so a fit from a file has the same tables. A binomial fit from a file has no
-    /// warning about separation. A note says so.
+    /// warning about separation, and a Laplace fit from a file has none about an <see cref="IsVariationOverestimated">
+    /// overestimated</see> variation. Notes say so.
     /// </para>
     /// </remarks>
     /// <param name="options">The culture and the number of digits. The tables show every coefficient and group term, whatever

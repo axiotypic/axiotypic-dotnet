@@ -8,6 +8,8 @@ Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Model.get -> A
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.PredictLabels(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> string![]!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.PredictProbabilities(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> System.Numerics.Tensors.Tensor<double>!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.PredictProbabilitiesInto(Axiotypic.DataFrames.IReadOnlyDataFrame! data, System.Span<double> destination) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Center.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scale.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scaling.get -> Axiotypic.MachineLearning.Modeling.NumericScaling
@@ -32,6 +34,7 @@ Axiotypic.MachineLearning.Modeling.NumericScaling.Range = 2 -> Axiotypic.Machine
 Axiotypic.MachineLearning.Modeling.NumericScaling.Standardize = 1 -> Axiotypic.MachineLearning.Modeling.NumericScaling
 override Axiotypic.MachineLearning.Modeling.FrameThresholdResult.ToString() -> string!
 static Axiotypic.MachineLearning.Modeling.Features.ImputeMedian(this Axiotypic.DataFrames.ColumnRef<double>! column) -> Axiotypic.MachineLearning.Modeling.NumericFeature!
+static Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic!
 static Axiotypic.MachineLearning.Modeling.FrameThresholdSelectionExtensions.PredictLabels(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>! selection, Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
 static Axiotypic.MachineLearning.Modeling.FrameValidation.CrossValidate(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Modeling.FrameLogisticPlan! classifier, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<double>! target, Axiotypic.MachineLearning.ValidationSplit! split) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>!
 static Axiotypic.MachineLearning.Modeling.FrameValidation.CrossValidate(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan! classifier, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<string!>! target, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, Axiotypic.DataFrames.ColumnRef? splitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.MulticlassValidationResult<Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic!>!

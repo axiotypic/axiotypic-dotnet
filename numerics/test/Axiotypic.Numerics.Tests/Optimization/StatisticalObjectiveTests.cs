@@ -204,6 +204,159 @@ public sealed class StatisticalObjectiveTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlainSumsOverManyRowsConverge(bool bounded)
+    {
+        // The rounding error of a plain sum grows with its length. This model uses only arithmetic that rounds in the same
+        // way on every processor.
+        const int rows = 300_000;
+        var x = new double[rows];
+        var y = new double[rows];
+        for (var seed = 1UL; seed <= 10; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            for (var i = 0; i < rows; i++)
+            {
+                x[i] = 2 * random.NextDouble() - 1;
+                y[i] = 0.3 + x[i] + 3 * (random.NextDouble() + random.NextDouble() - 1);
+            }
+
+            var (status, point) = Fit();
+            Assert.True(status == SolverStatus.Converged, $"{status} with seed {seed}");
+
+            // The least-squares line from centered sums. The standard error of the slope is about 0.004.
+            var (meanX, meanY) = (x.Average(), y.Average());
+            var (products, squares) = (0.0, 0.0);
+            for (var i = 0; i < rows; i++)
+            {
+                products += (x[i] - meanX) * (y[i] - meanY);
+                squares += (x[i] - meanX) * (x[i] - meanX);
+            }
+
+            var slope = products / squares;
+            Assert.Equal(slope, point.Span[1], 1e-9);
+            Assert.Equal(meanY - slope * meanX, point.Span[0], 1e-9);
+        }
+
+        (SolverStatus Status, ReadOnlyMemory<double> Point) Fit()
+        {
+            if (bounded)
+            {
+                var inside = LbfgsB.Minimize(Loss, [0, 0], [-10, -10], [10, 10]);
+                return (inside.Status, inside.Point);
+            }
+
+            var free = Lbfgs.Minimize(Loss, [0, 0]);
+            return (free.Status, free.Point);
+        }
+
+        double Loss(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            var (loss, first, second) = (0.0, 0.0, 0.0);
+            for (var i = 0; i < rows; i++)
+            {
+                var residual = point[0] + point[1] * x[i] - y[i];
+                loss += 0.5 * residual * residual;
+                first += residual;
+                second += residual * x[i];
+            }
+
+            gradient[0] = first;
+            gradient[1] = second;
+            return loss;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlainSumsWithSeveralPredictorsConverge(bool bounded)
+    {
+        // With several parameters, the last steps often leave more than half of the largest gradient component. The loss is
+        // convex, so a gradient within the tolerance is enough to show that the point is the minimum.
+        const int rows = 100_000;
+        const int predictors = 5;
+        var x = new double[rows * predictors];
+        var y = new double[rows];
+        for (var seed = 1UL; seed <= 8; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            for (var i = 0; i < rows; i++)
+            {
+                y[i] = 0.3 + 3 * (random.NextDouble() + random.NextDouble() - 1);
+                for (var j = 0; j < predictors; j++)
+                {
+                    x[i * predictors + j] = 2 * random.NextDouble() - 1;
+                    y[i] += (j % 2 == 0 ? 1 : -0.5) * x[i * predictors + j];
+                }
+            }
+
+            var start = new double[predictors + 1];
+            var status = bounded
+                ? LbfgsB.Minimize(Loss, start, [-10, -10, -10, -10, -10, -10], [10, 10, 10, 10, 10, 10]).Status
+                : Lbfgs.Minimize(Loss, start).Status;
+            Assert.True(status == SolverStatus.Converged, $"{status} with seed {seed}");
+        }
+
+        double Loss(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            gradient.Clear();
+            var loss = 0.0;
+            for (var i = 0; i < rows; i++)
+            {
+                var row = x.AsSpan(i * predictors, predictors);
+                var residual = point[0] - y[i];
+                for (var j = 0; j < predictors; j++)
+                {
+                    residual += point[j + 1] * row[j];
+                }
+
+                loss += 0.5 * residual * residual;
+                gradient[0] += residual;
+                for (var j = 0; j < predictors; j++)
+                {
+                    gradient[j + 1] += residual * row[j];
+                }
+            }
+
+            return loss;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALargeConstantDoesNotHideAnUphillStep(bool bounded)
+    {
+        // The first step goes from 0 to a local maximum at 1, where the gradient is zero. It raises the loss by 0.5. The
+        // nearest minimum is at 1 - √0.75.
+        var (status, point) = bounded ? Inside() : Free();
+        Assert.Equal(SolverStatus.Converged, status);
+        Assert.Equal(1 - Math.Sqrt(0.75), point.Span[0], 1e-6);
+
+        static (SolverStatus Status, ReadOnlyMemory<double> Point) Free()
+        {
+            var fit = Lbfgs.Minimize(Loss, [0]);
+            return (fit.Status, fit.Point);
+        }
+
+        static (SolverStatus Status, ReadOnlyMemory<double> Point) Inside()
+        {
+            var fit = LbfgsB.Minimize(Loss, [0], [-10], [10]);
+            return (fit.Status, fit.Point);
+        }
+
+        static double Loss(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            var z = x[0] - 1;
+            var d = z * z - 0.75;
+            gradient[0] = 4 * z * d;
+            return Math.ScaleB(1.0, 40) + d * d;
+        }
+    }
+
     [Fact]
     public void ProfileLikelihoodAndScoreGiveTheSameGaussianScale()
     {
