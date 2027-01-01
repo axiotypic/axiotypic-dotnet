@@ -257,7 +257,19 @@ public sealed class ItemBank : IContentSource
     /// <exception cref="ArgumentOutOfRangeException">The method is not known.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public AbilityScores Score(ItemResponses responses, ScoreMethod method = ScoreMethod.PosteriorMean,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ScoreWith(scoring: null, responses, method, cancellationToken);
+
+    /// <summary>Scores each person, and tells a test how far the work has come.</summary>
+    /// <param name="scoring">
+    /// Runs on the calling thread with the place of each person, after the check of the token and before the calculation. Only
+    /// tests give one.
+    /// </param>
+    /// <param name="responses">The answers.</param>
+    /// <param name="method">How to score.</param>
+    /// <param name="cancellationToken">Stops the scoring.</param>
+    internal AbilityScores ScoreWith(Action<int>? scoring, ItemResponses responses, ScoreMethod method,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(responses);
         CheckMethod(method);
@@ -279,6 +291,7 @@ public sealed class ItemBank : IContentSource
                 likelihood.Add(items[places.Span[i]], answers.Span[i]);
             }
 
+            scoring?.Invoke(person);
             scores[person] = Score(likelihood, method, cancellationToken);
         }
 
