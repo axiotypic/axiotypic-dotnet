@@ -41,14 +41,15 @@ This page covers the layout of the repository, the checks that CI runs and the t
 
 - **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
   [the tests that the change can affect](#which-tests-a-pull-request-runs), and
-  [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64.
-  The other builds also run F# scripts from `docs/`. The [site workflow](../.github/workflows/site.yml) builds the
-  [documentation site](../site/README.md) and publishes nothing.
-- **Samples.** One job on Ubuntu x64 publishes the sample programs of each family that the change can affect, and runs
-  their tests. The five builds compile those tests but do not run them. If the change touches the samples, a project file
-  or the shared settings, [more jobs](../.github/workflows/samples.yml) on Ubuntu Arm64 run each C# and F# sample in a
-  clean checkout, where it must build its own libraries. The required Ubuntu x64 check waits for the x64 build and all
-  these jobs.
+  [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64,
+  except on the sample programs. The other builds also run F# scripts from `docs/`. The
+  [site workflow](../.github/workflows/site.yml) builds the [documentation site](../site/README.md) and publishes
+  nothing.
+- **Samples.** One job on Ubuntu x64 publishes the sample programs of each family that the change can affect, runs the
+  analyzers on their C# code and runs their tests. The five builds compile those tests but do not run them. If the
+  change touches the samples, a project file or the shared settings,
+  [more jobs](../.github/workflows/samples.yml) on Ubuntu Arm64 run each C# and F# sample in a clean checkout, where it
+  must build its own libraries. The required Ubuntu x64 check waits for the x64 build and all these jobs.
 - **The merge queue.** GitHub repeats the required checks on a commit that holds the pull request, `main` and the pull
   requests ahead of it. This finds two changes that pass alone and fail together. A pull request that fails leaves the
   queue.

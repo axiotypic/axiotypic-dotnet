@@ -110,9 +110,9 @@ jobs:
           mkdir -p artifacts
           printf '%s\n' "$TESTS" > artifacts/samples.slnf
 
-      # The analyzers run in the whole build.
+      # Only this job analyzes the C# programs. The Ubuntu Arm64 build analyzes the libraries and the tests.
       - name: Build the tests and publish the programs
-        run: dotnet build artifacts/samples.slnf --configuration Release -p:RunAnalyzers=false
+        run: dotnet build artifacts/samples.slnf --configuration Release -p:RunAnalyzers=false -p:AnalyzeSamples=true
 
       - name: Test
         run: dotnet test --solution artifacts/samples.slnf --no-build --configuration Release
