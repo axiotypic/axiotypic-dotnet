@@ -74,6 +74,18 @@ public sealed class ReanalyzedRun
     /// <summary>Finds the <see cref="OlderRows"/> of an analysis that follows a record.</summary>
     internal static PlanRows[] FindOlderRows(RunRecord record) => record.Request.Reanalyzed is not { } link ? []
         : [.. link.AllRows.Where(rows => !StudyFingerprint.HasSameColumns(rows.Plan, record.Plan))];
+
+    /// <summary>Finds a fact about the earlier run that differs in its record, or returns null if they agree.</summary>
+    internal string? FindMismatch(RunRecord record) =>
+        record.StudyId != StudyId ? "study"
+        : record.Revision != Revision ? "version of the data"
+        : record.Request.Seed != Seed ? "seed"
+        : record.RowFingerprint != RowFingerprint ? "fingerprint of the rows"
+        : PlanDifference.Find(Plan, record.Plan).Count > 0 ? "plan"
+        : !HasOlderRows(FindOlderRows(record)) ? "list of older rows" : null;
+
+    private bool HasOlderRows(PlanRows[] rows) => rows.Length == OlderRows.Count && rows.Zip(OlderRows).All(pair =>
+        pair.First.Fingerprint == pair.Second.Fingerprint && PlanDifference.Find(pair.First.Plan, pair.Second.Plan).Count == 0);
 }
 
 /// <summary>The fingerprint of the rows of a study in the columns of one plan.</summary>
