@@ -42,6 +42,26 @@ public sealed class RichContentTests
     }
 
     [Fact]
+    public void AFormatterOfTheWriterSeesTheContentButNotItsValues()
+    {
+        var content = ContentOptions.Default.GetContent(1.5);
+
+        Assert.Equal("1.5\n", TextContentWriter.Render(content, With<double>()));
+        Assert.Equal("1.5\n\nnote\n", TextContentWriter.Render(content, With<RichContent>()));
+
+        var options = With<object>();
+        content = options.GetContent(1.5);
+        Assert.Equal("1.5\n\nnote\n\nnote\n", TextContentWriter.Render(content, options));
+        Assert.Equal("1.5\n\nnote\n", TextContentWriter.Render(content, options with { Formatters = ContentFormatters.Empty }));
+
+        static ContentOptions With<T>()
+            where T : notnull => new()
+            {
+                Formatters = ContentFormatters.Empty.With<T>((value, inner) => inner.GetContent(value).Add(new ParagraphBlock("note"))),
+            };
+    }
+
+    [Fact]
     public void EachWriterMakesAnImageAgain()
     {
         var drawing = "<svg>1</svg>"u8.ToArray();

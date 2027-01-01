@@ -57,7 +57,6 @@ page.Write(trial);
 open System
 open Axiotypic.Content
 open Axiotypic.DataFrames
-open Axiotypic.Statistics
 
 let trial =
     DataFrame.Create(
@@ -963,7 +962,7 @@ A host is a program that runs your code and shows the result, such as a notebook
 as a string, give it the result of `Render`. This function shows at most two rows of a data frame:
 
 ```csharp
-public static string Display(object result) =>
+static string Display(object result) =>
     HtmlContentWriter.Render(result, new ContentOptions { MaxRows = 2 });
 ```
 
@@ -1042,8 +1041,9 @@ val it: int list = [1; 2; 3]
 
 - **Keep the `"\n"`.** F# Interactive puts spaces before the first line only, so without it the headings of the table do
   not line up with the columns.
-- **A `RichContent` is not an `IContentSource`,** so F# Interactive shows it with its blocks and their properties. Use that
-  to inspect it, or print it with `content.ToString()`.
+- **A `RichContent` is not an `IContentSource`,** so the function does not apply to it. For one called `content`, enter
+  `content.Blocks[0];;` to see the properties of its first block, such as `Rows` and `Columns`. Enter
+  `printf "%s" (content.ToString());;` to print only its text.
 - **To run this for each session,** save the first block as a file, such as `content.fsx`, and start
   `dotnet fsi --use:content.fsx`.
 - **A script that you run with `dotnet fsi script.fsx`** prints no values by itself. Use a writer there.
@@ -1081,6 +1081,8 @@ You can keep a result in three forms. Each form fixes more than the one before i
 content has German numbers and at most two rows. The writer has American numbers and the usual limit of 20 rows:
 
 ```csharp
+using System.Globalization;
+
 var german = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = 2 };
 var american = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("en-US") };
 var content = german.GetContent(trial);
@@ -1093,6 +1095,8 @@ page.Write(trial);
 ```
 
 ```fsharp
+open System.Globalization
+
 let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = 2)
 let american = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "en-US")
 let content = german.GetContent trial
@@ -1134,8 +1138,12 @@ So to change the culture or the rows, write the original value again. The option
 | A value gives its content | The culture of its numbers and dates, `MaxDigits`, `MaxRows` and the formatters |
 | A writer writes the content | The markup, the escaping, the styles, the width of the columns and `MaxColumns`. Also the culture of the counts that the writer adds, such as `(2,980 rows not shown)` |
 
-- **Give the writer the options that made the content.** Otherwise one table can mix two cultures. The `3.000 rows` of a
-  German data frame are in the content, but an American writer adds `(2,980 rows not shown)`.
+- **Give the writer the `FormatProvider` that made the content.** Otherwise one table can mix two cultures. The
+  `3.000 rows` of a German data frame are in the content, but an American writer adds `(2,980 rows not shown)`.
+- **Do not give the writer the same formatters.** It does not ask them about the values in the content, but it does ask
+  them about the `RichContent` itself. So a formatter for `object` or `RichContent` that adds a note adds it twice. To keep
+  the other options, write `options with { Formatters = ContentFormatters.Empty }` in C#. In F#, make a new
+  `ContentOptions` with the same `FormatProvider` and `MaxColumns`.
 - **`MaxColumns` waits for the writer.** The content holds every column, so a writer with a larger limit shows more of
   them. The limit is only for a table with `CanDropColumns`, such as that of a data frame.
 - **`ToString` on a `RichContent` or a `Block`** gives what a `TextContentWriter` with the default options writes. Its

@@ -225,8 +225,13 @@ internal sealed class GuideExamples(TextWriter output)
         page.Write(trial);
     }
 
-    public static string Display(object result) =>
-        HtmlContentWriter.Render(result, new ContentOptions { MaxRows = 2 });
+    public static string ReturnHtml(DataFrame trial)
+    {
+        return Display(trial);
+
+        static string Display(object result) =>
+            HtmlContentWriter.Render(result, new ContentOptions { MaxRows = 2 });
+    }
 
     public void DescribeAgain(DataFrame trial)
     {

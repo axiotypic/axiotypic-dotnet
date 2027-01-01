@@ -15,7 +15,8 @@ namespace Axiotypic.Content;
 /// <para>
 /// <b>The writer decides the rest:</b> the markup, the layout, and how many columns to show of a table that has
 /// <see cref="TableBlock.CanDropColumns"/>. The counts that it adds, such as the number of rows that a table leaves out, are in
-/// its own culture.
+/// its own culture. A formatter of the writer does not see the values that the content came from, but one that fits a
+/// <see cref="RichContent"/> still runs on the content that you give to the writer.
 /// </para>
 /// <para>
 /// <b>An image is not captured.</b> A writer that needs the image asks its <see cref="ImageSource"/> each time.
