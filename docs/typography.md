@@ -129,6 +129,17 @@ match TextLayout.TrySingleLine(label, style) with
         printfn "%A at %d, length %d" diagnostic.Code diagnostic.Start diagnostic.Length
 ```
 
+To let the caller stop the work, pass a cancellation token after the style. Both methods then throw an
+`OperationCanceledException`, which is not a diagnostic. The style stays usable.
+
+```csharp
+var isSet = TextLayout.TrySingleLine(label, style, cancellationToken, out var line, out var diagnostics);
+```
+
+```fsharp
+let isSet, line, diagnostics = TextLayout.TrySingleLine(label, style, cancellationToken)
+```
+
 ### Languages and features
 
 A style can name the language of its text and turn font features on or off. This one asks for the Serbian letter

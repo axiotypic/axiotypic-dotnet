@@ -20,12 +20,11 @@ first 20 and counts the others. `Findings` and `Unavailable` hold them all. To s
 [write the result](Posterior-draws.md#write-results-with-other-options) with `MaxRows` set to `null`.
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
-every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
+every region.** For example, all the chains can miss the same mode. Use several chains with different starting points. A
+fit with [one chain](#explore-with-one-chain) never passes.
 
 A pass also says nothing about what the check did not compare:
 
-- **Other chains, if you ran only one.** R-hat then compares the two halves of that chain. This can show drift, but not
-  whether a chain from another start would agree.
 - **A `Deterministic` output that you dropped.** After `Keep`, the check cannot read R-hat and ESS for it, and does not
   say so. A parameter that you dropped does prevent a pass.
 - **The log density.** The check reads the energy of each chain, but not the R-hat or ESS of the log density. You can
@@ -49,6 +48,18 @@ which side of the limit it is on. `Value` holds every digit. To change a limit f
 `posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.005))` in C# or
 `posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.005))` in F#.
 
+If a fit that did not pass must stop the work, call `ThrowIfFailed()`. It does nothing after a pass. Otherwise it throws
+a `SamplingCheckException` with the text above. This suits a program that runs many fits, such as [a simulation of many
+studies](samples/StudyPlanning/README.md), where a study without a sound fit counts as missing:
+
+```csharp
+posterior.CheckSampling().ThrowIfFailed();
+```
+
+```fsharp
+posterior.CheckSampling().ThrowIfFailed()
+```
+
 Each check that lacks data appears in `Unavailable` with its `Reason`. For example, a NetMC file records divergences
 but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
 Check the original fit before an importance update. Weights change the target, and selection by importance loses the
@@ -60,6 +71,44 @@ names the parameter, so `Passed` is false. `Findings` still has the problems of 
 holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
 determine it.
 
+## Explore with one chain
+
+With one chain, R-hat compares the two halves of that chain. This can show drift, but not whether a chain from another
+start would agree. `Unavailable` then lists R-hat as incomplete, so `Passed` is false. No limit in
+`SamplingCheckOptions` changes this. Two chains are enough to compare starts, and four are better. Four is the default.
+
+For example, a posterior with equal peaks at -10 and 10 has a mean of 0. We [fitted it][one-chain-trial] with one chain
+and 20 seeds. Each chain stayed at one peak, so its mean was about -10 or 10. In 18 of the 20 fits, the two halves agreed
+and nothing else was wrong. With four chains, 16 of 20 fits found both peaks and failed. In the other four, all the
+chains had found the same peak. More chains make this less likely, but cannot rule it out.
+
+One chain still helps while you build a model. `Findings` has every problem that it shows, such as divergences, drift or
+few effective draws. An R-hat in `Findings` is then called `one-chain rank R-hat`. To find out whether only the comparison
+between chains is missing:
+
+```csharp
+var draft = model.Sample(new NutsOptions(42) { Chains = 1 }).CheckSampling();
+var cleanSoFar = draft.Findings.Count == 0
+    && draft.Unavailable.All(missing => missing.Diagnostic == SamplingDiagnostic.RankNormalizedRHat);
+```
+
+```fsharp
+let draft = model.Sample(NutsOptions(42UL, Chains = 1)).CheckSampling()
+
+let cleanSoFar =
+    draft.Findings.Count = 0
+    && draft.Unavailable
+       |> Seq.forall (fun missing -> missing.Diagnostic = SamplingDiagnostic.RankNormalizedRHat)
+```
+
+Up to version 0.27, `Passed` gave this answer for one chain. Run several chains before you report a result.
+
+**Work that needs a pass needs at least two chains.** Each of these uses `Passed`, and with one chain it gives no result:
+
+- [Refits, cross-validation, influence and forecasts](Held-out-data.md). Each fit ends as `CheckFailed`, and the
+  printed report says why. `Influence` throws if the full fit has one chain.
+- [Comparisons of studies, and of models in analysis plans](Analysis-plans.md). The estimates of each study remain.
+
 ## Choose what to change after a warning
 
 `Advice` depends on the diagnostic and never looks at your model. It names a change that repaired fits with that warning
@@ -70,7 +119,7 @@ in our [trial][trial], and then the next one to try.
 | Divergences | Group effects in noncentered form, or lighter tails for a prior such as the Cauchy | Raise the [target acceptance](Sampling.md#choose-a-target-acceptance) |
 | Low E-BFMI | The same two changes | [See what else can cause it](#check-that-the-chains-reach-the-edges) |
 | Depth limit hits | Center a predictor that is far from zero, or merge parameters that the data cannot tell apart | Raise `MaxDepth` |
-| High R-hat | Run longer | Compare the chains and their starting points |
+| High R-hat | Run longer | [Compare the chains](Sampling.md#find-out-why-chains-disagree) and [their starting points](Sampling.md#choose-where-the-chains-start) |
 | Low ESS | Run longer | The other form of group effects |
 
 Change one thing at a time. For divergences and depth limit hits, look at the model before you raise a setting. Running
@@ -290,7 +339,8 @@ ordinary split estimate when each chain has at least four draws.
 
 Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
 at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
-independent starts. Check divergences, depth limits and several parameters together.
+independent starts, so [`CheckSampling` does not pass it](#explore-with-one-chain). Check divergences, depth limits and
+several parameters together.
 
 [Rank diagnostics][rank-diagnostics] follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
 Use `EvaluateRanks` for all three together, or request each by name. They also appear
@@ -383,6 +433,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 
 [depth-limit]: ../docs/bayesian-diagnosis/README.md#a-higher-depth-limit
 [trial]: ../docs/bayesian-diagnosis/README.md
+[one-chain-trial]: https://github.com/axiotypic/axiotypic-dotnet/issues/1832
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned

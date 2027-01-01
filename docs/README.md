@@ -38,7 +38,7 @@ rules that the streams share.
 | Curves through noisy data | [Smoothing splines](smoothing-splines.md) | |
 | Predictions from saved models | [One small file for regressions, and what to share with machine learning](saved-predictors.md) | [Rules for saved files](saved-files.md) |
 | Validation | [Datasets and reference software](numerical-validation.md) | |
-| Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md) and [owning the forked source](typography-upstream.md) |
+| Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md), [owning the forked source](typography-upstream.md) and [reading a picture from outside the library](drawing-reader/README.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](typography-evaluation.md) | [Shaping and reader comparison](typography-shaping-comparison.md), [hybrid prototype](typography-hybrid/README.md) and [Skia and HarfBuzz review](typography-skia-review.md) |
 | Plotting | [Plan](plotting-plan.md) | [C# and F# API](plotting-api.md), [rendering and WinUI](plotting-rendering.md), [contract signatures](plotting-contracts/README.md) and [the pull requests for all three families](plotting-implementation-plan.md) |
 | Plot features | [Comparison with Matplotlib](plotting-matplotlib.md) | [Annotations, axis controls and later features](plotting-feature-plan.md) |

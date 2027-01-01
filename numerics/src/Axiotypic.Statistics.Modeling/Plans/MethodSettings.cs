@@ -18,7 +18,7 @@ internal sealed class MethodSettings
     /// <param name="version">The only version to accept.</param>
     /// <param name="names">The name of every setting of this version, including those that a plan can leave out.</param>
     /// <exception cref="ArgumentException">The plan has no such method, or the method is of another kind.</exception>
-    /// <exception cref="NotSupportedException">The method has another version or another setting.</exception>
+    /// <exception cref="NotSupportedException">The method has another version or another setting, or it names its own code.</exception>
     public static MethodSettings Open(AnalysisPlan plan, string methodId, string kind, int version, params string[] names)
     {
         var method = plan.FindMethod(methodId)
@@ -29,6 +29,7 @@ internal sealed class MethodSettings
                 nameof(methodId));
         }
 
+        RefuseCode(method);
         var settings = new MethodSettings(method);
         if (method.Version != version)
         {
@@ -38,6 +39,17 @@ internal sealed class MethodSettings
         return method.Settings.Names.FirstOrDefault(name => !names.Contains(name, StringComparer.Ordinal)) is { } other
             ? throw settings.Refuse($"has a setting {PlanText.Show(other)} that this library does not know")
             : settings;
+    }
+
+    /// <summary>Checks that a method names no code of its own. Each library that runs a method of a plan must call this first.</summary>
+    /// <remarks>Without it, the record would name code that did not run.</remarks>
+    /// <exception cref="NotSupportedException">The method names its own code.</exception>
+    public static void RefuseCode(MethodSpec method)
+    {
+        if (method.Code is not null)
+        {
+            throw new MethodSettings(method).Refuse("names its own code, and this library would run another");
+        }
     }
 
     /// <summary>Gets whether the plan gives a setting that it can leave out.</summary>

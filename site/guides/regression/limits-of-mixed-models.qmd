@@ -135,17 +135,42 @@ the variance within the groups by chance. So the solver skips these searches if 
 skips them if fewer than 10 rows are left as above, or with `UseSeveralStarts`. In 20,920 simulated fits, many of them
 difficult, 94 results were too low with this rule and 87 without it.
 
-A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
-and `Iterations` counts the steps of the attempt that gave the result. With
-[`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does this for a
-Gaussian model.
+The sizes above also miss some maxima where two terms both matter but have different sizes. So with several varying
+terms, the solver also looks at two points for each term. There, the group deviations of this term are 30 or 300
+residual standard deviations, and those of the other terms are 3. It searches from such a point only if the log
+likelihood there is at most 10 below the first result.
+
+The residuals do not show every lower maximum. One group deviation can also hold variation that belongs to another. For
+example, the intercepts can seem to vary most when the slopes do. The residuals are then no larger than they should be.
+So for every model with two or more varying columns, the solver looks at one more point for each column. This column has
+group deviations three times as large as the largest in the first result, and the other columns have small ones. The
+solver skips a column if no other column has group deviations above 0.03 residual standard deviations in the first
+result. So if only one column has larger ones, it skips that column. It searches from the other points, again only if
+the log likelihood there is at most 10 below the first result. With ordinary data, this usually takes just one
+evaluation of the likelihood for each column.
+
+A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each
+attempt, and `Iterations` counts the steps of the attempt that gave the result. With
+[`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does all of this
+for a Gaussian model. If two or more columns vary, it also evaluates the likelihood at 100 other points and searches
+from the best 10. These points cover sizes from 0.03 to 3,000 residual standard deviations and correlations of both
+signs. They are the same in every fit and do not depend on the order of the rows. But in a few difficult models, the
+result can change if you reverse the sign of a predictor.
 
 This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
 of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
-low, and no other was more than 0.01 too low. We also fitted 22,600 small random models with several group variances,
-again with many difficult ones. We compared each with more than 100 other searches, 40 of them from random points. 35
-results were too low, by up to 5.4. An intercept and a slope vary in all 35. With `UseSeveralStarts`, 19 were too low,
-by up to 4.0.
+low, and no other was more than 0.01 too low. We also fitted 63,100 random models with several group variances, again
+with many difficult ones, and compared each with searches from 25 random points. 102 results were too low, by up to 5.1.
+A slope varies in 101 of them. In another set of 32,600 models, the largest error was 8.9. With `UseSeveralStarts`, 7 of
+the 63,100 results were too low, by up to 0.8.
+
+With few rows, the highest maximum can be a nearly perfect fit. The coefficients and the group deviations then match
+some or all rows almost exactly, and `Dispersion` is close to zero. This is so for 21 of the 102 models above, which
+have 18 rows or fewer. Their residual standard deviation at the highest maximum is less than 2% of the one in the
+result. The solver prefers such a maximum if it finds one. Maximum likelihood and REML are defined by the highest value,
+and any lower limit for the residual variance would be arbitrary. But such a fit says little about new data.
+`Dispersion` is a variance, so compare `Math.Sqrt(fit.Dispersion)` with the standard deviation that you expect for the
+errors in your measurements. If it is much smaller, use fewer varying columns or more rows.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search
@@ -155,7 +180,7 @@ standard deviations of 0.03 for all columns. It also adds two for each varying c
 
 A likelihood can also have no maximum. If the coefficients and the group deviations can match every response, it can
 grow without limit as the residual variance goes to zero. Maximum likelihood is more prone to this than REML. The
-searches usually find it, and the fit then returns `NotConverged`.
+searches usually find it, and the fit then returns `NotConverged`. With `UseSeveralStarts`, they find it more often.
 
 ## Derivatives and rounding
 
@@ -249,6 +274,9 @@ and 0.002 at a ratio of 4 million. At 40 million the fit returned `NotConverged`
 - `IsSeparated` flags a binomial fit whose [groups separate the
   answers](mixed-models-of-counts.qmd#groups-that-separate-the-answers). The data may then set no upper limit on a
   variance.
+- `IsVariationOverestimated` flags a [Laplace
+  fit](mixed-models-of-counts.qmd#standard-deviations-that-laplace-overestimates) whose variance is too large. It covers
+  models with one or two deviations in each row.
 - The
   [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
   include closed-form balanced designs and independent [R

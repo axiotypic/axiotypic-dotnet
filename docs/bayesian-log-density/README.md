@@ -13,6 +13,9 @@ count](#how-firm-is-1-of-72), and that the warning does not mark the less accura
 
 Only fits that pass every present check count here. If a fit fails already, one more warning changes nothing.
 
+"Today" and "the present check" mean [version 0.27](Protocol.md#the-question), where a fit with one chain could pass.
+Later versions never pass one. This affects only the sound case `healthy` with one chain.
+
 | Question | The rule needs | We found | Met |
 | --- | --- | --- | --- |
 | Does it find hard fits that pass today? | A lower 95% limit of at least 5%, so a warning on 8 of 72 | 1 of 72, lower limit 0.07% | No |
@@ -109,6 +112,9 @@ Of 4,300 fits of sound models, 4,264 pass today. The log density warns on three 
 - **Another computer can give other counts.** We ran the fits on Ubuntu 24.04 on x64, with .NET SDK 11.0.101 and runtime
   11.0.1. Fits repeated there were identical. A reviewer ran `heavy-tail` on macOS on Arm64, and the log density warned
   on 6 of 14 passing fits, where our run has 1 of 9. The rule applies to the run in [fits.csv](fits.csv).
+- **A later version of the library can too.** The run used the library as it was in commit `f1e84a273`. We repeated
+  1,300 of its fits after later changes. All 100 fits of `many-groups` and one of `healthy` with one chain gave different
+  draws, and the other 1,199 were identical. No count of passes or warnings changed for these cases.
 - **Few hard fits passed.** The plan expected about 130, and we got 72. So the run could not tell a share of 6% from one
   below 5%. The plan says that an unclear result keeps the present check.
 - **Hard does not mean wrong.** We have exact answers for only one of the hard cases, `heavy-tail`. Some of the other

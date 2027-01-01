@@ -1,4 +1,4 @@
-group,case,variant,dataset,passed,findings,logDensityFindings,rhat,bulkEss,tailEss,ebfmi,logDensityRHat,logDensityBulkEss,logDensityTailEss,shareWrong
+group,case,variant,dataset,passedBy027,findings,logDensityFindings,rhat,bulkEss,tailEss,ebfmi,logDensityRHat,logDensityBulkEss,logDensityTailEss,shareWrong
 Sound,healthy,original,4001,1,,,1.0021,2719,2315,0.937,1.0012,1570,2351,NaN
 Sound,healthy,original,4002,1,,,1.0014,3274,2443,0.963,1.0016,1885,1997,NaN
 Sound,healthy,original,4003,1,,,1.0012,3159,2595,1,0.99943,2006,2675,NaN

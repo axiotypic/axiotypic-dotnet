@@ -1,7 +1,8 @@
 name: ArviZ
 
-# Check the ArviZ exporter and the Pareto reference values in their separate Python environments.
-# The exporter tests read committed files, so they see a format change only after .NET writes new fixtures.
+# Check the ArviZ exporter, the Pareto reference values and the script for the gradients from Stan in their separate
+# Python environments. The exporter tests read committed files, so they see a format change only after .NET writes new
+# fixtures. The tests of the Stan script compile no model.
 
 on:
   pull_request:
@@ -10,6 +11,9 @@ on:
       - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/pyproject.toml'
       - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/uv.lock'
       - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/pareto_smoothing.*'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/published_posteriors.py'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/stan_gradients.*'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/test_stan_gradients.py'
       - '.github/workflows/arviz.yml'
   workflow_dispatch:
 
@@ -43,3 +47,7 @@ jobs:
       - name: Check the Pareto reference values
         working-directory: bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues
         run: uv run --locked --group arviz pareto_smoothing.py --check
+
+      - name: Test the script for the gradients from Stan
+        working-directory: bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues
+        run: uv run --locked --group stan python -m unittest

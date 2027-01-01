@@ -86,6 +86,36 @@ public sealed class LogDensityStudyTests
         Assert.Equal(26.33872, mean + around.Exceeded(0.025), 1e-2);
     }
 
+    // The plan counts a clean fit with one chain, as version 0.27 did. No other missing check can count as a pass.
+    [Theory]
+    [InlineData(1, 1000, false, true)]
+    [InlineData(2, 1000, false, true)]
+    [InlineData(1, 1000, true, false)]
+    [InlineData(1, 3, false, false)]
+    [InlineData(2, 3, false, false)]
+    public void ThePlanKeepsTheRuleOfVersion027(int chains, int draws, bool dropsParameter, bool passes)
+    {
+        var model = new Model();
+        model.Parameter("a", new Normal(0, 1));
+        model.Parameter("b", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(5) { Chains = chains, Draws = draws }, cancellationToken: TestContext.Current.CancellationToken);
+        var limits = new SamplingCheckOptions(maxRHat: 100, minEssPerChain: 0, minEbfmi: 0);
+        var check = (dropsParameter ? fit.Keep("a") : fit).CheckSampling(limits);
+        Assert.Empty(check.Findings);
+        Assert.Equal(passes, Fits.PassesBy027(check));
+        Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000))));
+    }
+
+    [Fact]
+    public void TheReportNamesTheRuleThatItUses()
+    {
+        var fit = Assert.Single(Report.Read([Fits.Header, "Sound,healthy,one-chain,4001,1,,,1,900,900,1,1,900,900,NaN"]));
+        Assert.Equal(new Fit(Group.Sound, "healthy", "one-chain", 4001, true, false, double.NaN), fit);
+        var text = Text([fit]);
+        Assert.Contains("| Passed by the 0.27 rule |", text, StringComparison.Ordinal);
+        Assert.Contains("fits that pass by the rule of version 0.27, the log density warns on:", text, StringComparison.Ordinal);
+    }
+
     private static string Text(Fit[] fits)
     {
         using var writer = new StringWriter();
