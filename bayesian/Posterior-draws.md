@@ -57,6 +57,15 @@ let second = beta.ToChainArrays(element = 1)
 let all = beta.Summaries()
 ```
 
+If you stored the method in C# with `var estimate = model.FindBestFit;`, changing the name alone gives CS8917.
+Both `Model` and `CompiledModel` have two `FitMaximumLikelihood` overloads, so the compiler cannot infer a delegate
+type. For calls that pass only the options, use a lambda to select the overload.
+
+```csharp
+var estimate = (BestFitOptions o) => model.FitMaximumLikelihood(o);
+var result = estimate(options);
+```
+
 Priors set parameter ranges and can supply starting points. Their densities do not enter the likelihood. With six hits
 in nine trials and a Beta(2, 2) prior, the maximum likelihood estimate is 6/9, the posterior mode is 7/11 and the
 posterior mean is 8/13. Keep using `Parameter`, `Observe` and `Sample` for posterior draws. After `CheckSampling()`,
