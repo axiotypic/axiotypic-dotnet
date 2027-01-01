@@ -40,9 +40,15 @@ public sealed partial class Model
     /// <param name="groups">The fitted grouping. Groups without rows also receive draws.</param>
     /// <param name="dimension">The categories in shape order. Omit for numbered categories.</param>
     /// <returns>Proportions in group order. Use <see cref="Multinomial(GroupedProportions, GroupIndex)"/> to fit counts.</returns>
+    /// <remarks>
+    /// The categories cannot be the cells of another set of grouped proportions, or of a
+    /// <see cref="ZeroSumTable(string, DistributionInput, Dimension, Dimension)"/>, if group keys name them. A file could
+    /// hold the names of those cells but not their keys. To use only the names, create a <see cref="Dimension"/> from them.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The prior or grouping is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is blank or in use, the shapes do not match the model or groups, or the category dimension does not fit.
+    /// The name is blank or in use, the shapes do not match the model or groups, the category dimension does not fit, or
+    /// group keys name its cells.
     /// </exception>
     public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null)
     {
@@ -54,6 +60,7 @@ public sealed partial class Model
             throw new ArgumentException("Supply one category per shape.", nameof(dimension));
         }
 
+        CheckNotCells(dimension, nameof(dimension));
         var groupDimension = Dimension.ForGroups(groups);
         var values = DeclareProportions(name, prior, Dimension.ForShares(groupDimension, dimension), groupDimension);
         return new GroupedProportions(values, groups, dimension);
