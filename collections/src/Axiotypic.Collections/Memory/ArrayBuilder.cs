@@ -23,9 +23,9 @@ namespace Axiotypic.Collections.Memory;
 /// The builder clears arrays that contain references before it returns them. It does not erase other data.
 /// </para>
 /// <para>
-/// <see cref="WrittenSpan"/> borrows the builder's storage. <see cref="ToArray"/>, <see cref="ToMemory"/> and
-/// <see cref="ToReadOnlyMemory"/> copy the items. <see cref="DrainToMemory"/> hands them over and empties the builder.
-/// These rules are the same for every kind of storage. No member returns memory over a rented array.
+/// <see cref="WrittenSpan"/> borrows the builder's storage. <see cref="ToArray"/> copies the items.
+/// <see cref="DrainToMemory"/> hands them over and empties the builder. These rules are the same for every kind of
+/// storage. No member returns memory over a rented array.
 /// </para>
 /// </remarks>
 [Experimental(ArrayBuilder.RefStructDiagnosticId,
@@ -248,19 +248,8 @@ public ref struct ArrayBuilder<T>
     /// <summary>
     /// Copies the written items to a new array. Later changes to the array or the builder do not affect each other.
     /// </summary>
+    /// <remarks>To avoid the copy when you no longer need the builder, use <see cref="DrainToMemory"/>.</remarks>
     public readonly T[] ToArray() => WrittenSpan.ToArray();
-
-    /// <summary>
-    /// Copies the written items to new memory, as <see cref="ToArray"/> does, whatever storage the builder uses.
-    /// </summary>
-    /// <remarks>To avoid the copy when you no longer need the builder, use <see cref="DrainToMemory"/>.</remarks>
-    public readonly Memory<T> ToMemory() => ToArray();
-
-    /// <summary>
-    /// Copies the written items to new read-only memory, as <see cref="ToArray"/> does, whatever storage the builder uses.
-    /// </summary>
-    /// <remarks>To avoid the copy when you no longer need the builder, use <see cref="DrainToMemory"/>.</remarks>
-    public readonly ReadOnlyMemory<T> ToReadOnlyMemory() => ToArray();
 
     /// <summary>
     /// Hands the written items to the caller and empties the builder.
@@ -273,12 +262,12 @@ public ref struct ArrayBuilder<T>
     /// <para>
     /// Call this on the builder's own variable or on a <c>ref</c> parameter. Through an <c>in</c> or
     /// <c>ref readonly</c> parameter, C# drains a copy. The original then still uses the same array, and can return a
-    /// rented one a second time. Use <see cref="ToMemory"/> there.
+    /// rented one a second time. Use <see cref="ToArray"/> there.
     /// </para>
     /// </remarks>
     public Memory<T> DrainToMemory()
     {
-        var items = _ownedBuffer is null ? ToMemory() : _ownedBuffer.AsMemory(0, _count);
+        var items = _ownedBuffer is null ? ToArray() : _ownedBuffer.AsMemory(0, _count);
         var rentFromPool = _rentFromPool;
         Dispose();
         _rentFromPool = rentFromPool;

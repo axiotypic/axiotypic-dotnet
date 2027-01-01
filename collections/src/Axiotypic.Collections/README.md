@@ -356,12 +356,12 @@ Each way to read the items has one rule, whatever storage the builder uses:
 | Member | What you get | How long it lasts |
 | --- | --- | --- |
 | `WrittenSpan` | A view of the builder's storage | Until the builder next grows, drains or is disposed |
-| `ToArray()`, `ToMemory()`, `ToReadOnlyMemory()` | A new copy | As long as you keep it |
+| `ToArray()` | A new copy, which converts to `Memory<T>` or `ReadOnlyMemory<T>` | As long as you keep it |
 | `DrainToMemory()` | The items themselves. The builder is left empty. | As long as you keep it |
 
 `DrainToMemory()` passes on an array that the builder allocated without copying it. It has to copy a rented array or a
 caller's span. No member returns memory over a rented array. Call it on the builder's own variable or on a `ref`
-parameter. Through an `in` or `ref readonly` parameter, use `ToMemory()`.
+parameter. Through an `in` or `ref readonly` parameter, use `ToArray()`.
 
 `AddRange` takes an array, a span or any other sequence. A span can be part of the builder's own storage, as in
 `builder.AddRange(builder.WrittenSpan)`. A null array or sequence throws `ArgumentNullException`. C# converts a null
@@ -376,6 +376,6 @@ The builder clears pooled arrays that contain references. It does not erase byte
 | `Buffer` | `WrittenSpan` |
 | `BufferAllocated` | Removed. To see whether the items are still in your span, use `builder.WrittenSpan.Overlaps(span)`. |
 | `ToMemory()` or `ToReadOnlyMemory()` on the last use of a local builder or a `ref` parameter | `DrainToMemory()`, which avoids a copy |
-| `ToMemory()` or `ToReadOnlyMemory()` on an `in` or `ref readonly` parameter | No change. Do not use `DrainToMemory()` there. |
-| `ToMemory()` to edit the builder's items | No replacement. It now always copies, so edits no longer reach the builder. |
+| `ToMemory()` or `ToReadOnlyMemory()` anywhere else, including an `in` or `ref readonly` parameter | `ToArray()`, which copies. Do not use `DrainToMemory()` there. |
+| `ToMemory()` to edit the builder's items | No replacement. Edit your own copy from `ToArray()`. |
 | The static class `ArrayBuilder` | Removed. It had no public members. |

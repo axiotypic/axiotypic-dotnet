@@ -275,27 +275,20 @@ public class ArrayBuilderTests
 
     [Theory]
     [MemberData(nameof(StorageAndCount))]
-    public void Copies_AreIndependentForEveryStorage(string storage, int count)
+    public void ToArray_CopiesTheItemsForEveryStorage(string storage, int count)
     {
         var expected = Items(count);
         var builder = Create(storage, count);
-        var array = builder.ToArray();
-        var memory = builder.ToMemory();
-        var readOnly = builder.ToReadOnlyMemory();
+        var changed = builder.ToArray();
+        var kept = builder.ToArray();
 
-        Assert.False(builder.WrittenSpan.Overlaps(array));
-        Assert.False(builder.WrittenSpan.Overlaps(memory.Span));
-        Assert.False(builder.WrittenSpan.Overlaps(readOnly.Span));
-        Assert.False(memory.Span.Overlaps(array));
-        Assert.False(memory.Span.Overlaps(readOnly.Span));
-
-        Array.Fill(array, "changed");
-        memory.Span.Fill("changed");
+        Assert.False(builder.WrittenSpan.Overlaps(changed));
+        Array.Fill(changed, "changed");
         Assert.Equal(expected, builder.WrittenSpan.ToArray());
 
         builder.Add("later");
         builder.Dispose();
-        Assert.Equal(expected, readOnly.ToArray());
+        Assert.Equal(expected, kept);
     }
 
     [Theory]
