@@ -7,6 +7,22 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class VariableDraws
 {
+    /// <summary>Finds the shortest contiguous 90% interval for a scalar across all chains.</summary>
+    /// <remarks>Gives the same result as <see cref="ShortestInterval(double, int)"/> for element 0 and level 0.9.</remarks>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public CredibleInterval ShortestInterval() => ShortestInterval(OnlyElement());
+
+    /// <summary>Finds the shortest contiguous interval for a scalar across all chains.</summary>
+    /// <remarks>Gives the same result as <see cref="ShortestInterval(double, int)"/> for element 0.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public CredibleInterval ShortestInterval(double level) => ShortestInterval(level, OnlyElement());
+
+    /// <summary>Finds the shortest contiguous 90% interval for one element across all chains.</summary>
+    /// <remarks>Gives the same result as <see cref="ShortestInterval(double, int)"/> for level 0.9.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
+    public CredibleInterval ShortestInterval(int element) => ShortestInterval(0.9, element);
+
     /// <summary>Finds the shortest contiguous interval for one element across all chains.</summary>
     /// <remarks>
     /// The interval contains at least the requested fraction <paramref name="level"/> of the sorted draws.
@@ -42,7 +58,7 @@ public sealed partial class VariableDraws
     /// let shortest = wait.ShortestInterval(0.9)
     /// </code>
     /// </example>
-    public CredibleInterval ShortestInterval(double level = 0.9, int element = 0)
+    public CredibleInterval ShortestInterval(double level, int element)
     {
         SummaryOptions.CheckLevel(level);
         return FindShortestInterval(Draws(element), level, null);

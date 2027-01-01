@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Bayesian.SavedPosteriorFiles;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -157,6 +159,151 @@ public sealed class QuantityTests
         Parallel.For(0, lists.Length, new ParallelOptions { CancellationToken = Token }, i => lists[i] = draws.Quantities);
         Assert.All(lists, list => Assert.Same(draws.Quantities, list));
         Assert.True(((IList<ElementDraws>)draws.Quantities).IsReadOnly);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void OnlyAScalarCanLeaveOutTheElement(string kind)
+    {
+        var draws = s_kinds[kind]();
+        foreach (var variable in draws.Variables)
+        {
+            (Func<object> Omitted, Func<object> First)[] calls =
+            [
+                (() => variable.Draws(), () => variable.Draws(0)),
+                (() => variable.ByChain(), () => variable.ByChain(0)),
+                (() => variable.Summary(), () => variable.Summary(0)),
+                (() => variable.Summary(level: 0.5), () => variable.Summary(0, 0.5)),
+                (() => variable.Quantile(0.3), () => variable.Quantile(0.3, 0)),
+                (() => variable.Probability(value => value > 0), () => variable.Probability(value => value > 0, 0)),
+                (() => variable.ShortestInterval(), () => variable.ShortestInterval(element: 0)),
+                (() => variable.ShortestInterval(0.5), () => variable.ShortestInterval(0.5, 0)),
+                (() => variable.ProbabilityPrecision(value => value > 0), () => variable.ProbabilityPrecision(value => value > 0, 0)),
+                (() => variable.QuantilePrecision(0.3), () => variable.QuantilePrecision(0.3, 0)),
+                (() => variable.StandardDeviationPrecision(), () => variable.StandardDeviationPrecision(0)),
+            ];
+            foreach (var (omitted, first) in calls)
+            {
+                // An explicit zero always works.
+                var expected = first();
+                if (variable.Length == 1)
+                {
+                    Assert.Equivalent(expected, omitted(), strict: true);
+                    continue;
+                }
+
+                var error = Assert.Throws<InvalidOperationException>(omitted);
+                Assert.Contains($"'{variable.Name}' has {variable.Length} elements", error.Message, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void AQuantityGivesTheSameEstimatesAsItsElement(string kind)
+    {
+        var draws = s_kinds[kind]();
+        foreach (var quantity in draws.Quantities)
+        {
+            var (variable, element) = (quantity.Variable, quantity.Element);
+            Assert.Same(quantity, draws.GetQuantity(variable.Name, element));
+            Assert.Equal(variable.ByChain(element), quantity.ByChain());
+            Assert.Equal(variable.Summary(element, 0.9, Token), quantity.Summary());
+            Assert.Equal(variable.Summary(element, 0.5, Token), quantity.Summary(0.5, Token));
+#pragma warning disable xUnit1051 // The overload without a token is what this line checks.
+            Assert.Equal(variable.Summary(element, 0.5, Token), quantity.Summary(0.5));
+#pragma warning restore xUnit1051
+            Assert.Equal(variable.Quantile(0.3, element), quantity.Quantile(0.3));
+            Assert.Equal(variable.Probability(value => value > 0, element), quantity.Probability(value => value > 0));
+            Assert.Equal(variable.ShortestInterval(element), quantity.ShortestInterval());
+            Assert.Equal(variable.ShortestInterval(0.5, element), quantity.ShortestInterval(0.5));
+            var copy = new double[draws.Chains * draws.Draws];
+            quantity.CopyDrawsTo(new TensorSpan<double>(copy, [draws.Chains, draws.Draws]));
+            Assert.Equal(quantity.Draws(), copy);
+        }
+    }
+
+    [Fact]
+    public void ANamePositionOrLabelSelectsAQuantity()
+    {
+        var draws = Fit();
+        Assert.Same(draws.Quantities[0], draws.GetQuantity("mu"));
+        Assert.Same(draws.Quantities[2], draws.GetQuantity("theta", 1));
+        Assert.Same(draws.Quantities[2], draws.GetQuantity("theta", "B"));
+        Assert.Same(draws.Quantities[8], draws.GetQuantity("double", "C"));
+        var kept = draws.Keep("double", "theta");
+        Assert.Same(kept.Quantities[4], kept.GetQuantity("theta", "B"));
+        Assert.Equal(draws.GetQuantity("theta", "B").Draws(), Reload(kept).GetQuantity("theta", "B").Draws());
+        Assert.Equal("theta[B]", Weighted(draws).GetQuantity("theta", "B").Summary().Name);
+    }
+
+    [Fact]
+    public void AQuantityThatDoesNotExistIsRefused()
+    {
+        var draws = Declare().SamplePrior(5, 1, Token);
+        Assert.Throws<KeyNotFoundException>(() => draws.GetQuantity("nu"));
+        Assert.Throws<KeyNotFoundException>(() => draws.GetQuantity("nu", 0));
+        Assert.Throws<KeyNotFoundException>(() => draws.GetQuantity("nu", "A"));
+        Assert.Throws<ArgumentException>("name", () => draws.GetQuantity("theta"));
+        Assert.Throws<ArgumentOutOfRangeException>("element", () => draws.GetQuantity("theta", -1));
+        Assert.Throws<ArgumentOutOfRangeException>("element", () => draws.GetQuantity("theta", 3));
+        Assert.Throws<ArgumentNullException>("label", () => draws.GetQuantity("theta", null!));
+
+        // The match is exact, and it uses neither the name in a summary nor a position.
+        foreach (var label in new[] { "b", " B", "1", "theta[B]" })
+        {
+            var error = Assert.Throws<KeyNotFoundException>(() => draws.GetQuantity("theta", label));
+            Assert.Contains($"'{label}'", error.Message, StringComparison.Ordinal);
+        }
+
+        // A summary shows shift[0], but 0 is a position there and nobody declared it.
+        Assert.Throws<ArgumentException>("label", () => draws.GetQuantity("shift", "0"));
+        Assert.Throws<ArgumentException>("label", () => draws.GetQuantity("mu", "mu"));
+    }
+
+    [Fact]
+    public void AGroupKeyIsALabelAndNotAPosition()
+    {
+        var model = new Model();
+        model.ParameterBy("effect", new Normal(0, 1), GroupIndex.Create(Series.Create([2, 1, 0], name: "school"), [2, 1, 0]));
+        var draws = model.SamplePrior(5, 1, Token);
+        Assert.Equal(0, draws.GetQuantity("effect", "2").Element);
+        Assert.Equal(2, draws.GetQuantity("effect", 2).Element);
+
+        // Two keys with the same text cannot be told apart, so no element of the dimension has a label.
+        var unclear = new Model();
+        SummaryNameTests.Room[] rooms = [new("A", 1), new("A", 2)];
+        unclear.ParameterBy("effect", new Normal(0, 1), GroupIndex.Create(new SummaryNameTests.Rooms(rooms), rooms));
+        var prior = unclear.SamplePrior(5, 1, Token);
+        Assert.Throws<ArgumentException>("label", () => prior.GetQuantity("effect", "A"));
+        Assert.Equal(1, prior.GetQuantity("effect", 1).Element);
+    }
+
+    [Fact]
+    public void ADesignColumnIsALabelUnlessAnotherColumnSharesIt()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [0, 1, 2])
+            .Continuous<double>("Intercept", [3, 1, 4]).Build();
+        var model = new Model();
+        model.Coefficients("beta", design.Schema, new Normal(0, 1));
+        var draws = model.SamplePrior(5, 1, Token);
+        Assert.Equal(1, draws.GetQuantity("beta", "dose").Element);
+        var error = Assert.Throws<ArgumentException>("label", () => draws.GetQuantity("beta", "Intercept"));
+        Assert.Contains("Elements 0 and 2", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProbabilityOfAnAnswerHasTheRowAndTheAnswerAsItsLabel()
+    {
+        var model = new Model();
+        var cut = model.Thresholds("cut", ["never", "sometimes", "always"], new Normal(0, 1), new HalfNormal(1));
+        model.Outcome("next", new OrderedLogistic(0, cut), 2);
+        var draws = model.SamplePrior(5, 1, Token);
+        Assert.Equal(4, model.PredictExpectedResponse(draws, Token).GetQuantity("next", "1, sometimes").Element);
+
+        // A simulated answer has only its row, which is a position.
+        var simulated = model.Simulate(draws, 2, Token);
+        Assert.Throws<ArgumentException>("label", () => simulated.GetQuantity("next", "1"));
     }
 
     // A scalar, a vector with named elements, one without names and a calculation.

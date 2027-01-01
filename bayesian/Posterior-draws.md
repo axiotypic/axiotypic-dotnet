@@ -10,9 +10,10 @@ model.Deterministic("mu", spec.PredictMean(beta));
 model.Deterministic("change", Contrast.Difference(design, 2, 0).Evaluate(beta));
 var posterior = model.Sample(new NutsOptions(Seed: 412) { Chains = 4, Draws = 1000 });
 var coefficients = posterior["beta"];
-var firstChain = coefficients.ChainValues(0);
-double slope = firstChain[100, 1];
-var summary = coefficients.Summary(1, level: 0.9);
+var table = coefficients.Summaries();
+var slope = posterior.GetQuantity("beta", 1);
+var summary = slope.Summary();
+double oneDraw = coefficients.ChainValues(0)[100, 1];
 var probability = posterior.Probability(row => row["beta", 1] > 0 && row["mu", 2] > 4);
 ```
 
@@ -21,6 +22,9 @@ The example uses `design`, `spec`, `beta` and `model` from the
 a snapshot. You can also call `Sample` on a compiled graph. If you already have the raw result from
 `NutsSampler.Sample(compiled, settings)`, call `ToPosterior()` on it to project those same draws without running the
 sampler again. Custom log densities lack the names and transforms needed for this projection. Use their raw positions.
+
+Start with `Summaries()` for a vector such as `beta`. It has one row for each coefficient. To work with one of them,
+[select it](#select-one-element).
 
 [Posterior][posterior] restores each parameter to its declared scale. `Deterministic` records an expression for
 evaluation once per retained draw. Its nodes are outside the density and gradient unless separately used in a likelihood
@@ -56,10 +60,63 @@ let coefficient = draw["beta", 1]
 | `v.CopyDrawsTo(element, destination)` | chain, draw | Caller buffer |
 | `v.ByChain(element)` | One array per chain | Independent copies |
 | `v.Draws(element)` | All draws in chain order | Independent copy |
+| `q.ChainValues(c)` | draw | Borrowed read-only view |
+| `q.CopyDrawsTo(destination)` | chain, draw | Caller buffer |
+| `q.ByChain()` | One array per chain | Independent copies |
+| `q.Draws()` | All draws in chain order | Independent copy |
 | `posterior.CopyWeightsTo(destination)` | chain, draw | Caller buffer |
 
-Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
-`Weights()` exports an independent flat array in the same order as `Draws()`.
+Here `v` is a variable, such as `posterior["beta"]`, and `q` is one element of it, such as
+`posterior.GetQuantity("beta", 1)`. The view of a variable has the element axis even for a scalar. The NUTS posterior
+has uniform weights summing to one. `Weights()` exports an independent flat array in the same order as `Draws()`.
+
+## Select one element
+
+A scalar such as `mu` has one element. A vector such as `beta` has several, so say which one you mean. This example uses
+a model with the scalar `mu` and the vector `rate`, whose elements are `North` and `South`.
+
+```csharp
+var mean = fit["mu"].Summary();
+var rates = fit["rate"].Summaries();
+
+var south = fit.GetQuantity("rate", "South");
+var summary = south.Summary();
+var aboveHalf = south.Probability(rate => rate > 0.5);
+double[] draws = south.Draws();
+var figure = BayesPlots.Forest([south]);
+```
+
+```fsharp
+let mean = fit["mu"].Summary()
+let rates = fit["rate"].Summaries()
+
+let south = fit.GetQuantity("rate", "South")
+let summary = south.Summary()
+let aboveHalf = south.Probability(fun rate -> rate > 0.5)
+let draws = south.Draws()
+let figure = BayesPlots.Forest [ south ]
+```
+
+- **By position.** `GetQuantity("rate", 1)` gives the second element. Positions start at 0.
+- **By label.** `GetQuantity("rate", "South")` finds the element with that name. The label of a coefficient is the name
+  of its design column, and the label of a group effect is the text of the group's key. The match is exact. With groups
+  2, 1 and 0 in that order, the label `"2"` finds the first group and the position `2` finds the last.
+- **Scalars.** `GetQuantity("mu")` needs neither.
+
+| Problem | Exception |
+| --- | --- |
+| There is no variable with the name, or no element with the label | `KeyNotFoundException` |
+| The position is outside the vector | `ArgumentOutOfRangeException` |
+| The elements have no labels, or two of them share the label | `ArgumentException` |
+| `GetQuantity("rate")` leaves out the element of a vector | `ArgumentException` |
+| `fit["rate"].Summary()` leaves out the element of a vector | `InvalidOperationException` |
+
+The last row also applies to `Draws`, `ByChain`, `Quantile`, `Probability`, `ShortestInterval` and the methods whose
+names end in `Precision`. You can pass the position to them too, as in `fit["rate"].Summary(element: 1)`.
+
+Up to version 0.27, these methods used element 0 of a vector if you left it out. A summary of `beta` could then describe
+only the intercept. If you want element 0, write `Summary(element: 0)`. If you want the whole variable, write
+`Summaries()`. A program that was compiled against an earlier version still gets element 0 until you compile it again.
 
 ## Choose a credible interval
 
@@ -111,7 +168,8 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 ```
 
 - A name cannot be null, blank or repeated. `North` and `north` are two names.
-- Methods such as `Summary(1)` and `Draws(1)` still find an element by its position.
+- Methods such as `Summary(1)` and `Draws(1)` find an element by its position. Use `GetQuantity("rate", "South")` to
+  [find it by name](#select-one-element).
 - Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
   give the same text, the summary shows positions for all of them.
 - A saved file keeps the names and the keys.
@@ -198,7 +256,8 @@ page.Write(fit.Summary())
 ## Choose quantities
 
 `Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
-in F#. This example uses the `labeled` model from [Name the elements in a summary](#name-the-elements-in-a-summary).
+in F#. For a single element, `GetQuantity` is shorter and returns the same object. This example uses the `labeled` model
+from [Name the elements in a summary](#name-the-elements-in-a-summary).
 
 ```csharp
 var prior = labeled.SamplePrior(draws: 100, seed: 7);
@@ -206,7 +265,7 @@ var chosen = prior.Quantities.Where(q => q.Variable.Name is "rate" or "effect").
 var table = chosen.Summary(new SummaryOptions(0.8, SummaryInterval.Shortest));
 Console.WriteLine(table);
 var frame = table.ToDataFrame();
-var south = prior.Quantities.Single(q => q.Name == "rate[South]");
+var south = prior.GetQuantity("rate", "South");
 double firstDraw = south.ChainValues(0)[0];
 double average = south.Draws().Average();
 ```
@@ -222,7 +281,7 @@ let chosen =
 let table = chosen.Summary(SummaryOptions(0.8, SummaryInterval.Shortest))
 printfn "%O" table
 let frame = table.ToDataFrame()
-let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
+let south = prior.GetQuantity("rate", "South")
 let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
 let average = south.Draws() |> Array.average
 ```

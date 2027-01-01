@@ -69,7 +69,8 @@ public sealed class SharedPredictionTests
         {
             var alone = Curve(name);
             var expected = alone.PredictExpectedResponse(alone.SamplePrior(20, 11, Token), Token);
-            Assert.Equal(expected[name].Draws(), together[name].Draws());
+            Assert.All(Enumerable.Range(0, expected[name].Length),
+                i => Assert.Equal(expected[name].Draws(i), together[name].Draws(i)));
         }
 
         static Model Curve(params string[] names)

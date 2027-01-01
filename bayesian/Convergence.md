@@ -226,17 +226,17 @@ Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its o
 For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
 much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
 
-For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+A quantity from `fit.GetQuantity` has the same methods, and they apply to its own element. The
 [Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
 meet its tolerance while an interval endpoint from the same fit needs a longer run.
 
 ```csharp
-var selected = fit.Quantities.Single(q => q.Name == "p");
+var selected = fit.GetQuantity("p");
 var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
 ```
 
 ```fsharp
-let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let selected = fit.GetQuantity "p"
 let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
 ```
 

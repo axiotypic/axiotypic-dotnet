@@ -59,12 +59,97 @@ public closed class DrawSet
     public IReadOnlyList<VariableDraws> Variables { get; }
     /// <summary>Gets each element of each variable, in the order of <see cref="Summary(double)"/>.</summary>
     /// <remarks>
-    /// Choose some of them with LINQ in C# or <c>Seq</c> in F#. The first call makes the list, and every call returns the
+    /// Use <see cref="GetQuantity(string, int)"/> or <see cref="GetQuantity(string, string)"/> for one of them. Choose
+    /// several with LINQ in C# or <c>Seq</c> in F#. The first call makes the list, and every call returns the
     /// same objects.
     /// </remarks>
     public IReadOnlyList<ElementDraws> Quantities => LazyInitializer.EnsureInitialized(ref _quantities, ListQuantities);
     /// <summary>Gets a named variable using ordinal matching.</summary>
     public VariableDraws this[string name] => _lookup[name];
+
+    /// <summary>Gets the quantity for a scalar variable, such as a mean or a standard deviation.</summary>
+    /// <remarks>It is the same object as in <see cref="Quantities"/>, as for the other overloads.</remarks>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="KeyNotFoundException">There is no variable with this name.</exception>
+    /// <exception cref="ArgumentException">The variable has more than one element.</exception>
+    public ElementDraws GetQuantity(string name)
+    {
+        var variable = this[name];
+        return variable.Length == 1 ? QuantityAt(variable, 0)
+            : throw new ArgumentException($"'{name}' has {variable.Length} elements. Give the position or the label of one.",
+                nameof(name));
+    }
+
+    /// <summary>Gets one element of a variable by its position, which starts at zero.</summary>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="KeyNotFoundException">There is no variable with this name.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
+    public ElementDraws GetQuantity(string name, int element)
+    {
+        var variable = this[name];
+        ArgumentOutOfRangeException.ThrowIfNegative(element);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(element, variable.Length);
+        return QuantityAt(variable, element);
+    }
+
+    /// <summary>Gets one element of a variable by its declared label, using ordinal matching.</summary>
+    /// <remarks>
+    /// The label is the name of a design column, the key of a group or a name from <see cref="Dimension.ElementNames"/>.
+    /// A summary shows it in brackets, so <c>GetQuantity("rate", "South")</c> finds <c>rate[South]</c>. For a prediction
+    /// that has a value for each of several categories, it is the row and the category, such as <c>1, sometimes</c>.
+    /// The key of a group has the same text in every culture, and a date has its ISO 8601 form. A position is never a
+    /// label. For groups with the keys 3 and 5, the label "3" finds the first group. To choose by position, pass an integer.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The name or the label is null.</exception>
+    /// <exception cref="KeyNotFoundException">There is no variable with this name, or no element with this label.</exception>
+    /// <exception cref="ArgumentException">
+    /// The elements have no labels, or more than one has this label. Choose by position instead.
+    /// </exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    ///
+    /// var model = new Model();
+    /// model.Parameter("rate", new Beta(2, 2), new Dimension("region", ["North", "South"]));
+    /// var draws = model.SamplePrior(1_000, 42);
+    /// var south = draws.GetQuantity("rate", "South");
+    /// Console.WriteLine(south.Summary().Mean);
+    /// Console.WriteLine(south.Probability(rate =&gt; rate &gt; 0.5));
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// model.Parameter("rate", Beta(2., 2.), Dimension("region", [| "North"; "South" |])) |&gt; ignore
+    /// let draws = model.SamplePrior(1_000, 42UL)
+    /// let south = draws.GetQuantity("rate", "South")
+    /// printfn "%f" (south.Summary().Mean)
+    /// printfn "%f" (south.Probability(fun rate -&gt; rate &gt; 0.5))
+    /// </code>
+    /// </example>
+    public ElementDraws GetQuantity(string name, string label)
+    {
+        var variable = this[name];
+        ArgumentNullException.ThrowIfNull(label);
+        return QuantityAt(variable, variable.FindLabel(label, nameof(label)));
+    }
+
+    // Callers compare quantities by reference, so return the one in the list and never make another.
+    private ElementDraws QuantityAt(VariableDraws variable, int element)
+    {
+        var start = 0;
+        foreach (var other in Variables)
+        {
+            if (ReferenceEquals(other, variable))
+            {
+                break;
+            }
+
+            start += other.Length;
+        }
+
+        return Quantities[start + element];
+    }
 
     private IReadOnlyList<ElementDraws> ListQuantities()
     {
