@@ -36,17 +36,40 @@ internal sealed record ContourLines(
     /// <param name="levels">The levels from <see cref="ContourLevels"/>.</param>
     public static ContourLines Trace(ContourGrid grid, ImmutableArray<double> levels)
     {
+        var candidates = CrossingLevels(grid, levels.AsSpan());
+        if (candidates.IsEmpty)
+        {
+            return new([], [], [], levels);
+        }
+
         var tracer = new Tracer(grid);
         var empty = ImmutableArray.CreateBuilder<double>();
         foreach (var level in levels)
         {
-            if (!tracer.Trace(level))
+            if (level < candidates[0] || level > candidates[^1] || !tracer.Trace(level))
             {
                 empty.Add(level);
             }
         }
 
         return tracer.Finish(empty.DrainToImmutable());
+    }
+
+    // A crossing needs a value strictly below the level and one at or above it.
+    private static ReadOnlySpan<double> CrossingLevels(ContourGrid grid, ReadOnlySpan<double> levels)
+    {
+        if (levels.IsEmpty || grid.Lowest is not { } lowest || grid.Highest is not { } highest)
+        {
+            return [];
+        }
+
+        return levels[FirstAbove(levels, grid.Values.Values[lowest])..FirstAbove(levels, grid.Values.Values[highest])];
+
+        static int FirstAbove(ReadOnlySpan<double> sorted, double value)
+        {
+            var index = sorted.BinarySearch(value);
+            return index < 0 ? ~index : index + 1;
+        }
     }
 
     /// <summary>Makes a table with a row for each point. Lines are numbered from one, across all levels.</summary>
@@ -123,9 +146,15 @@ internal sealed record ContourLines(
     internal static bool HaveLevelsSharingAPosition(
         ContourGrid grid, ImmutableArray<double> levels, bool across, PlotScale scale, CancellationToken cancellationToken)
     {
+        var candidates = CrossingLevels(grid, levels.AsSpan());
+        if (candidates.Length < 2)
+        {
+            return false;
+        }
+
         var (positions, values, columns) = ((across ? grid.X : grid.Y).Values, grid.Values.Values, grid.X.Values.Length);
         var isNarrow = HasNarrowCell(positions);
-        for (var from = 0; levels.Length > 1 && from < values.Length; from++)
+        for (var from = 0; from < values.Length; from++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (row, column) = (from / columns, from % columns);
@@ -138,24 +167,39 @@ internal sealed record ContourLines(
             // A level crosses the side when it is above the lower value and not above the higher one. A missing value fails both.
             var (low, high) = values[from] < values[to] ? (values[from], values[to]) : (values[to], values[from]);
             var k = 0;
-            while (k < levels.Length && !(levels[k] > low))
+            while (k < candidates.Length && !(candidates[k] > low))
             {
                 k++;
             }
 
-            if (k + 1 >= levels.Length || !(levels[k + 1] <= high)
-                || !(HasCompleteCell(from) || HasCompleteCell(across ? from - columns : from - 1)))
+            var offset = across ? columns : 1;
+            if (k + 1 >= candidates.Length || !(candidates[k + 1] <= high)
+                || !(HasCompleteCell(from) || HasCompleteCell(from - offset)))
             {
                 continue;
             }
 
             var (start, end) = across ? (positions[column], positions[column + 1]) : (positions[row], positions[row + 1]);
-            for (; k + 1 < levels.Length && levels[k + 1] <= high; k++)
+            for (; k + 1 < candidates.Length && candidates[k + 1] <= high; k++)
             {
-                if (Share(levels[k], levels[k + 1]))
+                if (Share(candidates[k], candidates[k + 1]) && (candidates[k + 1] < high || LeavesCorner(offset) || LeavesCorner(-offset)))
                 {
                     return true;
                 }
+            }
+
+            // A level equal to the higher end can touch just that corner. The tracer drops such a point.
+            // If only the opposite corner is also high, use the same saddle rule as JoinSides.
+            bool LeavesCorner(int step)
+            {
+                if (!HasCompleteCell(step < 0 ? from + step : from))
+                {
+                    return false;
+                }
+
+                var (near, far) = values[from] == high ? (from, to) : (to, from);
+                var (adjacent, opposite) = (values[near + step], values[far + step]);
+                return adjacent >= high || (opposite >= high && IsMeanAbove([low, high, adjacent, opposite], high));
             }
 
             bool Share(double first, double second)
@@ -183,6 +227,18 @@ internal sealed record ContourLines(
         bool HasCompleteCell(int corner) =>
             corner >= 0 && corner < values.Length - columns && corner % columns != columns - 1
             && !double.IsNaN(values[corner] + values[corner + 1]) && !double.IsNaN(values[corner + columns] + values[corner + columns + 1]);
+    }
+
+    // Compare without rounding, so that the order of the corners cannot change the result.
+    private static bool IsMeanAbove(ReadOnlySpan<double> corners, double level)
+    {
+        var sum = ExactNumber.FromInteger(0);
+        foreach (var value in corners)
+        {
+            sum += ExactNumber.FromDouble(value);
+        }
+
+        return sum.CompareTo(ExactNumber.FromDouble(level) * ExactNumber.FromInteger(4)) >= 0;
     }
 
     /// <summary>Says whether a cell is so narrow that a crossing rounded to a double can visibly move inside it.</summary>
@@ -319,18 +375,6 @@ internal sealed record ContourLines(
             }
 
             bool IsAbove(int k) => (above & (1 << (k % 4))) != 0;
-        }
-
-        // Compare without rounding, so that the order of the corners cannot change the result.
-        private static bool IsMeanAbove(ReadOnlySpan<double> corners, double level)
-        {
-            var sum = ExactNumber.FromInteger(0);
-            foreach (var value in corners)
-            {
-                sum += ExactNumber.FromDouble(value);
-            }
-
-            return sum.CompareTo(ExactNumber.FromDouble(level) * ExactNumber.FromInteger(4)) >= 0;
         }
 
         /// <summary>Adds the line that starts at a side, and takes its sides away.</summary>

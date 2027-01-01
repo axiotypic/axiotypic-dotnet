@@ -61,6 +61,8 @@ public sealed class Column<T>
     /// <summary>Gets every value in source order. Check <see cref="IsValid"/> before using one.</summary>
     internal ImmutableArray<T> Values { get; }
 
+    internal bool HasMissing => _isMissing is not null;
+
     /// <summary>Gets the name that the source gives the values, or null when it has none.</summary>
     internal string? Name { get; }
 
