@@ -165,6 +165,28 @@ public sealed class LayeredLayoutTests
     }
 
     [Fact]
+    public void ALongChainCanReuseItsPositionsOnTheChosenPage()
+    {
+        var builder = new DagBuilder();
+        var previous = builder.Observed("v0");
+        for (int i = 1; i < 256; i++)
+        {
+            var next = builder.Observed($"v{i}");
+            builder.Arrow(previous, next);
+            previous = next;
+        }
+
+        var graph = builder.Build();
+        var diagram = CausalPlot.Diagram(graph);
+        var view = diagram.Layout(Style);
+        // 256 outlines of height 34.625, 255 gaps of 25.6 and two margins of 4 fill this page exactly.
+        Assert.Equal(15_400, view.Picture.Size.Height);
+        var saved = DagLayout.Layered(graph).WithPositions(view.Positions);
+        var repeat = diagram.WithLayout(saved).Layout(view.Picture.Size, Style);
+        Assert.Equal(view.Positions, repeat.Positions);
+    }
+
+    [Fact]
     public void APageWithExactlyEnoughWidthCanReuseItsOwnPositions()
     {
         var builder = new DagBuilder();

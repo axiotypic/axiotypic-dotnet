@@ -223,10 +223,13 @@ let across =
 - Captions differ between views, so the chosen pages can differ too. To compare views, pass one size to all of them.
 - If a page that you give is too small, the error gives a size that works when the layout can find one. If the
   page cannot grow to fit the caption, move distant pins closer together.
-- A line break in a label starts a new line. `WithMaximumLabelWidth` wraps lines wider than the given width in page
-  units. It splits those lines at spaces and leaves one space between words on the same line. A longer word keeps
-  its full width. The outline is a little wider than the text.
-- The summary shows a label as you wrote it, with `\u000A` for a line feed. It does not show the breaks at spaces.
+- Each line break in a label starts a new line. A carriage return followed by a line feed counts as one break.
+  Two consecutive breaks leave an empty line.
+- `WithMaximumLabelWidth` wraps lines wider than the given width in page units. It splits those lines at spaces and
+  leaves one space between words on the same line. A longer word keeps its full width. The outline is a little wider
+  than the text.
+- `DiagramNode.Label` keeps the original label. The summary escapes its line breaks, such as `\u000A` for a line feed.
+  Neither includes the breaks added by wrapping.
 
 ## Place the nodes
 
@@ -250,8 +253,8 @@ let across =
   `WithLayout`. The layout copies the positions and matches IDs exactly, including case. Keep the same direction,
   because these positions rarely suit the layers of the other one. An arrow can bend in other places when you reuse the
   centers.
-- The same graph, labels, direction, pins, page and text style give the same diagram every time. A new version of the
-  library can place free nodes differently. Save the positions if the nodes must stay where they are.
+- The same graph, labels, direction, pins, page and text style give the same centers and routes every time. A new
+  version of the library can place free nodes differently. Save the positions if the nodes must stay where they are.
 - `view.Nodes` gives the outlines in variable declaration order. Each entry in `view.Arrows` gives the route from the
   lower edge of the cause to the upper edge of the effect, or from the right edge to the left edge in a diagram from
   left to right. Display `view.Summary` alongside the picture.

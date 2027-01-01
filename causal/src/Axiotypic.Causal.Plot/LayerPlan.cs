@@ -225,11 +225,13 @@ internal sealed class LayerPlan
 
         void Fill(int end, double space)
         {
-            double top = bottom;
-            foreach (var layer in _layers[first..end])
+            // Sum the heights and multiply the gap as in the fit check. Adding one gap at a time can round
+            // the last layer past the page margin and prevent the diagram from reusing its own positions.
+            double used = 0;
+            for (int i = first; i < end; i++)
             {
-                layer.Place(top + space);
-                top = layer.Bottom;
+                double top = bottom + used + (i - first + 1) * space;
+                used += _layers[i].Place(top);
             }
         }
     }
