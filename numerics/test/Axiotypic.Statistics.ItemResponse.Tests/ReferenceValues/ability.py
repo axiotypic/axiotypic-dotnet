@@ -7,7 +7,8 @@ pattern of answers and squares the derivatives of its chance for all the values 
 instead, so its variances are not exact.
 
 For the answers from shape.py it also gives the largest distance between the normal curve and the bent one that SciPy
-found, and the shares of five ranges of ability under both.
+found, and the shares of five ranges of ability under both. For two groups of very different sizes it gives only the
+variances.
 """
 
 import json
@@ -29,49 +30,82 @@ def bend(mean, deviation, density):
     return moves - (moves @ density)[:, None]
 
 
-def check(answers, curves, bends, curve_of, slopes, places, shared):
-    """Return the derivatives for the two numbers of each curve, their variances and a p-value."""
+def find_variances(sets, curves, bends, slopes, places, shared):
+    """Return the variances of the two derivatives of each curve, after the values of the fit take up their part.
+
+    Each set has a curve, the items that its people answered and the number of people.
+    """
     items = len(slopes)
     odds = slopes[:, None] * (ABILITY - places[:, None])
     free = 3 * items + np.cumsum([0] + [len(moves) for _, moves in curves])
     size = free[-1] + 2 * len(curves)
     total = np.zeros((size, size))
-    scores = np.zeros(2 * len(curves))
-    sets, counts = np.unique(np.column_stack([curve_of, answers >= 0]).astype(int), axis=0, return_counts=True)
-    for (curve, *was_asked), people in zip(sets, counts, strict=True):
+    for curve, asked, people in sets:
         density, moves = curves[curve]
-        asked = np.flatnonzero(was_asked)
         extra = free[-1] + 2 * curve + np.arange(2)
         rows = np.concatenate(
             [(3 * asked[:, None] + np.arange(3)).ravel(), np.arange(free[curve], free[curve + 1]), extra]
         )
         total[np.ix_(rows, rows)] += people * move_patterns(asked, density, np.vstack([moves, bends[curve]]), odds)
 
-        same = (curve_of == curve) & ((answers >= 0) == np.array(was_asked, dtype=bool)).all(axis=1)
-        signs = (2 * answers[same][:, asked] - 1)[:, :, None]
-        joint = density * expit(signs * odds[asked]).prod(axis=1)
-        scores[2 * curve : 2 * curve + 2] += ((joint / joint.sum(axis=1, keepdims=True)) @ bends[curve].T).sum(axis=0)
-
     unit = np.eye(size)
     own = 3 * items
     slopes_moved = [unit[1:own:3].sum(axis=0)] if shared else list(unit[1:own:3])
     fitted = np.array([*unit[0:own:3], *slopes_moved, *unit[own : free[-1]]])
-    results = []
+    variances = []
     for curve in range(len(curves)):
-        place = 2 * curve
-        added = unit[free[-1] + place : free[-1] + place + 2]
+        place = free[-1] + 2 * curve
+        added = unit[place : place + 2]
         cross = added @ total @ fitted.T
-        variance = added @ total @ added.T - cross @ np.linalg.solve(fitted @ total @ fitted.T, cross.T)
-        score = scores[place : place + 2]
-        results.append(
-            {
-                "people": int((curve_of == curve).sum()),
-                "derivatives": score.tolist(),
-                "variances": [variance[0, 0], variance[0, 1], variance[1, 1]],
-                "pValue": float(chi2.sf(score @ np.linalg.solve(variance, score), 2)),
-            }
-        )
-    return results
+        variances.append(added @ total @ added.T - cross @ np.linalg.solve(fitted @ total @ fitted.T, cross.T))
+    return variances
+
+
+def check(answers, curves, bends, curve_of, slopes, places, shared):
+    """Return the derivatives for the two numbers of each curve, their variances and a p-value."""
+    odds = slopes[:, None] * (ABILITY - places[:, None])
+    scores = np.zeros((len(curves), 2))
+    groups, counts = np.unique(np.column_stack([curve_of, answers >= 0]).astype(int), axis=0, return_counts=True)
+    sets = []
+    for (curve, *was_asked), people in zip(groups, counts, strict=True):
+        asked = np.flatnonzero(was_asked)
+        sets.append((curve, asked, people))
+        same = (curve_of == curve) & ((answers >= 0) == np.array(was_asked, dtype=bool)).all(axis=1)
+        signs = (2 * answers[same][:, asked] - 1)[:, :, None]
+        joint = curves[curve][0] * expit(signs * odds[asked]).prod(axis=1)
+        scores[curve] += ((joint / joint.sum(axis=1, keepdims=True)) @ bends[curve].T).sum(axis=0)
+
+    variances = find_variances(sets, curves, bends, slopes, places, shared)
+    return [
+        {
+            "people": int((curve_of == curve).sum()),
+            "derivatives": scores[curve].tolist(),
+            "variances": [variance[0, 0], variance[0, 1], variance[1, 1]],
+            "pValue": float(chi2.sf(scores[curve] @ np.linalg.solve(variance, scores[curve]), 2)),
+        }
+        for curve, variance in enumerate(variances)
+    ]
+
+
+def compare_sizes(shared):
+    """Return the variances for a small group beside a large one, where no value comes from answers."""
+    slopes, places = np.full(6, 1.3), np.linspace(-2, 2, 6)
+    groups = [{"people": 100_000, "mean": 0, "deviation": 1}, {"people": 40, "mean": 0.3, "deviation": 0.8}]
+    curves = [normal(group["mean"], group["deviation"]) for group in groups]
+    bends = [
+        bend(group["mean"], group["deviation"], density) for group, (density, _) in zip(groups, curves, strict=True)
+    ]
+    curves[0] = fix(curves[0])
+    sets = [(curve, np.arange(6), group["people"]) for curve, group in enumerate(groups)]
+    variances = find_variances(sets, curves, bends, slopes, places, shared)
+    return {
+        "discrimination": slopes.tolist(),
+        "difficulty": places.tolist(),
+        "groups": [
+            {**group, "variances": [variance[0, 0], variance[0, 1], variance[1, 1]]}
+            for group, variance in zip(groups, variances, strict=True)
+        ],
+    }
 
 
 def measure(tilt, split):
@@ -101,7 +135,7 @@ def measure(tilt, split):
 
 
 def main():
-    cases, shapes = [], []
+    cases, shapes, sizes = [], [], []
 
     def add(name, model, answers, curves, curve_of, values):
         slopes, places = np.array(values["discrimination"]), np.array(values["difficulty"])
@@ -124,9 +158,10 @@ def main():
         curves = list(zip(groups[model]["means"], groups[model]["deviations"], strict=True))
         add("groups", model, read(groups["answers"]), curves, np.array(groups["groups"]), groups[model])
         shapes.append({"model": model, **measure(*load("shape.json")[model]["bends"])})
+        sizes.append({"model": model, **compare_sizes(model == "rasch")})
 
     path = HERE / "ability.json"
-    path.write_text(json.dumps({"cases": cases, "shapes": shapes}, indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps({"cases": cases, "shapes": shapes, "sizes": sizes}, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -22,13 +22,12 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// </remarks>
 internal sealed class AbilityShapeTest
 {
-    // With this many draws the variance is wrong by about 1%, which moves a p-value of 0.05 by about 0.002.
+    // With this many draws the variance for a curve is wrong by about 1%, which moves a p-value of 0.05 by about 0.002.
     private const int FewestDraws = 16_384;
-    private const int DrawsPerValue = 32;
-    private const int DrawsPerPart = 512;
 
-    // Work on draws with about this many numbers at a time. The sums then do not depend on the number of threads.
-    private const long BatchNumbers = 1 << 23;
+    // The values of an item matter only through the curves of the people who answered it.
+    private const int FewestDrawsPerItem = 512;
+    private const int DrawsPerValue = 32;
 
     // Less than this share of a variance is the rounding of the sums.
     private const double SmallestShare = 1e-6;
@@ -45,6 +44,10 @@ internal sealed class AbilityShapeTest
     private readonly double[] _cross;
     private readonly double[] _own;
 
+    // The people of each curve, and how many of them the values of the fit explain by chance.
+    private readonly double[] _people;
+    private readonly double[] _chances;
+
     private AbilityShapeTest(FittedAnswers answers, bool isShared)
     {
         _answers = answers;
@@ -52,6 +55,8 @@ internal sealed class AbilityShapeTest
         _fitted = new double[checked(_layout.Count * _layout.Count)];
         _cross = new double[checked(2 * answers.Curves.Count * _layout.Count)];
         _own = new double[4 * answers.Curves.Count];
+        _people = new double[answers.Curves.Count];
+        _chances = new double[answers.Curves.Count];
         _functions = new double[answers.Curves.Count][];
     }
 
@@ -69,8 +74,8 @@ internal sealed class AbilityShapeTest
             test._functions[curve] = GetFunctions(answers, curves, curve);
         }
 
-        var draws = test.AddDraws(workers, cancellationToken);
-        return test.Solve(draws);
+        test.AddDraws(workers, cancellationToken);
+        return test.Solve();
     }
 
     private static double[] GetFunctions(FittedAnswers answers, NormalCurves curves, int curve)
@@ -100,50 +105,35 @@ internal sealed class AbilityShapeTest
     }
 
     /// <summary>Draws answers for everyone, and adds the products of their derivatives.</summary>
-    /// <returns>The number of draws.</returns>
-    private long AddDraws(int workers, CancellationToken cancellationToken)
+    private void AddDraws(int workers, CancellationToken cancellationToken)
     {
-        var most = Math.Max(FewestDraws, DrawsPerValue * _layout.Count);
-        var parts = new List<(AnsweredSet Set, int Draws, int Part)>();
-        var total = 0L;
-        foreach (var set in AnsweredSet.Find(_answers.Data))
+        var sets = AnsweredSet.Find(_answers.Data);
+        var shares = DrawPlan.Create(sets, _layout, _answers.Curves, FewestDrawsPerItem, FewestDraws, DrawsPerValue);
+        var parts = new List<DrawPlan.Part>();
+        foreach (var (set, share) in sets.Zip(shares))
         {
-            var count = (int)Math.Ceiling(most * ((double)set.People / _answers.Data.PersonCount));
-            total += count;
-            for (var part = 0; part * DrawsPerPart < count; part++)
-            {
-                parts.Add((set, count, part));
-            }
+            parts.AddRange(DrawPlan.Split(set, share.Draws));
+
+            // Each draw stands for this many people, and the values of the fit explain a part of it by chance.
+            var people = (double)set.People / share.Draws;
+            _people[set.Curve] += set.People;
+            _chances[set.Curve] += people * set.People * share.ValuesPerPerson;
         }
 
         var simulator = new AnswerSimulator(_answers, _layout);
-        for (var start = 0; start < parts.Count;)
+        foreach (var range in DrawPlan.GetBatches(parts, _answers.Likelihood.NodeCount, matrices: 1))
         {
-            var (end, numbers) = (start, 0L);
-            while (end < parts.Count && (end == start || numbers < BatchNumbers))
-            {
-                numbers += (long)Math.Min(DrawsPerPart, parts[end].Draws) *
-                    (2 * parts[end].Set.Items.Length + _answers.Likelihood.NodeCount);
-                end++;
-            }
-
             // Add the products in order, so that the sums do not depend on the number of threads.
-            var from = start;
-            var batch = new Products[end - start];
-            ReplicateLoop.Run(batch.Length, workers, () => simulator, (i, source) =>
-            {
-                var (set, count, part) = parts[from + i];
-                batch[i] = Multiply(source.Draw(set, count, part, DrawsPerPart, keepsFunctions: false));
-            }, finish: null, progress: null, cancellationToken);
+            var some = parts[range];
+            var batch = new Products[some.Count];
+            ReplicateLoop.Run(batch.Length, workers, () => simulator,
+                (i, source) => batch[i] = Multiply(source.Draw(some[i], keepsFunctions: false)), finish: null, progress: null,
+                cancellationToken);
             foreach (var products in batch)
             {
                 Add(products);
             }
-
-            start = end;
         }
-
-        return total;
     }
 
     private Products Multiply(AnswerDraws draws)
@@ -191,7 +181,7 @@ internal sealed class AbilityShapeTest
         }
     }
 
-    private Evidence[] Solve(long draws)
+    private Evidence[] Solve()
     {
         var results = new Evidence[_functions.Length];
         Array.Fill(results, Evidence.None);
@@ -201,12 +191,12 @@ internal sealed class AbilityShapeTest
             return results;
         }
 
-        // With so many draws, the values of the fit explain this part of any derivative by chance.
-        var correction = draws / (double)(draws - _layout.Count);
         var first = new double[_layout.Count];
         var second = new double[_layout.Count];
         for (var curve = 0; curve < results.Length; curve++)
         {
+            // Put back what the values of the fit explain by chance, because there are only so many draws.
+            var correction = _people[curve] / (_people[curve] - _chances[curve]);
             factor.SolveLower(_cross.AsSpan(2 * curve * _layout.Count, _layout.Count), first);
             factor.SolveLower(_cross.AsSpan((2 * curve + 1) * _layout.Count, _layout.Count), second);
             var own = _own.AsSpan(4 * curve, 4);

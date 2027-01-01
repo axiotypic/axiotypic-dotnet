@@ -63,6 +63,40 @@ public sealed class AbilityCheckTests
     }
 
     [Theory]
+    [InlineData(ItemModel.Rasch, "item")]
+    [InlineData(ItemModel.Rasch, "question 5")]
+    [InlineData(ItemModel.TwoParameter, "item")]
+    [InlineData(ItemModel.TwoParameter, "question 5")]
+    public void ASmallGroupBesideALargeOneGetsTheRightVariances(ItemModel model, string prefix)
+    {
+        // The names of the items choose the draws, so a second set of names gives other draws.
+        var expected = s_ability.GetProperty("sizes").EnumerateArray()
+            .Single(size => size.GetProperty("model").GetString() == (model == ItemModel.Rasch ? "rasch" : "twoParameter"));
+        var slopes = ReferenceFile.Doubles(expected.GetProperty("discrimination")).ToArray();
+        var places = ReferenceFile.Doubles(expected.GetProperty("difficulty")).ToArray();
+        var groups = expected.GetProperty("groups").EnumerateArray()
+            .Select((group, i) => new AbilityGroup($"group {i}", group.GetProperty("people").GetInt32(),
+                group.GetProperty("mean").GetDouble(), group.GetProperty("deviation").GetDouble())).ToArray();
+        var responses = ItemBank.FromDifficulty(slopes.Select((_, i) => $"{prefix} {i}"), slopes, places)
+            .Simulate(groups.Sum(group => group.PersonCount), seed: 42, cancellationToken: Token);
+
+        // The variances depend on the values of the fit and on who answered what, and not on the answers.
+        var answers = CheckCases.Weigh(responses, model, slopes, places, groups,
+            [.. groups.SelectMany((group, i) => Enumerable.Repeat(i, group.PersonCount))]);
+        var evidence = AbilityShapeTest.Run(answers, model == ItemModel.Rasch, workers: 1, Token);
+
+        Assert.All(expected.GetProperty("groups").EnumerateArray().Zip(evidence), pair =>
+        {
+            var variances = ReferenceFile.Doubles(pair.First.GetProperty("variances")).ToArray();
+            var (first, cross, second) = pair.Second.Variance;
+
+            Assert.Equal(variances[0], first, VarianceTolerance * variances[0]);
+            Assert.Equal(variances[1], cross, VarianceTolerance * Math.Sqrt(variances[0] * variances[2]));
+            Assert.Equal(variances[2], second, VarianceTolerance * variances[2]);
+        });
+    }
+
+    [Theory]
     [InlineData(ItemModel.Rasch)]
     [InlineData(ItemModel.TwoParameter)]
     public void TheSizeMatchesSciPy(ItemModel model)

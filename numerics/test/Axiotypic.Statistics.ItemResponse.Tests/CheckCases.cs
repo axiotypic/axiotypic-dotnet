@@ -39,20 +39,27 @@ internal static class CheckCases
     }
 
     /// <summary>Weighs the abilities of a few people for items with known values.</summary>
-    public static FittedAnswers Weigh(string[] rows, double[] slopes, double[] difficulties)
-    {
-        var responses = AnswerRows.Read(rows).ToResponses();
-        var items = responses.Items.Select((name, item) => new FittedItem(name, slopes[item], difficulties[item], 0, 0,
-            rows.Count(row => row[item] != '.'), rows.Count(row => row[item] == '1')));
+    public static FittedAnswers Weigh(string[] rows, double[] slopes, double[] difficulties) =>
+        Weigh(AnswerRows.Read(rows).ToResponses(), ItemModel.TwoParameter, slopes, difficulties, [], groupOfPerson: null);
 
+    /// <summary>Weighs the abilities of people for items and groups with known values.</summary>
+    public static FittedAnswers Weigh(ItemResponses responses, ItemModel model, double[] slopes, double[] difficulties,
+        AbilityGroup[] groups, int[]? groupOfPerson)
+    {
         // The check compares the likelihood with that of the fit, so work it out first.
-        var data = FitData.Create(responses, [.. Enumerable.Range(0, slopes.Length)], Token);
-        var likelihood = new MarginalLikelihood(data, 480, MarginalLikelihood.Range, workers: 1);
+        var data = FitData.Create(responses, [.. Enumerable.Range(0, slopes.Length)], groupOfPerson, Math.Max(1, groups.Length), Token);
+        var curves = groupOfPerson is null
+            ? NormalCurves.Create(data)
+            : new NormalCurves([.. groups.Select(group => group.Mean)], [.. groups.Select(group => group.StandardDeviation)], fixedCurve: 0);
+        var likelihood = new MarginalLikelihood(data, 480, curves.Range, workers: 1);
         var logLikelihood = likelihood.Evaluate(new ItemValues(slopes, [.. slopes.Zip(difficulties, (slope, place) => -slope * place)]),
-            NormalCurves.Create(data), Token);
-        var fit = new ItemFit(ItemModel.TwoParameter, AbilityShape.Normal, [.. items], [], [], AbilityPrior.StandardNormal, logLikelihood,
-            rows.Length, likelihood.NodeCount, 1);
-        return FittedAnswers.Create(fit, responses, groups: null, workers: 1, Token);
+            curves, Token);
+        var items = responses.Items.Select((name, item) => new FittedItem(name, slopes[item], difficulties[item], 0, 0,
+            data.ItemStarts[item + 1] - data.ItemStarts[item], data.YesCounts[item]));
+        var fit = new ItemFit(model, AbilityShape.Normal, [.. items], [.. groups], [], AbilityPrior.StandardNormal, logLikelihood,
+            responses.People.Count, likelihood.NodeCount, 1);
+        var names = groupOfPerson?.Index().ToDictionary(person => responses.People[person.Index], person => groups[person.Item].Name);
+        return FittedAnswers.Create(fit, responses, names, workers: 1, Token);
     }
 
     public static (ItemResponses Responses, Dictionary<string, string>? Groups) Read(string name)
