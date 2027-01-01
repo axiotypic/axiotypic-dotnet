@@ -179,8 +179,8 @@ jobs:
     uses: ./.github/workflows/build.yml
     # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. It alone runs the published posteriors and the
     # simulations of item response models in AbilityCheckSimulationTests, ItemCheckSimulationTests,
-    # ItemFitSimulationTests and ItemPairCheckSimulationTests, which take many minutes of processor time. Keep the runner
-    # as the only matrix value because the rules for main name each check.
+    # ItemFitSimulationTests and ItemPairCheckSimulationTests, which take many minutes of processor time. Keep the
+    # runner as the only matrix value because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}

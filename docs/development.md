@@ -63,7 +63,8 @@ This page covers the layout of the repository, the checks that CI runs and the t
   request. They are [PublishedPosteriorTests](numerical-validation.md#what-the-posterior-check-does), and
   `AbilityCheckSimulationTests`, `ItemCheckSimulationTests`, `ItemFitSimulationTests` and `ItemPairCheckSimulationTests`
   for item response models. The full checks add the tests that need a SQL Server, every sample in a clean checkout and
-  the packages of every family. If a pull request breaks something that its own checks left out, it shows here, up to a day later.
+  the packages of every family. If a pull request breaks something that its own checks left out, it shows here, up to a
+  day later.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs, and it also
   compiles the examples on the plotting pages. The site build runs once the pull request is ready for review. On a
