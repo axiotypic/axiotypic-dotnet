@@ -154,6 +154,10 @@ let clean =
 
     command
 
+// F# infers the type of the last argument from its name. Without the name it could be either overload.
+let askIf (parsed: ParseResult) (yes: Option<bool>) allow =
+    Confirmation.AskAsync(parsed, "Proceed?", yes, allowNonInteractive = allow)
+
 // Each call form of the two overloads, from the package.
 let asks =
     let ask name (question: ParseResult -> Option<bool> -> CancellationToken -> Task<bool>) =
@@ -174,6 +178,7 @@ let asks =
     [
         ask "ask" (fun parsed yes _ -> Confirmation.AskAsync(parsed, "Proceed?", yes))
         ask "ask-false" (fun parsed yes token -> Confirmation.AskAsync(parsed, "Proceed?", yes, false, token))
+        ask "ask-if" (fun parsed yes _ -> askIf parsed yes true)
         ask "ask-true" (fun parsed yes token ->
             Confirmation.AskAsync(parsed, "Proceed?", yes, allowNonInteractive = true, cancellationToken = token))
         ask "ask-require" (fun parsed yes _ ->
@@ -236,6 +241,7 @@ require [| "clean"; "--yes" |] 0 "" ""
 let cannotAsk = "Cannot ask for confirmation without a terminal. Pass --yes to proceed."
 require [| "ask" |] 3 "" cannotAsk
 require [| "ask-false" |] 3 "" cannotAsk
+require [| "ask-if" |] 0 "" ""
 require [| "ask-true" |] 0 "" ""
 require [| "ask-require" |] 3 "" cannotAsk
 require [| "ask-decline" |] 2 "" ""

@@ -90,9 +90,7 @@ public static class Confirmation
             return Task.FromResult(parsed.GetValue(yes));
         }
 
-        // A host that passes on Console.In has not said that anyone is there, so a pipe must not give consent.
-        var supplied = run?.Input;
-        if ((inputRedirected || errorRedirected) && (supplied is null || ReferenceEquals(supplied, Console.In)))
+        if (run?.Input is null && (inputRedirected || errorRedirected))
         {
             return nonInteractive switch
             {
@@ -103,7 +101,7 @@ public static class Confirmation
         }
 
         run?.StopProgress();
-        return ReadAnswerAsync(question, supplied ?? console ?? Console.In, invocation.Error, cancellationToken);
+        return ReadAnswerAsync(question, run?.Input ?? console ?? Console.In, invocation.Error, cancellationToken);
     }
 
     private static async Task<bool> ReadAnswerAsync(string question, TextReader input, TextWriter error,

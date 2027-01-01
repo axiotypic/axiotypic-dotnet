@@ -167,7 +167,8 @@ public sealed class CommandLineRunner
     /// The reader tells <see cref="Confirmation"/> that someone can answer. It then asks, whatever the writers are and even
     /// if the console is redirected. Each question takes one line, and the end of the input means no. A test can pass a
     /// <see cref="StringReader"/>. <see cref="Console.In"/> is the exception: the command asks only if standard input and
-    /// standard error are both a terminal, as without a reader.
+    /// standard error are both a terminal, as without a reader. Set <see cref="Console.InputEncoding"/> before you get that
+    /// reader, because setting it makes .NET replace <see cref="Console.In"/>.
     /// </para>
     /// <para>
     /// The runner does not dispose the reader. After a cancellation a read can still be in progress when the run returns. Do
@@ -190,7 +191,10 @@ public sealed class CommandLineRunner
 #pragma warning restore RS0026
     {
         ArgumentNullException.ThrowIfNull(input);
-        return await RunCoreAsync(args, input, output, error, cancellationToken).ConfigureAwait(false);
+        // A host that passes on Console.In has not said that anyone is there, so a pipe must not give consent. Decide before
+        // any code of the command runs, because Console.In is another reader once the command sets Console.InputEncoding.
+        var answers = ReferenceEquals(input, Console.In) ? null : input;
+        return await RunCoreAsync(args, answers, output, error, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<int> RunCoreAsync(IReadOnlyList<string> args, TextReader? input, TextWriter output, TextWriter error,

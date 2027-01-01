@@ -208,6 +208,21 @@ public sealed class ProcessTests
     public async Task A_command_that_cannot_ask_follows_its_policy(string policy, int exitCode, string error) =>
         Assert.Equal((exitCode, "", error), await RunAsync("ask", "--policy", policy));
 
+    // The command sets the encoding of the input, and .NET then gives another reader for Console.In. The runner still has
+    // the first one, which reads from the same pipe.
+    [Theory]
+    [InlineData("RequireExplicitYes", "yes", 70, "Cannot ask for confirmation without a terminal. Pass --yes to proceed.")]
+    [InlineData("Decline", "yes", 1, "")]
+    [InlineData("AssumeYes", "no", 3, "")]
+    public async Task A_pipe_cannot_answer_when_the_command_changes_the_encoding(string policy, string answer, int exitCode, string error)
+    {
+        using var tool = Start("ask", "--change-encoding", "--policy", policy);
+        await tool.StandardInput.WriteLineAsync(answer.AsMemory(), TestContext.Current.CancellationToken);
+        tool.StandardInput.Close();
+
+        Assert.Equal((exitCode, error), await EndAsync(tool));
+    }
+
     // Only one of the two streams is redirected, so a pipe cannot answer and a question cannot end up in a log.
     [Theory]
     [InlineData("RequireExplicitYes", "echo yes |", "", 70)]
@@ -312,7 +327,7 @@ public sealed class ProcessTests
     {
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{Name}.exe" : Name), args)
         {
-            RedirectStandardInput = args is ["block" or "progress", ..],
+            RedirectStandardInput = args is ["block" or "progress", ..] or ["ask", "--change-encoding", ..],
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             // On Windows this gives it a console of its own.

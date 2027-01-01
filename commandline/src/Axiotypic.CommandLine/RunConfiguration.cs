@@ -38,7 +38,10 @@ internal sealed class RunConfiguration : InvocationConfiguration
         }
     }
 
-    /// <summary>The reader that the host gave for the user's answers, or <see langword="null"/> to use the console.</summary>
+    /// <summary>
+    /// The reader that the host gave for the user's answers. It is <see langword="null"/> if there is none or it was
+    /// <see cref="Console.In"/>, and the rules of the console then apply.
+    /// </summary>
     public TextReader? Input { get; init; }
 
     /// <summary>How long the command has to end after a cancellation.</summary>

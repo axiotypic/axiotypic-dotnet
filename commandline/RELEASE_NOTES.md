@@ -27,9 +27,30 @@ The overload with `allowNonInteractive` stays and keeps its meaning. To name the
 | `AskAsync(parsed, question, yes)` | No change, or add `NonInteractiveConfirmation.RequireExplicitYes` |
 | `AskAsync(parsed, question, yes, allowNonInteractive: true)` | `AskAsync(parsed, question, yes, NonInteractiveConfirmation.AssumeYes)` |
 
-Existing calls compile as before, in C# and F#. Code that stores the method without giving its type, such as
-`var ask = Confirmation.AskAsync;`, now has to give the type, because there are two overloads. Reflection that looks up
-`AskAsync` or `RunAsync` by name alone has to give the parameter types too.
+**Breaking change.** Because there are now two overloads, some code has to say which one it means:
+
+- **F#.** A helper that passes on a value whose type F# infers from `AskAsync` no longer compiles. The error is FS0041.
+  Give the type or name the argument:
+
+  ```fsharp
+  // Old
+  let ask (parsed: ParseResult) (yes: Option<bool>) allow =
+      Confirmation.AskAsync(parsed, "Proceed?", yes, allow)
+
+  // New, with the type
+  let ask (parsed: ParseResult) (yes: Option<bool>) (allow: bool) =
+      Confirmation.AskAsync(parsed, "Proceed?", yes, allow)
+
+  // New, with the name
+  let ask (parsed: ParseResult) (yes: Option<bool>) allow =
+      Confirmation.AskAsync(parsed, "Proceed?", yes, allowNonInteractive = allow)
+  ```
+
+- **C#.** Code that stores the method without a type has to give it. Change `var ask = Confirmation.AskAsync;` to
+  `Func<ParseResult, string, Option<bool>, bool, CancellationToken, Task<bool>> ask = Confirmation.AskAsync;`.
+- **Reflection.** A search for `AskAsync` or `RunAsync` by name alone has to give the parameter types too.
+
+Other calls compile and behave as before.
 
 ### Answers from your own code
 

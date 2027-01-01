@@ -597,7 +597,8 @@ window answer.
 - Each question takes one line. The end of the input means no.
 - `NonInteractiveConfirmation` does not apply, because the command can ask.
 - `Console.In` is the exception. If you pass it, the command asks only when standard input and standard error are both a
-  terminal, as without a reader. Text from a pipe then cannot give consent.
+  terminal, as without a reader. Text from a pipe then cannot give consent. If you set `Console.InputEncoding`, do so
+  before you get `Console.In`, because .NET then replaces that reader.
 - The runner does not dispose the reader. After a cancellation, a read can still be in progress when the run returns. Do
   not use the reader again then.
 - A command that reads `Console.In` itself does not get the reader.
