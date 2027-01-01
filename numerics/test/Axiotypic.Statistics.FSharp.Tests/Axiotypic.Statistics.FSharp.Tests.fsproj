@@ -24,6 +24,7 @@
     <Compile Include="StudySimulationTests.fs" />
     <Compile Include="ResamplingTests.fs" />
     <Compile Include="SampleShapeTests.fs" />
+    <Compile Include="SurvivalTests.fs" />
     <Compile Include="UniformityTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

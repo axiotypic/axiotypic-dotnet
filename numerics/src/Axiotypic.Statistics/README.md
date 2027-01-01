@@ -1971,6 +1971,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
+| [`LogRankTest.IndependentSamples(times, hadEvent, groups)`](#compare-survival-between-groups) | `logrank` | Do groups go equally long without an event, if some people left before it? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
@@ -2811,6 +2812,101 @@ has the larger share. If several gaps are equally large, `Location` is the small
   `Exact` then. Ties make the approximation larger still, so check `HasTies`.
 - **Input.** Values can be infinite, because only their order matters. An empty sample or a missing value throws
   `NumericsArgumentException`.
+
+## Survival curves
+
+How long do people go without a relapse, if the study ended before everyone had one? Leaving out the others, or counting
+their last visit as a relapse, makes the time look too short. `SurvivalCurve.KaplanMeier` counts each person as at risk
+until their last visit and no longer. Give it each person's time, and whether the event happened then. `false` means that
+the person was last seen at that time without one.
+
+```csharp
+using Axiotypic.Statistics;
+
+int[] weeks = [6, 7, 10, 13, 16, 22];
+bool[] relapsed = [true, true, false, true, false, false];
+
+var curve = SurvivalCurve.KaplanMeier(weeks, relapsed);
+var past = curve.SurvivalProbability(12); // 0.667, the chance of going past week 12
+var median = curve.Median;                // 13
+for (var i = 0; i < curve.Times.Length; i++)
+{
+    Console.WriteLine($"{curve.Times[i]} {curve.AtRisk[i]} {curve.Events[i]} {curve.Probabilities[i]:F3} {curve.StandardErrors[i]:F3}");
+}
+
+// 6 6 1 0.833 0.152
+// 7 5 1 0.667 0.192
+// 13 3 1 0.444 0.222
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let weeks = [| 6; 7; 10; 13; 16; 22 |]
+let relapsed = [| true; true; false; true; false; false |]
+
+let curve = SurvivalCurve.KaplanMeier(ReadOnlySpan weeks, ReadOnlySpan relapsed)
+let past = curve.SurvivalProbability 12. // 0.667
+let median = curve.Median                // 13
+```
+
+- **Same time.** Someone last seen at the time of an event was still at risk then.
+- **Standard errors.** These use Greenwood's formula. Once the curve reaches zero, nobody is left and the formula divides
+  by zero, so the error is NaN. Zero would wrongly suggest that the estimate is certain.
+- **Median.** This is the first time at which the curve is below one half. If the curve is exactly one half from one event
+  until the next, it is the middle of the two times, as in R. So it equals `Stats.Median` if everyone had an event. It is
+  NaN if the curve never falls to one half.
+- **After the last time.** `SurvivalProbability` gives NaN for a time after `LastTime`, because nobody was followed for
+  so long. If the curve has reached zero, it stays there.
+- **People who leave early.** The curve assumes that they have the same prospects as those who stay. If people leave
+  because they feel worse, it is too high.
+- **Input.** Times start from zero for each person. A negative, missing or infinite time throws
+  `NumericsArgumentException`. The method has no form for an event known only to lie between two visits, or for people who
+  join after time zero.
+
+### Compare survival between groups
+
+`LogRankTest.IndependentSamples` tests whether groups have the same rate of events at every time. Give it one more column
+with the group of each person, such as a name or a number.
+
+```csharp
+using Axiotypic.Statistics;
+
+int[] weeks = [6, 7, 10, 13, 16, 22, 1, 3, 5, 8, 11, 12];
+bool[] relapsed = [true, true, false, true, false, false, true, true, true, true, true, false];
+string[] arms = ["new", "new", "new", "new", "new", "new", "old", "old", "old", "old", "old", "old"];
+
+var test = LogRankTest.IndependentSamples(weeks, relapsed, arms);
+var statistic = test.Statistic;      // 2.65
+var degrees = test.DegreesOfFreedom; // 1
+var chance = test.PValue;            // 0.104
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let weeks = [| 6; 7; 10; 13; 16; 22; 1; 3; 5; 8; 11; 12 |]
+let relapsed = [| true; true; false; true; false; false; true; true; true; true; true; false |]
+let arms = [| yield! Array.replicate 6 "new"; yield! Array.replicate 6 "old" |]
+
+let test = LogRankTest.IndependentSamples(ReadOnlySpan weeks, ReadOnlySpan relapsed, ReadOnlySpan arms)
+let chance = test.PValue // 0.104
+```
+
+At each event time, the test compares the events in each group with the number expected if all the people still at risk
+shared one rate. It adds up the differences with
+[`StratifiedTable.GeneralAssociation`](#paired-observations-and-strata).
+
+- **What a small p-value means.** It is evidence that the rates differ at some time. The test does not say which groups
+  differ or by how much, so compare their curves too.
+- **Curves that cross.** An early difference can cancel a later one in the other direction. A large p-value then does not
+  show that the groups are alike.
+- **Few events.** The p-value comes from a chi-squared approximation, which can be poor if there are few events. The number
+  of people does not help if few of them had one.
+- **NaN.** The result is NaN if there are no events, or if a group has nobody left at the first one. Leave such a group
+  out. It is also NaN if everyone still at risk has the first event at once.
 
 ## Tests of an even spread
 
