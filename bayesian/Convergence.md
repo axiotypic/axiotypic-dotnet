@@ -167,6 +167,10 @@ the changes. Another seed can hide a few divergences without solving their cause
 A [later test][rule-test] added Student t effects and success counts. The other form passed for 99 of 113 centered fits
 with divergences, and for 103 of 108 noncentered fits with only R-hat or ESS warnings.
 
+**Slopes with an estimated scale need the target too.** [`Coefficients`](Priors.md#estimate-the-scale-of-several-slopes)
+offers both forms. In a [test on slopes][slope-test], 65 noncentered fits had divergences. A target of 0.99 repaired 59,
+another seed 21 and the centered form 19.
+
 **Centering a predictor changes the intercept.** Take the predictor minus its mean. The intercept is then the expected
 response at the mean, so give it a prior for that value. With the year as a predictor, this repaired 8 of 8 fits.
 [Raising the depth limit][depth-limit] from 10 to 12 repaired 6 of the 8. It took 1,030 steps for each draw, against 6
@@ -461,6 +465,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [trial]: ../docs/bayesian-diagnosis/README.md
 [one-chain-trial]: https://github.com/axiotypic/axiotypic-dotnet/issues/1832
 [rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
+[slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned

@@ -220,8 +220,9 @@ Console.WriteLine($"Chance of a wait over 10 minutes: {mix["wait"].Probability(w
 
 This gives 13%. Each draw of the mix comes whole from one model, and `mix.Models` names it. The mix has as many draws as
 the model with the fewest, in random order, so its summaries have no R-hat or effective sample size. Check those for each
-model. Predict the same rows in the same order with every model. The mix keeps the variables that all of them predict.
-It checks that labels agree across all models that supply them. Check the order of unlabeled rows yourself.
+model. Predict the same rows in the same order with every model. The mix keeps the variables that all of them predict,
+but no regression coefficients, because the models can have different predictors. It checks that labels agree across all
+models that supply them. Check the order of unlabeled rows yourself.
 
 ## Compare models by their evidence
 
