@@ -120,7 +120,7 @@ public class LegendSampleTests
         var size = new SizeD(column + 16, 32);
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Colors.White);
-        PanelPainter.Sample(builder, entry, PlotTheme.Light, new(8, 9, column, 14));
+        PanelPainter.Sample(builder, entry, default, new(8, 9, column, 14));
         using var bitmap = Rasterizer.Render(builder.Build(), PixelsPerUnit, cancellationToken: TestContext.Current.CancellationToken);
         var pixels = new byte[bitmap.Width * bitmap.Height * 4];
         bitmap.CopyPixelsTo(pixels, bitmap.Width * 4);

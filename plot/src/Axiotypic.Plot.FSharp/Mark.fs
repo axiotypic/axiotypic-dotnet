@@ -3,6 +3,7 @@
 
 namespace Axiotypic.Plot.FSharp
 
+open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Statistics
@@ -25,6 +26,10 @@ module Mark =
 
     let stepColumns (position: StepPosition) (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Step(x, y, position)
 
+    let text (x: 'X array) (y: 'Y array) (labels: (string | null) array) : Layer = Mark.Text(x, y, labels)
+
+    let textColumns (x: Column<'X>) (y: Column<'Y>) (labels: Column<string>) : Layer = Mark.Text(x, y, labels)
+
     let residuals (fitted: float array) (residuals: float array) : Layer =
         System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
         System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)
@@ -35,6 +40,40 @@ module Mark =
     let functionCurve (domain: Axiotypic.Range<float>) (sampleCount: int) (f: float -> float) : Layer =
         System.ArgumentNullException.ThrowIfNull(f, nameof f)
         Mark.Function(System.Func<float, float>(f), domain, sampleCount)
+
+    let contours (x: float array) (y: float array) (values: inref<ReadOnlyTensorSpan<float>>) : Layer =
+        Mark.Contours(x, y, &values)
+
+    let contoursAt
+        (levels: float array)
+        (x: float array)
+        (y: float array)
+        (values: inref<ReadOnlyTensorSpan<float>>)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(levels, nameof levels)
+        Mark.Contours(x, y, &values, levels)
+
+    let functionContours
+        (x: Axiotypic.Range<float>)
+        (y: Axiotypic.Range<float>)
+        (xCount: int)
+        (yCount: int)
+        (f: float -> float -> float)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Contours(System.Func<float, float, float>(f), x, y, xCount, yCount)
+
+    let functionContoursAt
+        (levels: float array)
+        (x: Axiotypic.Range<float>)
+        (y: Axiotypic.Range<float>)
+        (xCount: int)
+        (yCount: int)
+        (f: float -> float -> float)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(levels, nameof levels)
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Contours(System.Func<float, float, float>(f), x, y, xCount, yCount, levels)
 
     let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Layer = Mark.QqPlot(values, distribution)
 
@@ -66,6 +105,9 @@ module Mark =
     let withMarkerSize (diameter: float) (layer: Layer) : Layer = layer.WithMarkerSize diameter
 
     let withFillPattern (pattern: FillPattern) (layer: Layer) : Layer = layer.WithFillPattern pattern
+
+    let withTextPlacement (placement: TextPlacement) (distance: float) (layer: Layer) : Layer =
+        layer.WithTextPlacement(placement, distance)
 
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
 

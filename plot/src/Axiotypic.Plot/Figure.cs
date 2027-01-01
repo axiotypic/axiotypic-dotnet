@@ -16,18 +16,18 @@ namespace Axiotypic.Plot;
 /// <summary>One or more panels with an optional page title, ready to prepare and draw.</summary>
 /// <remarks>
 /// A figure never changes, and threads can share one. A new figure shares the data it keeps from the original. Two
-/// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description and theme.
-/// Comparing them can read every value.
+/// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description, theme,
+/// background and choice of legend. Comparing them can read every value.
 /// </remarks>
 public sealed class Figure : IContentSource
 {
-    private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, PlotTheme theme = PlotTheme.Light)
+    private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, FigureStyle style = default)
     {
         Panels = panels;
         Shape = shape;
         Title = title;
         Description = description;
-        Theme = theme;
+        Style = style;
     }
 
     /// <summary>Gets the occupied panels from left to right, then top to bottom, skipping blank cells.</summary>
@@ -48,7 +48,7 @@ public sealed class Figure : IContentSource
 
     internal string? Description { get; }
 
-    internal PlotTheme Theme { get; }
+    internal FigureStyle Style { get; }
 
     /// <summary>Makes a figure with one panel.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="panel"/> is null.</exception>
@@ -115,14 +115,14 @@ public sealed class Figure : IContentSource
     private Figure WithSharing(GridSharing sharing) =>
         Shape == GridShape.Single || Shape.Sharing == sharing
             ? this
-            : new(Panels, new(Rows, Columns, Shape.Cells, sharing), Title, Description, Theme);
+            : new(Panels, new(Rows, Columns, Shape.Cells, sharing), Title, Description, Style);
 
     /// <summary>Returns a figure with this title and the same panels.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Figure WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Panels, Shape, title, Description, Theme);
+        return new(Panels, Shape, title, Description, Style);
     }
 
     /// <summary>Returns a figure with a description for a screen reader. By default it uses the summary of the data.</summary>
@@ -139,7 +139,7 @@ public sealed class Figure : IContentSource
             throw new ArgumentException("Use only characters that XML can represent.", nameof(description), error);
         }
 
-        return new(Panels, Shape, Title, description, Theme);
+        return new(Panels, Shape, Title, description, Style);
     }
 
     /// <summary>Returns the same figure in the light or dark theme.</summary>
@@ -147,9 +147,43 @@ public sealed class Figure : IContentSource
     public Figure WithTheme(PlotTheme theme)
     {
         return Enum.IsDefined(theme)
-            ? new(Panels, Shape, Title, Description, theme)
+            ? WithStyle(Style with { Theme = theme })
             : throw new ArgumentOutOfRangeException(nameof(theme));
     }
+
+    /// <summary>Returns the same figure on a page of this color, for example to match the app around it.</summary>
+    /// <remarks>
+    /// <para>
+    /// The theme still chooses the color of the text, the axes and each series, so choose the theme that is easy to read on this
+    /// color. The calls can come in either order.
+    /// </para>
+    /// <para>
+    /// The outlines of markers and the lines between the bins of a histogram take the color of the page. On a transparent or
+    /// translucent page they show it over the background of the theme. If you know the color behind the figure, name that color
+    /// instead, so that the outlines match it.
+    /// </para>
+    /// </remarks>
+    /// <param name="color">
+    /// An sRGB color with straight alpha. <see cref="Colors.Transparent"/> leaves the page unpainted, in SVG and in a bitmap. By
+    /// default the theme chooses an opaque color.
+    /// </param>
+    public Figure WithBackground(Rgba32 color) => WithStyle(Style with { Background = (color.R, color.G, color.B, color.A) });
+
+    /// <summary>Hides every legend and keeps the titles of the layers, or shows the legends again when <paramref name="show"/> is true.</summary>
+    /// <remarks>
+    /// <para>
+    /// A figure has legends by default. Without them the plot areas take their room. The titles stay in the summary and the
+    /// tables, and the same layers form a series as before. Use this when the app draws a legend of its own.
+    /// </para>
+    /// <para>
+    /// After <see cref="WithSharedLegend"/>, the layers of a series still have one style in every panel. The layout still reports
+    /// <see cref="PlotDiagnosticCode.IndistinctSeries"/>, because another legend has the same problem.
+    /// </para>
+    /// </remarks>
+    /// <param name="show">Whether to draw the legends.</param>
+    public Figure WithLegend(bool show = true) => WithStyle(Style with { HidesLegend = !show });
+
+    private Figure WithStyle(FigureStyle style) => new(Panels, Shape, Title, Description, style);
 
     /// <summary>Replaces the one layer in the figure with the given key. If several panels have the key, supply the panel key too.</summary>
     /// <remarks>It keeps the title, the axes and the other layers. See <see cref="Panel.ReplaceLayer"/>.</remarks>
@@ -182,7 +216,7 @@ public sealed class Figure : IContentSource
     public Figure ReplaceLayer(string panelKey, string key, Layer layer)
     {
         var index = Shape.IndexOf(panelKey);
-        return new(Panels.SetItem(index, Panels[index].ReplaceLayer(key, layer)), Shape, Title, Description, Theme);
+        return new(Panels.SetItem(index, Panels[index].ReplaceLayer(key, layer)), Shape, Title, Description, Style);
     }
 
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
@@ -343,12 +377,12 @@ public sealed class Figure : IContentSource
         ? FigureContent.Text(Title, prepared.Description ?? prepared.Summary)
         : FigureContent.Text(Title, problems);
 
-    /// <summary>Says whether another figure has the same cells, panels, sharing, title, description and theme.</summary>
+    /// <summary>Says whether another figure has the same cells, panels, sharing, title, description, theme, background and choice of legend.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Figure other && Title == other.Title && Description == other.Description
-                && Theme == other.Theme && Rows == other.Rows && Columns == other.Columns
+                && Style == other.Style && Rows == other.Rows && Columns == other.Columns
                 && Shape.Sharing == other.Shape.Sharing
                 && Shape.Cells.AsSpan().SequenceEqual(other.Shape.Cells.AsSpan())
                 && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
@@ -360,7 +394,7 @@ public sealed class Figure : IContentSource
         var hash = new HashCode();
         hash.Add(Title);
         hash.Add(Description);
-        hash.Add(Theme);
+        hash.Add(Style);
         hash.Add(Rows);
         hash.Add(Columns);
         hash.Add(Shape.Sharing);

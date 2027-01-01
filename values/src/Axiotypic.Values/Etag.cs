@@ -75,7 +75,7 @@ public readonly partial struct Etag
     /// </exception>
     public Etag(AsciiString code)
     {
-        this = ValueExtensions.Create<Etag, AsciiString>(code, nameof(code));
+        this = ValueFactory.Create<Etag, AsciiString>(code, nameof(code));
     }
 
     /// <summary>

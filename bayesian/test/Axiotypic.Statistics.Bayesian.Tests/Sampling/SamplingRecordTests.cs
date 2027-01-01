@@ -218,6 +218,91 @@ public sealed class SamplingRecordTests
         Assert.Throws<FormatException>(() => RoundTrip(new SamplingRecord(invalid)));
     }
 
+    // Version 0.27.0 wrote these files. A later version must read, replay and write them in the same way.
+    [Theory]
+    [InlineData("random")]
+    [InlineData("supplied")]
+    public void ARecordFromAnEarlierVersionLoadsAndReplays(string starts)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine("Fixtures", $"sampling-record-v1-{starts}.axiotypic"));
+        using var file = new MemoryStream(bytes);
+        var record = SamplingRecord.Load(file);
+        double[] days = [0, 1, 3, 7, 14];
+        var model = new Model();
+        var start = model.Parameter("start", new Uniform(0, 1));
+        var rate = model.Parameter("rate", new Exponential(1));
+        model.Observe("recalled", new Normal(start * Functions.Exp(-rate * days), 0.05), [0.85, 0.73, 0.58, 0.37, 0.2]);
+        var replay = record.Replay(model.Compile(), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(replay.Succeeded);
+        Assert.Equal(starts == "supplied" ? "supplied-v1" : "uniform-minus2-plus2-v1", replay.Record.Initialization);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(record.Chains[i].Attempts.Select(attempt => attempt.Position.ToArray()),
+                replay.Record.Chains[i].Attempts.Select(attempt => attempt.Position.ToArray()));
+        }
+
+        using var saved = new MemoryStream();
+        record.Save(saved);
+        Assert.Equal(bytes, saved.ToArray());
+    }
+
+    [Fact]
+    public void LoadingChecksStartsThatTheCallerSetInPart()
+    {
+        var model = new Model();
+        _ = model.Parameter("x", new Normal(0, 1));
+        _ = model.Parameter("y", new Normal(0, 1));
+        var options = new NutsOptions(27) { Chains = 2, Warmup = 1, Draws = 1 };
+        var values = new Dictionary<string, double[]> { ["x"] = [0.5] };
+        var record = NutsSampler.SampleRecorded(model.Compile(), options, [values],
+            cancellationToken: TestContext.Current.CancellationToken).Record;
+        using var file = new MemoryStream();
+        record.Save(file);
+        file.Position = 0;
+        var info = SavedFileInfo.Read(file);
+        Assert.Equal((2, SavedTrainingData.None), (info.Version, info.TrainingData));
+
+        var data = new SamplingData(options, record.WorkerBudget, 2, InferenceStreams.Scheme, InferenceOperation.Fit,
+            0, 0, 2, SamplingData.PartlySupplied, [[0.5, double.NaN], [0.5, double.NaN]], record.Chains, true);
+        Assert.Equal(SamplingData.PartlySupplied, RoundTrip(new SamplingRecord(data)).Initialization);
+
+        // The kind of start, the values of the caller and the random coordinates must all agree.
+        Reject(data with { Initialization = SamplingData.Supplied });
+        Reject(data with { Initialization = SamplingData.Generated, SuppliedPositions = [] });
+        Reject(data with { SuppliedPositions = [[0.5, double.NaN]] });
+        Reject(data with { SuppliedPositions = [[0.5, double.NaN], [0.5]] });
+        Reject(data with { SuppliedPositions = [[0.5, double.NaN], [0.25, double.NaN]] });
+        Reject(data with { SuppliedPositions = [[0.5, double.NaN], [double.NaN, double.NaN]] });
+        Reject(data with { SuppliedPositions = [[0.5, double.PositiveInfinity], [0.5, double.NaN]] });
+        var chain = record.Chains[1];
+        var position = Assert.Single(chain.Attempts).Position;
+        Reject(data with { Chains = [record.Chains[0], WithStart([position[0], Math.BitIncrement(position[1])])] });
+        Reject(data with { Chains = [record.Chains[0], WithStart([position[0], double.NaN])] });
+
+        // The file can hold NaN in a supplied position. The reader refuses it anywhere else.
+        var warmup = chain.Warmup!;
+        foreach (var changed in new[]
+        {
+            warmup with { StepSize = double.NaN }, warmup with { InitialStepSize = double.NaN },
+            warmup with { MeanAcceptance = double.NaN }, warmup with { InverseMass = [1, double.NaN] },
+        })
+        {
+            Reject(data with { Chains = [record.Chains[0], chain with { Warmup = changed }] });
+        }
+
+        Reject(data with { Options = options with { TargetAcceptance = double.NaN } });
+        Reject(data with { Options = options with { InitialStepSize = double.NaN } });
+        Reject(data with { Options = options with { MaxEnergyIncrease = double.NaN } });
+
+        SamplingChainRecord WithStart(double[] start) => chain with { Attempts = [new([.. start], StartStatus.Accepted)] };
+
+        static void Reject(SamplingData data)
+        {
+            var error = Assert.Throws<FormatException>(() => RoundTrip(new SamplingRecord(data)));
+            Assert.Equal("Inconsistent sampling record.", error.Message);
+        }
+    }
+
     [Fact]
     public void LoadingRequiresAllStartsBeforeAnyWarmup()
     {

@@ -12,43 +12,19 @@ namespace Axiotypic.Values;
 public static class ValueCollectionExtensions
 {
     /// <summary>
-    /// Projects each <typeparamref name="TValue"/> in the source to its underlying
-    /// primitive of type <typeparamref name="T"/> and returns the result as an array.
-    /// </summary>
-    public static T[] ToPrimitiveArray<TValue, T>(this IEnumerable<TValue> collection)
-        where T : IEquatable<T>
-        where TValue : struct, IValue<TValue, T>
-    {
-        return [.. collection.Select(TValue.ConvertTo)];
-    }
-
-#pragma warning disable CA1002 // Do not expose generic lists
-    /// <summary>
-    /// Projects each <typeparamref name="TValue"/> in the source to its underlying
-    /// primitive of type <typeparamref name="T"/> and returns the result as a <see cref="List{T}"/>.
-    /// </summary>
-    public static List<T> ToPrimitiveList<TValue, T>(this IEnumerable<TValue> collection)
-#pragma warning restore CA1002 // Do not expose generic lists
-        where T : IEquatable<T>
-        where TValue : struct, IValue<TValue, T>
-    {
-        return [.. collection.Select(TValue.ConvertTo)];
-    }
-
-    /// <summary>
-    /// Returns the number of elements in the source collection.
-    /// </summary>
-    public static int Count<TValue, T>(this IEnumerable<TValue> collection)
-        where T : IEquatable<T>
-        where TValue : struct, IValue<TValue, T>
-    {
-        return collection.Count();
-    }
-
-    /// <summary>
     /// Computes the sum of the underlying primitives in the source and returns the result
     /// as a <typeparamref name="TValue"/>.
     /// </summary>
+    /// <remarks>
+    /// Only the total is checked, so a partial sum can be a number that <typeparamref name="TValue"/> rejects.
+    /// An empty source gives the value for zero.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The total is not a valid <typeparamref name="TValue"/>, which
+    /// includes zero for an empty source if <typeparamref name="TValue"/> rejects zero. A hand-written
+    /// <typeparamref name="TValue"/> may throw another exception.</exception>
+    /// <exception cref="OverflowException">An integer or decimal partial sum does not fit in
+    /// <typeparamref name="T"/>.</exception>
     public static TValue Sum<TValue, T>(this IEnumerable<TValue> source)
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>
@@ -60,6 +36,15 @@ public static class ValueCollectionExtensions
     /// Computes the sum of the underlying primitives in the span and returns the result
     /// as a <typeparamref name="TValue"/>.
     /// </summary>
+    /// <remarks>
+    /// Only the total is checked, so a partial sum can be a number that <typeparamref name="TValue"/> rejects.
+    /// An empty span gives the value for zero.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The total is not a valid <typeparamref name="TValue"/>, which
+    /// includes zero for an empty span if <typeparamref name="TValue"/> rejects zero. A hand-written
+    /// <typeparamref name="TValue"/> may throw another exception.</exception>
+    /// <exception cref="OverflowException">An integer or decimal partial sum does not fit in
+    /// <typeparamref name="T"/>.</exception>
     public static TValue Sum<TValue, T>(ReadOnlySpan<TValue> span)
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>
@@ -70,6 +55,12 @@ public static class ValueCollectionExtensions
     /// <summary>
     /// Computes the sum of the underlying primitives in the source.
     /// </summary>
+    /// <remarks>
+    /// The sum uses <typeparamref name="T"/> throughout. An empty source gives zero.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="OverflowException">An integer or decimal partial sum does not fit in
+    /// <typeparamref name="T"/>.</exception>
     public static T SumPrimitives<TValue, T>(this IEnumerable<TValue> source)
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>
@@ -95,6 +86,11 @@ public static class ValueCollectionExtensions
     /// <summary>
     /// Computes the sum of the underlying primitives in the span.
     /// </summary>
+    /// <remarks>
+    /// The sum uses <typeparamref name="T"/> throughout. An empty span gives zero.
+    /// </remarks>
+    /// <exception cref="OverflowException">An integer or decimal partial sum does not fit in
+    /// <typeparamref name="T"/>.</exception>
     public static T SumPrimitives<TValue, T>(ReadOnlySpan<TValue> span)
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>

@@ -22,6 +22,7 @@
     <Compile Include="PlannedProportionTestTests.fs" />
     <Compile Include="PValueAdjustmentTests.fs" />
     <Compile Include="StudySimulationTests.fs" />
+    <Compile Include="TukeyTestTests.fs" />
     <Compile Include="ResamplingTests.fs" />
     <Compile Include="SampleShapeTests.fs" />
     <Compile Include="SurvivalTests.fs" />

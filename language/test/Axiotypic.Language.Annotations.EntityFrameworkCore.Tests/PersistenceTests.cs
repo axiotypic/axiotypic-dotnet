@@ -33,6 +33,30 @@ public sealed class PersistenceTests
         Assert.Null(read.OptionalSentence);
     }
 
+    [Theory]
+    [InlineData(nameof(Annotation.Index))]
+    [InlineData(nameof(Annotation.Text))]
+    [InlineData(nameof(Annotation.Pos))]
+    [InlineData(nameof(Annotation.TreebankPos))]
+    [InlineData(nameof(Annotation.UniversalPos))]
+    [InlineData(nameof(Annotation.Relation))]
+    [InlineData(nameof(Annotation.OptionalToken))]
+    public void SaveChangesRefusesADefaultThatCouldNotBeRead(string name)
+    {
+        using var context = new AnnotationContext();
+        context.Database.OpenConnection();
+        context.Database.EnsureCreated();
+
+        var property = context.Add(CreateAnnotation()).Property(name);
+        var type = property.Metadata.ClrType;
+        property.CurrentValue = Activator.CreateInstance(Nullable.GetUnderlyingType(type) ?? type);
+
+        var exception = Assert.Throws<DbUpdateException>(() => context.SaveChanges());
+        Assert.IsType<InvalidOperationException>(exception.InnerException);
+        context.ChangeTracker.Clear();
+        Assert.Empty(context.Set<Annotation>());
+    }
+
     [Fact]
     public void SaveChangesPersistsReplacementCollectionsOnLoadedAnnotations()
     {

@@ -79,6 +79,7 @@ words:
   - arandiga
   - arctan
   - arev
+  - Argb
   - Aràndiga
   - ascontiguousarray
   - asymptotics
@@ -132,6 +133,7 @@ words:
   - Bowker's
   - brentq
   - Breslow
+  - bridgestan
   - brms
   - Brodlie
   - broyden
@@ -169,6 +171,7 @@ words:
   - configfile
   - congruential
   - conlim
+  - Consolas
   - corrcoef
   - Correia
   - Correll
@@ -186,6 +189,7 @@ words:
   - cutoff
   - cval
   - CVODE
+  - cxxflags
   - DACFX
   - DACPAC
   - DACPACs
@@ -302,6 +306,7 @@ words:
   - Garbow
   - gdef
   - gelman
+  - gelsd
   - gelss
   - gelsy
   - gemv
@@ -498,6 +503,8 @@ words:
   - LXXVI
   - Maathuis
   - Machado
+  - machdep
+  - mapfile
   - mackinnon
   - majumdar
   - Makransky
@@ -516,6 +523,7 @@ words:
   - Mathtext
   - matérn
   - mavro
+  - maxcor
   - maxfev
   - Mayol
   - maxclust
@@ -639,6 +647,7 @@ words:
   - Olsson
   - Olver
   - oneill
+  - OPENBLAS
   - opset
   - opsets
   - optout
@@ -694,6 +703,7 @@ words:
   - printfn
   - proba
   - probit
+  - propto
   - protan
   - Pryce
   - pscustomobject
@@ -745,6 +755,7 @@ words:
   - rescored
   - restext
   - resumable
+  - retstep
   - resvg
   - reweight
   - reweighted
@@ -781,6 +792,7 @@ words:
   - rvalue
   - Schipf
   - Schucany
+  - segoeui
   - Silvapulle
   - sivula
   - Skaug
@@ -892,6 +904,7 @@ words:
   - tukey
   - uharfbuzz
   - uncentered
+  - unconstrain
   - underflowed
   - underflows
   - undrawn
@@ -919,6 +932,7 @@ words:
   - Vankelecom
   - vanzee
   - varepsilon
+  - VECLIB
   - vectorizer
   - vehtari
   - Verbeek
