@@ -19,14 +19,23 @@ public sealed class QuantityTests
         ["kept"] = () => Fit().Keep("theta", "mu"),
         ["reloaded"] = () => Reload(Fit()),
         ["weighted"] = Weighted,
+        ["equallyWeighted"] = () => Fit().Reweight(_ => 0, cancellationToken: Token),
+        // All but two weights are too small for a double and round to zero.
+        ["extremeWeights"] = () => Fit().Reweight(
+            draw => draw is { Chain: 1, Draw: 2 } ? 0 : draw is { Chain: 1, Draw: 5 } ? -1 : -2000, smooth: false, Token),
+        ["reloadedWeights"] = () => Reload(Weighted()),
         // The first draw has no weight, so it has no value for the new parameters.
         ["expanded"] = () => Expand(Weighted()).Updated,
         ["resampled"] = () => Weighted().Resample(5, Token),
         ["moved"] = () => Move(Expand(Weighted())),
         ["imported"] = () => NetMCImportTests.Import("weighted"),
         ["means"] = () => Predict((model, fit) => model.PredictExpectedResponse(fit, Token)),
+        ["weightedMeans"] = () => Predict((model, fit) => model.PredictExpectedResponse(Weighted(fit), Token)),
         ["simulated"] = () => Predict((model, fit) => model.Simulate(Weighted(fit), 3, Token)),
     };
+
+    private static readonly string[] s_weightedKinds =
+        ["weighted", "equallyWeighted", "extremeWeights", "reloadedWeights", "expanded", "imported", "weightedMeans", "simulated"];
 
     public static TheoryData<string> Kinds => [.. s_kinds.Keys];
 
@@ -61,6 +70,123 @@ public sealed class QuantityTests
             double[] values = [row.Mean, row.StandardDeviation, row.Lower, row.Upper, row.MonteCarloStandardError,
                 row.EffectiveSampleSize, row.RHat, row.RankNormalizedRHat, row.BulkEffectiveSampleSize, row.TailEffectiveSampleSize];
             return Array.ConvertAll(values, BitConverter.DoubleToInt64Bits);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void SingleEstimatesKeepEveryBitOfTheSummary(string kind)
+    {
+        foreach (var q in s_kinds[kind]().Quantities)
+        {
+            var summary = q.Variable.Summary(q.Element, 0.9, Token);
+            AssertBits(summary.Mean, q.Mean());
+            AssertBits(summary.Mean, q.Variable.Mean(q.Element));
+            AssertBits(summary.StandardDeviation, q.StandardDeviation());
+            AssertBits(summary.StandardDeviation, q.Variable.StandardDeviation(q.Element));
+            AssertBits(q.Variable.Quantile(0.5, q.Element), q.Median());
+            AssertBits(q.Variable.Quantile(0.5, q.Element), q.Variable.Median(q.Element));
+        }
+
+        static void AssertBits(double expected, double actual) =>
+            Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
+    }
+
+    // Works out each estimate again from the public values and weights, by the definitions in the documentation.
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void SingleEstimatesFollowFromTheExportedDrawsAndWeights(string kind)
+    {
+        var draws = s_kinds[kind]();
+        var weighted = s_weightedKinds.Contains(kind);
+        Assert.Equal(weighted, draws.HasImportanceWeights);
+        foreach (var q in draws.Quantities)
+        {
+            var rows = q.Draws().Zip(draws.Weights(), (value, weight) => (Value: value, Weight: weight))
+                .Where(row => row.Weight > 0).OrderBy(row => row.Value).ToArray();
+            var tolerance = 1e-12 * (1 + rows.Max(row => Math.Abs(row.Value)));
+            var mean = rows.Sum(row => row.Weight * row.Value);
+            Assert.Equal(mean, q.Mean(), tolerance);
+
+            var variance = rows.Sum(row => row.Weight * (row.Value - mean) * (row.Value - mean));
+            if (rows.Length == 1)
+            {
+                Assert.Equal(double.NaN, q.StandardDeviation());
+            }
+            else
+            {
+                variance *= weighted ? 1 : rows.Length / (rows.Length - 1.0);
+                Assert.Equal(variance, q.StandardDeviation() * q.StandardDeviation(), tolerance * (1 + Math.Sqrt(variance)));
+            }
+
+            var total = 0.0;
+            var median = weighted ? rows.First(row => (total += row.Weight) >= 0.5 - 1e-12).Value
+                : (rows[(rows.Length - 1) / 2].Value + rows[rows.Length / 2].Value) / 2;
+            Assert.Equal(median, q.Median(), tolerance);
+        }
+    }
+
+    // The mean is 0.75 * 2 + 0.25 * 6 = 3, and the variance is 0.75 * 1 + 0.25 * 9 = 3. The first value already holds more
+    // than half of the weight. An average that ignored the weights would be 4. Each resampled row then counts equally.
+    [Fact]
+    public void ValuesTwoAndSixWithWeightsThreeAndOneHaveMeanThree()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var prior = model.SamplePrior(2, 1, Token);
+        var x = prior["x"].Draws();
+        var batch = prior.Reweight(draw => draw.Draw == 0 ? Math.Log(3) : 0, smooth: false, Token).BeginUpdate();
+        batch.Deterministic("value", 2 + (4 * (batch.Fitted("x") - x[0]) / (x[1] - x[0])));
+        var updated = batch.Update(cancellationToken: Token);
+        var value = updated["value"];
+
+        Assert.False(prior.HasImportanceWeights);
+        Assert.True(updated.HasImportanceWeights);
+        Assert.Equal(3, value.Mean(), 1e-12);
+        Assert.Equal(Math.Sqrt(3), value.StandardDeviation(), 1e-12);
+        Assert.Equal(2, value.Median());
+        Assert.Equal([2, 6], value.Draws());
+        Assert.Equal([0.75, 0.25], updated.Weights(), (a, b) => Math.Abs(a - b) < 1e-12);
+
+        var resampled = updated.Resample(3, Token);
+        Assert.False(resampled.HasImportanceWeights);
+        Assert.Equal(resampled["value"].Draws().Average(), resampled["value"].Mean(), 1e-12);
+    }
+
+    // The report of the fault gives both numbers. Averaging the values alone even has the wrong sign.
+    [Fact]
+    public void TheWeightedMeanHasTheSignThatAPlainAverageLoses()
+    {
+        var model = new Model();
+        model.Parameter("theta", new Normal(0, 1));
+        var theta = model.SamplePrior(40, 3, Token).Reweight(draw => draw["theta"], smooth: false, Token)["theta"];
+        Assert.Equal(-0.1623, theta.Draws().Average(), 5e-5);
+        Assert.Equal(0.6334, theta.Mean(), 5e-5);
+    }
+
+    [Fact]
+    public void OneRemainingDrawHasNoSpread()
+    {
+        var fit = Fit();
+        var mu = fit.Reweight(draw => draw is { Chain: 1, Draw: 3 } ? 0 : double.NegativeInfinity, cancellationToken: Token)["mu"];
+        var expected = fit.GetDraw(1, 3)["mu"];
+        Assert.Equal((expected, double.NaN, expected), (mu.Mean(), mu.StandardDeviation(), mu.Median()));
+    }
+
+    [Fact]
+    public void AVectorNeedsAnElementForASingleEstimate()
+    {
+        var theta = Declare().SamplePrior(5, 1, Token)["theta"];
+        foreach (var estimate in new Func<double>[] { theta.Mean, theta.StandardDeviation, theta.Median })
+        {
+            Assert.StartsWith("'theta' has 3 elements.", Assert.Throws<InvalidOperationException>(() => estimate()).Message,
+                StringComparison.Ordinal);
+        }
+
+        foreach (var estimate in new Func<int, double>[] { theta.Mean, theta.StandardDeviation, theta.Median })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("element", () => estimate(-1));
+            Assert.Throws<ArgumentOutOfRangeException>("element", () => estimate(3));
         }
     }
 

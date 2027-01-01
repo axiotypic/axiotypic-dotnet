@@ -49,6 +49,10 @@ Axiotypic.Statistics.Bayesian.DerivativeComparison.TermsAddUp.get -> bool
 Axiotypic.Statistics.Bayesian.DerivativeFunction
 Axiotypic.Statistics.Bayesian.Dirichlet
 Axiotypic.Statistics.Bayesian.Dirichlet.Dirichlet(params Axiotypic.Statistics.Bayesian.DistributionInput[]! shapes) -> void
+Axiotypic.Statistics.Bayesian.DrawSet.HasImportanceWeights.get -> bool
+Axiotypic.Statistics.Bayesian.ElementDraws.Mean() -> double
+Axiotypic.Statistics.Bayesian.ElementDraws.Median() -> double
+Axiotypic.Statistics.Bayesian.ElementDraws.StandardDeviation() -> double
 Axiotypic.Statistics.Bayesian.FunctionInputs
 Axiotypic.Statistics.Bayesian.FunctionInputs.Count.get -> int
 Axiotypic.Statistics.Bayesian.FunctionInputs.FunctionInputs() -> void
@@ -166,6 +170,12 @@ Axiotypic.Statistics.Bayesian.ValueRange.Upper.get -> double
 Axiotypic.Statistics.Bayesian.ValueRange.ValueRange() -> void
 Axiotypic.Statistics.Bayesian.ValueRange.ValueRange(double lower, double upper) -> void
 Axiotypic.Statistics.Bayesian.ValueRange.ValueRange(double value) -> void
+Axiotypic.Statistics.Bayesian.VariableDraws.Mean() -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.Mean(int element) -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.Median() -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.Median(int element) -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviation() -> double
+Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviation(int element) -> double
 Axiotypic.Statistics.Bayesian.Weibull
 Axiotypic.Statistics.Bayesian.Weibull.Weibull(Axiotypic.Statistics.Bayesian.DistributionInput shape, Axiotypic.Statistics.Bayesian.DistributionInput scale) -> void
 Axiotypic.Statistics.Bayesian.ZeroSumCoordinates
