@@ -103,7 +103,7 @@ public class PictureTests
 
         var ink = new RectD(0, 0, 10, 10);
         Assert.Equal(
-            [new("all", 1, 2, ink), new("square", 2, 1, ink), new("nothing", 3, 0, null)],
+            [new("all", 1, 2, ink, 0), new("square", 2, 1, ink, 1), new("nothing", 3, 0, null, 1)],
             outer.Build().Parts);
     }
 

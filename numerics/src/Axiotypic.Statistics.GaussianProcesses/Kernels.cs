@@ -8,7 +8,8 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 /// A kernel describes how the values of a random function vary together before you observe any data.
 /// Choose <see cref="Constant"/> for a shared offset, <see cref="Linear"/> for a trend, or
 /// <see cref="SquaredExponential"/> for smooth variation with distance. Choose <see cref="Exponential"/> for
-/// variation that can change direction abruptly. Add kernels with <c>+</c> to combine independent contributions.
+/// variation that can change direction abruptly. <see cref="Matern52"/> and <see cref="Matern32"/> lie between those
+/// two, and the second is the rougher. Add kernels with <c>+</c> to combine independent contributions.
 /// Multiply them with <c>*</c> to combine conditions, such as nearness in space and in time. Each variance parameter
 /// is fixed when you create the kernel. Zero removes that contribution.
 /// </remarks>
@@ -70,7 +71,58 @@ public static class Kernels
     /// scale is not finite and positive.</exception>
     public static Kernel SquaredExponential(double variance, double lengthScale)
     {
-        return OfDistance(variance, lengthScale, squared: true);
+        return OfDistance(variance, lengthScale, GaussianProcessKernel.SquaredExponential);
+    }
+
+    /// <summary>Creates a Matérn 5/2 kernel for a function with a smooth slope that is less regular than a squared exponential gives.</summary>
+    /// <param name="variance">The variance of the function at each row, finite and nonnegative.
+    /// Zero gives zero covariance for every pair.</param>
+    /// <param name="lengthScale">A finite, positive distance ℓ shared by all features.</param>
+    /// <returns>A kernel with covariance <c>variance × (1 + t + t²/3) × exp(−t)</c>, where <c>t = √5 d/ℓ</c> and d is the
+    /// Euclidean distance between the rows.</returns>
+    /// <remarks>
+    /// <para>
+    /// With probability one, a sample curve has a continuous slope and a continuous second derivative, but no third
+    /// derivative. A curve from <see cref="SquaredExponential"/> has derivatives of every order.
+    /// At one length scale apart the covariance is about 52% of the variance.
+    /// </para>
+    /// <para>
+    /// Name both arguments, as in <c>Kernels.Matern52(variance: 2, lengthScale: 3)</c>.
+    /// For a single input, <see cref="StationaryCovariance"/> with <see cref="GaussianProcessKernel.Matern52"/> gives the
+    /// same covariance. Its constructor takes the length scale first.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The variance is not finite or is negative, or the length
+    /// scale is not finite and positive.</exception>
+    public static Kernel Matern52(double variance, double lengthScale)
+    {
+        return OfDistance(variance, lengthScale, GaussianProcessKernel.Matern52);
+    }
+
+    /// <summary>Creates a Matérn 3/2 kernel for a function whose slope can change abruptly.</summary>
+    /// <param name="variance">The variance of the function at each row, finite and nonnegative.
+    /// Zero gives zero covariance for every pair.</param>
+    /// <param name="lengthScale">A finite, positive distance ℓ shared by all features.</param>
+    /// <returns>A kernel with covariance <c>variance × (1 + t) × exp(−t)</c>, where <c>t = √3 d/ℓ</c> and d is the
+    /// Euclidean distance between the rows.</returns>
+    /// <remarks>
+    /// <para>
+    /// With probability one, a sample curve has a slope at every point and the slope is continuous. The slope itself is
+    /// as rough as a curve from <see cref="Exponential"/>, so the curve has no second derivative. Choose
+    /// <see cref="Matern52"/> for a smoother function.
+    /// At one length scale apart the covariance is about 48% of the variance.
+    /// </para>
+    /// <para>
+    /// Name both arguments, as in <c>Kernels.Matern32(variance: 2, lengthScale: 3)</c>.
+    /// For a single input, <see cref="StationaryCovariance"/> with <see cref="GaussianProcessKernel.Matern32"/> gives the
+    /// same covariance. Its constructor takes the length scale first.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The variance is not finite or is negative, or the length
+    /// scale is not finite and positive.</exception>
+    public static Kernel Matern32(double variance, double lengthScale)
+    {
+        return OfDistance(variance, lengthScale, GaussianProcessKernel.Matern32);
     }
 
     /// <summary>Creates an exponential kernel, also called Matérn 1/2, for a function with abrupt changes.</summary>
@@ -93,7 +145,7 @@ public static class Kernels
     /// scale is not finite and positive.</exception>
     public static Kernel Exponential(double variance, double lengthScale)
     {
-        return OfDistance(variance, lengthScale, squared: false);
+        return OfDistance(variance, lengthScale, GaussianProcessKernel.Exponential);
     }
 
     /// <summary>Adds two covariance functions on the same features.</summary>
@@ -140,11 +192,11 @@ public static class Kernels
     internal static Kernel Trend(ReadOnlySpan<double> coefficientCovariance, int order) =>
         AffineKernel.OfCoefficients(coefficientCovariance, order);
 
-    private static Kernel OfDistance(double variance, double lengthScale, bool squared)
+    private static Kernel OfDistance(double variance, double lengthScale, GaussianProcessKernel family)
     {
         ValidateVariance(variance);
         LengthScaling.Validate(lengthScale);
-        return variance == 0 ? new AffineKernel(0, 0) : new DistanceKernel(variance, lengthScale, squared);
+        return variance == 0 ? new AffineKernel(0, 0) : new DistanceKernel(variance, lengthScale, family);
     }
 
     private static void ValidateVariance(double variance)

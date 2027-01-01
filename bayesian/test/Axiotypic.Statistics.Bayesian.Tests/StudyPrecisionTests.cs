@@ -278,6 +278,26 @@ public sealed class StudyPrecisionTests
         Assert.Null(fit.Precision);
     }
 
+    [Fact]
+    public void AMethodThatNamesItsOwnCodeIsRefused()
+    {
+        // The record would say that the named code ran.
+        var method = StudyPrecision.Plan("own", ContrastId, 1, 1).WithCode(MethodCode.Create("Example.Analysis", "1.0.1", "Fit"));
+        var bound = BindStudy(Plan().WithMethod(method), false, OriginalSeed, null);
+        var error = Assert.Throws<NotSupportedException>(() => StudyPrecision.Run(bound, "own", TestContext.Current.CancellationToken));
+        Assert.Contains("'own' names its own code", error.Message, StringComparison.Ordinal);
+
+        var run = bound.StartRun();
+        foreach (var planned in bound.Plan.Methods)
+        {
+            run.Record(MethodOutcome.Canceled(bound, planned.Id));
+        }
+
+        var record = run.Finish();
+        error = Assert.Throws<NotSupportedException>(() => StudyPrecision.Independent(record, null, record, null, "own"));
+        Assert.Contains("'own' names its own code", error.Message, StringComparison.Ordinal);
+    }
+
     private static VariableDraws Variable(double[][] chains)
     {
         var result = new VariableDraws(chains.Length, chains[0].Length, "theta", 1, null, null, false);

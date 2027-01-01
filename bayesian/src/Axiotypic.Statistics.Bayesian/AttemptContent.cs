@@ -9,7 +9,7 @@ namespace Axiotypic.Statistics.Bayesian;
 internal static class AttemptContent
 {
     public static RichContent Describe<T>(ContentOptions options, IReadOnlyList<T> attempts, Func<T, RefitStatus> status,
-        RichText title, params ContentColumn<T>[] columns)
+        Func<T, NutsOptions> settings, RichText title, params ContentColumn<T>[] columns)
     {
         var shown = Math.Min(attempts.Count, options.MaxRows ?? attempts.Count);
         var table = new TableBlock(TableBlock.Create(options, attempts.Take(shown), columns))
@@ -27,7 +27,11 @@ internal static class AttemptContent
                 options.Text($"Incomplete. {state} accounts for {count} of {attempts.Count} attempts.")));
         }
 
-        return content;
+        // Such a fit can fail without a finding, so its status alone does not say what to change.
+        return !attempts.Any(attempt => status(attempt) == RefitStatus.CheckFailed && settings(attempt).Chains == 1) ? content
+            : content.Add(new CalloutBlock(CalloutKind.Warning,
+                "A fit with one chain cannot pass its sampling check, because nothing shows whether a chain from another start would " +
+                "agree. Set Chains to at least two."));
     }
 
     /// <summary>Says that the fits did not calculate the priors and inputs again, if that is so.</summary>

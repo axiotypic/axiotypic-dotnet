@@ -29,21 +29,20 @@ public sealed class StudyPlanningTests
         Assert.Contains(SampleTable.Section(lines, "What the earlier study says"),
             line => line.StartsWith("Every sampling check ran and found no problem.", StringComparison.Ordinal));
 
-        CheckEarlierStudy(new SampleTable(lines, "Quantity"));
+        CheckEarlierStudy(new SampleTable(lines, "name"));
         Check(lines, "If there is no gain", _ => 0);
         Check(lines, "If the gain is 5 points", _ => 5);
         var belief = new NormalDistribution(5, 3);
         Check(lines, "If the gain is uncertain", belief.Sample);
 
         // The last plan draws from the earlier fit, which this test does not repeat. Check what must hold.
-        var section = SampleTable.Section(lines, "If the earlier study is the guide");
-        CheckMissing(section);
-        var guided = new SampleTable(section, "Goal");
+        var guided = new SampleTable(SampleTable.Section(lines, "If the earlier study is the guide"), "In each group");
+        CheckMissing(guided);
         Assert.All(s_sizes, size =>
         {
-            var (claims, narrow) = (Share(guided, "Claim a gain", size).Highest, Share(guided, "Narrow interval", size).Highest);
-            Assert.InRange(Share(guided, "Claim a gain that is there", size).Highest, 0, claims);
-            Assert.InRange(Share(guided, "Claim and narrow interval", size).Highest, 0, Math.Min(claims, narrow));
+            var (claims, narrow) = (Share(guided, "Claim", size).Highest, Share(guided, "Narrow", size).Highest);
+            Assert.InRange(Share(guided, "Right claim", size).Highest, 0, claims);
+            Assert.InRange(Share(guided, "Claim and narrow", size).Highest, 0, Math.Min(claims, narrow));
         });
     }
 
@@ -54,15 +53,14 @@ public sealed class StudyPlanningTests
         var exact = new ExactPosterior(usual, lesson);
 
         // The sampling check requires 400 effective draws. A quarter of the SD is five standard errors.
-        Assert.Equal(exact.Mean, table.Number("gain", "Mean"), (exact.Sd / 4) + 0.05);
-        Assert.Equal(exact.Sd, table.Number("gain", "SD"), (exact.Sd / 4) + 0.05);
+        Assert.Equal(exact.Mean, table.Number("gain", "mean"), (exact.Sd / 4) + 0.05);
+        Assert.Equal(exact.Sd, table.Number("gain", "sd"), (exact.Sd / 4) + 0.05);
     }
 
     private static void Check(string[] lines, string heading, Func<IRandomSource, double> drawGain)
     {
-        var section = SampleTable.Section(lines, heading);
-        CheckMissing(section);
-        var table = new SampleTable(section, "Goal");
+        var table = new SampleTable(SampleTable.Section(lines, heading), "In each group");
+        CheckMissing(table);
         foreach (var report in StudySimulation.Run(s_sizes, Studies, seed: 1702,
             generate: (size, random) =>
             {
@@ -74,10 +72,10 @@ public sealed class StudyPlanningTests
             analyze: (data, _, _) => new ExactPosterior(data.Usual, data.Lesson).Chances(SureEnough, Narrow),
             cancellationToken: TestContext.Current.CancellationToken))
         {
-            CheckGoal("Claim a gain", (chances, _) => chances.Claim);
-            CheckGoal("Claim a gain that is there", (chances, gain) => gain > 0 ? chances.Claim : 0);
-            CheckGoal("Narrow interval", (chances, _) => chances.Narrow);
-            CheckGoal("Claim and narrow interval", (chances, _) => chances.Claim * chances.Narrow);
+            CheckGoal("Claim", (chances, _) => chances.Claim);
+            CheckGoal("Right claim", (chances, gain) => gain > 0 ? chances.Claim : 0);
+            CheckGoal("Narrow", (chances, _) => chances.Narrow);
+            CheckGoal("Claim and narrow", (chances, _) => chances.Claim * chances.Narrow);
 
             // Each study meets the goal with its own chance, so the number that do has this mean and variance.
             void CheckGoal(string goal, Func<(double Claim, double Narrow), double, double> chance)
@@ -92,16 +90,16 @@ public sealed class StudyPlanningTests
 
     // Another processor can give slightly different draws, so allow for a few fits that do not pass their checks. If most
     // studies had no answer, a cell could hold any share and the other checks would mean little.
-    private static void CheckMissing(string[] section)
+    private static void CheckMissing(SampleTable table)
     {
-        var missing = Assert.Single(section, line => line.StartsWith("Studies without an answer: ", StringComparison.Ordinal));
-        Assert.InRange(int.Parse(missing.Split(' ')[4], CultureInfo.InvariantCulture), 0, 4);
+        Assert.Equal(s_sizes.Select(size => $"{size}"), table.Labels);
+        Assert.InRange(s_sizes.Sum(size => table.Number($"{size}", "No answer")), 0, 4);
     }
 
     // Reads a cell such as "62.5% (55.6 to 68.9)", or "62.0-62.5% (55.1 to 68.9)" if one study has no answer.
     private static (double Lowest, double Highest) Share(SampleTable table, string goal, int size)
     {
-        var cell = table[goal, $"{size} in each group"];
+        var cell = table[$"{size}", goal];
         double[] shares = [.. cell[..cell.IndexOf('%', StringComparison.Ordinal)].Split('-')
             .Select(share => double.Parse(share, CultureInfo.InvariantCulture) / 100)];
         return (shares[0], shares[^1]);
