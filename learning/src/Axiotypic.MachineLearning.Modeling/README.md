@@ -913,6 +913,42 @@ Through `IFramePredictor`, `Predict` and `PredictInto` give the positive label's
 apply as for ridge. Each reader rejects the other model's file. The classifier reports `SavedTrainingData.None`
 because the file holds only fitted results. Check category keys for identifying information before sharing it.
 
+## Save a classifier for several classes
+
+`best.Model` from the [example with three outcomes](#predict-one-of-several-outcomes) saves in the same way. The file
+holds the preparation rules, the classes in the declared order and the scores for each class.
+
+```csharp
+using var arrivalFile = new System.IO.MemoryStream();
+best.Model.Save(arrivalFile);
+arrivalFile.Position = 0;
+var arrivalModel = FittedFrameMultinomialLogistic.Load(arrivalFile);
+var lateColumn = arrivalModel.Classes.IndexOf("late"); // 1
+var chancesAgain = arrivalModel.PredictProbabilities(next); // about 0.198, 0.377 and 0.424
+var likeliestAgain = arrivalModel.PredictLabels(next)[0]; // "missed"
+```
+
+```fsharp
+let loadArrivals (model: FittedFrameMultinomialLogistic) =
+    use file = new System.IO.MemoryStream()
+    model.Save(file)
+    file.Position <- 0L
+    FittedFrameMultinomialLogistic.Load(file)
+
+let arrivalModel = loadArrivals best.Model
+let lateColumn = arrivalModel.Classes.IndexOf "late" // 1
+let chancesAgain = arrivalModel.PredictProbabilities next // about 0.198, 0.377 and 0.424
+let likeliestAgain = arrivalModel.PredictLabels(next)[0] // "missed"
+```
+
+The columns of the probabilities keep their order, and the class declared first still wins an exact tie. The loaded
+classifier predicts from exactly the same numbers. The last digits of a probability can still depend on the processor,
+the version of .NET and the other rows in the call.
+
+The reader rejects a file whose classes repeat, or whose number of classes does not match the scores. It also rejects
+the file of a classifier for two labels. The class labels are in the file as text, so check that they do not identify
+anyone before you share it.
+
 ## Explain a fitted formula with Shapley values
 
 [Run the FormulaShap sample][formula-shap] in C# or F# to compare two predictions.

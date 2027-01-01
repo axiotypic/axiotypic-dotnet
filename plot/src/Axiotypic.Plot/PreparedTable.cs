@@ -17,6 +17,7 @@ namespace Axiotypic.Plot;
 /// A step line keeps x and y for each complete observation. Its corners add no rows.
 /// A residual plot keeps the fitted value and signed residual of each complete pair, in input order.
 /// An area has x, y and the baseline for each complete row.
+/// Text has x, y and the label for each complete row, including positions outside the axis limits.
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A contour layer has one row per point of a line, with its level, the number of its line, x and y. Lines are numbered from one
 /// across all levels, which follow each other in increasing order. A line that returns to its start repeats its first point.

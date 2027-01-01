@@ -251,6 +251,14 @@ uses exact data coordinates, and on a nonlinear axis exact shares of the axis. R
 projection. Fill all contours in one operation so adjacent intervals share a seamless translucent fill. SVG and raster
 output replay the same path with the layer's opacity.
 
+**Text.** Select rows with a position and a nonblank label before choosing limits. Project the position with the scale
+of the marks, then apply the distance in page units, so that reversing an axis keeps the label on its side. Skip a
+position outside the limits. Measure the labels of a panel together and give them one line height, but keep it apart
+from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
+one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
+and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
+in the color of the axes by default.
+
 **Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
 start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
 first. Use data order on reversed axes. Clip the two segments independently. After leaving the panel, start a
@@ -477,8 +485,9 @@ Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken
 
 `TryLayout` takes the token after the culture and before the two outputs. For the default page, call
 `figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
-Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels as
-well as during mark placement, so even an axis with many categories can stop before drawing.
+Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels, between runs and
+clusters within a label, and during mark placement, so even an axis with many categories can stop before drawing. It
+does not check while the font's rules shape a run.
 
 A canceled or failed render can leave some rows written.
 Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.

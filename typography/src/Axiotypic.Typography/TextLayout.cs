@@ -19,7 +19,8 @@ public static class TextLayout
     /// <param name="style">The font, the size and the other choices.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="TypographyException">
-    /// The library cannot set the text in this style. The diagnostics are the ones that <see cref="TrySingleLine"/> gives.
+    /// The library cannot set the text in this style. The diagnostics are the ones that
+    /// <see cref="TrySingleLine(string, TextStyle, out TextLine?, out ImmutableArray{TextDiagnostic})"/> gives.
     /// </exception>
     public static TextLine SingleLine(string text, TextStyle style)
     {
@@ -58,11 +59,45 @@ public static class TextLayout
         [NotNullWhen(true)] out TextLine? line,
         out ImmutableArray<TextDiagnostic> diagnostics)
     {
+        return TrySingleLine(text, style, CancellationToken.None, out line, out diagnostics);
+    }
+
+    /// <summary>Sets a text on one line, or says why it cannot. It stops if the caller cancels the work.</summary>
+    /// <remarks>
+    /// <para>
+    /// It checks for cancellation where <see cref="SingleLine(string, TextStyle, CancellationToken)"/> does: before any
+    /// work, and between runs and clusters. It does not check while the font's rules shape a run. The style and its fonts
+    /// stay usable after a stop.
+    /// </para>
+    /// <para>
+    /// With <see cref="UnsupportedText.Replace"/>, layout replaces unsupported text and missing glyphs. A line break,
+    /// an unusable size, an unsupported language, feature or layout rule, a damaged font or a work limit still stops layout.
+    /// </para>
+    /// </remarks>
+    /// <param name="text">The text. It has no line break.</param>
+    /// <param name="style">The font, the size and the other choices.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="line">The line, or <see langword="null"/> if the method returns <see langword="false"/>.</param>
+    /// <param name="diagnostics">
+    /// The reasons that there is no line. If there is one, the same as <see cref="TextLine.Diagnostics"/>.
+    /// </param>
+    /// <returns><see langword="true"/> if there is a line.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="text"/> or <paramref name="style"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    public static bool TrySingleLine(
+        string text,
+        TextStyle style,
+        CancellationToken cancellationToken,
+        [NotNullWhen(true)] out TextLine? line,
+        out ImmutableArray<TextDiagnostic> diagnostics)
+    {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(style);
         try
         {
-            line = SingleLine(text, style);
+            line = SingleLine(text, style, cancellationToken);
             diagnostics = line.Diagnostics;
             return true;
         }

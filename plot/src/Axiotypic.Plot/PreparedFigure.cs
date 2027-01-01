@@ -284,6 +284,12 @@ public sealed class PreparedFigure
                     $"{name} (empirical cumulative distribution), {Count(size, "observation")}, {Count(count, "jump")}.");
             }
 
+            if (layer.Source is TextSource)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (text), {Count(count, "label")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Source is StepSource step)
             {
                 var at = step.Position == StepPosition.Start ? "start" : "end";
