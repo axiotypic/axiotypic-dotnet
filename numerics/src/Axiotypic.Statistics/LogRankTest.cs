@@ -101,6 +101,7 @@ public static class LogRankTest
     private static TableTestResult Test(ReadOnlySpan<double> sorted, ReadOnlySpan<int> order,
         ReadOnlySpan<bool> hadEvent, ReadOnlySpan<int> groupOf, int[] atRisk)
     {
+        var undefined = new TableTestResult(double.NaN, atRisk.Length - 1);
         var tables = new List<TwoWayTable>();
         var counts = new int[2 * atRisk.Length];
         var start = 0;
@@ -121,6 +122,12 @@ public static class LogRankTest
 
             if (events > 0)
             {
+                // The result is undefined if a group is empty from the first event on. Rounding in many tables could hide that.
+                if (tables.Count == 0 && atRisk.Contains(0))
+                {
+                    return undefined;
+                }
+
                 for (var group = 0; group < atRisk.Length; group++)
                 {
                     counts[(2 * group) + 1] = atRisk[group] - counts[2 * group];
@@ -137,11 +144,8 @@ public static class LogRankTest
             start = end;
         }
 
-        // If a group has nobody left at the first event, or nobody is left without one, the covariance is singular and the
-        // result is NaN.
-        return tables.Count == 0
-            ? new TableTestResult(double.NaN, atRisk.Length - 1)
-            : StratifiedTable.GeneralAssociation(CollectionsMarshal.AsSpan(tables));
+        // If everyone at risk has the first event at once, the covariance is exactly zero and the result is NaN.
+        return tables.Count == 0 ? undefined : StratifiedTable.GeneralAssociation(CollectionsMarshal.AsSpan(tables));
     }
 
     // Numbers the groups in the order that they first appear, and returns the size of each.

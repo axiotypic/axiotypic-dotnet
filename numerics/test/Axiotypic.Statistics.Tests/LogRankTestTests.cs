@@ -99,6 +99,22 @@ public sealed class LogRankTestTests
         Assert.True(double.IsFinite(Test(people, 1).Statistic));
     }
 
+    // Rounding over this many event times can hide that the covariance matrix is singular.
+    [Fact]
+    public void AGroupWithNobodyLeftAtTheFirstOfManyEventsGivesNaNInEitherOrder()
+    {
+        int[] pattern = [0, 1, 1, 2, 2];
+        int[] times = [.. Enumerable.Range(1, 850), 0];
+        bool[] hadEvent = [.. Enumerable.Repeat(true, 850), false];
+        int[] groups = [.. Enumerable.Range(0, 850).Select(i => pattern[i % 5]), 3];
+        Assert.Equal(double.NaN, LogRankTest.IndependentSamples(times, hadEvent, groups).PValue);
+
+        Array.Reverse(times);
+        Array.Reverse(hadEvent);
+        Array.Reverse(groups);
+        Assert.Equal(double.NaN, LogRankTest.IndependentSamples(times, hadEvent, groups).PValue);
+    }
+
     [Fact]
     public void WithoutAnyInformationTheResultIsNaN()
     {

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics;
@@ -243,23 +244,49 @@ public sealed class SurvivalCurve
 
     private double FindMedian(int runs)
     {
-        // A curve that is exactly one half can be stored as a neighbor of it. Each run rounds twice, by at most half a
-        // unit in the last place each time.
+        // Each run rounds twice, by at most half a unit in the last place each time. So a stored height this close to one
+        // half can be on either side of it, and only the exact height tells.
         var tolerance = Math.ScaleB(runs, -52);
         for (var i = 0; i < _times.Length; i++)
         {
             var distance = _probabilities[i] - 0.5;
-            if (Math.Abs(distance) <= tolerance)
-            {
-                return i + 1 < _times.Length ? _times[i] + ((_times[i + 1] - _times[i]) / 2.0) : _times[i];
-            }
-
-            if (distance < 0.0)
+            var side = Math.Abs(distance) <= tolerance ? CompareWithOneHalf(i) : Math.Sign(distance);
+            if (side < 0)
             {
                 return _times[i];
+            }
+
+            if (side == 0)
+            {
+                return i + 1 < _times.Length ? _times[i] + ((_times[i + 1] - _times[i]) / 2.0) : _times[i];
             }
         }
 
         return double.NaN;
+    }
+
+    // The height after a step is the product of (at risk - events) / at risk. Until someone leaves early, each of these
+    // cancels the next, so only the first and last number of each run matter.
+    private int CompareWithOneHalf(int step)
+    {
+        var numerator = new List<int> { 2 };
+        var denominator = new List<int> { _atRisk[0] };
+        for (var i = 0; i < step; i++)
+        {
+            var left = _atRisk[i] - _events[i];
+            if (left != _atRisk[i + 1])
+            {
+                numerator.Add(left);
+                denominator.Add(_atRisk[i + 1]);
+            }
+        }
+
+        numerator.Add(_atRisk[step] - _events[step]);
+        return Multiply(CollectionsMarshal.AsSpan(numerator)).CompareTo(Multiply(CollectionsMarshal.AsSpan(denominator)));
+
+        // Halving keeps the two factors about equally long, which is much faster than one number at a time.
+        static BigInteger Multiply(ReadOnlySpan<int> factors) => factors.Length == 1
+            ? factors[0]
+            : Multiply(factors[..(factors.Length / 2)]) * Multiply(factors[(factors.Length / 2)..]);
     }
 }

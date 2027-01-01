@@ -97,6 +97,32 @@ public sealed class SurvivalCurveTests
     }
 
     [Fact]
+    public void ACurveThatOnlyComesCloseToOneHalfHasNoFlatStretchThere()
+    {
+        // The exact curve ends 3/6666666250000000 above one half, or passes 1/2274878426715505 below it at time 4. Both are
+        // closer to one half than the rounding error that the calculation allows.
+        Assert.Equal(double.NaN, Median([19981, 40030, 19982, 20008], [39944, 59970, 39998, 60012]));
+        Assert.Equal(4.0, Median([16131, 13065, 5193, 1974, 1], [1758, 25852, 1619, 0, 21312]));
+
+        // The number of events at times 1, 2 and so on, and of people last seen then.
+        static double Median(int[] events, int[] leavers)
+        {
+            var times = new List<int>();
+            var hadEvent = new List<bool>();
+            for (var i = 0; i < events.Length; i++)
+            {
+                times.AddRange(Enumerable.Repeat(i + 1, events[i] + leavers[i]));
+                hadEvent.AddRange(Enumerable.Repeat(true, events[i]));
+                hadEvent.AddRange(Enumerable.Repeat(false, leavers[i]));
+            }
+
+            var curve = SurvivalCurve.KaplanMeier<int>(times.ToArray(), hadEvent.ToArray());
+            Assert.Equal(0.5, curve.Probabilities[3], 1e-15);
+            return curve.Median;
+        }
+    }
+
+    [Fact]
     public void TheOrderOfThePeopleDoesNotChangeTheCurve()
     {
         var random = new Philox(17);
