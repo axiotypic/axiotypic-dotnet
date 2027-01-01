@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Net;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
@@ -222,6 +223,31 @@ internal sealed class GuideExamples(TextWriter output)
 
         using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
         page.Write(trial);
+    }
+
+    public static string Display(object result) =>
+        HtmlContentWriter.Render(result, new ContentOptions { MaxRows = 2 });
+
+    public void DescribeAgain(DataFrame trial)
+    {
+        var german = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = 2 };
+        var american = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("en-US") };
+        var content = german.GetContent(trial);
+
+        using var page = new TextContentWriter(Console.Out, american);
+        page.WriteLine("From the content:");
+        page.Write(content);
+        page.WriteLine("From the data frame:");
+        page.Write(trial);
+    }
+
+    public void KeepStyles()
+    {
+        using var page = new MarkdownContentWriter(Console.Out);
+        var protocol = RichText.Link("the protocol", new Uri("https://example.org/protocol"));
+        RichText advice = $"Read {RichText.Strong("all")} of {protocol}.";
+        page.WriteLine(advice);
+        page.WriteLine(advice.ToString());
     }
 
     public void WriteMarkup()

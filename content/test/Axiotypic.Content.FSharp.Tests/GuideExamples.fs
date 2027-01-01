@@ -6,6 +6,7 @@
 module Axiotypic.Content.FSharp.Tests.GuideExamples
 
 open System
+open System.Globalization
 open System.IO
 open System.Net
 open Axiotypic.Content
@@ -217,6 +218,29 @@ let addToAType (Console: GuideConsole) =
     do
         use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
         page.Write trial
+
+let display (result: obj) = HtmlContentWriter.Render(result, ContentOptions(MaxRows = 2))
+
+let describeAgain (Console: GuideConsole) =
+    let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = 2)
+    let american = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "en-US")
+    let content = german.GetContent trial
+
+    do
+        use page = new TextContentWriter(Console.Out, american)
+        page.WriteLine "From the content:"
+        page.Write content
+        page.WriteLine "From the data frame:"
+        page.Write trial
+
+let keepStyles (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out)
+        let all = RichText.Strong "all"
+        let protocol = RichText.Link("the protocol", Uri "https://example.org/protocol")
+        let advice = page.Options.Format $"Read {all} of {protocol}."
+        page.WriteLine advice
+        page.WriteLine(advice.ToString())
 
 let writeMarkup (Console: GuideConsole) =
     let name = "Smith & Sons"

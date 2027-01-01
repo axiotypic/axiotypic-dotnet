@@ -44,7 +44,7 @@ let private assertShown fence (output: string) = Assert.Contains($"```{fence}\n{
 [<Fact>]
 let ``The guide shows what each F# example writes`` () =
     inNewDirectory (fun () ->
-        for example in [ printAFrame; describeAType; writeATable; titleATable; formatAType; addToAType ] do
+        for example in [ printAFrame; describeAType; writeATable; titleATable; formatAType; addToAType; describeAgain ] do
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
@@ -62,7 +62,9 @@ let ``The guide shows what each F# example writes`` () =
             assertShown fence (written model)
 
         assertShown "markdown" (written writeACallout)
+        assertShown "markdown" (written keepStyles)
         assertShown "html" (written writeMarkup)
+        assertShown "html" (written (fun console -> console.Out.Write(display trial)))
 
         let path = Path.GetFullPath "figures/response-by-dose.html"
         assertShown "text" ((written showAFigure).Replace(path, "/home/ann/figures/response-by-dose.html"))

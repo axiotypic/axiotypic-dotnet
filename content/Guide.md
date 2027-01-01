@@ -25,8 +25,10 @@ In this guide:
 - [Make a table from your own rows](#make-a-table-from-your-own-rows)
 - [Write an equation](#write-an-equation)
 - [Describe a type that you do not own](#describe-a-type-that-you-do-not-own)
+- [Show a result while you explore](#show-a-result-while-you-explore)
 - [Show content in F# Interactive](#show-content-in-f-interactive)
 - [Choose the culture and the limits](#choose-the-culture-and-the-limits)
+- [Choose when a value becomes text](#choose-when-a-value-becomes-text)
 - [Write values that somebody else gave you](#write-values-that-somebody-else-gave-you)
 
 ## Print a data frame
@@ -566,7 +568,8 @@ The page in `report.html` has `Findings` and then `Checks`, each with one headin
 - **A section with no content appears nowhere,** so you can add every section at the start.
 - **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
 - **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
-  same rows. A formatter that you give only to the writer of the document does not change them.
+  same rows. A formatter that you give only to the writer of the document does not change them. That writer still
+  [decides the layout and the limit on columns](#choose-when-a-value-becomes-text).
 - **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
 - **If the live writer throws an error for a block,** the document does not get that block either.
 - **After you dispose of `live`,** the sections still take content, and only the document gets it.
@@ -939,6 +942,61 @@ Source: the 2026 trial.
   the last one that you added wins.
 - **Headings.** If you put a heading above the usual content, call `Nest()` on that content to lower its own headings.
 
+## Show a result while you explore
+
+Each call here takes the same value, such as a data frame, a fit or [a type of your own](#describe-your-own-type):
+
+| To | Use |
+| --- | --- |
+| Print it at a terminal | `page.Write(value)`, where `page` is a [`ConsoleContentWriter`](#print-a-data-frame) |
+| Get plain text | `TextContentWriter.Render(value)` |
+| Get Markdown | `MarkdownContentWriter.Render(value)` |
+| Get HTML for part of a page | `HtmlContentWriter.Render(value)`, as in [the example below](#return-html-to-a-notebook-or-another-host) |
+| Save a complete web page | [`HtmlContentWriter.Save`](#save-a-page-to-a-file) with an `HtmlPage` |
+| Look at its parts, in a debugger or a test | `ContentOptions.Default.GetContent(value).Blocks` |
+| See each value that you enter in F# Interactive | [`fsi.AddPrinter`](#show-content-in-f-interactive) |
+| Change how a type looks | [A formatter](#describe-a-type-that-you-do-not-own) in the options of any of these calls |
+
+### Return HTML to a notebook or another host
+
+A host is a program that runs your code and shows the result, such as a notebook or a web application. If it takes HTML
+as a string, give it the result of `Render`. This function shows at most two rows of a data frame:
+
+```csharp
+public static string Display(object result) =>
+    HtmlContentWriter.Render(result, new ContentOptions { MaxRows = 2 });
+```
+
+```fsharp
+let display (result: obj) = HtmlContentWriter.Render(result, ContentOptions(MaxRows = 2))
+```
+
+For `trial`, it returns this:
+
+```html
+<table>
+<thead>
+<tr><th scope="col" style="text-align:end">Dose</th><th scope="col" style="text-align:end">Response</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align:end">5</td><td style="text-align:end">9.5</td></tr>
+<tr><td colspan="2"><em>(1 row not shown)</em></td></tr>
+<tr><td style="text-align:end">20</td><td style="text-align:end">41.25</td></tr>
+</tbody>
+</table>
+<p class="content-table-notes">3 rows and 2 columns.</p>
+```
+
+- **This is part of a page,** because the host already has one. It has no stylesheet, so the table looks as the host
+  chooses. [Save a page to a file](#save-a-page-to-a-file) lists the classes that a stylesheet can use.
+- **Tell the host that the string is HTML.** Otherwise it may escape the string and show the tags. In Blazor, for example,
+  use [`MarkupString`](https://learn.microsoft.com/aspnet/core/blazor/components/#raw-html).
+- **A host that also takes plain text or Markdown** can have both. Call `Render` on `TextContentWriter` or
+  `MarkdownContentWriter` with the same value and options.
+- **You need no other package.** A host has its own way to register a function such as this one.
+- **A `RawBlock` is not escaped.** Read [how to write values that somebody else gave
+  you](#write-values-that-somebody-else-gave-you) before you show one.
+
 ## Show content in F# Interactive
 
 F# Interactive runs F# code as you type it, and prints each value. By default it shows a data frame as
@@ -984,6 +1042,8 @@ val it: int list = [1; 2; 3]
 
 - **Keep the `"\n"`.** F# Interactive puts spaces before the first line only, so without it the headings of the table do
   not line up with the columns.
+- **A `RichContent` is not an `IContentSource`,** so F# Interactive shows it with its blocks and their properties. Use that
+  to inspect it, or print it with `content.ToString()`.
 - **To run this for each session,** save the first block as a file, such as `content.fsx`, and start
   `dotnet fsi --use:content.fsx`.
 - **A script that you run with `dotnet fsi script.fsx`** prints no values by itself. Use a writer there.
@@ -1006,6 +1066,112 @@ Set a limit to `null` to remove it.
 could differ on another computer. Some cultures also put an invisible direction mark in a number or a date, such as
 before the minus sign in Hebrew. The mark stays there if the writer formats the number. In text from `ToString` it shows
 as `\u200E`, because the writer cannot tell who put it there. `options.Text($"{value:F2}")` keeps it too.
+
+## Choose when a value becomes text
+
+You can keep a result in three forms. Each form fixes more than the one before it:
+
+| What you keep | What you can still change | Use it when |
+| --- | --- | --- |
+| The value, such as a data frame | Everything | You may want another culture, more rows or more digits later |
+| Its `RichContent`, from `options.GetContent(value)` | The format, such as Markdown or HTML, and the layout | Several documents must show the same numbers |
+| A string, from `Render` or `ToString` | Nothing | You need one format in one place, such as a log |
+
+**The numbers in a `RichContent` are already text.** A writer with other options does not format them again. Here the
+content has German numbers and at most two rows. The writer has American numbers and the usual limit of 20 rows:
+
+```csharp
+var german = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = 2 };
+var american = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("en-US") };
+var content = german.GetContent(trial);
+
+using var page = new TextContentWriter(Console.Out, american);
+page.WriteLine("From the content:");
+page.Write(content);
+page.WriteLine("From the data frame:");
+page.Write(trial);
+```
+
+```fsharp
+let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = 2)
+let american = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "en-US")
+let content = german.GetContent trial
+
+do
+    use page = new TextContentWriter(Console.Out, american)
+    page.WriteLine "From the content:"
+    page.Write content
+    page.WriteLine "From the data frame:"
+    page.Write trial
+```
+
+```text
+From the content:
+
+Dose  Response
+----  --------
+   5       9,5
+(1 row not shown)
+  20     41,25
+
+3 rows and 2 columns.
+
+From the data frame:
+
+Dose  Response
+----  --------
+   5       9.5
+  10      23.7
+  20     41.25
+
+3 rows and 2 columns.
+```
+
+So to change the culture or the rows, write the original value again. The options act at two different times:
+
+| When | What is decided |
+| --- | --- |
+| A value gives its content | The culture of its numbers and dates, `MaxDigits`, `MaxRows` and the formatters |
+| A writer writes the content | The markup, the escaping, the styles, the width of the columns and `MaxColumns`. Also the culture of the counts that the writer adds, such as `(2,980 rows not shown)` |
+
+- **Give the writer the options that made the content.** Otherwise one table can mix two cultures. The `3.000 rows` of a
+  German data frame are in the content, but an American writer adds `(2,980 rows not shown)`.
+- **`MaxColumns` waits for the writer.** The content holds every column, so a writer with a larger limit shows more of
+  them. The limit is only for a table with `CanDropColumns`, such as that of a data frame.
+- **`ToString` on a `RichContent` or a `Block`** gives what a `TextContentWriter` with the default options writes. Its
+  documentation says "invariant culture", but that is only for the counts that the writer adds. German numbers in the
+  content stay German. The limit is 100 columns, whatever the limit in the options that made the content.
+- **An image is not captured.** An `ImageBlock` holds the function that makes the image, and a writer that needs the image
+  calls it each time. If its data changes, so does the image. The title and the description stay as they were.
+- **A `ContentReport` keeps content, not values.** The [live writer](#show-a-report-while-the-program-runs) decides the
+  culture, the digits, the rows and the formatters for every document that you save from it.
+
+### Keep the styles and links of text
+
+`RichText.ToString` gives only the characters. Pass the `RichText` itself to a writer to keep its styles and links:
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out);
+var protocol = RichText.Link("the protocol", new Uri("https://example.org/protocol"));
+RichText advice = $"Read {RichText.Strong("all")} of {protocol}.";
+page.WriteLine(advice);
+page.WriteLine(advice.ToString());
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out)
+    let all = RichText.Strong "all"
+    let protocol = RichText.Link("the protocol", Uri "https://example.org/protocol")
+    let advice = page.Options.Format $"Read {all} of {protocol}."
+    page.WriteLine advice
+    page.WriteLine(advice.ToString())
+```
+
+```markdown
+Read **all** of [the protocol](https://example.org/protocol).\
+Read all of the protocol.
+```
 
 ## Write values that somebody else gave you
 
