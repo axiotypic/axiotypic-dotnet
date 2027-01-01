@@ -634,7 +634,8 @@ pipe has stopped reading. After a cancellation this cannot hold up the exit code
 
 - The command has `CancellationTimeout` to end, even if it is itself waiting to write.
 - The runner then has one second to clear the display and write the last message. If the writer still blocks, the run
-  returns the same exit code without that message. With the default limit, the run ends within about 16 seconds.
+  returns the same exit code without that message. With the default limit, the run ends within about 16 seconds. The
+  second starts when the runner's own thread gets a processor, so a busy computer does not lose the message.
 - With `Timeout.InfiniteTimeSpan`, a command that waits to write can wait for good. Only the last second has a limit.
 
 The runner writes its notice and its last message in order. It leaves out a notice that is out of date by the time the

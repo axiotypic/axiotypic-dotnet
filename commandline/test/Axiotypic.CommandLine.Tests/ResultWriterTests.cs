@@ -523,6 +523,30 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Equal("# Places\\u0007\nName\\t:Start|Distance:End\na\\nb|1.5\n", _output.ToString());
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task A_table_writer_can_tell_whether_a_column_that_it_shows_lost_digits(int rounded, bool hasNote)
+    {
+        var results = new ResultWriter<int>
+        {
+            Content = (_, options) => RichContent.Create(new TableBlock(TableBlock.Create(
+                options with { MaxDigits = 6 },
+                [1],
+                [.. Enumerable.Range(0, 3).Select(column => new ContentColumn<int>($"c{column}", _ => column == rounded ? 1.23456789 : 1))]))
+            {
+                CanDropColumns = true,
+            }),
+            TableWriter = (table, output) => output.Write(TextContentWriter.Render(table, new() { MaxColumns = 2 })),
+        };
+
+        await results.WriteAsync(1, OutputFormat.Text, _output, TestContext.Current.CancellationToken);
+
+        Assert.Contains("1 of 3 columns is not shown.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(hasNote, _output.ToString().Contains("Some numbers are rounded", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_tool_can_write_each_text_table_with_Spectre_Console()
     {

@@ -1182,6 +1182,26 @@ let ``Saved proportions refuse categories with other keys`` () =
     Assert.Throws<ArgumentException>(fun () -> texts.PredictExpectedResponse(loaded) |> ignore) |> ignore
 
 [<Fact>]
+let ``A table refuses cells that group keys name but accepts their names`` () =
+    let children = GroupIndex.Create(Series.Create([| 7; 8 |], name = "child"), [| 7; 8 |])
+    let side = Dimension.ForGroups children
+    let inner = bayes { let! _ = zeroSumTable "p" side side 1. in return () } |> build
+    let cells = nonNull (inner.SamplePrior(5, 1UL).["p"].Dimension)
+    let names = Dimension(cells.Name, nonNull cells.ElementNames)
+    let prior = dirichlet (Array.replicate 4 (Expr.FromDouble 1.))
+
+    let check name (declare: Dimension -> Model) =
+        let error = Assert.Throws<ArgumentException>(fun () -> declare cells |> ignore)
+        Assert.Equal(name, error.ParamName)
+        declare names |> ignore
+
+    check "dimension" (fun cells -> bayes { let! _ = proportionsBy "q" children cells prior in return () } |> build)
+    check "rows" (fun cells -> bayes { let! _ = zeroSumTable "q" cells side 1. in return () } |> build)
+
+    check "columns" (fun cells ->
+        bayes { let! _ = zeroSumTableWith "q" side cells 1. ZeroSumCoordinates.EffectScale in return () } |> build)
+
+[<Fact>]
 let ``Category counts keep rows together for fitting and prediction`` () =
     let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
     let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
