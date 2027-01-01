@@ -339,6 +339,31 @@ public sealed class BayesianComparisonTests
     }
 
     [Fact]
+    public void AScoreInOnePlanOnlyHoldsBackTheChangeAndOneInAnotherMethodIsANote()
+    {
+        var original = First();
+        var request = Replicate(original.Record).WithPlanChange(PlanChangeKind.PlannedAmendment, "r");
+        AssertHeldBack(Compare(original, Fit(PlanWith(Scored(Nuts)), Replication, request, "replication")), RunIssueCode.PlanChanged);
+
+        var token = TestContext.Current.CancellationToken;
+        var bound = Plan().WithMethod(Scored("scored")).Bind(Data(Replication, "replication"), request);
+        var (plain, scored) = (BayesianLogit.Run(bound, Nuts, cancellationToken: token), BayesianLogit.Run(bound, "scored", cancellationToken: token));
+        var added = Compare(original, new(Finish(bound, plain.Outcome, scored.Outcome), plain.Posterior));
+        Assert.NotNull(scored.Score);
+        Assert.Equal(Compare(original, Second(original.Record)).Change!.Estimate, added.Change!.Estimate);
+        var note = Assert.Single(added.Issues);
+        Assert.Equal((RunIssueCode.PlanChanged, false), (note.Code, note.IsBlocking));
+
+        // Both studies can have the same score.
+        original = Fit(PlanWith(Scored(Nuts)), Original, OriginalRequest, "original");
+        var both = Compare(original, Fit(PlanWith(Scored(Nuts)), Replication, Replicate(original.Record), "replication"));
+        Assert.Equal(added.Change.Estimate, both.Change!.Estimate);
+
+        static MethodSpec Scored(string id) =>
+            BayesianLogit.PlanWithScore(id, CoefficientPrior.IndependentNormal(0, 1), Recipe(4, s_loose), 0.8, HeldOutUnit.Row, Other, Effect);
+    }
+
+    [Fact]
     public void AMethodThatIsNotBayesianLogitIsRefused()
     {
         var plan = Plan().WithMethod(WaldLogit.Plan(Wald, new(), 0.95, Effect));

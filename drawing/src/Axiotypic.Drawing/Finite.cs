@@ -22,12 +22,12 @@ internal static class Finite
             : throw new ArgumentOutOfRangeException(name, value, "Use a length of zero or more.");
     }
 
-    /// <summary>Checks an edge that finite arguments gave. An exception names and holds the length, not the edge.</summary>
-    internal static void Edge(double edge, double length, [CallerArgumentExpression(nameof(length))] string? name = null)
+    /// <summary>Checks an edge that finite arguments gave. An exception names and holds the size, not the edge.</summary>
+    internal static void Edge<T>(double edge, T size, [CallerArgumentExpression(nameof(size))] string? name = null)
     {
         if (!double.IsFinite(edge))
         {
-            throw new ArgumentOutOfRangeException(name, length, "The resulting edge is outside the range of a finite coordinate.");
+            throw new ArgumentOutOfRangeException(name, size, "The resulting edge is outside the range of a finite coordinate.");
         }
     }
 
