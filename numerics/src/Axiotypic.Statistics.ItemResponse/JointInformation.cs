@@ -39,17 +39,21 @@ internal sealed class JointInformation
     // over the number of draws. PairShares takes that out, so the pairs need only half as many.
     private const int FewestDraws = 4_096;
     private const int DrawsPerValue = 32;
-    private const int DrawsPerPart = 512;
+
+    // The values of the curve of a group matter only through the items.
+    private const int FewestDrawsPerCurve = 512;
 
     private const int Functions = ItemCurveSearch.Functions;
 
     // Less than this share of a variance is the rounding of the sums.
     private const double SmallestShare = 1e-6;
 
-    // Work on this many sets, or on draws with about this many numbers, at a time. The sums then do not depend on the number of
-    // threads.
+    // Go through the patterns of this many sets at a time. The sums then do not depend on the number of threads.
     private const int BatchSize = 256;
-    private const long BatchNumbers = 1 << 23;
+
+    // The products of the derivatives for the values of the fit fill a matrix. Those with the functions of the items fill one and a
+    // half, because each item has three functions and two values.
+    private const int MatricesForItems = 3;
 
     private readonly FittedAnswers _answers;
     private readonly ValueLayout _layout;
@@ -85,8 +89,12 @@ internal sealed class JointInformation
     /// <param name="isShared">Whether the items share a slope.</param>
     /// <param name="workers">The most threads.</param>
     /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="mostListed">
+    /// For a test, the most answers for which to go through every pattern, whatever the number of people.
+    /// </param>
     /// <returns>The shares for each item, or null if everyone has many answers.</returns>
-    internal static Share[]? FindShares(FittedAnswers answers, bool isShared, int workers, CancellationToken cancellationToken)
+    internal static Share[]? FindShares(FittedAnswers answers, bool isShared, int workers, CancellationToken cancellationToken,
+        int? mostListed = null)
     {
         if (!HasShort(answers.Data))
         {
@@ -94,7 +102,7 @@ internal sealed class JointInformation
         }
 
         var joint = new JointInformation(answers, isShared, hasPairs: false);
-        joint.AddEveryone(null, null, MostListedItems, workers, cancellationToken);
+        joint.AddEveryone(null, null, mostListed, workers, cancellationToken);
         return joint.Solve();
     }
 
@@ -103,10 +111,12 @@ internal sealed class JointInformation
     /// <param name="isShared">Whether the items share a slope.</param>
     /// <param name="workers">The most threads.</param>
     /// <param name="cancellationToken">Stops the work.</param>
-    /// <param name="mostListed">The most answers for which to go through every pattern.</param>
+    /// <param name="mostListed">
+    /// For a test, the most answers for which to go through every pattern, whatever the number of people.
+    /// </param>
     /// <returns>What finds the share for a pair, or null if everyone has many answers.</returns>
     internal static PairShares? CreatePairShares(FittedAnswers answers, bool isShared, int workers, CancellationToken cancellationToken,
-        int mostListed = MostListedItems)
+        int? mostListed = null)
     {
         if (!HasShort(answers.Data))
         {
@@ -121,49 +131,37 @@ internal sealed class JointInformation
 
     private static bool HasShort(FitData data) => Enumerable.Range(0, data.PersonCount).Any(person => IsShort(data, person));
 
-    private AnswerSimulator AddEveryone(List<PairShares.SetPairs>? pairs, List<AnswerDraws>? kept, int mostListed, int workers,
+    private AnswerSimulator AddEveryone(List<PairShares.SetPairs>? pairs, List<AnswerDraws>? kept, int? mostListed, int workers,
         CancellationToken cancellationToken)
     {
-        var draws = Math.Max(FewestDraws, DrawsPerValue * _layout.Count) / (_hasPairs ? 2 : 1);
-        var people = (double)_answers.Data.PersonCount;
-        var (listed, drawn) = (new List<AnsweredSet>(), new List<(AnsweredSet Set, int Draws, int Part)>());
-        foreach (var set in AnsweredSet.Find(_answers.Data))
+        var halves = _hasPairs ? 2 : 1;
+        var sets = AnsweredSet.Find(_answers.Data);
+        var shares = DrawPlan.Create(sets, _layout, _answers.Curves, FewestDraws / halves, FewestDrawsPerCurve, DrawsPerValue / halves);
+        var (listed, drawn) = (new List<AnsweredSet>(), new List<DrawPlan.Part>());
+        foreach (var (set, share) in sets.Zip(shares))
         {
-            var count = (int)Math.Ceiling(draws * (set.People / people));
-            if (set.Items.Length <= AlwaysListedItems || set.Items.Length <= mostListed && 1 << set.Items.Length <= count)
+            var most = mostListed ?? (1 << Math.Min(set.Items.Length, MostListedItems) <= share.Draws ? MostListedItems : AlwaysListedItems);
+            if (set.Items.Length <= most)
             {
                 listed.Add(set);
-                continue;
             }
-
-            for (var part = 0; part * DrawsPerPart < count; part++)
+            else
             {
-                drawn.Add((set, count, part));
+                drawn.AddRange(DrawPlan.Split(set, share.Draws));
             }
         }
 
         AddPatterns(listed, workers, pairs, cancellationToken);
         var simulator = new AnswerSimulator(_answers, _layout);
-        for (var start = 0; start < drawn.Count;)
+        foreach (var range in DrawPlan.GetBatches(drawn, _answers.Likelihood.NodeCount, _hasPairs ? 1 : MatricesForItems))
         {
-            var (end, numbers) = (start, 0L);
-            while (end < drawn.Count && (end == start || numbers < BatchNumbers))
-            {
-                numbers += (long)Math.Min(DrawsPerPart, drawn[end].Draws) *
-                    (2 * drawn[end].Set.Items.Length + _answers.Likelihood.NodeCount);
-                end++;
-            }
-
-            var from = start;
-            var batch = new AnswerDraws[end - start];
-            ReplicateLoop.Run(batch.Length, workers, () => simulator, (i, source) =>
-            {
-                var (set, count, part) = drawn[from + i];
-                batch[i] = source.Draw(set, count, part, DrawsPerPart, keepsFunctions: !_hasPairs);
-            }, finish: null, progress: null, cancellationToken);
+            var parts = drawn[range];
+            var batch = new AnswerDraws[parts.Count];
+            ReplicateLoop.Run(batch.Length, workers, () => simulator,
+                (i, source) => batch[i] = source.Draw(parts[i], keepsFunctions: !_hasPairs), finish: null, progress: null,
+                cancellationToken);
             AddDraws(batch, workers, cancellationToken);
             kept?.AddRange(batch.Where(part => part.Set.Items.Length <= MostItems));
-            start = end;
         }
 
         return simulator;
