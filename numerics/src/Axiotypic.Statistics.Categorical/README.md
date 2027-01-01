@@ -285,7 +285,8 @@ Choose reference levels on the final table. Each choice takes effect when its ax
   By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
   the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
 - `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
-  the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
+  the upper model must have positive residual degrees of freedom and a positive dispersion estimate. The trace
+  records that estimate in `Dispersion`.
 - `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
   `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
 - `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions
@@ -293,6 +294,38 @@ Choose reference levels on the final table. Each choice takes effect when its ax
 - `Moves` records the parent move and each decision. The default limit of 10,000 visits includes rejections and
   cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
   Tests after selection are exploratory.
+
+### Repeat a stepwise search
+
+Forward and alternating searches start at the required terms. A backward search starts at the largest model.
+Pass `start` to choose another hierarchy between those bounds. The trace retains the family, direction, controls
+and starting specification, even if the first fit fails. These calls repeat the search above.
+
+```csharp
+if (path.StepwiseDirection is { } direction)
+{
+    var repeat = Selection.Stepwise(path.Candidates, direction, path.Options, path.StartSpec);
+    Console.WriteLine(repeat.StoppingReason);
+}
+```
+
+```fsharp
+if path.StepwiseDirection.HasValue then
+    let repeat = Selection.Stepwise(path.Candidates, path.StepwiseDirection.Value, path.Options, path.StartSpec)
+    printfn "%s" repeat.StoppingReason
+```
+
+With significance tests, a term can enter at or below `Entry` and leave only above `Removal`. The smallest
+entry probability or the largest removal probability wins. Two probabilities can both round to one. In that
+case the search compares the probabilities below the test statistics. Near zero it uses log probabilities
+if the upper tail loses precision. With AIC or Cₚ, the largest decrease wins. Exact ties favor the first term
+by interaction order and then by axis position in the table.
+
+Each move's `Parent` indexes the last accepted move, or is −1 for a proposal at the start. A pass that runs out
+of visits or cache space accepts no move. The trace keeps the last model reached by a full pass. Check
+`Complete` before using it. An edge or branching search leaves `StepwiseDirection` empty.
+
+### Inspect cells
 
 The series keeps structural zeros and empty profiles in place. The fitted count standard error respects conditioning.
 Leverage, Cook distance and `OneStep` describe the working Poisson model. `DeleteCell` omits the observation and

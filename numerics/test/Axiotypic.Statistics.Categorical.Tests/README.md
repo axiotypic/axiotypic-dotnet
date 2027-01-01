@@ -148,6 +148,18 @@ and Wald statistics, and 10⁻⁹ in chi-squared cutoffs. The rounded C25 refere
 | C24 | Put 80 in opposite corners and 5 elsewhere. A single pair fits 42.5 at the corners and their two neighbors in the omitted direction. A cutoff between this deviance and independence leaves three minimal models. For the edge search each pair except SA has a factor of four on agreement. Removing SA makes RO the only chord. |
 | C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². For a second table, deleting 101 leaves three 100s, so the predicted count is 100. Allow 0.01 for the first-order count approximation and 0.0001 for coefficients. |
 
+For C22, [SelectionPathTests](SelectionPathTests.cs) repeats the same eight W, M, D counts at both levels of T.
+Within each copy the WM margin is (44, 24, 24, 44). All main effects give 17 per cell. The pair model gives
+(36, 8, 12, 12, 12, 12, 8, 36). It has the observed pair margins and the same WM odds ratio of 2 at each D.
+Without WM, multiply the W and M totals within each D and divide by 68. Twice the sum of the counts times the
+log ratio of the two fitted counts gives each change in deviance.
+
+In the saturated model the observed WM odds ratios are 380/100 and 204/196. For the signed WM and WMD coefficients
+take the sum and difference of their logs and divide by eight. Each unweighted sum of squares is 16 times the
+squared coefficient. The variance is the sum of reciprocal counts over all 16 cells divided by 256. Divide the
+squared coefficient by that variance for the Wald test. Allow 10⁻⁸ for sums of squares and 10⁻¹⁰ for the variance and Pearson
+loss in the separate nine-level example.
+
 For C23 and C24, a second synthetic table has 72 cells. Given O, the counts factor into R, S and A weights.
 The relative deviations from uniformity at either extreme of O are 1/2, 1/4 and 2/3. At the middle they vanish.
 The three forward gains are 558.9181, 301.3909 and 72.7694 in decreasing order. After OA, require a further gain
@@ -155,6 +167,12 @@ of 55. RA contributes 86.0499, while RS and SA together contribute 33.3914. Even
 that omits the OA pair has deviance 457.1836, above the ceiling of 319.1603. Compute this last deviance by
 fitting independence between O and A in each RS stratum. The three minimal pairs of edges are OA with RA,
 OA with RO and OA with SO. Reversing the axis order must preserve the set.
+
+For C23, allow only RS, RO, SO and OA above the main effects. Each pair in a tree contributes its own marginal
+gain. For RS, the four counts are 432 times 1 ± 1/12, which gives a gain of 12.01392761. Once RO and SO are
+present, RS adds nothing. Removing RO while RS remains therefore costs the RO gain less the RS gain. The same
+holds for SO. Forward and alternating searches add OA, RO and SO at .10. Backward removes RS at .05. Counting
+the start, forced terms and repeat visits gives 11, 29 and 16 visits respectively, with 11, 12 and 8 distinct fits.
 
 The matrix examples match the row and column totals of (4, 8, 6, 12), first with a repeated indicator and then
 with signed columns. The C30 split nests three levels in four positions with one impossible pair. The C31 example

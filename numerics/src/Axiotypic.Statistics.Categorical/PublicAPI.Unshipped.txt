@@ -454,12 +454,17 @@ Axiotypic.Statistics.Categorical.SearchMove.Term.get -> Axiotypic.Statistics.Mod
 Axiotypic.Statistics.Categorical.SearchMove.Test.get -> Axiotypic.Statistics.ChiSquaredTestResult?
 Axiotypic.Statistics.Categorical.SearchTrace
 Axiotypic.Statistics.Categorical.SearchTrace.CacheBytes.get -> long
+Axiotypic.Statistics.Categorical.SearchTrace.Candidates.get -> Axiotypic.Statistics.Categorical.CandidateSet!
 Axiotypic.Statistics.Categorical.SearchTrace.Complete.get -> bool
+Axiotypic.Statistics.Categorical.SearchTrace.Dispersion.get -> double?
 Axiotypic.Statistics.Categorical.SearchTrace.Exploratory.get -> bool
 Axiotypic.Statistics.Categorical.SearchTrace.Fits.get -> int
 Axiotypic.Statistics.Categorical.SearchTrace.Models.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.TableFit!>!
 Axiotypic.Statistics.Categorical.SearchTrace.Moves.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.SearchMove!>!
+Axiotypic.Statistics.Categorical.SearchTrace.Options.get -> Axiotypic.Statistics.Categorical.SelectionOptions!
 Axiotypic.Statistics.Categorical.SearchTrace.Start.get -> Axiotypic.Statistics.Categorical.TableFit?
+Axiotypic.Statistics.Categorical.SearchTrace.StartSpec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
+Axiotypic.Statistics.Categorical.SearchTrace.StepwiseDirection.get -> Axiotypic.Statistics.Categorical.SearchDirection?
 Axiotypic.Statistics.Categorical.SearchTrace.StoppingReason.get -> string!
 Axiotypic.Statistics.Categorical.SearchTrace.Visits.get -> int
 Axiotypic.Statistics.Categorical.Selection
