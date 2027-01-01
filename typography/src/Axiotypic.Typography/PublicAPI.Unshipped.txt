@@ -1,2 +1,10 @@
 #nullable enable
+static Axiotypic.Typography.FontFeature.Kerning(bool enabled) -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.LiningFigures.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.OldStyleFigures.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.ProportionalFigures.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.SlashedZero.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.SmallCapitals.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.StandardLigatures(bool enabled) -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.TabularFigures.get -> Axiotypic.Typography.FontFeature!
 static Axiotypic.Typography.TextLayout.TrySingleLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool

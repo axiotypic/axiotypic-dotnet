@@ -90,7 +90,7 @@ Bold and oblique faces can follow as further resources in the DejaVu Sans packag
 | `FontFace` | An immutable snapshot of supplied font data, face index, supported formats, design metrics, character coverage and outline lookup |
 | `FontSet` | Explicit ordered faces and fallback rules. A single face is sufficient. No process-wide mutable catalog. |
 | `TextStyle` | Face or set, positive finite em size, direction, [language and features](#languages-and-features), and whether unsupported text is rejected or replaced |
-| `FontFeature` | An OpenType feature tag and its value, 1 for on or 0 for off |
+| `FontFeature` | An OpenType feature tag and its value, 1 for on or 0 for off. The common ones have names. |
 | `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs and diagnostics |
 | `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
 | `GlyphRun` | One face and em size, the glyphs from left to right, and the `TextRange` of the original text that each one shows. Each script has a run of its own. |
@@ -149,7 +149,7 @@ forms and for digits of equal width, and turns ordinary ligatures off.
 var style = new TextStyle(face, size: 16)
 {
     Language = "sr",
-    Features = [new FontFeature("tnum"), new FontFeature("liga", 0)],
+    Features = [FontFeature.TabularFigures, FontFeature.StandardLigatures(false)],
 };
 ```
 
@@ -161,13 +161,18 @@ let style =
         face,
         size = 16.,
         Language = "sr",
-        Features = ImmutableArray.Create(FontFeature "tnum", FontFeature("liga", 0))
+        Features = ImmutableArray.Create(FontFeature.TabularFigures, FontFeature.StandardLigatures false)
     )
 ```
 
 * **What a caller can change.** `kern`, `liga`, `clig`, `dlig`, `calt`, `locl`, `tnum`, `pnum`, `lnum`, `onum`, `zero`,
   `smcp`, `sups` and `subs`. Kerning, ordinary and contextual ligatures, contextual forms and the forms of the language
   are on unless the style turns them off.
+* **What has a name.** Features that are off unless requested are values: `TabularFigures`, `ProportionalFigures`,
+  `LiningFigures`, `OldStyleFigures`, `SlashedZero` and `SmallCapitals`. `Kerning` and `StandardLigatures` are usually
+  on, so they are methods that take `true` or `false`. The constructor takes any tag, because the OpenType registry
+  grows. The [package README](../typography/src/Axiotypic.Typography/README.md#language-and-font-features) lists the
+  tags.
 * **What a caller cannot turn off.** A feature that the font requires for the script always runs. So does a lookup that
   another active feature shares with the one turned off.
 * **What the style refuses.** Two choices that contradict each other, such as `tnum` with `pnum`, throw an
