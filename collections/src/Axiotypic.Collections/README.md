@@ -150,12 +150,19 @@ Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attemp
 interface, `IList`, `ISet<T>` or `IDictionary<TKey, TValue>` throw `NotSupportedException`. The dictionary extension
 `TryAdd` returns `false` for an existing key and throws for a new one.
 
-System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects.
-The converters build the collection before returning it. For a keyed collection, register the converter described
-above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
-each custom key, value or item type. A converter on a collection hides those types from the source generator.
-Built-in types such as `string`, `int` and `int?` need no entry. If a collection holds a nullable custom type such as
-`Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects. The converters
+build the collection before returning it. For a keyed collection, register the converter described above or supply your
+own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for each custom key, value or
+item type. A converter on a collection hides those types from the source generator. If a collection holds a nullable
+custom type such as `Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+
+These types, and the nullable form of each value type, need no entry:
+
+- **Integers:** `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `Int128` and `UInt128`.
+- **Other numbers:** `Half`, `BFloat16`, `float`, `double`, `decimal`, `Decimal32`, `Decimal64` and `Decimal128`.
+- **Dates and times:** `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and `TimeSpan`.
+- **Others:** `string`, `char`, `bool`, `Guid`, `Uri`, `Version`, `byte[]`, `JsonElement` and `object`. To write an
+  `object`, the context also needs an entry for the type of the value that it holds.
 
 If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
 when you build a C# project:

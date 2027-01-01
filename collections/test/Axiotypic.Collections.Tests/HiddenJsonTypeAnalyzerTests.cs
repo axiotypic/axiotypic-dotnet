@@ -4,7 +4,6 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Axiotypic.Collections.Analyzers;
 using Axiotypic.Collections.Generic;
@@ -179,21 +178,29 @@ public class HiddenJsonTypeAnalyzerTests
         Assert.Equal(["Line"], await HiddenTypesAsync(Book + "[JsonSerializable(typeof(Page))]\n" + Context));
     }
 
-    public static TheoryData<Type> ItemTypes()
+    // System.Text.Json has a converter for each of these, but the library leaves them to the caller's context.
+    private static readonly Type[] s_undescribed =
+    [
+        typeof(JsonNode), typeof(JsonArray), typeof(JsonObject), typeof(JsonValue), typeof(JsonDocument),
+        typeof(Memory<byte>), typeof(ReadOnlyMemory<byte>)
+    ];
+
+    // The described types come from System.Text.Json, not from the library or the analyzer. A type that both leave out
+    // then fails, and so does one that a later .NET adds.
+    public static TheoryData<Type, bool> ItemTypes()
     {
-        var builtIn = typeof(ReadOnlyValueCollection<>).Assembly
-            .GetType("Axiotypic.Collections.Generic.CollectionJsonContext", throwOnError: true)!
-            .GetCustomAttributesData().Where(static a => a.AttributeType == typeof(JsonSerializableAttribute))
-            .Select(static a => (Type)a.ConstructorArguments[0].Value!).ToArray();
-        var nullable = builtIn.Where(static type => type.IsValueType)
+        var described = typeof(JsonMetadataServices).GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(static property => property.Name.EndsWith("Converter", StringComparison.Ordinal))
+            .Select(static property => property.PropertyType.GenericTypeArguments[0]).Except(s_undescribed).ToArray();
+        var nullable = described.Where(static type => type.IsValueType)
             .Select(static type => typeof(Nullable<>).MakeGenericType(type));
-        return [.. builtIn, .. nullable, typeof(object), typeof(nint), typeof(char[]), typeof(JsonNode),
-            typeof(JsonDocument), typeof(DayOfWeek), typeof(int[]), typeof(ReadOnlyMemory<byte>)];
+        Type[] undescribed = [.. s_undescribed, typeof(nint), typeof(char[]), typeof(DayOfWeek), typeof(int[])];
+        return [.. described.Concat(nullable).Select(static type => (type, true)), .. undescribed.Select(static type => (type, false))];
     }
 
     [Theory]
     [MemberData(nameof(ItemTypes))]
-    public async Task WarnsOnlyWhereTheLibraryHasNoMetadataOfItsOwn(Type item)
+    public async Task OnlyATypeThatTheLibraryDoesNotDescribeNeedsAnEntry(Type item, bool described)
     {
         ArgumentNullException.ThrowIfNull(item);
         var warnings = await AnalyzeAsync($$"""
@@ -203,7 +210,8 @@ public class HiddenJsonTypeAnalyzerTests
         var needsNoEntry = typeof(HiddenJsonTypeAnalyzerTests).GetMethod(nameof(NeedsNoEntry), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(item).CreateDelegate<Func<bool>>();
 
-        Assert.Equal(needsNoEntry(), warnings.Count == 0);
+        Assert.Equal(described, needsNoEntry());
+        Assert.Equal(described, warnings.Count == 0);
     }
 
     // Writes and reads a collection with options that describe only the collection, as a context without an entry for its item does.
