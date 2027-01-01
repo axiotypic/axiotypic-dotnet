@@ -236,6 +236,77 @@ distinct readings into ties.
 The three `long` counts are consecutive integers starting at 2⁵³. Only the original order gives a correlation of
 one, so `large.PValue` is 1/6. Converting the counts to `double` first merges the first two values and gives 2/6.
 
+### Count a score in place of the statistic
+
+`PairingsBy` counts one value and shows another. Pass a `score` after the `statistic`. The score decides which orders
+are more extreme, and `Statistic` in the result holds the estimate. Use a score for a value that a `double` cannot hold,
+such as a large whole number. Here an integer sum of products gives the same p-value as `PearsonPairings`.
+
+```csharp
+using System.Numerics;
+using Axiotypic.Statistics;
+
+long[] x = [0, 1, 2, 3, 4, 1_000_000];
+static BigInteger Products(ReadOnlySpan<long> a, ReadOnlySpan<long> b)
+{
+    BigInteger sum = 0;
+    for (var i = 0; i < a.Length; i++)
+    {
+        sum += (BigInteger)a[i] * b[i];
+    }
+
+    return sum;
+}
+
+var test = PermutationTest.PairingsBy(x, x,
+    (a, b) => Stats.PearsonCorrelation<long, long, double>(a, b), Products,
+    iterations: 720, seed: 42, maxDegreeOfParallelism: 2,
+    alternative: AlternativeHypothesis.Greater);
+// Statistic = 1, PValue = 1/720.
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let x = [| 0L; 1L; 2L; 3L; 4L; 1_000_000L |]
+let correlation (a: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) =
+    Stats.PearsonCorrelation<int64, int64, float>(a, b)
+let products (a: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) =
+    let mutable sum = 0I
+    for i in 0 .. a.Length - 1 do
+        sum <- sum + bigint a[i] * bigint b[i]
+    sum
+
+let test =
+    PermutationTest.PairingsBy(
+        ReadOnlySpan x, ReadOnlySpan x, correlation, products,
+        iterations = 720, seed = 42UL, maxDegreeOfParallelism = 2,
+        alternative = AlternativeHypothesis.Greater)
+```
+
+In F#, define functions such as `products` at the top level of a module or script, because a nested function cannot take
+spans. An inline score may need the types of its parameters, as in
+`fun (a: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) -> b[0]`.
+
+- **Order.** The test uses the order that the type of the score defines. To use another, pass an `IComparer<TScore>` as
+  `comparer`. A type with no order of its own needs one, or the test throws `ArgumentException`. The default order of
+  strings depends on the culture of the computer. For the same result everywhere, pass `StringComparer.Ordinal`.
+- **Ties.** Two scores tie only if they compare as equal. There is no tolerance, so a `double` score with rounding error
+  can lose ties. Prefer whole numbers or decimals.
+- **Tails.** The two-sided p-value doubles the smaller tail, as in every other permutation test. If only a large score is
+  evidence, as with a distance, use `AlternativeHypothesis.Greater`.
+- **Undefined scores.** If any score is undefined, the p-value is NaN. The test still makes all its draws. A score is
+  undefined if it is null (`None` in F#), a missing value such as `NaInt<int>.Na`, or a NaN or infinite floating-point or
+  complex number. For `NaFloat<T>` and `Complex<T>`, the check for nonfinite numbers covers `double`, `float` and `Half`.
+  The test does not look inside a tuple or a type of your own. For those, use a nullable score and return null. In F#,
+  return an `option`, because `ValueNone` counts as an ordinary score. The estimate can be infinite without affecting
+  the p-value.
+- **Contradictions.** The test compares each score with the original one in both directions. If swapping them does not
+  reverse the order, it throws `InvalidOperationException`. It cannot detect an order that is consistent and wrong.
+- **Several workers.** The score and the comparer run on several threads at the same time, so they must not change
+  anything that the calls share. The test keeps the original score, so do not return an array that a later call reuses.
+
 ### Ties with a callback
 
 Two assignments can have the same statistic on paper, and slightly different ones after rounding, because a `double`
