@@ -8,12 +8,16 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent positive values with a gamma distribution.</summary>
 /// <remarks>
-/// For example, <c>new Gamma(2, 4)</c> has mean 0.5. Doubling the rate halves the mean for the same shape.
-/// For shape a and rate b, the mean is a / b and the variance is a / b². The scale is 1 / b. A prior uses the
-/// logarithm as its coordinate. Observations must be positive because the density at zero depends on the shape.
+/// For example, <c>new Gamma(shape: 2, rate: 4)</c> has mean 0.5. Doubling the rate halves the mean for the same shape.
+/// For shape a and rate b, the mean is a / b and the variance is a / b². The scale is 1 / b. If you have a scale, use
+/// <see cref="FromShapeAndScale"/>. A prior uses the logarithm as its coordinate. Observations must be positive because
+/// the density at zero depends on the shape.
 /// </remarks>
 public sealed class Gamma : RealDistribution
 {
+    // The scale that the caller gave, or null if the caller gave the rate.
+    private readonly Expr? _scale;
+
     /// <summary>Specifies the shape and rate, each common to all values or one per value.</summary>
     /// <param name="shape">The positive shape. A shape of one gives an <see cref="Exponential"/> distribution.</param>
     /// <param name="rate">The positive rate, the reciprocal of the scale.</param>
@@ -26,11 +30,56 @@ public sealed class Gamma : RealDistribution
         DistributionInputs.CheckPositive(Inputs[1], nameof(rate));
     }
 
+    /// <summary>Specifies the shape and scale, each common to all values or one per value.</summary>
+    /// <param name="shape">The positive shape. A shape of one gives an <see cref="Exponential"/> distribution.</param>
+    /// <param name="scale">
+    /// The positive scale, in the units of the values. Doubling it doubles the mean. It is the reciprocal of the rate.
+    /// </param>
+    /// <returns>A gamma distribution with the given shape and a rate of 1 / scale.</returns>
+    /// <remarks>
+    /// For example, <c>Gamma.FromShapeAndScale(shape: 2, scale: 0.25)</c> is <c>new Gamma(shape: 2, rate: 4)</c>. Both
+    /// have mean 0.5 and variance 0.125. For shape a and scale s, the mean is a s and the variance is a s².
+    /// <para>
+    /// The density uses the rate 1 / s, rounded to a double. The reciprocal of a scale below about 5.6e-309 is too large
+    /// for a double. A constant scale that small throws. For an expression, a fit rejects the position, and a prior draw,
+    /// a prediction or an update throws <see cref="ArithmeticException"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite, a constant is not positive, or the reciprocal of a constant scale is too large for a double.
+    /// </exception>
+    public static Gamma FromShapeAndScale(DistributionInput shape, DistributionInput scale) =>
+        new(shape.Named(nameof(shape)), scale.Named(nameof(scale)));
+
+    private Gamma((string Name, Expr Value) shape, (string Name, Expr Value) scale)
+        : base([shape.Value, Rate(scale.Value, nameof(scale))], shape, scale)
+    {
+        DistributionInputs.CheckPositive(Inputs[0], nameof(shape));
+        _scale = scale.Value;
+    }
+
+    private static Expr Rate(Expr scale, string parameter)
+    {
+        DistributionInputs.CheckPositive(scale, parameter);
+        if (scale.Operation != Operation.Constant)
+        {
+            return 1 / scale;
+        }
+
+        // A constant rate gives the same graph as the constructor. The largest double has a reciprocal above zero, so only
+        // overflow needs a check.
+        var rates = Array.ConvertAll(scale.Data!, value => 1 / value);
+        return Array.TrueForAll(rates, double.IsFinite)
+            ? new Expr(Operation.Constant, rates.Length, data: rates)
+            : throw new ArgumentOutOfRangeException(parameter, "The reciprocal of the scale is too large for a double.");
+    }
+
     internal override string Name => "Gamma";
     internal override Support Support => Support.Positive;
     internal override string Range => "more than 0";
-    internal override Expr Mean => Inputs[0] / Inputs[1];
-    internal override string InputName => "shape or rate";
+    internal override Expr Mean => _scale is null ? Inputs[0] / Inputs[1] : Inputs[0] * _scale;
+    internal override string InputName => _scale is null ? "shape or rate" : "shape or scale";
 
     internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
     {
