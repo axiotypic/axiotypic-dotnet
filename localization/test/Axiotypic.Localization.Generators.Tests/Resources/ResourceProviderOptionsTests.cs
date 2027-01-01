@@ -561,6 +561,18 @@ public sealed class ResourceProviderOptionsTests
     }
 
     [Fact]
+    public void AResourceTypeCanUseTheNullForgivingOperator()
+    {
+        var provider = Provider.Replace("typeof(Strings)", "(typeof(Strings)!)", StringComparison.Ordinal);
+
+        var run = Run(provider, Restext, new Dictionary<string, string>());
+
+        AssertCompiles(run.Compilation);
+        Assert.Empty(run.Result.Diagnostics);
+        Assert.Single(run.Result.GeneratedSources);
+    }
+
+    [Fact]
     public void GeneratedLocalsAvoidParametersWithTrailingUnderscores()
     {
         const string text = "Total = {cultureInfo}{cultureInfo_}{__format}{__format_}{__found0}{__found0_}{CultureInfo}";
@@ -689,6 +701,8 @@ public sealed class ResourceProviderOptionsTests
     [InlineData("ReadOnlySpan<char>?")]
     [InlineData("global::System.ReadOnlySpan<char>?")]
     [InlineData("System.ReadOnlySpan<char>?")]
+    [InlineData("System.ReadOnlySpan< char >?")]
+    [InlineData("ReadOnlySpan <char>?")]
     public void APlaceholderMustHaveASupportedType(string type)
     {
         ArgumentNullException.ThrowIfNull(type);

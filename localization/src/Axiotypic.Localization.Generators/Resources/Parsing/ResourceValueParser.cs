@@ -307,7 +307,13 @@ internal static class ResourceValueParser
 
     private static bool IsCharacterSpan(TypeSyntax type)
     {
-        var name = type.ToString();
+        if (type is not (GenericNameSyntax or QualifiedNameSyntax { Right: GenericNameSyntax }))
+        {
+            return false;
+        }
+
+        // Spaces or comments between tokens do not change the type.
+        var name = string.Concat(type.DescendantTokens().Select(static token => token.Text));
         return name is GlobalTypes.ReadOnlySpanChar or "System.ReadOnlySpan<char>"
             || (TypeConstraints.Lookup.TryGetValue(name, out var alias) && alias == GlobalTypes.ReadOnlySpanChar);
     }
