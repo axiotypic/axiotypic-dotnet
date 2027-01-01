@@ -79,6 +79,70 @@ The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>
 an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
+## Give a subclass a list or set that you already have
+
+A class that derives from `ReadOnlyValueCollection<T>`, `ReadOnlyValueSet<T>` or `ValueSet<T>` can pass its own
+`List<T>` or `HashSet<T>` to the base constructor. The `takeOwnership` argument says what happens to it:
+
+- **`true`** stores the items in that list or set, without a copy. Do not use the original again. A later change to it
+  would also change the collection, and its hash code.
+- **`false`** copies the items. You can go on using the original. A copied set keeps its comparer.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+sealed class Names(IEnumerable<string> names)
+    : ReadOnlyValueSet<string>(new HashSet<string>(names, StringComparer.OrdinalIgnoreCase), takeOwnership: true);
+
+// The caller keeps the list, so the collection copies it.
+sealed class Scores(List<int> scores) : ReadOnlyValueCollection<int>(scores, takeOwnership: false);
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+type Names(names: seq<string>) =
+    inherit ReadOnlyValueSet<string>(HashSet<string>(names, StringComparer.OrdinalIgnoreCase), takeOwnership = true)
+
+// The caller keeps the list, so the collection copies it.
+type Scores(scores: List<int>) =
+    inherit ReadOnlyValueCollection<int>(scores, takeOwnership = false)
+```
+
+A class that derives from `ListCollection<T>` and passes a `List<T>` always shares it. A change to either shows in both.
+To copy the items instead, cast the list to `IEnumerable<T>`.
+
+### Update constructor calls from 0.27.0
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `new ListCollection<int>(count: 10)` | `new ListCollection<int>(capacity: 10)` |
+| `: ReadOnlyValueCollection<int>(items, noCopy: true)` | `: ReadOnlyValueCollection<int>(items, takeOwnership: true)` |
+| `: ReadOnlyValueSet<int>(set, noCopy: true)` | `: ReadOnlyValueSet<int>(set, takeOwnership: true)` |
+| `: ValueSet<int>(set, noCopy: true)` | `: ValueSet<int>(set, takeOwnership: true)` |
+| `: base(isReadOnly)` in a class that derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` | `: base()` |
+
+In F#, make the same changes to the names:
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `ListCollection<int>(count = 10)` | `ListCollection<int>(capacity = 10)` |
+| `inherit ReadOnlyValueCollection<int>(items, noCopy = true)` | `inherit ReadOnlyValueCollection<int>(items, takeOwnership = true)` |
+| `inherit ReadOnlyValueSet<int>(set, noCopy = true)` | `inherit ReadOnlyValueSet<int>(set, takeOwnership = true)` |
+| `inherit ValueSet<int>(set, noCopy = true)` | `inherit ValueSet<int>(set, takeOwnership = true)` |
+| `inherit ReadOnlyKeyedValueCollection<string, int>(true)` | `inherit ReadOnlyKeyedValueCollection<string, int>()` |
+
+- **Capacity.** The constructor still creates an empty list. A negative capacity now names `capacity` in
+  `ArgumentOutOfRangeException.ParamName`.
+- **Ownership.** `false` now makes a copy. It used to throw `ArgumentException`. Calls that pass `true` by position need
+  no change.
+- **Keyed collections.** Both values of `isReadOnly` created the same read-only collection. Rebuild each subclass that
+  used it, because a compiled call to the old constructor throws `MissingMethodException`.
+
 ## Migrate writes to a mutable collection
 
 Move `Add`, `Clear`, `TryAdd` and indexer assignments to a mutable collection before publishing the result. This also

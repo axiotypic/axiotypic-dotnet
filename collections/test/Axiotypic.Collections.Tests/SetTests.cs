@@ -71,7 +71,7 @@ public class SetTests
     }
 
     private sealed class CaseInsensitiveValueSet(IEnumerable<string> items)
-        : ReadOnlyValueSet<string>(new(items, StringComparer.OrdinalIgnoreCase), noCopy: true);
+        : ReadOnlyValueSet<string>(new(items, StringComparer.OrdinalIgnoreCase), takeOwnership: true);
 
     [Fact]
     public void IsReadOnly_ReflectsMutableBackingSet()

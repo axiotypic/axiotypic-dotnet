@@ -47,17 +47,21 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     }
 
     /// <summary>
-    /// Provides a method for derived types to directly set the backing store. <paramref name="noCopy"/> must be <c>true</c>.
+    /// Initializes a derived collection that takes over the specified set or copies it.
     /// </summary>
-    /// <param name="set">The set to use as the backing store.</param>
-    /// <param name="noCopy">Must be true.</param>
+    /// <remarks>
+    /// If <paramref name="takeOwnership"/> is <see langword="true"/>, do not use <paramref name="set"/> again after this
+    /// call. The two would share their items, so a change to either would show in both.
+    /// </remarks>
+    /// <param name="set">The set that holds the items. Both choices keep its comparer.</param>
+    /// <param name="takeOwnership">
+    /// <see langword="true"/> to store the items in <paramref name="set"/> itself, or <see langword="false"/> to copy them.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="noCopy"/> is <c>false</c>.</exception>
-    protected ValueSet(HashSet<T> set, bool noCopy)
+    protected ValueSet(HashSet<T> set, bool takeOwnership)
     {
         ArgumentNullException.ThrowIfNull(set);
-        Guard.IsTrue(noCopy);
-        _set = set;
+        _set = takeOwnership ? set : new(BackingSet.Unwrap(set), set.Comparer);
     }
 
     /// <summary>

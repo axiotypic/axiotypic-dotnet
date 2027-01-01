@@ -31,13 +31,16 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     }
 
     /// <summary>
-    /// Initializes a new, empty <see cref="ListCollection{T}"/> with the specified initial capacity.
+    /// Initializes a new, empty <see cref="ListCollection{T}"/> with room for the specified number of items.
     /// </summary>
-    /// <param name="count">The initial capacity of the underlying list.</param>
-    public ListCollection(int count)
+    /// <param name="capacity">
+    /// The number of items that the list can hold before it must grow. <see cref="Count"/> starts at zero.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="capacity"/> is negative.</exception>
+    public ListCollection(int capacity)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(count);
-        _items = new(count);
+        ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+        _items = new(capacity);
     }
 
     /// <summary>
@@ -52,7 +55,12 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <summary>
     /// Initializes a new <see cref="ListCollection{T}"/> that wraps the specified <see cref="List{T}"/> as its backing store.
     /// </summary>
-    /// <param name="collection">The list to wrap; subsequent operations mutate this list directly.</param>
+    /// <remarks>
+    /// The new collection and <paramref name="collection"/> share their items, so a change to either shows in both.
+    /// To copy the items, cast the argument to <see cref="IEnumerable{T}"/>.
+    /// </remarks>
+    /// <param name="collection">The list to wrap.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="collection"/> is null.</exception>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     protected ListCollection(List<T> collection)
 #pragma warning restore CA1002
@@ -211,8 +219,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Determines whether the collection contains an element equal to <paramref name="item"/> using the specified comparer.
     /// </summary>
     /// <param name="item">The item to locate.</param>
-    /// <param name="comparer">The equality comparer to use.</param>
-    public bool Contains(T item, IEqualityComparer<T> comparer)
+    /// <param name="comparer">The comparer to use, or <see langword="null"/> for the default.</param>
+    public bool Contains(T item, IEqualityComparer<T>? comparer)
     {
         return _items.Contains(item, comparer);
     }

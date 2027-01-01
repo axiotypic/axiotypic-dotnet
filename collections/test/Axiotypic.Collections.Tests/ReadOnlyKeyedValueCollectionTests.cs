@@ -135,10 +135,6 @@ internal sealed class TestReadOnlyKeyedValueCollection : ReadOnlyKeyedValueColle
     {
     }
 
-    public TestReadOnlyKeyedValueCollection(bool isReadOnly) : base(isReadOnly)
-    {
-    }
-
     public TestReadOnlyKeyedValueCollection(IEnumerable<int> list) : base(list)
     {
     }

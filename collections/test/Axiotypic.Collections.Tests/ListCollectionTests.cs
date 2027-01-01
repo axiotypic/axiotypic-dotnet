@@ -121,9 +121,51 @@ public class ListCollectionTests
         Assert.Equal([1, 2, 3, 1, 2, 3], first);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void CapacityConstructor_ReservesRoomForAnEmptyList(int capacity)
+    {
+        var list = new ListCollection<int>(capacity: capacity);
+
+        Assert.Empty(list);
+        Assert.Equal(capacity, list.EnsureCapacity(0));
+    }
+
+    [Fact]
+    public void Contains_UsesTheDefaultComparerForNull()
+    {
+        var list = new ListCollection<string?>(["a", null]);
+
+        Assert.True(list.Contains("a", null));
+        Assert.False(list.Contains("A", null));
+        Assert.True(list.Contains(null, null));
+        Assert.False(list.Contains("A", EqualityComparer<string?>.Default));
+        Assert.True(list.Contains("A", StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void WrappingConstructor_SharesTheListAndACastCopiesIt()
+    {
+        List<int> items = [1, 2];
+        var wrapped = new WrappedList(items);
+        var copied = new CopiedList(items);
+
+        items.Add(3);
+        wrapped.Add(4);
+        copied.Add(5);
+
+        Assert.Equal([1, 2, 3, 4], items);
+        Assert.Equal([1, 2, 3, 4], wrapped);
+        Assert.Equal([1, 2, 5], copied);
+        _ = Assert.Throws<ArgumentNullException>("collection", () => new WrappedList(null!));
+    }
+
     private sealed class WrappedList(List<int> items) : ListCollection<int>(items);
 
-    private sealed class WrappedValues(List<int> items) : ReadOnlyValueCollection<int>(items, noCopy: true);
+    private sealed class CopiedList(List<int> items) : ListCollection<int>((IEnumerable<int>)items);
+
+    private sealed class WrappedValues(List<int> items) : ReadOnlyValueCollection<int>(items, takeOwnership: true);
 
     [Fact]
     public void InsertRange_HandlesAValueCollectionOverTheSameList()

@@ -68,13 +68,28 @@ public class ReadOnlyValueCollectionTests
     }
 
     [Fact]
-    public void BackingStoreCtor_RequiresAStoreAndNoCopy()
+    public void BackingStoreCtor_TakesOverTheListOrCopiesIt()
     {
-        _ = Assert.Throws<ArgumentNullException>("items", () => new BackedCollection(null!, noCopy: true));
-        _ = Assert.Throws<ArgumentException>("noCopy", () => new BackedCollection([], noCopy: false));
+        List<int> items = [1, 2];
+        var owner = new BackedCollection(items, takeOwnership: true);
+        var copy = new BackedCollection(items, takeOwnership: false);
+        Assert.Equal(owner, copy);
+
+        items[0] = 9;
+
+        Assert.Equal([9, 2], owner);
+        Assert.Equal([1, 2], copy);
     }
 
-    private sealed class BackedCollection(List<int> items, bool noCopy) : ReadOnlyValueCollection<int>(items, noCopy);
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BackingStoreCtor_RequiresAStore(bool takeOwnership)
+    {
+        _ = Assert.Throws<ArgumentNullException>("items", () => new BackedCollection(null!, takeOwnership));
+    }
+
+    private sealed class BackedCollection(List<int> items, bool takeOwnership) : ReadOnlyValueCollection<int>(items, takeOwnership);
 
     [Fact]
     public void Equal_returns_true_identical_value_collections()

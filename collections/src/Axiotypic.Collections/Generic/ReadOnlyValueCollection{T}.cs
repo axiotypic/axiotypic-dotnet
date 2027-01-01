@@ -61,18 +61,22 @@ public class ReadOnlyValueCollection<T>
     }
 
     /// <summary>
-    /// Provides a method for derived types to directly set the backing store. <paramref name="noCopy"/> must be <c>true</c>.
+    /// Initializes a derived collection that takes over the specified list or copies it.
     /// </summary>
-    /// <param name="items">The list to use as the backing store.</param>
-    /// <param name="noCopy">Must be true.</param>
+    /// <remarks>
+    /// If <paramref name="takeOwnership"/> is <see langword="true"/>, do not use <paramref name="items"/> again after this
+    /// call. A later change to it would also change this collection and its hash code.
+    /// </remarks>
+    /// <param name="items">The list that holds the items.</param>
+    /// <param name="takeOwnership">
+    /// <see langword="true"/> to store the items in <paramref name="items"/> itself, or <see langword="false"/> to copy them.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="noCopy"/> is <c>false</c>.</exception>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
-    protected ReadOnlyValueCollection(List<T> items, bool noCopy)
+    protected ReadOnlyValueCollection(List<T> items, bool takeOwnership)
     {
         ArgumentNullException.ThrowIfNull(items);
-        Guard.IsTrue(noCopy);
-        _items = items;
+        _items = takeOwnership ? items : [.. items];
     }
 #pragma warning restore CA1002
 
