@@ -160,6 +160,17 @@ public sealed class FormulaShapTests
     }
 
     [Fact]
+    public void AFormatterForTheScaleNamesItInTheReport()
+    {
+        var result = FormulaShap.Exact(Fit(), Training(), Training(), PredictionScale.Probability, cancellationToken: Token);
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<PredictionScale>((_, _) => RichContent.Create(new ParagraphBlock("chance"))),
+        };
+        Assert.Contains("Exact SHAP on the chance scale for", TextContentWriter.Render(result, options), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheLargestContributionComesFirstAndItsNameIsEscapedOnlyByTheWriter()
     {
         const string Name = "big|\n\u202E";

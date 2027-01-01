@@ -478,7 +478,7 @@ public sealed class PosteriorShapResult : IContentSource
             Title = "Mean absolute SHAP across queries",
             Notes =
             [
-                ShapReport.Description(options, Method, Scale.ToString(), QueryCount, ReferenceCount),
+                ShapReport.Description(options, Method, Scale, QueryCount, ReferenceCount),
                 baseline,
                 "The mean and central 95% credible interval use the posterior weights of the draws.",
             ],

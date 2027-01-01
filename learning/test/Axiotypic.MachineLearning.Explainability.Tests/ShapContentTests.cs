@@ -75,6 +75,18 @@ public sealed class ShapContentTests
     }
 
     [Fact]
+    public void AFormatterForTheOutputNamesTheScale()
+    {
+        var model = new TestRegressor(1, x => x[0]);
+        var result = Shap.Exact(model, Tensor.Create<double>([0], [1, 1]), Tensor.Create<double>([1], [1, 1]), cancellationToken: Token);
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<ShapOutput>((_, _) => RichContent.Create(new ParagraphBlock("kilogram"))),
+        };
+        Assert.Contains("Exact SHAP on the kilogram scale for", TextContentWriter.Render(result, options), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ALongRankingShowsTheLargestInputsAndCountsOnlyThoseOmitted()
     {
         const int Width = 500;

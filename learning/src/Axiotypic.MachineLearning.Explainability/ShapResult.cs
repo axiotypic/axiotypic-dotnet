@@ -253,7 +253,7 @@ public sealed class ShapResult : IContentSource
         var (baseValue, baseDigits) = ShapReport.Number(options, BaseValue);
         List<RichText> notes =
         [
-            ShapReport.Description(options, Method, Output.ToString(), _predictions.Length, ReferenceCount),
+            ShapReport.Description(options, Method, Output, _predictions.Length, ReferenceCount),
             options.Text($"The base value is {baseValue}."),
         ];
         if (PositiveLabel is { } label)

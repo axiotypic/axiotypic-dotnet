@@ -254,6 +254,16 @@ public sealed class PosteriorShapTests
     }
 
     [Fact]
+    public void AFormatterForTheScaleNamesItInTheReport()
+    {
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<PredictionScale>((_, _) => RichContent.Create(new ParagraphBlock("average"))),
+        };
+        Assert.Contains("Exact SHAP on the average scale for", TextContentWriter.Render(Slopes([1], [1]), options), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMagnitudeSummaryStaysWithinTheStorageLimitOfTheResult()
     {
         // The result holds four arrays of 10,000 doubles, which leaves 180,000 bytes of the limit for a summary.

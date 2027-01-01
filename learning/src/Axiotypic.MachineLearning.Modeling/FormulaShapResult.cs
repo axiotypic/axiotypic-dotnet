@@ -175,7 +175,7 @@ public sealed class FormulaShapResult : IContentSource
 
         return RichContent.Create(new TableBlock(table)
         {
-            Notes = [ShapReport.Description(options, Method, Scale.ToString(), _predictions.Length, ReferenceCount), baseline],
+            Notes = [ShapReport.Description(options, Method, Scale, _predictions.Length, ReferenceCount), baseline],
             RoundedDigits = digits,
             Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
         });

@@ -21,7 +21,9 @@ internal static class ShapReport
         return total.DivideBy(queries);
     }
 
-    internal static RichText Description(ContentOptions options, ShapMethod method, string scale, int queries, int reference) =>
+    // The scale keeps its type, because the caller's options can hold a formatter for it.
+    internal static RichText Description<TScale>(ContentOptions options, ShapMethod method, TScale scale, int queries, int reference)
+        where TScale : struct, Enum =>
         options.Text($"{method} SHAP on the {scale} scale for {queries} query {(queries == 1 ? "row" : "rows")} and {reference} reference {(reference == 1 ? "row" : "rows")}.");
 
     // A table cell limits its digits and records whether it lost any. A sentence would show every digit.
