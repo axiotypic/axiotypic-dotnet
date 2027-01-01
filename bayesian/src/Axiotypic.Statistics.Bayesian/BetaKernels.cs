@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -234,22 +235,35 @@ internal static class BetaKernels
             // Replace the rows that need the scalar functions before the sums below, which take the rows in order.
             if (!Vector.AllWhereAllBitsSet(ordinary))
             {
-                for (var row = i; row < i + count; row++)
-                {
-                    if (ordinary[row - i] == 0)
-                    {
-                        var (x, y) = (0.0, 0.0);
-                        AccumulateProbabilityByRow(upstream.Slice(row, 1), successes.Slice(row, 1),
-                            failures.Slice(row, 1), alpha.Length == 1 ? alpha : alpha.Slice(row, 1),
-                            beta.Length == 1 ? beta : beta.Slice(row, 1), new(ref x), new(ref y));
-                        first = first.WithElement(row - i, x);
-                        second = second.WithElement(row - i, y);
-                    }
-                }
+                (first, second) = ReplaceByRow(first, second, ordinary, upstream.Slice(i, count),
+                    successes.Slice(i, count), failures.Slice(i, count),
+                    alpha.Length == 1 ? alpha : alpha.Slice(i, count), beta.Length == 1 ? beta : beta.Slice(i, count));
             }
 
             AccumulateShapes(i, count, first, second, alphaTarget, betaTarget);
         }
+    }
+
+    // Extreme shapes are rare. Kept out of the loop above, this does not slow the other rows.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (Vector<double> First, Vector<double> Second) ReplaceByRow(Vector<double> first,
+        Vector<double> second, Vector<long> ordinary, ReadOnlySpan<double> upstream, ReadOnlySpan<double> successes,
+        ReadOnlySpan<double> failures, ReadOnlySpan<double> alpha, ReadOnlySpan<double> beta)
+    {
+        for (var row = 0; row < upstream.Length; row++)
+        {
+            if (ordinary[row] == 0)
+            {
+                var (x, y) = (0.0, 0.0);
+                AccumulateProbabilityByRow(upstream.Slice(row, 1), successes.Slice(row, 1), failures.Slice(row, 1),
+                    alpha.Length == 1 ? alpha : alpha.Slice(row, 1), beta.Length == 1 ? beta : beta.Slice(row, 1),
+                    new(ref x), new(ref y));
+                first = first.WithElement(row, x);
+                second = second.WithElement(row, y);
+            }
+        }
+
+        return (first, second);
     }
 
     private static void AccumulateProbabilityByRow(ReadOnlySpan<double> upstream, ReadOnlySpan<double> successes,
@@ -291,6 +305,7 @@ internal static class BetaKernels
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void AccumulateShapes(int row, int count, Vector<double> first, Vector<double> second,
         Span<double> alphaTarget, Span<double> betaTarget)
     {
