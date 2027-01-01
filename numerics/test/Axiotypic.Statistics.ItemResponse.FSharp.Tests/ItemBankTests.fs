@@ -143,6 +143,31 @@ let ``the shape of ability can be checked`` () =
     )
 
 [<Fact>]
+let ``the answers of each person can be checked`` () =
+    let quiz =
+        ItemBank.FromDifficulty(
+            [ for number in 1..20 -> $"question {number}" ],
+            Array.create 20 1.4,
+            [| for place in 0..19 -> -1.9 + 0.2 * float place |]
+        )
+
+    let sheets = quiz.Simulate(people = 500, seed = 42UL).ToDataFrame()
+    let marks = sheets.Column<int> "answer" |> Array.ofSeq
+
+    // The computer read the sheet of the seventh pupil from the bottom up.
+    System.Array.Reverse(marks, 6 * 20, 20)
+
+    let marked = ItemResponses.Create(sheets.Column<string> "person", sheets.Column<string> "item", Series.Create marks)
+
+    let unusual =
+        [
+            for person in quiz.CheckPeople marked do
+                if person.PValue < 0.0001 then string person
+        ]
+
+    Assert.Equal<string>([ "person 7: an agreement of -1.29, with a p-value of 7.2E-11" ], unusual)
+
+[<Fact>]
 let ``a bank can be saved to a file and loaded`` () =
     let save (path: string) (bank: ItemBank) =
         use file = File.Create path

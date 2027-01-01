@@ -95,6 +95,7 @@ words:
   - backtests
   - Bakirov
   - Balakrishnan
+  - Barndorff
   - barycenters
   - Bateman
   - Bateson
@@ -671,6 +672,7 @@ words:
   - pointwise
   - pois
   - polychoric
+  - polyfit
   - polyroots
   - polyval
   - Polzer
@@ -829,6 +831,7 @@ words:
   - slogdet
   - Smirnov
   - smyth
+  - Snijders
   - snupkg
   - Sobol
   - spearmanr

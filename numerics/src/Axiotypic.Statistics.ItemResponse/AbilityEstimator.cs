@@ -82,6 +82,34 @@ internal static class AbilityEstimator
         return (mean, Math.Sqrt(variance));
     }
 
+    /// <summary>Splits the posterior into abilities with a weight each. The weights add up to one.</summary>
+    /// <remarks>The steps are those of the default score.</remarks>
+    internal static (double Ability, double Weight)[] GetPosterior(
+        AbilityLikelihood likelihood, AbilityPrior prior, CancellationToken cancellationToken)
+    {
+        const int NodesPerError = 2;
+        List<(double Ability, double Log)> nodes;
+        if (prior.Bend is { } bend)
+        {
+            var (start, _, steps) = GetBentNodes(likelihood, bend, prior.Means[0], prior.Deviations[0], NodesPerError,
+                cancellationToken);
+            nodes = [.. steps.Select(node => (start + node.Offset, node.Log))];
+        }
+        else
+        {
+            nodes = [];
+            for (var curve = 0; curve < prior.Weights.Length; curve++)
+            {
+                AddNodes(nodes, likelihood, prior.LogWeights[curve], prior.Means[curve], prior.Deviations[curve], NodesPerError,
+                    cancellationToken);
+            }
+        }
+
+        var highest = nodes.Max(node => node.Log);
+        var total = nodes.Sum(node => Math.Exp(node.Log - highest));
+        return [.. nodes.Select(node => (node.Ability, Math.Exp(node.Log - highest) / total))];
+    }
+
     /// <summary>Gets the highest point of the posterior, and an error from its second derivative there.</summary>
     internal static (double Value, double Error) GetPosteriorMode(
         AbilityLikelihood likelihood, AbilityPrior prior, CancellationToken cancellationToken)
@@ -335,6 +363,25 @@ internal static class AbilityEstimator
     private static (double Value, double Error) IntegrateBent(AbilityLikelihood likelihood, BentNormal bend, double location,
         double scale, int nodesPerError, CancellationToken cancellationToken)
     {
+        var (start, highest, nodes) = GetBentNodes(likelihood, bend, location, scale, nodesPerError, cancellationToken);
+        var (total, first, second) = (0.0, 0.0, 0.0);
+        foreach (var (offset, log) in nodes)
+        {
+            var density = Math.Exp(log - highest);
+            total += density;
+            first += density * offset;
+            second += density * offset * offset;
+        }
+
+        var center = first / total;
+        return (start + center, Math.Sqrt(second / total - center * center));
+    }
+
+    /// <summary>Takes equal steps over a bent curve times the likelihood, and gets the logarithm at each.</summary>
+    private static (double Start, double Highest, List<(double Offset, double Log)> Nodes) GetBentNodes(
+        AbilityLikelihood likelihood, BentNormal bend, double location, double scale, int nodesPerError,
+        CancellationToken cancellationToken)
+    {
         // Neither the curve, a single steep item nor the bend can change faster than this step can follow. The bend has its
         // nearest pole at π / 2 from the real line, like an item with a discrimination of 2.
         var sharpest = Math.Max(Math.Sqrt(likelihood.SumOfSquares / 4 + bend.LargestCurvature / (scale * scale)),
@@ -360,18 +407,44 @@ internal static class AbilityEstimator
             }
         }
 
-        var (total, first, second) = (0.0, 0.0, 0.0);
-        foreach (var (offset, log) in nodes)
+        return (start, highest, nodes);
+    }
+
+    /// <summary>Takes equal steps over one normal curve times the likelihood, and adds the logarithm of each step's share.</summary>
+    private static void AddNodes(List<(double Ability, double Log)> nodes, AbilityLikelihood likelihood, double logWeight,
+        double mean, double deviation, int nodesPerError, CancellationToken cancellationToken)
+    {
+        var step = GetStep(likelihood, deviation, nodesPerError);
+        var logScale = logWeight + Math.Log(step / deviation);
+        var mode = GetCurveMode(likelihood, mean, deviation);
+        var peak = GetLogDensity(mode);
+        nodes.Add((mode, logScale + peak));
+        foreach (var direction in (ReadOnlySpan<int>)[-1, 1])
         {
-            var density = Math.Exp(log - highest);
-            total += density;
-            first += density * offset;
-            second += density * offset * offset;
+            for (var i = 1L; ; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var ability = mode + direction * (i * step);
+                var log = GetLogDensity(ability);
+                if (peak - log > LogDensityRange)
+                {
+                    break;
+                }
+
+                nodes.Add((ability, logScale + log));
+            }
         }
 
-        var center = first / total;
-        return (start + center, Math.Sqrt(second / total - center * center));
+        double GetLogDensity(double ability)
+        {
+            var distance = (ability - mean) / deviation;
+            return likelihood.GetLogLikelihood(ability) - distance * distance / 2;
+        }
     }
+
+    /// <summary>Gets a step so short that neither the curve nor a single steep item changes much over it.</summary>
+    private static double GetStep(AbilityLikelihood likelihood, double deviation, int nodesPerError) => 1 / (nodesPerError *
+        Math.Max(Math.Sqrt(likelihood.SumOfSquares / 4 + 1 / (deviation * deviation)), likelihood.Steepest));
 
     private static double GetCurveInformation(AbilityLikelihood likelihood, double deviation, double ability) =>
         likelihood.GetInformation(ability) + 1 / (deviation * deviation);
@@ -383,9 +456,7 @@ internal static class AbilityEstimator
         var mode = GetCurveMode(likelihood, mean, deviation);
         var peak = GetLogDensity(mode);
 
-        // Neither the curve nor a single steep item can change faster than this step can follow.
-        var sharpest = Math.Max(Math.Sqrt(likelihood.SumOfSquares / 4 + 1 / (deviation * deviation)), likelihood.Steepest);
-        var step = 1 / (nodesPerError * sharpest);
+        var step = GetStep(likelihood, deviation, nodesPerError);
         var (total, first, second) = (1.0, 0.0, 0.0);
         foreach (var direction in (ReadOnlySpan<int>)[-1, 1])
         {

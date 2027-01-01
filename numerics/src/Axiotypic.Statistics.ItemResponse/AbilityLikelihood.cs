@@ -19,6 +19,12 @@ internal sealed class AbilityLikelihood(int capacity)
     /// <summary>Gets the number of answers.</summary>
     public int Count { get; private set; }
 
+    /// <summary>Gets the discrimination of each item that was answered, with a minus sign if the answer is a no.</summary>
+    public ReadOnlySpan<double> Slopes => _slopes.AsSpan(0, Count);
+
+    /// <summary>Gets the difficulty of each item that was answered.</summary>
+    public ReadOnlySpan<double> Difficulties => _difficulties.AsSpan(0, Count);
+
     /// <summary>Gets the number of answers that are a yes.</summary>
     public int YesCount { get; private set; }
 
