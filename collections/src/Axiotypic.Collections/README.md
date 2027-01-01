@@ -161,8 +161,10 @@ These types, and the nullable form of each value type, need no entry:
 - **Integers:** `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `Int128` and `UInt128`.
 - **Other numbers:** `Half`, `BFloat16`, `float`, `double`, `decimal`, `Decimal32`, `Decimal64` and `Decimal128`.
 - **Dates and times:** `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and `TimeSpan`.
-- **Others:** `string`, `char`, `bool`, `Guid`, `Uri`, `Version`, `byte[]`, `JsonElement` and `object`. To write an
-  `object`, the context also needs an entry for the type of the value that it holds.
+- **Others:** `string`, `char`, `bool`, `Guid`, `Uri`, `Version`, `byte[]` and `JsonElement`.
+
+If a collection holds `object`, add an entry for `object` to read it, and one for the type of each value to write it. A
+value that the serializer read is a `JsonElement`. The analyzer below does not report these entries.
 
 If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
 when you build a C# project:
