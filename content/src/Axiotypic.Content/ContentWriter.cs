@@ -12,8 +12,15 @@ namespace Axiotypic.Content;
 /// <remarks>
 /// <para>
 /// <b>Lines.</b> <c>Write</c> adds to the current line and <c>WriteLine</c> ends it. The lines form one paragraph.
-/// <see cref="WriteLine()"/> on an empty line starts another paragraph, and so does a heading, a table or any other block. The
-/// writer keeps a line until it ends.
+/// <see cref="EndParagraph"/> ends it, and so do <see cref="WriteLine()"/> on an empty line and a heading, a table or any other
+/// block.
+/// </para>
+/// <para>
+/// <b>When a reader sees the text.</b> Every writer keeps a line until it ends. <see cref="TextContentWriter"/> and
+/// <see cref="ConsoleContentWriter"/> then give it to the output at once. Any other writer keeps the whole paragraph until the
+/// paragraph ends. The output can have a buffer of its own, as a <see cref="StreamWriter"/> does. So to show everything so far,
+/// call <see cref="EndParagraph"/> and then <see cref="TextWriter.Flush()"/> on the output. To flush the output alone never changes
+/// the document, and does not show what the writer still keeps.
 /// </para>
 /// <para>
 /// <b>Escaping.</b> Text shows as it is in every format, so <c>Write("&lt;b&gt;")</c> shows <c>&lt;b&gt;</c>. Only a
@@ -156,6 +163,26 @@ public abstract class ContentWriter : IDisposable
         EndLine();
     }
 
+    /// <summary>
+    /// Ends the line and the paragraph, if they have text, and gives them to the output. The next text starts another paragraph.
+    /// If there is no open line and no open paragraph, this does nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Use it to show a paragraph before a long calculation. This does not flush the output, so if the output has a buffer, call
+    /// <see cref="TextWriter.Flush()"/> on it afterwards.
+    /// </para>
+    /// <para>
+    /// <see cref="WriteLine()"/> ends the paragraph if the current line is empty. Otherwise it ends only the line.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document has ended.</exception>
+    public void EndParagraph()
+    {
+        ThrowIfDisposed();
+        EndOpenParagraph();
+    }
+
     /// <inheritdoc cref="Write(string?)"/>
     /// <remarks>This then ends the line.</remarks>
     public void WriteLine(string? text)
@@ -269,7 +296,7 @@ public abstract class ContentWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(block);
         ThrowIfDisposed();
-        EndParagraph();
+        EndOpenParagraph();
         if (block is HeadingBlock heading)
         {
             _level = heading.Level;
@@ -318,7 +345,7 @@ public abstract class ContentWriter : IDisposable
         {
             try
             {
-                EndParagraph();
+                EndOpenParagraph();
                 WriteEnd();
                 Output.Flush();
             }
@@ -461,7 +488,7 @@ public abstract class ContentWriter : IDisposable
             return false;
         }
 
-        EndParagraph();
+        EndOpenParagraph();
         foreach (var block in content.Nest(_level).Blocks)
         {
             WriteCore(block);
@@ -525,7 +552,7 @@ public abstract class ContentWriter : IDisposable
         _openReturn = null;
         if (line.Runs.IsEmpty)
         {
-            EndParagraph();
+            EndOpenParagraph();
             return;
         }
 
@@ -535,7 +562,7 @@ public abstract class ContentWriter : IDisposable
     }
 
     /// <summary>Ends the open line and the open paragraph, if there are any.</summary>
-    internal void EndParagraph()
+    private void EndOpenParagraph()
     {
         EndOpenLine();
         if (_isInParagraph)

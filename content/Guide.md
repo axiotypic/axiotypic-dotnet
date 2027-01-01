@@ -168,8 +168,9 @@ To change the format, change the class:
 - **The compiler cannot check every string.** C# makes [some of them](#keep-styles-and-cultures-in-text) into a string
   first, and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one
   gives `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
-- **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
-  heading, a table or any other block also ends the paragraph.
+- **`WriteLine` ends a line, and the lines form one paragraph.** `EndParagraph()` ends it, and so do `WriteLine()` on an
+  empty line and a heading, a table or any other block. A reader may not see the text before then.
+  [Show a paragraph before a long calculation](#show-a-paragraph-before-a-long-calculation) says when.
 - **Text can be a string, a character, an array of characters or a span,** such as a part of an array from `AsSpan`.
   All of them give the same result, and the writer copies the text before the call returns. You can write text in pieces
   of any size. A `\r\n` ends one line, even if its two characters are in different calls.
@@ -549,6 +550,11 @@ Open the page in a browser. The path is also a link, if the terminal supports li
 the file to your own computer first. The path stays on one line, even on a narrow terminal, so that you can copy it. The
 writer never opens the page.
 
+If the output has no links and cannot show the path exactly, the text has an address such as
+`file:///home/zo%C3%AB/x.html` instead. This happens if the encoding lacks a character of the path. A browser opens the
+address, and in .NET `new Uri(address).LocalPath` gives the path. A page on a Windows network share has no such address,
+so its path can then show `?` for a character.
+
 **In Visual Studio Code,** the link opens the HTML source of the page in an editor. To see the figure, choose **Open in
 Integrated Browser** above the source, or paste the path into a browser.
 
@@ -650,7 +656,9 @@ Warning: The sample is small.
 The page in `report.html` has `Findings` and then `Checks`, each with one heading.
 
 - **Any writer takes the report.** Call `Write` with it, as with any other value, in the function that you give to `Save`.
-- **The live view shows a line as soon as the line ends.** To show something only there, write to `live` itself.
+- **At a terminal, the live view shows a line as soon as the line ends.** For another live writer, see
+  [the next part](#show-a-paragraph-before-a-long-calculation). To show something only in the live view, write to `live`
+  itself.
 - **A section with no content appears nowhere,** so you can add every section at the start.
 - **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
 - **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
@@ -658,6 +666,70 @@ The page in `report.html` has `Findings` and then `Checks`, each with one headin
 - **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
 - **If the live writer throws an error for a block,** the document does not get that block either.
 - **After you dispose of `live`,** the sections still take content, and only the document gets it.
+
+### Show a paragraph before a long calculation
+
+A writer does not give all its text to the output at once. The format decides how long the writer keeps it:
+
+| What the program wrote | Text and terminal | Markdown and HTML |
+| --- | --- | --- |
+| Part of a line | Keeps it | Keeps it |
+| A complete line | Writes it | Keeps it until the paragraph ends |
+| The end of the paragraph | Writes it | Writes it |
+
+`EndParagraph()` ends the line and the paragraph. The output can have a buffer too, as a `StreamWriter` does, so flush it
+afterwards:
+
+```csharp
+using var output = new StreamWriter("progress.md");
+using var page = new MarkdownContentWriter(output);
+
+page.WriteLine("The data has 3 rows.");
+page.Write("The fit starts now.");
+page.EndParagraph();
+output.Flush();
+
+// The fit runs here, and a reader of the file can already see the first paragraph.
+
+page.Write("The fit is complete.");
+```
+
+```fsharp
+open System.IO
+
+do
+    use output = new StreamWriter("progress.md")
+    use page = new MarkdownContentWriter(output)
+
+    page.WriteLine "The data has 3 rows."
+    page.Write "The fit starts now."
+    page.EndParagraph()
+    output.Flush()
+
+    // The fit runs here, and a reader of the file can already see the first paragraph.
+
+    page.Write "The fit is complete."
+```
+
+The file `progress.md` then has this text:
+
+```markdown
+The data has 3 rows.\
+The fit starts now.
+
+The fit is complete.
+```
+
+- **If no paragraph is open, `EndParagraph()` does nothing.** You can call it before every long step.
+- **`WriteLine()` ends the paragraph if the current line is empty.** Otherwise it ends only the line, and a second call
+  ends the paragraph.
+- **To flush the output alone never changes the document.** An open line or paragraph stays open, and the writer still
+  keeps it. So a writer has no `Flush` of its own. To show all the text, it would have to end your paragraph.
+- **In a report, call `EndParagraph()` on the section,** and flush the output of the live writer.
+- **Before you write a message to `live` itself,** end the paragraph of the section. Then end the message with
+  `live.EndParagraph()` before you return to the section. In another order, the end of the section's paragraph can split
+  your message in two.
+- **`Save` shows nothing until your function returns,** so the example makes the writer itself.
 
 ### Delete the images of an earlier report
 

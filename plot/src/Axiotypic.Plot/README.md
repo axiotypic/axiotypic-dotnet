@@ -31,7 +31,7 @@ var panel = Plots.Points(x, y)
 var figure = Figure.Single(panel).WithTitle("Response by dose");
 
 // The same layers, without the short call.
-var points = Mark.Points(Column.Copy(x), Column.Copy(y));
+var points = Mark.Points(x, y);
 var same = Panel.Create(points, line).Equals(Plots.Points(x, y).Add(line)); // true
 ```
 
@@ -57,7 +57,7 @@ let figure =
     |> Figure.withTitle "Response by dose"
 
 // The same layers, without the short call.
-let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
+let points = Mark.points x y
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
@@ -954,16 +954,23 @@ fraction text, or with `Values<double>` for an approximation. `SourceRows` lists
 `UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density. If no observation
 falls inside the edges, the table has no columns or source groups. The lists of outside and omitted rows remain available.
 
-`Plots.Counts` keeps the declared order and includes zero counts. With no declared categories it uses the first
-appearance of each value. Blank or repeated category labels give `InvalidData`. Counts and histograms reject missing
-values. To omit them, pass a column and `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists
-them in `OmittedRows`.
+For a panel in one call, use `Plots.Histogram(values, bins, scale)` or `Plots.histogram bins scale values`.
+
+`Plots.Counts` and `Mark.Counts` take an array, a column or a series. A series, or a column made from one, keeps its
+declared order and includes zero counts. With no declared categories, as in an array, the order is the first appearance
+of each value. Blank or repeated category labels give `InvalidData`.
+
+Counts and histograms reject missing values. To omit them, pass a column and `MissingValues.Omit` to `Counts` or
+`Histogram`. The table then lists them in `OmittedRows`.
+
+In F#, `countsArray` takes an array and `countsColumn` takes a column in both `Plots` and `Mark`. `Plots.counts` takes a
+series, but `Mark.counts` takes a column, like `Mark.countsColumn`.
 
 ### Read counts from the axis
 
 Plot places automatic ticks at whole numbers on a count axis. Counts of 2 and 1 give 0, 1 and 2. The rule
-applies when every layer on the axis comes from `Mark.Counts`, `Plots.Counts` or `Mark.Histogram` with
-`HistogramScale.Count`. If you [choose the ticks](#choose-numeric-ticks), Plot uses your positions instead.
+applies when every layer on the axis comes from `Counts`, or from `Histogram` with `HistogramScale.Count`. If you
+[choose the ticks](#choose-numeric-ticks), Plot uses your positions instead.
 
 - **Other layers.** One layer of another kind brings back the usual ticks, which can be decimals. That includes a
   `Mark.RuleY`, but not a `Mark.RuleX`, which has no height. Densities, cumulative shares and `Mark.Bars` always have the
@@ -1755,7 +1762,8 @@ let panel = Plots.lineColumns x y |> Panel.withX Axis.category
 ```
 
 In C#, `Plots.Points` and `Plots.Line` each take two arrays, two columns or two series. F# has a function for each,
-such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`.
+such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`. `Mark` makes a layer from the same arrays or columns,
+with the same names. For a series, pass `Column.FromSeries(series)`.
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write

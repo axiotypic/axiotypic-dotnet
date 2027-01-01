@@ -69,9 +69,9 @@ public sealed class Expr
     }
 
     // Copies a node, so that code that reads the operation of a value finds the same one.
-    private Expr(Expr value, Expr source, Dimension? names)
+    private Expr(Expr value, Expr? source, Dimension? names, Dimension? dimension)
     {
-        Dimension = value.Dimension;
+        Dimension = dimension;
         Operation = value.Operation;
         Process = value.Process;
         Multivariate = value.Multivariate;
@@ -101,7 +101,8 @@ public sealed class Expr
     /// <summary>Gets the value for the group of each row. The result has one element per row.</summary>
     /// <remarks>
     /// This is <see cref="Functions.ByRow"/>. It needs values with one element per group, such as
-    /// <see cref="Model.ParameterBy"/> declares, and the grouping that declared them or a <c>Map</c> of it to other rows.
+    /// <see cref="Model.ParameterBy(string, RealDistribution, GroupIndex)"/> declares, and the grouping that declared them
+    /// or a <c>Map</c> of it to other rows.
     /// </remarks>
     /// <param name="groups">The group of each row.</param>
     /// <exception cref="ArgumentNullException">The grouping is null.</exception>
@@ -177,10 +178,13 @@ public sealed class Expr
         ? (_left, _right) : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
-    internal Expr WithNames(Dimension names) => new(this, this, names);
+    internal Expr WithNames(Dimension names) => new(this, this, names, Dimension);
 
     /// <summary>Returns this value with the names that another expression has for the same elements.</summary>
-    internal Expr WithNamesOf(Expr source) => new(this, source, null);
+    internal Expr WithNamesOf(Expr source) => new(this, source, null, Dimension);
+
+    /// <summary>Returns this value without groups or element names, for a result that has only its own.</summary>
+    internal Expr WithoutDimension() => new(this, null, null, null);
 
     // Element names stay on the parameter. Only groups pass from an expression to the next one.
     internal Dimension? Dimension { get; }

@@ -40,6 +40,7 @@ var results = new ResultWriter<FileCount[]>
         EmptyText = "There are no files.",
     }),
     Json = CounterJson.Default.FileCountArray,
+    Files = SavedFiles.Never,
 };
 var sentences = new ResultWriter<FileCount[]>
 {
