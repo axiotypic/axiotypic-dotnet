@@ -98,6 +98,10 @@ public class CollectionOutputOptions
     /// <see cref="Decimal32"/>, <see cref="Decimal64"/>, <see cref="Decimal128"/>, <see cref="Complex"/> and
     /// <see cref="Complex{T}"/>, and the nullable form of each numeric type. Only the declared type counts. Enums,
     /// <see cref="char"/>, and numbers in a collection of <see cref="object"/> stay quoted.
+    /// <para>
+    /// Also set <see cref="NullText"/> to text that is not empty, such as <c>"null"</c>. Otherwise a missing number writes
+    /// nothing, and a collection that holds only one looks empty.
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">This is <see cref="Default"/>.</exception>
     public bool RecognizeAllNumericTypes
@@ -173,10 +177,14 @@ public class CollectionOutputOptions
     /// default is <see langword="false"/>.
     /// </summary>
     /// <remarks>
-    /// If the collection can give its count without being enumerated, the marker says how many items are left, as in
-    /// <c>[1,2,... (3 more)]</c>. There is no marker if none are left. For any other sequence that reaches the limit, the
-    /// marker is <c>... (limit reached)</c>. It may have no more items, because the writer never reads past the limit to
-    /// find out.
+    /// For an array, a collection type from <see cref="System.Collections.Generic"/>, or a list, value set or value
+    /// dictionary from this library, the marker says how many items are left, as in <c>[1,2,... (3 more)]</c>. There is no
+    /// marker if none are left.
+    /// <para>
+    /// For any other sequence that reaches the limit, the marker is <c>... (limit reached)</c>. This includes the result of
+    /// a LINQ query, a class derived from one of those types, and a wrapper around another collection. It may have no more
+    /// items. The writer does not look, because even the count of a lazy collection can evaluate items past the limit.
+    /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">This is <see cref="Default"/>.</exception>
     public bool ShowTruncation

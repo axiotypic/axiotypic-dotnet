@@ -374,7 +374,6 @@ public sealed class CollectionWriterTests
         int[] items = [1, 2, 3];
 
         Assert.Equal(expectedItems, CollectionWriter.WriteToString(items, options));
-        Assert.Equal(expectedItems, CollectionWriter.WriteToString(new ReadOnlyCount(items), options));
         Assert.Equal(expectedEntries, CollectionWriter.WriteToString(items.ToDictionary(i => i), options));
     }
 
@@ -410,6 +409,55 @@ public sealed class CollectionWriterTests
             {
                 yield return new(item, item);
             }
+        }
+    }
+
+    [Fact]
+    public void WriteToString_CountsCollectionsThatHoldTheirItems()
+    {
+        var options = new CollectionOutputOptions { MaximumCount = 1, ShowTruncation = true };
+        int[] items = [1, 2, 3];
+        var pairs = items.ToDictionary(i => i);
+
+        IEnumerable<int>[] lists =
+        [
+            items, new List<int>(items), new LinkedList<int>(items), new Queue<int>(items), new Stack<int>([3, 2, 1]), new HashSet<int>(items),
+            new SortedSet<int>(items), new ListCollection<int>(items), new ReadOnlyListCollection<int>(items), new ValueCollection<int>(items),
+            new ReadOnlyValueCollection<int>(items), new ValueSet<int>(items), new ReadOnlyValueSet<int>(items),
+        ];
+        IEnumerable<KeyValuePair<int, int>>[] dictionaries =
+        [
+            pairs, new OrderedDictionary<int, int>(pairs), new SortedDictionary<int, int>(pairs), new SortedList<int, int>(pairs),
+            new ValueDictionary<int, int>(pairs), new ReadOnlyValueDictionary<int, int>(pairs), new ReadOnlySortedValueDictionary<int, int>(pairs),
+        ];
+
+        Assert.All(lists, list => Assert.Equal("[1,... (2 more)]", CollectionWriter.WriteToString(list, options)));
+        Assert.All(dictionaries, entries => Assert.Equal("[1:1,... (2 more)]", CollectionWriter.WriteToString(entries, options)));
+        Assert.Equal("""["a",... (1 more)]""", CollectionWriter.WriteToString<object>(new List<string> { "a", "b" }, options));
+    }
+
+    [Theory]
+    [InlineData(0, "[... (limit reached)]")]
+    [InlineData(1, "[1,... (limit reached)]")]
+    public void WriteToString_DoesNotAskOtherCollectionsForTheirCount(int maximumCount, string expected)
+    {
+        var options = new CollectionOutputOptions { MaximumCount = maximumCount, ShowTruncation = true };
+        var lazy = new LazyCount(Items());
+
+        Assert.Equal(expected, CollectionWriter.WriteToString(lazy, options));
+        Assert.Equal(expected, CollectionWriter.WriteToString(lazy.Select(i => i), options));
+        Assert.Equal(expected, CollectionWriter.WriteToString(new DerivedList { 1, 2 }, options));
+        // LINQ throws an OverflowException when asked for the count of this one.
+        Assert.Equal(expected, CollectionWriter.WriteToString(Enumerable.Range(1, int.MaxValue).Append(0), options));
+
+        IEnumerable<int> Items()
+        {
+            for (var i = 1; i <= maximumCount; i++)
+            {
+                yield return i;
+            }
+
+            throw new InvalidOperationException("The writer read past the limit.");
         }
     }
 
@@ -456,12 +504,27 @@ public sealed class CollectionWriterTests
         return culture;
     }
 
-    private sealed class ReadOnlyCount(int[] items) : IReadOnlyCollection<int>
+    // Its count walks the source, as the count of a MatchCollection does.
+    private sealed class LazyCount(IEnumerable<int> source) : IReadOnlyCollection<int>, ICollection<int>
     {
-        public int Count => items.Length;
+        public int Count => source.Count();
 
-        public IEnumerator<int> GetEnumerator() => ((IEnumerable<int>)items).GetEnumerator();
+        public bool IsReadOnly => true;
+
+        public IEnumerator<int> GetEnumerator() => source.GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public bool Contains(int item) => throw new NotSupportedException();
+
+        public void CopyTo(int[] array, int arrayIndex) => throw new NotSupportedException();
+
+        public void Add(int item) => throw new NotSupportedException();
+
+        public bool Remove(int item) => throw new NotSupportedException();
+
+        public void Clear() => throw new NotSupportedException();
     }
+
+    private sealed class DerivedList : List<int>;
 }

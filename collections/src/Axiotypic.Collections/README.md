@@ -356,15 +356,17 @@ printfn "%s" (CollectionWriter.WriteToString(scores, display)) // [1.5,null,2,..
 ```
 
 - **Limits.** `MaximumCount` limits the number of items. Each item can still be any length. The writer never reads an
-  item past the limit. If a sequence cannot give its count without being enumerated, the marker is
-  `... (limit reached)`, and there may be no more items.
+  item past the limit. It gives the number left for an array, a collection type from `System.Collections.Generic`, or a
+  list, value set or value dictionary from this library. For anything else, such as a LINQ query or a derived class, the
+  marker is `... (limit reached)`, and there may be no more items.
 - **Numbers.** By default, only the primitive number types and `decimal` go without quotes. `RecognizeAllNumericTypes`
   adds nullable numbers and the other .NET number types, such as `Half`, `Int128` and `Decimal64`. Numbers in a
-  collection of `object` keep their quotes.
+  collection of `object` keep their quotes. Set `NullText` too, or a missing number writes nothing.
 - **Decimal commas.** A comma always separates the items. In a culture with a decimal comma, 1.5 and 2.5 become
   `[1,5,2,5]`. Set `FormatProvider` to the invariant culture to avoid this.
 - **Nested collections.** The options do not apply inside an item that is itself a collection. Write each inner
-  collection with the options first, then write the results with `QuoteNonNumericValues` set to `false`.
+  collection with the options first. Then write the results with new options, in which you set only
+  `QuoteNonNumericValues` to `false`. If you reuse the first options, `EscapeText` escapes the inner text twice.
 - **Untrusted text.** Set `EscapeText` to `true`, or escape the text yourself, before you display it in a terminal or
   log. `EscapeText` leaves `NullText` and the numeric types as they are.
 

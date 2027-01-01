@@ -24,6 +24,17 @@ public static class CollectionWriter
 {
     private const int StackBufferLength = 1024;
 
+    // Collections that hold their items, so that reading the count evaluates nothing. Leave out a type that wraps a
+    // collection from the caller, such as Set<T>, because the count of that collection can evaluate its items.
+    private static readonly HashSet<Type> s_countedTypes =
+    [
+        typeof(List<>), typeof(LinkedList<>), typeof(Queue<>), typeof(Stack<>), typeof(HashSet<>), typeof(SortedSet<>),
+        typeof(Dictionary<,>), typeof(OrderedDictionary<,>), typeof(SortedDictionary<,>), typeof(SortedList<,>),
+        typeof(ListCollection<>), typeof(ReadOnlyListCollection<>), typeof(ValueCollection<>), typeof(ReadOnlyValueCollection<>),
+        typeof(ValueSet<>), typeof(ReadOnlyValueSet<>), typeof(ValueDictionary<,>), typeof(ReadOnlyValueDictionary<,>),
+        typeof(ReadOnlySortedValueDictionary<,>),
+    ];
+
     /// <summary>
     /// Renders the elements of <paramref name="collection"/> as a bracketed comma-separated string using <see cref="CollectionOutputOptions.Default"/>.
     /// </summary>
@@ -119,20 +130,28 @@ public static class CollectionWriter
         }
     }
 
-    // Never enumerates the collection, because reading one more item could block, throw or have an effect.
     private static string TruncationMarker<T>(IEnumerable<T> collection, int written)
     {
-        int count;
-        if (collection is IReadOnlyCollection<T> counted)
+        return StoredCount(collection) is not { } count ? "... (limit reached)"
+            : count > written ? string.Create(CultureInfo.InvariantCulture, $"... ({count - written} more)")
+            : "";
+    }
+
+    // The count, if reading it cannot evaluate an item, which could block, throw or have an effect. The Count of a lazy
+    // collection, such as MatchCollection, can evaluate every item, and so can TryGetNonEnumeratedCount. The type must
+    // match exactly, because a derived class can implement the interface again.
+    private static int? StoredCount<T>(IEnumerable<T> collection)
+    {
+        if (collection is Array array)
         {
-            count = counted.Count;
-        }
-        else if (!collection.TryGetNonEnumeratedCount(out count))
-        {
-            return "... (limit reached)";
+            return array.Length;
         }
 
-        return count > written ? string.Create(CultureInfo.InvariantCulture, $"... ({count - written} more)") : "";
+        var type = collection.GetType();
+        return !type.IsGenericType || !s_countedTypes.Contains(type.GetGenericTypeDefinition()) ? null
+            : collection is IReadOnlyCollection<T> readOnly ? readOnly.Count
+            : collection is ICollection<T> mutable ? mutable.Count
+            : null;
     }
 
     private static void AppendEscaped(ref DefaultInterpolatedStringHandler output, string text)
