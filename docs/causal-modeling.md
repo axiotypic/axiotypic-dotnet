@@ -452,7 +452,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `TreatmentAbsent` | `CheckOutcome` | `Fail` | No input holds the treatment, so there is nothing to vary. |
 | `UnknownInput` | `CheckOutcome`, `CheckMechanism` | `Fail` | An input matches no variable, so the mapping cannot be checked. The graph says nothing about it. |
 | `LatentInput` | `CheckAdjustment`, `CheckOutcome`, `CheckMechanism` | `Fail` | A member of a supplied set, or an input, is a variable that the graph declares latent. |
-| `SetMismatch` | `CheckOutcome` after `AdjustFor` | `Fail` | The inputs differ from the set that the researcher declared. The diagnostic lists the differences. |
+| `SetMismatch` | `CheckOutcome` and `BindOutcome` after `AdjustFor`, `BindOutcome` on a checked formula | `Fail` | The inputs differ from the set that the researcher declared or checked. The diagnostic lists the differences. |
 | `OpenBackDoor` | `CheckAdjustment`, `CheckOutcome` | `Fail` | A path with no collider stays open. Such a path enters the treatment. The diagnostic lists observed variables that would block it. |
 | `OpenedCollider` | `CheckAdjustment`, `CheckOutcome` | `Fail` | The diagnostic lists every input that is a collider on the reported open path or descends from one. |
 | `BlockedCausalPath` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input lies on a causal path, so the model holds part of the effect fixed. |

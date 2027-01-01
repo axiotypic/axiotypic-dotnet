@@ -201,6 +201,9 @@ match optimal.Formula with
 | formula -> printfn "%s" (formula.Variables |> Seq.map _.Id |> String.concat ", ") // prior
 ```
 
+To compare two treatment levels with this set, [bind a regression to the formula][bind]. That needs
+`Axiotypic.Causal.Modeling`.
+
 ### Cancel a search
 
 The number of minimal sets can grow exponentially. Use a limit to get a short list. Pass a cancellation token
@@ -637,6 +640,7 @@ first, even if the limit is zero or already reached, and the search checks it at
 token. Paths that you already have stay valid.
 
 [adjustment]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#paths-and-adjustment
+[bind]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md#use-a-checked-adjustment-set
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
 [front-door]: https://doi.org/10.1609/aaai.v38i18.30043
