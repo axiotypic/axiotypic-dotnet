@@ -39,8 +39,11 @@ This page covers the layout of the repository, the checks that CI runs and the t
 
 ## What CI checks
 
-- **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
-  [the tests that the change can affect](#which-tests-a-pull-request-runs), and
+- **Drafts.** A draft runs lint, the Ubuntu x64 build with the code analyzers, and the tests that the change can affect.
+  Workflows that start only for certain files, such as the proofs, run as usual. The other builds, the samples, the
+  packages and the site wait until you mark the pull request as ready for review, and any of them can then fail.
+- **Every pull request that is ready for review.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64),
+  runs [the tests that the change can affect](#which-tests-a-pull-request-runs), and
   [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64,
   except on the sample programs. The other builds also run F# scripts from `docs/`. The
   [site workflow](../.github/workflows/site.yml) builds the [documentation site](../site/README.md) and publishes
