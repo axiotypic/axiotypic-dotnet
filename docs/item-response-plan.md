@@ -20,6 +20,8 @@ that work.
 | How hard is each item, and how well does it tell people apart? | A fit to the answers of many people |
 | Can we compare people who were asked different items? | The same fit. Items that both groups answered link the two. If age or expected ability decides who gets which items, the fit also needs a group for each person. If earlier answers decide, it needs those answers |
 | Does an item belong in the test? | Checks of each item, and of pairs of items that are too alike |
+| Is the assumed curve of ability right? | A check of its shape |
+| Did this person answer as the model says? | A check of each person |
 | Is an item harder for one group of equally able people? | A test of the item between groups |
 | Where on the scale does the test measure well? | Its information at each ability. More information means a smaller standard error |
 | Can we ask fewer items? | An adaptive test, which picks each item from the answers so far |
@@ -610,13 +612,17 @@ check reports. It can also check the graded model. Real answers must come with a
 | Prior for scores | The bank holds it, and it is the same for everyone | People with the same answers get the same score, and an adaptive test agrees with `Score`. One alternative is a normal curve for every bank, whose intervals fit less well when ability is not normal. The other is the curve of each person's group, which has smaller errors but gives two people with the same answers different scores |
 | Check of an item | A score test for the square of ability, with the distance to the best curve as its size | It works when people answered different items, and it found guessing more often in the trial. The alternative is S-X², which many programs offer. It gives false alarms when earlier answers decide which items come next |
 | Check of a pair of items | A score test for an odds ratio of the two answers that is the same at every ability, with the correlation at equal ability as its size | It works when people answered different items, and its p-values were right in the trial even at 0.01%. The alternative is the X² of [Chen and Thissen][chen], which compares each pair with its expected table and which mirt offers |
+| Check of ability | A score test for the two numbers that bend the curve, with the largest distance between the two cumulative curves as its size | It works when people answered different items, and it finds any shape that the fit can estimate. The alternative is to compare the counts of the total scores with the expected counts. That needs people who answered the same items, and it found two populations in 66% of the sets in the trial, against 99% |
+| Check of a person | The log odds of the answers, without the part that ability explains, with the slope of the answers on the log odds as its size. The bank offers it, and not the fit | It needs only the items and the prior, so it works for a new person and a published list. A test with few different items counts every pattern of answers, because several patterns can have the same statistic. A longer test uses the formula of [Barndorff-Nielsen][barndorff] for small samples. Averaging over ability makes the p-values a little cautious, so about 4.6% of people are below 5%. The alternative is a normal curve with the correction of [Snijders][snijders], which the R package PerFit offers. In the trial, a simpler correction of the normal curve gave p-values that were four or more times too small for the most unusual people |
 | Default score | The mean of the posterior | It always exists, but its intervals hold too rarely for extreme people. The alternative is weighted likelihood, which has almost no average error at the extremes and a larger typical error in the middle |
 | Ordered outcomes | One definition of thresholds, shared with the categorical plan | Whichever comes first sets the names. The alternative is two definitions, which users would have to convert |
 
+[barndorff]: https://doi.org/10.1093/biomet/73.2.307
 [chen]: https://doi.org/10.3102/10769986022003265
 [fischer]: https://doi.org/10.1007/978-1-4612-4230-7
 [fox]: https://doi.org/10.1007/978-1-4419-0742-4
 [kachergis]: https://doi.org/10.1044/2022_JSLHR-21-00372
 [makransky]: https://doi.org/10.1044/2015_JSLHR-L-15-0202
 [orlando]: https://doi.org/10.1177/01466216000241003
+[snijders]: https://doi.org/10.1007/BF02294437
 [wang]: https://doi.org/10.1111/jedm.12241

@@ -45,6 +45,7 @@ group       0.0697819  0.00295774  0.183196
 
 Exact SHAP on the Probability scale for 1 query row and 9 reference rows.
 The mean and central 95% credible interval use the posterior weights of the draws.
+Each limit is the first draw where the cumulative weight reaches the percentile (InvertedCdf).
 Some numbers are rounded to 6 significant digits or to a whole number.
 ```
 

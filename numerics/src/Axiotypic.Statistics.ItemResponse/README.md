@@ -387,9 +387,10 @@ below -1.5: 134 people, 0.22 said yes, and the model expects 0.10
   shared items, with both models. In tests of 3 and 4 items it was 4.4% to 5.5%.
 - **A check can miss a problem.** If one person in five guessed one of 20 items, the check found it in 42% of the sets of
   500 people, and in 95% of the sets of 2,000.
-- **If many items fail, look at ability first.** A normal curve for abilities that are far from normal makes good items
-  look bad. We simulated 1,500 people with exponential ability and 20 good items. The check flagged 85% of the items
-  after a normal fit, and 15% after a fit with an [estimated shape](#check-the-result-with-another-shape-of-ability).
+- **If many items fail, [look at ability](#look-at-the-shape-of-ability) first.** A normal curve for abilities that are
+  far from normal makes good items look bad. We simulated 1,500 people with exponential ability and 20 good items. The
+  check flagged 85% of the items after a normal fit, and 15% after a fit with an [estimated
+  shape](#check-the-result-with-another-shape-of-ability).
 
 The library removes no items. Before you drop one, read the question and look at who answered it.
 
@@ -471,6 +472,159 @@ ball and milk: an extra correlation of -0.12, with a p-value of 0.00065 (0.009 a
   0.69 and the truth 0.63.
 
 If two items are alike, keep one of them, or join them into one item with your own rule. The library does neither.
+
+### Look at the shape of ability
+
+The fit assumes that ability follows a normal curve. Two populations that are far apart break that rule, such as children
+who have and have not started school. A wrong curve changes how often each total score comes up. It also makes good items
+look bad. `CheckAbility` asks whether the normal curve is right. Like the other checks, it needs the answers that you
+fitted, and the groups if the fit has them.
+
+In this example, three children in ten come from a population with a higher ability:
+
+```csharp
+var twoAges = AbilityPrior.Mixture(weights: [0.3, 0.7], means: [1.4, -0.6], standardDeviations: [0.4, 0.4]);
+var mixed = bank.WithPrior(twoAges).Simulate(people: 2_000, seed: 42);
+
+var normalFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter).GetFitOrThrow();
+Console.WriteLine(normalFit.CheckAbility(mixed));
+Console.WriteLine(normalFit.CheckItems(mixed).Count(check => check.PValue < 0.05));  // 5
+
+var bentFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter, AbilityShape.Estimated).GetFitOrThrow();
+Console.WriteLine(bentFit.CheckItems(mixed).Count(check => check.PValue < 0.05));    // 1
+```
+
+```fsharp
+let showWrongCurves (fit: ItemFit) (answers: ItemResponses) =
+    for check in fit.CheckAbility answers do
+        if check.PValue < 0.05 then
+            printfn "%O" check
+```
+
+```text
+Ability       Assumed share  Estimated share
+------------  -------------  ---------------
+below -1.5            0.067             0.01
+-1.5 to -0.5          0.242            0.411
+-0.5 to 0.5           0.383            0.273
+0.5 to 1.5            0.242            0.192
+above 1.5             0.067            0.115
+
+2000 people. The gap is 0.152. The p-value is 9.9E-15.
+```
+
+With the normal curve, five of the eight good items look bad. With an estimated shape, one does.
+
+- **The gap says how wrong the curve is.** Take any ability, and compare the share of people below it under the normal
+  curve with the share that the answers suggest. The gap is the largest difference. Here it is 0.15, and in the
+  population that we simulated it is 0.17.
+- **The ranges say where the curve is wrong.** They are in standard deviations from the mean. Here almost nobody is far
+  below the mean, and more people than expected are far above it.
+- **The p-value says whether it can be chance.** Read both numbers, because chance alone gives a gap too. In sets of 500
+  people with normal ability and 20 items, the average gap was about 0.025. With 1,000 people and 8 items it was 0.04.
+- **The gap is an estimate.** It comes from a second fit with an [estimated
+  shape](#check-the-result-with-another-shape-of-ability), and two bends cannot follow every curve. We simulated 500
+  people and 20 items. For two populations the average was 0.085 and the truth 0.081. For exponential ability it was
+  0.124 and the truth 0.159. In a test of 8 items, small gaps come out too large: 0.055 on average for a truth of 0.034.
+- **The gap can be NaN.** This happens if the answers do not settle the second fit. It is common if the normal curve is
+  right. Of the sets with normal ability above, a third had no gap with 20 items, and about 60% had none with 8. There is
+  still a p-value.
+- **The p-value works if people answered different items.** We simulated 1,000 sets of 20 items for 500 people, and
+  1,000 sets of two forms with 1,000 people. Ability was normal. With both models, 4.4% to 5.5% of the sets had a
+  p-value below 0.05. In tests of 4, 5 and 8 items it was 4.0% to 5.8%, and for groups of 500 people it was 4.2% to
+  6.3%. For a group of only 40 people it was 5.4% with the Rasch model and 6.5% with the two-parameter model.
+- **It is less exact if earlier answers choose the later items.** The check does not know that rule. In 2,000 simulated
+  sets of such a test, 7.3% had a p-value below 0.05 with the Rasch model, and 3.4% with the two-parameter model.
+- **A check can miss a problem.** We simulated 500 people with 20 items, where three people in ten came from a higher
+  population. If the two were 3 standard deviations apart, 99% of the sets had a p-value below 0.05. If they were 2
+  apart, about a third did.
+- **A faulty item can set it off.** If one person in five guessed one of 20 items, about 11% of the sets of 2,000 people
+  had a p-value below 0.05. So look at the items too. If one or two stand out, start with them. If many do, start with
+  ability.
+- **With groups, each group has a check.** The answer then is a table with a row for each group, and `Levels` holds the
+  ranges. The gap of a group comes from a fit to the people of that group alone.
+
+If the curve is wrong, fit again with `AbilityShape.Estimated`. If you know who belongs to which population, [name the
+groups](#name-the-groups-if-age-chose-the-items) instead. A fit that already estimated the shape assumed no normal curve,
+so `CheckAbility` throws for it.
+
+### Look at one person's answers
+
+The model says that a person fails hard items sooner than easy ones. Someone who guesses, who gives up halfway or whose
+answer sheet was read wrongly can fail easy items and pass hard ones. The score of that person then means little.
+`CheckPeople` checks each person. It needs only the values of the items and the answers, so it is a method of the bank.
+It works with a published list too, and for a single new person. After a fit, use `fit.Bank`.
+
+In this example, the computer read the answer sheet of one of 500 pupils from the bottom up:
+
+```csharp
+var questions = Enumerable.Range(1, 20).Select(number => $"question {number}");
+var quiz = ItemBank.FromDifficulty(questions, Enumerable.Repeat(1.4, 20),
+    Enumerable.Range(0, 20).Select(place => -1.9 + 0.2 * place));
+var sheets = quiz.Simulate(people: 500, seed: 42).ToDataFrame();
+int[] marks = [.. sheets.Column<int>("answer")];
+Array.Reverse(marks, 6 * 20, 20);  // the seventh pupil
+var marked = ItemResponses.Create(sheets.Column<string>("person"), sheets.Column<string>("item"), Series.Create(marks));
+
+var people = quiz.CheckPeople(marked);
+Console.WriteLine(people.Count(person => person.PValue < 0.05));  // 23
+
+var allowed = PValueAdjustment.BenjaminiHochberg([.. people.Select(person => person.PValue)]);
+foreach (var (person, value) in people.Zip(allowed).Where(person => person.Second < 0.05))
+{
+    Console.WriteLine($"{person} ({value:G2} after the adjustment)");
+}
+```
+
+```fsharp
+let showUnusual (bank: ItemBank) (answers: ItemResponses) =
+    for person in bank.CheckPeople answers do
+        if person.PValue < 0.001 then
+            printfn "%O" person
+```
+
+```text
+23
+person 7: an agreement of -1.29, with a p-value of 7.2E-11 (3.6E-08 after the adjustment)
+```
+
+- **The agreement says how closely the answers follow the difficulty of the items.** It is about 1 on average if the
+  model is right. It is about 0 for someone who tosses a coin, and below 0 for someone who mostly fails the easy items
+  and passes the hard ones.
+- **One person's agreement is rough.** Nine in ten people had a value between 0.5 and 1.4 in simulations of a right
+  Rasch model with 20 items. In a short test the average is a little above 1. It was 1.11 with 5 items.
+- **The p-value says whether it can be chance.** It is how often a person who follows the model would give answers that
+  follow the items this little or less. Answers that follow the items more closely than usual get a value near 1.
+- **A search of many people finds some by chance.** In the example, 23 of the 500 pupils have a p-value below 0.05, and
+  22 of them answered as the model says. So adjust the p-values, as the example does.
+- **The p-values are a little cautious.** Nobody knows the exact ability of a person, so the p-value is an average over
+  the abilities that the answers allow. That makes very small values slightly rarer. We simulated 1,000 sets of 20 items
+  for 500 people, and 1,000 sets of two forms with 1,000 people. The model was right. Of the people, 4.4% to 4.6% had a
+  p-value below 0.05 and not 5%. About 0.1% had one below 0.001. The check treats the values of the items as exact.
+- **Some tests give fewer false alarms, and can also miss more.** In tests of 5 and 8 items, 3.1% to 4.5% of the people
+  had a p-value below 0.05. In a test where earlier answers choose the later items it was 3.4% and 3.5%. In tests that
+  were too easy or too hard for most people it was 1.8% to 3.5%.
+- **A short test gets an exact count.** With up to 16 different items, or a few groups of identical ones, the library
+  counts every pattern of answers that the person could give. In a longer test it uses a formula. In simulations of
+  tests where the formula takes over, a p-value below 0.1 was 0.85 to 1.09 times the exact one.
+- **A check can miss a problem.** We let one person toss a coin in each of 200 sets, or 1,000 for the test of 10 items.
+  The share of them with a p-value below 0.05 depends on the number of items. The first figure is for the Rasch model
+  and the second for the two-parameter model:
+
+  | Items answered by a coin | Found |
+  | --- | --- |
+  | All of 10 | 74% and 79% |
+  | All of 20 | 90% and 94% |
+  | About half of 20 | 61% and 63% |
+  | About a quarter of 20 | 30% and 40% |
+
+- **A value can be NaN.** One answer says nothing about a pattern, and neither do items of equal difficulty. Then there
+  is no p-value. If all the answers of a person are the same, there is a p-value but no agreement.
+- **If many people stand out, look at the items first.** An item with the wrong values makes good answers look unusual.
+
+A small p-value does not say why the answers are unusual. It is no proof that someone cheated or did not try. A pupil who
+missed the first lessons can also fail easy questions and pass hard ones. Look at the answers, and ask. The library
+removes nobody.
 
 ## Save the items
 
@@ -605,6 +759,9 @@ long fit.
 `CheckPairs` took about 30 seconds for the 230,860 pairs of those 680 items on four threads, and about 95 seconds on
 one. A [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md)
 gives the details.
+
+`CheckPeople` took about 33 seconds for 7,633 people with 680 answers each on one thread, and about 9 seconds on four.
+For 20,000 people with 15 answers each it took about 14 seconds on one thread, because it counts every pattern.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.

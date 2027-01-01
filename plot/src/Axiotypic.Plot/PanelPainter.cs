@@ -140,6 +140,7 @@ internal static partial class PanelPainter
         double tickLength,
         FigureStyle style,
         Rgba32 page,
+        Func<string, Path2D> findContours,
         Action<PictureBuilder, string, Rgba32> drawTexts,
         CancellationToken cancellationToken)
     {
@@ -156,7 +157,7 @@ internal static partial class PanelPainter
             // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout. A layer can
             // have any key, also that of a panel. A panel has no slash in its key, so the two names always differ.
             var marks = new PictureBuilder(size);
-            PaintLayer(marks, layer, area, x, y, style, drawTexts, cancellationToken);
+            PaintLayer(marks, layer, area, x, y, style, findContours, drawTexts, cancellationToken);
             builder.DrawPart(marks.Build(), $"{panel.Key}/{layer.Key}");
         }
 
@@ -165,7 +166,7 @@ internal static partial class PanelPainter
 
     private static void PaintLayer(
         PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale? x, PlotScale? y, FigureStyle style,
-        Action<PictureBuilder, string, Rgba32> drawTexts, CancellationToken cancellationToken)
+        Func<string, Path2D> findContours, Action<PictureBuilder, string, Rgba32> drawTexts, CancellationToken cancellationToken)
     {
         var color = Color(layer, style.Theme);
         if (color.A == 0)
@@ -176,6 +177,12 @@ internal static partial class PanelPainter
         if (layer.Kind == MarkKind.Text)
         {
             drawTexts(builder, layer.Key, color);
+        }
+        else if (layer.Source is ContourSource)
+        {
+            // A series color can be too light for text. The labels keep the opacity of their lines.
+            builder.DrawPath(findContours(layer.Key), Stroke(layer, color));
+            drawTexts(builder, layer.Key, Ink(style.Theme) with { A = color.A });
         }
         else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
         {
@@ -234,6 +241,9 @@ internal static partial class PanelPainter
 
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
+
+    /// <summary>Gets the pen for the faint line at each tick.</summary>
+    internal static Pen GridPen(PlotTheme theme) => new(Ink(theme) with { A = GridAlpha }, AxisWidth);
 
     /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
     internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
@@ -381,7 +391,7 @@ internal static partial class PanelPainter
 
         // Without the clip, half the width of a line at a limit would be in the margin.
         var lines = new PictureBuilder(size);
-        lines.DrawPath(path.Build(), new(Ink(theme) with { A = GridAlpha }, AxisWidth));
+        lines.DrawPath(path.Build(), GridPen(theme));
         builder.DrawPicture(lines.Build(), Affine2D.Identity, area);
     }
 
@@ -662,10 +672,15 @@ internal static partial class PanelPainter
     /// <remarks>
     /// The line is cut before anything is rounded. A row can be so far outside the limits that it has no position.
     /// </remarks>
-    private static Path2D MakeLine(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
+    private static Path2D MakeLine(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken) =>
+        MakeLine(layer, layer.Runs.AsSpan(), x, y, cancellationToken);
+
+    /// <summary>Makes the parts of some runs of a line, in the same way.</summary>
+    internal static Path2D MakeLine(
+        PreparedLayer layer, ReadOnlySpan<RowRun> runs, PlotScale x, PlotScale y, CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
-        foreach (var run in layer.Runs)
+        foreach (var run in runs)
         {
             var from = Find(run.Start);
 

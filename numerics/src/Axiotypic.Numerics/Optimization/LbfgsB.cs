@@ -21,10 +21,11 @@ public static partial class LbfgsB
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. A step that reaches the
     /// first bound may also be accepted with a negative slope. If the predicted decrease is
     /// within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, the search judges the step by its
-    /// slopes instead. If the computed loss rises, it also evaluates the midpoint of the step. After
-    /// 100 such steps without progress, it stops with <see cref="SolverStatus.Stagnation"/>. Progress is
-    /// a smaller projected gradient norm, or a fall in the computed loss if it has not risen since that
-    /// norm was last reached.
+    /// slopes instead. Both limits are 2⁻³⁰ once the predicted decrease is at most 2⁻¹⁰ of the decrease
+    /// since the initial point. If the computed loss rises, it also evaluates the midpoint of the step.
+    /// After 100 such steps without progress, it stops with <see cref="SolverStatus.Stagnation"/>.
+    /// Progress is a smaller projected gradient norm, or a fall in the computed loss if it has not risen
+    /// since that norm was last reached.
     /// Non-finite trials cause backtracking.
     /// If a search that uses saved correction pairs fails, the solver drops them and tries once more
     /// from the same point. With no finite bounds, the solver uses <see cref="Lbfgs.Minimize"/>
@@ -130,7 +131,8 @@ public static partial class LbfgsB
                 point[i] = Math.Clamp(point[i], _lower[i], _upper[i]);
             }
 
-            var value = Lbfgs.Evaluate(objective, point, _gradient);
+            var initialValue = Lbfgs.Evaluate(objective, point, _gradient);
+            var value = initialValue;
             var norm = ProjectedNorm(point, _gradient);
             var iterations = 0;
             var evaluations = 1;
@@ -140,7 +142,7 @@ public static partial class LbfgsB
             var stall = new StallCounter(norm);
             while (status is null)
             {
-                if (!BuildTarget(point))
+                if (!BuildTarget(point, options))
                 {
                     if (_count == 0)
                     {
@@ -152,7 +154,7 @@ public static partial class LbfgsB
                     continue;
                 }
 
-                var search = LineSearch(objective, options, point, value, ref evaluations,
+                var search = LineSearch(objective, options, point, value, initialValue - value, ref evaluations,
                     out var nextValue, out var nextNorm, out var hidden);
                 if (search != SolverStatus.Converged)
                 {

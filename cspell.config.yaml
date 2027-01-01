@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
+  - filename: 'bayesian/benchmarks/{FirstMass,TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -96,6 +96,7 @@ words:
   - backtests
   - Bakirov
   - Balakrishnan
+  - Barndorff
   - barycenters
   - Bateman
   - Bateson
@@ -150,6 +151,7 @@ words:
   - cdist
   - Chandrupatla
   - chebyfit
+  - Chernoff
   - chisquare
   - chordality
   - chordless
@@ -289,6 +291,7 @@ words:
   - Forsythe
   - Fournier
   - fprod
+  - Freireich
   - frequentist
   - Fritsch
   - Frobenius
@@ -329,6 +332,7 @@ words:
   - gonnet
   - Gosset
   - gough
+  - gpgsign
   - gpos
   - größe
   - gsub
@@ -421,6 +425,7 @@ words:
   - kahan
   - Kallioinen
   - Kampen
+  - Kaplan
   - KaTeX
   - keepdims
   - kendalltau
@@ -492,6 +497,7 @@ words:
   - logp
   - logpdf
   - logpmf
+  - logrank
   - longley
   - lotka
   - LSMR
@@ -541,6 +547,8 @@ words:
   - mgcv
   - Michaelis
   - michelso
+  - microliter
+  - microliters
   - Milnes
   - minibatch
   - minibatches
@@ -552,6 +560,7 @@ words:
   - mlemodel
   - mnorm
   - Modrák
+  - Moeschberger
   - Molenaar
   - Moler
   - momiq
@@ -581,8 +590,10 @@ words:
   - Nesterov
   - netcore
   - netmc
+  - netsdk
   - netstandard
   - neumaier
+  - Neoverse
   - newbyteorder
   - nextafter
   - Neyman
@@ -680,6 +691,7 @@ words:
   - pointwise
   - pois
   - polychoric
+  - polyfit
   - polyroots
   - polyval
   - Polzer
@@ -753,6 +765,7 @@ words:
   - rescored
   - restext
   - resumable
+  - retstep
   - resvg
   - reweight
   - reweighted
@@ -838,6 +851,7 @@ words:
   - slogdet
   - Smirnov
   - smyth
+  - Snijders
   - snupkg
   - Sobol
   - spearmanr

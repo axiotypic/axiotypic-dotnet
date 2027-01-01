@@ -132,6 +132,18 @@ A fit can need the same work if there are more columns than rows and the penalty
 200 columns, a fit took 0.2 seconds with a penalty of 10⁻¹⁰ and 17 seconds with 10⁻¹³. Pass a cancellation token if you
 try such penalties.
 
+**With thousands of columns, try `Regressors.ElasticNet(penalty, l1Ratio: 0)`.** Ridge is slow with many more columns
+than rows. In one test with 160 rows and 2,000 columns, a fit and prediction took about 9 seconds and allocated 246 MiB.
+That was seven times as long as with 1,000 columns. Fits with penalties from 0.01 to 100 took about as long as each
+other. The elastic net with a ratio of 0 has the [same solution](#set-some-slopes-to-zero), but it stops at a tolerance
+instead of solving exactly. It took less than 0.2 seconds. It does not support row weights, saving or a penalty on the
+intercept.
+
+**Check the difference on new rows.** In that test the targets had a standard deviation of about 1.7. The predictions of
+the two models for the training rows differed by less than 10⁻⁶. For 320 new rows they differed by up to 4 × 10⁻⁶ with a
+penalty of 100, and up to 2 × 10⁻⁴ with 0.01. `ErrorBound` limits the root mean square difference from the exact fit on
+the training rows only.
+
 Ordinary least squares needs linearly independent columns, including the intercept. If you supply the same feature
 twice, only the sum of its two slopes is determined. Ridge can handle such a pair because the penalty favors splitting
 the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
@@ -1168,6 +1180,9 @@ only if they are exactly equal. Apart from ties, another order of the classes on
 **Every class needs a training row.** `Fit` throws `ArgumentException` if a declared class has no row, and the message
 names the class. A row with weight 0 does not count. The model could only guess at such a class.
 
+**Long labels.** A message about a class shows at most 64 characters of its label. If it shortens the label, it adds the
+zero-based position of the class, as in `class 'xx...' at position 2`.
+
 **Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
 class is then its part of the total weight. The score methods below accept weights as their last argument.
 
@@ -1347,6 +1362,14 @@ work if the classifier for two labels accepts them.
 **What is rejected.** The classifier must have a probability threshold of 0.5. Another one would have no effect here, so
 it is an error. Its rule for a tie has no effect either. A class without a training row is an error before the first
 fit. You cannot save the combined model yet.
+
+**If a fit fails.** The call throws an `InvalidOperationException` that names the class. Its inner exception is the
+original error. That one can mention the labels in the first table above, where 1 is the class and 0 is all the others.
+For example, early stopping can hold out every row of a rare class:
+
+```text
+The fit for class 'above' failed: Every row to train on has the label 0, but a classifier needs rows with both labels. A stratified holdout keeps some of each. (Parameter 'targets')
+```
 
 [trees-classes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Trees/README.md#predict-several-classes
 

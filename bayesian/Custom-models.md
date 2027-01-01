@@ -187,10 +187,26 @@ let terms = Functions.Concat(Functions.Log p, Functions.Log(1. - p))
 do! observeLogLikelihoods "toss" terms LikelihoodKind.Probability [| 1.; 0. |]
 ```
 
-Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant.
-The model sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. To
-compare with a binomial model, also pass the trial counts to `ObserveLogLikelihoods`. You can still draw priors.
-Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
+Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant. The model
+sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. You can still draw
+priors. Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
+
+**To compare with a binomial model,** also pass the number of trials in each row. `ModelComparison.Compare` refuses two
+scores whose trial counts differ. Suppose that the first row has 6 successes in 9 trials and the second has 3 in 5.
+There are 84 ways to arrange the first row and 10 ways to arrange the second. The terms need the logarithms of these
+numbers, because the scores of a binomial model include them.
+
+```csharp
+var ways = Expr.Constant([Math.Log(84), Math.Log(10)]);
+var terms = ways + Expr.Constant([6, 3]) * Functions.Log(p) + Expr.Constant([3, 2]) * Functions.Log(1 - p);
+model.ObserveLogLikelihoods("hits", terms, LikelihoodKind.Probability, [6, 3], [9, 5]);
+```
+
+```fsharp
+let ways = Expr.Constant [| log 84.; log 10. |]
+let terms = ways + Expr.Constant [| 6.; 3. |] * Functions.Log p + Expr.Constant [| 3.; 2. |] * Functions.Log(1. - p)
+do! observeLogLikelihoodsWithTrials "hits" terms LikelihoodKind.Probability [| 6.; 3. |] [| 9; 5 |]
+```
 
 **A log probability cannot be above zero,** because a probability is at most one. If you pass `p` instead of
 `Functions.Log(p)`, the fit would multiply the density by exp(p). The model therefore checks every row of
@@ -629,7 +645,8 @@ people recall it at once, and the share then falls at a constant `rate` per day.
 
 `FindBestFit` looks for the highest **log likelihood**, which is the logarithm of the probability of the data. It climbs
 from 32 starting points, which it draws from the priors. A prior also sets the range of its parameter, so `start` stays
-between 0 and 1. The priors have no other effect.
+between 0 and 1. The priors have no other effect. To let them count, [find the peak of the
+posterior](#find-the-peak-of-the-posterior) or sample the model.
 
 The C# examples also need `using static Axiotypic.Statistics.Bayesian.Functions;`. In F#, open the namespaces above and
 `Axiotypic.Statistics.Bayesian.FSharp`, and write `open type Axiotypic.Statistics.Bayesian.Functions`.
@@ -823,6 +840,144 @@ The data do not settle every parameter.
 - **BIC** replaces 2k with k × ln(n), where n is the number of observations. The recall data have five rows but 300
   answers, so say which number you use.
 
+## Find the peak of the posterior
+
+The **posterior** combines the prior with the data. It says how plausible each parameter value is once you have both.
+Stan's [`optimize`][stan-optimize], PyMC's [`find_MAP`][pymc-find-map] and R's [`quap`][quap] look for its peak, which is
+also called the posterior mode or the maximum a posteriori (MAP) estimate. `FindBestFit` looks for another peak, that of
+the probability of the data. The prior matters there only through the range that it allows.
+
+To find the peak of the posterior, climb the log density of a compiled model with
+[`Lbfgs`](../numerics/Optimization.md#l-bfgs). First choose a scale, because the peak of a density depends on it. Suppose
+six of nine tries succeed, and the prior for the chance of success is `Beta(2, 2)`, which favors values near 0.5. There
+are then three answers:
+
+| Method | Estimate | What is highest there |
+| --- | --- | --- |
+| `FindBestFit` | 6/9 = 0.667 | The probability of the data |
+| `Lbfgs`, with the prior added by hand | 7/11 = 0.636 | The posterior density of the chance, as in Stan by default |
+| `Lbfgs`, with the prior in `Parameter` | 8/13 = 0.615 | The posterior density of the log odds, as in Stan with `jacobian = true` |
+
+None of them is wrong. They answer different questions. This program finds all three:
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Numerics.Optimization;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Bayesian.Functions;
+
+var model = new Model();
+var chance = model.Parameter("chance", new Beta(2, 2));
+model.Observe("successes", new Binomial(chance), Response.Binomial([6], 9));
+
+var byHand = new Model();
+var share = Logistic(byHand.FreeParameter("logOdds"));
+byHand.AddLogDensity(Log(share) + Log(1 - share)); // Beta(2, 2), without its constant.
+byHand.Observe("successes", new Binomial(share), Response.Binomial([6], 9));
+
+var fit = model.FindBestFit(new BestFitOptions(Seed: 1)).GetFitOrThrow();
+Console.WriteLine($"Best fit: {fit["chance"].Value:F3}");
+Console.WriteLine($"Peak for the chance: {Peak(byHand):F3}");
+Console.WriteLine($"Peak for the log odds: {Peak(model):F3}");
+
+// Climbs from log odds of zero, and converts the peak to a chance.
+static double Peak(Model model)
+{
+    var target = model.Compile();
+    var search = Lbfgs.Minimize((point, gradient) =>
+    {
+        // Lbfgs looks for the lowest point, so turn the density upside down.
+        var value = target.Evaluate(point, gradient);
+        TensorPrimitives.Negate(gradient, gradient);
+        return -value;
+    }, [0]);
+    return search.Converged ? 1 / (1 + Math.Exp(-search.Point.Span[0]))
+        : throw new InvalidOperationException($"The search stopped with {search.Status}.");
+}
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Numerics.Optimization
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Bayesian.Functions
+
+let model =
+    bayes {
+        let! chance = parameter "chance" (Beta(2., 2.))
+        do! observeSuccesses "successes" (Binomial chance) (Response.Binomial([| 6 |], 9))
+    }
+    |> build
+
+let byHand =
+    bayes {
+        let! logOdds = freeParameter "logOdds"
+        let share = Logistic logOdds
+        do! addLogDensity (Log share + Log(1. - share)) // Beta(2, 2), without its constant.
+        do! observeSuccesses "successes" (Binomial share) (Response.Binomial([| 6 |], 9))
+    }
+    |> build
+
+// Climbs from log odds of zero, and converts the peak to a chance.
+let peak (model: Model) =
+    let target = model.Compile()
+
+    let objective =
+        ObjectiveGradient(fun point gradient ->
+            // Lbfgs looks for the lowest point, so turn the density upside down.
+            let value = target.Evaluate(point, gradient)
+            TensorPrimitives.Negate<float>(gradient, gradient)
+            -value)
+
+    let search = Lbfgs.Minimize(objective, ReadOnlySpan [| 0. |])
+
+    if not search.Converged then failwith $"The search stopped with {search.Status}."
+
+    1. / (1. + exp -search.Point.Span[0])
+
+let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
+let best = fit["chance"]
+printfn $"Best fit: {best.Value:F3}"
+printfn $"Peak for the chance: {peak byHand:F3}"
+printfn $"Peak for the log odds: {peak model:F3}"
+```
+
+Both print:
+
+```text
+Best fit: 0.667
+Peak for the chance: 0.636
+Peak for the log odds: 0.615
+```
+
+**Why the scale matters.** A density is an amount of probability per unit of a scale. The log odds of a chance p are
+ln(p / (1 − p)). They stretch the scale near 0 and 1: from 0.5 to 0.6 is 0.4 units of log odds, but from 0.89 to 0.99 is
+2.5. The same probability then covers more units, so the density there is lower, and the peak moves toward 0.5. The
+factor that accounts for this is called the **Jacobian**. Here it is p(1 − p). The probability of the data is not a
+density of the chance, so a change of scale leaves the best fit where it is.
+
+**How the two models differ.** `Parameter` gives the chance a coordinate without limits, its log odds, and
+[`Evaluate`][compiled-model] includes the Jacobian. `FreeParameter` is a number without limits or a prior. If you convert
+it to a chance yourself, nothing adds the Jacobian, so the peak is that of the density of the chance. If every parameter
+can take any real value, no scale changes, and both ways give the same peak.
+
+For another model, start `Lbfgs` from one value for each coordinate. `target.Parameters` gives their order and the scale
+of each, which you need to convert the peak back.
+
+Before you use a peak:
+
+- **Check it yourself.** This recipe searches from one point and does not check the curvature. `Converged` says only that
+  the slope is close to zero. That is also true at a lower peak, and in a dip between two peaks. `FindBestFit` searches
+  from several points and checks that the log likelihood falls in every direction from the best one.
+- **Do not sample `byHand`.** Without the Jacobian, its draws match a flat prior for the chance and not `Beta(2, 2)`.
+- **Use `Sample` for estimates and intervals.** A peak can be far from the typical values of the posterior, above all
+  with many parameters. Take 100 independent values, each with a standard normal distribution. The peak is at zero for
+  all of them. But the distance from there to a draw, the square root of the sum of the 100 squares, is usually about 10.
+
 ## Execution and validation
 
 [Expressions][expr] support arithmetic, negation, scalar broadcasting, constants and the
@@ -878,6 +1033,9 @@ rejects the position with negative infinity and a NaN gradient. The one exceptio
 [custom-fsharp]: samples/CustomDistribution/CustomDistribution.fsx
 [diffusion]: samples/Diffusion/README.md
 [diffusion-checks]: samples/Diffusion/README.md#how-we-checked-it
+[stan-optimize]: https://mc-stan.org/docs/2_40/reference-manual/optimization.html
+[pymc-find-map]: https://www.pymc.io/projects/docs/en/stable/api/generated/pymc.find_MAP.html
+[quap]: https://github.com/rmcelreath/rethinking/blob/63705e7fffb809f5a90bd2e641803840448bdb16/man/quap.Rd#L5-L26
 [regression]: ../numerics/src/Axiotypic.Statistics.Regression/README.md
 [expr]: src/Axiotypic.Statistics.Bayesian/Expr.cs
 [functions]: src/Axiotypic.Statistics.Bayesian/Functions.cs

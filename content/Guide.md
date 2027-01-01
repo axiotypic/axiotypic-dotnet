@@ -15,6 +15,7 @@ In this guide:
 
 - [Print a data frame](#print-a-data-frame)
 - [Write a report](#write-a-report)
+- [Keep styles and cultures in text](#keep-styles-and-cultures-in-text)
 - [Save a page to a file](#save-a-page-to-a-file)
 - [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
 - [Write a document for Quarto](#write-a-document-for-quarto)
@@ -155,25 +156,112 @@ To change the format, change the class:
 | `MarkdownContentWriter` | Markdown that GitHub and Quarto both read |
 | `HtmlContentWriter` | Part of a web page, or [a complete one](#save-a-page-to-a-file) |
 
-- **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
-  with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
+- **F# uses `WriteFormat`, `WriteLineFormat`, `WriteHeadingFormat` and `options.Format`** where C# uses `Write`,
+  `WriteLine`, `WriteHeading` and `options.Text` with `$"..."`. With the C# names, F# makes the text before the writer sees
+  it, so bold text inside it [loses its style](#keep-styles-and-cultures-in-text).
 - **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. It can also
   hold [an equation](#write-an-equation). For a bold number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in
   C#, or `page.Options.Format` in F#.
 - **`RichText` does not know the culture of the writer.** So in C# a number inside its `$"..."` does not compile, and the
   error says to use `options.Text`. This covers `RichText.Strong($"{mean:F1}")`, a list item, a table heading, a cell, a
   title and a note.
-- **The compiler cannot check every string.** C# makes `$"..." + "..."` and `known ? $"..." : "..."` into a string first,
-  and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one gives
-  `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
+- **The compiler cannot check every string.** C# makes [some of them](#keep-styles-and-cultures-in-text) into a string
+  first, and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one
+  gives `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
 - **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
   heading, a table or any other block also ends the paragraph.
+- **Text can be a string, a character, an array of characters or a span,** such as a part of an array from `AsSpan`.
+  All of them give the same result, and the writer copies the text before the call returns. You can write text in pieces
+  of any size. A `\r\n` ends one line, even if its two characters are in different calls.
+- **A character can also be a value,** which a [formatter](#describe-a-type-that-you-do-not-own) can describe. An array
+  of characters as a value shows only the name of its type, unless it has a formatter. There are two ways to write a
+  value:
+  - **Inside `$"..."`, it stays on the line,** and a line feed shows as `\n`. Use `Write` or `WriteLine` in C#, and
+    `WriteFormat` or `WriteLineFormat` in F#. With `Write $"..."`, F# makes a string first, so a line feed ends the line.
+  - **Cast to `object`, or passed to `box` in F#,** it joins the line if it has no formatter. Content from a formatter
+    starts on its own, as a new paragraph or block.
 - **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
 - **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
-  except `ConsoleContentWriter`, because a string has no terminal.
+  except `ConsoleContentWriter`, because a string has no terminal. For a `$"..."`, see the next section.
 
 The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, an equation and a warning.
 The [TripTimes sample](samples/TripTimes/README.md) writes a data frame, a figure and a regression fit as Markdown.
+
+## Keep styles and cultures in text
+
+A `$"..."` can hold bold text, a link or a number. A writer keeps each style and link, and writes each number in the
+culture of its options, but only if it gets the values. `Render` takes one value of any type, so both languages make a
+`$"..."` into a string before the call. The styles and links are then gone. In C# the numbers have the culture of the
+machine, and in F# the invariant culture.
+
+To keep them, call `options.Text` in C# or `options.Format` in F#. Give the same options to `Render`. This writer uses
+German numbers:
+
+```csharp
+using System.Globalization;
+
+var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+var dose = RichText.Strong("dose");
+var protocol = RichText.Link("protocol", new Uri("https://example.com/protocol"));
+var mean = 1.4567;
+
+var html = HtmlContentWriter.Render(
+    options.Text($"The {dose} in the {protocol} is {mean:F2} mg for ages < 65."), options);
+Console.Out.Write(html);
+```
+
+```fsharp
+open System.Globalization
+
+let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+let dose = RichText.Strong "dose"
+let protocol = RichText.Link("protocol", Uri "https://example.com/protocol")
+let mean = 1.4567
+
+let html =
+    HtmlContentWriter.Render(options.Format $"The {dose} in the {protocol} is {mean:F2} mg for ages < 65.", options)
+Console.Out.Write html
+```
+
+```html
+<p>The <strong>dose</strong> in the <a href="https://example.com/protocol">protocol</a> is 1,46 mg for ages &lt; 65.</p>
+```
+
+In C#, `WriteHeading` takes a `$"..."` as it is. In F#, use `WriteHeadingFormat`. With `WriteHeading`, F# would write
+`The dose is 1.46 mg`, with no bold text.
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out, options);
+page.WriteHeading(1, $"The {dose} is {mean:F2} mg");
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out, options)
+    page.WriteHeadingFormat(1, $"The {dose} is {mean:F2} mg")
+```
+
+```markdown
+# The **dose** is 1,46 mg
+```
+
+The compiler sees some mistakes and not others. The table shows what happens to styles and cultures in the methods for
+each language. In C# those are `Write`, `WriteLine`, `WriteHeading` and `options.Text`. In F# they are `WriteFormat`,
+`WriteLineFormat`, `WriteHeadingFormat` and `options.Format`.
+
+| You pass | In C# | In F# |
+| --- | --- | --- |
+| `$"..."` | Kept | Kept |
+| `$"..." + $"..."` | Kept | Does not compile |
+| `$"..." + "..."` | Lost, with no error | Does not compile |
+| A `$"..."` from a variable with the type `string` | Lost, with no error | Does not compile |
+| `known ? $"..." : $"..."`, or `if known then $"..." else $"..."` | Lost, with no error | Kept |
+| The same with `"..."` as the last part | Lost, with no error | Does not compile |
+
+- **To join or choose text,** make each part with `options.Text` or `options.Format`, such as
+  `known ? options.Text($"{mean:F2} mg") : "none"`.
+- **To let the C# compiler check,** call the F# methods from C#. They take a `FormattableString`, so they refuse every
+  string in the table that C# would lose. Each needs a `$"..."` as it is.
 
 ## Save a page to a file
 
@@ -759,8 +847,9 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 - **Alignment.** A column of numbers, possibly with empty cells, goes to the right. Set `Alignment` to choose.
 - **Digits.** By default, the table rounds `double`, `float` and `Half` values to six significant digits. Below 1E+15 in
   magnitude it rounds at most to a whole number. If rounding would give infinity, the value keeps its digits. The table
-  says when rounding changes a value. Set `Format` on the column to choose another format. A number in a sentence keeps
-  all its digits unless you give a format.
+  says when rounding changes a value. Set `Format` on the column to choose another format, which also
+  [comes before a formatter](#combine-a-format-a-formatter-and-a-culture). A number in a sentence keeps all its digits
+  unless you give a format.
 - **Empty cells.** A `null` leaves the cell empty.
 - **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to treat it like the table of a
   data frame. It then shows at most 100 columns, and fewer if a terminal is too narrow for them.
@@ -939,6 +1028,85 @@ Source: the 2026 trial.
   the last one that you added wins.
 - **Headings.** If you put a heading above the usual content, call `Nest()` on that content to lower its own headings.
 
+### Combine a format, a formatter and a culture
+
+Three things can change the text of a number or a date: a format such as `N2`, a formatter, and the `FormatProvider` in
+the options. Here a formatter replaces the numbers that are missing, and the options ask for German numbers:
+
+```csharp
+using System.Globalization;
+
+var german = new ContentOptions
+{
+    FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+    Formatters = ContentFormatters.Empty.With<double>((number, inner) =>
+        double.IsNaN(number) ? RichContent.Create(new ParagraphBlock("not measured")) : inner.GetContent(number)),
+};
+
+using var page = new ConsoleContentWriter(Console.Out, german);
+page.WriteLine($"Without a format: {1234.5} and {double.NaN}.");
+page.WriteLine($"With a format: {1234.5:N2} and {double.NaN:N2}.");
+```
+
+```fsharp
+open System.Globalization
+
+let german =
+    ContentOptions(
+        FormatProvider = CultureInfo.GetCultureInfo "de-DE",
+        Formatters =
+            ContentFormatters.Empty.With<float>(fun number inner ->
+                if Double.IsNaN number then
+                    RichContent.Create(ParagraphBlock "not measured")
+                else
+                    inner.GetContent number)
+    )
+
+do
+    use page = new ConsoleContentWriter(Console.Out, german)
+    page.WriteLineFormat $"Without a format: {1234.5} and {Double.NaN}."
+    page.WriteLineFormat $"With a format: {1234.5:N2} and {Double.NaN:N2}."
+```
+
+```text
+Without a format: 1234,5 and not measured.
+With a format: 1.234,50 and NaN.
+```
+
+The writer uses the first of these that applies to the value:
+
+1. **The format that you give for this one value,** in `{value:N2}` or as the `Format` of a column. This step needs a value
+   that is an `IFormattable`, such as a number, a date or an `enum`. Any other value ignores the format and goes to the
+   next step. An empty format counts as none, and so does a width alone, as in `{value,8}`.
+2. **A formatter for its type,** the last one added first. `Write(object?)`, `GetContent` and a column without a `Format`
+   start here, because they have no format.
+3. **The content that the value gives itself.**
+4. **Its text.** A number or a date has the form that the `FormatProvider` gives.
+
+The rules in more detail:
+
+- **The culture applies with each of the others.** It sets the form of a number in step 1 and in step 4. A formatter gets
+  it in its options, so use `inner.Text($"{number:N2}")` there, or `inner.Format` in F#, and not `ToString`.
+- **The order of the formatters matters, and not how specific their types are.** A formatter for `object` that you add
+  after one for `double` also gets each `double`. Add the general one first.
+- **A formatter can ask for the usual content of its own value.** Its `inner` options hold every other formatter but not
+  itself, so `inner.GetContent(number)` goes to the formatters before it and then to steps 3 and 4. It never calls the
+  same formatter again.
+- **A string or a `RichText` that you pass to `Write` or `WriteLine` does not go to a formatter.** Each has its own
+  overload, which adds the text as it is. This matters only for a formatter that fits them, such as one for `object` or
+  `string`. To use it, cast the value to `object`, or use `box` in F#. Inside `$"..."` and in a table, they do go to it.
+- **A formatter for `double` replaces the rounding in a table.** The cell shows what the formatter returns, and
+  `inner.GetContent(number)` has all the digits. The note below the table about rounding does not count these cells, or
+  those of a column with a `Format`.
+- **A provider can have only part of a culture.** A `NumberFormatInfo` has no dates, so dates then use the invariant form,
+  such as `2026-12-08`. The culture of the machine is never used.
+- **Content does not use an `ICustomFormatter`.** `string.Format` and `string.Create` ask the provider for one and let it
+  replace the text of any value. Content does not ask. Use `With<T>` to change what a type shows without a format. An
+  `ICustomFormatter` can also act on a format such as `F2`, and a formatter never gets a number that has one. To keep
+  that, make the string first and write it: `page.WriteLine(string.Create(provider, $"{value:F2}"))`. Some types ask for
+  an `ICustomFormatter` in their own `ToString`, such as `Complex` and `Vector2`, and Content passes the provider to them.
+  Their parts can then have its text.
+
 ## Show content in F# Interactive
 
 F# Interactive runs F# code as you type it, and prints each value. By default it shows a data frame as
@@ -994,7 +1162,7 @@ Every writer takes a `ContentOptions` after its output. `Render` takes one after
 
 | Property | Default | What it does |
 | --- | --- | --- |
-| `FormatProvider` | The invariant culture | Chooses the form of numbers and dates. The culture of the machine never matters |
+| `FormatProvider` | The invariant culture | Chooses the form of numbers and dates, also [with a format or a formatter](#combine-a-format-a-formatter-and-a-culture). The culture of the machine never matters |
 | `MaxRows` | 20 | The most rows to show of a data frame. It does not limit a table that you make yourself |
 | `MaxColumns` | 100 | The most columns to show of a data frame, or of another table that has `CanDropColumns` |
 | `MaxDigits` | 6 | The target number of significant digits [in a table](#make-a-table-from-your-own-rows) |

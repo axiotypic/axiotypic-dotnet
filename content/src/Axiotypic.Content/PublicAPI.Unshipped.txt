@@ -9,11 +9,18 @@ Axiotypic.Content.ContentReport
 Axiotypic.Content.ContentReport.AddSection(Axiotypic.Content.RichText! heading) -> Axiotypic.Content.ContentWriter!
 Axiotypic.Content.ContentReport.ContentReport(Axiotypic.Content.RichText! title, Axiotypic.Content.ContentWriter! live) -> void
 Axiotypic.Content.ContentReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ContentWriter.Write(char character) -> void
+Axiotypic.Content.ContentWriter.Write(char[]? text) -> void
+Axiotypic.Content.ContentWriter.Write(System.ReadOnlySpan<char> text) -> void
+Axiotypic.Content.ContentWriter.WriteLine(char character) -> void
+Axiotypic.Content.ContentWriter.WriteLine(char[]? text) -> void
+Axiotypic.Content.ContentWriter.WriteLine(System.ReadOnlySpan<char> text) -> void
 Axiotypic.Content.Equation
 Axiotypic.Content.Equation.Tex.get -> string!
 Axiotypic.Content.EquationBlock
 Axiotypic.Content.EquationBlock.Equation.get -> Axiotypic.Content.Equation!
 Axiotypic.Content.EquationBlock.EquationBlock(string! tex) -> void
+Axiotypic.Content.ContentWriter.WriteHeadingFormat(int level, System.FormattableString! text) -> void
 Axiotypic.Content.MarkdownContentWriter.Callouts.get -> Axiotypic.Content.CalloutForm
 Axiotypic.Content.MarkdownContentWriter.Callouts.init -> void
 Axiotypic.Content.TextRun.Equation.get -> Axiotypic.Content.Equation?

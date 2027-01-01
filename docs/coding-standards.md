@@ -105,7 +105,9 @@ should not be its namespace, set `RootNamespace` in the project, as
 - Test each fast path with input that takes it, and compare it with the slow path.
 - To assert that code allocates nothing, start with `AllocationCounter.Start()` from
   [`eng/test`](../eng/test/AllocationCounter.cs). If the code rents arrays from the shared pool, use
-  `AllocationCounter.Allocated`.
+  `AllocationCounter.Allocated`. Use it too if another test in the project unloads an assembly and the code uses a
+  runtime cache that the unload clears. The comments in that file name these caches. For other code keep the single
+  count, because a median hides an allocation that only the first call makes.
 
 ### Comments
 

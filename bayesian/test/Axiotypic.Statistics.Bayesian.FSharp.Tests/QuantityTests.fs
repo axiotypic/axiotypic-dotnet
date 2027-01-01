@@ -50,6 +50,53 @@ let ``Seq chooses quantities`` () =
     Assert.Equal<string>([ "shift[0]"; "shift[1]" ], rest)
 
 [<Fact>]
+let ``A vector needs an element and a scalar does not`` () =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    model.Parameter("rate", Normal(0., 1.), Dimension("site", [| "A"; "B" |])) |> ignore
+    let fit = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
+
+    let sets: DrawSet list =
+        [ fit; fit.Keep("rate", "mu"); fit.Reweight((fun draw -> 0.3 * draw["mu"]), smooth = false) ]
+
+    for draws in sets do
+        let mu, rate = draws["mu"], draws["rate"]
+        Assert.Equal(mu.Summary(element = 0), mu.Summary())
+        Assert.Equal(mu.Summary(0, 0.8), mu.Summary(level = 0.8))
+        Assert.Equal<double>(mu.Draws 0, mu.Draws())
+        Assert.Equal(mu.Quantile(0.5, 0), mu.Quantile 0.5)
+        Assert.Equal(mu.Probability((fun x -> x > 0.), 0), mu.Probability(fun x -> x > 0.))
+        Assert.Equal(mu.ShortestInterval(element = 0), mu.ShortestInterval())
+        Assert.Equal(rate.ShortestInterval(0.9, 1), rate.ShortestInterval(element = 1))
+
+        Assert.Throws<ArgumentOutOfRangeException>("level", (fun () -> mu.ShortestInterval 0 |> ignore)) |> ignore
+
+        let refuses (call: unit -> obj) = Assert.Throws<InvalidOperationException>(call >> ignore) |> ignore
+        refuses (fun () -> rate.Summary())
+        refuses (fun () -> rate.Summary(level = 0.8))
+        refuses (fun () -> rate.Draws())
+        refuses (fun () -> rate.ByChain())
+        refuses (fun () -> rate.Quantile 0.5)
+        refuses (fun () -> rate.Probability(fun x -> x > 0.))
+        refuses (fun () -> rate.ShortestInterval())
+        refuses (fun () -> rate.ShortestInterval 0.8)
+        refuses (fun () -> rate.ShortestInterval 0)
+        refuses (fun () -> rate.ProbabilityPrecision(fun x -> x > 0.))
+        refuses (fun () -> rate.QuantilePrecision 0.5)
+        refuses (fun () -> rate.StandardDeviationPrecision())
+
+        let second = draws.GetQuantity("rate", "B")
+        Assert.Same(second, draws.GetQuantity("rate", 1))
+        Assert.Same(draws.GetQuantity "mu", draws.Quantities |> Seq.find (fun q -> q.Name = "mu"))
+        Assert.Equal(rate.Summary 1, second.Summary())
+        Assert.Equal(rate.Summaries()[1], second.Summary 0.9)
+        Assert.Equal(rate.Quantile(0.5, 1), second.Quantile 0.5)
+        Assert.Equal(rate.Probability((fun x -> x > 0.), 1), second.Probability(fun x -> x > 0.))
+        Assert.Throws<Collections.Generic.KeyNotFoundException>(fun () -> draws.GetQuantity("rate", "C") |> ignore)
+        |> ignore
+        Assert.Throws<ArgumentException>(fun () -> draws.GetQuantity "rate" |> ignore) |> ignore
+
+[<Fact>]
 let ``A sequence and a variable print the same summary table`` () =
     let model = Model()
     model.Parameter("rate", Beta(1., 1.), Dimension("site", [| "A"; "B" |])) |> ignore
@@ -62,9 +109,14 @@ let ``A sequence and a variable print the same summary table`` () =
     Assert.Equal(printed, draws["rate"].Summaries(level = 0.9).ToString())
     Assert.Equal("rate[A]", table[0].Name)
     Assert.Equal(2, table.ToDataFrame().Rows.Count)
+    Assert.Equal(Nullable 0.9, table[0].IntervalLevel)
+    Assert.Equal(Nullable SummaryInterval.Central, table[0].IntervalKind)
+    Assert.Equal(Nullable Axiotypic.Statistics.QuantileMethod.Linear, table[0].QuantileMethod)
 
     let options = SummaryOptions(0.8, SummaryInterval.Shortest)
     let shortest = selected.Summary(options)
+    Assert.Equal(Nullable SummaryInterval.Shortest, shortest[0].IntervalKind)
+    Assert.False(shortest[0].QuantileMethod.HasValue)
     Assert.Equal(draws.Summary(options).ToString(), shortest.ToString())
     Assert.Equal(draws["rate"].Summaries(options).ToString(), shortest.ToString())
     let token = TestContext.Current.CancellationToken
@@ -78,8 +130,8 @@ let ``A sequence and a variable print the same summary table`` () =
     Assert.Equal<ElementSummary>(table, selected.Summary(token))
     Assert.Equal<ElementSummary>(table, selected.Summary(level = 0.9, cancellationToken = token))
     Assert.Equal<ElementSummary>(shortest, selected.Summary(options = options, cancellationToken = token))
-    Assert.Equal(variable.Summary(), variable.Summary(0, 0.9, token))
-    Assert.Equal(variable.Summary(level = 0.8), variable.Summary(0, 0.8, token))
+    Assert.Equal(variable.Summary 0, variable.Summary(0, 0.9, token))
+    Assert.Equal(variable.Summary(element = 0, level = 0.8), variable.Summary(0, 0.8, token))
     Assert.Equal(variable.Summary(1), variable.Summary(element = 1, level = 0.9, cancellationToken = token))
     Assert.Equal(variable.Summary(Unchecked.defaultof<int>), table[0])
     let interval = draws["rate"].ShortestInterval(0.8, 1)

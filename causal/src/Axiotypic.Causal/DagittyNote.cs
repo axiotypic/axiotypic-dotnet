@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Causal;
 
-/// <summary>A drawing instruction that <see cref="Dagitty.Read"/> did not keep.</summary>
+/// <summary>A drawing instruction that the DAGitty reader did not keep.</summary>
 public sealed class DagittyNote
 {
     internal DagittyNote(int line, int column, string message)

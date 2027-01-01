@@ -19,43 +19,44 @@ internal static class Versions
     private static readonly Settings s_fit = new(500, 500, 0.9);
 
     /// <summary>Writes a table of new divided by old, and returns the exit code: 2 when there is no such commit.</summary>
-    internal static int Compare(string directory, string commit, Selection selection, int pairs, double limit, TextWriter output)
-    {
-        using var old = OldVersion.Build(directory, commit);
-        if (old is null)
+    internal static int Compare(string directory, string commit, Selection selection, int pairs, double limit, TextWriter output) =>
+        OldVersion.Compare(directory, commit, "model", old =>
         {
-            return 2;
-        }
-
-        var data = Path.GetTempFileName();
-        try
-        {
-            File.WriteAllText(data, JsonSerializer.Serialize(Datasets.Create(directory)));
-            return VersionTable.Write((old.Commit, Machine.Commit(directory)), "model",
-                ["Time per gradient", "Time per step of a fit", "Steps per effective draw"], selection.Names, pairs, limit,
-                model => Measure(model, data, old.Program, selection.Parts, pairs), output);
-        }
-        finally
-        {
-            File.Delete(data);
-        }
-    }
+            var data = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(data, JsonSerializer.Serialize(Datasets.Create(directory)));
+                return VersionTable.Write((old.Commit, Machine.Commit(directory)), "model",
+                    ["Time per gradient", "Time per step of a fit", "Steps per effective draw"], selection.Names, selection.Parts,
+                    pairs, limit, (model, parts, firstPair) => Measure(model, data, old.Program, parts, firstPair, pairs), output);
+            }
+            finally
+            {
+                File.Delete(data);
+            }
+        }, output);
 
     /// <summary>Returns the ratios of each column of the table.</summary>
     /// <exception cref="InvalidDataException">The two versions disagree on a gradient, or a sampler did not move.</exception>
-    private static Ratios[] Measure(string model, string data, string program, string[] parts, int pairs)
+    private static Ratios[] Measure(string model, string data, string program, string[] parts, int firstPair, int pairs)
     {
         var reference = new AxiotypicEngine(model, JsonElement.Parse(File.ReadAllText(data)).GetProperty(model));
         var points = reference.Points(8, posterior: false);
         string[] parameters = [.. reference.Parameters.Select(p => p.Name)];
-        Ratios[] ratios = [new("time per gradient", []), new("time per step", []), new("steps per effective draw", [])];
-        for (var pair = 0; pair < pairs; pair++)
+        Ratios[] ratios =
+        [
+            new("gradients", "time per gradient", []),
+            new("fits", "time per step", []),
+            // The seeds of one run are too few to tell a real change of this from chance. See the README.
+            new("fits", "steps per effective draw", [], CanFail: false),
+        ];
+        for (var pair = firstPair; pair < firstPair + pairs; pair++)
         {
             // New processes for each pair, because the memory layout and the choices of the JIT differ between processes.
             using var old = Start("old", program);
             using var latest = Start("new", Environment.ProcessPath!);
             WorkerEngine[] order = pair % 2 == 0 ? [old, latest] : [latest, old];
-            if (pair == 0 && old.Evaluate(points).Zip(latest.Evaluate(points), (a, b) => a.GradientGap(b)).Max() > 1e-8)
+            if (pair == firstPair && old.Evaluate(points).Zip(latest.Evaluate(points), (a, b) => a.GradientGap(b)).Max() > 1e-8)
             {
                 throw new InvalidDataException("different gradients");
             }

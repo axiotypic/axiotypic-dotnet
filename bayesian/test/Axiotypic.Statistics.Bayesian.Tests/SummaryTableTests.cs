@@ -79,7 +79,7 @@ public sealed class SummaryTableTests
         Assert.Equal(["-", "-", "-"], columns[^3..]);
 
         var shortest = weighted.Summaries(new SummaryOptions(0.5, SummaryInterval.Shortest), token);
-        Assert.Equal(row with { Upper = 0 }, Assert.Single(shortest));
+        Assert.Equal(row with { Upper = 0, IntervalKind = SummaryInterval.Shortest, QuantileMethod = null }, Assert.Single(shortest));
         Assert.StartsWith("50% shortest interval", shortest.ToString(), StringComparison.Ordinal);
         Assert.Contains("lower  upper", shortest.ToString(), StringComparison.Ordinal);
         Assert.Equal(row, Assert.Single(weighted.Summaries(0.5, token)));
@@ -166,11 +166,17 @@ public sealed class SummaryTableTests
         var table = new SummaryTable([row], new SummaryOptions());
         var frame = table.ToDataFrame();
         Assert.Equal(["name", "mean", "standardDeviation", "lower", "upper", "monteCarloStandardError",
-            "effectiveSampleSize", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "rankNormalizedRHat"],
+            "effectiveSampleSize", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "rankNormalizedRHat",
+            "intervalLevel", "intervalKind", "quantileMethod"],
             frame.Select(column => column.Name));
         Assert.Equal("x", ((Series<string>)frame[0])[0]);
         Assert.Equal([Math.PI, 1.2, -9, 10, 1.2 / Math.Sqrt(40.2), 40.2, 1.01, 34.5, double.NaN, 1.001],
-            frame.Skip(1).Cast<Series<double>>().Select(column => column[0]));
+            frame.Skip(1).Take(10).Cast<Series<double>>().Select(column => column[0]));
+
+        // No one said how the limits of this row were chosen.
+        Assert.True(double.IsNaN(((Series<double>)frame["intervalLevel"]!)[0]));
+        Assert.True(((Series<NaValue<string>>)frame["intervalKind"]!)[0].IsNa);
+        Assert.True(((Series<NaValue<string>>)frame["quantileMethod"]!)[0].IsNa);
         ((Series<double>)frame["mean"]!)[0] = 0;
         Assert.Equal(Math.PI, table[0].Mean);
     }

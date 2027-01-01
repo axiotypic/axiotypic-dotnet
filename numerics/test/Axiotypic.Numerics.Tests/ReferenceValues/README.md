@@ -40,6 +40,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `false_discovery.py` | `false_discovery.json` | [P-values adjusted](../../../src/Axiotypic.Statistics/README.md#adjust-p-values-for-several-tests) with the methods of Benjamini and Hochberg and of Benjamini and Yekutieli, which fractions calculate from the definitions. It stops if SciPy disagrees. |
 | `kruskal_wallis.py` | `kruskal_wallis.json` | The [Kruskal-Wallis test](../../../src/Axiotypic.Statistics/README.md#compare-several-samples-by-rank), with the statistic from fractions and the p-value from mpmath with 50 digits. It stops if SciPy disagrees. |
 | `welch_test.py` | `welch_test.json` | [Welch's test](../../../src/Axiotypic.Statistics/README.md#compare-the-means-of-several-samples) of several means, with the statistic and the degrees of freedom from fractions and the p-value from mpmath with 50 digits. It stops if SciPy disagrees. |
+| `survival.py` | `survival.json` | [Survival curves](../../../src/Axiotypic.Statistics/README.md#survival-curves) with Greenwood's standard errors and medians, and the [log-rank test](../../../src/Axiotypic.Statistics/README.md#compare-survival-between-groups), from fractions, with square roots and p-values from mpmath with 50 digits. It stops if SciPy or NumPy disagrees. See [the trial and the tolerances](#survival-times). |
 | `rank_tests.py` | `rank_tests.json` | P-values of the [Mann-Whitney U test](../../../src/Axiotypic.Statistics/README.md#compare-two-samples-by-rank), from whole-number counts of the label assignments, and normal approximations that mpmath calculates with 50 digits. It lists every assignment for small samples, and stops if a second way of counting or SciPy disagrees. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values and log densities that mpmath calculates to at least 50 digits, and the gamma and beta parameters that suit a range with a known probability. It stops if SciPy disagrees. |
@@ -87,6 +88,30 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `scalar_minimization.py` | `scalar_minimization.json` | Minima on an interval from SciPy, checked against NumPy. |
 | `root_finding.py` | `root_finding.json` | Zeros between two bounds from SciPy. NumPy checks the polynomials. |
 | `root_finding_problems.py` | `root_finding_problems.json` | The starting intervals and roots of 199 [published root-finding problems](#published-root-finding-problems), which mpmath confirms. |
+
+## Survival times
+
+One case of `survival.py` is a trial of 42 patients with leukemia, from
+[Freireich and others (1963)](https://doi.org/10.1182/blood.V21.6.699.699). The other times are invented.
+
+The times of the trial were first entered from memory. On 1 January 2027, a script compared all 42 with the
+[data for section 1.2](https://www.mcw.edu/-/media/MCW/Departments/Biostatistics/datafromsection12.txt?la=en) of Klein
+and Moeschberger's *Survival Analysis*, which the Medical College of Wisconsin publishes. Every time and every mark for
+a patient still in remission agreed. That file calls the times months. The issue and the
+[University of Iowa](https://iowabiostat.github.io/data-sets/Freireich1963/Freireich1963.html) call them weeks. No one
+has yet compared the times with the paper itself.
+
+The trial put patients into 21 matched pairs and chose the treatment at random within each pair. The log-rank reference
+treats the two groups as independent and ignores the pairs. So it checks the arithmetic, and is not an analysis to copy.
+
+These relative tolerances were set before the library had any code to compare:
+
+| Value | Tolerance | Reason |
+| --- | --- | --- |
+| Times, counts and medians | None | They are whole numbers or halfway between two |
+| Probabilities and standard errors | 1e-13 | Each step of the curve can round, and the longest has about 200 |
+| Log-rank statistic | 1e-12 | It adds up hundreds of tables and solves a small linear system |
+| P-value | 1e-11 | An error in the statistic has a larger effect in the tail |
 
 ## Values from R
 

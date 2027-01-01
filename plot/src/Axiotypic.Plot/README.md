@@ -1189,8 +1189,14 @@ that falls between its positions.
 - **Levels.** Give finite levels in increasing order. Without them, Plot chooses round levels between the lowest and
   the highest value. The summary lists up to ten levels. In F#, `Mark.contours` and `Mark.functionContours` choose the
   levels, and `Mark.contoursAt` and `Mark.functionContoursAt` take yours.
-- **Labels.** The lines have no labels yet, and all levels share one style. Read the levels from the table, or name them
-  in the title of the figure.
+- **Labels.** Each line has a gap with its level, in the color of the axes. The label of an open line starts from the
+  middle, and that of a closed line from the highest point. From there it moves along the line to the first place where
+  it covers no other contour and no other label. It can cover other marks, such as points. All levels share one style.
+- **Lines without a label.** A label hides at most a third of its line. If a line is too short, or others are too close,
+  Plot draws it without a gap. The layout then has one `NotEnoughSpace` warning for the layer, which gives the levels of
+  these lines. Use a larger page, smaller text or fewer levels.
+- **Long levels.** A label of more than ten characters is rounded to four digits, or to more if two levels would look
+  the same. A level of 1/3 reads 0.3333. The table and the summary keep the level itself.
 - **Values at a level.** A value equal to a level counts as above it. A ridge at the level, with lower values on both
   sides, is one line.
 - **Missing values.** NaN and infinite values are missing. A line stops at the edge of a cell that has a missing corner.
@@ -1801,6 +1807,32 @@ let empty = prepared.IsEmpty // false
 ```
 
 For nullable values or F# options, make a column first so Plot sees the underlying type and the missing rows.
+
+`Column.FromNullable` also takes text and other objects. A null is missing, and empty text is present:
+
+```csharp
+using Axiotypic.Plot;
+
+string?[] groups = ["A", null, "B", "A"];
+var column = Column.FromNullable(groups);
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+var figure = Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit)));
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let groups: (string | null) array = [| "A"; null; "B"; "A" |]
+let column = Column.FromNullable groups
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+let figure = Mark.counts MissingValues.Omit column |> Panel.single |> Figure.single
+```
+
+F# needs the type of the values when the array or span does not show it, as in `Column.FromNullable<float> [||]` and
+`Column.FromNullable<int>(ReadOnlySpan<_>.Empty)`.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.

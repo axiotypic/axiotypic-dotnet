@@ -253,8 +253,25 @@ public sealed class PlotScale
             return side;
         }
 
-        var value = column.ReadExact(row);
-        side = SideOf(value);
+        return PlaceExact(column.ReadExact(row), out position);
+    }
+
+    /// <summary>Finds the position and the side of a finite number, in the same way.</summary>
+    internal int PlaceNumber(double value, out double position)
+    {
+        var reader = NumberReader.Find<double>()!;
+        if (TryToShare(reader.ToShort(value), out var share, out var side))
+        {
+            position = PositionAt(share);
+            return side;
+        }
+
+        return PlaceExact(reader.ToExact(value), out position);
+    }
+
+    private int PlaceExact(ExactNumber value, out double position)
+    {
+        var side = SideOf(value);
         position = side == 0 ? ToPosition(value) : 0;
         return side;
     }

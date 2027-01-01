@@ -53,9 +53,44 @@ and pass its address, as above.
 
 ## Dense linear algebra
 
+### Create a matrix
+
+`Matrix.Wrap` shares an array with the caller. `Matrix.Copy` makes an independent copy of an array, a span or a list of
+rows. Both read the values by row and throw an `ArgumentException` unless there is exactly one value for each cell.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+double[] values = [1, 2, 3, 4, 5, 6];
+var shared = Matrix.Wrap(values, 2, 3); // rows [1, 2, 3], [4, 5, 6]
+var copy = Matrix.Copy(values, 2, 3);
+var fromRows = Matrix.Copy<double>([[1, 2, 3], [4, 5, 6]]);
+values[5] = 60; // shared[1, 2] is 60. Both copies still hold 6.
+```
+
+```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
+let values = [| 1.; 2.; 3.; 4.; 5.; 6. |]
+let shared = Matrix.Wrap(values, 2, 3)
+let copy = Matrix.Copy(values, 2, 3)
+let fromRows = Matrix.Copy [| [| 1.; 2.; 3. |]; [| 4.; 5.; 6. |] |]
+values[5] <- 60.
+```
+
+`Matrix.Create` is less strict. It fills missing cells with zero, and it fits every row in a list to the length of the
+first. The guide [compares the calls](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#create-a-matrix).
+
+### Products and factorizations
+
 Use `Matrix.Multiply` and `Matrix.MultiplyVector` for matrix products with optional
 scaling and transposition. `Matrix.Gram` and `Matrix.SymmetricRankK` compute a symmetric
 product once per pair and mirror the result. Supply a destination for each operation.
+
+`Matrix.Multiply` is the matrix product, like `@` in NumPy and `%*%` in R. For the element-wise product, which is `*` in
+both, call `a.MultiplyElementwise(b)`. `AddElementwise` and `MultiplyElementwise` accept read-only matrices. The guide
+[compares the two products](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#multiply-matrices-or-their-elements)
+in C# and F#.
 
 Use Householder QR for a square system or a least-squares fit with full column rank.
 Optional column pivoting selects the largest remaining column norm at each step.

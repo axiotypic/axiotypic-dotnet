@@ -132,7 +132,7 @@ public static class LogisticEstimation
         double difference = Mean(differences);
         cancellationToken.ThrowIfCancellationRequested();
         Span<double> limits = stackalloc double[2];
-        Stats.Quantiles(differences, [0.025, 0.975], limits);
+        Stats.Quantiles(differences, [0.025, 0.975], limits, QuantileMethod.Linear);
         observe?.Invoke(LogisticStep.SummarizedDifference);
 
         cancellationToken.ThrowIfCancellationRequested();

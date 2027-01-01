@@ -421,10 +421,11 @@ let example =
     |> build
 ```
 
-See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means,
-and `observeLogLikelihoods` for an expression with one score per row. For counts without a known limit, pass a
-[`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to `addLogDensity` prevents
-prior sampling for the whole model. The added factor has no separate observation scores.
+See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means, and
+`observeLogLikelihoods` for an expression with one score per row. If the rows count successes in known numbers of
+trials, use `observeLogLikelihoodsWithTrials`, so that you can compare the model with a binomial one. For counts without
+a known limit, pass a [`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to
+`addLogDensity` prevents prior sampling for the whole model. The added factor has no separate observation scores.
 
 ## Log-normal and beta priors
 
@@ -553,14 +554,15 @@ let detections (strength: Expr) (counts: PoissonResponse) =
 ```
 
 For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
-counts. Its variance is `mean + mean² / precision`.
+counts. Its variance is `mean + mean² / precision`. `Gamma` takes a rate. For a scale, use `Gamma.FromShapeAndScale`. See
+[how the names compare with PyMC, R and SciPy][core-rate-or-scale].
 
 ```fsharp
 let visits (events: PoissonResponse) =
     bayes {
-        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
         let! precision = parameter "precision" (Exponential(rate = 0.5))
-        do! observeCounts "events" (NegativeBinomial(mean, precision)) events
+        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) events
     }
 ```
 
@@ -974,6 +976,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution
 [core-custom-counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution-of-counts
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#use-log-normal-and-beta-priors
+[core-rate-or-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#choose-a-rate-or-a-scale
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-probability

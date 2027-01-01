@@ -33,6 +33,18 @@ public class ReadOnlyListCollectionTests
     }
 
     [Fact]
+    public void Contains_UsesTheDefaultComparerForNull()
+    {
+        var collection = new ReadOnlyListCollection<string?>(["a", null]);
+
+        Assert.True(collection.Contains("a", null));
+        Assert.False(collection.Contains("A", null));
+        Assert.True(collection.Contains(null, null));
+        Assert.False(collection.Contains("A", EqualityComparer<string?>.Default));
+        Assert.True(collection.Contains("A", StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void ToString_Int32()
     {
         ReadOnlyListCollection<int> collection = [1, 2, 3, 4, 5, 6, 7, 8];

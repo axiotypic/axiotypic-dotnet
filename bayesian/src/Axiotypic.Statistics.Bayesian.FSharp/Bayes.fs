@@ -103,6 +103,15 @@ module ModelProgram =
         let data = Arguments.copy "observed" observed
         Step(fun context -> context.ObserveLogLikelihoods(name, terms, kind, ReadOnlySpan data))
 
+    let observeLogLikelihoodsWithTrials name terms kind (observed: float array) (trials: int array) =
+        let data = Arguments.copy "observed" observed
+        let totals = Arguments.copy "trials" trials
+        Step(fun context ->
+            // The core reads an empty span as no trial counts, so it would drop them without an error.
+            if Array.isEmpty totals then
+                raise (ArgumentException("Supply one trial count per row, for at least one row.", "trials"))
+            context.ObserveLogLikelihoods(name, terms, kind, ReadOnlySpan data, ReadOnlySpan totals))
+
     let observeMultivariateNormal name (distribution: MultivariateNormal) (observed: float[,]) =
         let data = Array2D.copy (Arguments.required "observed" observed)
         Step(fun context -> context.Observe(name, distribution, ReadOnlyTensorSpan<float>(data)))

@@ -105,6 +105,9 @@ public sealed class SelectedRowsTests
         ["gamma"] = v => new Gamma(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
         ["inverse gamma"] = v => new InverseGamma(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
         ["gamma from logs"] = v => new Expr(Operation.GammaLog, Rows, v.Row, Expr.Join(v.PositiveRow, v.PositiveShared)),
+        ["gamma from a scale"] = v => Gamma.FromShapeAndScale(v.PositiveShared, v.PositiveRow).LogDensities(s_positive),
+        ["gamma from logs and a scale"] = v =>
+            new Expr(Operation.GammaScaleLog, Rows, v.Row, Expr.Join(v.PositiveRow, v.PositiveShared)),
         ["Student t"] = v => new StudentT(1 + v.PositiveRow, v.Row, v.PositiveShared).LogDensities(s_continuous),
         ["half Student t from logs"] = v => new Expr(Operation.HalfStudentTLog, Rows, v.Row,
             Expr.Join(1 + v.PositiveShared, Expr.Join(Expr.Constant(0), v.PositiveRow))),
@@ -139,6 +142,10 @@ public sealed class SelectedRowsTests
             [[3, 0, 1, 0]] * v.Row,
         ["a table that adds up to zero"] = v => v.Model.ZeroSumTable("table", v.PositiveShared, new Dimension("row", 2),
             new Dimension("column", 3)).Values[[4, 0, 1, 5]] * v.Row,
+        ["effects on their own scale that add up to zero"] = v => v.Model.ZeroSumEffects("effects", v.PositiveShared,
+            new Dimension("group", 4), ZeroSumCoordinates.EffectScale)[[3, 0, 1, 0]] * v.Row,
+        ["a table on its own scale that adds up to zero"] = v => v.Model.ZeroSumTable("table", v.PositiveShared,
+            new Dimension("row", 2), new Dimension("column", 3), ZeroSumCoordinates.EffectScale).Values[[4, 0, 1, 5]] * v.Row,
         // The first input looks up two rows of a product, so its copy needs only those.
         ["custom function"] = v => Functions.Custom("scaled squares", [(v.Row * 2)[[3, 1]], v.Shared], Rows,
             (inputs, result, _) =>

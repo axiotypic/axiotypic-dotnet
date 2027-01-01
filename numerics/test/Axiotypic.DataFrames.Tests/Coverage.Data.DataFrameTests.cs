@@ -457,12 +457,13 @@ public class CoverageDataDataFrameTests
     }
 
     [Fact]
-    public void AFrameOverAReadOnlyCollection_ReportsReadOnly()
+    public void AFrameOverAnEmptyCollection_CanChange()
     {
-        ICollection<Series> frame = new DataFrame(ListCollection<Series>.Empty);
+        ICollection<Series> frame = new DataFrame(new ListCollection<Series>());
 
-        Assert.True(frame.IsReadOnly);
-        Assert.Empty(frame);
+        Assert.False(frame.IsReadOnly);
+        frame.Add(Series.Create([1, 2], "a"));
+        Assert.Equal("a", Assert.Single(frame).Name);
     }
 
     [Fact]
