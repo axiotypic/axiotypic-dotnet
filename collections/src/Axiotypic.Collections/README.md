@@ -174,8 +174,12 @@ with :? JsonException as error -> // was ArgumentException
 
 - **Where the item is.** The message gives the index of the later item, counted from 0, and not its key. `Path` leads to
   the collection and can end with the same index. The line and byte position do not point to the item.
+- **A collection inside another.** If another value collection holds this one, directly or inside its items, `Path`
+  starts at the nearest such collection, as in `$[1].Tags`. For the path from the root of the document, such as
+  `$.Lines[1].Tags[1]`, call [`WithValueCollections()`](#describe-the-contents-to-systemtextjson).
 - **What stays the same.** A constructor that copies a sequence still throws `ArgumentException` for a repeated key. An
-  exception from your key selector still keeps its type.
+  exception from your key selector still keeps its type, unless System.Text.Json itself threw it for a value of the
+  wrong kind. For example, `JsonElement.GetString()` on a number gives a `JsonException` that holds the original.
 
 ## Read-only types and `Empty`
 

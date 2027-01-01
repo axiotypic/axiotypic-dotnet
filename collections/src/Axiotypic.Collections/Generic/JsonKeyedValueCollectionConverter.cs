@@ -14,12 +14,19 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// <para>
 /// The parameterless constructor must create an empty collection. Each item gets its key from that collection. An
-/// exception from its key selector keeps its type.
+/// exception from its key selector keeps its type, unless System.Text.Json itself threw it for a value of the wrong
+/// kind. For example, if the selector calls <see cref="JsonElement.GetString"/> on a number, reading throws
+/// <see cref="JsonException"/>, and its <see cref="Exception.InnerException"/> is the original.
 /// </para>
 /// <para>
 /// If two items have the same key, reading throws <see cref="JsonException"/>. The message gives the index of the later
 /// item in the array, counted from 0, but not its key. <see cref="JsonException.Path"/> leads to the collection and can
 /// end with the same index.
+/// </para>
+/// <para>
+/// If another value collection holds this one, directly or inside its items, the path starts at the nearest such
+/// collection and not at the root of the document. To get the whole path, call
+/// <see cref="JsonTypeInfoResolverExtensions.WithValueCollections"/> on the resolver in the options.
 /// </para>
 /// </remarks>
 public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue> : JsonConverter<TCollection>, ICollectionJsonConverter
@@ -38,7 +45,8 @@ public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>
         }
         catch (RepeatedKeyException exception)
         {
-            // This path starts at the collection. The serializer gives a new exception the path from the document's root.
+            // This path starts at the collection. The serializer gives a new exception the path to the collection. That
+            // path starts at the document's root, or at the nearest outer collection that a converter reads.
             throw new JsonException(exception.Message);
         }
     }
