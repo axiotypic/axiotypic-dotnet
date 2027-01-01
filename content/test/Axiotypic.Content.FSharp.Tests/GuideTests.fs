@@ -27,10 +27,9 @@ let private inNewDirectory test =
         Environment.CurrentDirectory <- previous
         directory.Delete true
 
-/// What an example writes on a machine set to German, where a number has a comma.
-let private written example =
+let private writtenIn (culture: string) example =
     let previous = CultureInfo.CurrentCulture
-    CultureInfo.CurrentCulture <- CultureInfo.GetCultureInfo "de-DE"
+    CultureInfo.CurrentCulture <- CultureInfo.GetCultureInfo culture
 
     try
         use output = new StringWriter(NewLine = "\n")
@@ -39,12 +38,24 @@ let private written example =
     finally
         CultureInfo.CurrentCulture <- previous
 
+/// What an example writes on a machine set to German, where a number has a comma.
+let private written example = writtenIn "de-DE" example
+
 let private assertShown fence (output: string) = Assert.Contains($"```{fence}\n{output}```\n", guide)
 
 [<Fact>]
 let ``The guide shows what each F# example writes`` () =
     inNewDirectory (fun () ->
-        for example in [ printAFrame; describeAType; writeATable; titleATable; formatAType; addToAType ] do
+        for example in
+            [
+                printAFrame
+                describeAType
+                writeATable
+                titleATable
+                formatAType
+                addToAType
+                combineAFormatterAndACulture
+            ] do
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
@@ -80,6 +91,14 @@ let ``The guide shows what each F# example writes`` () =
             [| 0x89uy; 0x50uy; 0x4Euy; 0x47uy |],
             (File.ReadAllBytes "images/response-by-dose.png")[..3]
         ))
+
+[<Theory>]
+[<InlineData "de-DE">]
+[<InlineData "en-US">]
+let ``The F# examples with a German writer give the same text on every machine`` (machine: string) =
+    let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+    assertShown "html" (writtenIn machine renderText)
+    assertShown "markdown" (writtenIn machine (writeAHeading german (RichText.Strong "dose") 1.4567))
 
 [<Fact>]
 let ``The report in the guide shows each part at once and is saved with the first section first`` () =

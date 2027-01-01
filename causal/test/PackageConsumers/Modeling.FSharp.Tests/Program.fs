@@ -90,6 +90,13 @@ let codes =
 
 checkText "OpenedCollider, OutcomeDescendant, SetMismatch" (String.Join(", ", codes))
 
+// A formula from the graph check binds without a repeat of the set.
+match question.FindAdjustmentSet().Formula with
+| null -> failwith "Prior attainment is enough."
+| adjustment ->
+    let accepted = Formula.Bernoulli("passed").On(Formula.Intercept + t + s)
+    checkText "All 4 training rows, equally weighted" (adjustment.BindOutcome(accepted, students).RequirePlan().Target)
+
 // Predict for the 200 students without a fitter. These coefficients are the log odds of the four observed pass rates,
 // 20%, 40%, 70% and 80%, so the standardized values follow by hand.
 let logOdds probability = Math.Log(probability / (1. - probability))

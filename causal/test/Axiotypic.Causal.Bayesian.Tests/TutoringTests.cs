@@ -57,6 +57,16 @@ public sealed class TutoringTests
         Assert.Equal(difference.Quantile(0.025), rows[2].Lower!.Value, 1e-12);
         Assert.Equal(difference.Quantile(0.975), rows[2].Upper!.Value, 1e-12);
 
+        // A summary of the same draws has the same limits and says how it chose them. Its tail of (1 - 0.95) / 2 is not
+        // exactly 0.025 in double precision, so the last digit can differ.
+        var central = difference.Summary(0, 0.95, TestContext.Current.CancellationToken);
+        Assert.Equal(central.Lower, rows[2].Lower!.Value, 1e-12);
+        Assert.Equal(central.Upper, rows[2].Upper!.Value, 1e-12);
+        Assert.Equal((0.95, SummaryInterval.Central, QuantileMethod.Linear),
+            (central.IntervalLevel, central.IntervalKind, central.QuantileMethod));
+        Assert.Contains("central 95% credible interval", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains("(Linear)", result.ToString(), StringComparison.Ordinal);
+
         // The integration reference fixes the two comparisons and their simultaneous tolerance.
         double multiple = example.GetProperty("comparison").GetProperty("multiple").GetDouble();
         var chains = difference.ByChain();

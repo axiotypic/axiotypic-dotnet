@@ -113,3 +113,50 @@ let ``Both interventions average over the same two hundred students`` () =
     let success, missing = wrong.TryGetPlan()
     Assert.False success
     Assert.Null missing
+
+[<Fact>]
+let ``A checked formula binds the same comparison as the declared set`` () =
+    let builder = DagBuilder()
+    let t = builder.Observed "tutoring"
+    let s = builder.Observed "prior"
+    let y = builder.Observed "passed"
+    let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+    let students = DataFrame()
+    students.Add(Series.Create([| 0; 1; 0; 1 |], name = "tutoring"))
+    students.Add(Series.Create([| 0; 0; 1; 1 |], name = "band"))
+    students.Add(Series.Create([| 0; 1; 1; 1 |], name = "passed"))
+    let tutoring = Formula.Continuous<int>("tutoring")
+    let band = Formula.Continuous<int>("band")
+    let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(tutoring, band))
+    let names = VariableMap.Create().Map(s, "band")
+
+    match question.FindAdjustmentSet().Formula with
+    | null -> Assert.Fail "Prior attainment identifies the effect."
+    | adjustment ->
+        let direct = adjustment.BindOutcome(recipe, students, names)
+        let declared = question.AdjustFor(adjustment.Variables).BindOutcome(recipe, students, map = names)
+        Assert.Equal<DagVariable>([| s |], nonNull direct.Report.DeclaredAdjustment)
+        Assert.Equal(declared.Report.ToString(), direct.Report.ToString())
+        Assert.Equal(declared.DataReport.ToString(), direct.DataReport.ToString())
+        Assert.Equal(declared.RequirePlan().Target, direct.RequirePlan().Target)
+
+        // Leaving out prior attainment cannot pass just because the formula was checked.
+        let omitted =
+            adjustment.BindOutcome(Formula.Bernoulli("passed").On(Formula.Intercept + tutoring), students, names)
+        Assert.Contains(omitted.Report.Diagnostics, fun d -> d.Code = ModelCode.SetMismatch)
+        Assert.False(fst (omitted.TryGetPlan()))
+
+// F# infers the types of the arguments only if OutcomeBinder has a single BindOutcome.
+let private bind question recipe rows = OutcomeBinder.BindOutcome(question, recipe, rows)
+
+[<Fact>]
+let ``A function can bind a question without type annotations`` () =
+    let builder = DagBuilder()
+    let t = builder.Observed "t"
+    let y = builder.Observed "y"
+    let question = builder.Arrow(t, y).Build().TotalEffect(t, y)
+    let rows = DataFrame()
+    rows.Add(Series.Create([| 0; 1; 0; 1 |], name = "t"))
+    rows.Add(Series.Create([| 0; 1; 1; 0 |], name = "y"))
+    let recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"))
+    Assert.True(fst ((bind question recipe rows).TryGetPlan()))

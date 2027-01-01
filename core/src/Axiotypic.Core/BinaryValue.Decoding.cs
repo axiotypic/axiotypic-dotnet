@@ -57,10 +57,10 @@ public readonly partial record struct BinaryValue
 
         return encoding switch
         {
-            BinaryStringEncoding.Base64 => new(Convert.FromBase64String(value), true),
+            BinaryStringEncoding.Base64 => new(Convert.FromBase64String(value), StorageMode.Share),
             BinaryStringEncoding.HexLower => FromLowerHex(value),
             BinaryStringEncoding.HexUpper => FromUpperHex(value),
-            BinaryStringEncoding.Base62 => new(Base62Converter.FromBase62(value), true),
+            BinaryStringEncoding.Base62 => new(Base62Converter.FromBase62(value), StorageMode.Share),
             _ => ThrowHelper.ThrowFormatException<BinaryValue>("Invalid encoding provided."),
         };
     }
@@ -87,7 +87,7 @@ public readonly partial record struct BinaryValue
         return ReferenceEquals(encoding, Encoding.UTF8) || ReferenceEquals(encoding, Encoding.Unicode)
             || ReferenceEquals(encoding, Encoding.BigEndianUnicode) || ReferenceEquals(encoding, Encoding.UTF32)
             || ReferenceEquals(encoding, Encoding.ASCII) || ReferenceEquals(encoding, Encoding.Latin1)
-            ? new(bytes, noCopy: true)
+            ? new(bytes, StorageMode.Share)
             : new(bytes);
     }
 
@@ -164,7 +164,7 @@ public readonly partial record struct BinaryValue
         {
             if (Convert.TryFromBase64Chars(base64, buffer, out var bytesWritten))
             {
-                binaryValue = new(buffer[..bytesWritten].ToArray(), noCopy: true);
+                binaryValue = new(buffer[..bytesWritten].ToArray(), StorageMode.Share);
                 return true;
             }
         }
@@ -189,7 +189,7 @@ public readonly partial record struct BinaryValue
 
             if (status == OperationStatus.Done)
             {
-                binaryValue = new(bytes[..bytesWritten].ToArray(), noCopy: true);
+                binaryValue = new(bytes[..bytesWritten].ToArray(), StorageMode.Share);
                 return true;
             }
 
@@ -205,7 +205,7 @@ public readonly partial record struct BinaryValue
     {
         if (hex.Length % 2 == 0 && !hex.ContainsAnyExcept(digits))
         {
-            binaryValue = new(Convert.FromHexString(hex), noCopy: true);
+            binaryValue = new(Convert.FromHexString(hex), StorageMode.Share);
             return true;
         }
 
@@ -217,7 +217,7 @@ public readonly partial record struct BinaryValue
     {
         if (hex.Length % 2 == 0 && !hex.ContainsAnyExcept(digits))
         {
-            binaryValue = new(Convert.FromHexString(hex), noCopy: true);
+            binaryValue = new(Convert.FromHexString(hex), StorageMode.Share);
             return true;
         }
 
@@ -230,7 +230,7 @@ public readonly partial record struct BinaryValue
     {
         if (Base62Converter.TryDecode(base62, out var bytes))
         {
-            binaryValue = new(bytes, noCopy: true);
+            binaryValue = new(bytes, StorageMode.Share);
             return true;
         }
 

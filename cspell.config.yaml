@@ -96,6 +96,7 @@ words:
   - backtests
   - Bakirov
   - Balakrishnan
+  - Barndorff
   - barycenters
   - Bateman
   - Bateson
@@ -150,6 +151,7 @@ words:
   - cdist
   - Chandrupatla
   - chebyfit
+  - Chernoff
   - chisquare
   - chordality
   - chordless
@@ -288,6 +290,7 @@ words:
   - Forney
   - Fournier
   - fprod
+  - Freireich
   - frequentist
   - Fritsch
   - Frobenius
@@ -421,6 +424,7 @@ words:
   - kahan
   - Kallioinen
   - Kampen
+  - Kaplan
   - KaTeX
   - keepdims
   - kendalltau
@@ -491,6 +495,7 @@ words:
   - logp
   - logpdf
   - logpmf
+  - logrank
   - longley
   - lotka
   - LSMR
@@ -553,6 +558,7 @@ words:
   - mlemodel
   - mnorm
   - Modrák
+  - Moeschberger
   - Molenaar
   - Moler
   - momiq
@@ -585,6 +591,7 @@ words:
   - netsdk
   - netstandard
   - neumaier
+  - Neoverse
   - newbyteorder
   - nextafter
   - Neyman
@@ -682,6 +689,7 @@ words:
   - pointwise
   - pois
   - polychoric
+  - polyfit
   - polyroots
   - polyval
   - Polzer
@@ -841,6 +849,7 @@ words:
   - slogdet
   - Smirnov
   - smyth
+  - Snijders
   - snupkg
   - Sobol
   - spearmanr
