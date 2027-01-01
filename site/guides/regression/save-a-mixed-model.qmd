@@ -48,6 +48,7 @@ on the processor, the operating system and the version of .NET, as they do witho
 | After a reload | Members |
 | --- | --- |
 | Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
+| Null for Laplace fits | `IsVariationOverestimated` |
 | Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
 | Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
 | Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |

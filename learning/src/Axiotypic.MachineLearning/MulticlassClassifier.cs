@@ -101,15 +101,24 @@ public abstract class MulticlassClassifier<TModel> : IWeightedMulticlassClassifi
         var encoded = MulticlassTargets.EncodeTraining(Classes, targets, rows);
         if (rows is null)
         {
-            return FitPositive(features, encoded, weights, run, cancellationToken);
+            return FitResolved(features, encoded, weights, run, cancellationToken);
+        }
+
+        if (KeepsRowsWithoutWeight)
+        {
+            return FitResolved(features, Classes.EncodeTargets(targets), weights, run, cancellationToken);
         }
 
         var values = DenseData.CopyRows(features, rows, cancellationToken);
-        return FitPositive(new ReadOnlyTensorSpan<double>(values, [rows.Length, features.Lengths[1]]), encoded,
+        return FitResolved(new ReadOnlyTensorSpan<double>(values, [rows.Length, features.Lengths[1]]), encoded,
             RowWeights.Select(weights, rows), run, cancellationToken);
     }
 
-    private TModel FitPositive(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> targets,
+    // Whether FitWeightedCore also gets the rows with a weight of 0. A plan that passes its rows on to another one needs
+    // them, because that one can choose its held-out rows by position.
+    private protected virtual bool KeepsRowsWithoutWeight => false;
+
+    private TModel FitResolved(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> targets,
         ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
         var model = weights.ContainsAnyExcept(1)

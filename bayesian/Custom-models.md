@@ -689,10 +689,41 @@ again in the same way.
 
 Two kinds of model need something else from you:
 
-- **A parameter without a prior.** `FreeParameter` has none, so supply one starting point per search in
-  `initialPositions`.
+- **A parameter without a prior.** `FreeParameter` has none, so
+  [name a value for the searches to start from](#choose-where-the-searches-start).
 - **A model that uses `AddLogDensity`.** `FindBestFit` refuses it, because the library cannot tell whether a term
   describes the data. Declare the data with `Observe` or [`ObserveLogLikelihoods`](#supply-log-likelihoods-directly) instead.
+
+### Choose where the searches start
+
+If a parameter has no prior, or you know roughly where its best value lies, name a starting value for it. Write the value
+as you would read it from the estimates. Each search draws the other parameters from their priors. Here `rate` has no
+prior, and the data are those of the recall model:
+
+```csharp
+var free = new Model();
+var share = free.Parameter("start", new Uniform(0, 1)) * Exp(-free.FreeParameter("rate") * days);
+free.Observe("recalled", new Binomial(share), Response.Binomial(recalled, 60));
+
+var first = new Dictionary<string, double[]> { ["rate"] = [0.1] };
+var same = free.FindBestFit(new BestFitOptions(Seed: 1), [first]).GetFitOrThrow();
+```
+
+```fsharp
+let free = Model()
+let share = free.Parameter("start", Uniform(0., 1.)) * Exp(-free.FreeParameter("rate") * days)
+free.Observe("recalled", Binomial share, Response.Binomial(recalled, 60))
+
+let first = readOnlyDict [ "rate", [| 0.1 |] ]
+let same = free.FindBestFit(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
+```
+
+The estimates are the same as before.
+
+Searches that start close together are less able to find another peak, so their agreement says less. To give each search
+its own values, pass one set per search. If one set names every parameter, all the searches would be the same. The
+method then throws, unless `Searches` is 1. The rules for the values are
+[those for the chains of a fit](Sampling.md#choose-where-the-chains-start).
 
 ### When there is no best fit
 

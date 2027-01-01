@@ -2,7 +2,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
+namespace Axiotypic.Benchmarking;
 
 /// <summary>What the pairs of timings say about the new version.</summary>
 internal enum Verdict
