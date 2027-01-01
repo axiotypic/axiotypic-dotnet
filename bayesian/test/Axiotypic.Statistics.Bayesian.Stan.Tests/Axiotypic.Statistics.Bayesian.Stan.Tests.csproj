@@ -13,5 +13,6 @@
   <ItemGroup>
     <Compile Include="../Axiotypic.Statistics.Bayesian.Tests/PosteriorComparison.cs" Link="PosteriorComparison.cs" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
   </ItemGroup>
 </Project>

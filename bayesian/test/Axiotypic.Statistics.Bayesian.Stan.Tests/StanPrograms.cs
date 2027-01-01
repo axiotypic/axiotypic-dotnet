@@ -1,11 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using Axiotypic.Processes;
 
 namespace Axiotypic.Statistics.Bayesian.Stan;
 
@@ -117,30 +117,19 @@ public sealed class StanPrograms : IAsyncLifetime
     {
         // make skips a library that is newer than its program. With --keep-going, the output names every program that does
         // not compile. The library of an earlier run can still be there, so any failure stops all the tests.
-        var start = new ProcessStartInfo("make",
+        // A canceled run asks make to end before it kills it, so that make deletes the files that it has not finished. A later
+        // run would take them for complete.
+        var command = new ProcessCommand("make",
         [
             "--keep-going", $"--jobs={Math.Min(Environment.ProcessorCount, MostCompilers)}", "STAN_THREADS=true",
             .. programs.Select(LibraryPath),
         ])
         {
             WorkingDirectory = s_bridgeStan,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
         };
-        using var make = Process.Start(start)!;
-        try
-        {
-            var output = make.StandardOutput.ReadToEndAsync(token);
-            var errors = make.StandardError.ReadToEndAsync(token);
-            await make.WaitForExitAsync(token);
-            var text = await errors + await output;
-            Assert.True(make.ExitCode == 0, $"make failed with exit code {make.ExitCode}.\n{text}");
-        }
-        catch (OperationCanceledException)
-        {
-            make.Kill(entireProcessTree: true);
-            throw;
-        }
+        var result = await new ProcessRunner().RunAsync(command, token);
+        Assert.True(result.IsSuccess,
+            $"make failed with exit code {result.ExitCode}.\n{result.StandardError}\n{result.StandardOutput}");
     }
 
     private static async Task<Source> ReadAsync(HttpClient client, string posterior, CancellationToken token)
