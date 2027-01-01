@@ -21,7 +21,7 @@ prior attainment affects both tutoring and passing. The model lets the effect of
 | Higher | 56 of 80 | 16 of 20 |
 
 Most tutored students have lower prior attainment. Most students without tutoring have higher prior attainment.
-`FitGlm` predicts each student's probability of passing twice, keeping prior attainment fixed. It averages the
+`FitLogistic` predicts each student's probability of passing twice, keeping prior attainment fixed. It averages the
 paired differences across all 200 students. The treatment coefficient alone describes the log odds ratio
 for students with lower prior attainment.
 
@@ -60,7 +60,7 @@ DataFrame students = [
 var terms = Formula.Continuous<int>("tutoring") * Formula.Continuous<int>("prior");
 var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms);
 var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
-var result = plan.Compare(treated: 1, control: 0).FitGlm();
+var result = plan.Compare(treated: 1, control: 0).FitLogistic();
 Console.WriteLine(result);
 ```
 
@@ -91,7 +91,7 @@ let terms = Formula.Cross(Formula.Continuous<int>("tutoring"), Formula.Continuou
 let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms)
 let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
 let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
-let result = comparison.FitGlm()
+let result = comparison.FitLogistic()
 printfn "%O" result
 ```
 
@@ -106,8 +106,35 @@ Its limits can extend beyond the range of possible differences.
 
 For probability `p` and design row `x`, the derivative is `p(1 - p) x`. The [delta method][uncertainty] averages the
 paired differences of these derivatives. For close treatment levels, the two slopes can round to the same value.
-`FitGlm` uses the paired probability change to retain their difference. Using the average derivative difference in
+`FitLogistic` uses the paired probability change to retain their difference. Using the average derivative difference in
 `Contrast.Linear` accounts for covariance between predictions. The probability difference is the center of the interval.
+
+`FitLogistic` needs a Bernoulli response, with one yes-or-no outcome in each row. `FitGlm` is the earlier name of the same
+calculation. It gives the same result and accepts no cancellation token.
+
+## Cancel a fit
+
+Pass a `CancellationToken` to stop a fit that takes too long. These examples stop after 30 seconds.
+
+```csharp
+using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+var limited = plan.Compare(treated: 1, control: 0).FitLogistic(stop.Token);
+```
+
+```fsharp
+open System
+open System.Threading
+
+let fitWithin (limit: TimeSpan) =
+    use stop = new CancellationTokenSource(limit)
+    comparison.FitLogistic(cancellationToken = stop.Token)
+
+let limited = fitWithin (TimeSpan.FromSeconds 30.)
+```
+
+The solver checks the token while it fits the coefficients. `FitLogistic` then checks it every 256 rows while it predicts
+both probabilities and averages their differences and derivatives. If it observes cancellation, it throws
+`OperationCanceledException` with your token. You get no partial estimates, and you can fit the same comparison again.
 
 ## Inspect a failed fit
 

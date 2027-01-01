@@ -33,7 +33,7 @@ open Axiotypic.Plot
 
 // Fit both models to the same comparison. Only draw estimates from completed fits.
 let comparison = TutoringStudy.compareTutoring ()
-let fit = comparison.FitGlm()
+let fit = comparison.FitLogistic()
 fit.Fit.GetFitOrThrow() |> ignore
 let prior = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 let draws = comparison.SampleLogistic(prior, NutsOptions(8128UL))
