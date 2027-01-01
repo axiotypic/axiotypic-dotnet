@@ -21,12 +21,34 @@ internal static class Report
     {
         var results = files.Select(Results.Read).ToArray();
         Machines(results, output);
+        foreach (var result in results)
+        {
+            // Machines takes the columns from the first file, which may predate the Stan comparison.
+            if (!results[0].Machine.TryGetProperty("cmdStan", out _) && result.Machine.TryGetProperty("cmdStan", out var version))
+            {
+                output.WriteLine($"{result.Name} used CmdStan {version} with `{TextOf(result.Machine, "compiler")}`.");
+                output.WriteLine();
+            }
+
+            foreach (var row in result.Rows.Where(row => TextOf(row, "kind") == "driver"))
+            {
+                output.WriteLine($"{result.Name} took {Digits(NumberOf(row, "seconds"))} seconds to compile the shared CmdStan entry point.");
+                output.WriteLine();
+            }
+        }
+
+        Across("Seconds to compile each Stan model in C++", "stan", "compile", r => NumberOf(r, "seconds"), results, output);
+        StanAgreement(results, output);
         foreach (var part in s_parts)
         {
             Relative(part, results, output);
         }
 
         Warnings(results, output);
+        if (results.Any(r => r.Machine.TryGetProperty("cmdStan", out _)))
+        {
+            Diagnostics(results, output);
+        }
 
         if (results is [var only])
         {
@@ -78,6 +100,12 @@ internal static class Report
             {
                 var (r, e) = p;
                 double[] ours = Rates(r, model, "axiotypic"), theirs = Rates(r, model, e);
+                if (e == "stan" && r.Rows.Any(row => TextOf(row, "part") == part && TextOf(row, "model") == model
+                    && TextOf(row, "engine") == e && TextOf(row, "kind") == "agreement" && !row.GetProperty("agree").GetBoolean()))
+                {
+                    return "**disagree**";
+                }
+
                 return ours.Length == 0 || theirs.Length == 0 ? ""
                     : Invariant($"{(ours[0] <= theirs[^1] && theirs[0] <= ours[^1] ? "~" : "")}{Middle(ours) / Middle(theirs):G2}")
                         + (Quality.Of(r, part, model, "axiotypic").Doubtful || Quality.Of(r, part, model, e).Doubtful ? " !" : "");
@@ -178,9 +206,59 @@ internal static class Report
         output.WriteLine();
     }
 
+    private static void Diagnostics(Results[] results, TextWriter output)
+    {
+        if (!results.Any(r => r.Rows.Any(row => TextOf(row, "kind") == "fit")))
+        {
+            return;
+        }
+
+        Head("Sampling diagnostics", ["Machine", "Settings", "Model", "Engine", "Bulk ESS/s", "Microseconds per step",
+            "Divergences", "Largest R-hat"], 4, output);
+        foreach (var result in results)
+        {
+            var fits = result.Rows.Where(r => TextOf(r, "kind") == "fit");
+            foreach (var group in fits.GroupBy(r => (Part: TextOf(r, "part"), Model: TextOf(r, "model"), Engine: TextOf(r, "engine"))))
+            {
+                var (part, model, engine) = group.Key;
+                var rate = Middle([.. group.Select(r => NumberOf(r, "bulk") / NumberOf(r, "sampling")).Order()]);
+                var step = Middle([.. group.Select(r => 1e6 * NumberOf(r, "sampling") / Steps(r)).Order()]);
+                var quality = Quality.Of(result, part, model, engine);
+                output.WriteLine(Invariant($"| {result.Name} | {part} | {model} | {engine} | {Digits(rate)} | {Digits(step)} | {quality.Divergences:N0} | {quality.RHat:F4} |"));
+            }
+        }
+
+        output.WriteLine();
+        output.WriteLine("Rates and times are medians. Steps include warmup. Divergences are totals over retained draws across all repeats.");
+        output.WriteLine();
+    }
+
+    private static void StanAgreement(Results[] results, TextWriter output)
+    {
+        var rows = results.SelectMany(r => r.Rows.Where(row => TextOf(row, "kind") == "agreement"
+            && TextOf(row, "engine") == "stan").Select(row => (r.Name, Row: row))).ToArray();
+        if (rows.Length == 0)
+        {
+            return;
+        }
+
+        Head("Stan posterior agreement with Axiotypic", ["Machine", "Settings", "Model", "Mean coordinate", "SD coordinate",
+            "Comparisons", "Mean gap", "SD gap", "Limit", "Result"], 5, output);
+        foreach (var (name, row) in rows)
+        {
+            var verdict = row.GetProperty("agree").GetBoolean() ? "pass" : "**disagree**";
+            output.WriteLine(Invariant($"| {name} | {TextOf(row, "part")} | {TextOf(row, "model")} | {TextOf(row, "worstMean")} | {TextOf(row, "worstDeviation")} | {NumberOf(row, "comparisons"):N0} | {NumberOf(row, "means"):F2} | {NumberOf(row, "deviations"):F2} | {NumberOf(row, "limit")} | {verdict} |"));
+        }
+
+        output.WriteLine();
+        output.WriteLine("Gaps are the largest differences in combined Monte Carlo standard errors. Disagreeing fits have no speed ratio.");
+        output.WriteLine();
+    }
+
     private static void Agreement(Results[] results, TextWriter output)
     {
-        var rows = results.SelectMany(r => r.Rows.Where(row => TextOf(row, "kind") == "agreement").Select(row => (r.Name, Row: row)))
+        var rows = results.SelectMany(r => r.Rows.Where(row => TextOf(row, "kind") == "agreement"
+            && TextOf(row, "engine") != "stan").Select(row => (r.Name, Row: row)))
             .ToArray();
         if (rows.Length == 0)
         {

@@ -10,14 +10,24 @@ namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 /// <summary>Checks the Stan declarations without installing Python or starting a timing run.</summary>
 internal static class StanCheck
 {
-    private const string Version = "2.40.0";
+    internal const string Version = "2.40.0";
 
-    internal static int Run(string directory, string cmdstan, string[] models)
+    internal static bool Installed(string cmdstan)
     {
         var makefile = Path.Combine(cmdstan, "makefile");
         if (!File.Exists(makefile) || !File.ReadLines(makefile).Contains($"CMDSTAN_VERSION := {Version}"))
         {
             Console.Error.WriteLine($"Give the directory of CmdStan {Version}.");
+            return false;
+        }
+
+        return true;
+    }
+
+    internal static int Run(string directory, string cmdstan, string[] models)
+    {
+        if (!Installed(cmdstan))
+        {
             return 2;
         }
 
@@ -33,7 +43,8 @@ internal static class StanCheck
                 File.Copy(Path.Combine(directory, "stan", model + ".stan"), Path.Combine(work.FullName, model + ".stan"));
                 var program = OperatingSystem.IsWindows() ? model + ".exe" : model;
                 Execute(cmdstan, "make", $"{work.Name}/{program}");
-                agree &= Check(work.FullName, program, model, JsonSerializer.SerializeToElement(data[model]));
+                var inputs = JsonSerializer.SerializeToElement(data[model]);
+                agree &= Check(work.FullName, program, model, inputs, new(model, inputs));
             }
 
             return agree ? 0 : 1;
@@ -44,9 +55,8 @@ internal static class StanCheck
         }
     }
 
-    private static bool Check(string folder, string program, string model, JsonElement data)
+    internal static bool Check(string folder, string program, string model, JsonElement data, AxiotypicEngine ours)
     {
-        var ours = new AxiotypicEngine(model, data);
         var points = ours.CheckPoints();
         var positions = points.Select(point => ours.Parameters.SelectMany(p => point[p.Name]).ToArray()).ToArray();
         File.WriteAllText(Path.Combine(folder, "points.json"), JsonSerializer.Serialize(new { params_r = positions }));
@@ -58,7 +68,7 @@ internal static class StanCheck
             "data", "file=data.json", "output", $"file={output}", "sig_figs=18");
 
         var rows = File.ReadLines(Path.Combine(folder, output)).Where(line => !line.StartsWith('#', StringComparison.Ordinal)).ToArray();
-        var names = ours.Parameters.SelectMany(Columns);
+        var names = ours.Parameters.SelectMany(Columns).Select(name => "g_" + name);
         if (rows.Length != points.Count + 1 || rows[0] != "lp__," + string.Join(',', names))
         {
             throw new InvalidDataException($"Unexpected number of points or order of Stan coordinates for {model}.");
@@ -99,12 +109,12 @@ internal static class StanCheck
         return agree;
     }
 
-    private static IEnumerable<string> Columns(ModelParameter parameter)
+    internal static IEnumerable<string> Columns(ModelParameter parameter)
     {
         // Stan identifiers cannot contain the dot in the name of the weights of the approximate Gaussian process.
         var name = parameter.Name == "departure.z" ? "departure_z" : parameter.Name;
-        return parameter.Length == 1 ? [$"g_{name}"]
-            : Enumerable.Range(1, parameter.Length).Select(i => $"g_{name}.{i}");
+        return parameter.Length == 1 ? [name]
+            : Enumerable.Range(1, parameter.Length).Select(i => $"{name}.{i}");
     }
 
     private static Dictionary<string, object> StanData(JsonElement data)
@@ -133,7 +143,7 @@ internal static class StanCheck
         return fields;
     }
 
-    private static void Execute(string folder, string command, params string[] arguments)
+    internal static void Execute(string folder, string command, params string[] arguments)
     {
         using var process = Process.Start(new ProcessStartInfo(command, arguments) { WorkingDirectory = folder })!;
         process.WaitForExit();
