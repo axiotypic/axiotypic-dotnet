@@ -64,8 +64,8 @@ A layer is one set of shapes in a panel. For example, points and a fitted line a
 
 ### Grids, fields and 3D
 
-`Mark.Contours` [draws the lines][contours] of `contour` from a grid or a function. All levels share one color, and the
-lines have no labels. The table of the layer gives their levels. `Plots.Surface` [draws the surface][surface] of
+`Mark.Contours` [draws the lines][contours] of `contour` from a grid or a function. It labels them with their levels, as
+`clabel` does, but the text stays level. All levels share one color. `Plots.Surface` [draws the surface][surface] of
 `plot_surface` in one color, with no other layer in its box. Plot has nothing for the rest of this group.
 
 | Matplotlib | What Plot would need |

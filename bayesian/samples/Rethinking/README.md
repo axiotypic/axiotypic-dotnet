@@ -44,7 +44,8 @@ must exist before you use it. So the priors come first and the data come last.
 | `height ~ dnorm(mu, sigma)` | `model.Observe("height", new Normal(mu, sigma), height);` | `do! observeValues "height" (Normal(mu, sigma)) height` |
 | `admit ~ dbinom(n, p)` | `model.Observe("admit", new Binomial(p), Response.Binomial(admit, n));` | `do! observeSuccesses "admit" (Binomial p) (Response.Binomial(admit, n))` |
 | `precis(fit)` | `fit.Summary(0.89)` | `fit.Summary 0.89` |
-| `extract.samples(fit)$a` | `fit["a"].Draws()` | `fit["a"].Draws()` |
+| `extract.samples(fit)$sigma` | `fit["sigma"].Draws()` | `fit["sigma"].Draws()` |
+| `extract.samples(fit)$a[, 1]` | `fit["a"].Draws(0)` | `fit["a"].Draws 0` |
 | `link(fit)` | `model.PredictExpectedResponse(fit)` | `model.PredictExpectedResponse fit` |
 | `sim(fit)` | `model.Simulate(fit, seed)` | `model.Simulate(fit, seed)` |
 | `PSIS(fit)` | `model.LogLikelihood(fit, "admit").Loo()` | `model.LogLikelihood(fit, "admit").Loo()` |

@@ -32,7 +32,7 @@ public sealed class PlotDiagnostic
     public string? Layer { get; }
 
     /// <summary>Gets the channel, which is <c>x</c> for horizontal positions, <c>y</c> for vertical ones, <c>legend</c> for a
-    /// legend entry and <c>label</c> for a label of a text layer.</summary>
+    /// legend entry and <c>label</c> for a label of a text layer or a contour.</summary>
     /// <remarks>
     /// On a surface, <c>x</c> and <c>y</c> are the two inputs and <c>z</c> is the value. It is null for a problem with the title of
     /// the figure.

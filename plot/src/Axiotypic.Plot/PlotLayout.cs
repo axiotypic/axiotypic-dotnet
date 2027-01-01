@@ -126,6 +126,9 @@ internal enum LabelRole
 
     /// <summary>A label of a text layer. The caller placed it, so it can overlap another text.</summary>
     Text,
+
+    /// <summary>The level of a contour, in a gap of its line.</summary>
+    Level,
 }
 
 /// <summary>The room for one text.</summary>

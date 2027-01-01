@@ -15,6 +15,7 @@ In this guide:
 
 - [Print a data frame](#print-a-data-frame)
 - [Write a report](#write-a-report)
+- [Keep styles and cultures in text](#keep-styles-and-cultures-in-text)
 - [Save a page to a file](#save-a-page-to-a-file)
 - [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
 - [Write a document for Quarto](#write-a-document-for-quarto)
@@ -155,17 +156,18 @@ To change the format, change the class:
 | `MarkdownContentWriter` | Markdown that GitHub and Quarto both read |
 | `HtmlContentWriter` | Part of a web page, or [a complete one](#save-a-page-to-a-file) |
 
-- **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
-  with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
+- **F# uses `WriteFormat`, `WriteLineFormat`, `WriteHeadingFormat` and `options.Format`** where C# uses `Write`,
+  `WriteLine`, `WriteHeading` and `options.Text` with `$"..."`. With the C# names, F# makes the text before the writer sees
+  it, so bold text inside it [loses its style](#keep-styles-and-cultures-in-text).
 - **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. It can also
   hold [an equation](#write-an-equation). For a bold number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in
   C#, or `page.Options.Format` in F#.
 - **`RichText` does not know the culture of the writer.** So in C# a number inside its `$"..."` does not compile, and the
   error says to use `options.Text`. This covers `RichText.Strong($"{mean:F1}")`, a list item, a table heading, a cell, a
   title and a note.
-- **The compiler cannot check every string.** C# makes `$"..." + "..."` and `known ? $"..." : "..."` into a string first,
-  and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one gives
-  `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
+- **The compiler cannot check every string.** C# makes [some of them](#keep-styles-and-cultures-in-text) into a string
+  first, and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one
+  gives `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
 - **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
   heading, a table or any other block also ends the paragraph.
 - **Text can be a string, a character, an array of characters or a span,** such as a part of an array from `AsSpan`.
@@ -180,10 +182,86 @@ To change the format, change the class:
     starts on its own, as a new paragraph or block.
 - **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
 - **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
-  except `ConsoleContentWriter`, because a string has no terminal.
+  except `ConsoleContentWriter`, because a string has no terminal. For a `$"..."`, see the next section.
 
 The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, an equation and a warning.
 The [TripTimes sample](samples/TripTimes/README.md) writes a data frame, a figure and a regression fit as Markdown.
+
+## Keep styles and cultures in text
+
+A `$"..."` can hold bold text, a link or a number. A writer keeps each style and link, and writes each number in the
+culture of its options, but only if it gets the values. `Render` takes one value of any type, so both languages make a
+`$"..."` into a string before the call. The styles and links are then gone. In C# the numbers have the culture of the
+machine, and in F# the invariant culture.
+
+To keep them, call `options.Text` in C# or `options.Format` in F#. Give the same options to `Render`. This writer uses
+German numbers:
+
+```csharp
+using System.Globalization;
+
+var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+var dose = RichText.Strong("dose");
+var protocol = RichText.Link("protocol", new Uri("https://example.com/protocol"));
+var mean = 1.4567;
+
+var html = HtmlContentWriter.Render(
+    options.Text($"The {dose} in the {protocol} is {mean:F2} mg for ages < 65."), options);
+Console.Out.Write(html);
+```
+
+```fsharp
+open System.Globalization
+
+let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+let dose = RichText.Strong "dose"
+let protocol = RichText.Link("protocol", Uri "https://example.com/protocol")
+let mean = 1.4567
+
+let html =
+    HtmlContentWriter.Render(options.Format $"The {dose} in the {protocol} is {mean:F2} mg for ages < 65.", options)
+Console.Out.Write html
+```
+
+```html
+<p>The <strong>dose</strong> in the <a href="https://example.com/protocol">protocol</a> is 1,46 mg for ages &lt; 65.</p>
+```
+
+In C#, `WriteHeading` takes a `$"..."` as it is. In F#, use `WriteHeadingFormat`. With `WriteHeading`, F# would write
+`The dose is 1.46 mg`, with no bold text.
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out, options);
+page.WriteHeading(1, $"The {dose} is {mean:F2} mg");
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out, options)
+    page.WriteHeadingFormat(1, $"The {dose} is {mean:F2} mg")
+```
+
+```markdown
+# The **dose** is 1,46 mg
+```
+
+The compiler sees some mistakes and not others. The table shows what happens to styles and cultures in the methods for
+each language. In C# those are `Write`, `WriteLine`, `WriteHeading` and `options.Text`. In F# they are `WriteFormat`,
+`WriteLineFormat`, `WriteHeadingFormat` and `options.Format`.
+
+| You pass | In C# | In F# |
+| --- | --- | --- |
+| `$"..."` | Kept | Kept |
+| `$"..." + $"..."` | Kept | Does not compile |
+| `$"..." + "..."` | Lost, with no error | Does not compile |
+| A `$"..."` from a variable with the type `string` | Lost, with no error | Does not compile |
+| `known ? $"..." : $"..."`, or `if known then $"..." else $"..."` | Lost, with no error | Kept |
+| The same with `"..."` as the last part | Lost, with no error | Does not compile |
+
+- **To join or choose text,** make each part with `options.Text` or `options.Format`, such as
+  `known ? options.Text($"{mean:F2} mg") : "none"`.
+- **To let the C# compiler check,** call the F# methods from C#. They take a `FormattableString`, so they refuse every
+  string in the table that C# would lose. Each needs a `$"..."` as it is.
 
 ## Save a page to a file
 

@@ -88,6 +88,7 @@ margin of zero and fixed limits give the same SVG bytes as before margins were a
 
 [Contour tests](test/Axiotypic.Plot.Tests/ContourTests.cs) check where the lines of equal value go and how they join.
 [Layer tests](test/Axiotypic.Plot.Tests/ContourLayerTests.cs) check how a figure draws and describes them.
+[Label tests](test/Axiotypic.Plot.Tests/ContourLabelTests.cs) check the levels on the lines and the gaps around them.
 
 [Surface tests](test/Axiotypic.Plot.Tests/SurfaceTests.cs) compare the painted surface with a direct search along the
 line of sight. [Panel tests](test/Axiotypic.Plot.Tests/SurfacePanelTests.cs) check its table and text.

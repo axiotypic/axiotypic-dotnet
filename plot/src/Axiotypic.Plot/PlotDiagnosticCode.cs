@@ -15,7 +15,7 @@ public enum PlotDiagnosticCode
     AxisTypeMismatch,
 
     /// <summary>The page is too small for the titles, axis labels, legend or plot area, or a label of a text layer
-    /// goes past its edge.</summary>
+    /// goes past its edge. A contour without room for its label has this code too, and does not stop the layout.</summary>
     NotEnoughSpace,
 
     /// <summary>Typography declined or replaced part of a label.</summary>

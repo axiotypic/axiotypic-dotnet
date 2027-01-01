@@ -87,6 +87,11 @@ Use `Matrix.Multiply` and `Matrix.MultiplyVector` for matrix products with optio
 scaling and transposition. `Matrix.Gram` and `Matrix.SymmetricRankK` compute a symmetric
 product once per pair and mirror the result. Supply a destination for each operation.
 
+`Matrix.Multiply` is the matrix product, like `@` in NumPy and `%*%` in R. For the element-wise product, which is `*` in
+both, call `a.MultiplyElementwise(b)`. `AddElementwise` and `MultiplyElementwise` accept read-only matrices. The guide
+[compares the two products](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#multiply-matrices-or-their-elements)
+in C# and F#.
+
 Use Householder QR for a square system or a least-squares fit with full column rank.
 Optional column pivoting selects the largest remaining column norm at each step.
 

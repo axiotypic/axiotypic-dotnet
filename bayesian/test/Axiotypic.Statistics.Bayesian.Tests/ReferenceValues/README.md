@@ -302,7 +302,8 @@ stops if the two disagree. This checks that the script has the right formula.
 | --- | --- | --- |
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
-| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, up to 2,147,483,647 trials, and both sides of each change of formula |
+| `betaShapes` | A beta shape `k p` from the log odds of `p` and the concentration `k`, and its derivatives for both, times a weight | Log odds from -3000 to 1000, with both sides of ±700, and concentrations from 1e-300 to 1e308 |
 | `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
@@ -314,6 +315,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 | `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `gammaScalePrior`, `gammaScaleData` | The same, with a scale in place of the rate | As above, with scales from 1e-308 to the largest `double` and values one rounding error from the mean |
 | `inverseGammaPrior`, `inverseGammaData` | Log density and derivatives for shape, scale and any free coordinate | Values from the smallest to the largest `double`, shapes from 1e-300 to 1e300, and values close to the mean at large shapes |
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
@@ -364,6 +366,7 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Beta shape and its derivatives | The size of the result |
 | Dirichlet-multinomial | `K (1 + \|L\| + ln(1 + n))` plus the sum of `\|ln α\|` over categories |
 | Dirichlet-multinomial, derivative for `α` | `K (gain + loss)` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
@@ -388,7 +391,7 @@ The same factor of 16 × ε applies to these distributions:
 - For gamma shape a, rate b and value x, set z = b x. The density scale includes `d(a, z)`, the log of the shape
   and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
   and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
-  the digamma by a logarithm, bounded by 1/a.
+  the digamma by a logarithm, bounded by 1/a. For a scale s, b is the exact reciprocal.
 - For inverse gamma shape a, scale b and value x, set z = b / x. The scales are those of the gamma distribution, with one
   change. The density is flat at z = a, so for a prior near the mean the rounding of the log mean counts only through its
   square. `density` in the JSON is the log density of x itself, without the change of variables. The tests compare it

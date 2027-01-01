@@ -165,15 +165,18 @@ compiled against an earlier version fails to load.
 1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
    base class needs no comparer.
 2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
-3. Replace each comparison that needs the old rule. The compiler does not find them. They still compile, and compare by
-   the rule of the base class.
+3. Replace each comparison and each hash that needs the old rule. The compiler does not find them. They still compile,
+   and use the rule of the base class. If a type that holds the collection replaces only one of the two, its equal
+   values can have different hashes, and a `HashSet` or `Dictionary` then fails to find them.
 
 | Language | Old code | New code |
 | --- | --- | --- |
 | C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
 | C# | `x != y` | `!comparer.Equals(x, y)` |
+| C# | `x.GetHashCode()` | `comparer.GetHashCode(x)` |
 | F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
 | F# | `x <> y` | `not (comparer.Equals(x, y))` |
+| F# | `hash x` or `x.GetHashCode()` | `comparer.GetHashCode x` |
 
 ## Views and copies
 
@@ -429,12 +432,23 @@ Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attemp
 interface, `IList`, `ISet<T>` or `IDictionary<TKey, TValue>` throw `NotSupportedException`. The dictionary extension
 `TryAdd` returns `false` for an existing key and throws for a new one.
 
-System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects.
-The converters build the collection before returning it. For a keyed collection, register the converter described
-above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
-each custom key, value or item type. A converter on a collection hides those types from the source generator.
-Built-in types such as `string`, `int` and `int?` need no entry. If a collection holds a nullable custom type such as
-`Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects. The converters
+build the collection before returning it. For a keyed collection, register the converter described above or supply your
+own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for each custom key, value or
+item type. A converter on a collection hides those types from the source generator. If a collection holds a nullable
+custom type such as `Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+
+These types, and the nullable form of each value type, need no entry:
+
+- **Integers:** `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `Int128` and `UInt128`.
+- **Other numbers:** `Half`, `BFloat16`, `float`, `double`, `decimal`, `Decimal32`, `Decimal64` and `Decimal128`.
+- **Dates and times:** `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and `TimeSpan`.
+- **Others:** `string`, `char`, `bool`, `Guid`, `Uri`, `Version`, `byte[]` and `JsonElement`.
+
+If a collection holds `object`, add an entry for `object` to read it, and one for the type of each value to write it. The
+value types above need no entry for writing if you call
+[`WithValueCollections()`](#describe-the-contents-to-systemtextjson). By default, non-null values read as `object` become
+`JsonElement`. The analyzer below does not report these entries.
 
 If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
 when you build a C# project:
