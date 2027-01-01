@@ -1,0 +1,792 @@
+{
+  "versions": {
+    "mpmath": "1.4.1",
+    "numpy": "2.6.0"
+  },
+  "seeds": {
+    "about": "How a seed, a size and the index of a study give its data and the seed of its analysis. The random words of a study give, in this order, the seed of the analysis, the true gain if gainStandardDeviation is not null, every score of the usual group and every score of the changed group. Only the first scores of each group are here. Seeds are text, because many JSON readers round large numbers.",
+    "absoluteTolerance": 1e-12,
+    "cases": [
+      {
+        "design": "twoGroups",
+        "seed": "1702",
+        "size": 70,
+        "replicate": 0,
+        "gain": 5.0,
+        "gainStandardDeviation": null,
+        "standardDeviation": 10.0,
+        "analysisSeed": "11625682118749328233",
+        "trueGain": 5.0,
+        "firstUsual": [
+          -4.312610362844083,
+          -6.24586732876805,
+          -9.037527587650894
+        ],
+        "firstChanged": [
+          1.6122428220970533,
+          -12.798472704557154,
+          11.99626165601989
+        ]
+      },
+      {
+        "design": "twoGroups",
+        "seed": "1702",
+        "size": 70,
+        "replicate": 1,
+        "gain": 5.0,
+        "gainStandardDeviation": 3.0,
+        "standardDeviation": 10.0,
+        "analysisSeed": "1214415329830564851",
+        "trueGain": 10.500507057834268,
+        "firstUsual": [
+          -25.14988839436966,
+          -29.314244717943176,
+          -4.740696295258948
+        ],
+        "firstChanged": [
+          -3.2555130181071568,
+          4.833718834855293,
+          -2.1387029320767796
+        ]
+      },
+      {
+        "design": "twoGroups",
+        "seed": "1702",
+        "size": 50,
+        "replicate": 1,
+        "gain": 5.0,
+        "gainStandardDeviation": 3.0,
+        "standardDeviation": 10.0,
+        "analysisSeed": "14268214043398116984",
+        "trueGain": 5.131567866133775,
+        "firstUsual": [
+          -15.65119046066108,
+          -2.1488684997881613,
+          -2.098016042270949
+        ],
+        "firstChanged": [
+          7.964161745283745,
+          -3.3550464375500426,
+          4.122485394096433
+        ]
+      },
+      {
+        "design": "twoGroups",
+        "seed": "9007199254740993",
+        "size": 4,
+        "replicate": 199,
+        "gain": 0.0,
+        "gainStandardDeviation": null,
+        "standardDeviation": 10.0,
+        "analysisSeed": "5895852750203806595",
+        "trueGain": 0.0,
+        "firstUsual": [
+          18.44798275715746,
+          0.8609411698863447,
+          6.840556411899529
+        ],
+        "firstChanged": [
+          -15.001107699300928,
+          11.797891638264016,
+          -0.6233412202165797
+        ]
+      },
+      {
+        "design": "oneGroup",
+        "seed": "0",
+        "size": 4,
+        "replicate": 0,
+        "gain": 5.0,
+        "gainStandardDeviation": null,
+        "standardDeviation": 10.0,
+        "analysisSeed": "14424336656481546971",
+        "trueGain": 5.0,
+        "firstUsual": null,
+        "firstChanged": [
+          -10.460397939181952,
+          20.04582945645162,
+          3.4559523366793368
+        ]
+      },
+      {
+        "design": "oneGroup",
+        "seed": "18446744073709551615",
+        "size": 70,
+        "replicate": 9999,
+        "gain": 2.0,
+        "gainStandardDeviation": 1.5,
+        "standardDeviation": 10.0,
+        "analysisSeed": "6718215177578984843",
+        "trueGain": 1.6755518013346284,
+        "firstUsual": null,
+        "firstChanged": [
+          -13.313810403529029,
+          21.035991278489327,
+          13.28046119542446
+        ]
+      }
+    ]
+  },
+  "models": {
+    "about": "The log density that the sampler uses, with every constant and with the term for the change from the noise to its logarithm. The gain has the normal prior that is given. The noise has a half-normal prior and the center a normal prior with mean 0. Both have a scale of twice standardDeviation. The usual scores have the mean center - gain / 2 and the changed scores center + gain / 2, or the gain if there is one group. The coordinates are the gain, the logarithm of the noise and, for two groups, the center. The gradient is for these coordinates. The tolerance is for a value divided by its size, or by 1 if it is smaller than 1.",
+    "tolerance": 1e-12,
+    "cases": [
+      {
+        "design": "twoGroups",
+        "standardDeviation": 8.0,
+        "priorMean": -0.5,
+        "priorStandardDeviation": 6.0,
+        "usual": [
+          -12.5,
+          3.25,
+          7.0,
+          -4.75,
+          0.5
+        ],
+        "changed": [
+          1.5,
+          14.25,
+          -6.0,
+          9.75,
+          4.0
+        ],
+        "parameters": {
+          "gain": 5.0,
+          "noise": 9.487735836358526,
+          "center": 0.5
+        },
+        "coordinates": [
+          5.0,
+          2.25,
+          0.5
+        ],
+        "logDensity": -42.152582198118886,
+        "gradient": [
+          -0.125005286432172,
+          -3.9193301119421755,
+          0.13135483345890767
+        ]
+      },
+      {
+        "design": "twoGroups",
+        "standardDeviation": 8.0,
+        "priorMean": -0.5,
+        "priorStandardDeviation": 6.0,
+        "usual": [
+          -12.5,
+          3.25,
+          7.0,
+          -4.75,
+          0.5
+        ],
+        "changed": [
+          1.5,
+          14.25,
+          -6.0,
+          9.75,
+          4.0
+        ],
+        "parameters": {
+          "gain": -3.5,
+          "noise": 2.117000016612675,
+          "center": -6.0
+        },
+        "coordinates": [
+          -3.5,
+          0.75,
+          -6.0
+        ],
+        "logDensity": -169.53273793455756,
+        "gradient": [
+          5.382674636858542,
+          278.95985634363626,
+          17.204459831429098
+        ]
+      },
+      {
+        "design": "twoGroups",
+        "standardDeviation": 8.0,
+        "priorMean": -0.5,
+        "priorStandardDeviation": 6.0,
+        "usual": [
+          -12.5,
+          3.25,
+          7.0,
+          -4.75,
+          0.5
+        ],
+        "changed": [
+          1.5,
+          14.25,
+          -6.0,
+          9.75,
+          4.0
+        ],
+        "parameters": {
+          "gain": 0.0,
+          "noise": 54.598150033144236,
+          "center": 12.0
+        },
+        "coordinates": [
+          0.0,
+          4.0,
+          12.0
+        ],
+        "logDensity": -60.969124378014406,
+        "gradient": [
+          -0.00885694947035121,
+          -20.099911291795973,
+          -0.08142765067395871
+        ]
+      },
+      {
+        "design": "oneGroup",
+        "standardDeviation": 4.0,
+        "priorMean": 1.5,
+        "priorStandardDeviation": 3.0,
+        "usual": null,
+        "changed": [
+          2.5,
+          -1.25,
+          6.0,
+          3.75
+        ],
+        "parameters": {
+          "gain": 2.0,
+          "noise": 3.4903429574618414
+        },
+        "coordinates": [
+          2.0,
+          1.25
+        ],
+        "logDensity": -13.08374713891741,
+        "gradient": [
+          0.19069944031614083,
+          -0.7380621342470153
+        ]
+      },
+      {
+        "design": "oneGroup",
+        "standardDeviation": 4.0,
+        "priorMean": 1.5,
+        "priorStandardDeviation": 3.0,
+        "usual": null,
+        "changed": [
+          2.5,
+          -1.25,
+          6.0,
+          3.75
+        ],
+        "parameters": {
+          "gain": -7.5,
+          "noise": 0.6065306597126334
+        },
+        "coordinates": [
+          -7.5,
+          -0.5
+        ],
+        "logDensity": -619.7266488676976,
+        "gradient": [
+          112.44955496682086,
+          1214.4447258048265
+        ]
+      },
+      {
+        "design": "oneGroup",
+        "standardDeviation": 4.0,
+        "priorMean": 1.5,
+        "priorStandardDeviation": 3.0,
+        "usual": null,
+        "changed": [
+          2.5,
+          -1.25,
+          6.0,
+          3.75
+        ],
+        "parameters": {
+          "gain": 0.0,
+          "noise": 20.085536923187668
+        },
+        "coordinates": [
+          0.0,
+          3.0
+        ],
+        "logDensity": -20.34705418929031,
+        "gradient": [
+          0.1939329406099966,
+          -9.160117116099421
+        ]
+      }
+    ]
+  },
+  "outcomes": {
+    "about": "Counts of finished studies. The lowest and highest rates show what the missing fits leave open. The Wilson limits add the error of the simulation, at the 95% level: the lower one for the lowest count and the upper one for the highest count. Nothing is expected if the program failed, because a fault is not a missing fit.",
+    "absoluteTolerance": 1e-12,
+    "cases": [
+      {
+        "name": "The probability must be above its limit, and the width may equal its limit",
+        "claimAbove": 0.975,
+        "narrowWidth": 7.0,
+        "outcomes": [
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.975,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.9750000000000001,
+            "intervalWidth": 7.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 7.000000000000001
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.5,
+            "intervalWidth": 8.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 1.0,
+            "intervalWidth": 5.0
+          }
+        ],
+        "expected": {
+          "withoutAnswer": 0,
+          "goals": {
+            "claims": {
+              "lowestCount": 3,
+              "highestCount": 3,
+              "lowestRate": 0.6,
+              "highestRate": 0.6,
+              "wilsonLower": 0.23072428127601294,
+              "wilsonUpper": 0.8823792257673521
+            },
+            "narrow": {
+              "lowestCount": 3,
+              "highestCount": 3,
+              "lowestRate": 0.6,
+              "highestRate": 0.6,
+              "wilsonLower": 0.23072428127601294,
+              "wilsonUpper": 0.8823792257673521
+            },
+            "narrowClaims": {
+              "lowestCount": 2,
+              "highestCount": 2,
+              "lowestRate": 0.4,
+              "highestRate": 0.4,
+              "wilsonLower": 0.1176207742326479,
+              "wilsonUpper": 0.769275718723987
+            },
+            "success": {
+              "lowestCount": 3,
+              "highestCount": 3,
+              "lowestRate": 0.6,
+              "highestRate": 0.6,
+              "wilsonLower": 0.23072428127601294,
+              "wilsonUpper": 0.8823792257673521
+            }
+          }
+        }
+      },
+      {
+        "name": "A claim is a success only if the true gain is above zero",
+        "claimAbove": 0.9,
+        "narrowWidth": 5.0,
+        "outcomes": [
+          {
+            "trueGain": 0.0,
+            "status": "answered",
+            "probabilityOfGain": 0.95,
+            "intervalWidth": 4.0
+          },
+          {
+            "trueGain": -2.0,
+            "status": "answered",
+            "probabilityOfGain": 0.93,
+            "intervalWidth": 4.5
+          },
+          {
+            "trueGain": 3.0,
+            "status": "answered",
+            "probabilityOfGain": 0.96,
+            "intervalWidth": 5.0
+          },
+          {
+            "trueGain": 1e-09,
+            "status": "answered",
+            "probabilityOfGain": 0.92,
+            "intervalWidth": 6.0
+          }
+        ],
+        "expected": {
+          "withoutAnswer": 0,
+          "goals": {
+            "claims": {
+              "lowestCount": 4,
+              "highestCount": 4,
+              "lowestRate": 1.0,
+              "highestRate": 1.0,
+              "wilsonLower": 0.5101091635454026,
+              "wilsonUpper": 1.0
+            },
+            "narrow": {
+              "lowestCount": 3,
+              "highestCount": 3,
+              "lowestRate": 0.75,
+              "highestRate": 0.75,
+              "wilsonLower": 0.3006418425824019,
+              "wilsonUpper": 0.9544127391902995
+            },
+            "narrowClaims": {
+              "lowestCount": 3,
+              "highestCount": 3,
+              "lowestRate": 0.75,
+              "highestRate": 0.75,
+              "wilsonLower": 0.3006418425824019,
+              "wilsonUpper": 0.9544127391902995
+            },
+            "success": {
+              "lowestCount": 2,
+              "highestCount": 2,
+              "lowestRate": 0.5,
+              "highestRate": 0.5,
+              "wilsonLower": 0.1500389891521495,
+              "wilsonUpper": 0.8499610108478505
+            }
+          }
+        }
+      },
+      {
+        "name": "Missing fits without a true gain cannot be successes",
+        "claimAbove": 0.975,
+        "narrowWidth": 7.0,
+        "outcomes": [
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": -1.0,
+            "status": "answered",
+            "probabilityOfGain": 0.98,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 2.0,
+            "status": "answered",
+            "probabilityOfGain": 0.6,
+            "intervalWidth": 6.5
+          },
+          {
+            "trueGain": 2.0,
+            "status": "answered",
+            "probabilityOfGain": 0.6,
+            "intervalWidth": 6.5
+          },
+          {
+            "trueGain": 1.0,
+            "status": "answered",
+            "probabilityOfGain": 0.6,
+            "intervalWidth": 8.0
+          },
+          {
+            "trueGain": -3.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          },
+          {
+            "trueGain": 0.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          }
+        ],
+        "expected": {
+          "withoutAnswer": 2,
+          "goals": {
+            "claims": {
+              "lowestCount": 5,
+              "highestCount": 7,
+              "lowestRate": 0.5,
+              "highestRate": 0.7,
+              "wilsonLower": 0.23659309051256397,
+              "wilsonUpper": 0.8922087325936989
+            },
+            "narrow": {
+              "lowestCount": 7,
+              "highestCount": 9,
+              "lowestRate": 0.7,
+              "highestRate": 0.9,
+              "wilsonLower": 0.3967781474611453,
+              "wilsonUpper": 0.9821237869049271
+            },
+            "narrowClaims": {
+              "lowestCount": 5,
+              "highestCount": 7,
+              "lowestRate": 0.5,
+              "highestRate": 0.7,
+              "wilsonLower": 0.23659309051256397,
+              "wilsonUpper": 0.8922087325936989
+            },
+            "success": {
+              "lowestCount": 4,
+              "highestCount": 4,
+              "lowestRate": 0.4,
+              "highestRate": 0.4,
+              "wilsonLower": 0.16818032970623611,
+              "wilsonUpper": 0.6873262302663418
+            }
+          }
+        }
+      },
+      {
+        "name": "A missing fit with a true gain could be a success",
+        "claimAbove": 0.975,
+        "narrowWidth": 7.0,
+        "outcomes": [
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": -1.0,
+            "status": "answered",
+            "probabilityOfGain": 0.98,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": 2.0,
+            "status": "answered",
+            "probabilityOfGain": 0.6,
+            "intervalWidth": 6.5
+          },
+          {
+            "trueGain": 2.0,
+            "status": "answered",
+            "probabilityOfGain": 0.6,
+            "intervalWidth": 6.5
+          },
+          {
+            "trueGain": 1.0,
+            "status": "answered",
+            "probabilityOfGain": 0.6,
+            "intervalWidth": 8.0
+          },
+          {
+            "trueGain": 3.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          },
+          {
+            "trueGain": 0.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          }
+        ],
+        "expected": {
+          "withoutAnswer": 2,
+          "goals": {
+            "claims": {
+              "lowestCount": 5,
+              "highestCount": 7,
+              "lowestRate": 0.5,
+              "highestRate": 0.7,
+              "wilsonLower": 0.23659309051256397,
+              "wilsonUpper": 0.8922087325936989
+            },
+            "narrow": {
+              "lowestCount": 7,
+              "highestCount": 9,
+              "lowestRate": 0.7,
+              "highestRate": 0.9,
+              "wilsonLower": 0.3967781474611453,
+              "wilsonUpper": 0.9821237869049271
+            },
+            "narrowClaims": {
+              "lowestCount": 5,
+              "highestCount": 7,
+              "lowestRate": 0.5,
+              "highestRate": 0.7,
+              "wilsonLower": 0.23659309051256397,
+              "wilsonUpper": 0.8922087325936989
+            },
+            "success": {
+              "lowestCount": 4,
+              "highestCount": 5,
+              "lowestRate": 0.4,
+              "highestRate": 0.5,
+              "wilsonLower": 0.16818032970623611,
+              "wilsonUpper": 0.7634069094874361
+            }
+          }
+        }
+      },
+      {
+        "name": "No fit has an answer",
+        "claimAbove": 0.975,
+        "narrowWidth": 7.0,
+        "outcomes": [
+          {
+            "trueGain": 5.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          },
+          {
+            "trueGain": 0.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          },
+          {
+            "trueGain": -1.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          }
+        ],
+        "expected": {
+          "withoutAnswer": 3,
+          "goals": {
+            "claims": {
+              "lowestCount": 0,
+              "highestCount": 3,
+              "lowestRate": 0.0,
+              "highestRate": 1.0,
+              "wilsonLower": 0.0,
+              "wilsonUpper": 1.0
+            },
+            "narrow": {
+              "lowestCount": 0,
+              "highestCount": 3,
+              "lowestRate": 0.0,
+              "highestRate": 1.0,
+              "wilsonLower": 0.0,
+              "wilsonUpper": 1.0
+            },
+            "narrowClaims": {
+              "lowestCount": 0,
+              "highestCount": 3,
+              "lowestRate": 0.0,
+              "highestRate": 1.0,
+              "wilsonLower": 0.0,
+              "wilsonUpper": 1.0
+            },
+            "success": {
+              "lowestCount": 0,
+              "highestCount": 1,
+              "lowestRate": 0.0,
+              "highestRate": 0.3333333333333333,
+              "wilsonLower": 0.0,
+              "wilsonUpper": 0.7923403991979523
+            }
+          }
+        }
+      },
+      {
+        "name": "A fault in the program gives no counts, even after a missing fit",
+        "claimAbove": 0.975,
+        "narrowWidth": 7.0,
+        "outcomes": [
+          {
+            "trueGain": -1.0,
+            "status": "unsoundFit",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          },
+          {
+            "trueGain": 5.0,
+            "status": "answered",
+            "probabilityOfGain": 0.99,
+            "intervalWidth": 6.0
+          },
+          {
+            "trueGain": -1.0,
+            "status": "programError",
+            "probabilityOfGain": null,
+            "intervalWidth": null
+          }
+        ],
+        "expected": null
+      }
+    ]
+  },
+  "referenceRates": {
+    "about": "Rates of a full simulation in bayesian/samples/StudyPlanning. Simulate comparisonStudies studies for each truth. With r a rate here, the middle of the lowest and highest rate must be within standardErrors * sqrt(r * (1 - r) * (1 / referenceStudies + 1 / comparisonStudies)) of r.",
+    "referenceStudies": 2000,
+    "comparisonStudies": 200,
+    "standardErrors": 4,
+    "inputs": {
+      "design": "twoGroups",
+      "size": 70,
+      "seed": "1702",
+      "gain": 5.0,
+      "gainStandardDeviation": 3.0,
+      "standardDeviation": 10.0,
+      "priorMean": 0.0,
+      "priorStandardDeviation": 5.0,
+      "claimAbove": 0.975,
+      "narrowWidth": 7.0
+    },
+    "rates": {
+      "falseClaims": 0.016,
+      "claims": 0.801,
+      "narrowClaims": 0.785,
+      "narrow": 0.974,
+      "success": 0.67,
+      "uncertainNarrowClaims": 0.653
+    }
+  }
+}

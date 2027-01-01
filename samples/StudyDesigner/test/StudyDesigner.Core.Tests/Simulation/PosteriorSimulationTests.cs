@@ -76,23 +76,30 @@ public class PosteriorSimulationTests
     [Trait("Tier", "Slow")]
     public void Shares_AgreeWithTheStudyPlanningSample()
     {
-        // That sample has its own model and 2,000 studies. Its shares at 70 per group are 1.6%, 80.1%, 78.5%, 97.4%, 67.0% and
-        // 65.3%. The seed is fixed, but processors with different vector instructions round differently and draw other samples.
-        // A 95% interval for each share would then fail for about three seeds in ten, so the limit is four standard errors.
+        // That sample has its own model and more studies. The seed is fixed, but processors with different vector instructions
+        // round differently and draw other samples. A 95% interval for each share would then fail for about three seeds in ten,
+        // so the limit is four standard errors.
+        var reference = SharedCases.Load().ReferenceRates;
+        var inputs = reference.Inputs.ToStudyInputs(reference.ComparisonStudies);
         var result = PosteriorSimulation.Run(
-            Examples.Simulation, 70, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
+            inputs, reference.Inputs.Size, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
 
-        Check(0.016, result.FalseClaims);
-        Check(0.801, result.Claims);
-        Check(0.785, result.NarrowClaims);
-        Check(0.974, result.Narrow);
-        Check(0.670, result.Success!);
-        Check(0.653, result.UncertainNarrowClaims!);
+        Assert.Equal(2000, reference.ReferenceStudies);
+        Assert.Equal(200, reference.ComparisonStudies);
+        Assert.Equal(4, reference.StandardErrors);
+        Check(reference.Rates.FalseClaims, result.FalseClaims);
+        Check(reference.Rates.Claims, result.Claims);
+        Check(reference.Rates.NarrowClaims, result.NarrowClaims);
+        Check(reference.Rates.Narrow, result.Narrow);
+        Check(reference.Rates.Success, result.Success!);
+        Check(reference.Rates.UncertainNarrowClaims, result.UncertainNarrowClaims!);
 
-        static void Check(double expected, SimulatedShare share)
+        void Check(double expected, SimulatedShare share)
         {
-            var standardError = Math.Sqrt(expected * (1 - expected) * ((1 / Examples.Simulation.Studies) + (1.0 / 2000)));
-            Assert.InRange(share.Middle, expected - (4 * standardError), expected + (4 * standardError));
+            var standardError = Math.Sqrt(expected * (1 - expected)
+                * ((1.0 / reference.ComparisonStudies) + (1.0 / reference.ReferenceStudies)));
+            var limit = reference.StandardErrors * standardError;
+            Assert.InRange(share.Middle, expected - limit, expected + limit);
         }
     }
 }
