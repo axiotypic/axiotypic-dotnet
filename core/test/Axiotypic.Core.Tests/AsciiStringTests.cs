@@ -535,6 +535,14 @@ public class AsciiStringTests
     }
 
     [Fact]
+    public void AsciiString_Constructor_KeepsNoStorageForEmptyMemory()
+    {
+        // Assert.Equal compares the items. Equals also compares the storage, and an empty array counts as storage.
+        Assert.True(new AsciiString(ReadOnlyMemory<AsciiChar>.Empty).AsMemory().Equals(ReadOnlyMemory<AsciiChar>.Empty));
+        Assert.True(new AsciiString(new AsciiChar[1].AsMemory(1)).AsMemory().Equals(ReadOnlyMemory<AsciiChar>.Empty));
+    }
+
+    [Fact]
     public void AsciiString_Slice_SharesTheMemoryOfTheString()
     {
         var text = AsciiString.Parse("abcdef", CultureInfo.InvariantCulture);

@@ -47,7 +47,10 @@ public readonly struct AsciiString
 
     private AsciiString(ReadOnlyMemory<AsciiChar> value, StorageMode mode)
     {
-        _value = mode == StorageMode.Share ? value : value.ToArray();
+        // An empty array would make the memory differ from ReadOnlyMemory<AsciiChar>.Empty.
+        _value = mode == StorageMode.Share ? value
+            : value.IsEmpty ? ReadOnlyMemory<AsciiChar>.Empty
+            : value.ToArray();
     }
 
     /// <summary>
