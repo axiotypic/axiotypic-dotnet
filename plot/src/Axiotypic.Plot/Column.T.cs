@@ -3,7 +3,6 @@
 
 using System.Collections;
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Axiotypic.DataFrames;
@@ -78,16 +77,35 @@ public sealed class Column<T>
     /// <summary>Finds the position of a key among the declared, nonmissing categories.</summary>
     internal int CategoryIndex(T value) => _categoryOf!(value);
 
+    /// <summary>Gets the source's own text for a value, which is null if it has none.</summary>
     internal Func<T, string?>? LabelOf { get; init; }
 
+    /// <summary>Gets the declared category of a value, or null when the source declares none.</summary>
+    /// <remarks>It returns a value outside the categories unchanged.</remarks>
+    internal Func<T, T>? CategoryOf { get; init; }
+
     /// <summary>Gives the text that a figure shows for a value of a category.</summary>
-    internal string Label(T value) => LabelOf?.Invoke(value) ?? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+    /// <remarks>Equal columns give the same text for the same row if the values are numbers.</remarks>
+    internal string Label(T value)
+    {
+        if (CategoryOf is null)
+        {
+            return LabelOf?.Invoke(value) ?? CategoryText.Infer(value);
+        }
+
+        // A row can spell its category another way, such as 1.00 for 1.0. The axis shows the declared one.
+        var category = CategoryOf(value);
+        return LabelOf?.Invoke(category) ?? CategoryText.Declare(category);
+    }
+
+    /// <summary>Gives the text that a category would have if no source declared it, or null if it has a label of its own.</summary>
+    internal string? InferLabel(T category) => LabelOf?.Invoke(category) is null ? CategoryText.Infer(category) : null;
 
     /// <summary>Makes a column of other values that keeps only the labels of this one.</summary>
     /// <param name="values">The values.</param>
     /// <param name="present">A flag for each value, or none when only a value such as NaN can be missing.</param>
     internal Column<T> WithValues(ImmutableArray<T> values, ReadOnlySpan<bool> present = default) =>
-        new(values, present: present) { LabelOf = LabelOf };
+        new(values, present: present) { LabelOf = LabelOf, CategoryOf = CategoryOf };
 
     /// <summary>Says whether a source row has a value.</summary>
     internal bool IsValid(int row)
@@ -144,7 +162,7 @@ public sealed class Column<T>
 
         static IEnumerable<string?> Texts(IReadOnlyCategorySet categories)
         {
-            return ((IEnumerable)categories).Cast<object?>().Select(category => Convert.ToString(category, CultureInfo.InvariantCulture));
+            return ((IEnumerable)categories).Cast<object?>().Select(CategoryText.Declare);
         }
     }
 

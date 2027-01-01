@@ -50,7 +50,11 @@ internal sealed class Categories<T>
         return index;
     }
 
-    public string Label(T value) => _column.Label(value);
+    /// <summary>Gives the text of each key.</summary>
+    public CategoryLabels Label() => new(
+        [.. Keys.Select(_column.Label)],
+        [.. Keys.Select(_column.InferLabel)],
+        _column.Categories is null);
 }
 
 internal sealed partial class ScalePreparation
@@ -59,7 +63,7 @@ internal sealed partial class ScalePreparation
     private ScaleKind _kind = axis?.Kind ?? ScaleKind.Linear;
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
-    private ImmutableArray<string> _categories = [];
+    private CategoryLabels? _labels;
 
     public bool IsCategorical => _kind is ScaleKind.Category or ScaleKind.Ordinal;
 
@@ -141,23 +145,27 @@ internal sealed partial class ScalePreparation
             return (indices, keys);
         }
 
-        var labels = ImmutableArray.CreateRange(keys, levels.Label);
+        var labels = levels.Label();
         var kind = column.Categories?.IsOrdered == true ? ScaleKind.Ordinal : ScaleKind.Category;
         if (_keys is null)
         {
             _keys = keys;
             _matchesKeys = other => other is ImmutableArray<T> levels && keys.SequenceEqual(levels);
             _kind = kind;
-            _categories = labels;
-            if (labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Length)
+            _labels = labels;
+            if (labels.Texts.Any(string.IsNullOrWhiteSpace) || labels.Texts.Distinct(StringComparer.Ordinal).Count() != keys.Length)
             {
                 Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
             }
         }
-        else if (!_matchesKeys!(keys)
-            || !_categories.SequenceEqual(labels) || _kind != kind)
+        else if (!_matchesKeys!(keys) || !_labels!.Matches(labels) || _kind != kind)
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch, "Give layers on a shared axis the same categories in the same order.", layer);
+        }
+        else if (_labels.Inferred)
+        {
+            // Declared text comes before inferred text, whichever layer is first.
+            _labels = labels;
         }
 
         return (indices, keys);

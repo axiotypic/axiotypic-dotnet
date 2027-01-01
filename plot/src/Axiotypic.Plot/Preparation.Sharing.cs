@@ -145,6 +145,12 @@ internal sealed partial class ScalePreparation
             return;
         }
 
+        // Declared text comes before inferred text, whichever panel is first.
+        if (first._labels is { Inferred: true })
+        {
+            first = group.FirstOrDefault(scale => scale._labels is { Inferred: false } && first.Matches(scale)) ?? first;
+        }
+
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
         var tickScale = group.FirstOrDefault(scale => scale.Ticks is not null);
@@ -214,7 +220,7 @@ internal sealed partial class ScalePreparation
         foreach (var scale in group)
         {
             scale._kind = first._kind;
-            scale._categories = first._categories;
+            scale._labels = first._labels;
             scale._reversed = first._reversed;
             scale._limits = limits;
             scale._sharedTicks = sharedTicks;
@@ -256,7 +262,7 @@ internal sealed partial class ScalePreparation
         {
             return other._keys is null
                 ? other._kind is ScaleKind.Category or ScaleKind.Ordinal
-                : _kind == other._kind && _matchesKeys(other._keys) && _categories.SequenceEqual(other._categories);
+                : _kind == other._kind && _matchesKeys(other._keys) && _labels!.Matches(other._labels!);
         }
 
         return _kind == other._kind;

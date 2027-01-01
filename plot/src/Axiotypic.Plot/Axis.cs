@@ -39,6 +39,10 @@ public sealed class Axis
     internal bool Categorical => Kind == ScaleKind.Category;
 
     /// <summary>Makes an axis with one equally spaced position per category, in declared or first appearance order.</summary>
+    /// <remarks>
+    /// A number without a value label or a declared category shows no trailing zeros after the decimal point and no sign on
+    /// a zero, so equal numbers of one type have the same text. To choose the text, give the series value labels.
+    /// </remarks>
     public static Axis Category() => new(null, null, kind: ScaleKind.Category);
 
     /// <summary>Makes a UTC time axis with calendar ticks and limits from the data.</summary>

@@ -448,9 +448,10 @@ internal sealed partial class ScalePreparation(
     {
         var columnTitle = _title is null && !_hasSeveralNames ? _columnName : null;
         var domain = _limits ?? FindTypedLimits();
-        if (_categories.Length > 0)
+        var categories = _labels?.Texts ?? [];
+        if (categories.Length > 0)
         {
-            domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(_categories.Length - 0.5m));
+            domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(categories.Length - 0.5m));
         }
 
         return new(_kind, _title ?? columnTitle, domain)
@@ -458,7 +459,7 @@ internal sealed partial class ScalePreparation(
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
-            Categories = _categories,
+            Categories = categories,
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
             LiteralTickLabels = Ticks?.Literal == true,
             GridLines = axis?.GridLines == true,
