@@ -1493,7 +1493,8 @@ ends. Each node has exactly one parent, except the first of each tree.
 **Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the edges
 of bins, and come from the training rows: each is halfway between two values of a feature, equals one, or is the next
 `float64` below one. If the split only separates missing values from the others, the number is the largest finite
-`float64`. A leaf with one row can reveal its target. `start` is the mean or the median of the training targets.
+`float64`. A leaf with one row can reveal its target. For regression, `start` is the mean or the median of the training
+targets.
 
 **What is left out.** The file does not hold the settings of the fit, the row counts of the leaves, or the scores and
 rows of early stopping. A loaded model can predict but not continue training.
@@ -1546,9 +1547,10 @@ A classifier has all the fields above and one more, `labelRule`, after `start`. 
 "labelRule": { "positiveLabel": 2, "negativeLabel": 7, "threshold": 0.3, "tieIsPositive": false }
 ```
 
-**Meaning.** `start` and the values of the leaves are log odds of `positiveLabel`. Their sum f gives the probability
-1 / (1 + exp(−f)), and the label rule turns that into a label. The gains are those of the approximation to the log loss
-that chose the splits.
+**Meaning.** `start` is the log odds of `positiveLabel` before any tree. The value of a leaf is a change in the log odds,
+with the learning rate included. For each row, `start` plus the value of one leaf from each tree gives the final log odds
+f. The probability of `positiveLabel` is 1 / (1 + exp(−f)), and the label rule turns that into a label. The gains are
+those of the approximation to the log loss that chose the splits.
 
 **Checks.** The labels are finite and differ, and the threshold is from 0 to 1. The reader checks the trees and the
 categories as in a regression model.

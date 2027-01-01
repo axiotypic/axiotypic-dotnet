@@ -132,6 +132,32 @@ public sealed class SavedBoostedClassifierTests
     }
 
     [Fact]
+    public void AClassifierWithoutSplitsKeepsItsCategories()
+    {
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 1, categories: new CategoryColumns([0], minRows: 1, shrinkage: 1));
+        var model = TreeClassifiers.BoostedTrees(3, labelRule: s_rule, tree: tree)
+            .Fit(Column(3, 3, 7, 7), [2, 7, 7, 7], cancellationToken: Token);
+        var bytes = Save(model);
+        var (manifest, arrays) = Parts(bytes);
+        var content = manifest["content"]!.AsObject();
+        Assert.Equal((3, 3), ((int)content["trees"]!, (int)content["nodes"]!));
+        Assert.True(content.ContainsKey("categories"));
+        Assert.False(content.ContainsKey("keysLeft"));
+        Assert.DoesNotContain("keysLeft", arrays.Keys);
+
+        // Every row gets the same prediction, so only the counts show that the file kept the categories. A missing value is
+        // not new.
+        var loaded = Load(bytes);
+        var rows = Column(3, 9, double.NaN);
+        Assert.Equal([3, 7], Assert.Single(loaded.Categories).Codes);
+        Assert.Equal(1, loaded.CountNewCategories(rows).RowCount);
+        AssertSameCounts(model.CountNewCategories(rows), loaded.CountNewCategories(rows));
+        AssertSameBits(model.PredictLogOdds(rows), loaded.PredictLogOdds(rows));
+        Assert.Single(loaded.PredictLogOdds(rows).Distinct());
+        Assert.Equal(bytes, Save(loaded));
+    }
+
+    [Fact]
     public void AClassifierWithoutTreesKeepsItsStartAndItsRule()
     {
         var never = new ValidationScore("never better", (_, _) => 1, BestScore.Smallest);
