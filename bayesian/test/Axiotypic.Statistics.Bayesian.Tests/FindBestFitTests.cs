@@ -295,6 +295,57 @@ public sealed class FindBestFitTests
         Assert.Equal([5], inputs);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PriorsThatShareACalculationEachUseTheValuesOfTheirOwnSearch(bool reverse)
+    {
+        // Both levels have the same mean and scale. The second must not depend on whether the first was drawn.
+        var inputs = new ConcurrentQueue<(double, double)>();
+        var model = new Model();
+        var mean = model.FreeParameter("mean");
+        var (center, scale) = (2 * mean, Exp(mean / 10));
+        var near = new CustomDistribution("Near", DistributionSupport.Real, [center, scale],
+            (value, p) => -(value - p[0]) * (value - p[0]) / (p[1] * p[1]),
+            (p, rng) =>
+            {
+                inputs.Enqueue((p[0], p[1]));
+                return p[0] + NormalDistribution.Standard.Sample(rng);
+            });
+        model.Observe("x", new Normal(model.Parameter("first", new Normal(center, scale)), 1), [3]);
+        model.Observe("y", new Normal(model.Parameter("second", near), 1), [7]);
+        model.Observe("z", new Normal(mean, 1), [2, 4]);
+        Dictionary<string, double[]>[] sets = [Values(("mean", [10])), Values(("mean", [20]), ("first", [1]))];
+        (double, double)[] expected = [(20, Math.Exp(1)), (40, Math.Exp(2))];
+        if (reverse)
+        {
+            Array.Reverse(sets);
+            Array.Reverse(expected);
+        }
+
+        _ = FitFrom(model, s_options with { Searches = 2 }, sets).GetFitOrThrow();
+        Assert.Equal(expected, inputs);
+    }
+
+    [Fact]
+    public void SearchesTogetherFindThePeaksThatTheyFindAlone()
+    {
+        // The sign of the mean decides which of two equal peaks a search finds.
+        var model = new Model();
+        var mean = model.FreeParameter("mean");
+        var first = model.Parameter("first", new Normal(mean, 0.01));
+        var second = model.Parameter("second", new Normal(mean, 0.01));
+        model.Observe("x", new Normal(mean, 1), [0]);
+        model.Observe("y", new Normal(first, 1), [0]);
+        model.Observe("z", new Normal(second * second, 1), [4]);
+        var (above, below) = (Values(("mean", [1])), Values(("mean", [-1]), ("first", [0])));
+        var one = s_options with { Searches = 1 };
+        Assert.Equal(2, FitFrom(model, one, above).GetFitOrThrow()["second"].Value, 1e-4);
+        Assert.Equal(-2, FitFrom(model, one, below).GetFitOrThrow()["second"].Value, 1e-4);
+        Assert.IsType<SeveralBestFits>(FitFrom(model, s_options with { Searches = 2 }, above, below).Value);
+        Assert.IsType<SeveralBestFits>(FitFrom(model, s_options with { Searches = 2 }, below, above).Value);
+    }
+
     [Fact]
     public void ASetWithoutNamesGivesTheUsualFit()
     {

@@ -62,7 +62,6 @@ public sealed partial class CompiledModel
 
     private BestFitResult Search(double[][] starts, CancellationToken cancellationToken)
     {
-
         // The density of a model also has its priors and the change of variables. Neither may move the estimates.
         var total = Functions.Sum(_observations[0].Terms);
         for (var i = 1; i < _observations.Length; i++)
@@ -89,6 +88,7 @@ public sealed partial class CompiledModel
 
         var laws = new PriorSampler[Parameters.Count];
         var draws = new VariableDraws[Parameters.Count];
+        var length = 0;
         for (var i = 0; i < Parameters.Count; i++)
         {
             if (!Enumerable.Range(0, options.Searches).Any(search => Draws(search, i)))
@@ -104,10 +104,14 @@ public sealed partial class CompiledModel
 
             laws[i] = PriorLaw(Parameters[i], _priors[i]);
             draws[i] = new VariableDraws(1, options.Searches, Parameters[i]);
+
+            // In one plan for all the priors, a shared calculation runs only with the first prior that needs it. A search can skip
+            // that prior, so each prior has a plan of its own.
+            length = Math.Max(length, PriorSampler.Compile([laws[i]]));
         }
 
         var rng = InferenceStreams.Create(options.Seed, InferenceOperation.Prior, 0, 0);
-        var workspace = new double[PriorSampler.Compile(laws)];
+        var workspace = new double[length];
         var starts = new double[options.Searches][];
         for (var search = 0; search < starts.Length; search++)
         {
