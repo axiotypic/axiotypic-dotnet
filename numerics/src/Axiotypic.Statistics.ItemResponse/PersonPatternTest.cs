@@ -271,7 +271,7 @@ internal sealed class PersonPatternTest(int capacity, AbilityPrior prior)
     /// <summary>Gets the number of steps in ability per typical error.</summary>
     /// <remarks>
     /// The formula is smooth, so two steps are enough. The count jumps where two patterns change places. Each jump is smaller if
-    /// there are more patterns. With these steps, a p-value below 0.1 was within 2% of its value with 200 steps, in 1,800 simulated
+    /// there are more patterns. With these steps, a p-value below 0.1 was within 3% of its value with 200 steps, in 1,800 simulated
     /// people for each of 11 kinds of test with 3 to 40 items.
     /// </remarks>
     private int GetNodesPerError() => !_isCounted ? 2 : _counter.LongestList > 32 ? 4 : 8;
