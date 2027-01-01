@@ -76,7 +76,6 @@ public static partial class Stats
     /// To leave the values as they are, call <see cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>, which
     /// rounds and converts in the same way.
     /// </remarks>
-    /// <inheritdoc cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)" path="/exception"/>
     /// <exception cref="ArgumentNullException"><paramref name="comparer"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The comparer throws an exception. <paramref name="span"/> may then no
     /// longer hold all its original values.</exception>
@@ -89,6 +88,7 @@ public static partial class Stats
     /// // values is now [1, 2, 3].
     /// </code>
     /// </example>
+    /// <inheritdoc cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)" path="/exception"/>
     public static TResult MedianInPlace<T, TResult, TComparer>(
         Span<T> span,
         TComparer comparer,
