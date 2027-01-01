@@ -69,6 +69,13 @@ internal readonly struct BoundJoinKeys
             return _parts[0].Match(_relationship, limit);
         }
 
+        var (left, right) = Encode();
+        return JoinMatches.Find<NaInt<int>>(left, right, _relationship, limit);
+    }
+
+    /// <summary>Numbers the complete keys of both sides together. With no key pairs, every row has the same number.</summary>
+    internal (NaInt<int>[] Left, NaInt<int>[] Right) Encode()
+    {
         var left = new NaInt<int>[Left.RowCount];
         var right = new NaInt<int>[Right.RowCount];
         for (int i = 0; i < _parts.Length; i++)
@@ -76,6 +83,6 @@ internal readonly struct BoundJoinKeys
             _parts[i].Encode(left, right, first: i == 0);
         }
 
-        return JoinMatches.Find<NaInt<int>>(left, right, _relationship, limit);
+        return (left, right);
     }
 }

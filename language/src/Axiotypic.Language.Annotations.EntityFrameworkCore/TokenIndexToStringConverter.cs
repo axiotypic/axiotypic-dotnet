@@ -29,8 +29,10 @@ public sealed class TokenIndexToStringConverter : ValueConverter<TokenIndex, str
     /// Converts a <see cref="TokenIndex"/> to its string representation.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="value"/> is uninitialized.</exception>
     public static string ConvertTo(TokenIndex value)
     {
+        UninitializedValue.ThrowIfDefault(value);
         return value.ToString();
     }
 

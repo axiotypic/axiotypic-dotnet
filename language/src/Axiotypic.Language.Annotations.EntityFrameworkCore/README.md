@@ -50,11 +50,53 @@ limited character set can lose text. Check the encoding of existing columns befo
 The database compares a stored `TokenIndex` as text, so `10` can sort before `2`. For numeric order, sort after
 loading or store the number in its own column.
 
-The text converters throw `FormatException` when they cannot parse a stored value. A tag, `TokenText` or `TokenIndex`
-set to `default` can be saved but cannot be read back. Set these properties or make them nullable. EF Core passes
-database nulls through without calling a converter.
+The text converters throw `FormatException` when they cannot parse a stored value.
 
 The sentence converter throws `JsonException` for the JSON literal `null` or malformed JSON. Valid JSON can still
 fail a model check. For example, a null token raises `ArgumentException`. The converter uses
 [relaxed JSON escaping](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/character-encoding#serialize-all-characters),
 so the stored string can contain `&` and `<`. Never insert it directly into HTML or a script.
+
+## Missing values
+
+Each tag, `TokenText` and `TokenIndex` is a struct, so a property that nobody set holds `default`. That is not a valid
+value. Its converter throws `InvalidOperationException` rather than store text that it could not read back, and
+`SaveChanges` reports this as the inner exception of a `DbUpdateException`.
+
+Make a property nullable if its value can be missing. EF Core stores null without calling the converter.
+
+```csharp
+public class Annotation
+{
+    public int Id { get; set; }
+    public TokenText Text { get; set; } // Required. Saving an annotation without text throws.
+    public UniversalRelationTag? Relation { get; set; } // Optional. A missing relation is NULL in the database.
+}
+```
+
+```fsharp
+type Annotation() =
+    member val Id = 0 with get, set
+    member val Text = TokenText() with get, set // Required. Saving an annotation without text throws.
+    member val Relation = Nullable<UniversalRelationTag>() with get, set // Optional. A missing relation is NULL in the database.
+```
+
+### Find stored values that cannot be read
+
+Up to version 0.27.0, the converters stored a default as an empty string, or as `0` for a `TokenIndex`. They could not
+read the row again. Look for these rows with SQL, because a LINQ query that compares with `default` throws:
+
+```sql
+SELECT COUNT(*) FROM Annotation WHERE Relation = '';
+SELECT COUNT(*) FROM Annotation WHERE "Index" = '0';
+```
+
+If the value is optional, make the property nullable and add a migration that lets the column hold nulls. In the same
+migration, after that change, replace the text that cannot be read:
+
+```csharp
+migrationBuilder.Sql("UPDATE Annotation SET Relation = NULL WHERE Relation = ''");
+```
+
+If the value is required, give each of these rows a valid value. Do not change the empty strings of attribute and word
+feature collections, because there they are valid.
