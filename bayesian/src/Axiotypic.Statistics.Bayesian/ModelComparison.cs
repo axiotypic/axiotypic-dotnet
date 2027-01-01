@@ -147,11 +147,12 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
 public sealed class ModelComparison : IContentSource
 {
     private readonly IReadOnlyList<PairedScore>? _pairs;
-    private readonly PredictiveScore _reference;
+    private readonly int _unitCount;
 
     private ModelComparison(double[] differences, PredictiveScore reference, PredictiveScore candidate)
     {
-        _reference = reference;
+        // Keep the count and not the score, which holds the data of every row.
+        _unitCount = reference.UnitCount;
         PointwiseDifferences = Array.AsReadOnly(differences);
         ElpdDifference = PredictiveScore.Total(differences);
         StandardError = PredictiveScore.Error(reference.KeepUnitsWithTrials(differences));
@@ -198,7 +199,7 @@ public sealed class ModelComparison : IContentSource
                 ContentNumbers.Score(ElpdDifference, options), ContentNumbers.Score(StandardError, options)]])
         {
             Title = "ELPD difference (candidate minus reference). A positive difference favors the candidate.",
-            Notes = _reference.DescribeUnits("paired standard error", options),
+            Notes = PredictiveScore.DescribeUnits(_unitCount, PointwiseDifferences.Count, "paired standard error", options),
         };
         return HasWarnings
             ? RichContent.Create(table, new CalloutBlock(CalloutKind.Warning,

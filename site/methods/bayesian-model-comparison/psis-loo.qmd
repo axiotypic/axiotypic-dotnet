@@ -81,6 +81,7 @@ section 4. The [tests](#validation) compare the fitted shape with other software
 | If the tail has fewer than five draws, if all its ratios are equal, or if the fit fails, the code uses the raw ratios and gives $k = +\infty$. The fit fails when the shape, the scale or a new weight is not a usable number. | There is too little information to fit a distribution, or the ratios span too wide a range. The infinite value makes the unit count as a warning. |
 | If every draw gives the unit the same likelihood, there is no fit and $k = -\infty$. | The weights are already equal. |
 | The standard error leaves out a unit whose rows have no trials. @vehtari2017 and the [loo package](https://github.com/stan-dev/loo/blob/v2.10.1/R/helpers.R#L39) count every unit. | Such a unit has only one possible outcome. If it counted, adding empty rows would change the standard error. |
+| A unit whose rows have no trials has no warning, whatever its $k$. | There is nothing to estimate. Rounding can still make its likelihood vary between draws. |
 
 : Differences from Vehtari and others (2017, 2024) {tbl-colwidths="[60,40]"}
 

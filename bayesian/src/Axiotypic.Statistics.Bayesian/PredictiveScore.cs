@@ -60,6 +60,7 @@ public sealed partial class PredictiveScore : IContentSource
     /// <summary>Gets LOOIC or WAIC, equal to −2 times <see cref="Elpd"/>. Smaller values favor the model.</summary>
     public double InformationCriterion => -2 * Elpd;
     /// <summary>Gets the number of units with unreliable or potentially unstable estimates.</summary>
+    /// <remarks>It never includes a unit without trials, so it is at most <see cref="UnitCount"/>.</remarks>
     public int WarningCount { get; }
     /// <summary>Gets the number of units scored by exact refits instead of importance sampling.</summary>
     public int ExactRefitCount { get; }
@@ -89,7 +90,7 @@ public sealed partial class PredictiveScore : IContentSource
                 options.Text($"{ExactRefitCount:D}"), options.Text($"{WarningCount:D}")]])
         {
             Title = options.Text($"Expected log predictive density for {Target.Name}"),
-            Notes = DescribeUnits("standard error", options),
+            Notes = DescribeUnits(UnitCount, Pointwise.Count, "standard error", options),
         };
         if (WarningCount == 0)
         {
@@ -178,19 +179,23 @@ public sealed partial class PredictiveScore : IContentSource
         WithoutTrials is { } without ? [.. values.Where((_, i) => !without[i])] : values;
 
     /// <summary>Says why there is no standard error, if there is none, and how many units it leaves out.</summary>
-    internal ImmutableArray<RichText> DescribeUnits(string error, ContentOptions options) => UnitCount switch
+    /// <param name="units">The number of units with trials.</param>
+    /// <param name="all">The number of units, including those without trials.</param>
+    /// <param name="error">What to call the standard error.</param>
+    /// <param name="options">The culture for the numbers.</param>
+    internal static ImmutableArray<RichText> DescribeUnits(int units, int all, string error, ContentOptions options) => units switch
     {
         0 => [options.Text($"No unit has trials, so there is no {error}.")],
-        1 => [options.Text($"A single unit gives no {error}."), .. DescribeOmittedUnits(options)],
-        _ => DescribeOmittedUnits(options),
+        1 => [options.Text($"A single unit gives no {error}."), .. DescribeOmittedUnits(all - units, options)],
+        _ => DescribeOmittedUnits(all - units, options),
     };
 
     /// <summary>Says how many units have no trials, or gives nothing if all of them have some.</summary>
-    internal ImmutableArray<RichText> DescribeOmittedUnits(ContentOptions options) => (Pointwise.Count - UnitCount) switch
+    internal static ImmutableArray<RichText> DescribeOmittedUnits(int omitted, ContentOptions options) => omitted switch
     {
         0 => [],
         1 => ["This leaves out 1 unit that has no trials."],
-        var omitted => [options.Text($"This leaves out {omitted} units that have no trials.")],
+        _ => [options.Text($"This leaves out {omitted} units that have no trials.")],
     };
 
     internal static double Error(ReadOnlySpan<double> values) => values.Length < 2 ? double.NaN

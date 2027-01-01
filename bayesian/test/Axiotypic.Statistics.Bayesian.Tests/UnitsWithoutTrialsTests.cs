@@ -128,6 +128,71 @@ public sealed class UnitsWithoutTrialsTests
         Assert.Contains(doubt, ranking.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AnAverageOverTheEffectsOfAGroupGivesThemAnExactZero(int effects)
+    {
+        // The integral of the prior of an effect is 1 apart from rounding, which PSIS would take for a varying likelihood.
+        int[] person = [0, 0, 1, 2, 2];
+        double[] time = [-1, 1, 0, -1, 1];
+        var model = new Model();
+        var center = model.Parameter("mu", new Normal(0, 1)) + model.Parameter("level", new Normal(0, 0.6), new Dimension("person", 3))[person];
+        if (effects == 2)
+        {
+            center += time * model.Parameter("slope", new Normal(0, 0.4), new Dimension("person", 3))[person];
+        }
+
+        model.Observe("hits", new Binomial(Functions.Logistic(center)), Response.Binomial([0, 0, 1, 2, 0], [0, 0, 2, 3, 0]));
+        var fit = model.Sample(new NutsOptions(42) { Chains = 2, Warmup = 100, Draws = 10 }, cancellationToken: Token);
+        string[] names = ["level", "slope"];
+        var terms = model.LogLikelihood(fit, "hits", names[..effects], cancellationToken: Token);
+        for (var draw = 0; draw < 20; draw++)
+        {
+            Assert.Equal(0, terms.AsTensorSpan()[draw / 10, draw % 10, 0]);
+        }
+
+        // So few draws give a warning for every likelihood that varies.
+        var score = terms.Loo(Token);
+        Assert.Equal((2, 2, false), (score.UnitCount, score.WarningCount, score.Pointwise[0].HasWarning));
+        Assert.Contains("Unreliable estimates for 2 of 2 units.", score.ToString(), StringComparison.Ordinal);
+        Assert.Contains("2 of 2 units have", Rank(score, score).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PredictiveCriterion.PsisLoo)]
+    [InlineData(PredictiveCriterion.Waic)]
+    public void TheyHaveNoWarningIfTheirSuppliedTermsVary(PredictiveCriterion criterion)
+    {
+        // Both rows have terms that give a warning. Only the second row has trials.
+        var score = Supply(0, 3);
+        Assert.Equal((1, 1), (score.UnitCount, score.WarningCount));
+        Assert.Equal([false, true], score.Pointwise.Select(unit => unit.HasWarning));
+        Assert.Contains("Unreliable estimates for 1 of 1 units.", score.ToString(), StringComparison.Ordinal);
+        var empty = Supply(0, 0);
+        Assert.Equal((0, 0), (empty.UnitCount, empty.WarningCount));
+        Assert.False(ModelComparison.Compare(empty, empty).HasWarnings);
+        Assert.DoesNotContain("Unreliable", empty.ToString(), StringComparison.Ordinal);
+
+        PredictiveScore Supply(params int[] trials)
+        {
+            var source = Likelihood(-1, false).Source;
+            var values = Enumerable.Range(0, 400).Select(i => i / 2 % 10 == 0 ? -20.0 : -1).ToArray();
+            var terms = PointwiseLogLikelihood.FromValues(source, "hits", LikelihoodKind.Probability,
+                new ReadOnlyTensorSpan<double>(values, [2, 100, 2]), [0, 0], trials);
+            return criterion == PredictiveCriterion.Waic ? terms.Waic(Token) : terms.Loo(Token);
+        }
+    }
+
+    [Fact]
+    public void ModelsHaveEqualWeightsIfNoUnitHasTrials()
+    {
+        var score = Sample(new Normal(-1, 1), [0, 0], [0, 0]).Loo(Token);
+        // A supplied term can differ from 0, but it still says nothing about the model.
+        var supplied = score.WithExactRefits(new Dictionary<int, double> { [1] = -50 });
+        Assert.All(Rank(score, supplied).Models, model => Assert.Equal(0.5, model.Weight));
+    }
+
     [Fact]
     public void RowsOfCategoryCountsCountInTheSameWay()
     {

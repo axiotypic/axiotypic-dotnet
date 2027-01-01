@@ -73,7 +73,8 @@ likelihoods within each draw before scoring. Group keys follow first appearance.
   0 under every model. If no row of a unit has trials, the unit predicts nothing. `UnitCount`, the standard error of a
   score and that of a difference then leave it out, and the printed tables say how many they leave out. `Pointwise` and
   `PointwiseDifferences` still have an entry for it. Two scores need the same rows, and that includes the rows without
-  trials.
+  trials. Such a unit never has a warning, because there is nothing to estimate. If no unit has trials, `ModelRanking`
+  gives every model the same weight.
 - The [R package loo 2.10.1](https://github.com/stan-dev/loo/blob/v2.10.1/R/helpers.R#L39) and ArviZ count every row,
   also one without trials. Their standard errors then differ from the ones here. To get the same ones, leave such rows
   out of the data that you give them.

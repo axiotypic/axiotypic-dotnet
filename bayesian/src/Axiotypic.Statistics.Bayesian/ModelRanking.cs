@@ -34,7 +34,7 @@ public sealed partial class ModelRanking : IContentSource
     /// predictive density of a mix of the models. See
     /// <see href="https://doi.org/10.1214/17-BA1091">Yao et al. (2018)</see>, section 2.1. No other weights raise its mean
     /// over the units by more than 1e-9. When several sets of weights are equally good, as with
-    /// two copies of one model, only the totals have a meaning.
+    /// two copies of one model, only the totals have a meaning. The weights are equal if no unit has trials.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// There are no scores, a name is blank or repeated, or two scores have different criteria or different data. The
@@ -83,8 +83,13 @@ public sealed partial class ModelRanking : IContentSource
 
         // This sort keeps the order of ties.
         models = [.. models.OrderByDescending(model => model.Value.Elpd)];
-        var weights = StackingWeights.Solve(
-            Array.ConvertAll(models, model => ScoresToMix(model.Value)));
+        // Every mix predicts a unit without trials equally well. Leave it out, so that it does not weaken the limit on the mean.
+        // If there are no other units, nothing tells the models apart, and a solver would only see rounding or supplied values.
+        var weights = first.Value.UnitCount == 0
+            ? Array.ConvertAll(models, _ => 1.0 / models.Length)
+            : StackingWeights.Solve(Array.ConvertAll(models, model =>
+                model.Value.KeepUnitsWithTrials([.. model.Value.Pointwise.Select(unit => unit.Elpd)])));
+
         return new ModelRanking([.. models.Select((model, i) => new RankedModel(model.Key, model.Value,
             ModelComparison.Compare(models[0].Value, model.Value), weights[i]))]);
     }
@@ -114,13 +119,13 @@ public sealed partial class ModelRanking : IContentSource
             ])];
         string[] columns = ["ELPD", "Difference", "Paired SE", "Weight", "Warnings"];
         var criterion = Criterion == PredictiveCriterion.Waic ? "WAIC" : "PSIS-LOO";
+        var omitted = PredictiveScore.DescribeOmittedUnits(best.Pointwise.Count - units, options);
         var table = new TableBlock(
             [new TableHeading("Model"), .. columns.Select(name => new TableHeading(name, CellAlignment.End))],
             rows)
         {
             Title = options.Text($"Models ranked by {criterion} on {units} {(units == 1 ? "unit" : "units")}, best first."),
-            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote, .. best.DescribeOmittedUnits(options)]
-                : best.DescribeOmittedUnits(options),
+            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote, .. omitted] : omitted,
         };
         return RichContent.Create([
             table,
@@ -143,13 +148,6 @@ public sealed partial class ModelRanking : IContentSource
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
     public string ToString(IFormatProvider? provider) =>
         TextContentWriter.Render(this, new ContentOptions { FormatProvider = provider ?? CultureInfo.CurrentCulture });
-
-    // Every mix predicts a unit without trials equally well. Leave it out, so that it does not weaken the limit on the mean.
-    private static double[] ScoresToMix(PredictiveScore score)
-    {
-        var scores = score.Pointwise.Select(unit => unit.Elpd).ToArray();
-        return score.UnitCount == 0 ? scores : score.KeepUnitsWithTrials(scores);
-    }
 
     private RichText DescribeWarnings(RankedModel model, int units, ContentOptions options)
     {
