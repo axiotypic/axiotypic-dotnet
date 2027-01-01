@@ -32,10 +32,7 @@ internal sealed class ResultFile
     {
         if (!File.Exists(path))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            var created = new ResultFile(path, [machine.ToJsonString()], []);
-            created.Save();
-            return created;
+            return Create(path, machine);
         }
 
         List<string> lines = [.. File.ReadAllLines(path)];
@@ -53,6 +50,15 @@ internal sealed class ResultFile
         }
 
         return null;
+    }
+
+    /// <summary>Creates the file, or writes over it.</summary>
+    internal static ResultFile Create(string path, JsonObject machine)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var created = new ResultFile(path, [machine.ToJsonString()], []);
+        created.Save();
+        return created;
     }
 
     internal void Add(IEnumerable<string> rows)

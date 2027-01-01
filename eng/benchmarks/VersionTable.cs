@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 
 namespace Axiotypic.Benchmarking;
 
@@ -46,8 +47,11 @@ internal static class VersionTable
     /// <param name="limit">The ratio of new to old above which a result is slower.</param>
     /// <param name="measure">Takes the measures of a row.</param>
     /// <param name="output">Where the table goes.</param>
+    /// <param name="record">
+    /// Takes the results as rows of data, or null. The table rounds them, and leaves out the ratio of each pair.
+    /// </param>
     internal static int Write((string Old, string New) commits, string row, string[] columns, IEnumerable<string> names, string[] parts,
-        int pairs, double limit, Measurement measure, TextWriter output)
+        int pairs, double limit, Measurement measure, TextWriter output, Action<JsonObject>? record = null)
     {
         output.WriteLine($"### {commits.Old} and {commits.New}");
         output.WriteLine();
@@ -68,18 +72,27 @@ internal static class VersionTable
                 if (ratios is null)
                 {
                     output.WriteLine($"| {name} | new |{Empty()}");
+                    record?.Invoke(new() { ["kind"] = "new", ["name"] = name });
                     continue;
                 }
 
                 first = Judge(ratios);
+                Record(name, ratios, 1);
                 string[] slow = [.. ratios.Zip(first).Where(p => p.First.CanFail && p.Second?.Verdict == Verdict.Slower)
                     .Select(p => p.First.Part).Distinct()];
-                second = slow is [] ? new Judgment?[first.Length] : Judge(measure(name, slow, pairs)!);
+                second = new Judgment?[first.Length];
+                if (slow is not [])
+                {
+                    var again = measure(name, slow, pairs)!;
+                    second = Judge(again);
+                    Record(name, again, 2);
+                }
             }
             catch (InvalidDataException error)
             {
                 incomparable.Add($"{name} ({error.Message})");
                 output.WriteLine($"| {name} | failed |{Empty()}");
+                record?.Invoke(new() { ["kind"] = "incomparable", ["name"] = name, ["reason"] = error.Message });
                 continue;
             }
 
@@ -119,6 +132,23 @@ internal static class VersionTable
         return 1;
 
         string Empty() => string.Concat(columns.Skip(1).Select(_ => " |"));
+
+        void Record(string name, Ratios[] ratios, int round)
+        {
+            foreach (var ratio in ratios.Where(r => r.Values.Count > 0))
+            {
+                record?.Invoke(new()
+                {
+                    ["kind"] = "ratio",
+                    ["name"] = name,
+                    ["part"] = ratio.Part,
+                    ["measure"] = ratio.Measure,
+                    ["round"] = round,
+                    ["canFail"] = ratio.CanFail,
+                    ["ratios"] = new JsonArray([.. ratio.Values.Select(v => JsonValue.Create(v))]),
+                });
+            }
+        }
 
         Judgment?[] Judge(Ratios[] ratios) => [.. ratios.Select(r => r.Values.Count == 0 ? null : Judgment.Of(r.Values, limit))];
     }

@@ -30,6 +30,40 @@ with an older commit. `Weekly.cs` in the `weekly` directory chooses that commit 
 does not compile with the older library. The run still counts as complete, because repeating it would give the same
 result. A slowdown in that case or model can then go unnoticed, so check it by hand.
 
+## Where the results are kept
+
+GitHub deletes the results of a workflow run after 90 days. So the workflow also adds them to the branch
+[benchmark-results](https://github.com/axiotypic/axiotypic-dotnet/tree/benchmark-results), which holds only data. It
+keeps each run on `main` that times every case of its suites, weekly or started by hand. It keeps none from a pull
+request, from another branch or of chosen cases alone.
+
+Each run has one directory, `runs/<run id>`, and no run changes the directory of another. It holds:
+
+- `run.json`, which describes the run: the commit, the runners, the suites, and the baseline with the reason for it. The
+  baseline is null without a comparison. `format` is the version of everything in the directory.
+- `report.md`, the report of the run.
+- `<suite>/<runner>.jsonl`, the times of this commit. The first line describes the machine: its processor, operating
+  system, .NET version and, when Python ran, the versions of its packages.
+- `<suite>/<runner>.versions.jsonl`, the comparison with the baseline. Its first line also gives the commit of the
+  baseline and the limit, and its `repeats` is the number of pairs. Each other line has one of these kinds:
+  - `ratio`: new divided by old, once for each pair. `round` is 2 when a slow result was measured again.
+  - `new`: the older version does not have this case.
+  - `incomparable`: the two versions do not compare, and `reason` says why.
+- `<suite>/<runner>.versions.md`, the same comparison as a table. Without its last lines, the job broke before the end.
+
+**Use the ratios, not the times, to follow speed over the weeks.** The same runner label can give another processor from
+one run to the next.
+
+When you change what a file means, raise `format` in the workflow and describe the difference here. Code that reads the
+branch must check it, because the older runs stay as they are. In format 1, the run 52830783397 has no
+`versions.jsonl` files, because it is older than they are.
+
+To write the same data on your machine, give `versions` a new file:
+
+```bash
+dotnet run --file Compare.cs -c Release -- versions origin/main --results ratios.jsonl
+```
+
 ## Add a case
 
 A case is one calculation at two or more sizes. You need two edits, both in the directory of the comparison. To add one

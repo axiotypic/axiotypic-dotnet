@@ -290,6 +290,7 @@ words:
   - Fritsch
   - Frobenius
   - frombuffer
+  - fromjson
   - Fstat
   - ftol
   - fukaya
@@ -880,8 +881,10 @@ words:
   - toarray
   - tobytes
   - tocsr
+  - todate
   - toeplitz
   - tofile
+  - tonumber
   - treebank
   - treedepth
   - triang

@@ -38,10 +38,10 @@ internal sealed class SuiteProgram(string directory, string other)
             With --no-python it times Axiotypic alone, and needs no Python.
         Compare.cs report <file> [file ...]
             Writes tables from one file, or compares the machines of several.
-        Compare.cs versions <commit> [part ...] [case ...] [--pairs <n>] [--limit <ratio>]
+        Compare.cs versions <commit> [part ...] [case ...] [--pairs <n>] [--limit <ratio>] [--results <file>]
             Times the library of that commit against the one in this checkout, edits included. It exits with 1 when
             a case is slower beyond the limit. The default is everything, 9 pairs, and a limit of 1.1, which is a tenth
-            slower.
+            slower. With --results it also writes the ratio of each pair to a new file.
         Parts: {string.Join(' ', Parts)}
         Cases: {string.Join(' ', _cases.Select(c => c.Name))}
         """;
@@ -66,7 +66,7 @@ internal sealed class SuiteProgram(string directory, string other)
                 SuiteReport.Write(other, args[1..], Console.Out);
                 return 0;
             case ["versions", var commit, .. var rest]
-                when Selection.Parse(rest, Parts, names, ["--pairs", "--limit"], []) is { } chosen
+                when Selection.Parse(rest, Parts, names, ["--pairs", "--limit", "--results"], []) is { } chosen
                     && chosen.Count("--pairs", 9) is { } pairs and >= Judgment.FewestPairs
                     && chosen.Ratio("--limit", 1.1) is { } limit and >= 1:
                 return Versions(commit, chosen, pairs, limit);
@@ -119,11 +119,7 @@ internal sealed class SuiteProgram(string directory, string other)
             about = PythonEnvironment.About(directory, _script, "about", directory);
         }
 
-        string[] inputs = [.. Directory.EnumerateFiles(Path.Combine(directory, "Cases"), "*.cs").Order(StringComparer.Ordinal), "cases.py"];
-        var machine = Machine.Read(directory, about, Machine.Hash(directory, "", inputs), "",
-            Machine.Hash(Path.GetDirectoryName(_script)!, "", "Case.cs", "FixedRandom.cs", "SuiteProgram.cs", "serve.py", "../TurnTimer.cs",
-                "../PythonEnvironment.cs"), repeats);
-        if (ResultFile.Open(file, machine.ToRow(), Console.Error) is not { } results)
+        if (ResultFile.Open(file, About(about, repeats).ToRow(), Console.Error) is not { } results)
         {
             return 2;
         }
@@ -156,6 +152,14 @@ internal sealed class SuiteProgram(string directory, string other)
         }
 
         return 0;
+    }
+
+    private Machine About(JsonElement? python, int repeats)
+    {
+        string[] inputs = [.. Directory.EnumerateFiles(Path.Combine(directory, "Cases"), "*.cs").Order(StringComparer.Ordinal), "cases.py"];
+        return Machine.Read(directory, python, Machine.Hash(directory, "", inputs), "",
+            Machine.Hash(Path.GetDirectoryName(_script)!, "", "Case.cs", "FixedRandom.cs", "SuiteProgram.cs", "serve.py", "../TurnTimer.cs",
+                "../PythonEnvironment.cs"), repeats);
     }
 
     private List<JsonObject> Time(string part, Case item, int size, int repeats, bool python)
@@ -218,7 +222,7 @@ internal sealed class SuiteProgram(string directory, string other)
             return 2;
         }
 
-        return OldVersion.Compare(directory, commit, "case", old =>
+        return OldVersion.Compare(directory, commit, "case", selection.Text("--results"), () => About(null, pairs), limit, (old, record) =>
         {
             var known = JsonSerializer.Deserialize<string[]>(Machine.Output(old.Program, "list")
                 ?? throw new InvalidOperationException($"The program built from {old.Commit} does not start."))!;
@@ -228,7 +232,7 @@ internal sealed class SuiteProgram(string directory, string other)
                 {
                     var (item, size) = rows[name];
                     return known.Contains(item.Name) ? Measure(name, item, size, old.Program, parts, firstPair, pairs) : null;
-                }, Console.Out);
+                }, Console.Out, record);
         }, Console.Out);
     }
 

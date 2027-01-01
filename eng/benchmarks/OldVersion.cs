@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Axiotypic.Benchmarking;
@@ -26,20 +27,47 @@ internal sealed partial class OldVersion : IDisposable
     internal string Program { get; private set; } = "";
 
     /// <summary>
-    /// Builds the program and compares it with this checkout. Returns the exit code: 2 when there is no such commit, and 1
-    /// when the older library lacks something that the shared code needs.
+    /// Builds the program and compares it with this checkout. Returns the exit code: 2 when there is no such commit or the
+    /// file exists, and 1 when the older library lacks something that the shared code needs.
     /// </summary>
     /// <param name="directory">The directory of Compare.cs in this checkout.</param>
     /// <param name="commit">A commit, tag or branch.</param>
     /// <param name="row">What a row of the table is, such as "model".</param>
-    /// <param name="compare">Writes the table and returns the exit code.</param>
+    /// <param name="results">A new file for the results as data, or null.</param>
+    /// <param name="machine">The first row of that file. This adds the older commit and the limit.</param>
+    /// <param name="limit">The ratio of new to old above which a result is slower.</param>
+    /// <param name="compare">
+    /// Writes the table and returns the exit code. It gets what adds a row to the file, or null without a file.
+    /// </param>
     /// <param name="output">Where the table goes.</param>
-    internal static int Compare(string directory, string commit, string row, Func<OldVersion, int> compare, TextWriter output)
+    internal static int Compare(string directory, string commit, string row, string? results, Func<Machine> machine, double limit,
+        Func<OldVersion, Action<JsonObject>?, int> compare, TextWriter output)
     {
+        // Each comparison is whole, so there is nothing to add to an earlier one.
+        if (results is not null && Path.Exists(results))
+        {
+            Console.Error.WriteLine($"{results} exists. Choose another file.");
+            return 2;
+        }
+
         try
         {
             using var old = Build(directory, commit);
-            return old is null ? 2 : compare(old);
+            if (old is null)
+            {
+                return 2;
+            }
+
+            if (results is null)
+            {
+                return compare(old, null);
+            }
+
+            var header = machine().ToRow();
+            header["baseline"] = old.Commit;
+            header["limit"] = limit;
+            var file = ResultFile.Create(results, header);
+            return compare(old, added => file.Add([added.ToJsonString()]));
         }
         catch (InvalidDataException error)
         {
