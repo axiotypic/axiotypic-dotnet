@@ -182,6 +182,46 @@ public class RasterizerTests
     }
 
     [Fact]
+    public void TheDashCycleIncludesShortGapsAfterALongOne()
+    {
+        // Each short gap is half the distance from 1 to the next double. Together they complete the cycle.
+        var gap = Math.ScaleB(1, -53);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [0, 1, 0, gap, 0, gap],
+            DashPhase = Math.BitIncrement(1),
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(255, image.GetRowSpan(0)[3]);
+    }
+
+    [Theory]
+    [InlineData(1, 255)]
+    [InlineData(-1, 255)]
+    [InlineData(1.0000000000000002, 0)]
+    [InlineData(-1.0000000000000002, 0)]
+    public void APhaseAtADotKeepsItFromEitherDirection(double phase, int alpha)
+    {
+        // The first three gaps add up to exactly 1, as do the last three. Subtracting either of the two
+        // short gaps from 1 rounds back to 1. The dot at either end of the middle gap has only its caps.
+        var shortGap = Math.ScaleB(1, -54);
+        var longGap = Math.BitDecrement(1);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [0, shortGap, 0, shortGap, 0, longGap, 0, 1, 0, longGap, 0, shortGap, 0, shortGap],
+            DashPhase = phase,
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(alpha, image.GetRowSpan(0)[3]);
+    }
+
+    [Fact]
     public void ANegativePhaseKeepsTheLastUnitOfALongGap()
     {
         // Both patterns end with a gap too long to subtract one from its length in double precision.

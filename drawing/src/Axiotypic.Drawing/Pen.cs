@@ -135,6 +135,26 @@ public sealed class Pen
     // Keep the result of validation so a renderer can reuse this pen without summing the pattern on every stroke.
     internal double DashCycle { get; private init; }
 
+    // Use the same sums for the cycle, the phase and the stroke. A boundary one step away from a
+    // vertex can add or remove a whole cap. Carry the rounding error into the next addition.
+    internal static double AddDashDistance(double first, double second, ref double correction)
+    {
+        var sum = first + second;
+        if (!double.IsFinite(sum))
+        {
+            return sum;
+        }
+
+        var lost = correction + Outward.LostInSum(first, second, sum);
+        var result = sum + lost;
+        if (double.IsFinite(result))
+        {
+            correction = lost - (result - sum);
+        }
+
+        return result;
+    }
+
     private static double MeasureCycle(ImmutableArray<double> value)
     {
         if (value.IsDefaultOrEmpty)
@@ -143,9 +163,10 @@ public sealed class Pen
         }
 
         var total = 0.0;
+        var correction = 0.0;
         foreach (var length in value)
         {
-            total += Finite.Length(length, nameof(value));
+            total = AddDashDistance(total, Finite.Length(length, nameof(value)), ref correction);
         }
 
         // A renderer that steps through a pattern with no length would never reach the end of the path.
