@@ -65,7 +65,7 @@ public sealed class CalculationTests
         var names = new Dimension("quantity", ["ratio", "difference"]);
         var several = scores.Calculate(fit, "compare", Functions.Concat(sd / mu, mu - sd), names, Token);
         Assert.Equal(["compare[ratio]", "compare[difference]"], several.Summaries(Token).Select(row => row.Name));
-        Assert.Equal(ratio.Draws(), several.Draws());
+        Assert.Equal(ratio.Draws(), several.Draws(0));
         Assert.Equal(fit["mu"].Draws().Zip(fit["sd"].Draws(), (a, b) => a - b), several.Draws(1));
     }
 

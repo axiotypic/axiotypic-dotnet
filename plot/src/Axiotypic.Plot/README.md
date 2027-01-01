@@ -31,7 +31,7 @@ var panel = Plots.Points(x, y)
 var figure = Figure.Single(panel).WithTitle("Response by dose");
 
 // The same layers, without the short call.
-var points = Mark.Points(Column.Copy(x), Column.Copy(y));
+var points = Mark.Points(x, y);
 var same = Panel.Create(points, line).Equals(Plots.Points(x, y).Add(line)); // true
 ```
 
@@ -57,7 +57,7 @@ let figure =
     |> Figure.withTitle "Response by dose"
 
 // The same layers, without the short call.
-let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
+let points = Mark.points x y
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
@@ -954,16 +954,23 @@ fraction text, or with `Values<double>` for an approximation. `SourceRows` lists
 `UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density. If no observation
 falls inside the edges, the table has no columns or source groups. The lists of outside and omitted rows remain available.
 
-`Plots.Counts` keeps the declared order and includes zero counts. With no declared categories it uses the first
-appearance of each value. Blank or repeated category labels give `InvalidData`. Counts and histograms reject missing
-values. To omit them, pass a column and `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists
-them in `OmittedRows`.
+For a panel in one call, use `Plots.Histogram(values, bins, scale)` or `Plots.histogram bins scale values`.
+
+`Plots.Counts` and `Mark.Counts` take an array, a column or a series. A series, or a column made from one, keeps its
+declared order and includes zero counts. With no declared categories, as in an array, the order is the first appearance
+of each value. Blank or repeated category labels give `InvalidData`.
+
+Counts and histograms reject missing values. To omit them, pass a column and `MissingValues.Omit` to `Counts` or
+`Histogram`. The table then lists them in `OmittedRows`.
+
+In F#, `countsArray` takes an array and `countsColumn` takes a column in both `Plots` and `Mark`. `Plots.counts` takes a
+series, but `Mark.counts` takes a column, like `Mark.countsColumn`.
 
 ### Read counts from the axis
 
 Plot places automatic ticks at whole numbers on a count axis. Counts of 2 and 1 give 0, 1 and 2. The rule
-applies when every layer on the axis comes from `Mark.Counts`, `Plots.Counts` or `Mark.Histogram` with
-`HistogramScale.Count`. If you [choose the ticks](#choose-numeric-ticks), Plot uses your positions instead.
+applies when every layer on the axis comes from `Counts`, or from `Histogram` with `HistogramScale.Count`. If you
+[choose the ticks](#choose-numeric-ticks), Plot uses your positions instead.
 
 - **Other layers.** One layer of another kind brings back the usual ticks, which can be decimals. That includes a
   `Mark.RuleY`, but not a `Mark.RuleX`, which has no height. Densities, cumulative shares and `Mark.Bars` always have the
@@ -1189,8 +1196,14 @@ that falls between its positions.
 - **Levels.** Give finite levels in increasing order. Without them, Plot chooses round levels between the lowest and
   the highest value. The summary lists up to ten levels. In F#, `Mark.contours` and `Mark.functionContours` choose the
   levels, and `Mark.contoursAt` and `Mark.functionContoursAt` take yours.
-- **Labels.** The lines have no labels yet, and all levels share one style. Read the levels from the table, or name them
-  in the title of the figure.
+- **Labels.** Each line has a gap with its level, in the color of the axes. The label of an open line starts from the
+  middle, and that of a closed line from the highest point. From there it moves along the line to the first place where
+  it covers no other contour and no other label. It can cover other marks, such as points. All levels share one style.
+- **Lines without a label.** A label hides at most a third of its line. If a line is too short, or others are too close,
+  Plot draws it without a gap. The layout then has one `NotEnoughSpace` warning for the layer, which gives the levels of
+  these lines. Use a larger page, smaller text or fewer levels.
+- **Long levels.** A label of more than ten characters is rounded to four digits, or to more if two levels would look
+  the same. A level of 1/3 reads 0.3333. The table and the summary keep the level itself.
 - **Values at a level.** A value equal to a level counts as above it. A ridge at the level, with lower values on both
   sides, is one line.
 - **Missing values.** NaN and infinite values are missing. A line stops at the edge of a cell that has a missing corner.
@@ -1749,7 +1762,8 @@ let panel = Plots.lineColumns x y |> Panel.withX Axis.category
 ```
 
 In C#, `Plots.Points` and `Plots.Line` each take two arrays, two columns or two series. F# has a function for each,
-such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`.
+such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`. `Mark` makes a layer from the same arrays or columns,
+with the same names. For a series, pass `Column.FromSeries(series)`. Both classes also [take records](#plot-records).
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write
@@ -1763,6 +1777,68 @@ A column keeps [missing values](#leave-out-missing-values) in place, so every va
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
 `ReadOnlyCategorySet.Create` with the set to avoid this.
+
+## Plot records
+
+To plot a list of records, give a function for each position. This draws the observations as points and adds the fitted
+values as a line.
+
+```csharp
+using Axiotypic.Plot;
+
+(double Time, double Observed, double Fitted)[] rows = [(0, 1.5, 1), (1, double.NaN, 3), (2, 4.5, 5)];
+
+var observed = Plots.Points(rows, r => r.Time, r => r.Observed);
+var fitted = Mark.Line(rows, r => r.Time, r => r.Fitted);
+var panel = observed.Add(fitted);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let rows =
+    [ {| Time = 0.; Observed = 1.5; Fitted = 1. |}
+      {| Time = 1.; Observed = nan; Fitted = 3. |}
+      {| Time = 2.; Observed = 4.5; Fitted = 5. |} ]
+
+let observed = rows |> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Observed)
+let fitted = rows |> Mark.lineBy (fun r -> r.Time) (fun r -> r.Fitted)
+let panel = observed |> Panel.add fitted
+```
+
+`Points` and `Line` on `Plots` and `Mark` take records, as do `pointsBy` and `lineBy` in F#. Each call reads the sequence
+once and calls both functions once for each record. Two calls read it twice, as above, so put the result of a slow query
+or a stream in a list first.
+
+Records stay in their original order, and a line joins them in that order. Plot does not sort them or combine records with
+the same position. If the sequence or a function throws, reading stops and your code gets the same exception.
+
+A NaN or another [missing value](#leave-out-missing-values) leaves out its record. Each function must return the
+underlying type, and not a nullable number or an F# option. For a floating-point number, return NaN when there is no
+value:
+
+```csharp
+using Axiotypic.Plot;
+
+(double Time, double? Observed)[] rows = [(0, 1.5), (1, null), (2, 4.5)];
+
+// The line has a gap at time 1.
+var panel = Plots.Line(rows, r => r.Time, r => r.Observed ?? double.NaN);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let rows =
+    [ {| Time = 0.; Observed = Some 1.5 |}
+      {| Time = 1.; Observed = None |}
+      {| Time = 2.; Observed = Some 4.5 |} ]
+
+// The line has a gap at time 1.
+let panel = rows |> Plots.lineBy (fun r -> r.Time) (fun r -> r.Observed |> Option.defaultValue nan)
+```
+
+For other types, such as `int?` and `decimal?`, [make a column](#leave-out-missing-values) for each position.
 
 ## Leave out missing values
 
@@ -1801,6 +1877,32 @@ let empty = prepared.IsEmpty // false
 ```
 
 For nullable values or F# options, make a column first so Plot sees the underlying type and the missing rows.
+
+`Column.FromNullable` also takes text and other objects. A null is missing, and empty text is present:
+
+```csharp
+using Axiotypic.Plot;
+
+string?[] groups = ["A", null, "B", "A"];
+var column = Column.FromNullable(groups);
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+var figure = Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit)));
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let groups: (string | null) array = [| "A"; null; "B"; "A" |]
+let column = Column.FromNullable groups
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+let figure = Mark.counts MissingValues.Omit column |> Panel.single |> Figure.single
+```
+
+F# needs the type of the values when the array or span does not show it, as in `Column.FromNullable<float> [||]` and
+`Column.FromNullable<int>(ReadOnlySpan<_>.Empty)`.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.

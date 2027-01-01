@@ -158,7 +158,7 @@ Near("chosen threshold", 1 - (Math.Log(cutoff / (1 - cutoff)) / (8 * Math.Log(3)
 // The saved selection holds the chosen rule. The plan's own threshold of 0.9 would flag nothing.
 string[] nextMessages = ["late LATE", "unknown words", ""];
 double[] flags = [7, 2, 2];
-var chances = chosen.ProbabilityModel.PredictProbabilities(nextMessages);
+var chances = chosen.PredictProbabilities(nextMessages);
 using (var file = new MemoryStream())
 {
     chosen.Save(file);

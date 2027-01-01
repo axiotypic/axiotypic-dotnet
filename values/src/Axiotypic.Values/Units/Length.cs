@@ -139,6 +139,7 @@ public readonly record struct Length
     /// (for example, "5 cm") into a <see cref="Length"/>.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Length)" path="/remarks"/>
     public static bool TryParse([NotNullWhen(true)] string? value, out Length length)
     {
         return TryParse(value, null, out length);
@@ -149,6 +150,11 @@ public readonly record struct Length
     /// (for example, "5 cm") into a <see cref="Length"/> using <paramref name="formatProvider"/>.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Digits can be grouped only where the culture groups them. In en-US, "1,250.5 m" is read, and "2,5 m" is refused
+    /// because it probably has a decimal comma. "2,500 m" is read as 2500, even if the writer meant 2.5, so give the
+    /// culture of the person who wrote the text.
+    /// </remarks>
     public static bool TryParse([NotNullWhen(true)] string? value, IFormatProvider? formatProvider, out Length length)
     {
         return TryParse(value, QuantityText.DisplayStyle, formatProvider, out length);

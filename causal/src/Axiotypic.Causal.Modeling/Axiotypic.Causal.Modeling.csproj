@@ -11,5 +11,7 @@
     <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
     <InternalsVisibleTo Include="Axiotypic.Causal.Regression.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Causal.Bayesian" />
+    <!-- A diagram writes a treatment level as the comparison does. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Plot" />
   </ItemGroup>
 </Project>

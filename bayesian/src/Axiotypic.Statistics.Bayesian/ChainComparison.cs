@@ -21,7 +21,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed class ChainComparison : IContentSource
 {
-    /// <summary>The largest R-hat for which the chains count as agreeing here. <see cref="ParameterDraws.CheckSampling"/> is stricter.</summary>
+    /// <summary>
+    /// The largest R-hat for which the chains count as agreeing here.
+    /// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> is stricter.
+    /// </summary>
     public const double MaxRHat = 1.1;
 
     /// <summary>The R-hat below which the chains agree about the rows, or about their expected values.</summary>

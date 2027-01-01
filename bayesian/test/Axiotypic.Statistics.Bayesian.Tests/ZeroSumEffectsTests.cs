@@ -163,7 +163,8 @@ public sealed class ZeroSumEffectsTests
             m.ZeroSumEffects("group", scale, dimension, ZeroSumCoordinates.StandardNormal)));
         Assert.Equal(["average", "scale", "group.z", "group"], actual.Variables.Select(v => v.Name));
         Assert.Equal(expected.Variables.Select(v => v.Name), actual.Variables.Select(v => v.Name));
-        Assert.All(expected.Variables, variable => Assert.Equal(variable.Draws(), actual[variable.Name].Draws()));
+        Assert.All(expected.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), actual.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
     }
 
     // The mean of each effect is zero, so the average product of two effects estimates their covariance. For normal values
@@ -219,7 +220,7 @@ public sealed class ZeroSumEffectsTests
         var effect = model.ZeroSumEffects("site", 2, Dimension.ForGroups(sites), coordinates);
         model.Observe("y", new Normal(average + effect[sites], 1.5), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.True(check.Passed, check.ToString());
 
         // Twelve readings with variance 2.25 and a prior with variance 100. The scale of the effects has no part in it.
@@ -280,7 +281,8 @@ public sealed class ZeroSumEffectsTests
         var loaded = Reload(fit);
         Assert.Equal(["average", "scale", Sampled("region", coordinates), "region"], loaded.Variables.Select(v => v.Name));
         Assert.Equal("region[South]", loaded["region"].Summary(1, 0.95, Token).Name);
-        Assert.Equal(fit["region"].Draws(), loaded["region"].Draws());
+        Assert.All(fit.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), loaded.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
         var means = Declare().PredictExpectedResponse(loaded, Token)["next"];
         for (var chain = 0; chain < loaded.Chains; chain++)
         {

@@ -9,7 +9,7 @@ public sealed partial class VariableDraws
     /// <remarks>
     /// The result is the same as the mean in <see cref="Summary(int, double)"/>, but without the interval and the chain
     /// diagnostics. Check the sampling and any weights before you rely on it. After reweighting, draws with no weight do
-    /// not count. An average of <see cref="Draws"/> would ignore the weights.
+    /// not count. An average of <see cref="Draws()"/> would ignore the weights.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
     /// <example>
@@ -67,7 +67,7 @@ public sealed partial class VariableDraws
 
     /// <summary>Estimates the median of a scalar from its draws and their weights.</summary>
     /// <remarks>
-    /// The result is the same as <see cref="Quantile"/> at probability 0.5. For an even number of draws without weights,
+    /// The result is the same as <see cref="Quantile(double)"/> at probability 0.5. For an even number of draws without weights,
     /// it is halfway between the two middle values. With weights, it is the first value at which the cumulative weight
     /// reaches one half, even if the weights are equal.
     /// </remarks>

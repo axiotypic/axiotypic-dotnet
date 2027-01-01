@@ -77,8 +77,25 @@ module Plots =
     val lineSeries:
         x: IReadOnlySeries<'X> -> y: IReadOnlySeries<'Y> -> Panel when 'X :> IEquatable<'X> and 'Y :> IEquatable<'Y>
 
+    /// A line through the records, in order, with a function to select each position. Reads the records once. Raises
+    /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
+    val lineBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Panel when 'X: not null and 'Y: not null
+
     /// Copies a series and counts each category.
     val counts: values: IReadOnlySeries<'T> -> Panel when 'T :> IEquatable<'T>
+
+    /// Copies an array and counts each distinct value, in order of first appearance. Missing values fail preparation.
+    val countsArray: values: 'T array -> Panel when 'T: not null
+
+    /// Counts the levels of a column, including unused categories, with an explicit missing value policy.
+    val countsColumn: missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+
+    /// Groups observations by the supplied edges. Missing rows fail preparation.
+    val histogram: bins: Bins -> scale: HistogramScale -> values: 'T array -> Panel when 'T: not null
+
+    /// Groups a column by exact edges, optionally omitting missing rows.
+    val histogramColumn:
+        bins: Bins -> scale: HistogramScale -> missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
 
     /// Copies a numeric sample for a vertical box plot with linear quartiles.
     val boxPlot: values: 'T array -> Panel when 'T: not null
@@ -121,3 +138,6 @@ module Plots =
 
     /// Draws a bar from zero for each complete row. A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Panel when 'T: not null and 'Y: not null
+
+    /// Draws a bar for each complete category and height pair, retaining declared levels across gaps.
+    val barsColumns: categories: Column<'T> -> heights: Column<'Y> -> Panel when 'T: not null and 'Y: not null

@@ -200,7 +200,7 @@ public sealed class SamplingTraceTests
                     Assert.Equal(expected, found.Select(finding => (finding.Quantity, finding.Diagnostic, finding.Value)));
                 }
 
-                Assert.Equal(fit.Quantities.SelectMany(Ranks), fit.CheckSampling(s_strict).Findings.Where(finding => finding.Quantity is not null)
+                Assert.Equal(fit.Quantities.SelectMany(Ranks), fit.CheckSampling(s_strict, Token).Findings.Where(finding => finding.Quantity is not null)
                     .Select(finding => (finding.Quantity, finding.Diagnostic, finding.Value)));
             }
         }

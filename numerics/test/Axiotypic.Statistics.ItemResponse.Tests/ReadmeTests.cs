@@ -146,6 +146,27 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheCheckOfPeopleMatches()
+    {
+        var questions = Enumerable.Range(1, 20).Select(number => $"question {number}");
+        var quiz = ItemBank.FromDifficulty(questions, Enumerable.Repeat(1.4, 20),
+            Enumerable.Range(0, 20).Select(place => -1.9 + 0.2 * place));
+        var sheets = quiz.Simulate(people: 500, seed: 42, cancellationToken: Token).ToDataFrame();
+        int[] marks = [.. sheets.Column<int>("answer")];
+        Array.Reverse(marks, 6 * 20, 20);
+        var marked = ItemResponses.Create(sheets.Column<string>("person"), sheets.Column<string>("item"),
+            Series.Create(marks));
+
+        var people = quiz.CheckPeople(marked, cancellationToken: Token);
+        var allowed = PValueAdjustment.BenjaminiHochberg([.. people.Select(person => person.PValue)]);
+
+        Assert.Equal(23, people.Count(person => person.PValue < 0.05));
+        var (found, value) = Assert.Single(people.Zip(allowed), person => person.Second < 0.05);
+        Assert.Equal("person 7: an agreement of -1.29, with a p-value of 7.2E-11 (3.6E-08 after the adjustment)",
+            string.Create(CultureInfo.InvariantCulture, $"{found} ({value:G2} after the adjustment)"));
+    }
+
+    [Fact]
     public void TheCheckOfAbilityMatches()
     {
         var twoAges = AbilityPrior.Mixture(weights: [0.3, 0.7], means: [1.4, -0.6], standardDeviations: [0.4, 0.4]);

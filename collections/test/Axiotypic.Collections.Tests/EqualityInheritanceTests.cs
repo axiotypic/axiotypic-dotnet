@@ -234,19 +234,19 @@ public class EqualityInheritanceTests
 
     private sealed class FirstList(IEnumerable<string> items) : ReadOnlyValueCollection<string>(items);
 
-    private sealed class SecondList(List<string> items) : ReadOnlyValueCollection<string>(items, noCopy: true);
+    private sealed class SecondList(List<string> items) : ReadOnlyValueCollection<string>(items, CollectionOwnership.Transfer);
 
     private sealed class FirstReadOnlySet(string[] items, IEqualityComparer<string>? comparer)
-        : ReadOnlyValueSet<string>(new HashSet<string>(items, comparer), noCopy: true);
+        : ReadOnlyValueSet<string>(new HashSet<string>(items, comparer), CollectionOwnership.Transfer);
 
     private sealed class SecondReadOnlySet(string[] items, IEqualityComparer<string>? comparer)
-        : ReadOnlyValueSet<string>(new HashSet<string>(items, comparer), noCopy: true);
+        : ReadOnlyValueSet<string>(new HashSet<string>(items, comparer), CollectionOwnership.Transfer);
 
     private sealed class FirstSet(string[] items, IEqualityComparer<string>? comparer)
-        : ValueSet<string>(new HashSet<string>(items, comparer), noCopy: true);
+        : ValueSet<string>(new HashSet<string>(items, comparer), CollectionOwnership.Transfer);
 
     private sealed class SecondSet(string[] items, IEqualityComparer<string>? comparer)
-        : ValueSet<string>(new HashSet<string>(items, comparer), noCopy: true);
+        : ValueSet<string>(new HashSet<string>(items, comparer), CollectionOwnership.Transfer);
 
     private sealed class IgnoreCaseDictionary(IEnumerable<KeyValuePair<string, int>> entries)
         : ReadOnlyValueDictionary<string, int>(entries, StringComparer.OrdinalIgnoreCase);

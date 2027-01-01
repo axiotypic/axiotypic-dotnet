@@ -56,8 +56,10 @@ public sealed class SamplingCheck : IContentSource
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
 
-    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction = null)
+    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction = null,
+        SummaryCancellation cancellation = default)
     {
+        cancellation.Start(SummaryPhase.Setup);
         Findings = _findings.AsReadOnly();
         Unavailable = _unavailable.AsReadOnly();
 
@@ -75,19 +77,23 @@ public sealed class SamplingCheck : IContentSource
                 _unavailable.Add(new(diagnostic, refusal));
             }
 
+            cancellation.Check();
             return;
         }
 
         if (fit.Sampler is { } sampler)
         {
-            CheckChains(sampler, options);
+            CheckChains(sampler, options, cancellation);
         }
         else
         {
-            CheckImport(fit.Import!, options);
+            CheckImport(fit.Import!, options, cancellation);
         }
 
-        CheckQuantities(fit, options, prediction);
+        // Listing the quantities for the first time makes an object for each one.
+        cancellation.Check();
+        CheckQuantities(fit, options, prediction, cancellation);
+        cancellation.Check();
     }
 
     /// <summary>Gets whether every check ran and found no problem. A pass cannot establish that every region was reached.</summary>
@@ -174,7 +180,7 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options)
+    private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options, SummaryCancellation cancellation)
     {
         if (sampler.Options.Draws < 2)
         {
@@ -183,6 +189,7 @@ public sealed class SamplingCheck : IContentSource
 
         for (var chain = 0; chain < sampler.Options.Chains; chain++)
         {
+            cancellation.Start(SummaryPhase.Chains);
             var divergences = 0;
             var hits = 0;
             foreach (ref readonly var record in sampler.Statistics(chain))
@@ -215,12 +222,13 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckImport(ImportedRun import, SamplingCheckOptions options)
+    private void CheckImport(ImportedRun import, SamplingCheckOptions options, SummaryCancellation cancellation)
     {
         _unavailable.Add(new(MaximumDepthHits, "NetMC did not record the depth limit or why each trajectory stopped."));
         _unavailable.Add(new(Ebfmi, "NetMC did not record the energy of each draw."));
         for (var chain = 0; chain < import.Chains; chain++)
         {
+            cancellation.Start(SummaryPhase.Chains);
             var divergences = 0;
             foreach (ref readonly var record in import.Statistics(chain))
             {
@@ -242,7 +250,8 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction)
+    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction,
+        SummaryCancellation cancellation)
     {
         var omission = DescribeOmission(fit);
         var noEss = fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : null;
@@ -257,24 +266,25 @@ public sealed class SamplingCheck : IContentSource
 
         // The workspace allocates each buffer when it is first used, so it costs little if the fit already has its ranks.
         var workspace = new RankWorkspace(fit.Chains, fit.Draws);
-        foreach (var (quantity, ranks) in fit.Quantities.Zip(fit.QuantityRanks(workspace)))
+        foreach (var (quantity, ranks) in fit.Quantities.Zip(fit.QuantityRanks(workspace, cancellation)))
         {
             CheckRanks(quantity, ranks, options);
         }
 
         if (prediction is not null)
         {
-            CheckRanks(prediction, EvaluateRanks(prediction, workspace), options);
+            CheckRanks(prediction, EvaluateRanks(prediction, workspace, cancellation), options);
         }
     }
 
     // The workspace must have the shape of the quantity.
-    internal static RankDiagnostics EvaluateRanks(ElementDraws quantity, RankWorkspace workspace)
+    internal static RankDiagnostics EvaluateRanks(ElementDraws quantity, RankWorkspace workspace, SummaryCancellation cancellation)
     {
+        cancellation.Start(SummaryPhase.Quantity);
         var variable = quantity.Variable;
         var values = new TensorSpan<double>(workspace.Values, [variable.Chains, variable.DrawsPerChain]);
         variable.CopyDrawsTo(quantity.Element, values);
-        return ChainDiagnostics.EvaluateRanks(values, workspace);
+        return ChainDiagnostics.EvaluateRanks(values, workspace, cancellation);
     }
 
     private void CheckRanks(ElementDraws quantity, RankDiagnostics ranks, SamplingCheckOptions options)

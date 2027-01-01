@@ -464,6 +464,69 @@ module ModelProgram =
     /// A prior input has the wrong length, group dimension or key order.
     /// </exception>
     val parameterBy: name: string -> groups: GroupIndex -> prior: RealDistribution -> Step<Expr>
+    /// <summary>Declares a scalar with a normal or Student t prior, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model. <c>ParameterCoordinates.Values</c> is the form of <c>parameter</c> and works with
+    /// any prior. <c>ParameterCoordinates.Standardized</c> samples the distance from the location divided by the scale, and
+    /// saves it under the name plus <c>.z</c>. The value itself is then a calculation with the name that you gave.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has more than one value or comes from another model, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val parameterWith: name: string -> prior: RealDistribution -> coordinates: ParameterCoordinates -> Step<Expr>
+    /// <summary>Declares one value per element of a dimension, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>parameterOn</c>. <c>ParameterCoordinates.Values</c> is its form and works
+    /// with any prior. <c>ParameterCoordinates.Standardized</c> needs a normal or Student t prior. It samples the distance
+    /// of each value from the location divided by the scale. It usually samples better if the data say little about each
+    /// value. If they fix each value closely, sample the values themselves.
+    /// <para>
+    /// The standardized values are saved under the name plus <c>.z</c>. The values themselves are then a calculation with the
+    /// name that you gave. A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// Each site has one noisy reading, which says little about its own level.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let sites = Dimension("site", [| "north"; "south"; "east"; "west" |])
+    /// let model =
+    ///     bayes {
+    ///         let! mean = parameter "mean" (normal 0. 5.)
+    ///         let! spread = parameter "spread" (halfNormal 2.)
+    ///         let! level = parameterOnWith "level" sites (normal mean spread) ParameterCoordinates.Standardized
+    ///         do! observeValues "reading" (normal level 3.) [| 2.1; -0.4; 1.7; 3.2 |]
+    ///     }
+    ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let north = fit["level"].Summary(0).Mean
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has the wrong length, element order or model, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val parameterOnWith:
+        name: string ->
+        dimension: Dimension ->
+        prior: RealDistribution ->
+        coordinates: ParameterCoordinates ->
+            Step<Expr>
+    /// <summary>Declares one value per fitted group, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>parameterBy</c>. See <c>parameterOnWith</c> for the two forms and how to
+    /// choose. Use <c>byRow</c> to look up the value for each observation.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has the wrong length, group dimension or key order, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val parameterByWith:
+        name: string -> groups: GroupIndex -> prior: RealDistribution -> coordinates: ParameterCoordinates -> Step<Expr>
     /// <summary>Names a calculation, saves its value at each retained draw and returns the expression.</summary>
     /// <remarks>
     /// This adds no evidence. For example, if x is the log odds of success,

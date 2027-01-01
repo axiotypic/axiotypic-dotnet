@@ -33,6 +33,15 @@ public static partial class Mark
         return new(new PairData<T, THeight>(MarkKind.Bars, categories, heights));
     }
 
+    /// <summary>Copies the values and counts each distinct one, in order of first appearance. Missing values fail preparation.</summary>
+    /// <remarks>To omit missing values or include unused categories, pass a column.</remarks>
+    /// <exception cref="ArgumentNullException">The array is null.</exception>
+    public static Layer Counts<T>(T[] values)
+        where T : notnull
+    {
+        return Counts(Column.Copy(values));
+    }
+
     /// <summary>Copies the series and counts each category, including unused levels. Missing rows fail preparation.</summary>
     public static Layer Counts<T>(IReadOnlySeries<T> values)
         where T : IEquatable<T>

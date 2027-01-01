@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.BayesTests
 
 open System
+open System.Collections.Generic
 open System.IO
 open System.Numerics.Tensors
 open Xunit
@@ -70,7 +71,16 @@ let ``Predictive intervals and randomized percentiles use each row's trials and 
             for bound, p in [ interval.Lower, 0.125; interval.Upper, 0.875 ] do
                 Assert.True(probability (fun x -> x < bound) < p)
                 Assert.True(probability (fun x -> x <= bound) >= p)
-        Assert.Equal(CredibleInterval(0., 0., 1.), intervals[2])
+        let atZero =
+            CredibleInterval(
+                0.,
+                0.,
+                1.,
+                Level = 0.75,
+                Kind = SummaryInterval.Central,
+                QuantileMethod = Axiotypic.Statistics.QuantileMethod.InvertedCdf
+            )
+        Assert.Equal(atZero, intervals[2])
 
 [<Fact>]
 let ``A grouped predictive gap keeps ties weights and both joint draw indices`` () =
@@ -178,6 +188,25 @@ let ``An uninitialized joint draw has no scalar or vector values`` () =
     let draw = Unchecked.defaultof<JointDraw>
     Assert.Throws<InvalidOperationException>(fun () -> draw["sigma"] |> ignore) |> ignore
     Assert.Throws<InvalidOperationException>(fun () -> draw["z", 0] |> ignore) |> ignore
+
+[<Fact>]
+let ``An index outside a joint draw or a summary table names its argument`` () =
+    let model = Model()
+    model.Parameter("m", Normal(0., 1.)) |> ignore
+    model.Parameter("pair", Normal(0., 1.), Dimension("item", 2)) |> ignore
+    let prior = model.SamplePrior(3, 1UL, TestContext.Current.CancellationToken)
+    let draw = prior.GetDraw(0, 1)
+    let table = prior.Summary()
+
+    for name, element in [ "m", -1; "m", 1; "pair", -1; "pair", 2 ] do
+        Assert.Throws<ArgumentOutOfRangeException>("element", fun () -> draw[name, element] |> ignore) |> ignore
+
+    for index in [ -1; 3 ] do
+        Assert.Throws<ArgumentOutOfRangeException>("index", fun () -> table[index] |> ignore) |> ignore
+
+    Assert.Throws<KeyNotFoundException>(fun () -> draw["missing", 2] |> ignore) |> ignore
+    Assert.Equal(draw["m"], draw["m", 0])
+    Assert.Equal("pair[1]", table[2].Name)
 
 [<Fact>]
 let ``Normal rows keep missing measurements and scoped predictions in column order`` () =
@@ -1356,7 +1385,7 @@ let ``Gamma and Student priors and overdispersed counts work in a fit and an upd
     let updated = batch.Update()
     let means = batch.PredictExpectedResponse updated
     Assert.Equal(1. / updated["rate"].Draws()[0], means["wait"].Draws()[0], 12)
-    Assert.Equal<float>(fit["mean"].Draws(), means["events"].Draws())
+    Assert.Equal<float>(fit["mean"].Draws(), means["events"].Draws 0)
 
 [<Fact>]
 let ``Poisson counts take a rate or its logarithm in a fit and an update`` () =
@@ -1524,8 +1553,8 @@ let ``A uniform scale keeps its bounds through fitting, prediction, reload and u
     stream.Position <- 0L
     let loaded = ParameterDraws.Load<Posterior> stream
     Assert.Equal<float>(fit["sigma"].Draws(), loaded["sigma"].Draws())
-    Assert.All(model.PredictExpectedResponse(loaded).["offset"].Draws(), (fun x -> Assert.Equal(1., x)))
-    Assert.Equal<float>(model.Simulate(fit, 25UL).["height"].Draws(), model.Simulate(loaded, 25UL).["height"].Draws())
+    Assert.All(model.PredictExpectedResponse(loaded).["offset"].Draws 0, (fun x -> Assert.Equal(1., x)))
+    Assert.Equal<float>(model.Simulate(fit, 25UL).["height"].Draws 0, model.Simulate(loaded, 25UL).["height"].Draws 0)
 
     let batch = loaded.BeginUpdate()
     let sigma = batch.Retain "sigma"
@@ -1567,8 +1596,8 @@ let ``Any continuous distribution describes data, outcomes and scores in a fit a
     batch.Observe("more", Beta(known, Expr.FromDouble 4.), ReadOnlySpan<float>([| 0.3 |]))
     batch.Outcome("next", HalfNormal(known), 2)
     let updated = batch.Update()
-    Assert.All(batch.Simulate(updated, 13UL).["next"].Draws(), (fun x -> Assert.True(x >= 0.)))
-    let means = batch.PredictExpectedResponse(updated).["next"].Draws()
+    Assert.All(batch.Simulate(updated, 13UL).["next"].Draws 0, (fun x -> Assert.True(x >= 0.)))
+    let means = batch.PredictExpectedResponse(updated).["next"].Draws 0
     Assert.Equal(sqrt (2. / Math.PI) * updated["size"].Draws()[3], means[3], 12)
 
     let outside = observeValues "shares" (Beta(2., 2.)) [| 0.5; 1. |]

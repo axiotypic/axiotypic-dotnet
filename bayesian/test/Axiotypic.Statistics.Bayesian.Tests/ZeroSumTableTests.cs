@@ -179,7 +179,7 @@ public sealed class ZeroSumTableTests
         var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(rows), Dimension.ForGroups(columns));
         model.Observe("y", new Normal(average + rowEffect[rows] + columnEffect[columns] + table[rows, columns], Noise), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.True(check.Passed, check.ToString());
 
         var grandMean = cellMeans.Average();
@@ -260,7 +260,8 @@ public sealed class ZeroSumTableTests
         var fit = Fit(Declare([2024, 2025], ["18-39", "40-64", "65+"]));
         var loaded = Reload(fit);
         Assert.Equal("year:age[2025, 40-64]", loaded["year:age"].Summary(4, 0.95, Token).Name);
-        Assert.Equal(fit["year:age"].Draws(), loaded["year:age"].Draws());
+        Assert.All(fit.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), loaded.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
         var means = Declare([2024, 2025], ["18-39", "40-64", "65+"]).PredictExpectedResponse(loaded, Token)["next"];
         for (var chain = 0; chain < loaded.Chains; chain++)
         {

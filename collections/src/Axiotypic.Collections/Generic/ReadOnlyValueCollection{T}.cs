@@ -49,7 +49,7 @@ public class ReadOnlyValueCollection<T>
     public ReadOnlyValueCollection(IEnumerable<T> list)
     {
         ArgumentNullException.ThrowIfNull(list);
-        _items = [.. list];
+        _items = ListCopy.Create(list);
     }
 
     /// <summary>
@@ -62,20 +62,46 @@ public class ReadOnlyValueCollection<T>
     }
 
     /// <summary>
-    /// Provides a method for derived types to directly set the backing store. <paramref name="noCopy"/> must be <c>true</c>.
+    /// Initializes a derived collection that takes over the specified list or copies it.
     /// </summary>
-    /// <param name="items">The list to use as the backing store.</param>
-    /// <param name="noCopy">Must be true.</param>
+    /// <remarks>
+    /// After <see cref="CollectionOwnership.Transfer"/>, do not use <paramref name="items"/> again. A later change to
+    /// it would also change this collection and its hash code.
+    /// </remarks>
+    /// <param name="items">The list that holds the items.</param>
+    /// <param name="ownership">Whether to copy the items or to store them in <paramref name="items"/> itself.</param>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="noCopy"/> is <c>false</c>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="ownership"/> is not a defined value.</exception>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
-    protected ReadOnlyValueCollection(List<T> items, bool noCopy)
+    protected ReadOnlyValueCollection(List<T> items, CollectionOwnership ownership)
     {
         ArgumentNullException.ThrowIfNull(items);
-        Guard.IsTrue(noCopy);
-        _items = items;
+        _items = ownership switch
+        {
+            CollectionOwnership.Copy => CopyItems(items),
+            CollectionOwnership.Transfer => items,
+            _ => throw new ArgumentOutOfRangeException(nameof(ownership), ownership, null),
+        };
     }
 #pragma warning restore CA1002
+
+    private static List<T> CopyItems(List<T> items)
+    {
+        if (items.GetType() == typeof(List<T>))
+        {
+            return [.. items];
+        }
+
+        // The List<T> constructor passes its new array to CopyTo. A subclass could keep that array and change the copy.
+        // It can also enumerate different items.
+        List<T> copy = [];
+        foreach (var item in (IEnumerable<T>)items)
+        {
+            copy.Add(item);
+        }
+
+        return copy;
+    }
 
     /// <inheritdoc/>
     public int Count => _items.Count;

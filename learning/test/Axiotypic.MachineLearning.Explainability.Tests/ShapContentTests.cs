@@ -29,17 +29,61 @@ public sealed class ShapContentTests
             var expected = Enumerable.Range(0, result.Predictions.Length).Average(row => Math.Abs(result.Values[row, input]));
             var printed = double.Parse(cells[1].ToString(), CultureInfo.InvariantCulture);
             Assert.Equal(expected, printed, Tolerance);
+            Assert.Equal(result.GetMeanAbsoluteContribution(input), printed);
         }
 
         var text = result.ToString();
         Assert.Equal(TextContentWriter.Render(result), text);
-        Assert.Contains("Exact", text, StringComparison.Ordinal);
-        Assert.Contains("3 rows", text, StringComparison.Ordinal);
-        Assert.Contains("1.5", text, StringComparison.Ordinal);
+        Assert.Contains("Exact SHAP on the Prediction scale for 3 query rows and 1 reference row.", text, StringComparison.Ordinal);
+        Assert.Contains("The base value is 1.5.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("positive label", text, StringComparison.Ordinal);
         var limited = Table(result, new ContentOptions { MaxRows = 1, MaxDigits = 3 });
         Assert.Equal("3.67", limited.Rows[0][1].ToString());
         Assert.Equal(3, limited.RoundedDigits);
         Assert.Equal(new OmittedRows(1, 2), limited.Omitted);
+    }
+
+    [Fact]
+    public void OppositeContributionsOfTwoHaveAMeanOfZeroAndAMeanMagnitudeOfTwo()
+    {
+        // Every number here is a small integer, so the arithmetic is exact and the first two inputs tie.
+        var model = new TestRegressor(3, x => 1 + x[0] + x[1] + 3 * x[2]);
+        var reference = Tensor.Create<double>([0, 0, 0], [1, 3]);
+        var rows = Tensor.Create<double>([-2, 2, 1, 2, -2, 1], [2, 3]);
+        var result = Shap.Exact(model, reference, rows, cancellationToken: Token);
+        Assert.Equal([-2, 2, 3], result.GetValues(0).ToArray());
+        Assert.Equal([2, -2, 3], result.GetValues(1).ToArray());
+        Assert.Equal(2, result.GetMeanAbsoluteContribution(0));
+        Assert.Equal(2, result.GetMeanAbsoluteContribution(1));
+        Assert.Equal(3, result.GetMeanAbsoluteContribution(2));
+        Assert.Equal(["2", "0", "1"], Table(result, ContentOptions.Default).Rows.Select(row => row[0].ToString()));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => result.GetMeanAbsoluteContribution(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => result.GetMeanAbsoluteContribution(3));
+    }
+
+    [Theory]
+    [InlineData(ShapOutput.Probability)]
+    [InlineData(ShapOutput.LogOdds)]
+    public void AClassifierReportNamesItsScaleAndPositiveLabel(ShapOutput output)
+    {
+        var x = Tensor.Create<double>([1, 2, 4, 5], [4, 1]);
+        var model = Classifiers.Logistic(1, new LabelRule(2, 7)).Fit(x, [2, 7, 2, 7], cancellationToken: Token);
+        var rows = Tensor.Create<double>([1, 5], [2, 1]);
+        var text = Shap.ExactBinary(model, x, rows, output, cancellationToken: Token).ToString();
+        Assert.Contains($"Exact SHAP on the {output} scale for 2 query rows and 4 reference rows.", text, StringComparison.Ordinal);
+        Assert.Contains("The positive label is 2.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFormatterForTheOutputNamesTheScale()
+    {
+        var model = new TestRegressor(1, x => x[0]);
+        var result = Shap.Exact(model, Tensor.Create<double>([0], [1, 1]), Tensor.Create<double>([1], [1, 1]), cancellationToken: Token);
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<ShapOutput>((_, _) => RichContent.Create(new ParagraphBlock("kilogram"))),
+        };
+        Assert.Contains("Exact SHAP on the kilogram scale for", TextContentWriter.Render(result, options), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -56,8 +100,7 @@ public sealed class ShapContentTests
         Assert.Equal(new OmittedRows(3, 497), table.Omitted);
         var text = TextContentWriter.Render(result, options);
         Assert.Contains("497 rows not shown", text, StringComparison.Ordinal);
-        Assert.Contains("Permutation", text, StringComparison.Ordinal);
-        Assert.Contains("1 row.", text, StringComparison.Ordinal);
+        Assert.Contains("Permutation SHAP on the Prediction scale for 1 query row and 1 reference row.", text, StringComparison.Ordinal);
         var all = Table(result, options with { MaxRows = null });
         Assert.Equal(Width, all.Rows.Length);
         Assert.Null(all.Omitted);
