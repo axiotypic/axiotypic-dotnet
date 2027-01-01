@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Plans;
 using static Axiotypic.Statistics.Modeling.ReplicationStudy;
@@ -43,6 +44,172 @@ public sealed class StudyScoreTests
         var groups = ModelComparison.Compare(first.LogLikelihood(Token).ByGroup([1, 1, 1, 2, 2, 2, 3, 3, 3]).Loo(Token),
             second.LogLikelihood(Token).ByGroup([9, 9, 9, 4, 4, 4, 6, 6, 6]).Loo(Token));
         Assert.Equal(["o4", "o5", "o6"], groups.ByUnit()[1].RowKeys);
+    }
+
+    [Theory]
+    [InlineData(null, 9)]
+    [InlineData("group", 3)]
+    public void ARecordHasTheScoreThatItsPlanAsksFor(string? column, int units)
+    {
+        var unit = column is null ? HeldOutUnit.Row : HeldOutUnit.Group(column);
+        var bound = Bind(PlanWith(hasInteraction: true, heldOut: unit));
+        var result = Run(bound);
+        var rows = result.LogLikelihood(Token);
+        var expected = (column is null ? rows : rows.ByGroup([0, 0, 0, 1, 1, 1, 2, 2, 2])).Loo(Token);
+        Assert.Equal(expected.Pointwise, result.Score!.Pointwise);
+        Assert.Equal(0, ModelComparison.Compare(expected, result.Score).ElpdDifference);
+
+        // The score changes no draw and no estimate. A plan that asks for none has none.
+        var unscored = Run(Bind(PlanWith(hasInteraction: true)));
+        Assert.Null(unscored.Score);
+        Assert.DoesNotContain(unscored.Outcome.Details.Names, name => name.StartsWith("elpd", StringComparison.Ordinal) || name.StartsWith("heldOut", StringComparison.Ordinal));
+        Assert.Equal(unscored.Outcome.Effects[0].Estimate, result.Outcome.Effects[0].Estimate);
+        Assert.Equal(unscored.Outcome.Details.Names.Count + 4, result.Outcome.Details.Names.Count);
+
+        var record = Save(bound, result);
+        var details = record.Outcomes[0].Details;
+        Assert.Equal((expected.Elpd, expected.StandardError, units, expected.WarningCount),
+            (Number("elpd"), Number("elpdStandardError"), Number("heldOutUnits"), Number("heldOutWarnings")));
+        var settings = record.Plan.Methods[0].Settings;
+        Assert.True(settings.TryGetText("heldOut", out var kind) && kind == (column is null ? "row" : "group"));
+        Assert.Equal(column, settings.TryGetText("heldOutColumn", out var name) ? name : null);
+
+        // A replay reads the unit from the file.
+        var again = Run(record.Plan.Bind(Rows(Original, "original", "v1"), RunRequest.Replay(record)));
+        Assert.Equal(expected.Pointwise, again.Score!.Pointwise);
+
+        double Number(string name) => details.TryGetNumber(name, out var value) ? value : throw new InvalidOperationException(name);
+    }
+
+    [Fact]
+    public void PlannedScoresOfDifferentUnitsAreNotCompared()
+    {
+        var rows = Run(Bind(PlanWith(hasInteraction: false, heldOut: HeldOutUnit.Row))).Score!;
+        var groups = Run(Bind(PlanWith(hasInteraction: true, heldOut: HeldOutUnit.Group("group")))).Score!;
+        AssertRefused("The held-out rows differ.", rows, groups);
+        Assert.Equal(["o4", "o5", "o6"], ModelComparison.Compare(groups, groups).ByUnit()[1].RowKeys);
+    }
+
+    [Fact]
+    public void AModelOfTheCallerCannotRefitAPlannedScoreItself()
+    {
+        var bound = Bind(PlanWith(hasInteraction: true, heldOut: HeldOutUnit.Group("group")));
+        var score = Run(bound).Score!;
+        var model = new Model();
+        model.Observe(Successes, bound.Specification, model.Coefficients("beta", bound.Specification.Design.Schema, new Normal(0, 1)));
+        Assert.Throws<ArgumentException>("target",
+            () => model.RefitFlagged(score, new NutsOptions(7150), HeldOutInputs.KeepAsFitted, cancellationToken: Token));
+    }
+
+    [Fact]
+    public void APlannedScoreThatDoesNotExistIsSavedAsText()
+    {
+        // One draw has estimates and no weights. One group has a score and no standard error.
+        var bound = Bind(PlanWith(hasInteraction: true, draws: 1, chains: 1, heldOut: HeldOutUnit.Row));
+        var result = Run(bound);
+        Assert.Null(result.Score);
+        AssertText(Save(bound, result), "elpd", "elpdStandardError");
+        Assert.DoesNotContain("heldOutUnits", result.Outcome.Details.Names);
+
+        var plan = PlanWith(hasInteraction: false, heldOut: HeldOutUnit.Group("group"));
+        bound = Bind(AnalysisPlan.Create("p", plan.Formula).WithSample(plan.Sample!).WithUnit("age", "year")
+            .WithEstimand(Estimand.LogOddsRatio(Effect, At(12, "A"), At(8, "A"))).WithMethod(plan.Methods[0]), Original[..3]);
+        result = Run(bound);
+        Assert.Single(result.Score!.Pointwise);
+        AssertText(Save(bound, result), "elpdStandardError");
+        Assert.True(result.Outcome.Details.TryGetNumber("elpd", out var elpd) && elpd == result.Score.Elpd);
+
+        static void AssertText(RunRecord record, params string[] names) =>
+            Assert.All(names, name => Assert.True(record.Outcomes[0].Details.TryGetText(name, out var text) && text == "undefined", name));
+    }
+
+    [Fact]
+    public void APlannedScoreNeedsRoomForEachRow()
+    {
+        // The six coefficients of every draw fit in an array, and the nine rows do not.
+        var draws = Array.MaxLength / (4 * 7);
+        var result = Run(Bind(PlanWith(hasInteraction: true, draws: draws, heldOut: HeldOutUnit.Row)));
+        Assert.Equal((MethodStatus.Failed, "The plan asks for more draws than an array can hold."), (result.Outcome.Status, result.Outcome.Reason));
+        Assert.Null(result.Score);
+        var bound = Bind(PlanWith(hasInteraction: true, draws: draws));
+        Assert.Null(BayesianLogit.CheckDrawCount(bound, bound.Plan.Methods[0], new NutsOptions(1) { Draws = draws }));
+    }
+
+    [Fact]
+    public void AUnitMustNameACategoryOfTheFormula()
+    {
+        Assert.Equal(("one row", "all rows with the same 'group'"), (HeldOutUnit.Row.ToString(), HeldOutUnit.Group("group").ToString()));
+        Assert.Throws<ArgumentException>("column", () => HeldOutUnit.Group(" "));
+        Assert.Throws<ArgumentNullException>("heldOut",
+            () => BayesianLogit.PlanWithScore(Nuts, CoefficientPrior.IndependentNormal(0, 1), new(), 0.95, null!, Effect));
+
+        // A number, the row key and a column that is not there are no categories of the formula.
+        foreach (var column in new[] { "age", "cell", "absent" })
+        {
+            AssertUnknown("needs a categorical input of the formula for 'heldOutColumn'", PlanWith(true, heldOut: HeldOutUnit.Group(column)));
+        }
+
+        var plan = PlanWith(hasInteraction: true, heldOut: HeldOutUnit.Group("group"));
+        var known = plan.Methods[0].Settings;
+        AssertUnknown("'heldOut'", With(known.With("heldOut", "row")));
+        AssertUnknown("'heldOut'", With(known.With("heldOut", 1)));
+        AssertUnknown("'heldOutColumn'", With(known.With("heldOutColumn", 1)));
+        var unscored = PlanWith(hasInteraction: true).Methods[0].Settings;
+        AssertUnknown("'heldOut'", With(unscored.With("heldOutColumn", "group")));
+        AssertUnknown("'heldOut'", With(unscored.With("heldOut", "group")));
+        AssertUnknown("'heldOut'", With(unscored.With("heldOut", "trial")));
+
+        AnalysisPlan With(MethodValues settings) => AnalysisPlan.Create("p", plan.Formula).WithSample(plan.Sample!).WithUnit("age", "year")
+            .WithEstimand(plan.Estimands[0]).WithMethod(plan.Methods[0].WithSettings(settings));
+
+        static void AssertUnknown(string words, AnalysisPlan plan) =>
+            Assert.Contains(words, Assert.Throws<NotSupportedException>(() => Run(Bind(plan))).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlannedScoresAgreeWithExactOnesOrHaveAWarning(bool hasInteraction)
+    {
+        // held_out_logit.py adds up both sides of each ratio on a grid, without random numbers.
+        var reference = ReferenceFile.Load("held_out_logit.json").GetProperty("models").EnumerateArray()
+            .Single(model => model.GetProperty("hasProduct").GetBoolean() == hasInteraction);
+        var rows = Score(HeldOutUnit.Row);
+        foreach (var (unit, exact) in rows.Pointwise.Zip(Exact("rows")))
+        {
+            Assert.True(unit.HasWarning || Math.Abs(unit.Elpd - exact) < 0.3, $"{unit} and {exact}");
+        }
+
+        // The draws of the fit to all rows say too little about a group that the fit did not see, and the score says so.
+        var groups = Score(HeldOutUnit.Group("group"));
+        Assert.NotEqual(0, groups.WarningCount);
+
+        // A fit without such a group gives its exact score, which can still be compared.
+        // Analysis-plans.md shows this code.
+        var spec = Bind(PlanWith(hasInteraction)).Specification;
+        var report = groups.RefitFlagged(new NutsOptions(7150), split =>
+        {
+            var model = new Model();
+            var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+            return split.Prepare(model, Chance(split.TrainingRows), Chance(split.HeldOutRows));
+
+            Binomial Chance(IReadOnlyList<int> rows) => new(Functions.Logistic(Functions.Dot(spec.SelectRows([.. rows]).Design, beta)));
+        }, cancellationToken: Token);
+        Assert.True(report.IsComplete, report.ToString());
+        Assert.Equal(groups.WarningCount, report.Score.ExactRefitCount);
+        // A group without a warning keeps its estimate, which has to be as good as that of a row.
+        Assert.All(report.Score.Pointwise.Zip(Exact("groups")), pair => Assert.Equal(pair.Second, pair.First.Elpd, pair.First.IsExactRefit ? 0.15 : 0.3));
+        Assert.True(ModelComparison.Compare(groups, report.Score).HasExactRefits);
+
+        double[] Exact(string name) => [.. reference.GetProperty(name).EnumerateArray().Select(value => value.GetDouble())];
+
+        PredictiveScore Score(HeldOutUnit unit)
+        {
+            var result = Run(Bind(PlanWith(hasInteraction, checks: new(), draws: 2000, warmup: 1000, heldOut: unit)));
+            Assert.True(result.Check!.Passed, result.Check.ToString());
+            return result.Score!;
+        }
     }
 
     [Fact]
@@ -237,12 +404,7 @@ public sealed class StudyScoreTests
             Assert.StartsWith("TrainingDataRequired.", Assert.Throws<InvalidOperationException>(() => ModelComparison.Compare(one, two)).Message, StringComparison.Ordinal);
         }
 
-        var run = bound.StartRun();
-        run.Record(result.Outcome);
-        using var stream = new MemoryStream();
-        run.Finish().Save(stream);
-        stream.Position = 0;
-        var record = RunRecord.Load(stream);
+        var record = Save(bound, result);
         var again = Run(record.Plan.Bind(Rows(Original, "original", "v1"), RunRequest.Replay(record)));
         var actual = ModelComparison.Compare(Loo(again), candidate);
         Assert.Equal(expected.PointwiseDifferences, actual.PointwiseDifferences);
@@ -303,7 +465,7 @@ public sealed class StudyScoreTests
     }
 
     private static AnalysisPlan PlanWith(bool hasInteraction, string key = "cell", string successes = Successes, string trials = "trials",
-        SamplingCheckOptions? checks = null, int draws = 50, int chains = 4)
+        SamplingCheckOptions? checks = null, int draws = 50, int warmup = 50, int chains = 4, HeldOutUnit? heldOut = null)
     {
         var age = Modeling.Formula.Continuous<double>("age", Center.At(10));
         var group = Modeling.Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
@@ -312,8 +474,23 @@ public sealed class StudyScoreTests
         return AnalysisPlan.Create("p", formula).WithSample(SampleRule.RequireComplete(key)).WithUnit("age", "year")
             .WithEstimand(ReplicationStudy.Plan().Estimands[0]).WithMethod(Method(Nuts, 1)).WithMethod(Method(Wide, 3));
 
-        MethodSpec Method(string id, double deviation) => BayesianLogit.Plan(id, CoefficientPrior.IndependentNormal(0, deviation),
-            new() { Chains = chains, Warmup = 50, Draws = draws, Checks = checks ?? s_loose }, 0.95, Effect);
+        MethodSpec Method(string id, double deviation)
+        {
+            var prior = CoefficientPrior.IndependentNormal(0, deviation);
+            NutsRecipe recipe = new() { Chains = chains, Warmup = warmup, Draws = draws, Checks = checks ?? s_loose };
+            return heldOut is null ? BayesianLogit.Plan(id, prior, recipe, 0.95, Effect) : BayesianLogit.PlanWithScore(id, prior, recipe, 0.95, heldOut, Effect);
+        }
+    }
+
+    /// <summary>Records one method of a study and no other, and reads the record from its file.</summary>
+    private static RunRecord Save(BoundAnalysis bound, BayesianLogitResult result)
+    {
+        var run = bound.StartRun();
+        run.Record(result.Outcome);
+        using var stream = new MemoryStream();
+        run.Finish().Save(stream);
+        stream.Position = 0;
+        return RunRecord.Load(stream);
     }
 
     private static BoundAnalysis Bind(AnalysisPlan plan, Cell[]? cells = null, string id = "original", string revision = "v1") =>

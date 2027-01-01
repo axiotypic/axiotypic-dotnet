@@ -125,12 +125,7 @@ public sealed class FeaturePlan
     {
         var index = BindColumns(train, target, splitKey, parameterName, predictors);
         labels = index.Values(target, parameterName);
-        if ((long)labels.Length * classes.Count > Array.MaxLength)
-        {
-            // Validation keeps a probability for each row and class. Check before it starts to report progress.
-            throw new ArgumentException("The classes times the rows exceed the maximum array length.", parameterName);
-        }
-
+        MulticlassTargets.CheckProbabilityCount(classes, labels.Length, parameterName);
         observed = new int[labels.Length];
         for (var row = 0; row < observed.Length; row++)
         {

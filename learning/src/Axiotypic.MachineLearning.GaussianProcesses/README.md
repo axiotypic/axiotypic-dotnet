@@ -345,8 +345,8 @@ do not know it, `GaussianProcessRegressors.EstimatedLengthScale` chooses one fro
 length scale with the highest [log marginal likelihood](#how-fitting-and-prediction-work). You still choose the variance
 of the kernel, the noise variance and any trend, and the fit leaves them alone.
 
-Pass one squared exponential or exponential kernel. The search starts at its length scale. In this example, the readings
-follow a sine wave and the search moves from 1 hour to about 1.8 hours.
+Pass one squared exponential, Matérn or exponential kernel. The search starts at its length scale. In this example, the
+readings follow a sine wave and the search moves from 1 hour to about 1.8 hours.
 
 ```csharp
 using System;
@@ -431,6 +431,61 @@ them](#average-over-an-unknown-variance-and-length-scale).
 In a pipeline, the length scale is in the units that the earlier steps produce. After `Transforms.Standardize`, those are
 standard deviations. In cross-validation each fold estimates its own length scale. To check every fold, call
 `Validation.CrossValidateWithModels` and read `LengthScaleEstimate` from each of its `FoldModels`.
+
+### Compare kernels
+
+The [kernel guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#choose-how-smooth-the-curves-are)
+says when to choose each kernel. If that leaves you with several, estimate a length scale for each one and compare the
+highest log marginal likelihoods. Use the same training data, kernel variance, noise variance and trend every time. This
+example uses `times` and `readings` from above.
+
+```csharp
+(string Name, Kernel Start)[] choices =
+[
+    ("Squared exponential", Kernels.SquaredExponential(variance: 1, lengthScale: 1)),
+    ("Matérn 5/2", Kernels.Matern52(variance: 1, lengthScale: 1)),
+    ("Matérn 3/2", Kernels.Matern32(variance: 1, lengthScale: 1)),
+    ("Exponential", Kernels.Exponential(variance: 1, lengthScale: 1)),
+];
+foreach (var choice in choices)
+{
+    var found = GaussianProcessRegressors.EstimatedLengthScale(choice.Start, noiseVariance: 0.01)
+        .Fit(times, readings).LengthScaleEstimate!;
+    Console.WriteLine($"{choice.Name}: {found.LengthScale:F2} hours, {found.LogMarginalLikelihood:F2}");
+}
+// Squared exponential: 1.80 hours, -3.90
+// Matérn 5/2: 2.19 hours, -5.50
+// Matérn 3/2: 2.37 hours, -6.31
+// Exponential: 3.11 hours, -7.83
+```
+
+```fsharp
+let choices =
+    [ "Squared exponential", Kernels.SquaredExponential(variance = 1., lengthScale = 1.)
+      "Matérn 5/2", Kernels.Matern52(variance = 1., lengthScale = 1.)
+      "Matérn 3/2", Kernels.Matern32(variance = 1., lengthScale = 1.)
+      "Exponential", Kernels.Exponential(variance = 1., lengthScale = 1.) ]
+
+for name, kernel in choices do
+    let model =
+        GaussianProcessRegressors
+            .EstimatedLengthScale(kernel, noiseVariance = 0.01)
+            .Fit(times, readings)
+
+    let found = nonNull model.LengthScaleEstimate
+    printfn $"{name}: {found.LengthScale:F2} hours, {found.LogMarginalLikelihood:F2}"
+// Squared exponential: 1.80 hours, -3.90
+// Matérn 5/2: 2.19 hours, -5.50
+// Matérn 3/2: 2.37 hours, -6.31
+// Exponential: 3.11 hours, -7.83
+```
+
+The readings follow a sine wave, which is as smooth as the squared exponential kernel assumes, so that kernel has the
+highest value. Each kernel has its own best length scale, because the same length scale means a different correlation in
+each.
+
+Check `Converged` for each one. Small differences do not settle the choice. With few rows, or rows far apart, the data
+say little about smoothness. Use what you know about the quantity, and check predictions on rows that you left out.
 
 ## Average over an unknown variance and length scale
 
@@ -655,13 +710,13 @@ and a retry can reuse training covariances that the canceled call finished compu
   [UnknownScale](#average-over-an-unknown-variance-and-length-scale) includes the uncertainty about the overall
   variance and a short list of kernels.
 - **A prior mean of zero, unless you add a trend.** Before seeing data, the expected function value is zero. With a
-  squared exponential or exponential kernel alone, predictions tend back toward zero far from all training rows.
+  squared exponential, Matérn or exponential kernel alone, predictions tend back toward zero far from all training rows.
   [Add a trend](#add-an-uncertain-trend) for a known baseline or an uncertain line. A constant kernel models an
   uncertain offset with prior mean zero, as in the line example.
 - **Gaussian noise.** Given the variance, errors are independent with mean zero and the same variance in every row.
   With zero noise, the function must pass through the training points. Some data and kernels make this impossible.
-- **Feature units.** Each squared exponential or exponential term uses one length scale across the columns that it
-  uses. A feature with a much wider range can dominate distances. A pipeline can standardize the columns before
+- **Feature units.** Each squared exponential, Matérn or exponential term uses one length scale across the columns that
+  it uses. A feature with a much wider range can dominate distances. A pipeline can standardize the columns before
   fitting, or you can [give each kernel its own columns](#use-different-kernels-for-space-and-time).
 
 ### Standardize the inputs

@@ -124,6 +124,9 @@ let wait =
 
     command
 
+// The helper names no types. That works only while Start has no other overload.
+let startQuietly parsed read = ProgressDisplay.Start(parsed, read, writeToLog = false)
+
 let progress =
     let command = Command("progress")
 
@@ -131,10 +134,28 @@ let progress =
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed _ ->
             task {
                 let read () = [| ProgressStep("Files", 1L, Nullable 2L) |] :> Collections.Generic.IReadOnlyList<_>
-                use display = ProgressDisplay.Start(parsed, read, writeToLog = false)
+                use display = startQuietly parsed read
                 display.WriteLine("One file left.")
                 return 0
             })
+    )
+
+    command
+
+let copy =
+    let command = Command("copy")
+    let finish (progress: IProgress<int64>) = progress.Report 2L
+
+    command.SetAction(
+        Action<ParseResult>(fun parsed ->
+            let counter = ProgressCounter("Files", 2L)
+
+            using (ProgressDisplay.StartCounter(parsed, counter, writeToLog = false)) (fun display ->
+                counter.Increment()
+                finish counter
+                display.WriteLine "Copied the files.")
+
+            parsed.InvocationConfiguration.Output.WriteLine(counter.Read().Completed))
     )
 
     command
@@ -160,6 +181,7 @@ let tool =
     root.Add list
     root.Add wait
     root.Add progress
+    root.Add copy
     root.Add clean
 
     let trace =
@@ -194,6 +216,7 @@ let require arguments exitCode output error =
         failwith $"%A{arguments} gave %A{result}. Expected %A{(exitCode, output, error)}."
 
 require [| "progress" |] 0 "" "One file left."
+require [| "copy" |] 0 "2" "Copied the files."
 require [| "clean"; "--yes" |] 0 "" ""
 
 let path = Path.GetTempFileName()

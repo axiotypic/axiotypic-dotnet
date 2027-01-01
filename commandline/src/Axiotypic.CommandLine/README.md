@@ -442,10 +442,88 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 
 ## Show progress
 
-Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Give it a function that reads the latest counts.
-The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
-uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package. A tool can supply any counts
-that are safe to read on another thread.
+Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Use `StartCounter` to show one `ProgressCounter`, or
+`Start` with a function that reads several counts. The display stops when you dispose it.
+
+### Show one count
+
+In a loop, call `Increment` as each item finishes. `using` clears the display before you write the result.
+
+```csharp
+var counter = new ProgressCounter("Files", files.Length);
+var bytes = 0L;
+using (ProgressDisplay.StartCounter(parsed, counter))
+{
+    foreach (var file in files)
+    {
+        bytes += new FileInfo(file).Length;
+        counter.Increment();
+    }
+}
+
+parsed.InvocationConfiguration.Output.WriteLine(bytes);
+```
+
+```fsharp
+let counter = ProgressCounter("Files", int64 files.Length)
+let mutable bytes = 0L
+
+do
+    use _ = ProgressDisplay.StartCounter(parsed, counter)
+
+    for file in files do
+        bytes <- bytes + FileInfo(file).Length
+        counter.Increment()
+
+parsed.InvocationConfiguration.Output.WriteLine bytes
+```
+
+A `ProgressCounter` is also an `IProgress<long>`. Pass it to a method that reports how many it has finished so far. The
+method needs no reference to this package. `CopyAsync` here is your own.
+
+```csharp
+var counter = new ProgressCounter("Bytes", source.Length);
+using (ProgressDisplay.StartCounter(parsed, counter))
+{
+    await CopyAsync(source, target, counter, cancellationToken);
+}
+```
+
+```fsharp
+let counter = ProgressCounter("Bytes", source.Length)
+
+do!
+    task {
+        use _ = ProgressDisplay.StartCounter(parsed, counter)
+        do! copyAsync source target counter token
+    }
+```
+
+| Call | What it does to the count |
+| --- | --- |
+| `Report(10)` | Sets it to 10. A second `Report(10)` leaves it at 10. |
+| `Increment(2)` | Adds 2. `Increment()` adds 1. |
+
+- Use one of the two for each counter. If a method reports the whole count, do not add to it as well, because its next
+  report replaces what you added.
+- Several threads can share a counter. Every `Increment` counts. Of several calls to `Report`, the last to arrive wins,
+  even if its count is lower, so parallel workers should call `Increment`.
+- Leave out the total if you do not know it. The display then shows the count without a bar. Set `Total` when you find
+  out, for example from the header of a file.
+- After the display stops, the counter still counts, but nothing shows it.
+- For a method that takes another type, such as `IProgress<int>`, write a class whose `Report` calls the counter's.
+  Avoid `Progress<T>` with whole counts. In a console program it passes each report to the thread pool, where an older
+  one can arrive last.
+
+The [CountProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/CountProgress)
+has a loop, a method and two parallel tasks with a row each.
+
+### Show several counts
+
+Pass `Start` a function that returns one `ProgressStep` for each row. For counters of your own, that is
+`() => [low.Read(), high.Read()]`. You can also read counts that a library keeps, if they are safe to read on another
+thread. The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
+uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package.
 
 In C#, pass the same `progress` to the calculation and to the function that the display calls.
 
@@ -487,6 +565,8 @@ let result =
 do! writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, token)
 ```
 
+### What the display shows
+
 The display waits a quarter of a second before reading. At a terminal it draws at most ten times a second.
 Each row shows the count and elapsed minutes and seconds. With a positive total and enough room, it adds a bar.
 It never predicts the finish time. Even after the last replicate the calculation still has to find the interval.
@@ -504,8 +584,9 @@ Replicates  [###############---------------]   50%  2,000 of 4,000  0:12
   Text that goes straight to `Console.Error` gets mixed up with the rows.
 - Call `display.WriteLine("Finished the first batch.")` for a message that matters only while the display runs. It
   escapes control characters. After the display stops, including on cancellation, this call does nothing.
-- Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the
-  result yourself, dispose the display first. The runner also clears it before reporting errors or cancellation.
+- Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the result
+  yourself, dispose the display first. `using` and `await using` do the same. The runner also clears it before reporting
+  errors or cancellation.
 
 Redirected standard error and `TERM=dumb` get plain lines after the initial delay and then at most once every
 30 seconds. Set `writeToLog: false` in C# or `writeToLog = false` in F# to omit these updates. The check for a
@@ -645,9 +726,9 @@ A write that has begun cannot be stopped. It can end after `RunAsync` has return
 then stay on the screen. The runner and the display start no other write after that, so you can dispose a writer of your
 own. The write in progress may then fail, and the runner ignores that. A command that did not end in time can still write.
 
-`DisposeAsync` of a `ProgressDisplay` waits for a write in progress, and so does everything that the command writes to
-`parsed.InvocationConfiguration.Error`. Without a cancellation the runner waits for the writer too. Canceling the caller's
-token once the command has ended does not shorten a wait that has already begun.
+Disposing of a `ProgressDisplay` waits for a write in progress, and so does everything that the command writes to
+`parsed.InvocationConfiguration.Error`. Without a cancellation the runner waits for the writer too. Canceling the
+caller's token once the command has ended does not shorten a wait that has already begun.
 
 ### Cancel from your own code
 
