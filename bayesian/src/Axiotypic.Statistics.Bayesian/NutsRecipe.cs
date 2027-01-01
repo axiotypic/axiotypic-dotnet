@@ -19,7 +19,7 @@ public sealed class NutsRecipe
     /// <summary>Gets the number of retained transitions in each chain.</summary>
     public int Draws { get; init; } = 1000;
 
-    /// <summary>Gets whether warm-up learns a scale for each coordinate. With fewer than 20 transitions it cannot, and the draws never pass their check.</summary>
+    /// <summary>Gets whether warm-up learns a scale for each coordinate. If this is true and there are fewer than 20 transitions, warm-up cannot learn them and the draws never pass their check.</summary>
     public bool AdaptMass { get; init; } = true;
 
     /// <summary>Gets the target mean acceptance for step-size adaptation, between 0 and 1.</summary>

@@ -283,8 +283,8 @@ public sealed class SamplingWarningsStudyTests
     [Fact]
     public void AShortWarmupIsNotAWarningInTheStudy()
     {
-        var passed = Enumerable.Range(71000500, 20).Count(seed =>
+        // The first seed passes here. The others are for a processor that rounds differently.
+        Assert.Contains(Enumerable.Range(71000503, 20), seed =>
             !NutsStudy.Run(new Trial("short", "independent", seed, 4, 1000, Design.Width("independent"), Warmup: 10), null).Warning);
-        Assert.InRange(passed, 1, 20);
     }
 }

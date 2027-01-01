@@ -140,16 +140,17 @@ Warning: Each chain: warm-up steps 19 (minimum 20). With so few steps, the sampl
 
 We [fitted a model][short-warm-up] of two independent normal parameters, with standard deviations of 1 and 100. Each
 row is 200 fits with different seeds. A fit is inaccurate if its mean, its 95th percentile or its upper tail misses a
-[tolerance][rhat-study] for either parameter.
+[tolerance][rhat-study] for either parameter. An error equal to the tolerance is accurate. The program in the issue
+counts one such fit as inaccurate in each of the last three rows, because it rounds the error up.
 
 | Warm-up steps | Fits that passed the other checks | Inaccurate fits among them |
 | ---: | ---: | ---: |
 | 5 | 44 | 22 |
 | 19 | 41 | 18 |
 | 20 | 59 | 6 |
-| 50 | 200 | 15 |
-| 100 | 200 | 6 |
-| 500 | 200 | 4 |
+| 50 | 200 | 14 |
+| 100 | 200 | 5 |
+| 500 | 200 | 3 |
 
 **Twenty steps avoid the finding, but they are not enough for most work.** With 20, the other checks failed 141 of the 200
 fits. Keep the default of 500 unless you have tested a shorter warm-up on your model.
