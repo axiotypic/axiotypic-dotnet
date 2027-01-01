@@ -8,18 +8,18 @@ public class EqualityOperatorTests
     private static T? None<T>() where T : class => null;
 
     [Fact]
-    public void ReadOnlyValueCollectionComparesItemsInOrder()
+    public void ReadOnlyValueListComparesItemsInOrder()
     {
-        ReadOnlyValueCollection<int> left = [1, 2];
-        ReadOnlyValueCollection<int> equal = [1, 2];
-        ReadOnlyValueCollection<int> different = [2, 1];
+        ReadOnlyValueList<int> left = [1, 2];
+        ReadOnlyValueList<int> equal = [1, 2];
+        ReadOnlyValueList<int> different = [2, 1];
         Assert.True(left == equal);
         Assert.False(left != equal);
         Assert.False(left == different);
         Assert.True(left != different);
-        Assert.False(left == None<ReadOnlyValueCollection<int>>());
-        Assert.False(None<ReadOnlyValueCollection<int>>() == left);
-        Assert.True(None<ReadOnlyValueCollection<int>>() == None<ReadOnlyValueCollection<int>>());
+        Assert.False(left == None<ReadOnlyValueList<int>>());
+        Assert.False(None<ReadOnlyValueList<int>>() == left);
+        Assert.True(None<ReadOnlyValueList<int>>() == None<ReadOnlyValueList<int>>());
     }
 
     [Fact]

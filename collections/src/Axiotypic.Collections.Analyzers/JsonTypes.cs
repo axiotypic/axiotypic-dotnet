@@ -38,7 +38,7 @@ internal sealed class JsonTypes
         _converterAttribute = converterAttribute;
         _keyedConverter = compilation.GetTypeByMetadataName(Collections + "JsonKeyedValueCollectionConverter`3");
         _converters = ImmutableHashSet.Create(SymbolEqualityComparer.Default, _keyedConverter,
-            compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueCollectionConverter`1"),
+            compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueListConverter`1"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueSetConverter`1"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlyValueDictionaryConverter`2"),
             compilation.GetTypeByMetadataName(Collections + "JsonReadOnlySortedValueDictionaryConverter`2"));
@@ -63,7 +63,7 @@ internal sealed class JsonTypes
     internal static JsonTypes? From(Compilation compilation)
     {
         const string Serialization = "System.Text.Json.Serialization.";
-        return compilation.GetTypeByMetadataName(Collections + "ReadOnlyValueCollection`1") is not null
+        return compilation.GetTypeByMetadataName(Collections + "ReadOnlyValueList`1") is not null
             && compilation.GetTypeByMetadataName(Serialization + "JsonSerializableAttribute") is { } entry
             && compilation.GetTypeByMetadataName(Serialization + "Metadata.JsonTypeInfo`1") is { } typeInfo
             && compilation.GetTypeByMetadataName(Serialization + "JsonConverterAttribute") is { } converterAttribute

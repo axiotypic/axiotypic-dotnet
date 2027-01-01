@@ -5,8 +5,8 @@ Lists, sets and dictionaries that can compare their contents, read-only wrappers
 | Holds               | Can change                      | Read-only                                               | Two are equal when              |
 | ------------------- | ------------------------------- | ------------------------------------------------------- | ------------------------------- |
 | A list              | `ListCollection<T>`             | `ReadOnlyListCollection<T>`                             | they are the same object        |
-| A list              | `ValueCollection<T>`            | `ReadOnlyValueCollection<T>`                            | their items match in order      |
-| A set               | `Set<T>`                        | `ReadOnlyWrappedSet<T>`                                 | they are the same object        |
+| A list              | `ValueList<T>`                  | `ReadOnlyValueList<T>`                                  | their items match in order      |
+| A set               | `WrappedSet<T>`                 | `ReadOnlyWrappedSet<T>`                                 | they are the same object        |
 | A set               | `ValueSet<T>`                   | `ReadOnlyValueSet<T>`                                   | their items and comparers match |
 | A dictionary        | `ValueDictionary<TKey, TValue>` | `ReadOnlyValueDictionary<TKey, TValue>`                 | their entries match             |
 | A sorted dictionary |                                 | `ReadOnlySortedValueDictionary<TKey, TValue>`           | their entries match             |
@@ -20,11 +20,31 @@ ValueSet<int> left = [1, 2, 2];
 ValueSet<int> right = [2, 1];
 Console.WriteLine(left == right); // True
 
-var items = new Set<int>();
+var items = new WrappedSet<int>();
 var view = items.AsReadOnly();
 items.Add(42);
 Console.WriteLine(view.Contains(42)); // True
 ```
+
+## Choose a type
+
+Start with the types that come with .NET. Use one from this package when you need what the table names. In this page, a
+value collection is any list, set or dictionary here that compares its contents. All the lists keep their order and have
+an index.
+
+| You need | Use | Why not a type from .NET |
+| --- | --- | --- |
+| A list inside a method or class | `List<T>` | |
+| A fixed list, compared by reference | `ImmutableArray<T>` | |
+| A read-only view that follows a list | `ReadOnlyCollection<T>` | |
+| A fixed list, set or dictionary that equals another with the same contents, such as a property of a record | `ReadOnlyValueList<T>`, `ReadOnlyValueSet<T>` or `ReadOnlyValueDictionary<TKey, TValue>` | `ImmutableArray<T>`, `ReadOnlyCollection<T>` and the others compare references |
+| The same, but you edit it | `ValueList<T>`, `ValueSet<T>` or `ValueDictionary<TKey, TValue>` | `List<T>`, `HashSet<T>` and `Dictionary<TKey, TValue>` compare references |
+| To give a data frame its columns | `ListCollection<T>` or `ReadOnlyListCollection<T>` | The constructors in Axiotypic.DataFrames take these types |
+| A public list type that callers can read as a span | `ListCollection<T>` or `ReadOnlyListCollection<T>` | `List<T>` needs `CollectionsMarshal`, and `ReadOnlyCollection<T>` has no span |
+| A read-only view that follows an `ISet<T>` | `ReadOnlySet<T>` | |
+| A read-only view that follows a set with only `IReadOnlySet<T>` | `ReadOnlyWrappedSet<T>` | `ReadOnlySet<T>` takes only an `ISet<T>` |
+| A base class that adds members to any `ISet<T>` | `WrappedSet<T>` | .NET has none |
+| To compare two dictionaries once | `DictionaryEqualityComparer<TKey, TValue>` | .NET has none |
 
 ## Equality
 
@@ -64,7 +84,7 @@ throw `InsufficientExecutionStackException`.
 
 ## Views and copies
 
-`Set<T>.AsReadOnly()` and `new ReadOnlyKeyedCollection<TKey, TItem>(source)` give live views.
+`WrappedSet<T>.AsReadOnly()` and `new ReadOnlyKeyedCollection<TKey, TItem>(source)` give live views.
 Use the keyed view's `SyncRoot` only for locking. It can be the underlying list, and editing it bypasses the key index.
 
 Use `ListCollection<T>.CreateSnapshot()` or `ValueDictionary<TKey, TValue>.CreateSnapshot()` for a shallow copy.
@@ -75,8 +95,8 @@ the source leaves the snapshot intact. If an item is a reference, both collectio
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
 An array or a plain `List<T>` needs no temporary copy.
 
-The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>` wraps
-an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
+The argument's declared type selects the constructor. `WrappedSet<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>`
+wraps an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
 ## Give a keyed collection its keys
@@ -180,34 +200,79 @@ let numbers = ListCollection<int>([ 1; 2 ])
 let saved = numbers.CreateSnapshot()
 ```
 
-For a live set view, keep the original `Set<T>` and edit it. For a fixed set of items, pass the completed sequence
-to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a completed sequence to a read-only value list, sorted
+For a live set view, keep the original `WrappedSet<T>` and edit it. For a fixed set of items, pass the completed
+sequence to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a completed sequence to a read-only value list, sorted
 dictionary or keyed collection.
+
+### Use the new names of lists and sets
+
+| Old name | New name |
+| --- | --- |
+| `ValueCollection<T>` | `ValueList<T>` |
+| `ReadOnlyValueCollection<T>` and `ReadOnlyValueCollection` | `ReadOnlyValueList<T>` and `ReadOnlyValueList` |
+| `JsonReadOnlyValueCollectionConverter<T>` | `JsonReadOnlyValueListConverter<T>` |
+| `Set<T>` and `Set` | `WrappedSet<T>` and `WrappedSet` |
+
+The members, equality and JSON are the same, so JSON that you have saved still reads.
+
+- **Names that stay.** `ReadOnlyKeyedValueCollection<TKey, TValue>`, `JsonKeyedValueCollectionConverter` and
+  `WithValueCollections()` keep theirs. So does `ValueCollection<TValue, T>` in Axiotypic.Values, which is another type.
+- **Generated JSON contexts.** The names of generated properties change too. For example,
+  `AppJsonContext.Default.ReadOnlyValueCollectionInt32` is now `AppJsonContext.Default.ReadOnlyValueListInt32`.
+- **F# sets.** `Set<int>` is now F#'s own type again after `open Axiotypic.Collections.Generic`. If you meant the type
+  from this package, write `WrappedSet<int>`.
+- **Compiled programs.** A program built against an earlier version throws `TypeLoadException` when it uses an old name.
+  Rebuild it.
+
+### Replace casts to a read-only value collection
+
+You can no longer cast an array, `HashSet<T>`, `Dictionary<TKey, TValue>` or other collection to a read-only value
+collection. Call a constructor, which copies the items as the cast did. It takes any sequence, including a `List<T>`.
+
+| Old cast | C# | F# |
+| --- | --- | --- |
+| `(ReadOnlyValueCollection<int>)items` | `new ReadOnlyValueList<int>(items)` or `[.. items]` | `ReadOnlyValueList<int>(items)` |
+| `(ReadOnlyValueSet<int>)items` | `new ReadOnlyValueSet<int>(items)` or `[.. items]` | `ReadOnlyValueSet<int>(items)` |
+| `(ReadOnlyValueDictionary<string, int>)map` | `new ReadOnlyValueDictionary<string, int>(map)` | `ReadOnlyValueDictionary<string, int>(map)` |
+| `(ReadOnlySortedValueDictionary<string, int>)map` | `new ReadOnlySortedValueDictionary<string, int>(map)` | `ReadOnlySortedValueDictionary<string, int>(map)` |
+
+In F#, the old call was `ReadOnlyValueCollection<int>.op_Explicit items`.
+
+- **Comparers.** The casts never kept the comparer of a `HashSet<T>` or a `Dictionary<TKey, TValue>`, and the
+  constructors do not either. For a dictionary, pass it: `new ReadOnlyValueDictionary<string, int>(map, map.Comparer)`.
+- **Empty sources.** For a list or a set, a cast of an empty source returned the shared `Empty`. `[.. items]` does too,
+  but a constructor creates a new instance. The two are equal.
+- **Null sources.** The constructors also throw `ArgumentNullException`, but `ParamName` can differ.
+- **Subclasses of `HashSet<T>`.** If yours enumerates different items from those it stores, the list constructor can
+  copy the stored ones. To copy what it enumerates, pass `items.Select(item => item)`.
+- **Casts to keep.** A cast from `object` or an interface only checks the type. It still works.
+- **Compiled programs.** A program built against an earlier version throws `MissingMethodException` at such a cast.
+  Rebuild it.
 
 ### Replace `Empty` on a mutable collection
 
-`ListCollection<T>`, `ValueCollection<T>`, `ValueSet<T>` and `ValueDictionary<TKey, TValue>` no longer have an `Empty`
-field. Their type said that you could edit the shared instance, but every edit threw `NotSupportedException`. Choose the
-replacement by what happens to the collection next.
+`ListCollection<T>`, `ValueCollection<T>` (now `ValueList<T>`), `ValueSet<T>` and `ValueDictionary<TKey, TValue>` no
+longer have an `Empty` field. Their type said that you could edit the shared instance, but every edit threw
+`NotSupportedException`. Choose the replacement by what happens to the collection next.
 
 | Removed | To edit it | To share it as fixed, empty data |
 | --- | --- | --- |
 | `ListCollection<T>.Empty` | `new ListCollection<T>()` | `ReadOnlyListCollection<T>.Empty` |
-| `ValueCollection<T>.Empty` | `new ValueCollection<T>()` | `ReadOnlyValueCollection<T>.Empty` |
+| `ValueCollection<T>.Empty` | `new ValueList<T>()` | `ReadOnlyValueList<T>.Empty` |
 | `ValueSet<T>.Empty` | `new ValueSet<T>()` | `ReadOnlyValueSet<T>.Empty` |
 | `ValueDictionary<TKey, TValue>.Empty` | `new ValueDictionary<TKey, TValue>()` | `ReadOnlyValueDictionary<TKey, TValue>.Empty` |
 
 ```csharp
 // To edit: each line creates a new collection. For these declared types, [] does the same as new().
 ListCollection<int> list = [];
-ValueCollection<int> values = [];
+ValueList<int> values = [];
 ValueSet<int> set = [];
 ValueDictionary<string, int> counts = [];
 list.Add(1);
 
 // To share: each line returns the one instance of its type, which rejects every change.
 var noList = ReadOnlyListCollection<int>.Empty;
-var noValues = ReadOnlyValueCollection<int>.Empty;
+var noValues = ReadOnlyValueList<int>.Empty;
 var noSet = ReadOnlyValueSet<int>.Empty;
 var noCounts = ReadOnlyValueDictionary<string, int>.Empty;
 ```
@@ -226,13 +291,13 @@ F# has no collection expressions for these types, so call the constructor.
 open Axiotypic.Collections.Generic
 
 let list = ListCollection<int>()
-let values = ValueCollection<int>()
+let values = ValueList<int>()
 let set = ValueSet<int>()
 let counts = ValueDictionary<string, int>()
 list.Add 1
 
 let noList = ReadOnlyListCollection<int>.Empty
-let noValues = ReadOnlyValueCollection<int>.Empty
+let noValues = ReadOnlyValueList<int>.Empty
 let noSet = ReadOnlyValueSet<int>.Empty
 let noCounts = ReadOnlyValueDictionary<string, int>.Empty
 ```
@@ -301,7 +366,7 @@ with :? JsonException as error -> // was ArgumentException
   the collection and can end with the same index. The line and byte position do not point to the item.
 - **A collection inside another.** `Path` starts at the nearest enclosing collection that is read by its own converter,
   as in `$[1].Tags`. The read-only value collections and other keyed collections have one. Mutable collections, such as
-  `ValueCollection<T>`, and arrays do not. For the path from the root of the document, such as `$.Lines[1].Tags[1]`,
+  `ValueList<T>`, and arrays do not. For the path from the root of the document, such as `$.Lines[1].Tags[1]`,
   call [`WithValueCollections()`](#describe-the-contents-to-systemtextjson).
 - **What stays the same.** A constructor that copies a sequence still throws `ArgumentException` for a repeated key. The
   converter passes exceptions from your key selector through. System.Text.Json can wrap its own errors in

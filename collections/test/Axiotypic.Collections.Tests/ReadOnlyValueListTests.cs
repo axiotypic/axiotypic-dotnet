@@ -7,12 +7,12 @@ using System.Text.Json;
 
 namespace Axiotypic.Collections.Generic;
 
-public class ReadOnlyValueCollectionTests
+public class ReadOnlyValueListTests
 {
     [Fact]
     public void NonGenericCurrent_ThrowsUnlessPositionedOnAnItem()
     {
-        ReadOnlyValueCollection<int> collection = [0];
+        ReadOnlyValueList<int> collection = [0];
         var enumerator = ((IEnumerable)collection).GetEnumerator();
 
         _ = Assert.Throws<InvalidOperationException>(() => enumerator.Current);
@@ -27,7 +27,7 @@ public class ReadOnlyValueCollectionTests
     {
         var source = new List<int> { 1 };
         var list = ReadOnlyListCollection.CreateRange(source);
-        var copy = ReadOnlyValueCollection.CreateRange(source);
+        var copy = ReadOnlyValueList.CreateRange(source);
         source.Clear();
 
         Assert.Equal([1], list.ToArray());
@@ -37,34 +37,44 @@ public class ReadOnlyValueCollectionTests
     [Fact]
     public void CreateRange_CannotMutateSharedEmpty()
     {
-        ICollection<Guid> copy = ReadOnlyValueCollection.CreateRange(ReadOnlyValueCollection<Guid>.Empty);
+        ICollection<Guid> copy = ReadOnlyValueList.CreateRange(ReadOnlyValueList<Guid>.Empty);
         _ = Assert.Throws<NotSupportedException>(() => copy.Add(Guid.Empty));
-        Assert.Empty(ReadOnlyValueCollection<Guid>.Empty);
+        Assert.Empty(ReadOnlyValueList<Guid>.Empty);
     }
 
     [Fact]
-    public void ExplicitConversion_CopiesTheSource()
+    public void Constructor_CopiesTheSource()
     {
         int[] array = [1, 2, 3];
-        var list = new ListCollection<int>(array);
-        var fromArray = (ReadOnlyValueCollection<int>)array;
-        var fromList = (ReadOnlyValueCollection<int>)list;
+        List<int> list = [1, 2, 3];
+        ListCollection<int> collection = [1, 2, 3];
+        var fromArray = new ReadOnlyValueList<int>(array);
+        var fromList = new ReadOnlyValueList<int>(list);
+        var fromCollection = new ReadOnlyValueList<int>(collection);
         array[0] = 9;
         list[0] = 9;
+        collection[0] = 9;
 
         Assert.Equal([1, 2, 3], fromArray);
         Assert.Equal([1, 2, 3], fromList);
-        Assert.Equal([1, 2, 3], (ReadOnlyValueCollection<int>)new ReadOnlyListCollection<int>([1, 2, 3]));
-        Assert.Equal([1, 2, 3], (ReadOnlyValueCollection<int>)new ReadOnlyCollection<int>([1, 2, 3]));
-        Assert.Equal([1, 2, 3], (ReadOnlyValueCollection<int>)new Collection<int> { 1, 2, 3 });
-        Assert.Equal([1], (ReadOnlyValueCollection<int>)new HashSet<int> { 1 });
+        Assert.Equal([1, 2, 3], fromCollection);
+        Assert.Equal([1, 2, 3], new ReadOnlyValueList<int>(new ReadOnlyListCollection<int>([1, 2, 3])));
+        Assert.Equal([1, 2, 3], new ReadOnlyValueList<int>(new ReadOnlyCollection<int>([1, 2, 3])));
+        Assert.Equal([1, 2, 3], new ReadOnlyValueList<int>(new Collection<int> { 1, 2, 3 }));
+        Assert.Equal([1], new ReadOnlyValueList<int>(new HashSet<int> { 1 }));
     }
 
     [Fact]
-    public void ExplicitConversion_ReturnsEmptyForNoItemsAndRejectsNull()
+    public void Spread_CopiesTheSourceAndReturnsEmptyForNoItems()
     {
-        Assert.Same(ReadOnlyValueCollection<int>.Empty, (ReadOnlyValueCollection<int>)Array.Empty<int>());
-        _ = Assert.Throws<ArgumentNullException>(() => (ReadOnlyValueCollection<int>)(int[])null!);
+        int[] array = [1, 2, 3];
+        ReadOnlyValueList<int> copy = [.. array];
+        array[0] = 9;
+
+        Assert.Equal([1, 2, 3], copy);
+        array = [];
+        copy = [.. array];
+        Assert.Same(ReadOnlyValueList<int>.Empty, copy);
     }
 
     [Fact]
@@ -74,13 +84,13 @@ public class ReadOnlyValueCollectionTests
         _ = Assert.Throws<ArgumentException>("noCopy", () => new BackedCollection([], noCopy: false));
     }
 
-    private sealed class BackedCollection(List<int> items, bool noCopy) : ReadOnlyValueCollection<int>(items, noCopy);
+    private sealed class BackedCollection(List<int> items, bool noCopy) : ReadOnlyValueList<int>(items, noCopy);
 
     [Fact]
     public void Equal_returns_true_identical_value_collections()
     {
-        var c1 = new ReadOnlyValueCollection<int>(Enumerable.Range(0, 20));
-        var c2 = new ReadOnlyValueCollection<int>(Enumerable.Range(0, 20));
+        var c1 = new ReadOnlyValueList<int>(Enumerable.Range(0, 20));
+        var c2 = new ReadOnlyValueList<int>(Enumerable.Range(0, 20));
 
         Assert.Equal(c1, c2);
     }
@@ -88,8 +98,8 @@ public class ReadOnlyValueCollectionTests
     [Fact]
     public void Equal_returns_false_nonidentical_value_collections()
     {
-        var c1 = new ReadOnlyValueCollection<int>(Enumerable.Range(0, 20));
-        var c2 = new ReadOnlyValueCollection<int>(Enumerable.Range(2, 20));
+        var c1 = new ReadOnlyValueList<int>(Enumerable.Range(0, 20));
+        var c2 = new ReadOnlyValueList<int>(Enumerable.Range(2, 20));
 
         Assert.NotEqual(c1, c2);
     }
@@ -97,9 +107,9 @@ public class ReadOnlyValueCollectionTests
     [Fact]
     public void Serialize_deserialize()
     {
-        var c1 = new ReadOnlyValueCollection<int>(Enumerable.Range(0, 20));
+        var c1 = new ReadOnlyValueList<int>(Enumerable.Range(0, 20));
         var json = JsonSerializer.Serialize(c1);
-        var c2 = JsonSerializer.Deserialize<ReadOnlyValueCollection<int>>(json);
+        var c2 = JsonSerializer.Deserialize<ReadOnlyValueList<int>>(json);
         Assert.Equal(c1, c2);
     }
 
@@ -108,7 +118,7 @@ public class ReadOnlyValueCollectionTests
     {
         IEnumerable<int> enumerable = [0, 1];
 
-        var collection = ReadOnlyValueCollection.CreateRange(enumerable);
+        var collection = ReadOnlyValueList.CreateRange(enumerable);
 
         Assert.Equal(2, collection.Count);
         Assert.Equal(0, collection[0]);
@@ -118,9 +128,9 @@ public class ReadOnlyValueCollectionTests
     [Fact]
     public void CreateRange_WithRovc_ShouldCreate()
     {
-        ReadOnlyValueCollection<int> initial = [3, 2];
+        ReadOnlyValueList<int> initial = [3, 2];
 
-        var collection = ReadOnlyValueCollection.CreateRange(initial);
+        var collection = ReadOnlyValueList.CreateRange(initial);
 
         Assert.Equal(2, initial.Count);
         Assert.Equal(2, collection.Count);
@@ -131,7 +141,7 @@ public class ReadOnlyValueCollectionTests
     [Fact]
     public void Create_WithSpan_ShouldCreate()
     {
-        var collection = ReadOnlyValueCollection.Create(stackalloc int[] { 0, 2 });
+        var collection = ReadOnlyValueList.Create(stackalloc int[] { 0, 2 });
 
         Assert.Equal(0, collection[0]);
         Assert.Equal(2, collection[1]);
@@ -141,7 +151,7 @@ public class ReadOnlyValueCollectionTests
     [Fact]
     public void Create_WithCollectionLiteral_ShouldCreate()
     {
-        ReadOnlyValueCollection<int> collection = [0, 1];
+        ReadOnlyValueList<int> collection = [0, 1];
 
         Assert.Equal(0, collection[0]);
         Assert.Equal(1, collection[1]);
@@ -153,7 +163,7 @@ public class ReadOnlyValueCollectionTests
     {
         const int lower = 0;
         const int upper = 10;
-        ReadOnlyValueCollection<int> collection = [.. Enumerable.Range(lower, upper)];
+        ReadOnlyValueList<int> collection = [.. Enumerable.Range(lower, upper)];
 
         var acc = 0;
 
@@ -172,7 +182,7 @@ public class ReadOnlyValueCollectionTests
     {
         const int lower = 0;
         const int upper = 10;
-        ReadOnlyValueCollection<int> collection = [.. Enumerable.Range(lower, upper)];
+        ReadOnlyValueList<int> collection = [.. Enumerable.Range(lower, upper)];
 
         var sum = collection.Sum();
 
@@ -182,37 +192,37 @@ public class ReadOnlyValueCollectionTests
     [Fact]
     public void GetEnumerator_ShouldReturnStructEnumerator()
     {
-        ReadOnlyValueCollection<int> collection = [0, 1, 2];
+        ReadOnlyValueList<int> collection = [0, 1, 2];
 
         using var enumerator = collection.GetEnumerator();
 
-        _ = Assert.IsType<ReadOnlyValueCollection<int>.Enumerator>(enumerator);
+        _ = Assert.IsType<ReadOnlyValueList<int>.Enumerator>(enumerator);
     }
 
     [Fact]
     public void GetEnumerator_IEnumerable_ShouldReturnStructEnumerator()
     {
-        ReadOnlyValueCollection<int> collection = [0, 1, 2];
+        ReadOnlyValueList<int> collection = [0, 1, 2];
 
         var enumerator = ((IEnumerable)collection).GetEnumerator();
 
-        _ = Assert.IsType<ReadOnlyValueCollection<int>.Enumerator>(enumerator);
+        _ = Assert.IsType<ReadOnlyValueList<int>.Enumerator>(enumerator);
     }
 
     [Fact]
     public void GetEnumerator_IEnumerableT_ShouldReturnStructEnumerator()
     {
-        ReadOnlyValueCollection<int> collection = [0, 1, 2];
+        ReadOnlyValueList<int> collection = [0, 1, 2];
 
         using var enumerator = ((IEnumerable<int>)collection).GetEnumerator();
 
-        _ = Assert.IsType<ReadOnlyValueCollection<int>.Enumerator>(enumerator);
+        _ = Assert.IsType<ReadOnlyValueList<int>.Enumerator>(enumerator);
     }
 
     [Fact]
     public void Reset_ShouldThrowNotSupported()
     {
-        ReadOnlyValueCollection<int> collection = [0, 1, 2];
+        ReadOnlyValueList<int> collection = [0, 1, 2];
         using var enumerator = collection.GetEnumerator();
 
         void Act() => ((IEnumerator)enumerator).Reset();

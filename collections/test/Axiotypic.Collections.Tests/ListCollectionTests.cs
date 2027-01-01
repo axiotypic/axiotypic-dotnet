@@ -18,7 +18,7 @@ public class ListCollectionTests
         Assert.True(list.Contains(null));
         Assert.Equal(1, list.IndexOf(null));
         IList snapshot = ReadOnlyListCollection.CreateRange((IEnumerable<string?>)list);
-        IList values = ReadOnlyValueCollection.CreateRange((IEnumerable<string?>)list);
+        IList values = ReadOnlyValueList.CreateRange((IEnumerable<string?>)list);
         Assert.True(snapshot.Contains(null));
         Assert.Equal(1, values.IndexOf(null));
         list.Remove(null);
@@ -123,7 +123,7 @@ public class ListCollectionTests
 
     private sealed class WrappedList(List<int> items) : ListCollection<int>(items);
 
-    private sealed class WrappedValues(List<int> items) : ReadOnlyValueCollection<int>(items, noCopy: true);
+    private sealed class WrappedValues(List<int> items) : ReadOnlyValueList<int>(items, noCopy: true);
 
     [Fact]
     public void InsertRange_HandlesAValueCollectionOverTheSameList()
@@ -280,8 +280,8 @@ public class ListCollectionTests
         int[] items = [2, 3];
         IEnumerable<int>[] sources =
         [
-            items, new List<int>(items), new ListCollection<int>(items), new ValueCollection<int>(items),
-            new ReadOnlyListCollection<int>(items), new ReadOnlyValueCollection<int>(items),
+            items, new List<int>(items), new ListCollection<int>(items), new ValueList<int>(items),
+            new ReadOnlyListCollection<int>(items), new ReadOnlyValueList<int>(items),
         ];
 
         foreach (var source in sources)

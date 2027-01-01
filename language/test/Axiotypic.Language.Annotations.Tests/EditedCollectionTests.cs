@@ -51,4 +51,4 @@ public class EditedCollectionTests
 }
 
 // A derived collection can still reflect edits to its backing list.
-internal sealed class ReadOnlyView<T>(List<T> items) : ReadOnlyValueCollection<T>(items, noCopy: true);
+internal sealed class ReadOnlyView<T>(List<T> items) : ReadOnlyValueList<T>(items, noCopy: true);
