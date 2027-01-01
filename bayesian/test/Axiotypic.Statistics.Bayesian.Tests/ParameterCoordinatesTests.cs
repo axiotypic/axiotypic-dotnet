@@ -175,13 +175,10 @@ public sealed class ParameterCoordinatesTests
         CheckRejection(model.Compile());
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(200, 1, Token));
 
-        // A best fit leaves the priors out, so only a value that the scale helps to calculate can refuse one. The data settle
-        // x here, and an observation of -2 would put the scale at -1.
-        if (coordinates == ParameterCoordinates.Standardized)
-        {
-            Assert.Equal(1, Assert.IsType<BestFit>(FindBestFit(1).Value)["x"].Value, 1e-6);
-            Assert.IsType<SearchStopped>(FindBestFit(-2).Value);
-        }
+        // A best fit leaves the density of the priors out, and still keeps the scale valid. The data settle x here, and an
+        // observation of -2 would put the scale at -1.
+        Assert.Equal(1, Assert.IsType<BestFit>(FindBestFit(1).Value)["x"].Value, 1e-6);
+        Assert.IsType<SearchStopped>(FindBestFit(-2).Value);
 
         BestFitResult FindBestFit(double observed)
         {
@@ -207,6 +204,146 @@ public sealed class ParameterCoordinatesTests
             Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1, 0.5, -1, 2], gradient));
             Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1.5, 0.5, -1, 2], gradient));
         }
+    }
+
+    public static MatrixTheoryData<bool, bool, ParameterCoordinates> Locations =>
+        new([false, true], [false, true], Enum.GetValues<ParameterCoordinates>());
+
+    // The location is the logarithm of x, so it has no value where x is negative.
+    [Theory]
+    [MemberData(nameof(Locations))]
+    public void ACalculatedLocationMustBeDefined(bool studentT, bool oneElement, ParameterCoordinates coordinates)
+    {
+        // Nothing reads the level at first, and then only a prediction does.
+        var (model, _, level) = Create();
+        CheckRejection(model.Compile());
+        model.Outcome("next", new Normal(level, 1), 3);
+        CheckRejection(model.Compile());
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 50 }, cancellationToken: Token);
+        Assert.All(fit["x"].Draws().ToArray(), x => Assert.InRange(x, 0, double.MaxValue));
+        Assert.Throws<ArithmeticException>(() => model.SamplePrior(200, 1, Token));
+        model.Observe("y", new Normal(level, 1), [1, 2, 3]);
+        CheckRejection(model.Compile());
+
+        Assert.Equal(1, Assert.IsType<BestFit>(FindBestFit(1).Value)["x"].Value, 1e-6);
+        Assert.IsType<SearchStopped>(FindBestFit(-2).Value);
+
+        BestFitResult FindBestFit(double observed)
+        {
+            var (fitted, x, values) = Create();
+            fitted.Observe("measured", new Normal(x, 1), [observed]);
+            fitted.Observe("y", new Normal(values, 1), [-1, 0, 1]);
+            return fitted.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0.5, 0, 0, 0]], Token);
+        }
+
+        (Model Model, Expr X, Expr Level) Create()
+        {
+            var created = new Model();
+            var x = created.Parameter("x", new Normal(0, 1));
+            var location = oneElement ? Functions.Concat(Expr.Constant([2, 3]), Functions.Log(x)) : Functions.Log(x);
+            RealDistribution prior = studentT ? new StudentT(5, location, 1) : new Normal(location, 1);
+            return (created, x, created.Parameter("level", prior, new Dimension("site", 3), coordinates));
+        }
+
+        static void CheckRejection(CompiledModel compiled)
+        {
+            GraphTests.CheckGradient(compiled, [0.25, 0.5, -1, 2]);
+            Assert.Equal(double.NegativeInfinity, compiled.Evaluate([-1, 0.5, -1, 2], new double[4]));
+        }
+    }
+
+    // A parameter has the groups and names of its own declaration, and not those of the mean or the scale.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void BothFormsPassOnTheSameGroupsAndNames(bool inMean, bool inScale)
+    {
+        string[] keys = ["a", "b"];
+        var first = GroupIndex.Create(Series.Create(["a", "b", "b"], name: "first"), keys);
+        var second = GroupIndex.Create(Series.Create(["b", "a", "b"], name: "second"), keys);
+        var ordered = new Dimension("site", ["Leeds", "York"]);
+        var reversed = new Dimension("site", ["York", "Leeds"]);
+        Dimension?[] dimensions = [null, new("site", 2), ordered, reversed, new("city", ["Bath", "Hull"]),
+            new("city", ["Hull", "Bath"]), Dimension.ForGroups(first), Dimension.ForGroups(second)];
+        var accepted = 0;
+        foreach (var input in dimensions)
+        {
+            foreach (var own in dimensions[1..])
+            {
+                foreach (var next in dimensions[1..])
+                {
+                    var outcomes = Enum.GetValues<ParameterCoordinates>().Select(form => Use(input, own!, next!, form)).ToArray();
+                    Assert.Equal(outcomes[0], outcomes[1]);
+                    accepted += outcomes[0].Count(c => c == '1');
+                }
+            }
+        }
+
+        Assert.InRange(accepted, 1, int.MaxValue);
+
+        // Says which of several uses the model accepts: the declaration, two lookups, arithmetic and another prior.
+        string Use(Dimension? input, Dimension own, Dimension next, ParameterCoordinates form)
+        {
+            var model = new Model();
+            var given = model.Parameter("given", new HalfNormal(1), input);
+            Expr? level = null;
+            return string.Concat(new Action[]
+            {
+                () => level = model.Parameter("level", new Normal(inMean ? given : 0, inScale ? given : 1), own, form),
+                () => _ = level![first],
+                () => _ = level![second],
+                () => _ = level! + model.Parameter("other", new Normal(0, 1), next),
+                () => model.Parameter("next", new Normal(level!, 1), next),
+                () => model.Deterministic("copy", level!, next),
+            }.Select(action => Accepts(action) ? '1' : '0'));
+
+            bool Accepts(Action action)
+            {
+                try
+                {
+                    action();
+                    return true;
+                }
+                catch (Exception e) when (e is ArgumentException or NullReferenceException)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    // One value has no groups of its own, even if its mean and scale belong to the only group of a grouping.
+    [Theory]
+    [InlineData(ParameterCoordinates.Values)]
+    [InlineData(ParameterCoordinates.Standardized)]
+    public void OneValueDoesNotJoinTheGroupOfItsInputs(ParameterCoordinates coordinates)
+    {
+        var groups = GroupIndex.Create(Series.Create(["a", "a"], name: "group"), ["a"]);
+        var model = new Model();
+        var given = model.ParameterBy("given", new HalfNormal(1), groups);
+        var level = model.Parameter("level", new Normal(given, given), null, coordinates);
+        Assert.Throws<ArgumentException>("groups", () => level[groups]);
+        var draws = model.SamplePrior(1, 1, Token);
+        Assert.NotNull(draws["given"].Dimension);
+        Assert.Null(draws["level"].Dimension);
+    }
+
+    // The checks read a parameter but add nothing to the density, which would be flat without a prior.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AParameterWithoutAPriorThatOnlySetsAnInputIsRefused(bool inScale)
+    {
+        var model = new Model();
+        var input = Functions.Exp(model.FreeParameter("input"));
+        var prior = inScale ? new Normal(0, input) : new Normal(input, 1);
+        var level = model.Parameter("level", prior, new Dimension("site", 3), ParameterCoordinates.Standardized);
+        model.Outcome("next", new Normal(level, 1), 3);
+        Assert.Throws<InvalidOperationException>(model.Compile);
+        Assert.Throws<InvalidOperationException>(model.CopyForRefit().Compile);
+        model.Observe("y", new Normal(level, 1), [1, 2, 3]);
+        GraphTests.CheckGradient(model.Compile(), [0.3, 0.5, -1, 2]);
     }
 
     [Fact]

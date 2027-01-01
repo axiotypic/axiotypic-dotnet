@@ -37,8 +37,10 @@ public sealed partial class Model
     /// in different ways, so the scores can differ a lot between the forms. Name the priors of m and s to compare them.
     /// </para>
     /// <para>
-    /// If a calculation gives a scale that is not positive, the density rejects the position in both forms, and a prior draw
-    /// throws <see cref="ArithmeticException"/>.
+    /// A calculation can give a scale that is not positive or a location that is not finite. In both forms, the density then
+    /// rejects the position, <see cref="FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> does not
+    /// return it, and a prior draw throws <see cref="ArithmeticException"/>. A best fit does not check these inputs for
+    /// <see cref="Parameter(string, RealDistribution, Dimension?)"/>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -77,13 +79,26 @@ public sealed partial class Model
     /// <exception cref="ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension, ParameterCoordinates coordinates)
     {
+        ArgumentNullException.ThrowIfNull(prior);
         if (!Enum.IsDefined(coordinates))
         {
             throw new ArgumentOutOfRangeException(nameof(coordinates), coordinates, "Choose one of the defined coordinates.");
         }
 
-        return coordinates == ParameterCoordinates.Values ? Parameter(name, prior, dimension)
-            : DeclareStandardized(name, prior, dimension);
+        if (coordinates == ParameterCoordinates.Standardized)
+        {
+            return DeclareStandardized(name, prior, dimension);
+        }
+
+        var values = Parameter(name, prior, dimension);
+        if (prior.Standardize() is var (_, location, scale))
+        {
+            // The density reads both inputs, so only a best fit needs these.
+            AddInputCheck(ZeroIfFinite(location));
+            AddInputCheck(scale.Operation == Operation.Constant ? null : ZeroIfPositive(scale));
+        }
+
+        return values;
     }
 
     /// <summary>Declares one value per group, and chooses what the sampler moves.</summary>
@@ -112,7 +127,6 @@ public sealed partial class Model
     private Expr DeclareStandardized(string name, RealDistribution prior, Dimension? dimension)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentNullException.ThrowIfNull(prior);
         if (prior.Standardize() is not var (standard, location, scale))
         {
             throw new ArgumentException($"A {prior.Name} prior has no location and scale to take out. Use Normal or StudentT, or " +
@@ -125,14 +139,33 @@ public sealed partial class Model
         CheckAvailable(name);
         CheckAvailable(sampled);
 
-        // The result carries the check of the scale, because a best fit leaves the priors out.
         _ = RefuseUnlessPositive(ref scale);
-        var values = scale * Parameter(sampled, standard, dimension);
+        if (ZeroIfFinite(location) is { } check)
+        {
+            // The density does not read values that only a prediction uses.
+            AddPrior(Functions.Sum(check));
+            AddInputCheck(check);
+        }
+
+        // The values have the groups and names of their own dimension, as a sampled parameter does, and not those of the inputs.
+        var values = scale.WithoutDimension() * Parameter(sampled, standard, dimension);
         if (location is not { Operation: Operation.Constant, Length: 1 } || location.Data![0] != 0)
         {
-            values = location + values;
+            values = location.WithoutDimension() + values;
         }
 
         return Deterministic(name, values, dimension);
     }
+
+    private void AddInputCheck(Expr? check)
+    {
+        if (check is not null)
+        {
+            _inputChecks.Add(check);
+        }
+    }
+
+    // Zero times a value is zero if the value is finite and NaN otherwise. A constant and a coordinate are always finite.
+    private static Expr? ZeroIfFinite(Expr value) =>
+        value.Operation is Operation.Constant or Operation.Parameter ? null : 0 * value;
 }

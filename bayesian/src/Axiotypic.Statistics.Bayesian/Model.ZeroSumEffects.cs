@@ -5,8 +5,8 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
 {
-    // Terms of the density that are zero, or NaN if a scale is not positive.
-    private readonly List<Expr> _scaleChecks = [];
+    // Terms that are zero, or NaN if a scale is not positive or a location is not finite.
+    private readonly List<Expr> _inputChecks = [];
 
     /// <summary>Declares one effect per group, with all the effects adding up to zero.</summary>
     /// <param name="name">The name of the effects. The standard normal values that give them add <c>.z</c> to it.</param>
@@ -336,7 +336,7 @@ public sealed partial class Model
         var prior = standard ? new Normal(0, 1) : new Normal(0, spread);
         var contrasts = map(Parameter(sampled, prior, new Dimension("contrast", count)));
 
-        // The effects carry the check in both forms, because a best fit leaves the priors out.
+        // The effects carry the check in both forms, so they are undefined where the scale is not positive.
         var effects = new Expr(standard ? Operation.Multiply : Operation.Add, contrasts.Length,
             standard ? spread : check ?? 0, contrasts, dimension: dimension.Groups is null ? null : dimension)
         {
@@ -347,16 +347,16 @@ public sealed partial class Model
         return values;
     }
 
-    // A check reads the parameters of a scale but adds nothing to the density. If nothing else reads a parameter without a
-    // prior, the density is flat along it.
+    // A check reads the parameters of a scale or a location but adds nothing to the density. If nothing else reads a
+    // parameter without a prior, the density is flat along it.
     private void CheckContributions(Expr target)
     {
-        if (_scaleChecks.Count == 0 || !_priors.Contains(default))
+        if (_inputChecks.Count == 0 || !_priors.Contains(default))
         {
             return;
         }
 
-        var read = CompiledModel.Order([target], _scaleChecks)
+        var read = CompiledModel.Order([target], _inputChecks)
             .Where(node => node.Operation == Operation.Parameter).Select(node => node.Offset).ToHashSet();
         for (var i = 0; i < _parameters.Count; i++)
         {
@@ -382,7 +382,7 @@ public sealed partial class Model
         // The density needs the check too, because it does not read values that only a prediction uses.
         var check = ZeroIfPositive(scale);
         AddPrior(Functions.Sum(check));
-        _scaleChecks.Add(check);
+        _inputChecks.Add(check);
 
         // Functions.Log can find the logarithm of a scale before it rounds. It cannot see through this sum, so a prior
         // takes the logarithm of the same value that it divides by.
