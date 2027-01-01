@@ -137,8 +137,9 @@ with `+` validates each step.
 In F#, `Seq.sumBy` and `Array.sumBy` also check for overflow and add in the number's own type, without widening. Use them
 for a number, and the sums above for a span or a wrapper.
 
-A null collection throws `ArgumentNullException` when you call a sum as an extension method. If you pass a null array to
-`ValueCollectionExtensions.Sum` or `SumPrimitives` in C#, it becomes an empty span, and the sum is zero.
+A null collection throws `ArgumentNullException` when you call a sum as an extension method. From C# 14, a null array that
+you pass to `ValueCollectionExtensions.Sum` or `SumPrimitives` becomes an empty span. It then follows the row for an empty
+collection above, so `SumPrimitives` gives zero and `Sum` throws if the wrapper rejects zero.
 
 ### Replace helpers removed after version 0.27.0
 
@@ -148,12 +149,16 @@ Each of these needed two type arguments in C#. A shorter call does the same work
 | --- | --- | --- |
 | `values.ToPrimitiveArray<CountValue, int>()` | `values.Select(static v => (int)v).ToArray()` | `values \|> Seq.map int \|> Seq.toArray` |
 | `values.ToPrimitiveList<CountValue, int>()` | `values.Select(static v => (int)v).ToList()` | `values \|> Seq.map int \|> ResizeArray` |
-| `values.Count<CountValue, int>()` | `values.Count()`, or the `Length` or `Count` property | `Seq.length values` |
+| `values.Count<CountValue, int>()` | `values.Count()` | `Seq.length values` |
 | `number.CastToValue<CountValue, int>()` | `CountValue.FromValue(number)` | `CountValue.FromValue number` |
 
 `CastToValue` threw `InvalidCastException` for an invalid number. `FromValue` on a generated wrapper throws
 `ArgumentOutOfRangeException`, so change any `catch` that expects the old exception. To keep the old exception, throw it
 yourself when `TryFromValue` returns `false`. The other replacements throw the same exceptions as before.
+
+If you know that a collection is not null, you can read its `Length` or `Count` property instead of calling `Count()`.
+For a null collection, the property throws `NullReferenceException`, but `values.Count()` and `Enumerable.Count(values)`
+throw `ArgumentNullException`, as the removed method did.
 
 F# worked out the type arguments of the removed calls, so look for `values.Count()` and `values.ToPrimitiveArray()` too.
 `values.Count()` still compiles if the file opens `System.Linq`. Rebuild any assembly that used the removed members.

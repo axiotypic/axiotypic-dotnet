@@ -140,6 +140,11 @@ public class ValueCollectionExtensionsTests
         // The static call takes the span overload, and a null array converts to an empty span.
         AddableInt32Value[] missingArray = null!;
         Assert.Equal(0, ValueCollectionExtensions.SumPrimitives<AddableInt32Value, int>(missingArray));
+        Assert.Equal((AddableInt32Value)0, ValueCollectionExtensions.Sum<AddableInt32Value, int>(missingArray));
+
+        NonzeroBalance[] missingBalances = null!;
+        Assert.Equal(0, ValueCollectionExtensions.SumPrimitives<NonzeroBalance, int>(missingBalances));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ValueCollectionExtensions.Sum<NonzeroBalance, int>(missingBalances));
     }
 
     [Fact]
