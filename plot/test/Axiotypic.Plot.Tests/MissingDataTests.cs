@@ -182,6 +182,92 @@ public class MissingDataTests
     }
 
     [Fact]
+    public void ANullInAnArrayOfTextIsMissingAndEmptyTextIsPresent()
+    {
+        string?[] groups = ["A", null, "", "B", null];
+        var expected = Column.Copy(["A", "unused", "", "B", "unused"], [true, false, true, true, false]);
+        Column<string>[] columns =
+        [
+            Column.FromNullable(groups),
+            Column.FromNullable<string>(groups),
+            Column.FromNullable(groups.AsSpan()),
+            Column.FromNullable<string>(groups.AsSpan()),
+            Column.FromNullable((ReadOnlySpan<string?>)groups),
+            Column.FromNullable(["A", null, "", "B", null]),
+            Column.FromNullable<string>(["A", null, "", "B", null]),
+            FromGeneric(groups),
+        ];
+
+        // A column copies its source.
+        groups.AsSpan().Fill("changed");
+
+        Assert.All(columns, column =>
+        {
+            Assert.Equal(expected, column);
+            Assert.Equal([true, false, true, true, false], Enumerable.Range(0, 5).Select(column.IsValid));
+        });
+        string[] withoutNull = ["A", "B"];
+        Assert.Equal(Column.Copy(withoutNull), Column.FromNullable(withoutNull));
+        Assert.Empty(Column.FromNullable(Array.Empty<string?>()).Values);
+        Assert.Empty(Column.FromNullable<string>([]).Values);
+        Assert.Throws<ArgumentNullException>("values", () => Column.FromNullable((string?[])null!));
+        Assert.Throws<ArgumentNullException>("values", () => Column.FromNullable<string>(null!));
+
+        static Column<T> FromGeneric<T>(T?[] values)
+            where T : class => Column.FromNullable(values);
+    }
+
+    [Fact]
+    public void AnArrayOfObjectsCanHaveAMoreDerivedTypeAndBoxedMissingValues()
+    {
+        object?[] derived = new string?[] { "a", null };
+
+        Assert.Equal(Column.Copy<object>(["a", "unused"], [true, false]), Column.FromNullable(derived));
+        Assert.Equal(
+            [false, false, true],
+            Enumerable.Range(0, 3).Select(Column.FromNullable<object>([null, double.NaN, 1.0]).IsValid));
+    }
+
+    [Fact]
+    public void CountsRejectOrOmitANullCategory()
+    {
+        var groups = Column.FromNullable(["B", null, "A", "B", null]);
+
+        Assert.False(Figure.Single(Panel.Create(Mark.Counts(groups))).TryPrepare(out _, out var faults));
+        Assert.Equal(
+            [(PlotDiagnosticCode.InvalidData, 1), (PlotDiagnosticCode.InvalidData, 4)],
+            faults.Select(fault => (fault.Code, fault.Row!.Value)));
+
+        var table = Prepare(Panel.Create(Mark.Counts(groups, MissingValues.Omit))).GetTable("layer-1");
+        Assert.Equal([2, 1], table.Values<int>("count"));
+        Assert.Equal([1, 4], table.OmittedRows);
+    }
+
+    [Fact]
+    public void EveryCallWithNullableNumbersStillMakesAColumnOfNumbers()
+    {
+        int?[] values = [1, null];
+        Func<int?[], Column<int>> method = Column.FromNullable;
+        Column<int>[] columns =
+        [
+            Column.FromNullable(values),
+            Column.FromNullable<int>(values),
+            Column.FromNullable(values.AsSpan()),
+            Column.FromNullable<int>(values.AsSpan()),
+            Column.FromNullable((ReadOnlySpan<int?>)values),
+            Column.FromNullable([1, (int?)null]),
+            Column.FromNullable<int>([1, null]),
+            Column.FromNullable<int>(stackalloc int?[] { 1, null }),
+            method(values),
+            .. new[] { values }.Select(Column.FromNullable),
+        ];
+
+        Assert.All(columns, column => Assert.Equal(Column.Copy([1, 0], [true, false]), column));
+        Assert.Empty(Column.FromNullable<int>([]).Values);
+        Assert.Throws<ArgumentNullException>("values", () => Column.FromNullable<int>(null!));
+    }
+
+    [Fact]
     public void AMissingRowOfAnyKindIsEqualToAnother()
     {
         double[] values = [1, double.NaN, 3];

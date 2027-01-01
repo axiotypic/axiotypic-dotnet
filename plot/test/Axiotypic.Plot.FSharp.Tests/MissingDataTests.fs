@@ -69,6 +69,43 @@ let ``Options can hold text`` () =
     Assert.Equal<bool list>([ true; false ], [ column.IsValid 0; column.IsValid 1 ])
 
 [<Fact>]
+let ``A null in an array of text is missing, as None is`` () =
+    let groups: (string | null) array = [| "A"; null; ""; "B" |]
+    let expected = Column.ofOptions (Array.map Option.ofObj groups)
+
+    Assert.Equal<bool list>([ true; false; true; true ], [ for row in 0..3 -> expected.IsValid row ])
+    Assert.Equal(expected, Column.FromNullable groups)
+    Assert.Equal(expected, Column.FromNullable<string> groups)
+    Assert.Equal(expected, groups |> Column.FromNullable)
+    Assert.Equal(expected, Column.FromNullable(ReadOnlySpan groups))
+    Assert.Equal(expected, Column.FromNullable<string>(groups.AsSpan()))
+
+    Assert.Throws<ArgumentNullException>(
+        "values",
+        (fun () -> Column.FromNullable Unchecked.defaultof<(string | null) array> |> ignore)
+    )
+    |> ignore
+
+[<Fact>]
+let ``Every call with nullable numbers still makes a column of numbers`` () =
+    let values = [| Nullable 1; Nullable() |]
+    let expected = Column.ofOptions [| Some 1; None |]
+
+    Assert.Equal(expected, Column.FromNullable values)
+    Assert.Equal(expected, Column.FromNullable<int> values)
+    Assert.Equal(expected, values |> Column.FromNullable)
+    Assert.Equal(expected, Column.FromNullable(ReadOnlySpan values))
+    Assert.Equal(expected, Column.FromNullable<int>(values.AsSpan()))
+    Assert.Equal(expected, Column.FromNullable [| Nullable 1; Nullable() |])
+    Assert.Equal(Column.ofArray<int> [||], Column.FromNullable<int> [||])
+
+    Assert.Throws<ArgumentNullException>(
+        "values",
+        (fun () -> Column.FromNullable Unchecked.defaultof<Nullable<int> array> |> ignore)
+    )
+    |> ignore
+
+[<Fact>]
 let ``A missing array or flag is rejected`` () =
     Assert.Throws<ArgumentException>("present", (fun () -> Column.ofMasked [| true |] [| 1; 2 |] |> ignore)) |> ignore
 

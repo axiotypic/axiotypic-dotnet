@@ -190,7 +190,15 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     }
 
     /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.Add"/>
-    public NumericMatrix<T> Add(NumericMatrix<T> other) => ((ReadOnlyNumericMatrix<T>)this).Add(other);
+    public NumericMatrix<T> Add(NumericMatrix<T> other) => AddElementwise(other);
+
+    /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.AddElementwise"/>
+    public NumericMatrix<T> AddElementwise(ReadOnlyNumericMatrix<T> other) =>
+        ((ReadOnlyNumericMatrix<T>)this).AddElementwise(other);
+
+    /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.MultiplyElementwise"/>
+    public NumericMatrix<T> MultiplyElementwise(ReadOnlyNumericMatrix<T> other) =>
+        ((ReadOnlyNumericMatrix<T>)this).MultiplyElementwise(other);
 
     /// <summary>Returns <see langword="true"/> when the underlying <see cref="Memory2D{T}"/> instances refer to the same data and shape.</summary>
     public bool Equals(NumericMatrix<T> other)

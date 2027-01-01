@@ -221,7 +221,11 @@ arrival direction once. Require disjoint endpoints and conditioning variables.
 
 Time is linear in the graph size and the length of the conditioning sequence. Space is linear in the graph size.
 Keep predecessors for one open trail and the directed routes from colliders to the descendants that open them.
-Limit separate requests for simple paths. Their number can grow exponentially.
+Limit separate requests for simple paths. Their number can grow exponentially, and the search can work for a long
+time between two of them. Let a caller cancel at any step of it.
+
+Keep an open trail apart from a **directed path**, which follows every arrow forward. A common cause gives an open trail
+without a directed path. Conditioning on a mediator can close every trail and leave the directed path in place.
 
 For one treatment T and one outcome Y, use the [adjustment criterion](https://arxiv.org/abs/1203.3515). A **causal
 path** follows arrows forward from T to Y. A passing set gives a valid adjustment formula under the graph's assumptions
@@ -448,7 +452,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `TreatmentAbsent` | `CheckOutcome` | `Fail` | No input holds the treatment, so there is nothing to vary. |
 | `UnknownInput` | `CheckOutcome`, `CheckMechanism` | `Fail` | An input matches no variable, so the mapping cannot be checked. The graph says nothing about it. |
 | `LatentInput` | `CheckAdjustment`, `CheckOutcome`, `CheckMechanism` | `Fail` | A member of a supplied set, or an input, is a variable that the graph declares latent. |
-| `SetMismatch` | `CheckOutcome` after `AdjustFor` | `Fail` | The inputs differ from the set that the researcher declared. The diagnostic lists the differences. |
+| `SetMismatch` | `CheckOutcome` and `BindOutcome` after `AdjustFor`, `BindOutcome` on a checked formula | `Fail` | The inputs differ from the set that the researcher declared or checked. The diagnostic lists the differences. |
 | `OpenBackDoor` | `CheckAdjustment`, `CheckOutcome` | `Fail` | A path with no collider stays open. Such a path enters the treatment. The diagnostic lists observed variables that would block it. |
 | `OpenedCollider` | `CheckAdjustment`, `CheckOutcome` | `Fail` | The diagnostic lists every input that is a collider on the reported open path or descends from one. |
 | `BlockedCausalPath` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input lies on a causal path, so the model holds part of the effect fixed. |

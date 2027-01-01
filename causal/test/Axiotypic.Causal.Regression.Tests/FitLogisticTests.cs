@@ -101,6 +101,7 @@ public sealed class FitLogisticTests
         int[] starts = [0, 256, 512];
         List<(PredictionStep Step, int Row)> expected = [
             .. Enumerable.Repeat(steps, passes).SelectMany(pass => pass).SelectMany(step => starts.Select(row => (step, row))),
+            (PredictionStep.StandardError, 0),
             (PredictionStep.Interval, 0)
         ];
 

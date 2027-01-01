@@ -22,8 +22,8 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- | --- |
 | Graph.Tests | Causal | Separation, adjustment sets, three rejected sets, an unmeasured cause and a cycle in C# |
 | Graph.FSharp.Tests | Causal | The same tutoring graph, rejected sets and cycle in F# |
-| Modeling.Tests | Causal.Modeling | The [five regressions](../samples/Tutoring/README.md) of the tutoring table, a prediction from given coefficients, and data that cannot support a comparison, in C# |
-| Modeling.FSharp.Tests | Causal.Modeling | The same five regressions, a rejected formula, and a prediction for the 200 students of the study from given coefficients, in F# |
+| Modeling.Tests | Causal.Modeling | The [five regressions](../samples/Tutoring/README.md) of the tutoring table, a prediction from given coefficients, a formula from the graph check, and data that cannot support a comparison, in C# |
+| Modeling.FSharp.Tests | Causal.Modeling | The same five regressions, a rejected formula, a formula from the graph check, and a prediction for the 200 students of the study from given coefficients, in F# |
 | Regression.Tests | Causal.Regression | The logistic and Gaussian estimates with their intervals, and a fit that fails, in C# |
 | Regression.FSharp.Tests | Causal.Regression | The same estimates, and a model that leaves out prior attainment, in F# |
 | Bayesian.Tests | Causal.Bayesian | The posterior of the same comparison, its paired draws and an unverified predictor in C# |

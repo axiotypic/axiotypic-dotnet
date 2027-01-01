@@ -118,7 +118,12 @@ public sealed class PredictiveMarginalTests
             Assert.Equal((below + uniforms.NextDouble() * ties) / 36, pit[i], 14);
         }
 
-        Assert.Equal(new CredibleInterval(0, 0, 1), intervals[2]);
+        Assert.Equal(new CredibleInterval(0, 0, 1)
+        {
+            Level = 0.75,
+            Kind = SummaryInterval.Central,
+            QuantileMethod = QuantileMethod.InvertedCdf,
+        }, intervals[2]);
         Assert.Equal(weighted.Weights(), check.Simulations.Weights());
         Assert.Equal(intervals, check.Intervals(0.75, Token));
     }
@@ -218,7 +223,12 @@ public sealed class PredictiveMarginalTests
         model.Observe("y", new Normal(mean, 1), [0d]);
         var check = model.CheckPredictions(model.SamplePrior(1, 1, Token), "y", 2, cancellationToken: Token);
         var value = check.Simulations["y"].Draws()[0];
-        Assert.Equal(new CredibleInterval(value, value, 1), Assert.Single(check.Intervals(cancellationToken: Token)));
+        Assert.Equal(new CredibleInterval(value, value, 1)
+        {
+            Level = 0.9,
+            Kind = SummaryInterval.Central,
+            QuantileMethod = QuantileMethod.Linear,
+        }, Assert.Single(check.Intervals(cancellationToken: Token)));
         foreach (var level in new[] { 0, 1, double.NaN, double.PositiveInfinity, -0.1 })
         {
             Assert.Throws<ArgumentOutOfRangeException>("level", () => check.Intervals(level, Token));

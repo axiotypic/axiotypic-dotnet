@@ -444,7 +444,7 @@ public sealed class PosteriorUpdateTests
         Assert.Same(dimension, a["effect"].Dimension);
         Assert.Equal(a["effect"].Draws(1), b["effect"].Draws(1));
         Assert.Equal(a.Weights(), b.Weights());
-        Assert.NotEqual(a["effect"].Draws()[0], a["effect"].Draws()[1]);
+        Assert.NotEqual(a["effect"].Draws(0)[0], a["effect"].Draws(0)[1]);
         for (var d = 0; d < a.Draws; d++)
         {
             var draw = a.GetDraw(0, d);
@@ -458,7 +458,7 @@ public sealed class PosteriorUpdateTests
         var saved = next.Retain("scale");
         next.Parameter("other", new Normal(0, saved), dimension);
         var third = next.Update(seed: 454, cancellationToken: token);
-        Assert.NotEqual(a["effect"].Draws()[0], third["other"].Draws()[0]);
+        Assert.NotEqual(a["effect"].Draws(0)[0], third["other"].Draws(0)[0]);
         Assert.Equal(a.Weights(), third.Weights());
         Assert.Equal(a.Weights(), model.Simulate(a, 24, token).Weights());
         Assert.Equal(2u, a.UpdateCount);

@@ -235,7 +235,8 @@ public sealed class ZeroSumTableFormTests
         Assert.Equal(["average", "year.z", "age.z", "scale", Sampled("year and age", coordinates), "year", "age", "year and age"],
             loaded.Variables.Select(v => v.Name));
         Assert.Equal("year and age[2024, middle]", loaded["year and age"].Summary(4, 0.95, Token).Name);
-        Assert.Equal(fit["year and age"].Draws(), loaded["year and age"].Draws());
+        Assert.All(fit.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), loaded.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
         var means = Declare().PredictExpectedResponse(loaded, Token)["next"];
         for (var chain = 0; chain < loaded.Chains; chain++)
         {

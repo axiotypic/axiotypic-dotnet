@@ -182,7 +182,7 @@ public sealed class CloglogTests
         model.Outcome("miss", new Binomial(1 - Gather(InverseCloglog(4), [0, 0])), [1, 2]);
         var means = model.PredictExpectedResponse(model.SamplePrior(1, 1, token), token);
         const double Tail = 1.9423376049564018e-24;
-        Assert.Equal(Tail, means["miss"].Draws()[0], 1e-37);
+        Assert.Equal(Tail, means["miss"].Draws(0)[0], 1e-37);
         Assert.Equal(2 * Tail, means["miss"].Draws(1)[0], 2e-37);
         Check(x => BetaShapes.FromMeanAndConcentration(InverseCloglog(x), 2)[1], 4, 2 * Tail, -2 * s_cases[4].Density);
         Check(x => BetaShapes.FromMeanAndConcentration(Gather(1 - InverseCloglog(x), [0]), 2)[0],
