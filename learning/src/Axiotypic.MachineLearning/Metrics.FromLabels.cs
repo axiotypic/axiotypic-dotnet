@@ -121,10 +121,11 @@ public static partial class Metrics
     public static double AveragePrecisionFromLabels(ReadOnlySpan<double> labels, ReadOnlySpan<double> scores,
         LabelRule rule) => RankFromLabels(labels, scores, rule).AveragePrecision;
 
-    /// <summary>Returns the weighted average precision from the original labels. Precision and recall are then shares of
-    /// the total weight and not of the number of rows.</summary>
-    /// <remarks>Even rows of weight zero must have valid labels and scores. The threshold of the rule has no
-    /// effect.</remarks>
+    /// <summary>Returns the weighted average precision from the original labels: the weighted mean of the precision at the
+    /// score of each row with the positive label, using the weight of that row.</summary>
+    /// <remarks>Precision divides the positive weight selected by all the weight selected. Recall divides it by the weight
+    /// of all the positive rows. Even rows of weight zero must have valid labels and scores. The threshold of the rule has
+    /// no effect.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to have the positive label have higher ones.</param>
     /// <param name="rule">The two labels, and which of them the scores are about.</param>

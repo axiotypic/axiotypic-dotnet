@@ -1235,8 +1235,10 @@ let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
 `NaN` for rows used only for training. `report.Selections[i].LabelRule` gives the rule for outer fold `i`.
 `report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
-`report.Outer.PositiveLabel` and `NegativeLabel` identify the event. Every report of a binary classifier has these two
-labels instead of a `LabelRule`, because a rule would also give a threshold that the folds or plans may not share.
+`report.Outer.PositiveLabel` and `report.Outer.NegativeLabel` identify the event. The outer report has these two labels
+instead of a `LabelRule`, because a rule would also give a threshold that the folds may not share. The refitted
+selection has one chosen rule, so read its labels from `selected.LabelRule.PositiveLabel` and
+`selected.LabelRule.NegativeLabel`. After `SelectBestRepeated`, both labels are on `Best`.
 
 The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
 and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
