@@ -165,15 +165,18 @@ compiled against an earlier version fails to load.
 1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
    base class needs no comparer.
 2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
-3. Replace each comparison that needs the old rule. The compiler does not find them. They still compile, and compare by
-   the rule of the base class.
+3. Replace each comparison and each hash that needs the old rule. The compiler does not find them. They still compile,
+   and use the rule of the base class. If a type that holds the collection replaces only one of the two, its equal
+   values can have different hashes, and a `HashSet` or `Dictionary` then fails to find them.
 
 | Language | Old code | New code |
 | --- | --- | --- |
 | C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
 | C# | `x != y` | `!comparer.Equals(x, y)` |
+| C# | `x.GetHashCode()` | `comparer.GetHashCode(x)` |
 | F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
 | F# | `x <> y` | `not (comparer.Equals(x, y))` |
+| F# | `hash x` or `x.GetHashCode()` | `comparer.GetHashCode x` |
 
 ## Views and copies
 
