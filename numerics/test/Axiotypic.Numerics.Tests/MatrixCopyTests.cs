@@ -9,7 +9,7 @@ public class MatrixCopyTests
 {
     public static TheoryData<int, int> ZeroDimensions => new() { { 0, 0 }, { 0, 3 }, { 2, 0 }, { int.MaxValue, 0 } };
 
-    // The last shape has 2^32 cells, which is zero in 32-bit arithmetic.
+    // In unchecked 32-bit arithmetic, the last two products wrap to 0 and 1, matching the source lengths.
     public static TheoryData<int, int, int> WrongLengths => new()
     {
         { 5, 2, 3 }, { 7, 2, 3 }, { 0, 2, 3 }, { 1, 0, 0 }, { 1, 0, 3 }, { 1, 2, 0 }, { 0, 65_536, 65_536 },
@@ -208,6 +208,19 @@ public class MatrixCopyTests
         Assert.InRange(allocated, 0, 1_000_000); // The matrix would take 16 MB.
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void ARowThatChangesWidthBetweenReadsIsRejected(int laterWidth)
+    {
+        var rows = new ChangingRows([[1, 2], [3, 4]], [[1, 2], new int[laterWidth]]);
+
+        var error = Assert.Throws<ArgumentException>("rows", () => Matrix.Copy(rows));
+
+        Assert.StartsWith($"The row at index 1 has length {laterWidth}, but the first row has length 2.", error.Message,
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public void RowsWithTooManyCellsAreRejected()
     {
@@ -234,5 +247,27 @@ public class MatrixCopyTests
         {
             Assert.Equal(expected[i], matrix.RowSpan(i).ToArray());
         }
+    }
+
+    /// <summary>Returns one set of rows the first time that each is read, and another set afterward.</summary>
+    private sealed class ChangingRows(int[][] first, int[][] later) : IReadOnlyList<IReadOnlyList<int>>
+    {
+        private readonly bool[] _read = new bool[first.Length];
+
+        public int Count => first.Length;
+
+        public IReadOnlyList<int> this[int index]
+        {
+            get
+            {
+                var row = _read[index] ? later[index] : first[index];
+                _read[index] = true;
+                return row;
+            }
+        }
+
+        public IEnumerator<IReadOnlyList<int>> GetEnumerator() => throw new NotSupportedException();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

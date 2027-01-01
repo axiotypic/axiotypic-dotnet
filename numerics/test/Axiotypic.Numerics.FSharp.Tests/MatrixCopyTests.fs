@@ -17,11 +17,13 @@ let ``only Wrap shares the array`` () =
     let shared = Matrix.Wrap(values, 2, 3)
     let copy = Matrix.Copy(values, 2, 3)
     let fromSpan = Matrix.Copy(ReadOnlySpan values, 2, 3)
+    let fromWritableSpan = Matrix.Copy(values.AsSpan(), 2, 3)
     values[5] <- 60
     copy.RowSpan(0)[0] <- 10
     Assert.Equal<int array>([| [| 1; 2; 3 |]; [| 4; 5; 60 |] |], rowsOf shared)
     Assert.Equal<int array>([| [| 10; 2; 3 |]; [| 4; 5; 6 |] |], rowsOf copy)
     Assert.Equal<int array>([| [| 1; 2; 3 |]; [| 4; 5; 6 |] |], rowsOf fromSpan)
+    Assert.Equal<int array>([| [| 1; 2; 3 |]; [| 4; 5; 6 |] |], rowsOf fromWritableSpan)
     shared.RowSpan(1)[0] <- 40
     Assert.Equal<int>([| 1; 2; 3; 40; 5; 60 |], values)
 

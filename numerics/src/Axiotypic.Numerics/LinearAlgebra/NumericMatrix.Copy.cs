@@ -37,6 +37,13 @@ public static partial class Matrix
         return Copy((ReadOnlySpan<T>)values, rows, columns);
     }
 
+    /// <inheritdoc cref="Copy{T}(ReadOnlySpan{T}, int, int)"/>
+    public static NumericMatrix<T> Copy<T>(Span<T> values, int rows, int columns)
+        where T : struct, INumber<T>
+    {
+        return Copy((ReadOnlySpan<T>)values, rows, columns);
+    }
+
     /// <summary>
     /// Creates a matrix with an independent copy of <paramref name="values"/>, read in row-major order.
     /// </summary>
@@ -75,22 +82,44 @@ public static partial class Matrix
     {
         ArgumentNullException.ThrowIfNull(rows);
 
-        var columns = 0;
-        for (var i = 0; i < rows.Count; i++)
+        var count = rows.Count;
+        if (count == 0)
         {
-            var row = rows[i] ?? throw new ArgumentException($"The row at index {i} is null.", nameof(rows));
-            if (i == 0)
+            return NumericMatrix<T>.Empty;
+        }
+
+        // Check all rows before sizing the result, so that a bad one cannot cause a large allocation.
+        var columns = GetRow(0).Count;
+        for (var i = 1; i < count; i++)
+        {
+            _ = GetFullRow(i);
+        }
+
+        var data = new T[checked(count * columns)];
+        for (var i = 0; i < count; i++)
+        {
+            // The source can return a different row this time, so check the one that is copied.
+            var row = GetFullRow(i);
+            for (var j = 0; j < columns; j++)
             {
-                columns = row.Count;
-            }
-            else if (row.Count != columns)
-            {
-                throw new ArgumentException(
-                    $"The row at index {i} has length {row.Count}, but the first row has length {columns}.", nameof(rows));
+                data[i * columns + j] = row[j];
             }
         }
 
-        return Create(rows);
+        return new NumericMatrix<T>(data, count, columns);
+
+        IReadOnlyList<T> GetRow(int index) =>
+            rows[index] ?? throw new ArgumentException($"The row at index {index} is null.", nameof(rows));
+
+        IReadOnlyList<T> GetFullRow(int index)
+        {
+            var row = GetRow(index);
+            return row.Count == columns
+                ? row
+                : throw new ArgumentException(
+                    $"The row at index {index} has length {row.Count}, but the first row has length {columns}.",
+                    nameof(rows));
+        }
     }
 
     private static void CheckLength<T>(ReadOnlySpan<T> values, int rows, int columns)

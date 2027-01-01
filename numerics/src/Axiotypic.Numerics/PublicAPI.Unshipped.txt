@@ -34,6 +34,7 @@ const Axiotypic.Numerics.RandomNumbers.SobolSequence.MaxDimension = 64 -> int
 const Axiotypic.Numerics.RandomNumbers.SobolSequence.PointCount = 9007199254740992 -> long
 static Axiotypic.Numerics.LinearAlgebra.Matrix.Copy<T>(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<T>!>! rows) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 static Axiotypic.Numerics.LinearAlgebra.Matrix.Copy<T>(System.ReadOnlySpan<T> values, int rows, int columns) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
+static Axiotypic.Numerics.LinearAlgebra.Matrix.Copy<T>(System.Span<T> values, int rows, int columns) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 static Axiotypic.Numerics.LinearAlgebra.Matrix.Copy<T>(T[]! values, int rows, int columns) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 static Axiotypic.Numerics.LinearAlgebra.Matrix.Copy<T>(T[]![]! rows) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 static Axiotypic.Numerics.LinearAlgebra.Matrix.Wrap<T>(T[]! values, int rows, int columns) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
