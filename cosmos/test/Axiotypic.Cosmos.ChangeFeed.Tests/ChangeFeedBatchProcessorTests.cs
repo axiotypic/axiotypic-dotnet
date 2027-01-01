@@ -1,10 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.Testing;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -812,6 +815,125 @@ public sealed class ChangeFeedBatchProcessorTests
         _ = Assert.Single(_itemProcessor.Processed);
     }
 
+    // The example in the README shows the same three outcomes.
+    [Fact]
+    public async Task RunsWithoutAClassifierMetricsAClockOrALogger()
+    {
+        var batch = new ChangeFeedBatchProcessor(ProcessorName, _options, _quarantine);
+        _itemProcessor.Fallback = item => item.Provenance.Id switch
+        {
+            "permanent" => ChangeFeedItemException.Permanent("The order has no total."),
+            "transient" => new TimeoutException("The service is busy."),
+            _ => null,
+        };
+
+        var before = DateTimeOffset.UtcNow;
+        await batch.ProcessBatchAsync(
+            _itemProcessor,
+            LeaseToken,
+            [TestDocuments.Order("order-1"), TestDocuments.Order("permanent")],
+            TestContext.Current.CancellationToken);
+        var after = DateTimeOffset.UtcNow;
+
+        Assert.Equal("order-1", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal(2, _itemProcessor.Attempts);
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal("permanent", record.Source.Id);
+        Assert.Equal("The order has no total.", record.Reason);
+        Assert.InRange(record.Quarantined, before, after);
+
+        var exception = await Assert.ThrowsAsync<ChangeFeedBatchFailedException>(() => batch.ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("transient")], TestContext.Current.CancellationToken));
+
+        _ = Assert.IsType<TimeoutException>(exception.InnerException);
+        Assert.Equal(2 + _options.MaxAttempts, _itemProcessor.Attempts);
+        _ = Assert.Single(_quarantine.Items);
+    }
+
+    [Theory]
+    [InlineData("succeeds")]
+    [InlineData("recovers")]
+    [InlineData("permanent")]
+    [InlineData("bad request")]
+    [InlineData("transient")]
+    [InlineData("malformed")]
+    [InlineData("canceled before")]
+    [InlineData("canceled during")]
+    public async Task BothConstructorsGiveTheSameOutcome(string scenario)
+    {
+        var shorter = await RunScenarioAsync(
+            store => new ChangeFeedBatchProcessor(ProcessorName, _options, store), scenario);
+        var full = await RunScenarioAsync(
+            store => new ChangeFeedBatchProcessor(
+                ProcessorName,
+                _options,
+                store,
+                ChangeFeedFailureClassifier.Default,
+                _metrics,
+                TimeProvider.System,
+                NullLogger.Instance),
+            scenario);
+
+        Assert.Equal(full, shorter);
+
+        // The attempts, the processed items, the quarantined items and the exception, worked out by hand.
+        var expected = scenario switch
+        {
+            "succeeds" => new Outcome(2, 2, 0, null),
+            "recovers" => new Outcome(3, 2, 0, null),
+            "permanent" or "bad request" => new Outcome(2, 1, 1, null),
+            "transient" => new Outcome(3, 0, 0, typeof(ChangeFeedBatchFailedException)),
+            "malformed" => new Outcome(1, 1, 1, null),
+            "canceled before" => new Outcome(0, 0, 0, typeof(OperationCanceledException)),
+            _ => new Outcome(1, 1, 0, typeof(OperationCanceledException)),
+        };
+        Assert.Equal(expected, shorter);
+    }
+
+    [Fact]
+    public void BothConstructorsCheckTheirArguments()
+    {
+        _ = Assert.Throws<ArgumentNullException>(
+            "processorName", () => new ChangeFeedBatchProcessor(null!, _options, _quarantine));
+        _ = Assert.Throws<ArgumentException>(
+            "processorName", () => new ChangeFeedBatchProcessor(" ", _options, _quarantine));
+        _ = Assert.Throws<ArgumentNullException>(
+            "options", () => new ChangeFeedBatchProcessor(ProcessorName, null!, _quarantine));
+        _ = Assert.Throws<ArgumentNullException>(
+            "quarantineStore", () => new ChangeFeedBatchProcessor(ProcessorName, _options, null!));
+
+        _options.MaxAttempts = 0;
+        _options.MaxQuarantinedDocumentBytes = -1;
+
+        var full = Assert.Throws<ArgumentException>("options", () => CreateBatchProcessor());
+        var shorter = Assert.Throws<ArgumentException>(
+            "options", () => new ChangeFeedBatchProcessor(ProcessorName, _options, _quarantine));
+
+        Assert.Equal(full.Message, shorter.Message);
+    }
+
+    // A factory is given no services when it chooses a constructor, and both of them fit these arguments.
+    [Fact]
+    public async Task AFactoryUsesTheRegisteredServices()
+    {
+        using var services = new ServiceCollection()
+            .AddSingleton<IChangeFeedFailureClassifier, NotSupportedIsPermanent>()
+            .AddSingleton<IChangeFeedMetrics>(_metrics)
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ILogger>(NullLogger.Instance)
+            .BuildServiceProvider();
+        var create = ActivatorUtilities.CreateFactory<ChangeFeedBatchProcessor>(
+            [typeof(string), typeof(ChangeFeedHostOptions), typeof(IChangeFeedQuarantineStore)]);
+        _itemProcessor.Fallback = _ => new NotSupportedException("This document cannot be mapped.");
+
+        await create(services, [ProcessorName, _options, _quarantine]).ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken);
+
+        _ = Assert.Single(_quarantine.Items);
+        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+    }
+
     [Fact]
     public async Task UsesAChangeToTheOptionsInTheNextBatch()
     {
@@ -843,6 +965,52 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(0, allocated);
     }
 
+    private static async Task<Outcome> RunScenarioAsync(
+        Func<FakeQuarantineStore, ChangeFeedBatchProcessor> create,
+        string scenario)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var store = new FakeQuarantineStore();
+        var itemProcessor = new ScriptedItemProcessor();
+
+        switch (scenario)
+        {
+            case "recovers":
+                _ = itemProcessor.ThenThrows(new TimeoutException());
+                break;
+            case "permanent":
+                _ = itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+                break;
+            case "bad request":
+                _ = itemProcessor.ThenThrows(
+                    new CosmosException("Bad request.", HttpStatusCode.BadRequest, 0, "activity", 0));
+                break;
+            case "transient":
+                itemProcessor.Fallback = _ => new TimeoutException();
+                break;
+            case "canceled before":
+                await cancellation.CancelAsync().ConfigureAwait(false);
+                break;
+            case "canceled during":
+                itemProcessor.Fallback = _ =>
+                {
+                    cancellation.Cancel();
+                    return null;
+                };
+                break;
+            default:
+                break;
+        }
+
+        var first = scenario == "malformed"
+            ? JsonElement.Parse("""{ "partition": "p" }""")
+            : TestDocuments.Order("order-1");
+        var exception = await Record.ExceptionAsync(() => create(store).ProcessBatchAsync(
+            itemProcessor, LeaseToken, [first, TestDocuments.Order("order-2")], cancellation.Token)).ConfigureAwait(false);
+
+        return new Outcome(itemProcessor.Attempts, itemProcessor.Processed.Count, store.Items.Count, exception?.GetType());
+    }
+
     private Task RunAsync(params JsonElement[] documents)
     {
         return CreateBatchProcessor().ProcessBatchAsync(
@@ -863,6 +1031,8 @@ public sealed class ChangeFeedBatchProcessorTests
             timeProvider ?? TimeProvider.System,
             NullLogger.Instance);
     }
+
+    private sealed record Outcome(int Attempts, int Processed, int Quarantined, Type? Exception);
 
     /// <summary>
     /// Records each delay, and does not wait for it.

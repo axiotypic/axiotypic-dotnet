@@ -55,21 +55,21 @@ public readonly record struct Affine2D
 
     /// <summary>Creates a transform that moves everything by the same distance.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A distance is not finite.</exception>
-    public static Affine2D Translation(double x, double y)
+    public static Affine2D CreateTranslation(double x, double y)
     {
         return new(1, 0, 0, 1, Finite.Argument(x), Finite.Argument(y));
     }
 
     /// <summary>Creates a transform that scales about the origin by one factor.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is not finite.</exception>
-    public static Affine2D Scaling(double factor)
+    public static Affine2D CreateScale(double factor)
     {
         return new(Finite.Argument(factor), 0, 0, factor, 0, 0);
     }
 
     /// <summary>Creates a transform that scales about the origin. A negative factor mirrors.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A factor is not finite.</exception>
-    public static Affine2D Scaling(double x, double y)
+    public static Affine2D CreateScale(double x, double y)
     {
         return new(Finite.Argument(x), 0, 0, Finite.Argument(y), 0, 0);
     }
@@ -80,7 +80,7 @@ public readonly record struct Affine2D
     /// </summary>
     /// <remarks>Whole quarter turns are exact.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> is not finite.</exception>
-    public static Affine2D RotationDegrees(double degrees)
+    public static Affine2D CreateRotationDegrees(double degrees)
     {
         // The remainder is exact. Dividing a very large angle first would round away part of a turn.
         var (sin, cos) = double.SinCosPi(Finite.Argument(degrees) % 360 / 180);

@@ -63,7 +63,14 @@ public sealed partial class TotalEffectQuestion
     /// <summary>Gets the endpoint diagnostics, including any advisory about the absence of a causal path.</summary>
     public AdjustmentReport Report { get; }
 
-    private bool HasCausalPath => _toOutcome[Treatment.Index] is not null;
+    /// <summary>Gets whether a directed path leads from the treatment to the outcome.</summary>
+    /// <remarks>
+    /// Without one, the graph implies zero total effect. This reads the arrows alone, so it can be true for a latent
+    /// endpoint, where <see cref="IsSupported"/> is false. It does not say that the effect is identified or that an
+    /// adjustment set exists. Use <see cref="HasAdjustmentSet"/> for the second question. It is also not d-connection. A
+    /// common cause can leave an open trail between two variables when no directed path joins them.
+    /// </remarks>
+    public bool HasCausalPath => _toOutcome[Treatment.Index] is not null;
 
     private bool IsMediator(DagVariable v) => v != Treatment && v != Outcome
         && _fromTreatment[v.Index] is not null && _toOutcome[v.Index] is not null;

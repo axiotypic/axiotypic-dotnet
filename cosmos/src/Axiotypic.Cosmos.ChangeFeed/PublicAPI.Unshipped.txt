@@ -1,2 +1,3 @@
 #nullable enable
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchProcessor.ChangeFeedBatchProcessor(string! processorName, Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions! options, Axiotypic.Cosmos.ChangeFeed.IChangeFeedQuarantineStore! quarantineStore) -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>() -> T

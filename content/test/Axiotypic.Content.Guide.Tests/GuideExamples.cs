@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Net;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
@@ -40,6 +41,24 @@ internal sealed class GuideExamples(TextWriter output)
         page.WriteLine($"The {RichText.Strong("mean")} of {responses.Length} responses is {responses.Average():F1}.");
         page.WriteLine("Each dose is in milligrams.");
         page.Write(trial);
+    }
+
+    public void RenderText()
+    {
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+        var dose = RichText.Strong("dose");
+        var protocol = RichText.Link("protocol", new Uri("https://example.com/protocol"));
+        var mean = 1.4567;
+
+        var html = HtmlContentWriter.Render(
+            options.Text($"The {dose} in the {protocol} is {mean:F2} mg for ages < 65."), options);
+        Console.Out.Write(html);
+    }
+
+    public void WriteAHeading(ContentOptions options, RichText dose, double mean)
+    {
+        using var page = new MarkdownContentWriter(Console.Out, options);
+        page.WriteHeading(1, $"The {dose} is {mean:F2} mg");
     }
 
     public static void SaveAPage(DataFrame trial)
@@ -147,6 +166,21 @@ internal sealed class GuideExamples(TextWriter output)
         return report;
     }
 
+    public static void ShowAParagraph()
+    {
+        using var output = new StreamWriter("progress.md");
+        using var page = new MarkdownContentWriter(output);
+
+        page.WriteLine("The data has 3 rows.");
+        page.Write("The fit starts now.");
+        page.EndParagraph();
+        output.Flush();
+
+        // The fit runs here, and a reader of the file can already see the first paragraph.
+
+        page.Write("The fit is complete.");
+    }
+
     public static void SaveAReport(ContentReport report)
     {
         SaveReport(report);
@@ -224,6 +258,27 @@ internal sealed class GuideExamples(TextWriter output)
         page.Write(trial);
     }
 
+    public void CombineAFormatterAndACulture()
+    {
+        var german = new ContentOptions
+        {
+            FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+            Formatters = ContentFormatters.Empty.With<double>((number, inner) =>
+                double.IsNaN(number) ? RichContent.Create(new ParagraphBlock("not measured")) : inner.GetContent(number)),
+        };
+
+        using var page = new ConsoleContentWriter(Console.Out, german);
+        page.WriteLine($"Without a format: {1234.5} and {double.NaN}.");
+        page.WriteLine($"With a format: {1234.5:N2} and {double.NaN:N2}.");
+    }
+
+    public void AddAFormat()
+    {
+        var options = new ContentOptions { FormatProvider = new PValues(CultureInfo.InvariantCulture) };
+        using var page = new ConsoleContentWriter(Console.Out, options);
+        page.WriteLine($"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}.");
+    }
+
     public void WriteMarkup()
     {
         var name = "Smith & Sons";
@@ -250,4 +305,13 @@ internal sealed class DoseSummary(string drug, double mean, double lower, double
     public RichContent ToContent(ContentOptions options) => RichContent.Create(
         new HeadingBlock(1, drug),
         new ParagraphBlock(options.Text($"Mean {mean:F2}, 90% interval {lower:F2} to {upper:F2}.")));
+}
+
+internal sealed class PValues(CultureInfo culture) : IFormatProvider, ICustomFormatter
+{
+    public object? GetFormat(Type? formatType) =>
+        formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+    public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
+        format is "p" && arg is double p ? (p < 0.001 ? "< 0.001" : p.ToString("F3", culture)) : null!;
 }

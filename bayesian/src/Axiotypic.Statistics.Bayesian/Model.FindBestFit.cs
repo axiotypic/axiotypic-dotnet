@@ -12,6 +12,9 @@ public sealed partial class Model
     /// These are the maximum likelihood estimates. The method searches from several starting points for the highest
     /// log likelihood of the observations. A prior sets the range of its parameter and supplies the starting points. It has no
     /// other effect. To let the priors count, use <see cref="Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/>.
+    /// The result is not the peak of the posterior. The guide shows
+    /// <see href="https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#find-the-peak-of-the-posterior">how
+    /// to find that peak</see> and why it differs.
     /// <para>
     /// The method checks that the log likelihood falls in every direction from the best point, so it does not report estimates
     /// that the data leave open. It cannot tell whether every search missed a higher peak. Neither can

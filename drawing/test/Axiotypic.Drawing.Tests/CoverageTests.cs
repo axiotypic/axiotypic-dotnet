@@ -65,7 +65,7 @@ public class CoverageTests
         path.LineTo(new(1e-10, 1));
         var token = TestContext.Current.CancellationToken;
         var limit = new WorkLimit(token);
-        var shape = Shape.Create(path.Build(), Affine2D.Scaling(1e10, 1), new(Colors.White, 2), limit);
+        var shape = Shape.Create(path.Build(), Affine2D.CreateScale(1e10, 1), new(Colors.White, 2), limit);
         var row = new Vector4[2];
         new Scanlines(2, limit, token).Paint(row, 0, shape, default, null, Vector4.One);
         Assert.Equal(Vector4.One, row[0]);
@@ -93,9 +93,9 @@ public class CoverageTests
 
         var token = TestContext.Current.CancellationToken;
         var limit = new WorkLimit(token);
-        var shape = Shape.Create(line, Affine2D.Scaling(scale), pen, limit);
+        var shape = Shape.Create(line, Affine2D.CreateScale(scale), pen, limit);
         var scanner = new Scanlines(expected.Width, limit, token);
-        var window = new Clip(clip, Affine2D.Scaling(1.0 / scale), null);
+        var window = new Clip(clip, Affine2D.CreateScale(1.0 / scale), null);
         var row = new Vector4[expected.Width];
         for (var y = 0; y < expected.Height; y++)
         {
@@ -168,7 +168,7 @@ public class CoverageTests
 
             var pen = i % 3 == 0 ? new Pen(Colors.Black, 0.2 + random.Next(0, 5)) { Join = LineJoin.Round, Cap = LineCap.Round } : null;
             var shape = Shape.Create(path.Build(), Affine2D.Identity, pen, new(token));
-            Assert.True(Affine2D.RotationDegrees(i).TryInvert(out var inverse));
+            Assert.True(Affine2D.CreateRotationDegrees(i).TryInvert(out var inverse));
             var clip = i % 2 == 0 ? null : new Clip(new(10, -20, 60, 40), inverse, null);
             var offset = new PointD(i % 5 == 0 ? random.Next(-5, 5) : 0, 0);
             var sorted = Paint(int.MaxValue);

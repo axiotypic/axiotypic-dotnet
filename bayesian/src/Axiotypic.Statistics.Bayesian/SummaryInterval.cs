@@ -11,8 +11,13 @@ namespace Axiotypic.Statistics.Bayesian;
 public enum SummaryInterval
 {
     /// <summary>Use matching percentile cutoffs in the two tails. Ties can give unequal tail probabilities.</summary>
+    /// <remarks>A <see cref="QuantileMethod"/> says how to estimate each percentile from the draws.</remarks>
     Central,
 
     /// <summary>Find the shortest contiguous interval containing at least the requested probability.</summary>
+    /// <remarks>
+    /// Both endpoints are draws. They depend on the distance between draws and not on a percentile, so no
+    /// <see cref="QuantileMethod"/> applies.
+    /// </remarks>
     Shortest,
 }

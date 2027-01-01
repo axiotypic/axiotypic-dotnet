@@ -208,6 +208,15 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   come from the whole grid, and the axes only move the finished lines. To check for lost precision, project the grid
   positions, and compare neighboring levels that cross the same side of a cell. Other points of a line can differ by a
   rounding error alone.
+* **Contour labels.** Cut each line at the limits first, and label each part that is left. Join the two ends of a closed
+  line before that, because its first point means nothing to a reader. Center a level box on the line. Try the middle of
+  an open line or the highest point of a closed one, then every four units on both sides. On a line of more than 80,000
+  units, take 10,000 wider steps on each side instead, so that a search ends on any page. Take the first place where the
+  box is inside the plot area, and where the box and a small margin meet no other contour, no other label and no second
+  part of the same line. Hide at most a third of the line, and leave at least half the length of the gap on each side of
+  an open one. Place the text of the caller first. Cut the line where it enters and leaves the margin, rather than paint
+  over it, so that the page shows through. Sort the segments into the cells of a coarse grid, so that a search reads
+  only those near the box.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.

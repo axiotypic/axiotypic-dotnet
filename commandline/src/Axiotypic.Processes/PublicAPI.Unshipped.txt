@@ -1,1 +1,9 @@
 #nullable enable
+Axiotypic.Processes.IProcessRunner.RunForEachLineAsync(Axiotypic.Processes.ProcessCommand! command, System.Func<System.Diagnostics.ProcessOutputLine, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onLine, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessResult!>!
+Axiotypic.Processes.ProcessOutputIncompleteException
+Axiotypic.Processes.ProcessOutputIncompleteException.ProcessOutputIncompleteException(Axiotypic.Processes.ProcessResult! result) -> void
+Axiotypic.Processes.ProcessOutputIncompleteException.Result.get -> Axiotypic.Processes.ProcessResult!
+Axiotypic.Processes.ProcessResult.EnsureCompleteOutput() -> void
+Axiotypic.Processes.ProcessResult.IsOutputComplete.get -> bool
+Axiotypic.Processes.ProcessResult.IsSuccess.get -> bool
+Axiotypic.Processes.ProcessRunner.RunForEachLineAsync(Axiotypic.Processes.ProcessCommand! command, System.Func<System.Diagnostics.ProcessOutputLine, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onLine, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessResult!>!

@@ -41,8 +41,8 @@ public static partial class SeriesStatistics
 
     /// <summary>
     /// Returns a new array of <c>n - 1</c> quantiles at probabilities <c>1/n</c>, <c>2/n</c>, …, <c>(n - 1)/n</c>. The
-    /// default of four intervals gives the three quartiles. Use <c>Stats.Quantiles</c> to write into an existing
-    /// buffer.
+    /// default of four intervals gives the three quartiles. Use <c>Stats.WriteCutPoints</c> to write into an
+    /// existing buffer.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than two, or the method is not a
     /// named method.</exception>
