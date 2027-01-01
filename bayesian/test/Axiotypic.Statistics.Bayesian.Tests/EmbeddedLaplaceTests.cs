@@ -5,6 +5,7 @@ using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 using EmbeddedLaplaceTrial;
 using static Axiotypic.Statistics.Bayesian.Functions;
 
@@ -22,7 +23,7 @@ public sealed class EmbeddedLaplaceTests
         var item = Create("normal-20");
         var embedded = item.Build(Form.Embedded).Model.Compile();
         var exact = item.Build(Form.Exact).Model.Compile();
-        var rng = new Random(2130);
+        var rng = new Philox((UInt128)2130);
         var (slopes, expected) = (new double[4], new double[4]);
         for (var i = 0; i < 20; i++)
         {
@@ -43,7 +44,7 @@ public sealed class EmbeddedLaplaceTests
     public void TheDerivativesMatchFiniteDifferences(string name)
     {
         var (model, term) = name == "pairs"
-            ? Pairs([2, 0, 1, 4], [1, 3, 2, 0], [0, 1, 3, 2], [3, 3, 1, 1])
+            ? Pairs([2, 0, 1, 4], [1, 3, 2, 0], [0, 1, 3, 2], [3, 3, 1, 1], priors: true)
             : Create(name).Build(Form.Embedded);
         var check = model.CheckDerivatives(20, seed: 1, Token);
         Assert.True(check.Passed, check.ToString());
@@ -59,7 +60,8 @@ public sealed class EmbeddedLaplaceTests
     {
         var item = ReferenceFile.Find(ReferenceFile.Load("binary_mixed.json").GetProperty("cases"), name);
         var (expected, data) = (item.GetProperty("glmmTMB"), item.GetProperty("data"));
-        int[][] counts = [Counts(data, "failures0"), Counts(data, "successes0"), Counts(data, "failures1"), Counts(data, "successes1")];
+        int[][] counts =
+            [Counts(data, "failures0"), Counts(data, "successes0"), Counts(data, "failures1"), Counts(data, "successes1")];
         var orders = counts[0].Zip(counts[1]).Concat(counts[2].Zip(counts[3])).Sum(pair =>
             SpecialFunctions.LogGamma(pair.First + pair.Second + 1.0) - SpecialFunctions.LogGamma(pair.First + 1.0) -
             SpecialFunctions.LogGamma(pair.Second + 1.0));
@@ -119,35 +121,35 @@ public sealed class EmbeddedLaplaceTests
         for (var draw = 0; draw < draws; draw++)
         {
             var error = settings[3][draw] * settings[3][draw];
-            var (curve, total) = (new double[Points, Points], new double[Points, Points]);
+            var total = new double[Points * Points];
             for (var i = 0; i < Points; i++)
             {
                 for (var j = 0; j < Points; j++)
                 {
                     var distance = (x[i] - x[j]) / settings[1][draw];
-                    curve[i, j] = (settings[2][draw] * settings[2][draw] * Math.Exp(-0.5 * distance * distance)) +
-                        (i == j ? Case.Jitter : 0);
-                    total[i, j] = curve[i, j] + (i == j ? error : 0);
+                    total[(i * Points) + j] = (settings[2][draw] * settings[2][draw] * Math.Exp(-0.5 * distance * distance)) +
+                        (i == j ? Case.Jitter + error : 0);
                 }
             }
 
             // The covariance is s² I − s⁴ (K + s² I)⁻¹, and the mean is y − β − s² (K + s² I)⁻¹ (y − β).
-            var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(total));
+            var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(total, [Points, Points]), Triangle.Lower);
             var inverse = factor.GetInverse();
             var pull = factor.Solve([.. y.Select(value => value - settings[0][draw])]);
-            var covariance = new double[Points, Points];
+            var covariance = new double[Points * Points];
             var gap = new double[Points];
             for (var i = 0; i < Points; i++)
             {
                 gap[i] = hidden[i][draw] - (y[i] - settings[0][draw] - (error * pull[i]));
                 for (var j = 0; j < Points; j++)
                 {
-                    covariance[i, j] = (i == j ? error : 0) - (error * error * inverse[i, j]);
+                    covariance[(i * Points) + j] = (i == j ? error : 0) - (error * error * inverse[i, j]);
                 }
             }
 
             standard[draw] = new double[Points];
-            CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(covariance), Triangle.Lower).SolveLower(gap, standard[draw]);
+            CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(covariance, [Points, Points]), Triangle.Lower)
+                .SolveLower(gap, standard[draw]);
         }
 
         // Five standard errors, for 20 comparisons. A product of two standard normal values has variance one, and a square has
@@ -166,25 +168,26 @@ public sealed class EmbeddedLaplaceTests
 
     private static Case Create(string name) => Case.Create(name, AppContext.BaseDirectory);
 
-    private static int[] Counts(JsonElement data, string name) => [.. data.GetProperty(name).EnumerateArray().Select(e => e.GetInt32())];
+    private static int[] Counts(JsonElement data, string name) =>
+        [.. data.GetProperty(name).EnumerateArray().Select(e => e.GetInt32())];
 
     private static double Number(JsonElement element, string name) => element.GetProperty(name).GetDouble();
 
     // Yes/no answers of people in two conditions. The coordinates are the log odds in the first condition, the difference in
-    // the second and the variance between people. None has a prior.
-    private static (Model Model, EmbeddedLaplace Term) Pairs(int[] no0, int[] yes0, int[] no1, int[] yes1)
+    // the second and the variance between people. CheckDerivatives needs priors, because it draws positions from them.
+    private static Fitted Pairs(int[] no0, int[] yes0, int[] no1, int[] yes1, bool priors = false)
     {
         var people = no0.Length;
         int[] yes = [.. yes0, .. yes1];
         int[] trials = [.. no0.Concat(no1).Zip(yes, (a, b) => a + b)];
         double[] condition = [.. Enumerable.Repeat(0.0, people), .. Enumerable.Repeat(1.0, people)];
         var model = new Model();
-        var intercept = model.FreeParameter("intercept");
-        var slope = model.FreeParameter("slope");
-        var variance = model.FreeParameter("variance");
+        var intercept = priors ? model.Parameter("intercept", new Normal(0, 1)) : model.FreeParameter("intercept");
+        var slope = priors ? model.Parameter("slope", new Normal(0, 1)) : model.FreeParameter("slope");
+        var variance = priors ? model.Parameter("variance", new LogNormal(0, 1)) : model.FreeParameter("variance");
         var term = new EmbeddedLaplace(model, new IndependentValues(people), new BinomialRows(yes, trials),
             [.. Enumerable.Range(0, people), .. Enumerable.Range(0, people)], intercept + (slope * condition), variance);
-        return (model, term);
+        return new Fitted(model, term);
     }
 
     private static (Model Model, EmbeddedLaplace Term) Groups(int maximumSteps)
