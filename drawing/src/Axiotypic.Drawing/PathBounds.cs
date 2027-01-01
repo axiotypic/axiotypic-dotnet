@@ -236,16 +236,22 @@ internal static class PathBounds
         private static double? CubicTurnNearZero(
             double start, double control1, double control2, double end, double curvature)
         {
-            // Write the height in units of double.Epsilon as a t³ + 3b t² + 3c t + d.
-            var d = Outward.ToWhole(start);
-            var c = Outward.ToWhole(control1) - d;
-            var b = Outward.ToWhole(control2) - d - (2 * c);
-            var a = Outward.ToWhole(end) - d - (3 * (b + c));
+            // Use the largest power of two that keeps every height whole. In units of double.Epsilon,
+            // ordinary heights would have more than a thousand bits.
+            var (y0, y1) = (Outward.ToWhole(start), Outward.ToWhole(control1));
+            var (y2, y3) = (Outward.ToWhole(control2), Outward.ToWhole(end));
+            var unit = (int)BigInteger.TrailingZeroCount(y0 | y1 | y2 | y3);
+
+            // Write the height as a t³ + 3b t² + 3c t + d.
+            var d = y0 >> unit;
+            var c = (y1 >> unit) - d;
+            var b = (y2 >> unit) - d - (2 * c);
+            var a = (y3 >> unit) - d - (3 * (b + c));
 
             if (a.IsZero)
             {
                 // A quadratic written as a cubic turns at -c / (2b).
-                return b.IsZero ? null : TurnHeight((4 * b * d) - (3 * c * c), 4 * b);
+                return b.IsZero ? null : TurnHeight(((4 * b * d) - (3 * c * c)) << unit, 4 * b);
             }
 
             // At a turn, a × t + b = ±√r. Its sign is the sign of the curvature. Substituting
@@ -257,12 +263,19 @@ internal static class PathBounds
             }
 
             var center = (a * ((a * d) - (b * c))) + (2 * b * r);
-            var radius = CeilingSquareRoot(4 * r * r * r);
-            // Round a minimum down and a maximum up. Since both center and divisor are integers,
-            // rounding the radical up first cannot cross any whole multiple of the divisor.
+            var divisor = a * a;
+
+            // Rounding the square root up moves either turn outward. center² - 4r³ is a whole multiple of a²,
+            // so a turn that is not zero is at least 1 / (2|center| + |a|) units high. These extra bits keep
+            // the error below the last bit of such a height, or below double.Epsilon.
+            var extra = (int)Math.Clamp(
+                Math.Max(center.GetBitLength(), a.GetBitLength()) - divisor.GetBitLength() + 56, 0, unit);
+            var radius = CeilingSquareRoot((4 * r * r * r) << (2 * extra));
+            center <<= extra;
+            divisor <<= extra;
             return curvature > 0
-                ? TurnHeight(center - radius, a * a)
-                : -TurnHeight(-center - radius, a * a);
+                ? TurnHeight((center - radius) << unit, divisor)
+                : -TurnHeight((-center - radius) << unit, divisor);
         }
 
         private static BigInteger CeilingSquareRoot(BigInteger value)
