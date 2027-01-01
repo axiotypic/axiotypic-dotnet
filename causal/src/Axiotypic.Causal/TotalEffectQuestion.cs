@@ -110,8 +110,10 @@ public sealed partial class TotalEffectQuestion
 
         while (queue.TryDequeue(out var current))
         {
-            foreach (var next in neighbors(current))
+            var adjacent = neighbors(current);
+            for (var i = 0; i < adjacent.Count; i++)
             {
+                var next = adjacent[i];
                 if (previous[next.Index] is null)
                 {
                     previous[next.Index] = current;
