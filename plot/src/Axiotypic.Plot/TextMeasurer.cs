@@ -37,7 +37,8 @@ internal abstract class TextMeasurer
     {
     }
 
-    public virtual bool Check(string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    public virtual bool Check(
+        string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics, string? layer = null, int? row = null)
     {
         return true;
     }
@@ -101,12 +102,13 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
 
     public override double MeasureDrawable(string text) => Get(text).Line is null ? double.PositiveInfinity : Measure(text);
 
-    public override bool Check(string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    public override bool Check(
+        string label, string? panel, string? channel, ImmutableArray<PlotDiagnostic>.Builder diagnostics, string? layer = null, int? row = null)
     {
         var measurement = Get(label);
         foreach (var problem in measurement.Problems)
         {
-            diagnostics.Add(new(PlotDiagnosticCode.UnsupportedLabel, problem.Message, panel, channel: channel)
+            diagnostics.Add(new(PlotDiagnosticCode.UnsupportedLabel, problem.Message, panel, layer, channel, row)
             {
                 Label = label,
                 Text = problem,
@@ -138,7 +140,7 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
         cancellationToken.ThrowIfCancellationRequested();
         if (!_lines.TryGetValue(text, out var measurement))
         {
-            if (TextLayout.TrySingleLine(text, style, out var line, out var problems))
+            if (TextLayout.TrySingleLine(text, style, cancellationToken, out var line, out var problems))
             {
                 _ascent = Math.Max(_ascent, Math.Max(line.Ascent, -line.InkBounds?.Top ?? 0));
                 _descent = Math.Max(_descent, Math.Max(line.Descent, line.InkBounds?.Bottom ?? 0));

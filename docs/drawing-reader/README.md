@@ -112,7 +112,8 @@ This has two consequences:
 
 - **Default keys follow position.** Without `WithKey`, a new first layer takes over `layer-1` and moves the others. An
   animated figure needs its own keys.
-- **Only layers have names.** Axes, grid lines, labels and the legend belong to the panel or the figure.
+- **Only layers have names.** Axes with their labels, grid lines, titles and the legend belong to the panel or the
+  figure.
 
 Each recorded name also holds its depth. Without it, a reader could not tell whether an empty part at the end of another
 is inside it or after it.
@@ -149,8 +150,9 @@ them on and gives them no meaning. Plot uses these:
 The pattern needs its own because it is a separate picture. A short bar can fall between two lines of the pattern and
 have none, so the order of the pictures does not tell which bar each belongs to.
 
-Lines, bands and areas are one mark for the layer, and need no number. Ranges, box plots and violins have none yet. A
-range or a box has several contours, which would share one.
+Lines, bands and areas are one mark for the layer, and need no number. Ranges, box plots, violins and the labels of a
+text layer have none yet. A range or a box has several contours, which would share one. `BeginText` gives the words of a
+label.
 
 ### Next step: match two layouts
 

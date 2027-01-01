@@ -1,0 +1,3 @@
+Gamma: the time grows by a factor of 2.075
+Standard deviation as a proportion of the mean: 0.137
+Power of 1.5: the time grows by a factor of 2.106

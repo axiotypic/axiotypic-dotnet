@@ -5,12 +5,16 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System.Globalization
 open System.IO
 open Axiotypic.DataFrames
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Plans
 open Axiotypic.Statistics.Regression
+
+// printfn uses the culture of the machine.
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let years = Formula.Continuous<float>("age", Center.At 10.)
 let arm = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
@@ -129,3 +133,15 @@ printfn $"Another analysis: {link.Kind}. {link.Reason}."
 printfn $"  It follows the first record: {link.RunFingerprint = original.ComputeFingerprint()}"
 let other = second.Effect("wald", "B-A-at-12")
 printfn $"  Log odds ratio: {other.Estimate:F3}, 95%% interval {other.Lower:F3} to {other.Upper:F3}"
+
+// Check the link between the two records, and put both answers side by side.
+let history = StudyHistory.Create(original, second)
+printfn $"Attempts: {history.Attempts.Count}"
+
+for item in history.Compare("B-A-at-12").Estimates do
+    let answer =
+        match item.Effect with
+        | null -> string (nonNull item.Issue).Code
+        | found -> found.Estimate.ToString "F3"
+
+    printfn $"  {item.Attempt.Number}. {item.Attempt.Record.Plan.Id}, {item.MethodId}: {answer}"

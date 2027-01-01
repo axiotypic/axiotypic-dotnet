@@ -277,3 +277,28 @@ let ``A missing argument is rejected`` () =
 
     Assert.Throws<ArgumentException>("layers", (fun () -> Panel.create [ Unchecked.defaultof<Layer> ] |> ignore))
     |> ignore
+
+[<Fact>]
+let ``Text takes arrays or columns and leaves out an absent label`` () =
+    let x, y = [| 1; 2; 3 |], [| 3.; 5.; 4. |]
+    let names = Mark.text x y [| "North"; null; "South" |]
+    let absent = Column.ofMasked [| true; false; true |] [| "North"; ""; "South" |]
+    let columns = Mark.textColumns (Column.ofArray x) (Column.ofArray y) absent
+    let table (layer: Layer) =
+        (layer |> Mark.withKey "names" |> Panel.single |> Figure.single |> Figure.prepare).GetTable "names"
+
+    for layer in [ names; columns ] do
+        Assert.Equal<string>([ "North"; "South" ], (table layer).Values<string> "label")
+        Assert.Equal<int>([ 1 ], (table layer).OmittedRows)
+
+    let placed = names |> Mark.withTextPlacement TextPlacement.Right 8.
+    Assert.Equal(names.WithTextPlacement(TextPlacement.Right, 8.), placed)
+    Assert.NotEqual(names, placed)
+
+    Assert.Throws<ArgumentOutOfRangeException>(
+        "distance",
+        (fun () -> names |> Mark.withTextPlacement TextPlacement.Left -1. |> ignore)
+    )
+    |> ignore
+
+    Assert.Throws<ArgumentException>("labels", (fun () -> Mark.text x y [| "North" |] |> ignore)) |> ignore

@@ -1,0 +1,9 @@
+Method           Criterion  Terms                             Value
+---------------  ---------  --------------------------------  ------
+Exact            Aic        Intercept, age, group             32.215
+Exact            Aic        Intercept, age                    34.445
+Score            Score      Intercept, age, group, age:group  6.550
+Score            Score      Intercept, age, group             6.077
+Score            Score      Intercept, age                    0.000
+WorkingResponse  Cp         Intercept, age, group             -0.599
+WorkingResponse  Cp         Intercept, age                    1.237

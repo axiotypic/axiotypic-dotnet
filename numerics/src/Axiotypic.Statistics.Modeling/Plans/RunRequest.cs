@@ -48,7 +48,8 @@ public sealed class RunRequest
     /// </para>
     /// <para>
     /// The two runs share all their data, so the new one is no independent evidence. The request identifies the earlier record
-    /// and takes no estimate from it. Keep both records, also if a method failed. If the plan needs a grid, give it again with
+    /// and takes no estimate from it. Keep both records, also if a method failed, and give all of them to
+    /// <see cref="StudyHistory.Create"/>. If the plan needs a grid, give it again with
     /// <see cref="WithExpectedGrid"/>.
     /// </para>
     /// </remarks>
@@ -56,12 +57,18 @@ public sealed class RunRequest
     /// <param name="seed">The seed for the methods.</param>
     /// <param name="kind">Whether you planned this analysis before anyone saw an outcome of the study.</param>
     /// <param name="reason">Why there is another analysis.</param>
-    /// <exception cref="ArgumentException">The reason is blank or is not valid text.</exception>
+    /// <exception cref="ArgumentException">The record is a replay, or the reason is blank or is not valid text.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The kind is unknown.</exception>
     /// <exception cref="NotSupportedException">The earlier record cannot be saved, so it has no fingerprint.</exception>
     public static RunRequest Reanalyze(RunRecord earlier, ulong seed, AnalysisKind kind, string reason)
     {
         ArgumentNullException.ThrowIfNull(earlier);
+        if (earlier.Request.IsReplay)
+        {
+            // A history of the study has the run that was repeated, and not each check of it.
+            throw new ArgumentException("The record is a replay. Start from the record of the run that it repeats.", nameof(earlier));
+        }
+
         PlanText.Require(reason, nameof(reason));
         if (!Enum.IsDefined(kind))
         {

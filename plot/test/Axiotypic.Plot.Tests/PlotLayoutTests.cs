@@ -50,6 +50,25 @@ public class PlotLayoutTests
     }
 
     [Fact]
+    public void ATextLayerHasItsLabelsInItsOwnPart()
+    {
+        var names = Mark.Text([1, 2, 3], [1, 2, 1], ["Ashby", null, "Brook"]);
+        var panel = Plots.Points([1, 2, 3], [1, 2, 1])
+            .Add(names.WithKey("names")).Add(names.WithKey("hidden").WithOpacity(0));
+
+        var sink = new NameSink();
+        Figure.Single(panel).Layout(cancellationToken: Token).Picture.Replay(sink);
+
+        Assert.Equal(["panel-1", "panel-1/layer-1", "panel-1/names", "panel-1/hidden"], sink.Names);
+        var labels = sink.Texts.ToLookup(text => text.Part, text => text.Text);
+        Assert.Equal(["Ashby", "Brook"], labels["panel-1/names"]);
+        Assert.Empty(labels["panel-1/hidden"]);
+
+        // The labels of the ticks belong to the panel.
+        Assert.Contains("2.00", labels["panel-1"]);
+    }
+
+    [Fact]
     public void ALayerWithTheKeyOfAPanelHasAnotherNameInTheDrawing()
     {
         var bars = Mark.Bars(["A", "B"], [1, 2]);
@@ -1111,10 +1130,14 @@ public class PlotLayoutTests
         Assert.Equal(expected.Height, actual.Height, Tolerance);
     }
 
-    /// <summary>Lists the names of the parts in the order that they start.</summary>
+    /// <summary>Lists the names of the parts in the order that they start, and each text with the innermost part that holds it.</summary>
     private sealed class NameSink : PictureSink
     {
+        private readonly Stack<string> _open = [];
+
         public List<string> Names { get; } = [];
+
+        public List<(string? Part, string Text)> Texts { get; } = [];
 
         public override void FillPath(Path2D path, Rgba32 color)
         {
@@ -1134,6 +1157,18 @@ public class PlotLayoutTests
         {
         }
 
-        public override void BeginPart(string name) => Names.Add(name);
+        public override bool BeginText(string text, Picture outlines, PointD baseline)
+        {
+            Texts.Add((_open.TryPeek(out var part) ? part : null, text));
+            return base.BeginText(text, outlines, baseline);
+        }
+
+        public override void BeginPart(string name)
+        {
+            Names.Add(name);
+            _open.Push(name);
+        }
+
+        public override void EndPart() => _open.Pop();
     }
 }
