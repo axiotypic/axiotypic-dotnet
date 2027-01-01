@@ -18,8 +18,9 @@ public static partial class Lbfgs
     /// <returns>The last accepted iterate and a termination status. Inspect <see cref="LbfgsResult.Converged"/>.</returns>
     /// <remarks>
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When the predicted
-    /// decrease is within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, the decrease test
-    /// also accepts a step that cuts the gradient norm by a tenth or more and satisfies the curvature test.
+    /// decrease is within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, rounding can hide the
+    /// decrease. The search then judges the step by its slopes instead. After 100 such steps without a
+    /// smaller gradient norm, it stops with <see cref="SolverStatus.Stagnation"/>.
     /// Non-finite trial values or derivatives cause backtracking. If a search along a quasi-Newton
     /// direction fails, the solver drops the saved pairs and tries steepest descent once from the same
     /// point. An invalid initial evaluation stops the search immediately. Exceptions from the objective
@@ -69,6 +70,7 @@ public static partial class Lbfgs
         var status = double.IsFinite(value) && double.IsFinite(norm)
             ? options.Stop(norm, iterations, evaluations)
             : SolverStatus.NonFiniteValue;
+        var stall = new StallCounter(norm);
         while (status is null)
         {
             var slope = history.Direction(point, gradient, norm, direction, out var step);
@@ -78,8 +80,8 @@ public static partial class Lbfgs
                 break;
             }
 
-            var search = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
-                ref evaluations, out var trialValue, out var trialNorm);
+            var search = Search(objective, options, point, value, direction, slope, step, trial, trialGradient,
+                ref evaluations, out var trialValue, out var trialNorm, out var hidden);
             if (search != SolverStatus.Converged)
             {
                 if (search != SolverStatus.EvaluationLimit && history.Clear())
@@ -93,7 +95,8 @@ public static partial class Lbfgs
             }
 
             iterations++;
-            status = options.Stop(trialNorm, iterations, evaluations);
+            status = options.Stop(trialNorm, iterations, evaluations) ??
+                (stall.Add(trialNorm, hidden) ? SolverStatus.Stagnation : null);
             if (status is null)
             {
                 history.Add(point, gradient, trial, trialGradient);

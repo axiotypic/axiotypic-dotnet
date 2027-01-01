@@ -270,12 +270,15 @@ public sealed class StatisticalObjectiveTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PlainSumsWithSeveralPredictorsConverge(bool bounded)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 0.95)]
+    [InlineData(true, 0.95)]
+    public void PlainSumsWithSeveralPredictorsConverge(bool bounded, double shared)
     {
-        // With several parameters, the last steps often leave more than half of the largest gradient component. The loss is
-        // convex, so a gradient within the tolerance is enough to show that the point is the minimum.
+        // Each predictor mixes a value that all of them share with one of its own. If they share most of it, the last steps
+        // can raise the largest gradient component. The loss is convex, so a gradient within the tolerance is enough to
+        // show that the point is the minimum.
         const int rows = 100_000;
         const int predictors = 5;
         var x = new double[rows * predictors];
@@ -286,9 +289,10 @@ public sealed class StatisticalObjectiveTests
             for (var i = 0; i < rows; i++)
             {
                 y[i] = 0.3 + 3 * (random.NextDouble() + random.NextDouble() - 1);
+                var common = 2 * random.NextDouble() - 1;
                 for (var j = 0; j < predictors; j++)
                 {
-                    x[i * predictors + j] = 2 * random.NextDouble() - 1;
+                    x[i * predictors + j] = shared * common + (1 - shared) * (2 * random.NextDouble() - 1);
                     y[i] += (j % 2 == 0 ? 1 : -0.5) * x[i * predictors + j];
                 }
             }

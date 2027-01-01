@@ -6,11 +6,13 @@ namespace Axiotypic.Numerics.Optimization;
 public static partial class Lbfgs
 {
     private static SolverStatus Search(ObjectiveGradient objective, LbfgsOptions options,
-        ReadOnlySpan<double> point, double value, double norm, ReadOnlySpan<double> direction, double slope, double step,
-        Span<double> trial, Span<double> trialGradient, ref int evaluations, out double trialValue, out double trialNorm)
+        ReadOnlySpan<double> point, double value, ReadOnlySpan<double> direction, double slope, double step,
+        Span<double> trial, Span<double> trialGradient, ref int evaluations,
+        out double trialValue, out double trialNorm, out bool hidden)
     {
         trialValue = trialNorm = double.NaN;
-        var bracket = new WolfeBracket(value, slope, norm, divisor: 1, limit: double.PositiveInfinity, step);
+        hidden = false;
+        var bracket = new WolfeBracket(value, slope, divisor: 1, limit: double.PositiveInfinity, step);
         for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
         {
             if (evaluations == options.MaxEvaluations)
@@ -35,6 +37,7 @@ public static partial class Lbfgs
 
             if (bracket.Advance(trialValue, trialSlope, trialNorm) is { } status)
             {
+                hidden = bracket.Hidden;
                 return status;
             }
         }

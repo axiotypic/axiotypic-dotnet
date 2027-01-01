@@ -8,8 +8,10 @@ namespace Axiotypic.Numerics.Optimization;
 /// The bracketing follows Algorithms 3.5 and 3.6 of
 /// <see href="https://doi.org/10.1007/978-0-387-40065-5">Nocedal and Wright (2006)</see>.
 /// Every slope is the directional derivative divided by the same positive divisor.
+/// If rounding can hide the change in the loss, the slopes replace it, as in the approximate Wolfe conditions of
+/// <see href="https://doi.org/10.1137/030601880">Hager and Zhang (2005)</see>.
 /// </remarks>
-internal struct WolfeBracket(double value, double slope, double norm, double divisor, double limit, double step)
+internal struct WolfeBracket(double value, double slope, double divisor, double limit, double step)
 {
     private const double Decrease = 1e-4;
     private const double Curvature = 0.9;
@@ -21,19 +23,18 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
     private const int PredictedLimit = -46;
     private const int ObservedLimit = -40;
 
-    // Such a step must also cut the gradient norm to this share. With several parameters, a good step near the
-    // minimum often leaves more than half of it.
-    private const double GradientShare = 0.9;
-
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
-    private Sample _low = new(0, value, slope);
-    private Sample _high = new(double.NaN, double.NaN, double.NaN);
+    private Sample _low = new(0, value, slope, 0);
+    private Sample _high = new(double.NaN, double.NaN, double.NaN, double.NaN);
     private double _width = double.PositiveInfinity;
     private bool _haveFiniteTrial;
 
     /// <summary>The next step to try.</summary>
     public double Step { get; private set; } = step;
+
+    /// <summary>Whether rounding can hide the change in the loss at the last trial.</summary>
+    public bool Hidden { get; private set; }
 
     /// <summary>The status of a search that has used all its trials.</summary>
     public readonly SolverStatus Failure =>
@@ -53,7 +54,16 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
         var rate = Decrease * slope;
         var normalRate = double.IsNormal(rate);
         var change = normalRate ? rate * Step : Decrease * (slope * Step);
-        var sufficient = trialValue <= value + change * divisor;
+        var size = Math.Abs(value);
+        Hidden = finite && -slope * Step * divisor <= Math.ScaleB(size, PredictedLimit) &&
+            Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit);
+
+        // Near a minimum the loss is close to a quadratic along the step, and then its change is the step times the
+        // mean of the two slopes. They have far less rounding error than the difference between two losses.
+        var estimate = Hidden ? 0.5 * (slope + trialSlope) * Step * divisor : double.NaN;
+        var sufficient = Hidden
+            ? trialSlope <= (2 * Decrease - 1) * slope
+            : trialValue <= value + change * divisor;
 
         // At the last feasible step the derivative may still be negative.
         // Away from that endpoint require the strong Wolfe curvature test.
@@ -62,22 +72,14 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
         var flatter = normalRate
             ? Math.Abs(trialSlope) <= -Curvature * slope
             : Math.Abs(trialSlope / slope) <= Curvature;
-        if (finite && (flatter || (Step == limit && trialSlope < 0)))
+        if (finite && sufficient && (flatter || (Step == limit && trialSlope < 0)))
         {
-            // Near a minimum the predicted reduction may be smaller than the rounding
-            // error in summing a loss. Still require strong curvature and a smaller
-            // gradient before accepting such a step.
-            var size = Math.Abs(value);
-            if (sufficient || (-slope * Step * divisor <= Math.ScaleB(size, PredictedLimit) &&
-                Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit) && trialNorm <= GradientShare * norm))
-            {
-                return SolverStatus.Converged;
-            }
+            return SolverStatus.Converged;
         }
 
         var bracketed = !double.IsNaN(_high.Step);
-        var sample = new Sample(Step, trialValue, trialSlope);
-        if (!finite || !sufficient || (_low.Step > 0 && trialValue >= _low.Value))
+        var sample = new Sample(Step, trialValue, trialSlope, estimate);
+        if (!finite || !sufficient || (_low.Step > 0 && Rise(_low, sample) >= 0))
         {
             _high = sample;
             bracketed = true;
@@ -115,10 +117,14 @@ internal struct WolfeBracket(double value, double slope, double norm, double div
         }
 
         var linear = _low.Slope * signed * divisor;
-        var fraction = -0.5 * linear / (_high.Value - _low.Value - linear);
+        var fraction = -0.5 * linear / (Rise(_low, _high) - linear);
         var bisect = _width > 0.66 * previous || !double.IsFinite(fraction);
         return _low.Step + signed * (bisect ? 0.5 : Math.Clamp(fraction, 0.1, 0.9));
     }
 
-    private readonly record struct Sample(double Step, double Value, double Slope);
+    private static double Rise(Sample from, Sample to) =>
+        double.IsNaN(from.Estimate) || double.IsNaN(to.Estimate) ? to.Value - from.Value : to.Estimate - from.Estimate;
+
+    // The estimate is the change in the loss since the start that the slopes give, or NaN if the loss shows it.
+    private readonly record struct Sample(double Step, double Value, double Slope, double Estimate);
 }
