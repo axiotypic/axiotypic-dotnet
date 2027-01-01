@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Net;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
@@ -40,6 +41,24 @@ internal sealed class GuideExamples(TextWriter output)
         page.WriteLine($"The {RichText.Strong("mean")} of {responses.Length} responses is {responses.Average():F1}.");
         page.WriteLine("Each dose is in milligrams.");
         page.Write(trial);
+    }
+
+    public void RenderText()
+    {
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+        var dose = RichText.Strong("dose");
+        var protocol = RichText.Link("protocol", new Uri("https://example.com/protocol"));
+        var mean = 1.4567;
+
+        var html = HtmlContentWriter.Render(
+            options.Text($"The {dose} in the {protocol} is {mean:F2} mg for ages < 65."), options);
+        Console.Out.Write(html);
+    }
+
+    public void WriteAHeading(ContentOptions options, RichText dose, double mean)
+    {
+        using var page = new MarkdownContentWriter(Console.Out, options);
+        page.WriteHeading(1, $"The {dose} is {mean:F2} mg");
     }
 
     public static void SaveAPage(DataFrame trial)

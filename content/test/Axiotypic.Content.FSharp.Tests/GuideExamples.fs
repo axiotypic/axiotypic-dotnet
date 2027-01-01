@@ -6,6 +6,7 @@
 module Axiotypic.Content.FSharp.Tests.GuideExamples
 
 open System
+open System.Globalization
 open System.IO
 open System.Net
 open Axiotypic.Content
@@ -46,6 +47,21 @@ let writeAReport (Console: GuideConsole) =
         page.WriteLineFormat $"The {strong} of {responses.Length} responses is {mean:F1}."
         page.WriteLine "Each dose is in milligrams."
         page.Write trial
+
+let renderText (Console: GuideConsole) =
+    let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+    let dose = RichText.Strong "dose"
+    let protocol = RichText.Link("protocol", Uri "https://example.com/protocol")
+    let mean = 1.4567
+
+    let html =
+        HtmlContentWriter.Render(options.Format $"The {dose} in the {protocol} is {mean:F2} mg for ages < 65.", options)
+    Console.Out.Write html
+
+let writeAHeading (options: ContentOptions) (dose: RichText) (mean: float) (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out, options)
+        page.WriteHeadingFormat(1, $"The {dose} is {mean:F2} mg")
 
 let saveAPage () =
     HtmlContentWriter.Save(

@@ -165,6 +165,10 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Writes a heading. The headings of each value that follows go below it.</summary>
     /// <param name="level">The level, from 1 to 6.</param>
     /// <param name="text">The text.</param>
+    /// <remarks>
+    /// F# makes an interpolated string into a plain one before this method gets it, so styles and links are gone. In F#, use
+    /// <see cref="WriteHeadingFormat"/> for one that has a value in it.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
     public void WriteHeading(int level, RichText text) => WriteBlock(new HeadingBlock(level, text));
 
@@ -176,6 +180,16 @@ public abstract class ContentWriter : IDisposable
     [OverloadResolutionPriority(1)]
     public void WriteHeading(int level, [InterpolatedStringHandlerArgument("")] ContentWriterHandler text) =>
         WriteHeading(level, text.ToText());
+
+    /// <summary>
+    /// Does the same as <see cref="WriteHeading(int, ContentWriterHandler)"/> for F#, which has no interpolated string handlers.
+    /// </summary>
+    /// <param name="level">The level, from 1 to 6.</param>
+    /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
+    /// <exception cref="FormatException">The composite format is invalid.</exception>
+    public void WriteHeadingFormat(int level, FormattableString text) => WriteHeading(level, Options.Format(text));
 
     /// <summary>
     /// Writes a block as it is. A heading keeps its level, as one from <c>WriteHeading</c> does. To nest the headings of a value

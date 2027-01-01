@@ -14,6 +14,7 @@ Axiotypic.Content.Equation.Tex.get -> string!
 Axiotypic.Content.EquationBlock
 Axiotypic.Content.EquationBlock.Equation.get -> Axiotypic.Content.Equation!
 Axiotypic.Content.EquationBlock.EquationBlock(string! tex) -> void
+Axiotypic.Content.ContentWriter.WriteHeadingFormat(int level, System.FormattableString! text) -> void
 Axiotypic.Content.MarkdownContentWriter.Callouts.get -> Axiotypic.Content.CalloutForm
 Axiotypic.Content.MarkdownContentWriter.Callouts.init -> void
 Axiotypic.Content.TextRun.Equation.get -> Axiotypic.Content.Equation?
