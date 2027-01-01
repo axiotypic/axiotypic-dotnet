@@ -160,21 +160,24 @@ Raising target acceptance is unlikely to help.
 
 ### Let the user keep one model and change its coordinates
 
-Add an option to a parameter in place of a second way to write the model. The name, the prior and the output stay the
+An option to a parameter takes the place of a second way to write the model. The name, the prior and the output stay the
 same, so a comparison of two plans shows a change to the sampler and nothing else.
 
 ```csharp
-var theta = model.Parameter("theta", new Normal(mu, tau), schools, Coordinates.Noncentered);
+var theta = model.Parameter("theta", new Normal(mu, tau), schools, ParameterCoordinates.Standardized);
 ```
 
-`GroupEffects` [has this choice](../bayesian/Groups.md#choose-what-the-sampler-moves). It needs the population
-coefficients to sample the group means. It still returns each mean minus its coefficient, so the rest of the model stays
-the same.
+[Any normal or Student t prior](../bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) takes this
+choice. *Standardized* is the noncentered form. `GroupEffects` [has the choice
+too](../bayesian/Groups.md#choose-what-the-sampler-moves). It needs the population coefficients to sample the group
+means. It still returns each mean minus its coefficient, so the rest of the model stays the same.
 
 The trial suggests how to choose. Call the *data share* the part of what is known about a group that comes from its own
 rows, and not from the other groups. Below a share of 0.5 the noncentered form passed 39 of 40 fits. Above 0.9 the
 centered form passed 88 of 88. In between, fit both forms briefly. Keep the one that passes, and if both pass keep the
-faster. These ranges came from the same fits, so test them again before the library uses them. [Gorinova, Moore and
+faster. These ranges came from the same fits, so we [tested them on other data][ranges]. The forms passed 55 of 57 and
+157 of 166. All 9 failures above 0.9 had only 5 groups, and the noncentered form passed for 5 of them. So after a failed
+fit, try the other form whatever the share says. [Gorinova, Moore and
 Hoffman][reparam] automate this choice and also search between the two forms.
 
 ### Use what the published examples taught
@@ -188,7 +191,7 @@ advice.
 | Fit fast and fail fast | A pilot of 200 + 200 steps raised an alarm for 132 of 157 fits that later failed, and for 1 of 307 that passed | Start the loop with a pilot, and never report from it |
 | Fit data simulated from the model | The new fit passed after 14 of 14 failures with a misfit, 3 of 69 with another fault, and 19 of 78 where the model was right. On [models from other people](bayesian-diagnosis/refit-test/README.md) it could not tell a misfit from a sound model | Show it in the guide, with its limits. Add no method |
 | Find out why chains disagree | Two numbers were right in the 30 fits of four intended cases. In 27 others they were wrong in 4, would mislead in 6 and gave no name in 17. Three later rules each had a test on [other models](bayesian-diagnosis/README.md#a-test-on-models-from-other-people), and none passed. The third missed one mark by one fit, with 4 wrong names in 242 fits | Report the numbers and their limits with each name, as a hint. Say *unknown* if they conflict. `CheckSampling` does not point to this |
-| Choose better starting points. The [book][book] suggests the prior | The prior repaired 0 of 8 fits of a planet's orbit and 5 of 18 golf fits. Starts nearer the answer repaired 8 of 8 and 17 of 18 | No option for the prior. Accept a function that gives starts, and try again where the model has no value |
+| Choose better starting points. The [book][book] suggests the prior | The prior repaired 0 of 8 fits of a planet's orbit and 5 of 18 golf fits. Starts nearer the answer repaired 8 of 8 and 17 of 18 | No option for the prior, or for [another random range](bayesian-diagnosis/README.md#a-value-or-a-narrower-range). Let a caller name values on the scale of the model, and draw the others again where the model has no value |
 | Add prior information | It repaired 0 of 7 failures of one model, and made it slower | Suggest it to answer the question, not to speed up sampling |
 | Check groups that the model leaves out | The rules missed them in 8 of 8 fits | Ask which groups and predictors matter, and check a statistic for each |
 | Weight chains that do not mix | Not tested | Leave it to the user. Weights cannot show that the chains found every peak |
@@ -287,7 +290,7 @@ Each row can be a task of its own. The first three help users without a new conc
 | 3 | A library of known faults as slow tests, each with its fix | Counts over many datasets stay within limits set in advance, on each platform that CI uses. No single seed must pass, unless repeated runs show that it is stable |
 | 4 | Step sizes, scales and warm-up divergences on every fit | They survive saving and loading |
 | 5 | Two checks after a failure: why the chains disagree, and a fit to simulated data | On models that their author did not write, counts of right, wrong and missing answers. The second check includes sound models near the limit of passing |
-| 6 | A function that gives starting points, with new tries where the model has no value | The planet passes, and the record keeps every start |
+| 6 | Starting values by name, with new tries for the other parameters where the model has no value | The planet passes, and the record keeps every start |
 | 7 | `Diagnose` for the other starred rows | Hit and false alarm rates on models that its author did not write |
 | 8 | Notes on the model before sampling | No note on the models in the samples, or a reason for each |
 | 9 | `Coordinates` for any normal or Student t prior with a location and scale | Log densities agree after the change of variables, and draws agree with the present form |
@@ -310,6 +313,7 @@ keep their value without it.
 [book]: https://avehtari.github.io/Bayesian-Workflow/
 [boxlm]: https://proceedings.mlr.press/v235/li24v.html
 [pedantic]: https://mc-stan.org/docs/stan-users-guide/using-stanc.html
+[ranges]: bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
 [reparam]: https://proceedings.mlr.press/v119/gorinova20a.html
 [replication]: statistical-replication.md
 [scope]: bayesian-workflow-plan.md#schedule-fits-and-retain-failures

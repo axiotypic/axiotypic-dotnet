@@ -14,7 +14,15 @@ let run command (cancellation: CancellationToken) = runner.RunAsync(command, can
 let check () =
     let version = run (ProcessCommand("git", [ "--version" ])) CancellationToken.None
     version.EnsureSuccess()
+    version.EnsureCompleteOutput()
     version.StandardOutput.StartsWith("git version ", StringComparison.Ordinal) |> require "the version that git wrote"
+
+    try
+        ProcessTextResult("git", 0, [], IsOutputIncomplete = true).EnsureCompleteOutput()
+        failwith "Expected incomplete output."
+    with :? ProcessOutputIncompleteException as incomplete ->
+        (incomplete.Result.IsSuccess, incomplete.Result.IsOutputComplete) = (true, false)
+        |> require "a success with part of the output"
 
     let passed = ResizeArray()
 

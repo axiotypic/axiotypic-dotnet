@@ -64,6 +64,25 @@ public sealed class ValueConverterTests
     }
 
     [Fact]
+    public void ADefaultThatCouldNotBeReadIsNotStored()
+    {
+        AssertNotStored(TokenIndexToStringConverter.Default, TokenIndexToStringConverter.ConvertTo);
+        AssertNotStored(TokenTextToStringConverter.Default, TokenTextToStringConverter.ConvertTo);
+        AssertNotStored(PosTagToStringConverter.Default, PosTagToStringConverter.ConvertTo);
+        AssertNotStored(TreebankPosTagToStringConverter.Default, TreebankPosTagToStringConverter.ConvertTo);
+        AssertNotStored(UniversalPosTagToStringConverter.Default, UniversalPosTagToStringConverter.ConvertTo);
+        AssertNotStored(UniversalRelationTagToStringConverter.Default, UniversalRelationTagToStringConverter.ConvertTo);
+    }
+
+    private static void AssertNotStored<T>(ValueConverter<T, string> converter, Func<T, string> convertTo)
+        where T : struct
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => converter.ConvertToProvider(default(T)));
+        Assert.Contains($"uninitialized {typeof(T).Name},", exception.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => convertTo(default));
+    }
+
+    [Fact]
     public void StoredTextWithHalfOfASurrogatePairFails()
     {
         const string half = "a\uD83D";
@@ -140,7 +159,7 @@ public sealed class ValueConverterTests
         Assert.Throws<FormatException>(() => SentenceToJsonStringConverter.Default.ConvertToProvider(sentence));
     }
 
-    private sealed class CommentView(List<string> comments) : ReadOnlyValueCollection<string>(comments, noCopy: true);
+    private sealed class CommentView(List<string> comments) : ReadOnlyValueCollection<string>(comments, CollectionOwnership.Transfer);
 
     private sealed record EditableWord : Word
     {

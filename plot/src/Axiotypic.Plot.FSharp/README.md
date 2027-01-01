@@ -14,11 +14,22 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use the same arrays or columns for a panel and for a layer. `Plots.line x y |> Panel.add (Mark.points x y)` draws a line
+with a point at each pair. For columns, use `Plots.lineColumns` and `Mark.pointsColumns`.
+
+Use `Plots.countsArray values` to count each distinct value, or `Plots.histogram bins scale values` to count numbers in
+intervals. To choose what happens to missing values, use `Plots.countsColumn` or `Plots.histogramColumn`.
+See [counts and histograms][counts].
+
 Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a [residual plot][residuals]. If at least one
 pair is complete, the panel includes a horizontal reference at zero.
 
 Use `Plots.functionCurve (Range<float>(0., 4.)) 9 model.Density` for a [sampled function][functions].
 The layer keeps the values and leaves a gap at each nonfinite result.
+
+Use `Mark.contours x y &values` to draw [lines of equal value][contours] from a tensor with a row for each y and a
+column for each x. `Mark.functionContours` samples a function of x and y. Plot chooses the levels. To give your own, use
+`Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Each line has its level as a label.
 
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
@@ -27,7 +38,7 @@ Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with nor
 [Q–Q plot table][quantiles] keeps each observation and source index, including ties.
 
 Use `Panel.withBarLayout BarLayout.Grouped` to [compare series within each category][grouped].
-Supply a layer per series with `Mark.bars`, `Mark.barsColumns` or `Mark.counts`.
+Supply a layer per series with `Mark.bars`, `Mark.barsColumns`, `Mark.countsArray` or `Mark.countsColumn`.
 
 Use `Panel.withBarLayout BarLayout.Stacked` to [add each series to a running total][stacked].
 Positive and negative values accumulate separately within each category.
@@ -45,12 +56,15 @@ The [violin plot table][violins] gives the bandwidth, the width and the quartile
 Use `Plots.area baseline x y` or `Mark.areaColumns baseline x y` to [fill an area to a baseline][area].
 The curve can cross the baseline. A missing observation breaks the fill.
 
+Use `Mark.text x y labels` or `Mark.textColumns` to [name positions with text][text]. A null label leaves its row out.
+Choose the side and the distance with `Mark.withTextPlacement TextPlacement.Right 8.`.
+
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, ECDFs,
-ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.withDashes`. Points, residuals, Q–Q plots and box
-plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms and rectangles take
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, contours,
+ECDFs, ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.withDashes`. Points, residuals, Q–Q plots
+and box plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms and rectangles take
 `Mark.withFillPattern`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
@@ -58,6 +72,9 @@ The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-
 several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` to align horizontal axes down
 each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
 `Figure.withSharedLegend true` to show each titled series once below the grid.
+
+Use `Figure.withBackground Colors.Transparent` and `Figure.withLegend false` to [fit a figure into an app][app] that has
+its own background and draws its own legend.
 
 Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
 For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
@@ -125,7 +142,9 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [utc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
+[contours]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-lines-of-equal-value
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
+[counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#count-observations-and-draw-intervals
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
 [stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
@@ -133,12 +152,14 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [violins]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-violin-plots
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
+[app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
 [equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [area]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fill-an-area-to-a-baseline
+[text]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#name-positions-with-text
 [uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band
 [layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer
 [check-a-figure-before-drawing-it]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it

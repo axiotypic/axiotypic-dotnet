@@ -37,16 +37,21 @@ internal static class TableText
             WriteRows(table, output, widths, least, width);
         }
 
-        if (table.Notes.Length > 0)
+        var notes = Notes(table, table.Headings.Length, 0);
+        if (notes.Length > 0)
         {
             output.WriteLine();
         }
 
-        foreach (var note in table.Notes)
+        foreach (var note in notes)
         {
             note.WriteLines(output, width);
         }
     }
+
+    /// <summary>The notes for a table that keeps so many columns from each end, with the one about rounding if it applies.</summary>
+    private static StyledText[] Notes(TextTable table, int first, int last) =>
+        table.RoundedNote?.Invoke(first, last) is { } rounded ? [.. table.Notes, rounded] : table.Notes;
 
     /// <summary>The width that each column wants, and the least that it can have.</summary>
     private static (int[] Widths, int[] Least) ColumnWidths(TextTable table)
@@ -106,7 +111,8 @@ internal static class TableText
                 Headings = Keep<StyledText>(table.Headings, TableLimit.Mark),
                 AlignsEnd = Keep(table.AlignsEnd, false),
                 Rows = [.. table.Rows.Select(row => Keep<StyledText>(row, TableLimit.Mark))],
-                Notes = [.. table.Notes, describe(widths.Length - first - last, widths.Length, first + last < table.MostColumns)],
+                Notes = [.. Notes(table, first, last), describe(widths.Length - first - last, widths.Length, first + last < table.MostColumns)],
+                RoundedNote = null,
             },
             Keep(widths, TableLimit.Mark.Length),
             Keep(least, TableLimit.Mark.Length));

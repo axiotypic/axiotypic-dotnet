@@ -38,6 +38,12 @@ internal sealed partial class MixedModelSolver
     // system of the group effects can be too close to singular to factor.
     private const double FreeEffects = 1e6;
 
+    // Climb from some points only if their log likelihood is at most this much below the first peak.
+    private const double NearbyLikelihood = 10;
+
+    // A climb takes about 40 evaluations of the likelihood. So evaluate it once at many points, and climb only from the best few.
+    private const int SpreadClimbs = 10;
+
     // A difference in the log likelihood that is negligible for inference.
     private const double LikelihoodTolerance = 0.01;
 
@@ -247,18 +253,12 @@ internal sealed partial class MixedModelSolver
         }
 
         var best = Climb(origin);
-        var excess = useSeveralStarts ? double.PositiveInfinity : best.Found && !_counts ? Excess(best.Dispersion) : 0;
-        if (excess > 1)
+        if (useSeveralStarts || (best.Found && !_counts))
         {
             // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
             var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
             var highest = peak;
-            // The points of a ladder have no correlations. The likelihood along it may not show a peak that has a strong one. The climbs
-            // from correlated points take long with many rows, so make them only if the variance of the residuals is clearly too large.
-            var correlated = excess > ClearExcess ? _design.Correlated() : [];
-            var climbs = _counts ? _design.Extremes().Select(start => Climb(start))
-                : ClimbLadders().Concat(correlated.Select(start => Climb(start)));
-            foreach (var next in climbs)
+            foreach (var next in _counts ? _design.Extremes().Select(start => Climb(start)) : ClimbAgain(best))
             {
                 if (!next.Found)
                 {
@@ -275,6 +275,56 @@ internal sealed partial class MixedModelSolver
 
             // A climb that ends clearly above every peak shows that none of them is the answer, even if it finds no peak itself.
             best = peak is null || (failed is not null && failed.Value < highest!.Value - LikelihoodTolerance) ? failed! : peak;
+        }
+
+        // Search a Gaussian likelihood for a higher peak. After most climbs, this takes only a few evaluations.
+        IEnumerable<Peak> ClimbAgain(Peak first)
+        {
+            var excess = useSeveralStarts ? double.PositiveInfinity : Excess(first.Dispersion);
+            if (excess > 1)
+            {
+                foreach (var next in ClimbWidely(first, excess > ClearExcess))
+                {
+                    yield return next;
+                }
+            }
+
+            // A single size has a ladder of its own, which already covers it.
+            if (useSeveralStarts && _design.ParameterCount > 1)
+            {
+                (double[] Start, double Value)[] points = [.. _design.Spread().Select(start => _design.ChooseSigns(start, ValueAt))];
+                foreach (var (start, _) in points.Where(next => double.IsFinite(next.Value)).OrderBy(next => next.Value).Take(SpreadClimbs))
+                {
+                    yield return Climb(start);
+                }
+            }
+
+            if (!first.Found)
+            {
+                yield break;
+            }
+
+            // At a lower peak, one group effect can also hold variation that belongs to another. The residuals do not show this.
+            double[] effects = [.. Enumerable.Range(0, _design.ParameterCount).Select(j => first.Point[j] / first.Units[j] * units[j])];
+            foreach (var start in _design.Alone(effects).Where(start => IsNear(start, first)))
+            {
+                yield return Climb(start);
+            }
+        }
+
+        // The points of a ladder have no correlations, and equal or small effects. The likelihood along it may not show a peak with a
+        // strong correlation or with different sizes. So also climb from fixed points of both kinds. The climbs from correlated points
+        // take long with many rows, so make them only if the variance of the residuals is clearly too large.
+        IEnumerable<Peak> ClimbWidely(Peak first, bool correlated) =>
+            ClimbLadders().Concat((correlated ? _design.Correlated(ValueAt) : []).Select(start => Climb(start)))
+                .Concat(_design.Unequal().Where(start => !first.Found || IsNear(start, first)).Select(start => Climb(start)));
+
+        bool IsNear(double[] start, Peak peak) => ValueAt(start) < peak.Value + NearbyLikelihood;
+
+        double ValueAt(double[] start)
+        {
+            units.CopyTo(scales, 0);
+            return At(start).Value;
         }
 
         // A climb never ends at a lower likelihood than it starts from. But its steps can be long, so it can cross a low point to a

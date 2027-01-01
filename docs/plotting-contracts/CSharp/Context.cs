@@ -33,6 +33,8 @@ internal abstract class Context
 
     protected static string label => throw null!;
 
+    protected static CancellationToken cancellationToken => throw null!;
+
     protected static Picture picture => throw null!;
 
     protected static Figure figure => throw null!;
@@ -63,6 +65,8 @@ internal abstract class Context
     protected static Source source => throw null!;
 
     protected static double?[] readings => throw null!;
+
+    protected static string?[] groups => throw null!;
 
     protected static bool[] present => throw null!;
 

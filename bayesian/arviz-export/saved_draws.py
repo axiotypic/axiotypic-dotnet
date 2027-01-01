@@ -507,6 +507,8 @@ class _Posterior:
         table = self._content["dimensions"][item["dimension"]] if "dimension" in item else {}
         if "rowSchema" in table or ("columnSchema" in table and "proportionGroups" not in item):
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} has the groups of a table.")
+        if "schema" in table and "proportionGroups" in item:
+            raise SavedDrawsError("InvalidValue", f"The dimension of {where} has groups of its own.")
         columns = self._schemas[table["columnSchema"]]["keys"].values if "columnSchema" in table else None
         if columns is not None and len(columns) * sets != table["length"]:
             raise SavedDrawsError("DimensionMismatch", f"The groups of {where} do not match its shares.")

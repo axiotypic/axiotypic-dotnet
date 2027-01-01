@@ -36,8 +36,8 @@ let mean = Stats.Mean<float>(ReadOnlySpan before) // 12.2
 ```
 
 In C#, the first form works on an array, a `Span<T>`, a `ReadOnlySpan<T>` or a `ReadOnlyTensorSpan<T>`. For a `List<T>`,
-call `Sequence.Mean(list)`. In F#, call the methods by name and pass a `ReadOnlySpan`. The overloads of `Median` that take
-a comparer sort your values in place, so you can call them only by name.
+call `Sequence.Mean(list)`. In F#, call the methods by name and pass a `ReadOnlySpan`. `Stats.MedianInPlace` sorts your
+values, so you can call it only by name. The same is true of the older `Stats.Median` overloads that take a comparer.
 
 A method writes to a caller's span or returns a value. Median, quantiles, `Describe`, the correlation ratio and every
 correlation except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a
@@ -126,8 +126,8 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
   `NaNumberPrimitives` take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable
   view, call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
   can use a pooled copy in logical order so that rounding, ties and missing-value rules stay the same.
-- `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
-  overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
+- `Quantiles` and `WriteCutPoints` write to a span or a rank-one tensor. `MedianInPlace` sorts a writable tensor only at
+  its logical positions. NA addition permits an exact input view as the destination.
 - `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes two
   rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by `points.ToTensorSpan()`.
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
@@ -271,6 +271,66 @@ When a quantile falls between a negative and a positive integer or decimal, roun
 first can erase the result. When computing in `double`, `Quantile`, `Quantiles` and `Describe` keep the original
 pair if conversion could lose digits. `Median` does the same for a midpoint. For example,
 `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives −0.5. Converting the two values first would give zero.
+
+### Ask for your own probabilities or for equal cuts
+
+On arrays, spans and tensors, name both arguments of `Quantiles` to ask for your own probabilities. Call `WriteCutPoints`
+for equally spaced cuts. The length of its destination sets how many.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+double[] x = [0, 10, 20, 30];
+double[] p = [0.1, 0.9];
+var q = new double[2];
+
+x.Quantiles(probabilities: p, destination: q);    // q is about [3, 27]
+var same = new Series<double>(x).Quantiles(p);    // a new array, about [3, 27]
+x.WriteCutPoints(q);                              // q is about [10, 20]
+
+int[] doses = [3, 1, 2];
+int median = doses.Median();                      // 2, and doses is unchanged
+int sorted = Stats.MedianInPlace<int, int, Comparer<int>>(
+    doses, Comparer<int>.Default);                // 2, and doses is now [1, 2, 3]
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let x = [| 0.0; 10.0; 20.0; 30.0 |]
+let p = [| 0.1; 0.9 |]
+let q = Array.zeroCreate<float> 2
+
+Stats.Quantiles<float>(ReadOnlySpan x, probabilities = ReadOnlySpan p, destination = Span q) // about 3 and 27
+let same = (Series.Wrap x).Quantiles<float>(ReadOnlySpan p)                                  // about 3 and 27
+Stats.WriteCutPoints<float>(ReadOnlySpan x, Span q)                                          // about 10 and 20
+
+let doses = [| 3; 1; 2 |]
+let median = Stats.Median<int>(ReadOnlySpan doses)                                           // 2
+let sorted = Stats.MedianInPlace<int, int, Comparer<int>>(Span doses, Comparer<int>.Default) // 2, and sorts doses
+```
+
+| Task | C# | NumPy | R |
+| --- | --- | --- | --- |
+| Your own probabilities | `x.Quantiles(probabilities: p, destination: q)` | `np.quantile(x, p)` | `quantile(x, p)` |
+| Two equally spaced cuts | `x.WriteCutPoints(q)`, where `q` has length 2 | `np.quantile(x, [1/3, 2/3])` | `quantile(x, c(1, 2) / 3)` |
+
+**A single array after the sample is a destination.** In NumPy and R the second argument holds probabilities. On an
+array, span or tensor, `x.Quantiles(p)` writes equally spaced cuts over `p`. On a series it reads `p`.
+
+The comparer of `MedianInPlace` sets the order of the sort. If a value is missing, the values keep their order, and the
+median is missing if the result type supports it. Otherwise the call throws `OverflowException`.
+
+The older `Median` overloads that take a comparer sort your values in the same way. `Median` without a comparer works on
+a copy and leaves them as they are.
+
+On an array, a span or a tensor view of neighboring elements, `MedianInPlace` avoids that copy. A call that fails can
+leave these values sorted, for example if the median does not fit the result type. For a tensor view that skips
+elements, it sorts a temporary copy and writes it back only if the call succeeds.
 
 ### Groups of about equal size
 
@@ -1970,7 +2030,9 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | [`KolmogorovSmirnovTest.TwoSample(x, y)`](#compare-two-whole-distributions) | `ks_2samp` | Do two independent samples come from the same distribution? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`TukeyTest.PairwiseMeans(groups)`](#compare-every-pair-of-groups) | `tukey_hsd` | Which of several groups have different means? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
+| [`LogRankTest.IndependentSamples(times, hadEvent, groups)`](#compare-survival-between-groups) | `logrank` | Do groups go equally long without an event, if some people left before it? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
@@ -2013,6 +2075,65 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+### Compare every pair of groups
+
+A separate t-test for each pair of groups finds differences by chance too often. With five groups there are ten pairs.
+`TukeyTest.PairwiseMeans` allows for all the pairs together, so if the population means are all equal, the chance of any
+p-value of 0.05 or less is at most 5%.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [24, 27, 25, 28, 26];
+double[] second = [31, 29, 33, 30, 32];
+double[] third = [27, 25, 29, 28];
+
+var tukey = TukeyTest.PairwiseMeans([first, second, third]);
+
+foreach (var pair in tukey.Comparisons)
+{
+    var (low, high) = pair.ConfidenceInterval;
+    Console.WriteLine($"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}");
+}
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let first = [| 24.; 27.; 25.; 28.; 26. |]
+let second = [| 31.; 29.; 33.; 30.; 32. |]
+let third = [| 27.; 25.; 29.; 28. |]
+
+let tukey = TukeyTest.PairwiseMeans [| first; second; third |]
+
+for pair in tukey.Comparisons do
+    let struct (low, high) = pair.ConfidenceInterval
+    printfn $"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}"
+```
+
+```text
+0 - 1: -5.00 (-7.76 to -2.24), p = 0.0013
+0 - 2: -1.25 (-4.18 to 1.68), p = 0.5037
+1 - 2: 3.75 (0.82 to 6.68), p = 0.0136
+```
+
+`First` and `Second` are positions in the list, from zero, and the difference is the first mean less the second. The
+second group has a higher mean than the others. The first and the third could be equal, because their interval holds
+zero. All the intervals hold the true differences together with 95% confidence. Pass another `level` to change that.
+
+- **Assumptions.** The observations are independent, and each group comes from a normal population with the same variance.
+  The test pools the groups to estimate that variance, `PooledVariance`. If the variances differ, the results can be
+  misleading, most of all when the group sizes differ too. Do not use it for repeated measurements of the same subjects.
+- **Group sizes.** They can differ. The test then uses the Tukey-Kramer method, whose p-values and intervals are slightly
+  cautious. With two groups the results are those of `TTest.TwoSample` with `equalVariances: true`.
+- **No spread.** A group can have one value if another has more. If no group has any spread, different means give a
+  p-value of zero, and equal means give NaN.
+- **Input.** Pass a list of arrays or of series. An empty group, or a missing or infinite value, throws
+  `NumericsArgumentException`.
+- **Time.** With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four
+  degrees of freedom. Each pair also reads both groups again, which adds about 10 milliseconds for two groups of a million
+  values.
 
 ### Compare two samples by rank
 
@@ -2529,10 +2650,10 @@ for report in reports do
 You decide what a size means. Here it is the number of pupils who start in each group. Each report covers one size.
 
 - **Ask about any number of goals after the run.** `GetRate` reads the stored results, so it runs no study again. The
-  goal can be a narrow interval, for example. A goal with two parameters also gets the true effect of the study, which
-  the analysis never sees. Use it if `generate` draws the effect at random. The [probability of
-  success](#an-uncertain-effect) is then the share of studies that claim a gain where there is one:
-  `report.GetRate((result, gain) => result.PValue <= 0.05 && result.Statistic > 0 && gain > 0)`.
+  goal can be a narrow interval, for example.
+- **Ask about the true effect too.** The analysis never sees it, but a goal can depend on it. Use this if `generate` draws
+  the effect at random. The [probability of success](#an-uncertain-effect) is then the share of studies that [claim a gain
+  where there is one](#studies-without-a-result).
 - **Run enough studies.** The rate has a random error. `Lower` and `Upper` give a 95% interval for it. For a rate near
   80%, the interval reaches about 2.5 points to each side with 1,000 studies and 0.8 points with 10,000. The interval
   says nothing about whether your assumptions are right. [Morris and others (2019)](https://doi.org/10.1002/sim.8086)
@@ -2553,6 +2674,39 @@ You decide what a size means. Here it is the number of pupils who start in each 
   [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
   shows how, and keeps what you expect apart from the prior of the analysis.
 
+A rate can write itself. In the loop above, `Console.WriteLine(power)` would print `66.5% (65.6 to 67.5)` for the first
+size. You can also put a rate in a
+[table](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#make-a-table-from-your-own-rows) without
+a format of your own:
+
+```csharp
+using Axiotypic.Content;
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(reports,
+    new("In each group", report => report.Size),
+    new("Power", report => report.GetRate(result => result.PValue <= 0.05)));
+
+// In each group  Power
+// -------------  --------------------
+//            80  66.5% (65.6 to 67.5)
+//           100  76.1% (75.2 to 76.9)
+//           120  82.4% (81.7 to 83.2)
+```
+
+```fsharp
+open Axiotypic.Content
+
+use page = new ConsoleContentWriter(Console.Out)
+page.WriteTable(
+    reports,
+    ContentColumn("In each group", _.Size),
+    ContentColumn("Power", _.GetRate(fun result -> result.PValue <= 0.05))
+)
+```
+
+#### Studies without a result
+
 If data generation or analysis fails, `Outcomes` keeps the exception and the other studies continue.
 `OutOfMemoryException` ends the run. The simulation never retries with different random numbers. Leaving out
 difficult data sets could make a plan look better than it is. For the same reason, `Rate` is NaN if any study has
@@ -2569,8 +2723,27 @@ if (rate.Missing > 0)
 
 `LowestRate` counts every missing study as a miss, and `HighestRate` counts each one as a success. `Lower` and `Upper` then
 allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
-only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
-not pass its checks.
+only misses the goal. Throw an exception in `analyze` if such a result should count as missing. For a Bayesian fit,
+`fit.CheckSampling().ThrowIfFailed()` does so if the fit does not pass its checks.
+
+In a table, a rate with missing studies shows both ends, such as `62.0-62.5% (55.1 to 68.9)`.
+
+If a goal depends on the true effect, give that part as a second function. This is the probability of success for a
+report whose studies have different gains:
+
+```csharp
+SimulatedRate success = report.GetRate(result => result.PValue <= 0.05 && result.Statistic > 0, truth: gain => gain > 0);
+```
+
+```fsharp
+let success =
+    report.GetRate((fun result -> result.PValue <= 0.05 && result.Statistic > 0.0), truth = fun gain -> gain > 0.0)
+```
+
+A study without a gain cannot claim one that is there, whatever its result would have been. `GetRate` can see this from
+the second function, so it does not count such a study as missing. A single goal can also compare the result with the true
+effect, as in `GetRate((result, gain) => Math.Abs(result.Estimate - gain) < 2)`. Every study without a result then counts
+as missing.
 
 The report does not keep the data. To look into a failure, make the data again from the same random numbers. `generate`
 is the function that you gave to `Run`:
@@ -2811,6 +2984,103 @@ has the larger share. If several gaps are equally large, `Location` is the small
   `Exact` then. Ties make the approximation larger still, so check `HasTies`.
 - **Input.** Values can be infinite, because only their order matters. An empty sample or a missing value throws
   `NumericsArgumentException`.
+
+## Survival curves
+
+How long do people go without a relapse, if the study ended before everyone had one? Leaving out the others, or counting
+their last visit as a relapse, makes the time look too short. `SurvivalCurve.KaplanMeier` counts each person as at risk
+until their last visit and no longer. Give it each person's time, and whether the event happened then. `false` means that
+the person was last seen at that time without one.
+
+```csharp
+using Axiotypic.Statistics;
+
+int[] weeks = [6, 7, 10, 13, 16, 22];
+bool[] relapsed = [true, true, false, true, false, false];
+
+var curve = SurvivalCurve.KaplanMeier(weeks, relapsed);
+var past = curve.SurvivalProbability(12); // 0.667, the chance of going past week 12
+var median = curve.Median;                // 13
+for (var i = 0; i < curve.Times.Length; i++)
+{
+    Console.WriteLine($"{curve.Times[i]} {curve.AtRisk[i]} {curve.Events[i]} {curve.Probabilities[i]:F3} {curve.StandardErrors[i]:F3}");
+}
+
+// 6 6 1 0.833 0.152
+// 7 5 1 0.667 0.192
+// 13 3 1 0.444 0.222
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let weeks = [| 6; 7; 10; 13; 16; 22 |]
+let relapsed = [| true; true; false; true; false; false |]
+
+let curve = SurvivalCurve.KaplanMeier(ReadOnlySpan weeks, ReadOnlySpan relapsed)
+let past = curve.SurvivalProbability 12. // 0.667
+let median = curve.Median                // 13
+```
+
+- **Same time.** Someone last seen at the time of an event was still at risk then.
+- **Standard errors.** These use Greenwood's formula. Once the curve reaches zero, nobody is left and the formula divides
+  by zero, so the error is NaN. Zero would wrongly suggest that the estimate is certain.
+- **Median.** This is the first time at which the curve is below one half. If the curve is exactly one half from one event
+  until the next, it is the middle of the two times, as in R. So it equals `Stats.Median` if everyone had an event. It is
+  NaN if the curve never falls to one half.
+- **After the last time.** `SurvivalProbability` gives NaN for a time after `LastTime`, because nobody was followed for
+  so long. If the curve has reached zero, it stays there.
+- **People who leave early.** The curve assumes that they have the same prospects as those who stay. If people leave
+  because they feel worse, it is too high.
+- **Input.** Times start from zero for each person. A negative, missing or infinite time throws
+  `NumericsArgumentException`. The method has no form for an event known only to lie between two visits, or for people who
+  join after time zero.
+
+### Compare survival between groups
+
+`LogRankTest.IndependentSamples` tests whether groups have the same rate of events at every time. Give it one more column
+with the group of each person, such as a name or a number.
+
+```csharp
+using Axiotypic.Statistics;
+
+int[] weeks = [6, 7, 10, 13, 16, 22, 1, 3, 5, 8, 11, 12];
+bool[] relapsed = [true, true, false, true, false, false, true, true, true, true, true, false];
+string[] arms = ["new", "new", "new", "new", "new", "new", "old", "old", "old", "old", "old", "old"];
+
+var test = LogRankTest.IndependentSamples(weeks, relapsed, arms);
+var statistic = test.Statistic;      // 2.65
+var degrees = test.DegreesOfFreedom; // 1
+var chance = test.PValue;            // 0.104
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let weeks = [| 6; 7; 10; 13; 16; 22; 1; 3; 5; 8; 11; 12 |]
+let relapsed = [| true; true; false; true; false; false; true; true; true; true; true; false |]
+let arms = [| yield! Array.replicate 6 "new"; yield! Array.replicate 6 "old" |]
+
+let test = LogRankTest.IndependentSamples(ReadOnlySpan weeks, ReadOnlySpan relapsed, ReadOnlySpan arms)
+let chance = test.PValue // 0.104
+```
+
+At each event time, the test compares the events in each group with the number expected if all the people still at risk
+shared one rate. It adds up the differences with
+[`StratifiedTable.GeneralAssociation`](#paired-observations-and-strata).
+
+- **What a small p-value means.** It is evidence that the rates differ at some time. The test does not say which groups
+  differ or by how much, so compare their curves too.
+- **Curves that cross.** An early difference can cancel a later one in the other direction. A large p-value then does not
+  show that the groups are alike.
+- **Few events.** The p-value comes from a chi-squared approximation, which can be poor if there are few events. The number
+  of people does not help if few of them had one.
+- **NaN.** The result is NaN if there are no events, or if a group has nobody left at the first one. Leave such a group
+  out. It is also NaN if everyone still at risk has the first event at once.
+- **Missing groups.** A group that is null, NA or NaN throws `NumericsArgumentException`, so leave such people out. They
+  are not a group of their own.
 
 ## Tests of an even spread
 

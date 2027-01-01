@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Settings for <see cref="Model.FindBestFit"/>.</summary>
+/// <summary>Settings for <see cref="Model.FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/>.</summary>
 /// <param name="Seed">The seed for the starting points, which are draws from the priors.</param>
 public sealed record BestFitOptions(ulong Seed)
 {

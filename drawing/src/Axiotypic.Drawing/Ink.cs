@@ -69,7 +69,7 @@ internal static class Ink
 
     internal static RectD? OfNested(Picture picture, Affine2D transform, RectD? clip)
     {
-        var visible = picture.InkBounds is { } ink && clip is { } window ? Intersect(ink, window) : picture.InkBounds;
+        var visible = picture.InkBounds is { } ink && clip is { } window ? RectD.Intersect(ink, window) : picture.InkBounds;
         if (visible is not { } area)
         {
             return null;
@@ -90,17 +90,7 @@ internal static class Ink
     {
         return first is not { } a ? second
             : second is not { } b ? first
-            : RectD.FromCorners(
-                new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)),
-                new(Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom)));
-    }
-
-    /// <summary>Finds where two rectangles overlap, or no value if they do not.</summary>
-    internal static RectD? Intersect(RectD first, RectD second)
-    {
-        var (left, top) = (Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
-        var (right, bottom) = (Math.Min(first.Right, second.Right), Math.Min(first.Bottom, second.Bottom));
-        return left < right && top < bottom ? RectD.FromCorners(new(left, top), new(right, bottom)) : null;
+            : RectD.Union(a, b);
     }
 
     /// <summary>Finds the smallest and largest <c>x * fromX + y * fromY + offset</c> in a rectangle.</summary>

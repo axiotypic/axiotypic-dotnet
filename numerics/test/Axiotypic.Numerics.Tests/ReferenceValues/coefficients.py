@@ -6,7 +6,7 @@ what they leave out is below a quarter of the rounding of a double, and writes t
 
 from pathlib import Path
 
-from mpmath import cos, erfc, erfinv, exp, log, mp, mpf, nstr, pi, sqrt
+from mpmath import atanh, cos, erfc, erfinv, euler, exp, log, mp, mpf, nstr, pi, sqrt
 
 mp.dps = 50
 TARGET = Path(__file__).parents[3] / "src" / "Axiotypic.Numerics" / "DistributionCoefficients.cs"
@@ -51,12 +51,45 @@ def gamma_correction(function):
     return polynomial[::-1]
 
 
+def atanh_tail():
+    """(atanh(s) / s - 1) / s^2 as a polynomial in s^2, for s from -1/3 to 1/3, in ascending order."""
+
+    def tail(square):
+        # The interpolation never asks for zero itself, where the limit is 1/3.
+        s = sqrt(square)
+        return (atanh(s) / s - 1) / square
+
+    polynomial, error = mp.chebyfit(tail, [0, mpf(1) / 9], 11, error=True)
+    assert error < NEGLIGIBLE * abs(polynomial[-1])
+    return polynomial[::-1]
+
+
 def scaled_stirling_error(z):
     return z * (mp.loggamma(z) - (z - mpf("0.5")) * log(z) + z - log(2 * pi) / 2)
 
 
 def scaled_digamma_error(z):
     return z * (log(z) - mp.digamma(z)) - mpf("0.5")
+
+
+def log_gamma_ratio(z):
+    """ln gamma(z) / ((1 - z) (2 - z)), which has no zeros or poles for positive z."""
+    if abs(z - 1) < mpf(10) ** -20:
+        return +euler
+    if abs(z - 2) < mpf(10) ** -20:
+        return 1 - euler
+    return mp.loggamma(z) / ((1 - z) * (2 - z))
+
+
+def log_gamma_near_zeros():
+    """In 1 / (z + 5/4) - 0.4, the interval 1/2 <= z <= 3 is within [-0.172, 0.172]. Return ascending powers."""
+    width = mpf("0.172")
+    polynomial, error = mp.chebyfit(
+        lambda t: log_gamma_ratio(1 / (t + mpf("0.4")) - mpf("1.25")), [-width, width], 26, error=True
+    )
+    # The ratio falls with z, so it is smallest at 3.
+    assert error < NEGLIGIBLE * log_gamma_ratio(mpf(3))
+    return polynomial[::-1]
 
 
 def central_quantile(square):
@@ -158,6 +191,16 @@ if __name__ == "__main__":
             "ScaledDigammaError",
             "z (ln(z) - ψ(z)) - 1/2, in powers of 1 / (z + 1/2) - 0.54.",
             gamma_correction(scaled_digamma_error),
+        ),
+        table(
+            "AtanhTail",
+            "(atanh(s) / s - 1) / s², in powers of s², for |s| ≤ 1/3.",
+            atanh_tail(),
+        ),
+        table(
+            "LogGammaRatio",
+            "ln Γ(z) / ((1 - z) (2 - z)) for z from 1/2 to 3, in powers of 1 / (z + 5/4) - 0.4.",
+            log_gamma_near_zeros(),
         ),
     ]
     text = f"""// Licensed to Indelvi under one or more agreements.

@@ -36,7 +36,8 @@ internal static class EffectTable
             columns.Add(new("Upper", row => row.Upper));
             notes.Add(difference.Interval == EffectInterval.Confidence
                 ? "Lower and Upper give the 95% confidence interval for the difference."
-                : "Lower and Upper give the central 95% credible interval for the difference.");
+                : "Lower and Upper give the central 95% credible interval for the difference. " +
+                    "They interpolate between sorted draws (Linear).");
         }
 
         return new TableBlock(TableBlock.Create(options, summary, [.. columns])) { Notes = [.. notes] };

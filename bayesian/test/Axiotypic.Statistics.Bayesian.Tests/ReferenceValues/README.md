@@ -13,6 +13,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `CheckHunters.cs` and `count_mixtures.py --hunters` | No file | Check the [published hunter counts](#published-hunter-counts) in `hunters.csv` and compare two posterior means with Table 13.6. |
 | `best_fit.py` | `best_fit.json` | [Best-fit estimates](#best-fit-estimates) of two models with their standard errors, at 40 digits. [`FindBestFitTests`](../FindBestFitTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `stan_gradients.py` | `stan_gradients.json` | Log densities and [gradients from Stan](#gradients-from-stan) for the nine published posteriors at fixed points. [`PublishedGradientTests`](../PublishedGradientTests.cs) reads them. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `group_average.py` | `group_average.json` | [Averages over a group effect](#averages-over-a-group-effect), by numerical integration at 25 digits. [`GroupAverageTests`](../GroupAverageTests.cs) reads them. |
@@ -25,7 +26,8 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
-| `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
+| `held_out_logit.py` | `held_out_logit.json` | [Scores of rows that a fit did not see](#scores-of-rows-that-a-fit-did-not-see) for the first of these studies, on a grid. |
+| `chain_diagnostics.R` | `chain_diagnostics.json` | [Chains of draws](#chain-diagnostics-from-r) with their rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, or their diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
 ## Hunter counts
@@ -180,6 +182,7 @@ uv run --locked multivariate_normal.py
 uv run --locked negative_binomial_posterior.py
 uv run --locked count_mixtures.py
 uv run --locked published_posteriors.py
+uv run --locked --group stan stan_gradients.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked --group arviz precision.py
@@ -192,6 +195,7 @@ uv run --locked batch_comparison.py
 uv run --locked batch_studies.py
 uv run --locked probability_priors.py
 uv run --locked prior_scales.py
+uv run --locked held_out_logit.py
 uv run --locked best_fit.py
 ```
 
@@ -298,7 +302,8 @@ stops if the two disagree. This checks that the script has the right formula.
 | --- | --- | --- |
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
-| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, up to 2,147,483,647 trials, and both sides of each change of formula |
+| `betaShapes` | A beta shape `k p` from the log odds of `p` and the concentration `k`, and its derivatives for both, times a weight | Log odds from -3000 to 1000, with both sides of ±700, and concentrations from 1e-300 to 1e308 |
 | `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
@@ -310,6 +315,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 | `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `gammaScalePrior`, `gammaScaleData` | The same, with a scale in place of the rate | As above, with scales from 1e-308 to the largest `double` and values one rounding error from the mean |
 | `inverseGammaPrior`, `inverseGammaData` | Log density and derivatives for shape, scale and any free coordinate | Values from the smallest to the largest `double`, shapes from 1e-300 to 1e300, and values close to the mean at large shapes |
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
@@ -360,6 +366,7 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Beta shape and its derivatives | The size of the result |
 | Dirichlet-multinomial | `K (1 + \|L\| + ln(1 + n))` plus the sum of `\|ln α\|` over categories |
 | Dirichlet-multinomial, derivative for `α` | `K (gain + loss)` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
@@ -384,7 +391,7 @@ The same factor of 16 × ε applies to these distributions:
 - For gamma shape a, rate b and value x, set z = b x. The density scale includes `d(a, z)`, the log of the shape
   and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
   and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
-  the digamma by a logarithm, bounded by 1/a.
+  the digamma by a logarithm, bounded by 1/a. For a scale s, b is the exact reciprocal.
 - For inverse gamma shape a, scale b and value x, set z = b / x. The scales are those of the gamma distribution, with one
   change. The density is flat at z = a, so for a prior near the mean the rounding of the log mean counts only through its
   square. `density` in the JSON is the log density of x itself, without the change of variables. The tests compare it
@@ -640,6 +647,46 @@ the data that the models use.
 For `kidiq`, `radon_mn`, `wells_data` and `nes_logit_data`, posteriordb cites Gelman and Hill, *Data Analysis Using
 Regression and Multilevel/Hierarchical Models*.
 
+## Gradients from Stan
+
+The script evaluates Stan's own version of each published posterior at ten fixed points. It reads the Stan programs and
+the data from the posteriordb commit above. [BridgeStan](https://roualdes.us/bridgestan/latest/) compiles each program
+into a library that Python can call. The file records the versions of BridgeStan and Stan, the compiler and its options.
+
+You need `make` and a C++ compiler, but not Microsoft's, which
+[BridgeStan does not support](https://roualdes.us/bridgestan/latest/getting-started.html). The first run downloads the
+source code of BridgeStan and Stan into `~/.bridgestan`. To use another copy, set the environment variable `BRIDGESTAN`
+to its directory.
+
+For each point, the file holds these values:
+
+- **`positions`** are unconstrained coordinates in the order of `coordinates`. The first five are near the posterior,
+  and the other five are random. Near the posterior, each parameter that the model samples and the reference summarizes
+  lies within one posterior standard deviation of its reference mean. The references do not summarize `theta_trans` and
+  `f_tilde`, which have standard normal priors, so the script draws those within 1 of zero. The parameters `theta` and
+  `f` are calculated from them, and can lie far from their own means.
+- **`logDensities`** and **`gradients`** include every constant in Stan's density and the change of variables for each
+  bounded parameter.
+- **`values`** are the parameters in the order of `parameters`. The tests use them to check that a coordinate means the
+  same in both programs.
+
+Run the check from this directory:
+
+```shell
+uv run --locked --group stan stan_gradients.py --check
+```
+
+This compares the file with new results and writes nothing. The versions of BridgeStan and Stan must match, and so must
+the posteriordb commit, the seed and the number of points near the posterior. Every number must be finite. The numbers
+can differ by 1e-9 of the largest one at the same point, or of 1 if that is larger, because another compiler or processor
+can round differently.
+
+The comparison has its own tests, which CI runs. They need neither a compiler nor a copy of Stan:
+
+```shell
+uv run --locked --group stan python -m unittest
+```
+
 ## NIST posteriors
 
 The script downloads the six [MCMC datasets](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) of NIST, such as
@@ -725,6 +772,52 @@ records and saved draws in new processes and reproduce the reported values bit f
   [`ChainDiagnostics`](../../../src/Axiotypic.Statistics.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses
   another rule. These values check the arithmetic, but not the choice of rule.
 
+The file holds the draws as well as the results, so a port to another language can check the same cases without R or C#.
+Each case has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `operation` | The calculation to check: `rankDiagnostics` or `originalScaleDiagnostics`. |
+| `centering` | `none` for draws as they were made. `eachHalf` if the script has already subtracted the mean of each half of each chain. |
+| `chains` | One array for each chain, with its draws in sampling order. |
+| `rHat` and the effective sample sizes | The results from R. |
+| `tolerances` | The largest absolute difference allowed for each result. |
+
+**Every case holds whole chains, and the operation splits them.** Pass `chains` to the .NET methods as they are. A
+function that expects split chains needs the two halves of each chain instead. The early half is the first ⌊n/2⌋ of the
+n draws, and the late half is the last ⌊n/2⌋. An odd chain therefore leaves out its middle draw. The 65 draws of each
+chain in `ties` test this. `splitAndCentered` also holds whole chains. They are the chains of `split` after the
+centering, so do not center them again.
+
+`rankDiagnostics` is `ChainDiagnostics.EvaluateRanks`. In `posterior`, the results are `rhat`, `ess_bulk` and `ess_tail`:
+
+- **`bulkEffectiveSampleSize`** splits the chains, and then replaces each draw with a normal score. The score is the
+  standard normal quantile of (r − 3/8) / (S + 1/4). Here S is the number of draws left after the split, and r is the
+  rank among them. Tied draws share their average rank.
+- **`rHat`** is the larger of two values. One is the R-hat of those scores. The other uses the distance of each draw
+  from the median, and then splits and scores the distances in the same way.
+- **`tailEffectiveSampleSize`** is the smaller of two sizes. One is for the indicator that a draw is at most the 5%
+  quantile, and the other for the indicator that it is at least the 95% quantile. The indicators are split but not scored.
+- **The median and the quantiles** use every draw, with the middle draw of an odd chain. The quantiles interpolate
+  linearly between ordered draws, as R does by default.
+
+`originalScaleDiagnostics` is `ChainDiagnostics.SplitRHat` for `rHat`, and `ChainDiagnostics.EffectiveSampleSize` for
+`effectiveSampleSize`. It splits the chains and uses the draws without ranks.
+
+Both operations use these formulas on the split values, which are draws, scores or indicators. Each half has m values,
+and S is the number of values in all the halves.
+
+1. W is the mean of the variances of the halves, with divisor m − 1. V is W(m − 1)/m plus the variance of the means of the
+   halves, with divisor one less than the number of halves. R-hat is √(V/W).
+2. C(t) is the mean over the halves of the autocovariance at lag t, with divisor m. The autocorrelation at lag t is
+   1 − (W − C(t))/V, or exactly 1 at lag 0.
+3. Add the autocorrelations in pairs of lags: 0 and 1, then 2 and 3, and so on. Stop at the first pair whose sum is not
+   positive. `rankDiagnostics` also stops when the even lag of a pair is at least m − 5, whatever the sum of the pair.
+4. Lower each sum before the stop to the smallest sum so far. τ is twice their total, minus 1.
+5. Add the autocorrelation at the even lag of the pair at the stop, if it is positive. `rankDiagnostics` adds a negative
+   one too if the sum of the pair is not negative. If `rankDiagnostics` stops at the first pair, τ is 2.
+6. The effective sample size is S divided by the larger of τ and 1/log₁₀(S).
+
 The [Regression guide](../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values)
 says how to install R and the locked packages. Its commands work in this directory too. To check the file, run:
 
@@ -732,8 +825,9 @@ says how to install R and the locked packages. Its commands work in this directo
 Rscript chain_diagnostics.R --check
 ```
 
-The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
-others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+The draws, labels and tolerances must match exactly. The check allows a difference of 5e-14 for R-hat, 5e-13 for a
+sample size on the original scale and 5e-12 for the others. These limits are at most a tenth of the recorded
+tolerances. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
 
 ## Priors set through probabilities
 
@@ -1030,6 +1124,21 @@ Invert the same corrected cumulative sum as above for the limits, with a monoton
 
 The script stops if a step of 0.06 or a range of ±18 moves any value by more than 1e-4, or if a standard deviation of 1
 does not give the values in `replication.csv` within 1e-4.
+
+### Scores of rows that a fit did not see
+
+`held_out_logit.py` gives the log probability of some rows of the original study, given all the other rows. It does this
+for each row and for each group, and for a model with and without the product of age and group. Each coefficient has a
+normal prior with a mean of 0 and a standard deviation of 1. It uses NumPy and SciPy and takes about 30 seconds.
+
+The score of some rows is log p(all rows) − log p(the other rows). Given the line of A, the lines of B and C are
+independent, so each of the two sums is one over the line of A. It multiplies the likelihood of A by that of B and of C,
+each averaged over the prior of its difference from A. The step is 0.04, with the intercept and the slope of A within ±8
+and those of B and C within ±16. The script stops if a step of 0.08 or a range of ±10 moves any score by more than 1e-6.
+
+The totals are −15.155 for the rows and −17.365 for the groups without the product, and −17.401 and −20.238 with it. The
+tests compare `BayesianLogitResult.Score` with these values. An estimate for a row that has no warning must be within
+0.3. The estimates for whole groups have warnings, and a refit without the group must be within 0.15.
 
 ### Check sampling separately
 

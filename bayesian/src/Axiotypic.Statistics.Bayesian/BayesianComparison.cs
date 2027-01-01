@@ -147,6 +147,12 @@ public sealed class BayesianComparison : IContentSource
                 Add(RunIssueCode.EstimateNotComparable,
                     $"The record of '{record.StudyId}' does not say that the draws of '{methodId}' passed their check.{problems}");
             }
+            else if (recipe.Chains == 1)
+            {
+                // Up to version 0.27, the check passed one chain, and the record of such a run still says so.
+                Add(RunIssueCode.EstimateNotComparable,
+                    $"The draws of '{methodId}' for '{record.StudyId}' have only one chain, so nothing shows whether chains from other starts agree.");
+            }
 
             // Someone can record another estimate with the details of BayesianLogit, so check that it is one that BayesianLogit gives.
             var isKnown = effect.Kind == EstimateKind.PosteriorMean && effect.Level == level;
