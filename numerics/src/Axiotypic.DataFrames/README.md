@@ -42,7 +42,8 @@ cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation
 
 A `decimal` series stores ordinary .NET decimals, including zero and both extrema. Use `NaValue<decimal>` when
 a value can be missing. Its default value is NA. Both forms store present decimals unboxed in arrays and spans.
-Reading a present decimal through `SeriesValue` or a frame row boxes it. Use the typed column for repeated calculations.
+Reading a present decimal through `SeriesValue`, which the indexer of a frame row returns, boxes it. Use the typed column
+for repeated calculations, or `row.GetValue<decimal>(0)` for one cell.
 
 ```csharp
 using Axiotypic.DataFrames;
@@ -172,6 +173,50 @@ let missing = (frame.Rows[1][1]).ToNaDateOnly().IsNa // true
 
 Dates sort in calendar order unless an ordered category set specifies another order. Missing dates form a
 group of their own. A missing date never matches another missing date in a join.
+
+### Times and UTC offsets
+
+Read a `DateTime` or `DateTimeOffset` cell with `row.GetValue<T>(columnIndex)` or from the typed column. Both return the
+value as it was stored. The row's indexer returns a `SeriesValue`, which keeps less:
+
+| Column | `row.GetValue<T>(0)` | `row[0]` |
+| --- | --- | --- |
+| `DateTime` | The same ticks and `Kind` | The same ticks, always marked as UTC |
+| `DateTimeOffset` | The same local time and offset | The same instant with an offset of zero |
+
+In this example, the indexer turns a local 09:00 into 09:00 UTC and moves the arrival to the day before.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var opened = Series.Create([new DateTime(2024, 5, 1, 9, 0, 0, DateTimeKind.Local)], "opened");
+var arrived = Series.Create([new DateTimeOffset(2024, 5, 1, 0, 30, 0, TimeSpan.FromHours(1))], "arrived");
+var frame = DataFrame.Create(opened, arrived);
+var row = frame.Rows[0];
+DateTimeKind kind = row.GetValue<DateTime>(0).Kind;             // Local
+DateTimeOffset exact = row.GetValue<DateTimeOffset>(1);         // May 1, 00:30 +01:00
+DateTimeOffset same = frame.Column<DateTimeOffset>("arrived")[0];
+DateTimeOffset shifted = row[1].ToDateTimeOffset();             // April 30, 23:30 +00:00
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+
+let opened = Series.Create([| DateTime(2024, 5, 1, 9, 0, 0, DateTimeKind.Local) |], "opened")
+let arrived = Series.Create([| DateTimeOffset(2024, 5, 1, 0, 30, 0, TimeSpan.FromHours 1.) |], "arrived")
+let frame = DataFrame.Create(opened, arrived)
+let row = frame.Rows[0]
+let kind = row.GetValue<DateTime>(0).Kind // Local
+let exact = row.GetValue<DateTimeOffset>(1) // May 1, 00:30 +01:00
+let same = frame.Column<DateTimeOffset>("arrived")[0]
+let shifted = row[1].ToDateTimeOffset() // April 30, 23:30 +00:00
+```
+
+`GetValue` works for every element type and converts nothing. The type must be the column's own, so a column of
+`NaValue<DateTime>` needs `GetValue<NaValue<DateTime>>`. Another type throws `ArgumentException`, and a position outside
+the row throws `ArgumentOutOfRangeException`. A row of a `DataFrame` reads the columns that the frame holds now. If
+shorter columns have replaced them, it throws `IndexOutOfRangeException`.
 
 ## Data frames
 

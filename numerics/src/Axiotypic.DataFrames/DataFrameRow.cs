@@ -26,9 +26,37 @@ public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
     }
 
     /// <summary>Gets the cell at the given column <paramref name="index"/>.</summary>
+    /// <remarks>
+    /// A <see cref="SeriesValue"/> does not keep everything about a timestamp. A <see cref="DateTime"/> keeps its ticks
+    /// but becomes UTC, whatever its <see cref="DateTime.Kind"/>, so a local 09:00 becomes 09:00 UTC. A
+    /// <see cref="DateTimeOffset"/> keeps its instant but its offset becomes zero, which can change the date. The same
+    /// applies to <see cref="NaValue{T}"/> over either type. Use <see cref="GetValue{T}"/> to read the stored value.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The frame has no column at <paramref name="index"/>.</exception>
     public SeriesValue this[int index] => _df is null
         ? throw new ArgumentOutOfRangeException(nameof(index))
         : _df[index].GetValue(_rowIndex);
+
+    /// <summary>Gets the value that the column at <paramref name="columnIndex"/> stores for this row, unchanged.</summary>
+    /// <typeparam name="T">
+    /// The element type of the column. It must match exactly, because nothing is converted. A column that allows NA needs
+    /// its wrapper, such as <see cref="NaValue{T}"/> over <see cref="DateTime"/>.
+    /// </typeparam>
+    /// <param name="columnIndex">The zero-based position of the column.</param>
+    /// <remarks>
+    /// This returns the same value as the typed column, so a <see cref="DateTime"/> keeps its <see cref="DateTime.Kind"/>
+    /// and a <see cref="DateTimeOffset"/> keeps its offset. It reads the column that is at this position now,
+    /// even if the frame has replaced the one that was there when the row was made.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The frame has no column at <paramref name="columnIndex"/>.</exception>
+    /// <exception cref="ArgumentException">The column does not hold elements of type <typeparamref name="T"/>.</exception>
+    /// <exception cref="IndexOutOfRangeException">Shorter columns have replaced the ones that held the row.</exception>
+    public T GetValue<T>(int columnIndex) where T : IEquatable<T>
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(columnIndex, Count);
+        return DataFrameExtensions.RequireColumn<T>(_df[columnIndex], columnIndex, nameof(columnIndex))[_rowIndex];
+    }
 
     /// <summary>Gets the number of cells (columns) in the row.</summary>
     public int Count => _df?.Count ?? 0;
