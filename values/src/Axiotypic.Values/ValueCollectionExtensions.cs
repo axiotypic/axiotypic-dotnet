@@ -10,8 +10,9 @@ namespace Axiotypic.Values;
 /// Extension methods over collections of <see cref="IValue{TValue, T}"/> instances.
 /// </summary>
 /// <remarks>
-/// The sums and averages accept only wrappers with a <c>+</c> operator, because adding values such as identifiers means
-/// nothing. They add the underlying values in a checked context and do not call the wrapper's operator.
+/// The sums and averages accept only wrappers that implement <see cref="IAdditionOperators{TSelf, TOther, TResult}"/>,
+/// because adding values such as identifiers means nothing. They add the underlying values in a checked context and do not
+/// call the wrapper's operator.
 /// </remarks>
 public static class ValueCollectionExtensions
 {

@@ -16,9 +16,13 @@ public class GenericContractTests
     [Fact]
     public void Parsing_reaches_the_parser_of_the_type()
     {
-        Assert.Equal(new Points(7), Parse<Points>("7 pt"));
+        // Points trims a string and does not trim a span, so this text shows which parser ran.
+        Assert.Equal(new Points(7), Parse<Points>(" 7 pt "));
+        Assert.Equal(new Points(7), ParseWrapper<Points, int>(" 7 pt "));
+        Assert.Equal(new Points(7), ValueParser.Parse<Points>(" 7 pt ", CultureInfo.InvariantCulture));
+        Assert.Throws<FormatException>(() => ParseSpan<Points>(" 7 pt "));
         Assert.Equal(new Points(7), ParseSpan<Points>("7 pt"));
-        Assert.Equal(new Points(7), ParseWrapper<Points, int>("7 pt"));
+
         Assert.Throws<FormatException>(() => Parse<Points>("7"));
         Assert.Throws<FormatException>(() => ParseSpan<Points>("7"));
         Assert.Throws<FormatException>(() => ParseWrapper<Points, int>("7"));
@@ -29,6 +33,28 @@ public class GenericContractTests
 
         // The underlying int accepts zero, and the wrapper does not.
         Assert.Throws<FormatException>(() => Parse<OneBasedIndex>("0"));
+    }
+
+    // C# prefers the methods of ISpanParsable to those of IParsable, which it inherits, and a string converts to a span. The
+    // README tells callers to call the string parser through IParsable or ValueParser instead.
+    [Fact]
+    public void A_string_reaches_the_span_parser_if_a_method_requires_IValue()
+    {
+        Assert.Equal(new Points(7), ParseDirectly<Points, int>("7 pt"));
+        Assert.Throws<FormatException>(() => ParseDirectly<Points, int>(" 7 pt "));
+        Assert.False(TryParseDirectly<Points, int>(" 7 pt "));
+        Assert.True(ValueParser.TryParse<Points>(" 7 pt ", CultureInfo.InvariantCulture, out var points));
+        Assert.Equal(new Points(7), points);
+
+        static TValue ParseDirectly<TValue, T>(string text)
+            where TValue : struct, IValue<TValue, T>
+            where T : IEquatable<T>
+            => TValue.Parse(text, CultureInfo.InvariantCulture);
+
+        static bool TryParseDirectly<TValue, T>(string text)
+            where TValue : struct, IValue<TValue, T>
+            where T : IEquatable<T>
+            => TValue.TryParse(text, CultureInfo.InvariantCulture, out _);
     }
 
     [Fact]
@@ -123,7 +149,7 @@ public class GenericContractTests
     private static TValue ParseWrapper<TValue, T>(string text)
         where TValue : struct, IValue<TValue, T>
         where T : IEquatable<T>
-        => TValue.Parse(text, CultureInfo.InvariantCulture);
+        => Parse<TValue>(text);
 
     private static string Format<T>(T value, string? format) where T : IFormattable =>
         value.ToString(format, CultureInfo.InvariantCulture);
@@ -140,7 +166,8 @@ public class GenericContractTests
         where T : IEquatable<T>
         => value.ToString(format, CultureInfo.InvariantCulture);
 
-    // Stands for a type in another library. Its text differs from that of the underlying int, and it supports addition only.
+    // Stands for a type in another library. Its text differs from that of the underlying int, its string parser trims and its
+    // span parser does not, and it supports addition only.
     private readonly record struct Points(int Amount) : IValue<Points, int>, IAdditionOperators<Points, Points, Points>
     {
         private const string Unit = " pt";
@@ -161,10 +188,10 @@ public class GenericContractTests
 
         static explicit ITryConvertibleFrom<Points, int>.operator Points(int value) => new(value);
 
-        static Points IParsable<Points>.Parse(string s, IFormatProvider? provider) => Read(s, provider);
+        static Points IParsable<Points>.Parse(string s, IFormatProvider? provider) => Read(s.Trim(), provider);
 
         static bool IParsable<Points>.TryParse(string? s, IFormatProvider? provider, out Points result) =>
-            TryRead(s, provider, out result);
+            TryRead(s?.Trim(), provider, out result);
 
         static Points ISpanParsable<Points>.Parse(ReadOnlySpan<char> s, IFormatProvider? provider) => Read(s, provider);
 

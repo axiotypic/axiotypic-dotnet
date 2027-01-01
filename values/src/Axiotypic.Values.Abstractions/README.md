@@ -22,7 +22,8 @@ explicitly.
 
 | To do this | Require | Generated wrappers that have it |
 | --- | --- | --- |
-| Parse a string or a span | `IParsable<T>` or `ISpanParsable<T>` | All |
+| Parse a string | `IParsable<T>` | All |
+| Parse a span | `ISpanParsable<T>` | All |
 | Format as a string or into a span | `IFormattable` or `ISpanFormattable` | All |
 | Test for equality | `IEquatable<T>` | All |
 | Put in order | `IComparable<T>` | `[ComparableValue]`, `[AddableValue]` and `[DivisibleValue]` |
@@ -32,6 +33,12 @@ explicitly.
 | List every valid value | `IEnumeratedValue<T>` | Those that declare it |
 
 `IValue<TSelf, T>` includes parsing, formatting and equality, so a method that requires it needs nothing more for those.
+
+In C#, a method that requires `IValue<TSelf, T>` or `ISpanParsable<T>` calls the span parser, even if the text is a
+string. C# prefers the `Parse` and `TryParse` that `ISpanParsable<T>` declares to those that `IParsable<T>` declares, and
+a string converts to a span. The result differs only for a type whose two parsers differ, such as one that trims only
+strings. To call the string parser, use a method that requires only `IParsable<T>`, such as `Parse` below or
+`ValueParser.Parse<T>(text, provider)`. F# calls the string parser.
 
 For negation, do not require `IUnaryNegationOperators<T, T>`. Wrappers around unsigned types have that operator too, and
 it throws `OverflowException` for every value except zero.
@@ -85,8 +92,10 @@ Each one includes those above it. All four require `T` to implement `ISpanFormat
 `IEqualityOperators<T, T, bool>`. `Guid`, `TimeSpan` and the date and time types do not implement the last one, so you
 have to write a wrapper around them by hand with `IValue<TSelf, T>`.
 
-`Sum`, `SumPrimitives` and `AveragePrimitives` in `Axiotypic.Values` need only `IValue<TSelf, T>` and `+`, so they also
-accept a type of your own that has no other operator.
+`Sum`, `SumPrimitives` and `AveragePrimitives` in `Axiotypic.Values` do not need `IAddableValue<TSelf, T>`. The wrapper
+must implement `IValue<TSelf, T>` and `IAdditionOperators<TSelf, TSelf, TSelf>`, and `T` must be a struct that implements
+`INumber<T>`. If you write a wrapper by hand, declare `IAdditionOperators<TSelf, TSelf, TSelf>` on it, because a public
+`+` operator is not enough. It needs no other operator.
 
 ### Update code written for version 0.27.0
 
@@ -99,11 +108,16 @@ the formatter that the type implements, and the static `Parse` and `TryParse` al
 | A generated struct that declares one of the five | Nothing. Delete it, because the interface for the generator already covers it. |
 | A hand-written struct that declares one of the five | `IValue<TSelf, T>` |
 | `where T : struct, IParsableValue<T, int>` | `where T : IParsable<T>`, or `where T : struct, IValue<T, int>` if the method also uses the underlying value |
-| `IParsableValue<Code, int>.Parse(text, provider)` | `Code.Parse(text, provider)`, or `T.Parse(text, provider)` in generic code |
+| `IParsableValue<Code, int>.Parse(text, provider)` | `Code.Parse(text, provider)`, if `Code` has a public `Parse` |
+| The same call, if `Code` implements `Parse` explicitly | `Parse<Code>(text)` with the C# method above, or `ValueParser.Parse<Code>(text, provider)`, which calls the `TryParse` of `Code` |
 | The same call, if it must skip the type's own parser | `ValueParser.TryParseUnderlying<Code, int>(text, provider, out var code)` |
 
 - **Formatting** now always gives the text that the type writes. This differs only for a type that implements
   `IFormattable.ToString` or `ISpanFormattable.TryFormat` explicitly.
-- **Parsing** with the `Parse` of a generated wrapper throws `FormatException` if the wrapper rejects the value. The
-  removed helpers threw `ArgumentOutOfRangeException`.
+- **Parsing a string in a C# method** that requires `IParsableValue<T, int>` called the span parser. It still does if you
+  change the constraint to `IValue<T, int>`. If you change it to `IParsable<T>`, it calls the string parser.
+- **Exceptions** differ for a generated wrapper. The `Parse` that the generator writes throws `FormatException` for all
+  text that the wrapper does not accept. The removed helpers threw `OverflowException` if the number did not fit the
+  underlying type, such as `"2147483648"` for `int`. They threw `ArgumentOutOfRangeException` if it did fit and the
+  wrapper rejected it, such as `"0"` for a wrapper that accepts only positive numbers.
 - **Compiled code** that names one of the five throws `TypeLoadException`. Rebuild it.
