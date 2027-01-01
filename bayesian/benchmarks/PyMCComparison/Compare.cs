@@ -80,7 +80,7 @@ static void Once(string name, string path, int seed, Settings settings)
 {
     var model = Models.Build(name, JsonElement.Parse(File.ReadAllText(path)).GetProperty(name)).Compile();
     var fit = model.Sample(AxiotypicEngine.Options(seed, settings));
-    Console.WriteLine(fit[model.Parameters[0].Name].Summary().Mean);
+    Console.WriteLine(fit[model.Parameters[0].Name].Summary(0).Mean);
 }
 
 static int Run(string directory, string file, Selection selection, int repeats, bool python)
