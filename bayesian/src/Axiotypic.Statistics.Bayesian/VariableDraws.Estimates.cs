@@ -81,5 +81,5 @@ public sealed partial class VariableDraws
 
     // The first element of a vector must not pass for an estimate of the whole variable.
     private int OnlyElement() => Length == 1 ? 0 : throw new InvalidOperationException(
-        $"'{Name}' has {Length} elements. Give the position of one, or call Summaries() for all of them.");
+        $"'{Name}' has {Length} elements. Give the position of one.");
 }

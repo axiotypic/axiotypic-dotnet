@@ -23,6 +23,8 @@ public sealed class QuantityTests
         // All but two weights are too small for a double and round to zero.
         ["extremeWeights"] = () => Fit().Reweight(
             draw => draw is { Chain: 1, Draw: 2 } ? 0 : draw is { Chain: 1, Draw: 5 } ? -1 : -2000, smooth: false, Token),
+        ["tiedWeights"] = () => TwoAndSix(0),
+        ["nearlyTiedWeights"] = () => TwoAndSix(-2e-12),
         ["reloadedWeights"] = () => Reload(Weighted()),
         // The first draw has no weight, so it has no value for the new parameters.
         ["expanded"] = () => Expand(Weighted()).Updated,
@@ -35,7 +37,10 @@ public sealed class QuantityTests
     };
 
     private static readonly string[] s_weightedKinds =
-        ["weighted", "equallyWeighted", "extremeWeights", "reloadedWeights", "expanded", "imported", "weightedMeans", "simulated"];
+    [
+        "weighted", "equallyWeighted", "extremeWeights", "tiedWeights", "nearlyTiedWeights", "reloadedWeights", "expanded",
+        "imported", "weightedMeans", "simulated",
+    ];
 
     public static TheoryData<string> Kinds => [.. s_kinds.Keys];
 
@@ -119,11 +124,30 @@ public sealed class QuantityTests
                 Assert.Equal(variance, q.StandardDeviation() * q.StandardDeviation(), tolerance * (1 + Math.Sqrt(variance)));
             }
 
-            var total = 0.0;
-            var median = weighted ? rows.First(row => (total += row.Weight) >= 0.5 - 1e-12).Value
+            // The weights are rounded, so their sum can fall one step short of a half.
+            var total = new CompensatedSum();
+            var median = weighted ? rows.First(row => Math.BitIncrement(Add(row.Weight)) >= 0.5).Value
                 : (rows[(rows.Length - 1) / 2].Value + rows[rows.Length / 2].Value) / 2;
             Assert.Equal(median, q.Median(), tolerance);
+
+            double Add(double weight)
+            {
+                total.Add(weight);
+                return total.Value;
+            }
         }
+    }
+
+    // With equal weights the value 2 already holds half of the total. In the second case it holds 0.4999999999995, so only
+    // the value 6 takes the sum past a half.
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(-2e-12, 6)]
+    public void TheWeightedMedianNeedsHalfOfTheWeight(double logWeightOfTwo, double expected)
+    {
+        var value = TwoAndSix(logWeightOfTwo)["value"];
+        Assert.Equal(expected, value.Median());
+        Assert.Equal(expected, value.Quantile(0.5));
     }
 
     // The mean is 0.75 * 2 + 0.25 * 6 = 3, and the variance is 0.75 * 1 + 0.25 * 9 = 3. The first value already holds more
@@ -131,16 +155,9 @@ public sealed class QuantityTests
     [Fact]
     public void ValuesTwoAndSixWithWeightsThreeAndOneHaveMeanThree()
     {
-        var model = new Model();
-        model.Parameter("x", new Normal(0, 1));
-        var prior = model.SamplePrior(2, 1, Token);
-        var x = prior["x"].Draws();
-        var batch = prior.Reweight(draw => draw.Draw == 0 ? Math.Log(3) : 0, smooth: false, Token).BeginUpdate();
-        batch.Deterministic("value", 2 + (4 * (batch.Fitted("x") - x[0]) / (x[1] - x[0])));
-        var updated = batch.Update(cancellationToken: Token);
+        var updated = TwoAndSix(Math.Log(3));
         var value = updated["value"];
 
-        Assert.False(prior.HasImportanceWeights);
         Assert.True(updated.HasImportanceWeights);
         Assert.Equal(3, value.Mean(), 1e-12);
         Assert.Equal(Math.Sqrt(3), value.StandardDeviation(), 1e-12);
@@ -179,8 +196,8 @@ public sealed class QuantityTests
         var theta = Declare().SamplePrior(5, 1, Token)["theta"];
         foreach (var estimate in new Func<double>[] { theta.Mean, theta.StandardDeviation, theta.Median })
         {
-            Assert.StartsWith("'theta' has 3 elements.", Assert.Throws<InvalidOperationException>(() => estimate()).Message,
-                StringComparison.Ordinal);
+            Assert.Equal("'theta' has 3 elements. Give the position of one.",
+                Assert.Throws<InvalidOperationException>(() => estimate()).Message);
         }
 
         foreach (var estimate in new Func<int, double>[] { theta.Mean, theta.StandardDeviation, theta.Median })
@@ -296,6 +313,18 @@ public sealed class QuantityTests
         model.Deterministic("double", 2 * theta, school);
         model.Observe("y", new Normal(theta + Functions.Sum(shift), 1), [0.4, -0.7, 0.2]);
         return model;
+    }
+
+    // The values 2 and 6, where 6 has the log weight 0 before the weights are scaled to add up to one.
+    private static UpdatedPosterior TwoAndSix(double logWeightOfTwo)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var prior = model.SamplePrior(2, 1, Token);
+        var x = prior["x"].Draws();
+        var batch = prior.Reweight(draw => draw.Draw == 0 ? logWeightOfTwo : 0, smooth: false, Token).BeginUpdate();
+        batch.Deterministic("value", 2 + (4 * (batch.Fitted("x") - x[0]) / (x[1] - x[0])));
+        return batch.Update(cancellationToken: Token);
     }
 
     private static Posterior Fit() => Fit(Declare());
