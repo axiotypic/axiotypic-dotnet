@@ -237,6 +237,10 @@ sample. The title, color override and opacity must agree. A line width, a marker
 agree between the layers that can use them. A choice that repeats the default of the series agrees with it. A layer
 without a title has no entry and [takes no style](#style-a-layer). Pass `false` to restore local legends.
 
+An untitled layer used to move the series after it on to the next style, and no longer does. A shared legend that worked
+before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
+that setting, or repeat it in every panel that draws the series.
+
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
 
@@ -1259,6 +1263,11 @@ above is in the order of these six styles. They let a reader match a mark to its
 A layer without a title has no name to match, so it takes a color and no style. Its lines are solid, its points are
 discs and its fills are plain, unless you set them. The layers after it move on to the next color but not to the next
 style. Two untitled layers of one kind then differ only in color. If a reader must tell them apart, give them titles.
+
+There are six colors, so the seventh layer has the first color again. If six untitled lines come before a line with a
+title, that line and the first one are both solid and have the same color. The sample in the legend then matches both,
+and layout does not report it. Give a title to each line that a reader must tell apart, or set a style on the titled
+line, such as `WithDashes(LineDashes.Dashed)`.
 
 To keep a style when you add or remove a series, set it. This tells a plan from its measurements without color:
 
