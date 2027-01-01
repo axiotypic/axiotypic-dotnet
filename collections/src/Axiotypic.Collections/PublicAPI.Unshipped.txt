@@ -1,4 +1,14 @@
 #nullable enable
+*REMOVED*Axiotypic.Collections.Memory.ArrayBuilder
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.Buffer.get -> System.ReadOnlySpan<T>
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.BufferAllocated.get -> bool
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ToMemory() -> System.Memory<T>
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ToReadOnlyMemory() -> System.ReadOnlyMemory<T>
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange(scoped System.ReadOnlySpan<T> items) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange(T[]! items) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange<TItem>(TItem[]! items) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.DrainToMemory() -> System.Memory<T>
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.WrittenSpan.get -> System.ReadOnlySpan<T>
 *REMOVED*Axiotypic.Collections.Generic.ListCollection<T>.Contains(T item, System.Collections.Generic.IEqualityComparer<T>! comparer) -> bool
 *REMOVED*Axiotypic.Collections.Generic.ListCollection<T>.ListCollection(int count) -> void
 *REMOVED*Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(bool isReadOnly) -> void
