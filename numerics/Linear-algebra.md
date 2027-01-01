@@ -33,6 +33,55 @@ Matrix.Gram(x, square); // XᵀX = [[35, 44], [44, 56]]
 Matrix.SymmetricRankK(x, square, alpha: -1, beta: 1); // XᵀX − XᵀX
 ```
 
+### Multiply matrices or their elements
+
+`Matrix.Multiply` is always the matrix product, which sums over the inner dimension. `MultiplyElementwise` multiplies
+the elements in the same position of two matrices with the same shape. It is also called the Hadamard product.
+
+| Operation | NumPy | R | Axiotypic |
+| --- | --- | --- | --- |
+| Matrix product | `a @ b` | `a %*% b` | `Matrix.Multiply(x, y, product)` on tensor views |
+| Element-wise product | `a * b` | `a * b` | `a.MultiplyElementwise(b)` |
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+var a = new NumericMatrix<double>([1, 2, 3, 4], 2, 2);
+
+var x = a.AsReadOnlyTensorSpan();
+var product = new NumericMatrix<double>(2, 2);
+Matrix.Multiply(x, x, product.AsTensorSpan()); // rows [7, 10] and [15, 22]
+
+NumericMatrix<double> elements = a.MultiplyElementwise(a); // rows [1, 4] and [9, 16]
+```
+
+```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
+let a = NumericMatrix [| [| 1.0; 2.0 |]; [| 3.0; 4.0 |] |]
+
+let product =
+    let x = a.AsReadOnlyTensorSpan()
+    let result = NumericMatrix<float>(a.RowCount, a.ColumnCount)
+    let destination = result.AsTensorSpan()
+    Matrix.Multiply(&x, &x, &destination)
+    result // rows [7, 10] and [15, 22]
+
+let elements = a.MultiplyElementwise a // rows [1, 4] and [9, 16]
+```
+
+`Matrix.Multiply` and the factorizations take a tensor view and not a matrix, so the code shows where a matrix with
+padded rows needs a decision. `AsReadOnlyTensorSpan()` shares the storage and throws if the rows are padded. Copy such a
+matrix with `ToArray()` first, or view its storage with a strided tensor.
+
+`a.Add(b)` and `a.MultiplyElementwise(b)` take writable and read-only matrices, with or without padding, and return a new
+matrix. To reuse a matrix for the result, call `Matrix.Add(a, b, destination)` or
+`Matrix.MultiplyElementwise(a, b, destination)`. The destination can be one of the inputs, but it cannot overlap one in
+any other way. If an input is writable, F# needs the element type, as in
+`Matrix.MultiplyElementwise<float>(a, b, destination)`.
+
+### Symmetric products
+
 `Matrix.Gram` computes XᵀX by default. Set `transpose: true` for XXᵀ. `Matrix.SymmetricRankK` scales the
 same product by α and adds β times the old symmetric matrix. It reads only the selected triangle of the old
 values (lower by default) and writes both triangles with identical off-diagonal entries. For general AᵀB use

@@ -114,11 +114,20 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
 
     /// <summary>Adds <paramref name="other"/> to this matrix and returns a new matrix containing the result.</summary>
     /// <exception cref="ArgumentException">The matrices have different dimensions.</exception>
-    public NumericMatrix<T> Add(NumericMatrix<T> other)
+    public NumericMatrix<T> Add(NumericMatrix<T> other) =>
+        MatrixExtensions.Add(this, (ReadOnlyNumericMatrix<T>)other);
+
+    /// <summary>
+    /// Multiplies each element of this matrix by the element of <paramref name="other"/> in the same position and returns
+    /// a new matrix containing the results. This is the Hadamard product, not the matrix product.
+    /// </summary>
+    /// <remarks>To write to a matrix that you supply, use <see cref="Matrix.MultiplyElementwise"/>.</remarks>
+    /// <exception cref="ArgumentException">The matrices have different dimensions.</exception>
+    public NumericMatrix<T> MultiplyElementwise(ReadOnlyNumericMatrix<T> other)
     {
         GuardMatrix.EnsureSameDimensions(Span, other.Span, nameof(other));
         var destination = new NumericMatrix<T>(RowCount, ColumnCount);
-        Matrix.Add(this, other, destination);
+        Matrix.MultiplyElementwise(this, other, destination);
         return destination;
     }
 

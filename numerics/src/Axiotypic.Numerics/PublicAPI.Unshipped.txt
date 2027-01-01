@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>.MultiplyElementwise(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> other) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
+Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T>.MultiplyElementwise(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> other) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 Axiotypic.Numerics.LinearAlgebra.SparseLeastSquares
 Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult
 Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult.Coefficients.get -> System.ReadOnlySpan<double>
@@ -32,6 +34,9 @@ Axiotypic.Numerics.RandomNumbers.SobolSequence.NextIndex.get -> long
 Axiotypic.Numerics.RandomNumbers.SobolSequence.SobolSequence(int dimension, long startIndex = 0) -> void
 const Axiotypic.Numerics.RandomNumbers.SobolSequence.MaxDimension = 64 -> int
 const Axiotypic.Numerics.RandomNumbers.SobolSequence.PointCount = 9007199254740992 -> long
+static Axiotypic.Numerics.LinearAlgebra.Matrix.MultiplyElementwise<T>(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> x, Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> y, Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T> destination) -> void
+static Axiotypic.Numerics.LinearAlgebra.MatrixExtensions.Add<T>(this Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T> matrix, Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> other) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
+static Axiotypic.Numerics.LinearAlgebra.MatrixExtensions.Add<T>(this Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> matrix, Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> other) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 static Axiotypic.Numerics.LinearAlgebra.SparseLeastSquares.Solve(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! design, System.ReadOnlySpan<double> response, double designTolerance = 1E-10, double responseTolerance = 1E-10, int maxIterations = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.LinearAlgebra.SparseLeastSquaresResult!
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualFunction! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualFunction! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? options) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
