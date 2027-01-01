@@ -72,6 +72,7 @@ public sealed class SamplingCheck : IContentSource
                 _unavailable.Add(new(diagnostic, refusal));
             }
 
+            cancellation.Check();
             return;
         }
 
@@ -84,6 +85,8 @@ public sealed class SamplingCheck : IContentSource
             CheckImport(fit.Import!, options, cancellation);
         }
 
+        // Listing the quantities for the first time makes an object for each one.
+        cancellation.Check();
         CheckQuantities(fit, options, prediction, cancellation);
         cancellation.Check();
     }
@@ -163,7 +166,7 @@ public sealed class SamplingCheck : IContentSource
 
         for (var chain = 0; chain < sampler.Options.Chains; chain++)
         {
-            cancellation.Check();
+            cancellation.Start(SummaryPhase.Chains);
             var divergences = 0;
             var hits = 0;
             foreach (ref readonly var record in sampler.Statistics(chain))
@@ -202,7 +205,7 @@ public sealed class SamplingCheck : IContentSource
         _unavailable.Add(new(Ebfmi, "NetMC did not record the energy of each draw."));
         for (var chain = 0; chain < import.Chains; chain++)
         {
-            cancellation.Check();
+            cancellation.Start(SummaryPhase.Chains);
             var divergences = 0;
             foreach (ref readonly var record in import.Statistics(chain))
             {

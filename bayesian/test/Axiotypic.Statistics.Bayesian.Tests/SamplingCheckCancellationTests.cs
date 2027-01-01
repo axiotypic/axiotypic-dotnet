@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using static Axiotypic.Statistics.Bayesian.SummaryPhase;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -72,18 +73,64 @@ public sealed class SamplingCheckCancellationTests
     [InlineData(true)]
     public void AStopInTheFirstQuantityPreventsEveryLaterStepAndLeavesTheFitReadyForARetry(bool one)
     {
-        var fit = TwoQuantities().Sample(s_short, cancellationToken: Token);
+        // With one chain, each phase starts once before the second quantity.
+        var fit = TwoQuantities().Sample(s_short with { Chains = 1 }, cancellationToken: Token);
         fit = one ? fit.Keep("x") : fit;
         Assert.Equal(one ? 1 : 2, fit.Quantities.Count);
         var before = fit.Quantities.SelectMany(quantity => quantity.Draws()).ToArray();
         var expected = Describe(fit.CheckSampling(null, Token));
 
         SummaryCancellationTests.CheckStops(cancellation => fit.CheckSamplingCore(null, cancellation),
-            [Setup, Quantity, PrepareRanks, SortRanks, LowerTail, UpperTail, Scores, Bulk, Fold, Folded]);
+            [Setup, Chains, Quantity, PrepareRanks, SortRanks, LowerTail, UpperTail, Scores, Bulk, Fold, Folded]);
 
         AssertSame(expected, fit.CheckSampling(null, Token));
         Assert.Equal(before, fit.Quantities.SelectMany(quantity => quantity.Draws()));
     }
+
+    [Fact]
+    public void AStopDuringSetupIsSeenEvenWhenTheDrawsCannotBeChecked()
+    {
+        ParameterDraws[] sources =
+            [TwoQuantities().SamplePrior(20, 1, Token), NetMCImportTests.Import("weighted"), NetMCImportTests.Import("moved")];
+        Assert.All(sources, draws =>
+        {
+            Assert.Equal(6, draws.CheckSampling(null, Token).Unavailable.Count);
+            SummaryCancellationTests.CheckStops(cancellation => draws.CheckSamplingCore(null, cancellation), [Setup]);
+        });
+    }
+
+    // A fit lists its quantities when something first asks for them, and a large fit has many.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStopInAnyChainPreventsTheNextOneAndTheListOfQuantities(bool imported)
+    {
+        ParameterDraws fit = imported ? NetMCImportTests.Import("original") : TwoQuantities().Sample(s_short, cancellationToken: Token);
+        Assert.True(fit.Chains > 1);
+        for (var last = 1; last <= fit.Chains; last++)
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            var phases = new List<SummaryPhase>();
+            var cancellation = new SummaryCancellation(stop.Token, phase =>
+            {
+                phases.Add(phase);
+                if (phases.Count == last + 1)
+                {
+                    stop.Cancel();
+                }
+            });
+            var error = Assert.Throws<OperationCanceledException>(() => fit.CheckSamplingCore(null, cancellation));
+            Assert.Equal(stop.Token, error.CancellationToken);
+            Assert.Equal([Setup, .. Enumerable.Repeat(Chains, last)], phases);
+            Assert.Null(ListedQuantities(fit));
+        }
+
+        fit.CheckSampling(null, Token);
+        Assert.NotNull(ListedQuantities(fit));
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_quantities")]
+    private static safe extern ref IReadOnlyList<ElementDraws>? ListedQuantities(DrawSet draws);
 
     [Fact]
     public void AnUncanceledCheckRanksEachQuantityOnce()
@@ -92,7 +139,7 @@ public sealed class SamplingCheckCancellationTests
         var phases = new List<SummaryPhase>();
         fit.CheckSamplingCore(null, new SummaryCancellation(Token, phases.Add));
         SummaryPhase[] quantity = [Quantity, PrepareRanks, SortRanks, LowerTail, UpperTail, Scores, Bulk, Fold, Folded];
-        Assert.Equal([Setup, .. quantity, .. quantity], phases);
+        Assert.Equal([Setup, Chains, Chains, .. quantity, .. quantity], phases);
     }
 
     [Fact]
@@ -110,7 +157,7 @@ public sealed class SamplingCheckCancellationTests
                 stop.Cancel();
             }
         }) is not null, stop.Token);
-        Assert.Equal([Setup, Quantity, PrepareRanks, SortRanks], phases);
+        Assert.Equal([Setup, Chains, Chains, Quantity, PrepareRanks, SortRanks], phases);
         Assert.Equal(RefitStatus.Canceled, job.Status);
         Assert.Null(job.Check);
         Assert.Equal(stop.Token, Assert.IsType<OperationCanceledException>(job.Failure).CancellationToken);

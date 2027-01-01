@@ -195,7 +195,14 @@ let ``A sampling check takes a token, stops while ranking and can then run again
     Assert.Equal(stop.Token, during.CancellationToken)
 
     Assert.Equal<SummaryPhase>(
-        [ SummaryPhase.Setup; SummaryPhase.Quantity; SummaryPhase.PrepareRanks; SummaryPhase.SortRanks ],
+        [
+            SummaryPhase.Setup
+            SummaryPhase.Chains
+            SummaryPhase.Chains
+            SummaryPhase.Quantity
+            SummaryPhase.PrepareRanks
+            SummaryPhase.SortRanks
+        ],
         started
     )
 
