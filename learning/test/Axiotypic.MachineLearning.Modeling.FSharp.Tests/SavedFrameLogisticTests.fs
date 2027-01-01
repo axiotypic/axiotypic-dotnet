@@ -4,7 +4,6 @@
 module Axiotypic.MachineLearning.Modeling.FSharp.Tests.SavedFrameLogisticTests
 
 open System
-open System.Diagnostics
 open System.IO
 open Axiotypic.DataFrames
 open Axiotypic.MachineLearning
@@ -145,35 +144,6 @@ let ExchangeScaled () =
         Assert.Equal(rule, loaded.LabelRule)
         Assert.Equal<byte>(File.ReadAllBytes(path + name + ".bits"), outputs loaded)
 
-let private run (project: string) (variable: string) (path: string) =
-    task {
-        let directory =
-            AppContext.BaseDirectory.Replace(
-                "Axiotypic.MachineLearning.Modeling.FSharp.Tests",
-                project,
-                StringComparison.Ordinal
-            )
-
-        let start =
-            ProcessStartInfo(
-                "dotnet",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            )
-
-        start.Environment[variable] <- path
-        start.ArgumentList.Add(Path.Combine(directory, project + ".dll"))
-        start.ArgumentList.Add "--filter-method"
-        start.ArgumentList.Add "*.SavedFrameLogisticTests.Exchange*"
-        use child = nonNull (Process.Start start)
-        let errors = child.StandardError.ReadToEndAsync()
-        let! output = child.StandardOutput.ReadToEndAsync()
-        let! errors = errors
-        do! child.WaitForExitAsync()
-        Assert.True((child.ExitCode = 0), $"{project} {variable} exited with {child.ExitCode}\n{output}\n{errors}")
-    }
-
 [<Theory>]
 [<Trait("Tier", "Functional")>]
 [<InlineData("Axiotypic.MachineLearning.Modeling.Tests", "Axiotypic.MachineLearning.Modeling.FSharp.Tests")>]
@@ -183,8 +153,8 @@ let BothLanguagesPreserveAllThreeOutputsInANewProcess (writer: string) (reader: 
         let folder = Directory.CreateTempSubdirectory "axiotypic-frame-"
         try
             let path = Path.Combine(folder.FullName, "visits.model")
-            do! run writer "AXIOTYPIC_FRAME_WRITE" path
-            do! run reader "AXIOTYPIC_FRAME_READ" path
+            do! FrameExchange.run "SavedFrameLogisticTests" writer "AXIOTYPIC_FRAME_WRITE" path
+            do! FrameExchange.run "SavedFrameLogisticTests" reader "AXIOTYPIC_FRAME_READ" path
         finally
             folder.Delete true
     }

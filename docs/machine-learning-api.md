@@ -309,7 +309,8 @@ public interface IMulticlassClassificationModel
   kind of plan. `CrossValidate` for two labels has an overload without options. With it, an F# function that gives no
   type for its plan, data or target still infers the ones for two labels. If the call also passes options, a split key or
   a cancellation token, F# 11 needs the type of the plan or the target. The type of the data does not help, because both
-  methods take the same one.
+  methods take the same one. The fitted type saves to
+  [a format of its own](saved-files.md#the-fields-of-a-frame-predictor).
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
   for ties. The format for two labels did not change.
