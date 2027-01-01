@@ -292,9 +292,7 @@ internal sealed partial class MixedModelSolver
             // A single size has a ladder of its own, which already covers it.
             if (useSeveralStarts && _design.ParameterCount > 1)
             {
-                units.CopyTo(scales, 0);
-                (double[] Start, double Value)[] points =
-                    [.. _design.Spread().Select(start => _design.ChooseSigns(start, point => At(point).Value))];
+                (double[] Start, double Value)[] points = [.. _design.Spread().Select(start => _design.ChooseSigns(start, ValueAt))];
                 foreach (var (start, _) in points.Where(next => double.IsFinite(next.Value)).OrderBy(next => next.Value).Take(SpreadClimbs))
                 {
                     yield return Climb(start);
@@ -318,13 +316,15 @@ internal sealed partial class MixedModelSolver
         // strong correlation or with different sizes. So also climb from fixed points of both kinds. The climbs from correlated points
         // take long with many rows, so make them only if the variance of the residuals is clearly too large.
         IEnumerable<Peak> ClimbWidely(Peak first, bool correlated) =>
-            ClimbLadders().Concat((correlated ? _design.Correlated() : []).Select(start => Climb(start)))
+            ClimbLadders().Concat((correlated ? _design.Correlated(ValueAt) : []).Select(start => Climb(start)))
                 .Concat(_design.Unequal().Where(start => !first.Found || IsNear(start, first)).Select(start => Climb(start)));
 
-        bool IsNear(double[] start, Peak peak)
+        bool IsNear(double[] start, Peak peak) => ValueAt(start) < peak.Value + NearbyLikelihood;
+
+        double ValueAt(double[] start)
         {
             units.CopyTo(scales, 0);
-            return At(start).Value < peak.Value + NearbyLikelihood;
+            return At(start).Value;
         }
 
         // A climb never ends at a lower likelihood than it starts from. But its steps can be long, so it can cross a low point to a
