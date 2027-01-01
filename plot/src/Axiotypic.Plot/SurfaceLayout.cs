@@ -156,13 +156,71 @@ internal sealed class SurfaceLayout
         return valid;
     }
 
-    /// <summary>Finds the most ticks with room for every label, or reports each axis that has no room and returns null.</summary>
+    /// <summary>Finds ticks with room for every label, or reports each axis that has no room and returns null.</summary>
     private Placement? Place(ImmutableArray<PlotDiagnostic>.Builder problems, CancellationToken cancellationToken)
+    {
+        if (Reduce(out var touching, cancellationToken) is { } placement)
+        {
+            return placement;
+        }
+
+        // The size of the box depends on the labels of all three axes, so fewer ticks on another axis can make room.
+        if (TryEveryChoice(cancellationToken) is { } other)
+        {
+            return other;
+        }
+
+        // Labels of two axes meet when one of the axes is too short for them. With no room for any box, look for an axis whose labels
+        // alone leave none.
+        var faulty = touching.Count > 0 ? touching.Keys.Select(pair => Shorter(pair.First, pair.Second)).ToHashSet()
+            : Widen([]) is null ? []
+            : _axes.Where(axis => Widen([.. ListTexts(0).Where(text => text.Axis == axis)]) is null).ToHashSet();
+        foreach (var axis in _axes.Where(faulty.Contains))
+        {
+            Report(axis);
+        }
+
+        if (faulty.Count == 0)
+        {
+            problems.Add(new(
+                PlotDiagnosticCode.NotEnoughSpace,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The page of {_size.Width:G6} by {_size.Height:G6} has no room for the surface and its labels. Use a larger page or smaller text.")));
+        }
+
+        return null;
+
+        static SurfaceAxis Shorter(SurfaceAxis first, SurfaceAxis second) => first.Length <= second.Length ? first : second;
+
+        void Report(SurfaceAxis axis)
+        {
+            var labels = axis.Ticks.Length switch
+            {
+                0 => "its title",
+                1 => "its tick label",
+                _ => string.Create(CultureInfo.InvariantCulture, $"its {axis.Ticks.Length} tick labels"),
+            };
+            labels += axis.Title is not null && !axis.Ticks.IsEmpty ? " and its title" : "";
+            problems.Add(new(
+                PlotDiagnosticCode.NotEnoughSpace,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The {axis.Channel} axis of the surface has no room for {labels} on the page of {_size.Width:G6} by {_size.Height:G6}, at a turn of {_surface.Turn:R}° and an elevation of {_surface.Elevation:R}°. Use another view, a larger page, smaller text, or fewer or shorter labels."),
+                channel: axis.Channel));
+        }
+    }
+
+    /// <summary>Starts with the most ticks, and gives up ticks on the axes whose labels touch until all labels have room.</summary>
+    /// <param name="touching">The labels that still touch if no axis can give up more. It is empty if no box has room on the page.</param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    private Placement? Reduce(
+        out Dictionary<(SurfaceAxis First, SurfaceAxis Second), int> touching, CancellationToken cancellationToken)
     {
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var touching = new Dictionary<(SurfaceAxis First, SurfaceAxis Second), int>();
+            touching = [];
             for (var step = 0; step <= Steps; step++)
             {
                 if (Widen(ListTexts(step * _lineHeight / Steps)) is not { } placement)
@@ -191,50 +249,49 @@ internal sealed class SurfaceLayout
                 changed |= axis.TakeFewerTicks();
             }
 
-            if (changed)
+            if (!changed)
             {
-                continue;
-            }
-
-            if (touching.Count == 0)
-            {
-                problems.Add(new(
-                    PlotDiagnosticCode.NotEnoughSpace,
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"The page of {_size.Width:G6} by {_size.Height:G6} has no room for the surface and its labels. Use a larger page or smaller text.")));
                 return null;
             }
-
-            // Labels of two axes meet when one of the axes is too short for them.
-            foreach (var axis in _axes.Where(touching.Keys.Select(pair => Shorter(pair.First, pair.Second)).Contains))
-            {
-                Report(axis);
-            }
-
-            return null;
         }
 
         static SurfaceAxis Busier(SurfaceAxis first, SurfaceAxis second) =>
             !second.HasFewerTicks || (first.HasFewerTicks && first.Ticks.Length >= second.Ticks.Length) ? first : second;
+    }
 
-        static SurfaceAxis Shorter(SurfaceAxis first, SurfaceAxis second) => first.Length <= second.Length ? first : second;
-
-        void Report(SurfaceAxis axis)
+    /// <summary>Finds the choice with the most ticks on all three axes together that has room, or returns null and changes no choice.</summary>
+    private Placement? TryEveryChoice(CancellationToken cancellationToken)
+    {
+        var before = Array.ConvertAll(_axes, axis => axis.Choice);
+        var choices =
+            from x in Enumerable.Range(0, _axes[0].Choices.Length)
+            from y in Enumerable.Range(0, _axes[1].Choices.Length)
+            from z in Enumerable.Range(0, _axes[2].Choices.Length)
+            orderby _axes[0].Choices[x].Length + _axes[1].Choices[y].Length + _axes[2].Choices[z].Length descending
+            select new[] { x, y, z };
+        foreach (var choice in choices)
         {
-            var labels = axis.Ticks.Length switch
+            cancellationToken.ThrowIfCancellationRequested();
+            Choose(choice);
+            for (var step = 0; step <= Steps; step++)
             {
-                0 => "its title",
-                1 => "its tick label",
-                _ => string.Create(CultureInfo.InvariantCulture, $"its {axis.Ticks.Length} tick labels"),
-            };
-            labels += axis.Title is not null && !axis.Ticks.IsEmpty ? " and its title" : "";
-            problems.Add(new(
-                PlotDiagnosticCode.NotEnoughSpace,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The {axis.Channel} axis of the surface has no room for {labels} on the page of {_size.Width:G6} by {_size.Height:G6}, at a turn of {_surface.Turn:R}° and an elevation of {_surface.Elevation:R}°. Use another view, a larger page, smaller text, fewer ticks or a shorter title."),
-                channel: axis.Channel));
+                if (Widen(ListTexts(step * _lineHeight / Steps)) is { } placement
+                    && CountTouching(placement, cancellationToken, onlyFirst: true).Count == 0)
+                {
+                    return placement;
+                }
+            }
+        }
+
+        Choose(before);
+        return null;
+
+        void Choose(int[] choice)
+        {
+            for (var i = 0; i < _axes.Length; i++)
+            {
+                _axes[i].Choice = choice[i];
+            }
         }
     }
 
@@ -307,8 +364,11 @@ internal sealed class SurfaceLayout
     }
 
     /// <summary>Counts the pairs of labels that touch or are too close, for each pair of axes that has some.</summary>
+    /// <param name="placement">The labels.</param>
+    /// <param name="cancellationToken">Stops the count.</param>
+    /// <param name="onlyFirst">Whether to stop at the first pair.</param>
     private static Dictionary<(SurfaceAxis First, SurfaceAxis Second), int> CountTouching(
-        Placement placement, CancellationToken cancellationToken)
+        Placement placement, CancellationToken cancellationToken, bool onlyFirst = false)
     {
         var counts = new Dictionary<(SurfaceAxis First, SurfaceAxis Second), int>();
         var boxes = placement.Texts.ConvertAll(text => text.Box(placement.Projection));
@@ -322,6 +382,10 @@ internal sealed class SurfaceLayout
                 {
                     var pair = (placement.Texts[i].Axis, placement.Texts[j].Axis);
                     counts[pair] = counts.GetValueOrDefault(pair) + 1;
+                    if (onlyFirst)
+                    {
+                        return counts;
+                    }
                 }
             }
         }
@@ -433,10 +497,8 @@ internal sealed class SurfaceLayout
 
         // Measure along the axis, as a reader sees it. Of equal values, the grid gives the first in row order.
         var (lowest, highest) = (grid.Lowest!.Value, grid.Highest!.Value);
-        var (start, end) = scale.CutLimits;
-        var below = start - scale.ToCut(ExactNumber.FromDouble(grid.Values.Values[lowest]));
-        var above = scale.ToCut(ExactNumber.FromDouble(grid.Values.Values[highest])) - end;
-        var order = below.CompareTo(above);
+        var order = CompareDistances(
+            _surface.Z.Kind, scale.Domain, ExactNumber.FromDouble(grid.Values.Values[lowest]), ExactNumber.FromDouble(grid.Values.Values[highest]));
         var farthest = order > 0 || (order == 0 && lowest < highest) ? lowest : highest;
         var others = outside - 1;
         var rest = others switch
@@ -452,6 +514,44 @@ internal sealed class SurfaceLayout
                 $"The limits of the z axis, {scale.Domain.Describe()}, cut the surface. Farthest outside them is the value {grid.Values.Values[farthest]:R} at {_surface.Describe(farthest)}. {rest}"),
             channel: "z",
             row: farthest));
+    }
+
+    /// <summary>
+    /// Says whether the lowest value is farther below the limits than the highest is above them, along the axis. The result is positive if
+    /// it is, zero for a tie and otherwise negative.
+    /// </summary>
+    /// <remarks>
+    /// Logarithms and roots round, which can hide a tie. Compare without them. With limits s and e and values l and h, the question
+    /// is whether f(s) − f(l) exceeds f(h) − f(e), so whether f(s) + f(e) exceeds f(l) + f(h).
+    /// </remarks>
+    private static int CompareDistances(ScaleKind kind, PreparedDomain limits, ExactNumber lowest, ExactNumber highest)
+    {
+        var (ends, values) = (limits.Start * limits.End, lowest * highest);
+        if (kind == ScaleKind.Log10)
+        {
+            return ends.CompareTo(values);
+        }
+
+        var sums = limits.Start + limits.End - (lowest + highest);
+        if (kind != ScaleKind.SquareRoot)
+        {
+            return sums.Sign;
+        }
+
+        // The square of √s + √e is s + e + 2√(se). So find the sign of sums + 2(√ends − √values).
+        var roots = ends.CompareTo(values);
+        if (sums.Sign * roots >= 0)
+        {
+            return sums.IsZero ? roots : sums.Sign;
+        }
+
+        // The two parts have opposite signs, so the larger one decides. Compare sums² with 4(√ends − √values)², which is
+        // 4(ends + values) − 8√(ends × values). Move the root to one side and square again.
+        var four = ExactNumber.FromInteger(4);
+        var rest = (four * (ends + values)) - (sums * sums);
+        var product = ExactNumber.FromInteger(64) * ends * values;
+        var larger = rest.Sign < 0 ? 1 : product.CompareTo(rest * rest);
+        return larger > 0 ? sums.Sign : larger < 0 ? roots : 0;
     }
 
     /// <summary>A box of some width on the page, with its labels.</summary>

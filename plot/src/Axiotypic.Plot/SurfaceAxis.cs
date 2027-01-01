@@ -15,7 +15,6 @@ internal sealed class SurfaceAxis
     private readonly BoxPoint _start;
     private readonly BoxPoint _end;
     private readonly SurfaceView _view;
-    private int _choice;
 
     private SurfaceAxis(
         string channel, PreparedScale scale, BoxPoint start, BoxPoint end, SurfaceView view, TickWriter ticks, LabelRole tickRole,
@@ -62,10 +61,13 @@ internal sealed class SurfaceAxis
     /// <summary>Gets the choices of ticks, from many to few.</summary>
     public ImmutableArray<ImmutableArray<Tick>> Choices { get; }
 
-    /// <summary>Gets the present choice.</summary>
-    public ImmutableArray<Tick> Ticks => Choices[_choice];
+    /// <summary>Gets or sets which of the choices to use.</summary>
+    public int Choice { get; set; }
 
-    public bool HasFewerTicks => _choice < Choices.Length - 1;
+    /// <summary>Gets the ticks of the present choice.</summary>
+    public ImmutableArray<Tick> Ticks => Choices[Choice];
+
+    public bool HasFewerTicks => Choice < Choices.Length - 1;
 
     public LabelRole TickRole { get; }
 
@@ -115,7 +117,7 @@ internal sealed class SurfaceAxis
             return false;
         }
 
-        _choice++;
+        Choice++;
         return true;
     }
 

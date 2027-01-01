@@ -18,7 +18,7 @@ internal static class Preparation
         {
             var surface = SurfacePreparation.Prepare(panel, found);
             faults = found.DrainToImmutable();
-            return faults.IsEmpty ? new(figure.Title, [], figure.Shape, figure.Description, figure.Style) { Surface = surface } : null;
+            return surface is not null ? new(figure.Title, [], figure.Shape, figure.Description, figure.Style) { Surface = surface } : null;
         }
 
         var panels = ImmutableArray.CreateBuilder<PreparedPanel>(figure.Panels.Length);

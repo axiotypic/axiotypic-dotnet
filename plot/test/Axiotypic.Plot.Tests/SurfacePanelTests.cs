@@ -160,6 +160,27 @@ public class SurfacePanelTests
         Assert.Equal((PlotDiagnosticCode.InvalidData, "z", 2), (problem.Code, problem.Channel, problem.Row));
     }
 
+    [Theory]
+    [InlineData("x")]
+    [InlineData("y")]
+    [InlineData("z")]
+    public void AValueThatALogAxisCannotPlaceIsReportedWithAutomaticLimits(string channel)
+    {
+        // The first position and the first value are 0, which has no logarithm.
+        var surface = channel switch
+        {
+            "x" => Plane().WithX(Axis.Log10().WithMargin(0.1)),
+            "y" => Plane().WithY(Axis.Log10().WithMargin(0.1)),
+            _ => Plane().WithZ(Axis.Log10()),
+        };
+        var figure = Figure.Single(surface);
+        Assert.False(figure.TryPrepare(out var prepared, out var diagnostics));
+        Assert.Null(prepared);
+        var problem = Assert.Single(diagnostics);
+        Assert.Equal((PlotDiagnosticCode.InvalidData, channel, channel == "z" ? 0 : null), (problem.Code, problem.Channel, problem.Row));
+        Assert.Contains(problem.Message, figure.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheAutomaticLimitsHaveAMarginOnlyForTheValues()
     {

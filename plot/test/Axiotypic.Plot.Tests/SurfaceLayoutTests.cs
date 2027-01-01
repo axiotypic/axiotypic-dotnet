@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics.Tensors;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Typography;
@@ -161,6 +162,62 @@ public class SurfaceLayoutTests
             .WithZ(Axis.Linear(new Range<double>(start, end)));
         var warning = Draw(surface, new(640, 480)).Diagnostics.SingleOrDefault(problem => problem.Code == PlotDiagnosticCode.OutsideLimits);
         Assert.Equal(expected, warning?.Row);
+    }
+
+    // Each pair of values is equally far outside: a factor of five on a logarithmic axis, and two roots apart on a square-root one.
+    [Theory]
+    [InlineData(ScaleKind.Log10, 5, 10, new double[] { 1, 5, 5, 50 }, 0)]
+    [InlineData(ScaleKind.Log10, 5, 10, new double[] { 50, 5, 5, 1 }, 0)]
+    [InlineData(ScaleKind.Log10, 5, 10, new double[] { 1, 5, 5, 50.00000000000001 }, 3)]
+    [InlineData(ScaleKind.Log10, 5, 10, new double[] { 5, 1, 5, 10 }, 1)]
+    [InlineData(ScaleKind.SquareRoot, 9, 36, new double[] { 64, 9, 9, 1 }, 0)]
+    [InlineData(ScaleKind.SquareRoot, 9, 36, new double[] { 1, 9, 9, 64 }, 0)]
+    [InlineData(ScaleKind.SquareRoot, 9, 36, new double[] { 1, 9, 9, 64.00000000000001 }, 3)]
+    [InlineData(ScaleKind.SquareRoot, 9, 36, new double[] { 1, 9, 9, 63.99999999999999 }, 0)]
+    [InlineData(ScaleKind.SquareRoot, 2, 3, new double[] { 1, 2, 3, 5 }, 3)]
+    [InlineData(ScaleKind.Linear, 1, 2, new double[] { 3, 1, 1, 0 }, 0)]
+    internal void TiesAreExactOnEveryKindOfAxis(ScaleKind kind, double start, double end, double[] values, int expected)
+    {
+        var limits = new Range<double>(start, end);
+        var axis = kind switch
+        {
+            ScaleKind.Log10 => Axis.Log10(limits),
+            ScaleKind.SquareRoot => Axis.SquareRoot(limits),
+            _ => Axis.Linear(limits),
+        };
+        var surface = Plots.Surface([0, 1], [0, 1], new ReadOnlyTensorSpan<double>(values, [2, 2], [])).WithZ(axis);
+        var warning = Assert.Single(Draw(surface, new(640, 480)).Diagnostics);
+        Assert.Equal((PlotDiagnosticCode.OutsideLimits, expected), (warning.Code, warning.Row));
+    }
+
+    [Fact]
+    public void AnotherAxisGivesUpTicksWhenTheCrowdedOnesHaveNoneLeft()
+    {
+        // The box is flat here, so z has few ticks to give up. Fewer ticks on x leave room for a larger box.
+        var surface = Plots.Surface((x, y) => x + y, new(0, 5), new(-2, 3), 2, 2);
+        CheckLabels(surface.WithView(30, 75), new(640, 480), 30, 75);
+
+        // Each axis without requested ticks keeps at least two.
+        var ticks = Draw(surface.WithView(30, 75), new(640, 480)).Labels.CountBy(label => label.Role).ToDictionary();
+        Assert.All([LabelRole.XTick, LabelRole.YTick, LabelRole.ZTick], role => Assert.True(ticks[role] >= 2));
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("y")]
+    [InlineData("z")]
+    public void ATickLabelThatIsTooWideIsReportedWithItsAxis(string channel)
+    {
+        var axis = Axis.Linear().WithTicks([0, 1], ["start", new string('W', 80)]);
+        var surface = Plots.Surface((x, y) => (x + y) / 2, new(0, 1), new(0, 1), 2, 2);
+        surface = channel switch
+        {
+            "x" => surface.WithX(axis),
+            "y" => surface.WithY(axis),
+            _ => surface.WithZ(axis),
+        };
+        var problem = Assert.Single(Fail(surface, new(640, 480)));
+        Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, channel), (problem.Code, problem.Channel));
     }
 
     [Fact]

@@ -467,10 +467,12 @@ beyond its tick, on the outer side of the line through the edge. The whole box i
 touch it. Write the x and y titles upright beyond the labels, and turn the z title by 90°.
 
 Start with the most ticks and keep at least four units between labels. If two touch, move the floor labels out by up to
-a line, then try fewer automatic ticks. Keep every tick from `Axis.WithTicks`. Report `NotEnoughSpace` with the channel
-if an axis still has no room. This always happens to an axis seen end on, such as y at a turn and an elevation of 0, and
-to z just below 90°. It can happen at other steep views too. The example has room at every whole turn at 30°, 60° and
-75°, on pages of 640 × 480 and 480 × 640. At 85° it has room at none of them.
+a line, then try fewer automatic ticks on one of their two axes. The labels of all three axes limit the size of the box,
+so fewer ticks on the third axis can also make room. If the first two run out of choices, try every combination, from
+many ticks to few. Keep every tick from `Axis.WithTicks`. Report `NotEnoughSpace` with the channel if an axis still has
+no room, or if its labels alone are too wide for the page. This always happens to an axis seen end on, such as y at a
+turn and an elevation of 0, and to z just below 90°. It can happen at other steep views too. The example has room at
+every whole turn at 30°, 60° and 75°, on pages of 640 × 480 and 480 × 640. At 85° it has room at none of them.
 
 **Checks.** Compare the painted cell at sampled page positions with a direct search along the line of sight. Use a ridge
 that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn, at an

@@ -10,29 +10,33 @@ namespace Axiotypic.Plot;
 /// <summary>Checks a surface and works out the limits of its axes.</summary>
 internal static class SurfacePreparation
 {
-    public static PreparedSurface Prepare(SurfacePanel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+    /// <summary>Returns the prepared surface, or null after reporting the problems of all three axes.</summary>
+    public static PreparedSurface? Prepare(SurfacePanel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
     {
+        var count = faults.Count;
         var grid = panel.Grid;
         var none = ExactNumber.FromInteger(0);
-        return new(
-            grid,
-            Axis("x", panel.X, grid.X, none, areRows: false),
-            Axis("y", panel.Y, grid.Y, none, areRows: false),
-            Axis("z", panel.Z, grid.Values, null, areRows: true),
-            panel.Turn,
-            panel.Elevation,
-            panel.Color is { } color ? (color.R, color.G, color.B) : null);
+        var x = Read("x", panel.X, grid.X, none, areRows: false);
+        var y = Read("y", panel.Y, grid.Y, none, areRows: false);
+        var z = Read("z", panel.Z, grid.Values, ScalePreparation.UsualMargin, areRows: true);
 
-        PreparedScale Axis(string name, Axis? axis, Column<double> values, ExactNumber? margin, bool areRows)
+        // A margin needs a limit that the axis can place.
+        return faults.Count > count
+            ? null
+            : new(
+                grid, x.Finish(), y.Finish(), z.Finish(), panel.Turn, panel.Elevation,
+                panel.Color is { } color ? (color.R, color.G, color.B) : null);
+
+        ScalePreparation Read(string name, Axis? axis, Column<double> values, ExactNumber margin, bool areRows)
         {
-            var scale = new ScalePreparation(name, axis, null, faults) { DefaultMargin = margin ?? ScalePreparation.UsualMargin };
+            var scale = new ScalePreparation(name, axis, null, faults) { DefaultMargin = margin };
             if (scale.RequireSurfaceKind())
             {
                 scale.CheckLimits();
                 scale.AddPositions(values, areRows);
             }
 
-            return scale.Finish();
+            return scale;
         }
     }
 }
