@@ -17,6 +17,7 @@ public sealed partial class Model
     /// The first origin uses a full fit. Unless refitEveryOrigin is true, later origins try a forward
     /// importance update from the latest checked fit. A failed weight check or an effective sample size
     /// below minimumEffectiveSampleSize triggers a full refit. Progress reports exclusive training cutoffs.
+    /// Use at least two chains. A fit with one chain never passes its check, so every origin would run a full fit and fail.
     /// The seed reserved at each origin is options.Seed plus its zero-based position.
     /// Reports arrive on the calling thread, one at a time. There is one fit at a time, and it runs its chains on one
     /// worker. If the progress callback throws, the forecasts continue. See <see cref="RefitProgress"/>.

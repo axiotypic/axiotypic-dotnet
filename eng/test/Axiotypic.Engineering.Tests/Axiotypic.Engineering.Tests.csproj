@@ -7,17 +7,18 @@
   <!-- The code that the repository's scripts include. A script is one file that the SDK builds and runs, so it has no
        project to reference. -->
   <ItemGroup>
-    <Compile Include="../../../bayesian/benchmarks/PyMCComparison/Judgment.cs" LinkBase="Scripts" />
     <Compile Include="../../../bayesian/benchmarks/PyMCComparison/Scoring.cs" LinkBase="Scripts" />
-    <Compile Include="../../../bayesian/benchmarks/PyMCComparison/Selection.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/GaussianExamples.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-memory/Replication.cs" LinkBase="Scripts" />
+    <Compile Include="../../../numerics/benchmarks/SciPyComparison/Cases/BootstrapCase.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-memory/ReplicationResults.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Experiment.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Models.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Results.cs" LinkBase="Scripts" />
+    <Compile Include="../../benchmarks/*.cs" LinkBase="Scripts/benchmarks" />
+    <Compile Include="../../benchmarks/suite/*.cs" LinkBase="Scripts/benchmarks/suite" />
     <Compile Include="../../SolutionFormatter.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/ApiReference.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/Bibliography.cs" LinkBase="Scripts" />

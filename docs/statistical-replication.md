@@ -324,7 +324,11 @@ static MethodSpec Create(string id, string kind, int version, params string[] es
 MethodSpec WithSettings(MethodValues settings);
 MethodSpec WithStreams(RandomStreamOperation operation, long count);
 MethodSpec WithUnknownStreams();
+MethodSpec WithCode(MethodCode code);
 PhiloxStreamRange? FindStreams(ulong seed);
+
+// MethodCode
+static MethodCode Create(string source, string revision, string entryPoint);
 
 // StudyData
 static StudyData FromFrame(string studyId, string revision, IReadOnlyDataFrame frame);

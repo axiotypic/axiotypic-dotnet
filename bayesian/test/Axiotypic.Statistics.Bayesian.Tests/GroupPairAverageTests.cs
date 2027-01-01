@@ -246,13 +246,14 @@ public sealed class GroupPairAverageTests
             var (s0, s1) = (fit["levelScale"].Draws()[draw], fit["slopeScale"].Draws()[draw]);
             Parallel.For(0, rowsOf.Length, g =>
             {
-                // 231 points from -8 to 8 in each direction. A grid that ends at 6 is too small, because the level and slope of
-                // some people do not fit a strong correlation.
-                const double Step = 0.07;
+                // 461 points from -8 to 8 in each direction. A grid that ends at 6 is too small, because the level and slope of
+                // some people do not fit a strong correlation. Twice this step is too wide for the people with 50 rows. Its
+                // error can then reach 4e-4.
+                const double Step = 0.035;
                 var sum = 0.0;
-                for (var i = -115; i <= 115; i++)
+                for (var i = -230; i <= 230; i++)
                 {
-                    for (var j = -115; j <= 115; j++)
+                    for (var j = -230; j <= 230; j++)
                     {
                         var (a, b) = (Step * i, Step * j);
                         var (u, v) = (s0 * a, s1 * ((correlation * a) + (root * b)));
