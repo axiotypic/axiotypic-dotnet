@@ -345,7 +345,9 @@ class _Posterior:
         kinds = ("probability", "density", "censored") if self._content["version"] >= 5 else ("probability", "density")
         for index, item in enumerate(_items(self._content, "logLikelihoods")):
             where = f"logLikelihoods[{index}]"
-            _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"})
+            # ArviZ counts every unit in a standard error, so the tree leaves out the marks of units without trials.
+            added = {"withoutTrials"} if self._content["version"] >= 5 else set()
+            _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"} | added)
             name = _text(item["name"], where)
             if name in seen:
                 raise SavedDrawsError("RepeatedKey", "Two log likelihoods have the same name.")

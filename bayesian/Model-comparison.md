@@ -67,10 +67,17 @@ likelihoods within each draw before scoring. Group keys follow first appearance.
   of the log likelihood for each unit. Call `observed.Waic()` on each model. Variances above 0.4 trigger a warning.
 - Larger expected log predictive density (`Elpd`) is better. `InformationCriterion` is −2 × ELPD.
   A positive difference favors the candidate. The [paired standard error](https://mc-stan.org/loo/reference/loo_compare.html)
-  is the sample standard deviation of the unit differences times the square root of the unit count.
+  is the sample standard deviation of the unit differences times the square root of `UnitCount`.
   It is undefined for one unit and can be imprecise in very small examples like this one.
-- A row [without trials](Likelihoods.md#fit-counts-with-any-probability) scores 0 with no warning, so it does not change
-  the ELPD. It still counts as a unit in the standard errors. To keep it out of them, leave the row out of the data.
+- A row [without trials](Likelihoods.md#fit-counts-with-any-probability) has only one possible outcome, so its score is
+  0 under every model. If no row of a unit has trials, the unit predicts nothing. `UnitCount`, the standard error of a
+  score and that of a difference then leave it out, and the printed tables say how many they leave out. `Pointwise` and
+  `PointwiseDifferences` still have an entry for it. Two scores need the same rows, and that includes the rows without
+  trials. Such a unit never has a warning, because there is nothing to estimate. If no unit has trials, `ModelRanking`
+  gives every model the same weight.
+- The [R package loo 2.10.1](https://github.com/stan-dev/loo/blob/v2.10.1/R/helpers.R#L39) and ArviZ count every row,
+  also one without trials. Their standard errors then differ from the ones here. To get the same ones, leave such rows
+  out of the data that you give them.
 
 Compare the same criterion, response name, observations, trial counts and grouping. The distributions can differ. For
 example, you can compare a binomial and a beta-binomial model of the same counts. Both models must give probabilities,

@@ -81,6 +81,20 @@ public sealed partial class CompiledModel
         }
 
         var values = AverageDraws(source, inputs, plan, create, workers, cancellationToken);
+        var groups = effects[0].Keys.Length;
+        if (ScoringTarget.For(observed, plan.Map).FindUnitsWithoutTrials(groups) is { } withoutTrials)
+        {
+            // A group without trials has one possible outcome, so its average is exactly 1. Remove the rounding of the sum,
+            // which would look like a likelihood that varies between draws.
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (withoutTrials[i % groups])
+                {
+                    values[i] = 0;
+                }
+            }
+        }
+
         return PointwiseLogLikelihood.ForGroups(source, observed, values, plan.Map, effects[0].Keys);
     }
 

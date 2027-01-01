@@ -1536,8 +1536,9 @@ needs a higher limit.
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
 Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds, separate
-transforms for elements without a design schema, the log likelihood kind `censored`, the groups of the rows and columns
-of a table or of the categories of proportions, and the `tuning` of the sampler.
+transforms for elements without a design schema, the log likelihood kind `censored`, the field `withoutTrials` of a log
+likelihood, the groups of the rows and columns of a table or of the categories of proportions, and the `tuning` of the
+sampler.
 
 The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
 Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
@@ -1673,9 +1674,13 @@ prediction must have the same bounds.
 | `length` | The number of observations or groups |
 | `groups` | Optional. An `int32` array with the key of each group, if the values are totals for groups. |
 | `values` | The log likelihoods, with the shape chains, draws, observations or groups |
+| `withoutTrials` | Optional, from version 5, and only for `probability`. A `uint8` array with a 1 for each observation or group that has no trials at all, and a 0 for each other one. Absent if there is no 1. |
 
 For `censored`, at least one measurement has a reported range. Each such row contributes a log probability and
 each exact value contributes a log density. The file omits the reports and the limits for entry into the sample.
+
+The standard error of a score leaves out the units that `withoutTrials` marks. Early builds of version 5 did not write
+the field, and no stable release did. A file without it still loads, and its scores then count every unit.
 
 **Diagnostics.** Each kind of diagnostics has its own part:
 

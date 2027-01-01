@@ -538,6 +538,12 @@ internal static partial class PosteriorFormat
 
                 WriteArray<double>("values", "logLikelihoods.values" + suffix, item.Values,
                     [draws.Chains, draws.Draws, item.Units.Count]);
+                if (item.FindUnitsWithoutTrials() is { } withoutTrials)
+                {
+                    WriteArray<byte>("withoutTrials", "logLikelihoods.withoutTrials" + suffix,
+                        Array.ConvertAll(withoutTrials, x => x ? (byte)1 : (byte)0), [item.Units.Count]);
+                }
+
                 json.WriteEndObject();
             }
 
