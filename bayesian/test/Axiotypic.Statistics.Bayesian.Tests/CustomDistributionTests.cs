@@ -127,7 +127,7 @@ public sealed class CustomDistributionTests
         model.Parameter("x", new Normal(1, 2));
         model.Observe("data", noDraw, [1, 2]);
         var prior = model.SamplePrior(20, 23, Token);
-        Assert.All(model.PredictExpectedResponse(prior, Token)["data"].Draws(), value => Assert.Equal(0, value));
+        Assert.All(model.PredictExpectedResponse(prior, Token)["data"].Draws(0), value => Assert.Equal(0, value));
         var error = Assert.Throws<InvalidOperationException>(() => model.Simulate(prior, 24, Token));
         Assert.Contains("No generator", error.Message, StringComparison.Ordinal);
         Assert.Contains("data", error.Message, StringComparison.Ordinal);

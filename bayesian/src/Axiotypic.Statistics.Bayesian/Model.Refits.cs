@@ -23,7 +23,7 @@ public sealed partial class Model
         _outputs.AddRange(source._outputs);
         _names.UnionWith(source._names);
         _priorTarget = source._priorTarget;
-        _scaleChecks.AddRange(source._scaleChecks);
+        _inputChecks.AddRange(source._inputChecks);
         if (priorsOnly)
         {
             _target = _priorTarget;

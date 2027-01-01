@@ -14,7 +14,12 @@ const int Repetitions = 1_000;
 var row = new Dimension("row", Rows);
 var hits = Enumerable.Range(0, Rows).Select(i => i * 7 % (Trials + 1)).ToArray();
 Console.WriteLine(string.Join(',', "Model", "Concentration", "Microseconds", "LogDensity", "GradientNorm"));
-foreach (var name in new[] { "BetaBinomial", "BetaData", "BetaPrior", "LogGamma" })
+
+// The last two cases convert log odds straight to shapes. The others multiply the mean by the concentration.
+foreach (var name in new[]
+{
+    "BetaBinomial", "BetaData", "BetaPrior", "LogGamma", "BetaDataFromMean", "BetaPriorFromMean",
+})
 {
     var model = new Model();
     if (name == "LogGamma")
@@ -32,13 +37,18 @@ foreach (var name in new[] { "BetaBinomial", "BetaData", "BetaPrior", "LogGamma"
         {
             model.Observe("y", new BetaBinomial(alpha, beta), Response.Binomial(hits, Trials));
         }
-        else if (name == "BetaData")
-        {
-            model.Observe("y", new Beta(alpha, beta), hits.Select(k => (k + 0.5) / (Trials + 1)).ToArray());
-        }
         else
         {
-            model.Parameter("y", new Beta(alpha, beta), row);
+            var distribution = name.EndsWith("FromMean", StringComparison.Ordinal)
+                ? Beta.FromMeanAndConcentration(mean, concentration) : new Beta(alpha, beta);
+            if (name.StartsWith("BetaData", StringComparison.Ordinal))
+            {
+                model.Observe("y", distribution, hits.Select(k => (k + 0.5) / (Trials + 1)).ToArray());
+            }
+            else
+            {
+                model.Parameter("y", distribution, row);
+            }
         }
     }
 

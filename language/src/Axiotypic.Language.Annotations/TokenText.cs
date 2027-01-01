@@ -18,7 +18,6 @@ namespace Axiotypic.Language.Annotations;
 [JsonConverter(typeof(JsonSpanSerializableValueConverter<TokenText, CharSequence>))]
 public readonly partial struct TokenText
     : IComparableValue<TokenText, CharSequence>,
-      ISpanSerializableValue<TokenText, CharSequence>,
       IRepeatableHash64
 {
     /// <summary>

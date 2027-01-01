@@ -260,7 +260,7 @@ public sealed class BinomialTests
         model.Observe("next", new Binomial(probability), Response.Binomial([1], 1));
         Assert.True(double.IsFinite(Density.Evaluate(model, [-1, 800])[0]));
         var draws = model.SamplePrior(10, 5, token);
-        Assert.Equal(draws["log"].Draws().Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws());
+        Assert.Equal(draws["log"].Draws(0).Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws());
         Assert.All(model.Simulate(draws, 6, token)["next"].Draws(), value => Assert.InRange(value, 0, 1));
     }
 

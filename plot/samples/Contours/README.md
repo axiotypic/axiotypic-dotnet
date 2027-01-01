@@ -8,8 +8,8 @@ The curves go around the best line, which has a slope of 0.5 and an intercept of
 summary of the figure says so. The curve for 2.5 leaves the grid at each corner, so it has four parts.
 
 The sample calculates the error at 41 slopes and 33 intercepts. Between those positions a curve is approximate. More
-positions bring it closer. The curves have no labels yet. They start at 1 in the middle and grow outward, and the
-prepared table for `error` gives the level of each point.
+positions bring it closer. Each curve has its error as a label, and the prepared table for `error` gives the level of
+each point.
 
 ## Run the sample
 

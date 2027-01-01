@@ -64,7 +64,8 @@ let results =
                         EmptyText = RichText.FromString "There are no files."
                     )
                 )),
-        Json = JsonSerializerOptions.Web.GetTypeInfo<FileCount[]>()
+        Json = JsonSerializerOptions.Web.GetTypeInfo<FileCount[]>(),
+        Files = SavedFiles.Never
     )
 
 let sentences =
