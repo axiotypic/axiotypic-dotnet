@@ -17,7 +17,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// A chain is a sequence of draws in which each step starts from the previous state. Warm-up tunes the sampler.
 /// With the defaults, each of four chains discards 500 steps and keeps 1,000 draws. The resulting 4,000 draws
 /// can carry less information than 4,000 independent draws because neighbors in a chain can be similar.
-/// Check the fit with <see cref="ParameterDraws.CheckSampling"/> before interpreting summaries.
+/// Check the fit with <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> before interpreting summaries.
 /// </remarks>
 public sealed record NutsOptions(ulong Seed)
 {

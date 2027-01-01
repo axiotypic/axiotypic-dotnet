@@ -85,7 +85,7 @@ void Plan(string heading, Func<IRandomSource, (double Center, double Gain, doubl
             var fit = Analysis(data.Usual, data.Lesson).Sample(options, cancellationToken: cancellationToken);
 
             // A study without a sound fit has no answer. It counts as missing.
-            if (!fit.CheckSampling().Passed)
+            if (!fit.CheckSampling(null, cancellationToken).Passed)
             {
                 throw new InvalidOperationException("The fit did not pass its checks.");
             }

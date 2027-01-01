@@ -219,7 +219,7 @@ public sealed class ZeroSumEffectsTests
         var effect = model.ZeroSumEffects("site", 2, Dimension.ForGroups(sites), coordinates);
         model.Observe("y", new Normal(average + effect[sites], 1.5), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.True(check.Passed, check.ToString());
 
         // Twelve readings with variance 2.25 and a prior with variance 100. The scale of the effects has no part in it.

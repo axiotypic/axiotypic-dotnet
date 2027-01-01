@@ -60,6 +60,28 @@ names the parameter, so `Passed` is false. `Findings` still has the problems of 
 holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
 determine it.
 
+## Cancel a check
+
+A check copies, sorts and ranks the draws of every quantity, so it can take a while on a fit with many of them. To stop
+it early, pass a `CancellationToken` after the limits. Use `null` for the default limits. The call still runs on the
+calling thread.
+
+```csharp
+var usual = posterior.CheckSampling(null, token);
+var strict = posterior.CheckSampling(options: new SamplingCheckOptions(maxRHat: 1.005), cancellationToken: token);
+```
+
+```fsharp
+let usual = posterior.CheckSampling(null, token)
+let strict = posterior.CheckSampling(options = SamplingCheckOptions(maxRHat = 1.005), cancellationToken = token)
+```
+
+The call reads the token before any work, before it reads the transitions of each chain, before it copies the draws of
+each quantity, between the steps of the ranking and before it returns. A step that has started finishes first. The copy
+of one quantity is one step, and so is its sort. If the call sees the request, it throws `OperationCanceledException`
+with your token. You get no partial findings, and you can check the same fit again. Without a request, the findings are
+the same as those of a call without a token.
+
 ## Choose what to change after a warning
 
 `Advice` depends on the diagnostic and never looks at your model. It names a change that repaired fits with that warning

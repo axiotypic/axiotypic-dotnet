@@ -51,8 +51,10 @@ public sealed class SamplingCheck : IContentSource
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
 
-    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction = null)
+    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction = null,
+        SummaryCancellation cancellation = default)
     {
+        cancellation.Start(SummaryPhase.Setup);
         Findings = _findings.AsReadOnly();
         Unavailable = _unavailable.AsReadOnly();
 
@@ -75,14 +77,15 @@ public sealed class SamplingCheck : IContentSource
 
         if (fit.Sampler is { } sampler)
         {
-            CheckChains(sampler, options);
+            CheckChains(sampler, options, cancellation);
         }
         else
         {
-            CheckImport(fit.Import!, options);
+            CheckImport(fit.Import!, options, cancellation);
         }
 
-        CheckQuantities(fit, options, prediction);
+        CheckQuantities(fit, options, prediction, cancellation);
+        cancellation.Check();
     }
 
     /// <summary>Gets whether every check ran and found no problem. A pass cannot establish that every region was reached.</summary>
@@ -151,7 +154,7 @@ public sealed class SamplingCheck : IContentSource
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
     public override string ToString() => TextContentWriter.Render(this);
 
-    private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options)
+    private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options, SummaryCancellation cancellation)
     {
         if (sampler.Options.Draws < 2)
         {
@@ -160,6 +163,7 @@ public sealed class SamplingCheck : IContentSource
 
         for (var chain = 0; chain < sampler.Options.Chains; chain++)
         {
+            cancellation.Check();
             var divergences = 0;
             var hits = 0;
             foreach (ref readonly var record in sampler.Statistics(chain))
@@ -192,12 +196,13 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckImport(ImportedRun import, SamplingCheckOptions options)
+    private void CheckImport(ImportedRun import, SamplingCheckOptions options, SummaryCancellation cancellation)
     {
         _unavailable.Add(new(MaximumDepthHits, "NetMC did not record the depth limit or why each trajectory stopped."));
         _unavailable.Add(new(Ebfmi, "NetMC did not record the energy of each draw."));
         for (var chain = 0; chain < import.Chains; chain++)
         {
+            cancellation.Check();
             var divergences = 0;
             foreach (ref readonly var record in import.Statistics(chain))
             {
@@ -219,7 +224,8 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction)
+    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction,
+        SummaryCancellation cancellation)
     {
         var omission = DescribeOmission(fit);
         var noEss = fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : null;
@@ -237,8 +243,9 @@ public sealed class SamplingCheck : IContentSource
         var quantities = prediction is null ? fit.Quantities : fit.Quantities.Append(prediction);
         foreach (var quantity in quantities)
         {
+            cancellation.Start(SummaryPhase.Quantity);
             quantity.Variable.CopyDrawsTo(quantity.Element, values);
-            var ranks = ChainDiagnostics.EvaluateRanks(values, workspace);
+            var ranks = ChainDiagnostics.EvaluateRanks(values, workspace, cancellation);
             // Test for success so that undefined estimates also raise a warning.
             if (!(ranks.RankNormalizedRHat <= options.MaxRHat))
             {

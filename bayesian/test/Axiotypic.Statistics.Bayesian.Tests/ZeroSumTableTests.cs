@@ -179,7 +179,7 @@ public sealed class ZeroSumTableTests
         var table = model.ZeroSumTable("table", 1, Dimension.ForGroups(rows), Dimension.ForGroups(columns));
         model.Observe("y", new Normal(average + rowEffect[rows] + columnEffect[columns] + table[rows, columns], Noise), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.True(check.Passed, check.ToString());
 
         var grandMean = cellMeans.Average();

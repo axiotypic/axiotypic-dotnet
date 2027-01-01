@@ -230,7 +230,7 @@ public sealed class SummaryCancellationTests
 
     // At each phase in turn request a stop once that phase has passed its check.
     // The next phase must not start, even when the next check is just before returning the table.
-    private static void CheckStops(Action<SummaryCancellation> run, SummaryPhase[] firstRow)
+    internal static void CheckStops(Action<SummaryCancellation> run, SummaryPhase[] firstRow)
     {
         for (var i = 0; i < firstRow.Length; i++)
         {

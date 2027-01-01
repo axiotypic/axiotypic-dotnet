@@ -120,6 +120,7 @@ Axiotypic.Statistics.Bayesian.InverseGamma.InverseGamma(Axiotypic.Statistics.Bay
 Axiotypic.Statistics.Bayesian.OrderedLogistic
 Axiotypic.Statistics.Bayesian.OrderedLogistic.LogProbabilities(Axiotypic.Statistics.Bayesian.OrderedAnswers! answers) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.OrderedLogistic.OrderedLogistic(Axiotypic.Statistics.Bayesian.DistributionInput predictor, Axiotypic.Statistics.Bayesian.ThresholdsExpr! thresholds) -> void
+Axiotypic.Statistics.Bayesian.ParameterDraws.CheckSampling(Axiotypic.Statistics.Bayesian.SamplingCheckOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.SamplingCheck!
 Axiotypic.Statistics.Bayesian.ParameterTransform.LowerLog = 6 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.StickBreaking = 5 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.UpperLog = 7 -> Axiotypic.Statistics.Bayesian.ParameterTransform
