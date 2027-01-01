@@ -73,7 +73,7 @@ public readonly partial struct AlphaCode
     /// </exception>
     public AlphaCode(AsciiString code)
     {
-        this = ValueExtensions.Create<AlphaCode, AsciiString>(code, nameof(code));
+        this = ValueFactory.Create<AlphaCode, AsciiString>(code, nameof(code));
     }
 
     /// <summary>

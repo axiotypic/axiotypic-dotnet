@@ -248,11 +248,14 @@ public sealed class LocalLevelPathTests
     {
         var model = Forecasters.LocalLevel().Fit(s_gaps);
         var token = new CancellationToken(canceled: true);
+        const int Paths = 10_000;
 
-        long Allocated(int paths) => AllocationCounter.Allocated(() =>
-            Assert.Throws<OperationCanceledException>(() => model.Forecast(12, paths, seed: 1, cancellationToken: token)));
+        var bytes = AllocationCounter.Allocated(() =>
+            Assert.Throws<OperationCanceledException>(() => model.Forecast(12, Paths, seed: 1, cancellationToken: token)));
 
-        Assert.Equal(Allocated(1), Allocated(10_000));
+        // The smallest array has a total for each path. Do not compare two counts, because the exception takes fewer bytes once
+        // the runtime has compiled its code again.
+        Assert.True(bytes < Paths * sizeof(double));
     }
 
     [Fact]
