@@ -100,6 +100,16 @@ public sealed class ScikitLearnReferenceTests
             terms.Add(Kernels.Exponential(exponential.GetDouble(), Number(parameters, "lengthScale")));
         }
 
+        if (parameters.TryGetProperty("matern32", out var matern32))
+        {
+            terms.Add(Kernels.Matern32(matern32.GetDouble(), Number(parameters, "lengthScale")));
+        }
+
+        if (parameters.TryGetProperty("matern52", out var matern52))
+        {
+            terms.Add(Kernels.Matern52(matern52.GetDouble(), Number(parameters, "lengthScale")));
+        }
+
         return terms.Aggregate(Kernels.Sum);
     }
 

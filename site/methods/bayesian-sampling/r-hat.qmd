@@ -73,7 +73,8 @@ $\hat{R}$ of their scores.
   least 50 for each half chain.
 - **Undefined values.** The result is not a number with fewer than four draws per chain, with a draw that is not finite,
   or if all the draws are equal. Chains that are stuck at different values give infinity.
-- **One chain.** The code accepts a single chain. It then compares only the two halves.
+- **One chain.** The code accepts a single chain. It then compares only the two halves. This can show drift, but not
+  whether a chain from another start would agree, so `CheckSampling` never passes a fit with one chain.
 
 ## Validation
 

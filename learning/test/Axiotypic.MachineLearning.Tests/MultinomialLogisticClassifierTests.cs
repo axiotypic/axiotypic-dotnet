@@ -17,6 +17,28 @@ public sealed class MultinomialLogisticClassifierTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(300)]
+    public void ATinyProbabilityIsRoundedOnce(int classes)
+    {
+        // Of two equal scores, each gets half. Here exp(-744.2) is 1.27 times the smallest double, and half of it is
+        // nearer to that double than to 0.
+        var scores = new double[classes];
+        Array.Fill(scores, double.NegativeInfinity);
+        (scores[0], scores[1], scores[^1]) = (5, 5, 5 - 744.2);
+        Softmax.ToProbabilities(scores);
+        Assert.Equal([0.5, 0.5, double.Epsilon], [scores[0], scores[1], scores[^1]]);
+        Assert.All(scores[2..^1], value => Assert.Equal(0, value));
+
+        // A probability with fewer digits than usual, next to one that has them all.
+        double[] small = [0, -1, -720];
+        Softmax.ToProbabilities(small);
+        var largest = 1 / (1 + Math.Exp(-1));
+        Assert.Equal(largest, small[0], 1e-15);
+        Assert.Equal(1, small[2] / Math.Exp(-720 + Math.Log(largest)), 1e-9);
+    }
+
     [Fact]
     public void FitsAndPredictsAnExampleSolvedByHand()
     {

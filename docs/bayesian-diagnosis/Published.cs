@@ -75,31 +75,34 @@ internal static class Published
     }
 
     // Section 11.2. One planet around a fixed star, with only the strength of gravity unknown. The true orbit is a circle.
-    static Model Planet(int seed)
+    static Model Planet(int seed) => Planet(seed, 1);
+
+    // Another unit of time multiplies the strength of gravity by a number. The orbit and what the data say stay the same.
+    internal static Model Planet(int seed, double strength)
     {
         var r = Rng(seed);
         var data = Twin.Or([.. Enumerable.Range(1, 40).SelectMany(i => new[] { Math.Cos(i / 10.0), Math.Sin(i / 10.0) }).Select(q => q + 0.01 * Z(r))]);
         var m = new Model();
-        var k = m.Parameter("k", new HalfNormal(1));
+        var k = m.Parameter("k", new HalfNormal(strength));
 
         // Ten steps between observations. Each one kicks, drifts and kicks again. At the true k the error is below 0.0002.
         const int Steps = 10;
-        const double H = 0.1 / Steps;
-        Expr x = Expr.Constant([1.0]), y = 0 * x, u = 0 * x, v = x;
+        var h = 0.1 / Steps / Math.Sqrt(strength);
+        Expr x = Expr.Constant([1.0]), y = 0 * x, u = 0 * x, v = Expr.Constant([Math.Sqrt(strength)]);
         var seen = new List<Expr>();
         Expr Pull() => k / ((x * x + y * y) * Sqrt(x * x + y * y));
         var pull = Pull();
         void Kick()
         {
-            u -= H / 2 * pull * x;
-            v -= H / 2 * pull * y;
+            u -= h / 2 * pull * x;
+            v -= h / 2 * pull * y;
         }
 
         for (var i = 1; i <= 40 * Steps; i++)
         {
             Kick();
-            x += H * u;
-            y += H * v;
+            x += h * u;
+            y += h * v;
             pull = Pull();
             Kick();
             if (i % Steps == 0)

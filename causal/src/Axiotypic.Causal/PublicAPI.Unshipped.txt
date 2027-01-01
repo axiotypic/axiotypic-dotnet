@@ -10,6 +10,10 @@ Axiotypic.Causal.DagArrow.Deconstruct(out Axiotypic.Causal.DagVariable! from, ou
 Axiotypic.Causal.DagArrow.Equals(Axiotypic.Causal.DagArrow? other) -> bool
 Axiotypic.Causal.DagArrow.From.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.DagArrow.To.get -> Axiotypic.Causal.DagVariable!
+Axiotypic.Causal.DagittyFault
+Axiotypic.Causal.DagittyFault.Column.get -> int
+Axiotypic.Causal.DagittyFault.Line.get -> int
+Axiotypic.Causal.DagittyFault.Reason.get -> string!
 Axiotypic.Causal.FrontDoorCheck.HasFormula.get -> bool
 Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!
 override Axiotypic.Causal.DagArrow.Equals(object? obj) -> bool
@@ -17,5 +21,8 @@ override Axiotypic.Causal.DagArrow.GetHashCode() -> int
 override Axiotypic.Causal.DagArrow.ToString() -> string!
 static Axiotypic.Causal.DagArrow.operator !=(Axiotypic.Causal.DagArrow? left, Axiotypic.Causal.DagArrow? right) -> bool
 static Axiotypic.Causal.DagArrow.operator ==(Axiotypic.Causal.DagArrow? left, Axiotypic.Causal.DagArrow? right) -> bool
+static Axiotypic.Causal.Dagitty.Parse(string! text) -> Axiotypic.Causal.Dagitty!
+static Axiotypic.Causal.Dagitty.TryParse(string? text, out Axiotypic.Causal.Dagitty? document) -> bool
+static Axiotypic.Causal.Dagitty.TryParseWithFault(string? text, out Axiotypic.Causal.Dagitty? document, out Axiotypic.Causal.DagittyFault? fault) -> bool
 *REMOVED*Axiotypic.Causal.AdjustmentDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Causal.DagVariable! From, Axiotypic.Causal.DagVariable! To)>!
 *REMOVED*Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Causal.DagVariable! From, Axiotypic.Causal.DagVariable! To)>!
