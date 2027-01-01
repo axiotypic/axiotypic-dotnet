@@ -36,12 +36,14 @@ public sealed class StanPrograms : IAsyncLifetime
         }
         """;
 
-    private static readonly string? s_bridgeStan = Environment.GetEnvironmentVariable(Variable);
+    // A full path, because make runs in this directory and would read a relative path from there. The test host runs in the
+    // directory of this assembly, so GetFullPath reads a relative path from there and not from the directory of the shell.
+    private static readonly string? s_bridgeStan =
+        Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } directory ? Path.GetFullPath(directory) : null;
 
     private readonly Dictionary<string, Source> _sources = [];
-    private string _compilerOutput = "";
 
-    public static bool IsAvailable => !string.IsNullOrEmpty(s_bridgeStan);
+    public static bool IsAvailable => s_bridgeStan is not null;
 
     private static string Cache => Path.Combine(s_bridgeStan!, "axiotypic-tests", Commit);
 
@@ -54,7 +56,8 @@ public sealed class StanPrograms : IAsyncLifetime
 
         if (!File.Exists(Path.Combine(s_bridgeStan!, "Makefile")))
         {
-            throw new DirectoryNotFoundException($"{Variable} is {s_bridgeStan}, which has no Makefile of BridgeStan.");
+            throw new DirectoryNotFoundException(
+                $"{Variable} names {s_bridgeStan}, which has no Makefile of BridgeStan. Use a full path.");
         }
 
         var token = TestContext.Current.CancellationToken;
@@ -93,12 +96,10 @@ public sealed class StanPrograms : IAsyncLifetime
     /// <summary>Loads the program and the data of a posterior.</summary>
     internal StanModel Load(string posterior) => Load(_sources[posterior].Program, _sources[posterior].Data);
 
-    /// <summary>Loads a program with data in Stan's JSON format.</summary>
-    internal StanModel Load(string program, string data)
+    /// <summary>Loads a program with data in Stan's JSON format. The fixture must have compiled it.</summary>
+    internal static StanModel Load(string program, string data)
     {
-        var library = LibraryPath(program);
-        Assert.True(File.Exists(library), $"{program} did not compile.\n{_compilerOutput}");
-        var model = new StanModel(library, data);
+        var model = new StanModel(LibraryPath(program), data);
         // All models in a process need the same setting for threads.
         Assert.Contains($"BridgeStan version: {Version}\n", model.Information, StringComparison.Ordinal);
         Assert.Contains("STAN_THREADS=true\n", model.Information, StringComparison.Ordinal);
@@ -109,10 +110,10 @@ public sealed class StanPrograms : IAsyncLifetime
 
     private static string LibraryPath(string program) => Path.Combine(Cache, "models", "stan", $"{program}_model.so");
 
-    private async Task CompileAsync(IReadOnlyList<string> programs, CancellationToken token)
+    private static async Task CompileAsync(IReadOnlyList<string> programs, CancellationToken token)
     {
-        // make skips a library that is newer than its program. With --keep-going, a program that does not compile fails
-        // only its own test.
+        // make skips a library that is newer than its program. With --keep-going, the output names every program that does
+        // not compile. The library of an earlier run can still be there, so any failure stops all the tests.
         var start = new ProcessStartInfo("make",
         [
             "--keep-going", $"--jobs={Math.Min(Environment.ProcessorCount, MostCompilers)}", "STAN_THREADS=true",
@@ -129,7 +130,8 @@ public sealed class StanPrograms : IAsyncLifetime
             var output = make.StandardOutput.ReadToEndAsync(token);
             var errors = make.StandardError.ReadToEndAsync(token);
             await make.WaitForExitAsync(token);
-            _compilerOutput = await output + await errors;
+            var text = await errors + await output;
+            Assert.True(make.ExitCode == 0, $"make failed with exit code {make.ExitCode}.\n{text}");
         }
         catch (OperationCanceledException)
         {

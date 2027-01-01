@@ -57,9 +57,10 @@ jobs:
       - name: Build
         run: dotnet build "$PROJECT" --configuration Release -p:RunAnalyzers=false
 
-      # A skipped test fails here, because this run has what these tests need. The log has the report of each posterior,
-      # whether it passes or fails.
+      # A skipped or missing test fails here, because this run has what these tests need. The count is 36 posteriors and
+      # two other tests. The log has the report of each posterior, whether it passes or fails.
       - name: Test
         run: >-
           dotnet test --project "$PROJECT" --no-build --configuration Release --fail-skips on
+          --minimum-expected-tests 38
           --output Detailed --show-stdout All

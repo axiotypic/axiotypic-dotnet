@@ -42,7 +42,7 @@ public sealed class StanPosteriorTests(StanPrograms programs) : IClassFixture<St
     [Fact(Skip = StanPrograms.SkipReason, SkipType = typeof(StanPrograms), SkipUnless = nameof(StanPrograms.IsAvailable))]
     public void APositionThatStanRejectsGivesNaN()
     {
-        using var stan = programs.Load(StanPrograms.Rejecting, "{}");
+        using var stan = StanPrograms.Load(StanPrograms.Rejecting, "{}");
         var gradient = new double[1];
         Assert.Equal(-0.125, stan.LogDensity([0.5], gradient));
         Assert.Equal(-0.5, gradient[0]);

@@ -130,8 +130,8 @@ its server in a container.
 [One project](../bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests/) runs our sampler on log densities that Stan
 calculates, and compares the draws with published ones. [BridgeStan](https://roualdes.us/bridgestan/latest/) compiles
 each Stan program into a library that the tests call. The [plan for validation](numerical-validation.md#what-the-check-on-stans-densities-does)
-says what the tests show. They are skipped unless the variable `AXIOTYPIC_BRIDGESTAN_TESTS_DIRECTORY` holds the directory
-of BridgeStan 2.9.0.
+says what the tests show. They are skipped unless the variable `AXIOTYPIC_BRIDGESTAN_TESTS_DIRECTORY` holds the full path
+of the directory of BridgeStan 2.9.0.
 
 You need Linux, `make`, `curl` and a C++ compiler. Download BridgeStan, which includes the source code of Stan:
 
