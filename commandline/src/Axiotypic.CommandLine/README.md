@@ -442,8 +442,8 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 
 ## Show progress
 
-Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Give it a `ProgressCounter` to show one count, or a
-function that reads several. The display stops when you dispose it.
+Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Use `StartCounter` to show one `ProgressCounter`, or
+`Start` with a function that reads several counts. The display stops when you dispose it.
 
 ### Show one count
 
@@ -452,7 +452,7 @@ In a loop, call `Increment` as each item finishes. `using` clears the display be
 ```csharp
 var counter = new ProgressCounter("Files", files.Length);
 var bytes = 0L;
-using (ProgressDisplay.Start(parsed, counter))
+using (ProgressDisplay.StartCounter(parsed, counter))
 {
     foreach (var file in files)
     {
@@ -469,7 +469,7 @@ let counter = ProgressCounter("Files", int64 files.Length)
 let mutable bytes = 0L
 
 do
-    use _ = ProgressDisplay.Start(parsed, counter)
+    use _ = ProgressDisplay.StartCounter(parsed, counter)
 
     for file in files do
         bytes <- bytes + FileInfo(file).Length
@@ -483,7 +483,7 @@ method needs no reference to this package. `CopyAsync` here is your own.
 
 ```csharp
 var counter = new ProgressCounter("Bytes", source.Length);
-using (ProgressDisplay.Start(parsed, counter))
+using (ProgressDisplay.StartCounter(parsed, counter))
 {
     await CopyAsync(source, target, counter, cancellationToken);
 }
@@ -494,7 +494,7 @@ let counter = ProgressCounter("Bytes", source.Length)
 
 do!
     task {
-        use _ = ProgressDisplay.Start(parsed, counter)
+        use _ = ProgressDisplay.StartCounter(parsed, counter)
         do! copyAsync source target counter token
     }
 ```
@@ -520,7 +520,7 @@ has a loop, a method and two parallel tasks with a row each.
 
 ### Show several counts
 
-Pass a function that returns one `ProgressStep` for each row. For counters of your own, that is
+Pass `Start` a function that returns one `ProgressStep` for each row. For counters of your own, that is
 `() => [low.Read(), high.Read()]`. You can also read counts that a library keeps, if they are safe to read on another
 thread. The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
 uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package.

@@ -55,7 +55,7 @@ root.SetAction(
         let numbers = ProgressCounter("Numbers", int64 last)
 
         let primes =
-            use _ = ProgressDisplay.Start(parsed, numbers)
+            use _ = ProgressDisplay.StartCounter(parsed, numbers)
             let mutable primes = 0
 
             for number in 1..last do
@@ -79,7 +79,7 @@ method.SetAction(
             let numbers = ProgressCounter("Numbers", int64 last)
 
             let primes =
-                use _ = ProgressDisplay.Start(parsed, numbers)
+                use _ = ProgressDisplay.StartCounter(parsed, numbers)
                 countPrimes 1 last numbers token
 
             do! parsed.InvocationConfiguration.Output.WriteLineAsync $"{primes} primes"

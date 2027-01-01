@@ -80,7 +80,7 @@ var copy = new Command("copy");
 copy.SetAction(parsed =>
 {
     var counter = new ProgressCounter("Files", 2);
-    using (var display = ProgressDisplay.Start(parsed, counter, writeToLog: false))
+    using (var display = ProgressDisplay.StartCounter(parsed, counter, writeToLog: false))
     {
         counter.Increment();
         ((IProgress<long>)counter).Report(2);

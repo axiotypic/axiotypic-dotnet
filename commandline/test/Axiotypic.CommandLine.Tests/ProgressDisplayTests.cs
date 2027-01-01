@@ -246,7 +246,7 @@ public sealed class ProgressDisplayTests
         {
             var counter = new ProgressCounter("Files", total);
             counter.Report(2);
-            using (ProgressDisplay.Start(parsed, counter))
+            using (ProgressDisplay.StartCounter(parsed, counter))
             {
                 await error.Drawn.Task.WaitAsync(s_limit, token);
             }
@@ -288,7 +288,7 @@ public sealed class ProgressDisplayTests
             Assert.Equal(8, counter.Read().Completed);
 
             // A display that has stopped must not stop the next one.
-            await using var next = ProgressDisplay.Start(parsed, counter, writeToLog: false);
+            await using var next = ProgressDisplay.StartCounter(parsed, counter, writeToLog: false);
             await DisposeAsync(display, second);
             next.WriteLine("next");
             return 3;
@@ -318,11 +318,25 @@ public sealed class ProgressDisplayTests
     }
 
     [Fact]
+    public async Task A_caller_can_leave_the_type_of_the_function_to_inference()
+    {
+        // This compiles only while Start has no other overload.
+        var runner = Tool(async (parsed, _) =>
+        {
+            await using var display = ProgressDisplay.Start(parsed, new(Read), writeToLog: false);
+            return 3;
+        });
+        Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken));
+
+        static IReadOnlyList<ProgressStep> Read() => [new("Files", 1)];
+    }
+
+    [Fact]
     public async Task A_counter_is_needed()
     {
         var runner = Tool((parsed, _) =>
         {
-            Assert.Throws<ArgumentNullException>("counter", () => ProgressDisplay.Start(parsed, (ProgressCounter)null!));
+            Assert.Throws<ArgumentNullException>("counter", () => ProgressDisplay.StartCounter(parsed, null!));
             return Task.FromResult(3);
         });
         Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken));

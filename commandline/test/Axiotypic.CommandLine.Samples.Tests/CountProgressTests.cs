@@ -12,12 +12,26 @@ public sealed class CountProgressTests
     [InlineData("CountProgress.fsx")]
     public async Task EveryCommandWritesTheSameCountWithoutProgressInTheResult(string sample)
     {
-        foreach (var arguments in (string[][])[[], ["method"], ["halves"], ["method", "--limit", "10000"]])
+        foreach (var arguments in (string[][])[[], ["method"], ["halves"]])
         {
             var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, arguments);
             result.EnsureSuccess();
             Assert.Equal("1229 primes", result.StandardOutput);
             Assert.DoesNotContain('\u001B', result.StandardError);
+        }
+    }
+
+    // 2, 3, 5, 7 and 11. The halves are 1 to 5 and 6 to 11, so leaving out the last number of either changes the count.
+    [Theory]
+    [InlineData("CountProgress.cs")]
+    [InlineData("CountProgress.fsx")]
+    public async Task EveryCommandCountsUpToTheLimit(string sample)
+    {
+        foreach (var arguments in (string[][])[[], ["method"], ["halves"]])
+        {
+            var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, [.. arguments, "--limit", "11"]);
+            result.EnsureSuccess();
+            Assert.Equal("5 primes", result.StandardOutput);
         }
     }
 

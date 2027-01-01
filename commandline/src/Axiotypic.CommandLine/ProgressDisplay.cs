@@ -30,9 +30,6 @@ public sealed class ProgressDisplay : IAsyncDisposable, IDisposable
         _enabled = terminal is not null || writeToLog;
     }
 
-    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
-    // No function converts to a counter, so the second argument always decides.
-#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     /// <summary>Starts a display for the current command.</summary>
     /// <param name="parsed">The command line that the action got from <see cref="CommandLineRunner"/>.</param>
     /// <param name="read">
@@ -50,6 +47,7 @@ public sealed class ProgressDisplay : IAsyncDisposable, IDisposable
         return Start(parsed, read, ProgressTerminal.For(Run(parsed).RawError), writeToLog);
     }
 
+    // Not an overload of Start. A caller can leave the type of the function to inference, and a second overload stops that.
     /// <summary>Starts a display of one count for the current command.</summary>
     /// <param name="parsed">The command line that the action got from <see cref="CommandLineRunner"/>.</param>
     /// <param name="counter">
@@ -58,12 +56,11 @@ public sealed class ProgressDisplay : IAsyncDisposable, IDisposable
     /// <param name="writeToLog">Whether to write occasional plain lines when standard error is not a terminal.</param>
     /// <returns>The display. Dispose it before writing the result yourself. <see cref="ResultWriter{T}"/> clears it automatically.</returns>
     /// <exception cref="InvalidOperationException">There is no run or it already has a display.</exception>
-    public static ProgressDisplay Start(ParseResult parsed, ProgressCounter counter, bool writeToLog = true)
+    public static ProgressDisplay StartCounter(ParseResult parsed, ProgressCounter counter, bool writeToLog = true)
     {
         ArgumentNullException.ThrowIfNull(counter);
         return Start(parsed, () => [counter.Read()], writeToLog);
     }
-#pragma warning restore RS0026
 
     internal static ProgressDisplay Start(ParseResult parsed, Func<IReadOnlyList<ProgressStep>> read, ProgressTerminal? terminal, bool writeToLog)
     {

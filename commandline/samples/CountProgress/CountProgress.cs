@@ -27,7 +27,7 @@ root.SetAction(parsed =>
     var last = parsed.GetRequiredValue(limit);
     var numbers = new ProgressCounter("Numbers", last);
     var primes = 0;
-    using (ProgressDisplay.Start(parsed, numbers))
+    using (ProgressDisplay.StartCounter(parsed, numbers))
     {
         for (var number = 1; number <= last; number++)
         {
@@ -48,7 +48,7 @@ method.SetAction(async (parsed, cancellationToken) =>
     var last = parsed.GetRequiredValue(limit);
     var numbers = new ProgressCounter("Numbers", last);
     int primes;
-    using (ProgressDisplay.Start(parsed, numbers))
+    using (ProgressDisplay.StartCounter(parsed, numbers))
     {
         primes = CountPrimes(1, last, numbers, cancellationToken);
     }

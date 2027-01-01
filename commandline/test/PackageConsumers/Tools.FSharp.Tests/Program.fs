@@ -124,6 +124,9 @@ let wait =
 
     command
 
+// The helper names no types. That works only while Start has no other overload.
+let startQuietly parsed read = ProgressDisplay.Start(parsed, read, writeToLog = false)
+
 let progress =
     let command = Command("progress")
 
@@ -131,7 +134,7 @@ let progress =
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed _ ->
             task {
                 let read () = [| ProgressStep("Files", 1L, Nullable 2L) |] :> Collections.Generic.IReadOnlyList<_>
-                use display = ProgressDisplay.Start(parsed, read, writeToLog = false)
+                use display = startQuietly parsed read
                 display.WriteLine("One file left.")
                 return 0
             })
@@ -147,7 +150,7 @@ let copy =
         Action<ParseResult>(fun parsed ->
             let counter = ProgressCounter("Files", 2L)
 
-            using (ProgressDisplay.Start(parsed, counter, writeToLog = false)) (fun display ->
+            using (ProgressDisplay.StartCounter(parsed, counter, writeToLog = false)) (fun display ->
                 counter.Increment()
                 finish counter
                 display.WriteLine "Copied the files.")

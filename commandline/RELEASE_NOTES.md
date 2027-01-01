@@ -10,8 +10,8 @@ lines unless you turn them off. The command's result still goes to standard outp
 
 ### One count without a function that reads it
 
-Pass a `ProgressCounter` to `ProgressDisplay.Start` to show one count. `Increment` adds to it and `Report` sets it. It is
-an `IProgress<long>`, so a method that reports its progress can take it. The
+Pass a `ProgressCounter` to `ProgressDisplay.StartCounter` to show one count. `Increment` adds to it and `Report` sets
+it. It is an `IProgress<long>`, so a method that reports its progress can take it. The
 [guide](src/Axiotypic.CommandLine/README.md#show-one-count) shows a loop and such a method.
 
 A `ProgressDisplay` now also works with a plain `using`, so a synchronous action can stop it. `await using` works as
