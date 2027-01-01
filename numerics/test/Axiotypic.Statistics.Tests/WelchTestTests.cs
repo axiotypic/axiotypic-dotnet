@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Numerics;
 using System.Text.Json;
 using Axiotypic.DataFrames;
@@ -259,45 +260,105 @@ public sealed class WelchTestTests
         Assert.Throws<ArgumentNullException>("samples", () => WelchTest.IndependentSamples(new double[][] { [1, 2], null! }));
     }
 
-    [Fact]
-    public void ASpreadTooLargeForADoubleGivesNaN()
-    {
-        var huge = BigInteger.Pow(10, 400);
-        var test = WelchTest.IndependentSamples<BigInteger>([[0, huge, 3 * huge], [1, 2, 5]]);
-        Assert.Equal(1, test.NumeratorDegreesOfFreedom);
-        Assert.Equal(
-            (double.NaN, double.NaN, double.NaN), (test.Statistic, test.DenominatorDegreesOfFreedom, test.PValue));
-    }
-
     [Theory]
+    [InlineData(-390)]
+    [InlineData(-324)]
+    [InlineData(-320)]
+    [InlineData(-300)]
     [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void ASpreadThatRoundsToZeroGivesNaN(int index)
+    [InlineData(307)]
+    [InlineData(308)]
+    [InlineData(370)]
+    public void AScaleOutsideTheRangeOfADoubleChangesNothing(int exponent)
     {
-        // The smallest double is about 5e-324.
-        Decimal64[][] samples = [[1, 2], [1, 4], [3, 8]];
-        samples[index] = [0, Decimal64.Parse("1e-390", CultureInfo.InvariantCulture)];
-        var test = WelchTest.IndependentSamples(samples);
-        Assert.Equal(2, test.NumeratorDegreesOfFreedom);
-        Assert.Equal(
-            (double.NaN, double.NaN, double.NaN), (test.Statistic, test.DenominatorDegreesOfFreedom, test.PValue));
+        // The last two samples have the same standard error, so their order decides which one the means are measured from.
+        int[][] samples = [[17, 29, 20], [0, 6], [23, 17]];
+        var expected = WelchTest.IndependentSamples(samples);
+        var unit = Decimal64.Parse($"1e{exponent}", CultureInfo.InvariantCulture);
+        var wide = Decimal128.Parse($"1e{exponent * 10}", CultureInfo.InvariantCulture);
+
+        foreach (var order in new int[][] { [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0] })
+        {
+            Check(v => v * unit);
+            Check(v => v * wide);
+
+            if (exponent >= 0)
+            {
+                Check(v => v * BigInteger.Pow(10, exponent));
+                Check(v => (v - 20) * BigInteger.Pow(10, exponent));
+            }
+
+            void Check<T>(Converter<int, T> convert)
+                where T : struct, INumber<T>
+            {
+                AssertSame(
+                    expected, WelchTest.IndependentSamples(Array.ConvertAll(order, i => Array.ConvertAll(samples[i], convert))));
+            }
+        }
     }
 
     [Fact]
-    public void MeansTooFarApartForADoubleGiveNaN()
+    public void ADifferenceTooLargeForADoubleChangesNothing()
     {
-        // The variances are equal, so the second degrees of freedom are 2 (n − 1).
-        var test = Compare(BigInteger.Pow(10, 400));
-        Assert.Equal((double.NaN, double.NaN), (test.Statistic, test.PValue));
-        AssertClose(4.0, test.DenominatorDegreesOfFreedom, Tolerance);
+        // Every standard deviation and every distance between two means fits, and twice this does not.
+        var h = BigInteger.Pow(10, 308);
+        BigInteger[][] samples = [[0, h], [h, 2 * h], [0, h]];
 
-        // Here only the square of the distance is too large.
-        test = Compare(BigInteger.Pow(10, 200));
-        Assert.Equal((double.PositiveInfinity, 0.0), (test.Statistic, test.PValue));
+        foreach (var order in new int[][] { [0, 1, 2], [1, 0, 2], [0, 2, 1] })
+        {
+            var test = WelchTest.IndependentSamples(Array.ConvertAll(order, i => samples[i]));
+            AssertClose(1.0, test.Statistic, Tolerance);
+            AssertClose(0.5, test.PValue, Tolerance);
+        }
+    }
 
-        static WelchTestResult Compare(BigInteger far) =>
-            WelchTest.IndependentSamples<BigInteger>([[far, far + 1, far + 2], [0, 1, 2]]);
+    [Fact]
+    public void SamplesOnVeryDifferentScalesKeepTheirAnswer()
+    {
+        // The mean of the second sample is 1.5 with a variance of 1/4. Beside that the first sample is a point at zero.
+        var tiny = Decimal64.Parse("1e-390", CultureInfo.InvariantCulture);
+        var test = WelchTest.IndependentSamples<Decimal64>([[0, tiny], [1, 2]]);
+        AssertClose(9.0, test.Statistic, Tolerance);
+        AssertClose(1.0, test.DenominatorDegreesOfFreedom, Tolerance);
+    }
+
+    [Fact]
+    public void ASumOfSquaresTooLargeForADoubleKeepsTheStatistic()
+    {
+        // The outer means are 10¹⁵⁴ standard errors from the middle one. F is 2e308 / 2 / (4/3), and the tail of F with two
+        // and two degrees of freedom is 1 / (1 + F).
+        var n = BigInteger.Pow(10, 154);
+        var test = WelchTest.IndependentSamples<BigInteger>([[0, 2], [n, n + 2], [2 * n, (2 * n) + 2]]);
+        AssertClose(7.5e307, test.Statistic, Tolerance);
+        AssertClose(1.0 / 7.5e307, test.PValue, ProbabilityTolerance);
+    }
+
+    [Fact]
+    public void APValueThatFitsSurvivesAStatisticThatDoesNot()
+    {
+        // mpmath gives the p-values, from exact fractions for F and the degrees of freedom.
+        var n = BigInteger.Pow(10, 160);
+        Check(2.9595686755071781e-159, [0, 1], [n, n + 100]);
+        Check(1.2926840547704371e-211, [0, 1], [n, n + 100], [2 * n, (2 * n) + 10_000]);
+
+        n = BigInteger.Pow(10, 400);
+        var far = WelchTest.IndependentSamples<BigInteger>([[n, n + 1, n + 2], [0, 1, 2]]);
+        Assert.Equal((double.PositiveInfinity, 0.0), (far.Statistic, far.PValue));
+        AssertClose(4.0, far.DenominatorDegreesOfFreedom, Tolerance);
+
+        static void Check(double expected, params BigInteger[][] samples)
+        {
+            var test = WelchTest.IndependentSamples(samples);
+            Assert.Equal(double.PositiveInfinity, test.Statistic);
+            AssertClose(expected, test.PValue, ProbabilityTolerance);
+        }
+    }
+
+    [Fact]
+    public void AListIsNotReadByIndex()
+    {
+        // Finding an item of an F# list takes time in proportion to its index.
+        AssertSame(WelchTest.IndependentSamples(s_samples), WelchTest.IndependentSamples(new ListWithoutIndex(s_samples)));
     }
 
     private static bool HasSpread(double[] sample) => sample.Distinct().Skip(1).Any();
@@ -365,5 +426,16 @@ public sealed class WelchTestTests
         Assert.True(
             Math.Abs(actual - expected) <= tolerance * expected,
             FormattableString.Invariant($"Expected {expected:R}, got {actual:R}."));
+    }
+
+    private sealed class ListWithoutIndex(double[][] items) : IReadOnlyList<double[]>
+    {
+        public int Count => items.Length;
+
+        public double[] this[int index] => throw new NotSupportedException();
+
+        public IEnumerator<double[]> GetEnumerator() => items.AsEnumerable().GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

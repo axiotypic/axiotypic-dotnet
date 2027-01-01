@@ -2074,8 +2074,8 @@ assumptions held, the chance of an F at least this large would be about 0.4%. Th
   rounded, or at the end of a scale.
 - **Input.** Pass a list of arrays or of series, which can differ in length. Each needs at least two values. A missing or
   infinite value throws `NumericsArgumentException`.
-- **Extreme values.** F and the p-value are NaN if a standard deviation is too large or too small for a `double`, or if
-  the means are too far apart for one. This needs a type with a wider range, such as `BigInteger` or `Decimal128`.
+- **Extreme values.** The values of a `BigInteger` or a decimal type can be outside the range of a `double`, and so can
+  their standard deviations. If F itself is too large for a `double`, it is infinite, but the p-value is still right.
 
 #### Compare the spreads
 

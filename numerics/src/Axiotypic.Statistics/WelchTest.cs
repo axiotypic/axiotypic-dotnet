@@ -57,8 +57,8 @@ public static class WelchTest
     /// they are.
     /// </param>
     /// <returns>
-    /// The statistic, both degrees of freedom and the p-value. Some are NaN if a standard deviation or the distance between
-    /// two means does not fit in a <see cref="double"/>. See <see cref="WelchTestResult"/>.
+    /// The statistic, both degrees of freedom and the p-value. <see cref="WelchTestResult"/> says what they are for extreme
+    /// values.
     /// </returns>
     /// <exception cref="ArgumentNullException">The list or a sample is null.</exception>
     /// <exception cref="NumericsArgumentException">
@@ -99,18 +99,21 @@ public static class WelchTest
         where TSample : class
         where T : struct, INumber<T>
     {
-        if (samples.Count < 2)
+        // Finding an item of an F# list by its index takes time in proportion to the index, so read the list once.
+        TSample[] items = [.. samples];
+
+        if (items.Length < 2)
         {
             throw new NumericsArgumentException("The test needs at least two samples.", nameof(samples));
         }
 
-        var errors = new StandardError[samples.Count];
+        var errors = new StandardError[items.Length];
         var best = 0;
 
-        for (var i = 0; i < errors.Length; i++)
+        for (var i = 0; i < items.Length; i++)
         {
-            ArgumentNullException.ThrowIfNull(samples[i], nameof(samples));
-            var values = getValues(samples[i]);
+            ArgumentNullException.ThrowIfNull(items[i], nameof(samples));
+            var values = getValues(items[i]);
 
             if (GetFault(values) is { } fault)
             {
@@ -126,9 +129,9 @@ public static class WelchTest
             }
         }
 
-        var numerator = errors.Length - 1;
+        var numerator = items.Length - 1;
 
-        // The values of a type with a wider range can differ by too much for a double, or by so little that it rounds to zero.
+        // Only a number type of the caller's own gets here, because the exact offsets cover the others.
         if (!Array.TrueForAll(errors, static error => error.Value is > 0.0 and < double.PositiveInfinity))
         {
             return new WelchTestResult
@@ -144,17 +147,23 @@ public static class WelchTest
         // mean is near it in standard errors, and subtracting the two later loses few digits. Work in the standard errors
         // of each sample, because a weight can be too large or too small for a double. Dividing the distance of a mean
         // from the weighted mean by its own standard error gives the square root of its term in F.
-        var origin = GetValueNearestMean(getValues(samples[best]));
-        var distances = new double[errors.Length];
-        var ratios = new double[errors.Length];
+        var origin = errors[best].GetValueNearestMean(getValues(items[best]));
+        var distances = new ScaledNumber[items.Length];
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            distances[i] = errors[i].GetDistance(getValues(items[i]), origin);
+        }
+
+        // Divide the distances by a power of two that brings the largest near one, so that no square overflows.
+        var power = GetLargestExponent(distances);
+        var ratios = Array.ConvertAll(errors, error => error.DivideInto(errors[best]));
         var otherWeights = new NeumaierSum<double>();
         var moment = new NeumaierSum<double>();
 
-        for (var i = 0; i < errors.Length; i++)
+        for (var i = 0; i < items.Length; i++)
         {
-            distances[i] = errors[i].GetDistance(getValues(samples[i]), origin);
-            ratios[i] = errors[i].DivideInto(errors[best]);
-            moment.Add(ratios[i] * distances[i]);
+            moment.Add(ratios[i] * distances[i].DivideByPower(power));
 
             if (i != best)
             {
@@ -169,30 +178,51 @@ public static class WelchTest
         var between = new NeumaierSum<double>();
         var uncertainty = new NeumaierSum<double>();
 
-        for (var i = 0; i < errors.Length; i++)
+        for (var i = 0; i < items.Length; i++)
         {
-            var distance = distances[i] - (ratios[i] * center);
+            var distance = distances[i].DivideByPower(power) - (ratios[i] * center);
             between.Add(distance * distance);
 
             // Only the largest share can be near one, where subtracting it from one would lose digits.
             var rest = i == best ? others / total : 1.0 - (ratios[i] * ratios[i] / total);
-            uncertainty.Add(rest * rest / (getValues(samples[i]).Length - 1.0));
+            uncertainty.Add(rest * rest / (getValues(items[i]).Length - 1.0));
         }
 
         var lambda = uncertainty.GetSum();
         var squareLessOne = numerator * (numerator + 2.0);
-        var statistic = between.GetSum() / numerator / (1.0 + (2.0 * (numerator - 1.0) * lambda / squareLessOne));
+        var scaled = between.GetSum() / numerator / (1.0 + (2.0 * (numerator - 1.0) * lambda / squareLessOne));
         var denominator = squareLessOne / (3.0 * lambda);
+        var statistic = new ScaledNumber(scaled, 2 * power);
 
         return new WelchTestResult
         {
-            Statistic = statistic,
+            Statistic = statistic.DivideByPower(0),
             NumeratorDegreesOfFreedom = numerator,
             DenominatorDegreesOfFreedom = denominator,
-            PValue = double.IsNaN(statistic)
-                ? double.NaN
-                : new FDistribution(numerator, denominator).UpperProbability(statistic),
+            PValue = GetPValue(statistic, numerator, denominator),
         };
+    }
+
+    private static double GetPValue(ScaledNumber statistic, double numerator, double denominator)
+    {
+        const int LargestPower = 900;
+
+        if (double.IsNaN(statistic.Value))
+        {
+            return double.NaN;
+        }
+
+        var distribution = new FDistribution(numerator, denominator);
+
+        if (double.IsFinite(statistic.DivideByPower(0)))
+        {
+            return distribution.UpperProbability(statistic.DivideByPower(0));
+        }
+
+        // The probability can fit in a double when F does not. For an F this large, it is in proportion to F to the power
+        // of minus half the second degrees of freedom. The relative error of that is about 1 / F.
+        var excess = Math.ILogB(statistic.Value) + statistic.Exponent - LargestPower;
+        return distribution.UpperProbability(statistic.DivideByPower(excess)) * Math.Pow(2.0, -0.5 * denominator * excess);
     }
 
     /// <summary>Gets the reason why the test cannot take a sample, or null if it can.</summary>
@@ -219,19 +249,19 @@ public static class WelchTest
         return isConstant ? "The values of a sample must not all be equal, because its variance is then zero." : null;
     }
 
-    private static T GetValueNearestMean<T>(ReadOnlySpan<T> values)
+    private static int GetIndexNearestMean<T>(ReadOnlySpan<T> values)
         where T : struct, INumber<T>
     {
         var center = new SampleCenter<T, double>(values);
-        var (nearest, smallest) = (values[0], double.PositiveInfinity);
+        var (nearest, smallest) = (0, double.PositiveInfinity);
 
-        foreach (var value in values)
+        for (var i = 0; i < values.Length; i++)
         {
-            var distance = Math.Abs(center.GetDeviation(value));
+            var distance = Math.Abs(center.GetDeviation(values[i]));
 
             if (distance < smallest)
             {
-                (nearest, smallest) = (value, distance);
+                (nearest, smallest) = (i, distance);
             }
         }
 
@@ -239,17 +269,70 @@ public static class WelchTest
     }
 
     /// <summary>
-    /// The standard error of a mean, divided by a power of two so that it neither overflows nor rounds to zero if the standard
-    /// deviation fits in a <see cref="double"/>.
+    /// Gets whether differences between values can be outside the range of a <see cref="double"/>, and can be calculated
+    /// without rounding.
     /// </summary>
+    private static bool NeedsExactOffsets<T>()
+        where T : struct, INumber<T>
+    {
+        return !NumericsNumberHelper.StaysInTheRangeOfDouble<T>() && ExactUnits<T>.IsExact;
+    }
+
+    /// <summary>
+    /// Gets each value less an origin, divided by a power of two that brings the largest near one. Each rounds only once, so
+    /// it does not matter how large or small the differences are. This is slow.
+    /// </summary>
+    private static (double[] Offsets, int Exponent) GetExactOffsets<T>(ReadOnlySpan<T> values, T origin)
+        where T : struct, INumber<T>
+    {
+        var offsets = new ScaledNumber[values.Length];
+
+        for (var i = 0; i < offsets.Length; i++)
+        {
+            var (value, exponent) = ExactUnits.GetDistance(values[i], origin, 0.0);
+            offsets[i] = new(value, exponent);
+        }
+
+        var power = GetLargestExponent(offsets);
+        return (Array.ConvertAll(offsets, offset => offset.DivideByPower(power)), power);
+    }
+
+    /// <summary>Gets the power of two of the largest number, or zero if every one is zero.</summary>
+    private static int GetLargestExponent(ScaledNumber[] numbers)
+    {
+        return numbers.Where(number => number.Value != 0.0 && double.IsFinite(number.Value))
+            .Select(number => Math.ILogB(number.Value) + number.Exponent)
+            .DefaultIfEmpty()
+            .Max();
+    }
+
+    /// <summary>A number times a power of two, which can be outside the range of a <see cref="double"/>.</summary>
+    private readonly record struct ScaledNumber(double Value, int Exponent)
+    {
+        public double DivideByPower(int power) => double.ScaleB(Value, Exponent - power);
+    }
+
+    /// <summary>The standard error of a mean, divided by a power of two so that it neither overflows nor rounds to zero.</summary>
     private readonly record struct StandardError(double Value, int Exponent)
     {
+        // Below this, the differences between values can be so small that a double holds them with fewer digits.
+        private const int SmallestExponent = -960;
+
         public static StandardError Create<T>(ReadOnlySpan<T> values)
             where T : struct, INumber<T>
         {
             // A quarter of a standard deviation cannot overflow. The reciprocal of the power of two must stay finite.
             var variance = SampleVariance.Create(values, values.Length - 1);
-            var exponent = 2 + Math.Clamp(Math.ILogB(variance.GetStandardDeviation(2)), -1022, 1021);
+            var quarter = variance.GetStandardDeviation(2);
+
+            if (NeedsExactOffsets<T>() && !(double.IsFinite(quarter) && Math.ILogB(quarter) >= SmallestExponent))
+            {
+                var (offsets, power) = GetExactOffsets(values, values[0]);
+                var error = Create<double>(offsets);
+                return error with { Exponent = error.Exponent + power };
+            }
+
+            var exponent = 2 + Math.Clamp(Math.ILogB(quarter), -1022, 1021);
             return new(variance.GetStandardDeviation(exponent) / Math.Sqrt(values.Length), exponent);
         }
 
@@ -259,11 +342,36 @@ public static class WelchTest
             return double.ScaleB(other.Value / Value, other.Exponent - Exponent);
         }
 
-        /// <summary>Gets the distance of a sample mean from an origin, in standard errors.</summary>
-        public double GetDistance<T>(ReadOnlySpan<T> values, T origin)
+        public T GetValueNearestMean<T>(ReadOnlySpan<T> values)
             where T : struct, INumber<T>
         {
-            var scale = double.ScaleB(1.0, -Exponent);
+            return values[UsesExactOffsets<T>()
+                ? GetIndexNearestMean<double>(GetExactOffsets(values, values[0]).Offsets)
+                : GetIndexNearestMean(values)];
+        }
+
+        /// <summary>Gets the distance of a sample mean from an origin, in standard errors.</summary>
+        public ScaledNumber GetDistance<T>(ReadOnlySpan<T> values, T origin)
+            where T : struct, INumber<T>
+        {
+            if (!UsesExactOffsets<T>())
+            {
+                var mean = GetMeanDifference(values, origin, double.ScaleB(1.0, -Exponent));
+
+                // A difference can overflow although the standard deviation of each sample does not.
+                if (double.IsFinite(mean) || !NeedsExactOffsets<T>())
+                {
+                    return new(mean / Value, 0);
+                }
+            }
+
+            var (offsets, power) = GetExactOffsets(values, origin);
+            return new(GetMeanDifference(offsets, 0.0, 1.0) / Value, power - Exponent);
+        }
+
+        private static double GetMeanDifference<T>(ReadOnlySpan<T> values, T origin, double scale)
+            where T : struct, INumber<T>
+        {
             var sum = new NeumaierSum<double>();
 
             foreach (var value in values)
@@ -271,7 +379,13 @@ public static class WelchTest
                 sum.Add(TTest.GetDifference(value, origin, scale));
             }
 
-            return sum.GetSum() / values.Length / Value;
+            return sum.GetSum() / values.Length;
+        }
+
+        private bool UsesExactOffsets<T>()
+            where T : struct, INumber<T>
+        {
+            return NeedsExactOffsets<T>() && Exponent is < SmallestExponent + 2 or > 1023;
         }
     }
 }
