@@ -284,6 +284,37 @@ public sealed class FrameRidgeTests
     }
 
     [Fact]
+    public void OneRepetitionNamesTheScoresOfAnOrdinaryRunAndKeepsTheSameModels()
+    {
+        // The package guide has this example in both languages.
+        var split = Splits.FromAssignments([-1, -1, -1, -1, 0]);
+        var token = TestContext.Current.CancellationToken;
+        var plain = FrameValidation.CrossValidate(Attendance(), Fixture, Score, split, Metrics.RootMeanSquaredError,
+            cancellationToken: token);
+        var kept = FrameValidation.CrossValidateWithModels(Attendance(), Fixture, Score, split,
+            Metrics.RootMeanSquaredError, cancellationToken: token);
+        var measures = new ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError)
+        {
+            KeepModels = true,
+        };
+        var run = Assert.Single(FrameValidation.CrossValidateRepeated(Attendance(), Fixture, Score,
+            Splits.Repeat(split, 1), measures, cancellationToken: token).Repetitions);
+
+        Assert.Empty(plain.Metrics);
+        Assert.Equal(plain.FoldAssignments, kept.FoldAssignments);
+        Assert.Equal(plain.Predictions, kept.Predictions);
+        Assert.Equal(plain.FoldScores, kept.FoldScores);
+        Assert.Equal(plain.PooledScore, kept.PooledScore);
+        Assert.Equal([4], run.Splits[0].TestRows);
+        Assert.Equal(plain.PooledScore, run.PooledScore);
+        Assert.Equal(0.25, run.Metrics[1].PooledScore.Value, 1e-12);
+        var model = kept.FoldModels[kept.FoldAssignments[4]];
+        Assert.Equal(plain.Predictions[4], model.Predict(Fixture)[4]);
+        Assert.Equal(6.25, model.Model.Intercept, 1e-12);
+        Assert.Equal(model.Model.Intercept, run.FoldModels[0].Model.Intercept);
+    }
+
+    [Fact]
     public void InvalidRolesAndNonfiniteTargetsFailBeforeSplittingEvenForOmittedRows()
     {
         var token = TestContext.Current.CancellationToken;

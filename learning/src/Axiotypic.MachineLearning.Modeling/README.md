@@ -800,6 +800,39 @@ One visit illustrates the calculation but gives little evidence about performanc
   different summaries. Consider two folds with one test row each and errors of 0 and 4. The mean fold
   score is `(0 + 4) / 2 = 2`. Pooling first gives `sqrt((0² + 4²) / 2) ≈ 2.83`.
 
+For this plan, `CrossValidate` and `CrossValidateWithModels` take a function, so the report calls the score `Score`. To
+name one or more measures, use `CrossValidateRepeated` with one repetition. It holds out the same rows:
+
+```csharp
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError)
+{
+    KeepModels = true
+};
+var once = FrameValidation.CrossValidateRepeated(
+    plan, scored, Col.Named<double>("score"), Splits.Repeat(split, 1), measures);
+var run = once.Repetitions[0];
+var absoluteError = run.Metrics[1].PooledScore.Value; // 0.25
+var sameIntercept = run.FoldModels[0].Model.Intercept; // 6.25
+```
+
+```fsharp
+let measures =
+    ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError, KeepModels = true)
+
+let once =
+    FrameValidation.CrossValidateRepeated(
+        plan,
+        scored,
+        Col.Named<float>("score"),
+        Splits.Repeat(split, 1),
+        measures
+    )
+
+let run = once.Repetitions[0]
+let absoluteError = run.Metrics[1].PooledScore.Value // 0.25
+let sameIntercept = run.FoldModels[0].Model.Intercept // 6.25
+```
+
 The target and optional `splitKey` must have distinct names and cannot be predictors. A split key only reserves
 a column. Use `Splits.GroupKFold` with participant labels to keep visits together. All target values must be finite,
 even on omitted rows. A failed fit or prediction stops the run. Set `FitOptions.Seed` to repeat a random split.

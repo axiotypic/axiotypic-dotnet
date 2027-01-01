@@ -26,7 +26,7 @@ public static partial class Validation
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split)
         where TModel : ISparseRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, default);
+        => Validate(plan, features, targets, split, DefaultScoring, null, keepModels: false, default);
 
     /// <summary>
     /// Fits and tests a plan on each fold of sparse features with the specified options, and scores it with root mean
@@ -43,7 +43,7 @@ public static partial class Validation
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options)
         where TModel : ISparseRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, default);
+        => Validate(plan, features, targets, split, DefaultScoring, options, keepModels: false, default);
 
     /// <summary>
     /// Fits and tests a plan on each fold of sparse features, unless canceled, and scores it with root mean squared
@@ -60,7 +60,7 @@ public static partial class Validation
     public static CrossValidationResult CrossValidate<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, cancellationToken);
+        => Validate(plan, features, targets, split, DefaultScoring, null, keepModels: false, cancellationToken);
 
     /// <summary>
     /// Fits and tests a plan on each fold of sparse features with the specified options, unless canceled, and scores it
@@ -79,7 +79,7 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options,
         CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
+        => Validate(plan, features, targets, split, DefaultScoring, options, keepModels: false, cancellationToken);
 
     /// <summary>Fits and scores each fold and all held-out rows of sparse features with the specified metric.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -155,7 +155,7 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
         FitOptions? options, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
-        => Validate(plan, features, targets, split, metric, options, keepModels: false, cancellationToken);
+        => Validate(plan, features, targets, split, Unnamed(metric), options, keepModels: false, cancellationToken);
 
     /// <summary>Scores a sparse plan with the specified metric and keeps each fold's fitted model.</summary>
     /// <remarks>The same rules as for <c>CrossValidate</c> apply. Each model stays in memory as long as the result does.</remarks>
@@ -176,11 +176,11 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
         FitOptions? options, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
-        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, metric, options,
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, Unnamed(metric), options,
             keepModels: true, cancellationToken);
 
     private static CrossValidationResult Validate<TModel>(ISparseRegressor<TModel> plan,
-        SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
+        SparseMatrix<double> features, double[] targets, ValidationSplit split, Scoring scoring,
         FitOptions? options, bool keepModels, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
     {
@@ -188,12 +188,11 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
-        ArgumentNullException.ThrowIfNull(metric);
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
         SparseData.ValidateTraining(features, targets, plan.AcceptsMissingFeatures);
-        return Run(features.RowCount, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
+        return Run(features.RowCount, targets, split, scoring, run,
             FoldFitOf(plan, features, cancellationToken), keepModels, cancellationToken);
     }
 

@@ -546,14 +546,16 @@ or changing an input type should fail. A portable model must reject a comparer i
 ```csharp
 var options = new FitOptions { Seed = 42 };
 var folds = Splits.KFold(folds: 3);
-var report = Validation.CrossValidate(plan, x, y, folds, Metrics.RootMeanSquaredError, options);
+var scores = new ValidationScores(ValidationScore.RootMeanSquaredError) { KeepModels = true };
+var report = Validation.CrossValidate(scores, plan, x, y, folds, options);
 var outOfFold = report.Predictions;
 ```
 
-`CrossValidate` keeps no models in its result. To inspect or reuse the fitted models, call
-`CrossValidateWithModels` with the same arguments. Its `CrossValidationResult<TModel>` adds a read-only list of the
-models that made the predictions. The list follows fold number, regardless of which worker finished first.
-For a held-out row `i`, use `FoldModels[FoldAssignments[i]]`. Skip rows with assignment −1. A holdout has one model.
+`CrossValidate` keeps no models unless the request sets `ValidationScores.KeepModels`. `FoldModels` is then a read-only
+list of the models that made the predictions. It follows fold number, regardless of which worker finished first. For a
+held-out row `i`, use `FoldModels[FoldAssignments[i]]`. Skip rows with assignment −1. A holdout has one model.
+`CrossValidateWithModels` is the same for a call with a delegate or no measure. It takes a regressor with dense or sparse
+features, and `FrameValidation` has one for ridge regression. Plans for documents and classifiers use `KeepModels`.
 Keep the whole fitted pipeline so the model uses the same training means and scales when it predicts again.
 
 1. A [split](#divide-the-rows) such as `KFold` says which rows to hold out. Validation uses the run seed to split row
@@ -690,9 +692,10 @@ For a binary classifier on documents, [choose the plan and its threshold togethe
 
 Pass [`ValidationScores`](../learning/src/Axiotypic.MachineLearning/README.md#score-the-same-predictions-several-ways)
 as the first argument to `CrossValidate`, `SelectBest` or `EvaluateSelection`. This leaves calls with a delegate or
-default fit options unambiguous. Each `ValidationScore` names its input, direction and comparison rule. One primary
-measure governs all candidates. In nested validation, each inner search uses that rule. The outer report scores
-the predictions from the chosen plans with the same measures.
+default fit options unambiguous. Only [a two-label classifier of documents comes before its
+scores](#where-the-scores-go). Each `ValidationScore` names its input, direction and comparison rule. One primary measure
+governs all candidates. In nested validation, each inner search uses that rule. The outer report scores the predictions
+from the chosen plans with the same measures.
 
 The runner fits each candidate once per fold. It makes one set of test predictions and builds a ranking only when
 a measure needs it. Each fold has its own ranking. Pooled scores use a separate ranking in case the order across
@@ -705,6 +708,38 @@ Training scores, timings and fold models are optional. Training sets overlap, so
 fold. The clocks exclude scoring and training predictions. Fold models follow the returned predictions, so only
 the winner's models survive selection. For nested validation, the optional models and times in `Outer` refer to
 the outer refits. The inner reports keep scores and any requested times.
+
+### Where the scores go
+
+The position of `ValidationScores` differs between calls. Changing it would break callers, so it stays.
+
+| Call | Position | Reason |
+| --- | --- | --- |
+| `Validation.CrossValidate` | First | `null` or `new()` after the split keeps its meaning, the fit options. |
+| `Validation.CrossValidateRepeated` | After the split, optional | The method has no overload with a delegate, so `null` means the default measure. |
+| Both, for a two-label classifier of documents | Second, required | An F# function that passes on a text regressor without a type still gets the regressor. |
+| `FrameValidation`, for a classifier | First | The calls match `Validation.CrossValidate`. |
+| `FrameValidation.CrossValidateRepeated`, for ridge | After the split, optional | The call matches `Validation.CrossValidateRepeated`. |
+
+**Names in the report.** A call without a measure uses `ValidationScore.RootMeanSquaredError` and lists it in `Metrics`.
+A delegate has no name, so `Metrics` is empty and the report says `Score`. This holds even for a built-in function such
+as `Metrics.RootMeanSquaredError`, because the library does not guess a name from a delegate.
+
+**Methods on the plan.** We compared these calls with a prototype, `plan.CrossValidate(scores, features, targets, split)`.
+It had extension methods for dense, sparse, document and frame plans. Each one passed its arguments to a call above, so
+the scores did not change. The order is then the same for every plan, and an editor lists only the methods that fit. We
+did not add it, for three reasons:
+
+* It still needs one method for each kind of plan, next to the existing ones.
+* F# must know the type of `plan` before it can find a method on it. A function that passes on a plan without a type
+  fails with FS0072. `Validation.CrossValidate` can infer a dense regressor if the call has no measure or a delegate. With
+  `ValidationScores` first, a plan for dense features needs a type there too.
+* It adds a second way to write each call, and the first must stay.
+
+**Ridge regression on a data frame.** `FrameValidation.CrossValidate` takes only a delegate for this plan. An overload
+with the scores first would stop some F# functions from compiling: one that passes on a classifier without a type, along
+with a typed target and fit options, would match both plans (FS0041). `CrossValidateRepeated` already takes named scores.
+With `Splits.Repeat(split, 1)` it uses the same folds as one ordinary run.
 
 ### Weight fits and scores
 
