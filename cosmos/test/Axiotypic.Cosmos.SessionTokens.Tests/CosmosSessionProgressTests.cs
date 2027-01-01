@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Azure.Cosmos;
 
 namespace Axiotypic.Cosmos.SessionTokens.Tests;
@@ -140,6 +141,9 @@ public sealed class CosmosSessionProgressTests
             JsonSerializerOptions.Default,
             JsonSerializerOptions.Web,
             new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower },
+            new() { IgnoreReadOnlyProperties = true },
+            new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull },
+            JsonSerializerOptions.Strict,
         ];
 
         // The process that reads can have other settings than the one that wrote.

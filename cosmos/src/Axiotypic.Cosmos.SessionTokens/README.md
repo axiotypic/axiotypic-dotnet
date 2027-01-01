@@ -150,8 +150,8 @@ options.SetSessionTokenOwner owner
 ```
 
 If requests of one user run at the same time on different servers, you can have two saved tokens. To combine two that
-have the same owner, use `CosmosSessionTokens.TryMerge`. If the owners differ, or either is not known, keep the token and
-owner of the latest response.
+have the same owner, use `CosmosSessionTokens.TryMerge`. If only one has an owner, keep that token and its owner, because
+clients can ignore the other. If the owners differ, or neither is known, keep the token and owner of the latest response.
 
 ```csharp
 if (CosmosSessionTokens.TryMerge(saved, token, out var merged))

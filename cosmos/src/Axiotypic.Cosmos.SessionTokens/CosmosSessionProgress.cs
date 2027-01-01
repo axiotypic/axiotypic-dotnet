@@ -49,13 +49,17 @@ public readonly record struct CosmosSessionProgress
     /// </summary>
     // Without a fixed name, a reader with another naming policy than the writer finds neither part, and gets the default
     // value with no error. Newtonsoft.Json, which the Cosmos SDK uses by default, writes the same names.
+    // Without JsonIgnoreCondition.Never, a writer that ignores read-only properties leaves out both parts, and one that
+    // ignores nulls leaves out a part that a strict reader requires.
     [JsonPropertyName("Token")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? Token { get; }
 
     /// <summary>
     /// Gets the resource ID of the container that the token came from, or null if it is not known. It is never empty.
     /// </summary>
     [JsonPropertyName("OwnerId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? OwnerId { get; }
 
     /// <summary>
