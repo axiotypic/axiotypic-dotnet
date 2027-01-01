@@ -188,10 +188,12 @@ let location = encoder.Features[siteColumn.TermId] :?> FittedTreatmentFeature
 let keys = location.Levels.Keys // A, B
 ```
 
-Each numeric branch has its own single-column standardizer, so its scale is at index 0. A branch that only
-fills gaps has no standardizer. The site keys include the reference, even though it has no indicator. The
-corresponding `CategoricalInput<string>` in `encoder.Schema.Inputs` gives the reference index.
-Use the encoder on raw rows. The schema alone skips filling, scaling, trimming and handling unseen keys.
+Only a branch fitted with `Standardize` exposes a `Standardizer`. It covers one column, so its scale is at index 0.
+Use `duration.Center` and `duration.Scale` with any scaling rule. Without scaling they are 0 and 1.
+
+The site keys include the reference, even though it has no indicator. The corresponding `CategoricalInput<string>` in
+`encoder.Schema.Inputs` gives the reference index. Use the encoder on raw rows. The schema alone skips filling, scaling,
+trimming and handling unseen keys.
 
 ### Prepare a column with a few extreme values
 
@@ -227,6 +229,8 @@ let byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).
 ```
 
 Choose one way to fill gaps and at most one way to scale. Every scaling rule computes `(filled value − Center) / Scale`.
+The encoder can retain more precision than the reported `Center` and `Scale`, for example when the median lies between
+two adjacent doubles. Use `Transform` to apply the fitted rule.
 
 | Rule | `Center` | `Scale` | These five visits |
 | --- | --- | --- | --- |

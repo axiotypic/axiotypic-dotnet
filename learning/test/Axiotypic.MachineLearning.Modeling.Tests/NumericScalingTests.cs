@@ -244,6 +244,35 @@ public sealed class NumericScalingTests
     }
 
     [Fact]
+    public void ATinyMedianKeepsItsPrecisionWhenTheInterquartileRangeIsNormal()
+    {
+        const double unit = double.Epsilon;
+        var branch = Hours.ImputeMedian().ScaleByInterquartileRange();
+        foreach (var sign in new[] { 1, -1 })
+        {
+            // Halving the middle values separately would give 0 + 2 units instead of 3.
+            double[] train = [0, sign * unit, sign * 5 * unit, sign * 4d];
+            var feature = Fitted(branch, train);
+            Assert.Equal((sign * 3 * unit, sign * 3 * unit, 1), (feature.FillValue, feature.Center, feature.Scale));
+            Assert.Equal([0], Transform(branch, train, double.NaN));
+
+            // The median lies halfway between the two middle values. Dividing by 1/4 makes both distances exact.
+            train = [0, sign * unit, sign * 2 * unit, sign];
+            Assert.Equal(sign * 2 * unit, Fitted(branch, train).Center);
+            Assert.Equal([-sign * 2 * unit, sign * 2 * unit], Transform(branch, train, train[1], train[2]));
+
+            // With range 3/4, each distance rounds to one unit. Doubling the large query would overflow.
+            train[^1] = sign * 3;
+            var large = sign * Math.ScaleB(1, 1023);
+            Assert.Equal([-sign * unit, sign * unit, large / 0.75], Transform(branch, train, train[1], train[2], large));
+        }
+
+        // Here the interquartile range itself is too large to double.
+        var half = double.MaxValue * 0.5;
+        Assert.Equal(3 * unit, Fitted(branch, -double.MaxValue, -half, unit, 5 * unit, half, double.MaxValue).Center);
+    }
+
+    [Fact]
     public void AVerySmallInterquartileRangeKeepsItsPrecision()
     {
         // The median and the distance between the quartiles are both 1.5 times the smallest positive double.
