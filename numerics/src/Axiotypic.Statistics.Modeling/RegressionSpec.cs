@@ -266,39 +266,54 @@ public sealed class RegressionSpec
 
     private double[] EvaluateRows(DesignMatrix rows, CoefficientVector coefficients, Offset? offset, Link link)
     {
+        ValidatePrediction(rows, coefficients, offset);
+        return PredictMean(rows, coefficients, link, offset);
+    }
+
+    /// <summary>Checks the arguments of a prediction whose rows <see cref="LinearPredictorInto"/> then evaluates in blocks.</summary>
+    internal void ValidatePrediction(DesignMatrix rows, CoefficientVector coefficients, Offset? offset)
+    {
         ArgumentNullException.ThrowIfNull(coefficients);
         ValidatePrediction(rows, offset);
         if (coefficients.Schema != Design.Schema)
         {
             throw new ArgumentException("The coefficients belong to another schema.", nameof(coefficients));
         }
-
-        return PredictMean(rows, coefficients, link, offset);
     }
+
+    /// <summary>Evaluates Xβ for consecutive rows, so that a caller can check for cancellation between blocks.</summary>
+    internal static void LinearPredictorInto(DesignMatrix rows, CoefficientVector coefficients, int start, Span<double> destination) =>
+        PredictMeanInto(rows, coefficients, Link.Identity, null, start, destination);
 
     // Regression also calls this for a fit that was loaded from a file and has no specification.
     internal static double[] PredictMean(DesignMatrix rows, CoefficientVector coefficients, Link link, Offset? offset)
     {
         var result = new double[rows.RowCount];
-        for (var i = 0; i < result.Length; i++)
+        PredictMeanInto(rows, coefficients, link, offset, 0, result);
+        return result;
+    }
+
+    private static void PredictMeanInto(DesignMatrix rows, CoefficientVector coefficients, Link link, Offset? offset,
+        int start, Span<double> destination)
+    {
+        for (var i = 0; i < destination.Length; i++)
         {
-            var row = rows.RowSpan(i);
+            var index = start + i;
+            var row = rows.RowSpan(index);
             var product = NumericInput.Dot(row, coefficients.AsReadOnlySpan());
-            result[i] = offset is null ? product : product + offset.Values[i];
-            if (!double.IsFinite(result[i]) && !row.Contains(double.NaN)
-                && (offset is null || !double.IsNaN(offset.Values[i])))
+            var predictor = offset is null ? product : product + offset.Values[index];
+            if (!double.IsFinite(predictor) && !row.Contains(double.NaN)
+                && (offset is null || !double.IsNaN(offset.Values[index])))
             {
-                throw new OverflowException($"The predictor overflowed at row {i}.");
+                throw new OverflowException($"The predictor overflowed at row {index}.");
             }
 
-            result[i] = Mean(link, result[i]);
-            if (double.IsInfinity(result[i]))
+            destination[i] = Mean(link, predictor);
+            if (double.IsInfinity(destination[i]))
             {
-                throw new OverflowException($"The expected count overflowed at row {i}.");
+                throw new OverflowException($"The expected count overflowed at row {index}.");
             }
         }
-
-        return result;
     }
 
     /// <summary>Applies the inverse link. An expected count can overflow to infinity.</summary>

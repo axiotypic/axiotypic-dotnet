@@ -10,7 +10,7 @@ public sealed class DagittyTests
     [Fact]
     public void ADocumentKeepsVariablePropertiesAndNotesDiscardedDrawingInstructions()
     {
-        var document = Dagitty.Read("dag {\r\n bb=\"0,0,4,3\"\n X [e,pos=\"-.5,2\"] Y [o] U [latent] Z [adjusted]\r"
+        var document = DagittyParseTests.ReadEveryWay("dag {\r\n bb=\"0,0,4,3\"\n X [e,pos=\"-.5,2\"] Y [o] U [latent] Z [adjusted]\r"
             + " U -> {X Y}\n X -> Y [pos=\"3,4\"] }");
         var graph = document.Graph;
         Assert.Equal(["X", "Y", "U", "Z"], graph.Variables.Select(v => v.Id));
@@ -69,7 +69,7 @@ public sealed class DagittyTests
     [InlineData("dag { X } dag {}", 1, 11)]
     public void InvalidTextPointsToTheFault(string text, int line, int column)
     {
-        var fault = Assert.Throws<DagittyFormatException>(() => Dagitty.Read(text));
+        var fault = DagittyParseTests.FailEveryWay(text);
         Assert.Equal((line, column), (fault.Line, fault.Column));
     }
 
@@ -102,12 +102,12 @@ public sealed class DagittyTests
             var prefix = Text[..i];
             if (i <= complete)
             {
-                var fault = Assert.Throws<DagittyFormatException>(() => Dagitty.Read(prefix));
+                var fault = DagittyParseTests.FailEveryWay(prefix);
                 Assert.True(fault.Line > 0 && fault.Column > 0);
             }
             else
             {
-                Assert.Equal(7, Dagitty.Read(prefix).Graph.Variables.Count);
+                Assert.Equal(7, DagittyParseTests.ReadEveryWay(prefix).Graph.Variables.Count);
             }
         }
     }
@@ -126,7 +126,7 @@ public sealed class DagittyTests
         };
         foreach (var (text, limit) in inputs)
         {
-            var fault = await Task.Run(() => Assert.Throws<DagittyFormatException>(() => Dagitty.Read(text)), token)
+            var fault = await Task.Run(() => DagittyParseTests.FailEveryWay(text), token)
                 .WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(true);
             Assert.Contains(limit, fault.Message, StringComparison.Ordinal);
         }
@@ -135,10 +135,10 @@ public sealed class DagittyTests
     [Fact]
     public void EachLimitIsInclusive()
     {
-        Assert.Empty(Dagitty.Read("dag {}" + new string(' ', 999_994)).Graph.Variables);
-        Assert.Single(Dagitty.Read("dag {" + new string('{', 64) + "X" + new string('}', 64) + "}").Graph.Variables);
-        Assert.Equal(10_000, Dagitty.Read("dag {" + Names(10_000) + "}").Graph.Variables.Count);
-        var graph = Dagitty.Read("dag { {" + Names(250) + "} -> {" + Names(400, 250) + "} }").Graph;
+        Assert.Empty(DagittyParseTests.ReadEveryWay("dag {}" + new string(' ', 999_994)).Graph.Variables);
+        Assert.Single(DagittyParseTests.ReadEveryWay("dag {" + new string('{', 64) + "X" + new string('}', 64) + "}").Graph.Variables);
+        Assert.Equal(10_000, DagittyParseTests.ReadEveryWay("dag {" + Names(10_000) + "}").Graph.Variables.Count);
+        var graph = DagittyParseTests.ReadEveryWay("dag { {" + Names(250) + "} -> {" + Names(400, 250) + "} }").Graph;
         Assert.Equal(100_000, graph.Variables.Sum(v => graph.Children(v).Count));
     }
 

@@ -8,28 +8,36 @@ same text on every computer. It works without installed fonts.
 `DejaVuSans.Regular` is a `FontFace`, as [Axiotypic.Typography][typography] loads from a file.
 
 ```csharp
+using System.Text;
 using Axiotypic.Typography.Fonts;
 
 var face = DejaVuSans.Regular;
 
-// Print the outline of glyph 36, an A, at a size of 12.
-var scale = 12.0 / face.UnitsPerEm;
-foreach (var segment in face.GetOutline(36).Segments)
+// Print the outline of an A at a size of 12.
+if (face.TryGetGlyphId(new Rune('A'), out var glyphId))
 {
-    Console.WriteLine($"{segment.Kind} {segment.X * scale} {segment.Y * scale}");
+    var scale = 12.0 / face.UnitsPerEm;
+    foreach (var segment in face.GetOutline(glyphId).Segments)
+    {
+        Console.WriteLine($"{segment.Kind} {segment.X * scale} {segment.Y * scale}");
+    }
 }
 ```
 
 ```fsharp
+open System.Text
 open Axiotypic.Typography.Fonts
 
 let face = DejaVuSans.Regular
 
-// Print the outline of glyph 36, an A, at a size of 12.
-let scale = 12. / float face.UnitsPerEm
+// Print the outline of an A at a size of 12.
+match face.TryGetGlyphId(Rune 'A') with
+| true, glyphId ->
+    let scale = 12. / float face.UnitsPerEm
 
-for segment in face.GetOutline(36).Segments do
-    printfn $"{segment.Kind} {segment.X * scale} {segment.Y * scale}"
+    for segment in face.GetOutline(glyphId).Segments do
+        printfn $"{segment.Kind} {segment.X * scale} {segment.Y * scale}"
+| _ -> printfn "The font has no A."
 ```
 
 The first use loads the font, and each later use gives the same instance. Any number of threads can ask for it at once.

@@ -8,7 +8,7 @@ public static partial class LbfgsB
     private ref partial struct Search
     {
         private readonly SolverStatus LineSearch(ObjectiveGradient objective, LbfgsOptions options,
-            ReadOnlySpan<double> point, double value, ref int evaluations,
+            ReadOnlySpan<double> point, double value, double gain, ref int evaluations,
             out double trialValue, out double trialNorm, out bool hidden)
         {
             trialValue = trialNorm = double.NaN;
@@ -43,7 +43,7 @@ public static partial class LbfgsB
                 return SolverStatus.Stagnation;
             }
 
-            var bracket = new WolfeBracket(value, slope, divisor, StepLimit(point), step: 1);
+            var bracket = new WolfeBracket(value, gain, slope, divisor, StepLimit(point), step: 1);
             for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
             {
                 if (evaluations == options.MaxEvaluations)

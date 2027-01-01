@@ -11,7 +11,7 @@ namespace Axiotypic.Numerics.Optimization;
 /// If rounding can hide the change in the loss, the slopes replace it, as in the approximate Wolfe conditions of
 /// <see href="https://doi.org/10.1137/030601880">Hager and Zhang (2005)</see>.
 /// </remarks>
-internal struct WolfeBracket(double value, double slope, double divisor, double limit, double step)
+internal struct WolfeBracket(double value, double gain, double slope, double divisor, double limit, double step)
 {
     private const double Decrease = 1e-4;
     private const double Curvature = 0.9;
@@ -23,6 +23,16 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
     private const int PredictedLimit = -46;
     private const int ObservedLimit = -40;
 
+    // The sum of many rows can have a larger error than that, above all if many of its terms are equal. Near the end
+    // of a search, both limits are therefore wider. The gain is the decrease in the loss since the initial point. A
+    // predicted decrease that is a small share of it marks the end. A constant in the loss does not change the gain.
+    private const int LateLimit = -30;
+    private const int LateShare = -10;
+
+    // The largest distance of the slope at the midpoint from the mean of the slopes at the two ends, relative to the
+    // first slope. It is zero for a quadratic. Only a step that needs the wider limits must pass this check.
+    private const double Bend = 0.1;
+
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
     private Sample _low = new(0, value, slope, true);
@@ -30,6 +40,7 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
     private double _width = double.PositiveInfinity;
     private double _trialSlope;
     private bool _haveFiniteTrial;
+    private bool _late;
 
     /// <summary>The next step to try.</summary>
     public double Step { get; private set; } = step;
@@ -58,7 +69,8 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
         var rate = Decrease * slope;
         var normalRate = double.IsNormal(rate);
         var change = normalRate ? rate * Step : Decrease * (slope * Step);
-        Hidden = finite && Hides(Step, trialValue);
+        _late = false;
+        Hidden = finite && Hides(Step, trialValue, out _late);
         _trialSlope = trialSlope;
 
         // For a quadratic, the slopes at the two ends give the same test. They have far less rounding error than the
@@ -108,27 +120,35 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
     public bool Confirm(double midpointValue, double midpointSlope)
     {
         // Simpson's rule gives the change from three slopes. It is exact for a polynomial of degree four or less, so
-        // it can find a rise that the slopes at the two ends miss.
-        if (slope + 4 * midpointSlope + _trialSlope <= 6 * Decrease * slope)
+        // it can find a rise that the slopes at the two ends miss. If the three slopes are far from a straight line, the
+        // loss can bend several times along the step, and then the rule can be wrong.
+        if (slope + 4 * midpointSlope + _trialSlope <= 6 * Decrease * slope &&
+            (!_late || Math.Abs(midpointSlope - 0.5 * (slope + _trialSlope)) <= -Bend * slope))
         {
             return true;
         }
 
-        // Unless the midpoint is not finite, its slope must then be positive, so there is a minimum before it.
+        // Look for a shorter step. If the rule shows no decrease, the slope at a finite midpoint is positive, so there is
+        // a minimum before it.
         var step = 0.5 * Step;
         var finite = double.IsFinite(midpointValue) && double.IsFinite(midpointSlope);
         _low = new(0, value, slope, true);
-        _high = new(step, midpointValue, midpointSlope, finite && Hides(step, midpointValue));
+        _high = new(step, midpointValue, midpointSlope, finite && Hides(step, midpointValue, out _));
         _width = double.PositiveInfinity;
         Step = Interpolate();
         return false;
     }
 
-    private readonly bool Hides(double step, double trialValue)
+    // Late is true if only the wider limits for the end of a search allow the step.
+    private readonly bool Hides(double step, double trialValue, out bool late)
     {
         var size = Math.Abs(value);
-        return -slope * step * divisor <= Math.ScaleB(size, PredictedLimit) &&
-            Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit);
+        var predicted = -slope * step * divisor;
+        var observed = Math.Abs(trialValue - value);
+        var early = predicted <= Math.ScaleB(size, PredictedLimit) && observed <= Math.ScaleB(size, ObservedLimit);
+        var limit = Math.ScaleB(size, LateLimit);
+        late = !early && predicted <= Math.Min(limit, Math.ScaleB(gain, LateShare)) && observed <= limit;
+        return early || late;
     }
 
     // Fit a quadratic to the two values and the slope at low, where the divisor restores the scale of the

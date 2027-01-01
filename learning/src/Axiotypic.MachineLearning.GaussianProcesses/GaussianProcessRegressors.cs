@@ -105,8 +105,9 @@ public static class GaussianProcessRegressors
     }
 
     /// <summary>Configures Gaussian process regression that chooses one length scale from the training data.</summary>
-    /// <param name="initialKernel">A <see cref="Kernels.SquaredExponential"/> or <see cref="Kernels.Exponential"/> kernel
-    /// with a positive variance. Its length scale is where the search starts. Its variance stays fixed.</param>
+    /// <param name="initialKernel">A <see cref="Kernels.SquaredExponential"/>, <see cref="Kernels.Matern52"/>,
+    /// <see cref="Kernels.Matern32"/> or <see cref="Kernels.Exponential"/> kernel with a positive variance. Its length
+    /// scale is where the search starts. Its variance stays fixed.</param>
     /// <param name="noiseVariance">The finite, nonnegative variance of the measurement error in each response. It stays
     /// fixed.</param>
     /// <param name="trend">The prior for a linear trend, or null for a prior mean of zero. It stays fixed. A fit throws
@@ -163,7 +164,7 @@ public static class GaussianProcessRegressors
         if (initialKernel is not DistanceKernel start)
         {
             throw new ArgumentException(
-                "Supply one squared exponential or exponential kernel with a positive variance.", nameof(initialKernel));
+                "Supply one squared exponential, Matérn or exponential kernel with a positive variance.", nameof(initialKernel));
         }
 
         return new EstimatedLengthScaleGaussianProcessRegressor(start, noiseVariance, trend, Lbfgs.Check(options));

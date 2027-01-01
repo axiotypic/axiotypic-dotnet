@@ -54,7 +54,7 @@ public readonly partial struct UriSlug
     /// </exception>
     public UriSlug(AsciiString path)
     {
-        this = ValueExtensions.Create<UriSlug, AsciiString>(path, nameof(path));
+        this = ValueFactory.Create<UriSlug, AsciiString>(path, nameof(path));
     }
 
     /// <summary>
@@ -456,7 +456,7 @@ public readonly partial struct UriSlug
     /// </exception>
     public static UriSlug FromUriAsciiPath(UriAsciiPath uriAsciiPath)
     {
-        return ValueExtensions.Create<UriSlug, AsciiString>((AsciiString)uriAsciiPath, nameof(uriAsciiPath));
+        return ValueFactory.Create<UriSlug, AsciiString>((AsciiString)uriAsciiPath, nameof(uriAsciiPath));
     }
 
     /// <inheritdoc/>

@@ -8,7 +8,11 @@ using Axiotypic.Content;
 namespace Axiotypic.CommandLine;
 
 /// <summary>Reads counts on its own thread and shows them on a command's standard error.</summary>
-public sealed class ProgressDisplay : IAsyncDisposable
+/// <remarks>
+/// Stop it with <see cref="Dispose"/> or <see cref="DisposeAsync"/>. Both do the same, so use <see langword="using"/> or
+/// <see langword="await"/> <see langword="using"/>. A second call to either does nothing.
+/// </remarks>
+public sealed class ProgressDisplay : IAsyncDisposable, IDisposable
 {
     private readonly RunConfiguration _run;
     private readonly Func<IReadOnlyList<ProgressStep>> _read;
@@ -41,6 +45,21 @@ public sealed class ProgressDisplay : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(parsed);
         ArgumentNullException.ThrowIfNull(read);
         return Start(parsed, read, ProgressTerminal.For(Run(parsed).RawError), writeToLog);
+    }
+
+    // Not an overload of Start. A caller can leave the type of the function to inference, and a second overload stops that.
+    /// <summary>Starts a display of one count for the current command.</summary>
+    /// <param name="parsed">The command line that the action got from <see cref="CommandLineRunner"/>.</param>
+    /// <param name="counter">
+    /// The count. Pass it to the calculation too. A change after the display stops counts, but nothing shows it.
+    /// </param>
+    /// <param name="writeToLog">Whether to write occasional plain lines when standard error is not a terminal.</param>
+    /// <returns>The display. Dispose it before writing the result yourself. <see cref="ResultWriter{T}"/> clears it automatically.</returns>
+    /// <exception cref="InvalidOperationException">There is no run or it already has a display.</exception>
+    public static ProgressDisplay StartCounter(ParseResult parsed, ProgressCounter counter, bool writeToLog = true)
+    {
+        ArgumentNullException.ThrowIfNull(counter);
+        return Start(parsed, () => [counter.Read()], writeToLog);
     }
 
     internal static ProgressDisplay Start(ParseResult parsed, Func<IReadOnlyList<ProgressStep>> read, ProgressTerminal? terminal, bool writeToLog)
@@ -96,10 +115,13 @@ public sealed class ProgressDisplay : IAsyncDisposable
     /// error has paused, that can take long. After a cancellation the run still ends once
     /// <see cref="CommandLineRunner.CancellationTimeout"/> has passed.
     /// </remarks>
+    public void Dispose() => _run.StopProgress(this);
+
+    /// <summary>Does the same as <see cref="Dispose"/>, before it returns.</summary>
     /// <returns>A completed task.</returns>
     public ValueTask DisposeAsync()
     {
-        _run.StopProgress(this);
+        Dispose();
         return ValueTask.CompletedTask;
     }
 

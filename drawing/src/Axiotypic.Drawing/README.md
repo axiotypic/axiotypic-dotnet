@@ -57,6 +57,59 @@ results are the same.
 | `Affine2D.Scaling(x, y)` | `Affine2D.CreateScale(x, y)` |
 | `Affine2D.RotationDegrees(degrees)` | `Affine2D.CreateRotationDegrees(degrees)` |
 
+## Arrange rectangles
+
+Keep each label that fits on the page and does not cover an earlier one. Then find the area in use and a place for a note
+in the middle of the panel.
+
+```csharp
+var page = new RectD(new PointD(0, 0), new SizeD(200, 100));
+var panel = new RectD(20, 10, 120, 60);
+RectD[] labels = [new(25, 15, 40, 12), new(60, 20, 40, 12), new(130, 15, 40, 12)];
+
+var shown = new List<RectD>();
+foreach (var label in labels)
+{
+    if (page.Contains(label) && !shown.Exists(label.IntersectsWith))
+        shown.Add(label); // the first and the third
+}
+
+var used = shown.Aggregate(panel, RectD.Union); // x 20, y 10, width 150, height 60
+var cut = RectD.Intersect(labels[2], panel); // the part inside the panel: x 130, y 15, width 10, height 12
+var note = new RectD(panel.Center - new VectorD(20, 10), new SizeD(40, 20)); // x 60, y 30
+```
+
+```fsharp
+let page = RectD(PointD(0., 0.), SizeD(200., 100.))
+let panel = RectD(20., 10., 120., 60.)
+let labels = [ RectD(25., 15., 40., 12.); RectD(60., 20., 40., 12.); RectD(130., 15., 40., 12.) ]
+
+let place (shown: RectD list) (label: RectD) =
+    if page.Contains label && not (List.exists label.IntersectsWith shown) then
+        label :: shown // the first and the third
+    else
+        shown
+
+let shown = labels |> List.fold place [] |> List.rev
+let used = shown |> List.fold (fun area label -> RectD.Union(area, label)) panel // x 20, y 10, width 150, height 60
+let cut = RectD.Intersect(labels[2], panel) |> Option.ofNullable // the part inside the panel
+let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.)) // x 60, y 30
+```
+
+- **Points on an edge.** `Contains` counts the left and top edges as inside, but not the right and bottom. If the right
+  edge of one cell in a grid is exactly the left edge of the next, a point on that line is in one cell only.
+- **Cells that do not quite meet.** Rounding can make those two edges differ. If cells start at multiples of 0.1 and are
+  0.1 wide, the one at `12 * 0.1` ends just after `13 * 0.1`, so it overlaps the next. The one at `5 * 0.1` ends just
+  before `6 * 0.1`, which leaves a gap. To put each point in one cell, take the last cell that starts at or before it.
+- **Rectangles inside others.** `Contains` also takes a rectangle, whose edges can touch those around it. A rectangle
+  contains itself.
+- **Touching is not overlapping.** `IntersectsWith` needs some shared area. If there is none, `Intersect` has no value,
+  which is `null` in C#. It never returns a rectangle without an area.
+- **No width or no height.** Such a rectangle contains no point and overlaps nothing, even inside another. `Union` still
+  reaches out to it, and `default(RectD)` is a point at the origin.
+- **Rounding.** All comparisons are exact. A union or an overlap never loses an edge, but rounding can make it larger by
+  one step of a double.
+
 ## Choose a color
 
 Use a name from `Colors` or three numbers for an opaque color. To share a color with CSS, Matplotlib or R, use
@@ -311,8 +364,8 @@ make each dash longer by the width of the pen in total, and each gap shorter by 
   `VectorD.Length` can return infinity.
 - **Points and vectors.** A `PointD` is a position and a `VectorD` is a distance to move. Subtracting two points gives a
   vector. A translation moves a point and leaves a vector unchanged.
-- **Rectangles.** `RectD` takes x, y, width and height, and rejects negative lengths. `RectD.FromCorners` takes two
-  opposite corners in any order.
+- **Rectangles.** `RectD` takes x, y, width and height, or a location and a size, and rejects negative lengths.
+  `RectD.FromCorners` takes two opposite corners in any order. `Left` and `Top` are the same as `X` and `Y`.
 - **Transforms.** `first.Then(second)` applies `first`, then `second`. In C#, start from `Affine2D.Identity`, because
   `default(Affine2D)` moves every point to the origin. `TryInvert` returns `false` for that one.
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.

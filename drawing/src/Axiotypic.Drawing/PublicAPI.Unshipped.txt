@@ -27,11 +27,22 @@ Axiotypic.Drawing.PictureBuilder.FillNumberedPath(Axiotypic.Drawing.Path2D! path
 Axiotypic.Drawing.PictureBuilder.FillNumberedPath(Axiotypic.Drawing.Path2D! path, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PictureSink
 Axiotypic.Drawing.PictureSink.PictureSink() -> void
+Axiotypic.Drawing.RectD.Center.get -> Axiotypic.Drawing.PointD
+Axiotypic.Drawing.RectD.Contains(Axiotypic.Drawing.PointD point) -> bool
+Axiotypic.Drawing.RectD.Contains(Axiotypic.Drawing.RectD other) -> bool
+Axiotypic.Drawing.RectD.IntersectsWith(Axiotypic.Drawing.RectD other) -> bool
+Axiotypic.Drawing.RectD.Left.get -> double
+Axiotypic.Drawing.RectD.Location.get -> Axiotypic.Drawing.PointD
+Axiotypic.Drawing.RectD.RectD(Axiotypic.Drawing.PointD location, Axiotypic.Drawing.SizeD size) -> void
+Axiotypic.Drawing.RectD.Size.get -> Axiotypic.Drawing.SizeD
+Axiotypic.Drawing.RectD.Top.get -> double
 Axiotypic.Drawing.Rgba32.ToHexString() -> string!
 static Axiotypic.Drawing.Affine2D.CreateRotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateScale(double factor) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateScale(double x, double y) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateTranslation(double x, double y) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.RectD.Intersect(Axiotypic.Drawing.RectD first, Axiotypic.Drawing.RectD second) -> Axiotypic.Drawing.RectD?
+static Axiotypic.Drawing.RectD.Union(Axiotypic.Drawing.RectD first, Axiotypic.Drawing.RectD second) -> Axiotypic.Drawing.RectD
 static Axiotypic.Drawing.Rgba32.FromRgb(byte red, byte green, byte blue) -> Axiotypic.Drawing.Rgba32
 static Axiotypic.Drawing.Rgba32.ParseHex(System.ReadOnlySpan<char> hex) -> Axiotypic.Drawing.Rgba32
 static Axiotypic.Drawing.Rgba32.ParseHex(string! hex) -> Axiotypic.Drawing.Rgba32

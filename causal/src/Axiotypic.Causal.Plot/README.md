@@ -252,7 +252,7 @@ using Axiotypic.Drawing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
-var fit = comparison.FitGlm();
+var fit = comparison.FitLogistic();
 var effects = CausalPlot.Effects(fit.Summary, result.Summary);
 using var estimates = File.Create("estimates.svg");
 effects.Figure.WriteSvg(estimates);
@@ -273,7 +273,7 @@ open Axiotypic.Drawing
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
-let fit = comparison.FitGlm()
+let fit = comparison.FitLogistic()
 let effects = CausalPlot.Effects(fit.Summary, result.Summary)
 let style = TextStyle(DejaVuSans.Regular, 14.)
 let diagram = CausalPlot.Diagram(plan.Report.Graph).Highlight(plan.Report).Layout(SizeD(340., 400.), style)

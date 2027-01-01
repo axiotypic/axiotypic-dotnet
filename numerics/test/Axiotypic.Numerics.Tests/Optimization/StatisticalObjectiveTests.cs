@@ -270,6 +270,70 @@ public sealed class StatisticalObjectiveTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlainSumsWithAYesOrNoPredictorConverge(bool bounded)
+    {
+        // The loss adds only four different terms, each of them many times. The rounding error of such a sum is larger than
+        // if the terms vary. The fitted probability of each group is its share of successes.
+        const int rows = 300_000;
+        var x = new double[rows];
+        var y = new double[rows];
+        for (var seed = 0UL; seed < 10; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            var (count, successes) = (new int[2], new int[2]);
+            for (var i = 0; i < rows; i++)
+            {
+                var group = random.NextDouble() < 0.5 ? 0 : 1;
+                var success = random.NextDouble() < (group == 0 ? 0.57 : 0.78);
+                (x[i], y[i]) = (group, success ? 1 : 0);
+                count[group]++;
+                successes[group] += success ? 1 : 0;
+            }
+
+            var (status, evaluations, point) = Fit();
+            Assert.True(status == SolverStatus.Converged, $"{status} with seed {seed}");
+            Assert.True(evaluations <= 30, $"{evaluations} evaluations with seed {seed}");
+
+            // The smallest curvature is above 10,000, so a gradient of 1e-6 leaves an error below 1e-9.
+            Assert.Equal(LogOdds(0), point.Span[0], 1e-9);
+            Assert.Equal(LogOdds(1) - LogOdds(0), point.Span[1], 1e-9);
+
+            double LogOdds(int group) => Math.Log((double)successes[group] / (count[group] - successes[group]));
+        }
+
+        (SolverStatus Status, int Evaluations, ReadOnlyMemory<double> Point) Fit()
+        {
+            if (bounded)
+            {
+                var inside = LbfgsB.Minimize(Loss, [0, 0], [-10, -10], [10, 10]);
+                return (inside.Status, inside.Evaluations, inside.Point);
+            }
+
+            var free = Lbfgs.Minimize(Loss, [0, 0]);
+            return (free.Status, free.Evaluations, free.Point);
+        }
+
+        double Loss(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            var (loss, first, second) = (0.0, 0.0, 0.0);
+            for (var i = 0; i < rows; i++)
+            {
+                var eta = point[0] + point[1] * x[i];
+                loss += Math.Max(eta, 0) - y[i] * eta + Math.Log(1 + Math.Exp(-Math.Abs(eta)));
+                var residual = 1 / (1 + Math.Exp(-eta)) - y[i];
+                first += residual;
+                second += residual * x[i];
+            }
+
+            gradient[0] = first;
+            gradient[1] = second;
+            return loss;
+        }
+    }
+
+    [Theory]
     [InlineData(false, 0)]
     [InlineData(true, 0)]
     [InlineData(false, 0.95)]
@@ -424,6 +488,30 @@ public sealed class StatisticalObjectiveTests
 
             return constant - sum;
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALargeConstantDoesNotHideAStepAcrossSeveralBends(bool bounded)
+    {
+        // The constant makes the wider limits for the end of a search larger than any change in the rest of the loss. If they
+        // applied from the start, a long step would end near -11.9, where the loss is higher by about 5.
+        const double start = 1.106;
+        var point = bounded
+            ? LbfgsB.Minimize(Loss, [start], [-10], [10]).Point.Span[0]
+            : Lbfgs.Minimize(Loss, [start]).Point.Span[0];
+        Assert.Equal(0, 0.1 * point - 5 * Math.Sin(5 * point), 1e-6);
+        Assert.True(0.1 - 25 * Math.Cos(5 * point) > 0, $"{point} is not a minimum");
+        Assert.True(Waves(point) < Waves(start), $"The loss is higher at {point}");
+
+        static double Loss(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            gradient[0] = 0.1 * x[0] - 5 * Math.Sin(5 * x[0]);
+            return 1e12 + Waves(x[0]);
+        }
+
+        static double Waves(double x) => 0.05 * x * x + Math.Cos(5 * x);
     }
 
     [Theory]

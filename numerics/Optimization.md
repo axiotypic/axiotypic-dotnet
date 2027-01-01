@@ -208,6 +208,12 @@ quadratic loss, half the sum of those slopes times the step is the exact change.
 If the computed loss rises, the search also evaluates the point halfway along the step. It keeps the step only if the
 three slopes together show a decrease. That extra call counts toward `MaxEvaluations`.
 
+A long sum with many equal terms, such as the loss for one yes-or-no predictor, can have a larger rounding error. So near
+the end of a search both limits are `2^-30 * abs(previous loss)`. The end is when the predicted decrease is at most
+`2^-10` of the decrease since the initial point. If the computed loss rises on a step that needs these wider limits, its
+three slopes must also lie close to a straight line. A search that starts very close to the minimum has little decrease
+to compare with, so it can still fail on such a loss.
+
 The gradient has rounding error too. If that error is above `GradientTolerance`, the search seldom converges. It stops
 with `Stagnation` after 100 steps judged by their slopes without progress. Progress is a new smallest gradient norm. A
 fall in the computed loss counts too, unless the loss has risen since that norm was reached, because noise can also
