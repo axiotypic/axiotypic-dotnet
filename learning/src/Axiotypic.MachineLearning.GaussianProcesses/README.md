@@ -648,8 +648,85 @@ even though they share the same function value.
 
 With two or fewer updated degrees of freedom, a Student t component with positive spread has infinite variance.
 If even one such component has positive posterior probability, the marginal `Variance` reports positive infinity.
-You can still use quantiles and draws. The joint `Covariance` property throws `InvalidOperationException` whenever
-the degrees of freedom are at most two.
+You can still use quantiles and draws. The joint prediction exposes `Covariance` only above two degrees of freedom.
+Check `HasCovariance` first, because `Covariance` throws `InvalidOperationException` when it is false.
+
+This example has one noisy reading of 2 at `x = 1`, for a line through the origin. The prior has one degree of freedom,
+so the prediction has two. Draws still describe how much the line rises from 1 to 2.
+
+```csharp
+using System;
+using System.Linq;
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.GaussianProcesses;
+
+var reading = Tensor.Create(new double[] { 1 }, [1, 1]);
+var ends = Tensor.Create(new double[] { 1, 2 }, [2, 1]);
+var prior = new VarianceScalePrior(degreesOfFreedom: 1, scale: 1);
+var line = GaussianProcessRegressors
+    .UnknownScale([Kernels.Linear(1)], priorMasses: [1], relativeNoiseVariance: 1, prior)
+    .Fit(reading, [2.0]);
+
+var joint = line.PredictJointLatent(ends);
+if (joint.HasCovariance)
+{
+    var c = joint.Covariance;
+    Console.WriteLine($"Variance of the rise {c[0, 0] + c[1, 1] - 2 * c[0, 1]:F3}");
+}
+else
+{
+    var draws = joint.Sample(count: 10_000, new Philox(1));
+    double up = Enumerable.Range(0, draws.Count).Average(i => draws.Draw(i)[1] > draws.Draw(i)[0] ? 1.0 : 0.0);
+    Console.WriteLine($"Probability that the line rises {up:F2}"); // 0.81
+}
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics.GaussianProcesses
+
+let column (data: double[]) =
+    Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
+
+let prior = VarianceScalePrior(degreesOfFreedom = 1., scale = 1.)
+let kernels = [| Kernels.Linear(1.) |]
+let weights = [| 1. |]
+
+let line =
+    GaussianProcessRegressors
+        .UnknownScale(kernels, weights, relativeNoiseVariance = 1., scale = prior)
+        .Fit(column [| 1. |], [| 2. |])
+
+let joint = line.PredictJointLatent(column [| 1.; 2. |])
+
+if joint.HasCovariance then
+    let c = joint.Covariance
+    let rise = c[[| 0n; 0n |]] + c[[| 1n; 1n |]] - 2. * c[[| 0n; 1n |]]
+    printfn "Variance of the rise %.3f" rise
+else
+    let draws = joint.Sample(10_000, Philox(1UL))
+
+    let up =
+        Seq.init draws.Count (fun i -> if draws.Draw(i)[1] > draws.Draw(i)[0] then 1. else 0.)
+        |> Seq.average
+
+    printfn "Probability that the line rises %.2f" up // 0.81
+```
+
+The rise is the slope of the line. It has a Student t distribution with two degrees of freedom, center 1 and squared
+scale 0.75, so the exact probability is `1/2 + 1/√10`, or about 0.816. For a single query, `GetInterval` and `Quantile`
+on the result of `PredictLatent` or `PredictObservations` need no draws. Do not replace the covariance with one
+calculated from the draws. When a variance is infinite, the sample variance does not settle as you draw more.
+
+When `HasCovariance` is false, the covariance is unavailable, which differs from zero. With a prior of three degrees of
+freedom the prediction has four, so its covariance is available. The line is known to be 0 at `x = 0`, so a latent
+prediction there has zeros in its row and column of the matrix. With two degrees of freedom the line is still known at
+`x = 0`, and its marginal variance is still zero, but the joint prediction gives no matrix.
 
 Suppose you have one noiseless reading of 2 at `x = 1` and a prior with 0.5 degrees of freedom. The updated
 degrees of freedom are 1.5. At the training input, the function value is known. Its variance is zero and
