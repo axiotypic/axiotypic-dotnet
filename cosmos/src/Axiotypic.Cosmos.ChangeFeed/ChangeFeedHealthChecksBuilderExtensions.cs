@@ -29,6 +29,10 @@ public static class ChangeFeedHealthChecksBuilderExtensions
     /// is not enabled is healthy.
     /// </para>
     /// <para>
+    /// Once the host has started, the check uses the options that the processor started with, as the processor does. A
+    /// later change to them has no effect until you restart the host. Before that, the check uses the current options.
+    /// </para>
+    /// <para>
     /// Each check reads the metadata of up to three containers. Cosmos limits how often an account's metadata
     /// can be read, whatever its throughput, so do not run the check every few seconds.
     /// </para>

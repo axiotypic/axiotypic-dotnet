@@ -73,6 +73,9 @@ its own. If you registered the client with a key, set `CosmosClientKey`.
 The processor is a scoped service with a new scope for each batch, so it can use other scoped
 services. To run several processors, call `AddCosmosChangeFeedProcessor` again with other names.
 
+The host reads the options once, when it starts. The processor and its health check then keep using them, so restart the
+host to apply a change, such as a new value of `Enabled` from a configuration reload.
+
 If a processor cannot start, for example because its lease container is missing, the host stops. That is
 the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes.
 
