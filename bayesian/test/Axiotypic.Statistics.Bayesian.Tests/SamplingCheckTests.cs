@@ -12,10 +12,12 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed class SamplingCheckTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void IndependentNormalsPass()
     {
-        var check = Fit().CheckSampling();
+        var check = Fit().CheckSampling(null, Token);
         Assert.Empty(check.Findings);
         Assert.Empty(check.Unavailable);
         Assert.True(check.Passed);
@@ -60,17 +62,17 @@ public sealed class SamplingCheckTests
             }
         });
         // A shift can also lower the pooled ESS. Isolate the R-hat warning.
-        var result = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0));
+        var result = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0), Token);
         var finding = Only(result, RankNormalizedRHat);
         Assert.Same(fit.Quantities[1], finding.Quantity);
         Assert.Null(finding.Chain);
-        Assert.Equal(fit["theta"].Summary(1, 0.9, TestContext.Current.CancellationToken).RankNormalizedRHat, finding.Value);
+        Assert.Equal(fit["theta"].Summary(1, 0.9, Token).RankNormalizedRHat, finding.Value);
         Assert.True(finding.Value > 1.01);
         Assert.Equal(1.01, finding.Limit);
         Assert.Contains("Run longer", finding.Advice, StringComparison.Ordinal);
         Assert.Contains("theta[B]", finding.ToString(), StringComparison.Ordinal);
-        Assert.True(fit.CheckSampling(new SamplingCheckOptions(maxRHat: finding.Value, minEssPerChain: 0)).Passed);
-        Assert.False(fit.CheckSampling().Passed);
+        Assert.True(fit.CheckSampling(new SamplingCheckOptions(maxRHat: finding.Value, minEssPerChain: 0), Token).Passed);
+        Assert.False(fit.CheckSampling(null, Token).Passed);
     }
 
     [Theory]
@@ -108,14 +110,14 @@ public sealed class SamplingCheckTests
             }
         }, chains: 2);
 
-        var finding = Only(fit.CheckSampling(), diagnostic);
+        var finding = Only(fit.CheckSampling(null, Token), diagnostic);
         Assert.Same(fit.Quantities[1], finding.Quantity);
-        var summary = fit["theta"].Summary(1, 0.9, TestContext.Current.CancellationToken);
+        var summary = fit["theta"].Summary(1, 0.9, Token);
         Assert.Equal(diagnostic == BulkEffectiveSampleSize ? summary.BulkEffectiveSampleSize : summary.TailEffectiveSampleSize,
             finding.Value);
         Assert.Equal(200, finding.Limit);
         Assert.True(finding.Value < finding.Limit);
-        Assert.True(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0)).Passed);
+        Assert.True(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0), Token).Passed);
     }
 
     [Theory]
@@ -124,29 +126,29 @@ public sealed class SamplingCheckTests
     public void OneTransitionNamesItsChain(NutsTermination termination, SamplingDiagnostic diagnostic)
     {
         var fit = Fit(termination: termination);
-        var finding = Only(fit.CheckSampling(), diagnostic);
+        var finding = Only(fit.CheckSampling(null, Token), diagnostic);
         Assert.Equal(2, finding.Chain);
         Assert.Null(finding.Quantity);
         Assert.Equal(1, finding.Value);
         Assert.Equal(0, finding.Limit);
-        Assert.True(fit.CheckSampling(new SamplingCheckOptions(maxDivergencesPerChain: 1, maxDepthHitsPerChain: 1)).Passed);
+        Assert.True(fit.CheckSampling(new SamplingCheckOptions(maxDivergencesPerChain: 1, maxDepthHitsPerChain: 1), Token).Passed);
     }
 
     [Fact]
     public void SlowlyChangingEnergyWarnsEvenWhenTheRanksLookGood()
     {
         var fit = Fit(energy: draw => draw);
-        var finding = Only(fit.CheckSampling(), Ebfmi);
+        var finding = Only(fit.CheckSampling(null, Token), Ebfmi);
         Assert.Equal(2, finding.Chain);
         Assert.Equal(fit.Ebfmi(2), finding.Value);
         Assert.Equal(0.3, finding.Limit);
-        Assert.True(fit.CheckSampling(new SamplingCheckOptions(minEbfmi: finding.Value)).Passed);
+        Assert.True(fit.CheckSampling(new SamplingCheckOptions(minEbfmi: finding.Value), Token).Passed);
     }
 
     [Fact]
     public void AConstantEnergyIsUndefinedEvenAtAZeroLimit()
     {
-        var finding = Only(Fit(energy: _ => 1).CheckSampling(new SamplingCheckOptions(minEbfmi: 0)), Ebfmi);
+        var finding = Only(Fit(energy: _ => 1).CheckSampling(new SamplingCheckOptions(minEbfmi: 0), Token), Ebfmi);
         Assert.Equal(2, finding.Chain);
         Assert.True(double.IsNaN(finding.Value));
         Assert.Contains("undefined", finding.ToString(), StringComparison.Ordinal);
@@ -156,7 +158,7 @@ public sealed class SamplingCheckTests
     public void AConstantQuantityCannotPass()
     {
         var fit = Fit(constant: true);
-        var result = fit.CheckSampling();
+        var result = fit.CheckSampling(null, Token);
         Assert.False(result.Passed);
         Assert.Empty(result.Unavailable);
         Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize],
@@ -174,7 +176,7 @@ public sealed class SamplingCheckTests
     [InlineData(5, 2)]
     public void ShortChainsListEachMeasureThatNeedsMoreDraws(int draws, int count)
     {
-        var result = Fit(draws: draws).CheckSampling();
+        var result = Fit(draws: draws).CheckSampling(null, Token);
         Assert.False(result.Passed);
         Assert.Equal(count, result.Unavailable.Count);
         Assert.Contains(result.Unavailable, item => item.Diagnostic == BulkEffectiveSampleSize);
@@ -189,13 +191,13 @@ public sealed class SamplingCheckTests
         var imported = NetMCImportTests.Import("original");
         foreach (var fit in new[] { imported, SavedPosteriorFiles.Reload(imported) })
         {
-            var result = fit.CheckSampling(new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, maxDivergencesPerChain: 100));
+            var result = fit.CheckSampling(new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, maxDivergencesPerChain: 100), Token);
             Assert.Empty(result.Findings);
             Assert.False(result.Passed);
             Assert.Equal([MaximumDepthHits, Ebfmi], result.Unavailable.Select(item => item.Diagnostic));
             Assert.Contains("energy", result.Unavailable[1].Reason, StringComparison.Ordinal);
             Assert.Contains("E-BFMI", result.Unavailable[1].ToString(), StringComparison.Ordinal);
-            Assert.Contains(fit.CheckSampling().Findings, item => item.Diagnostic == BulkEffectiveSampleSize);
+            Assert.Contains(fit.CheckSampling(null, Token).Findings, item => item.Diagnostic == BulkEffectiveSampleSize);
         }
     }
 
@@ -204,12 +206,12 @@ public sealed class SamplingCheckTests
     public void DroppingAParameterThatFailedCannotGiveAPass()
     {
         var fit = TwoPeaks();
-        Assert.Contains(fit.CheckSampling().Findings, item => item.Diagnostic == RankNormalizedRHat && item.Quantity!.Name == "b");
+        Assert.Contains(fit.CheckSampling(null, Token).Findings, item => item.Diagnostic == RankNormalizedRHat && item.Quantity!.Name == "b");
 
         var kept = fit.Keep("a");
         foreach (var draws in new[] { kept, SavedPosteriorFiles.Reload(kept), SavedPosteriorFiles.Reload(fit).Keep("a") })
         {
-            AssertOmits(draws.CheckSampling(), "The draws omit the parameter 'b'. Check the fit before calling Keep.");
+            AssertOmits(draws.CheckSampling(null, Token), "The draws omit the parameter 'b'. Check the fit before calling Keep.");
         }
 
         AssertOmits(kept.Trace(kept.Quantities[0]).Check, "The draws omit the parameter 'b'. Check the fit before calling Keep.");
@@ -220,9 +222,9 @@ public sealed class SamplingCheckTests
     public void DroppingAnotherParameterKeepsTheFindingsOfTheOneThatFailed()
     {
         var fit = TwoPeaks();
-        var check = fit.Keep("b").CheckSampling();
+        var check = fit.Keep("b").CheckSampling(null, Token);
         AssertOmits(check, "The draws omit the parameter 'a'. Check the fit before calling Keep.");
-        var problems = fit.CheckSampling().Findings.Where(item => item.Quantity?.Name == "b").ToArray();
+        var problems = fit.CheckSampling(null, Token).Findings.Where(item => item.Quantity?.Name == "b").ToArray();
         Assert.Contains(problems, item => item.Diagnostic == RankNormalizedRHat);
         Assert.Equal(problems.Select(item => (item.Diagnostic, item.Value)), check.Findings.Select(item => (item.Diagnostic, item.Value)));
         Assert.StartsWith($"The sampling check did not pass. It found {problems.Length} problems, and 3 checks were incomplete.\n",
@@ -237,15 +239,15 @@ public sealed class SamplingCheckTests
         var a = model.Parameter("a", new Normal(0, 1));
         var b = model.Parameter("b", new Normal(0, 1), new Dimension("site", 2));
         model.Deterministic("sum", a + b);
-        var fit = model.Sample(new NutsOptions(2) { Warmup = 100, Draws = 100 }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.True(fit.CheckSampling(s_loose).Passed);
+        var fit = model.Sample(new NutsOptions(2) { Warmup = 100, Draws = 100 }, cancellationToken: Token);
+        Assert.True(fit.CheckSampling(s_loose, Token).Passed);
 
         // The parameters determine the output, so a check of them all can still pass without it, in any order.
-        Assert.True(fit.Keep("b", "a").CheckSampling(s_loose).Passed);
-        Assert.True(SavedPosteriorFiles.Reload(fit.Keep("b", "a")).CheckSampling(s_loose).Passed);
-        Assert.False(fit.Keep("b", "sum").CheckSampling(s_loose).Passed);
-        Assert.False(fit.Keep("b", "a").Keep("a").CheckSampling(s_loose).Passed);
-        AssertOmits(fit.Keep("sum").CheckSampling(s_loose), "The draws omit the parameters 'a', 'b'. Check the fit before calling Keep.");
+        Assert.True(fit.Keep("b", "a").CheckSampling(s_loose, Token).Passed);
+        Assert.True(SavedPosteriorFiles.Reload(fit.Keep("b", "a")).CheckSampling(s_loose, Token).Passed);
+        Assert.False(fit.Keep("b", "sum").CheckSampling(s_loose, Token).Passed);
+        Assert.False(fit.Keep("b", "a").Keep("a").CheckSampling(s_loose, Token).Passed);
+        AssertOmits(fit.Keep("sum").CheckSampling(s_loose, Token), "The draws omit the parameters 'a', 'b'. Check the fit before calling Keep.");
     }
 
     [Fact]
@@ -257,9 +259,9 @@ public sealed class SamplingCheckTests
             model.Parameter(name, new Normal(0, 1));
         }
 
-        var fit = model.Sample(new NutsOptions(3) { Warmup = 50, Draws = 50 }, cancellationToken: TestContext.Current.CancellationToken);
+        var fit = model.Sample(new NutsOptions(3) { Warmup = 50, Draws = 50 }, cancellationToken: Token);
         const string Reason = @"The draws omit the parameters 'a|b\u000A\u202E', 'c', 'd', 'e', 'f' and 2 more. Check the fit before calling Keep.";
-        var check = fit.Keep("kept").CheckSampling(s_loose);
+        var check = fit.Keep("kept").CheckSampling(s_loose, Token);
         AssertOmits(check, Reason);
         Assert.Equal(3, check.ToString().Split(Reason).Length - 1);
     }
@@ -273,8 +275,8 @@ public sealed class SamplingCheckTests
         var model = new Model();
         model.Parameter("a", new Normal(0, 1));
         model.Parameter("b", new Normal(0, 1));
-        var fit = model.Sample(new NutsOptions(4) { Warmup = 50, Draws = draws }, cancellationToken: TestContext.Current.CancellationToken);
-        var check = fit.Keep("a").CheckSampling(s_loose);
+        var fit = model.Sample(new NutsOptions(4) { Warmup = 50, Draws = draws }, cancellationToken: Token);
+        var check = fit.Keep("a").CheckSampling(s_loose, Token);
         Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize], check.Unavailable.Select(item => item.Diagnostic));
         const string Omission = "The draws omit the parameter 'b'. Check the fit before calling Keep.";
         Assert.Equal(draws < 4 ? $"Rank R-hat needs at least four draws per chain. {Omission}" : Omission, check.Unavailable[0].Reason);
@@ -291,7 +293,7 @@ public sealed class SamplingCheckTests
         var kept = imported.Keep(imported.Variables[0].Name);
         foreach (var fit in new[] { kept, SavedPosteriorFiles.Reload(kept) })
         {
-            var result = fit.CheckSampling(s_loose);
+            var result = fit.CheckSampling(s_loose, Token);
             Assert.False(result.Passed);
             Assert.Equal([MaximumDepthHits, Ebfmi], result.Unavailable.Select(item => item.Diagnostic));
         }
@@ -302,7 +304,7 @@ public sealed class SamplingCheckTests
     [InlineData("moved", "selection")]
     public void ImportanceDrawsExplainWhyTheChecksCannotRun(string file, string reason)
     {
-        var result = NetMCImportTests.Import(file).CheckSampling();
+        var result = NetMCImportTests.Import(file).CheckSampling(null, Token);
         Assert.False(result.Passed);
         Assert.Empty(result.Findings);
         Assert.Equal(Enum.GetValues<SamplingDiagnostic>(), result.Unavailable.Select(item => item.Diagnostic));
@@ -313,18 +315,18 @@ public sealed class SamplingCheckTests
     public void APassSaysThatEveryCheckRan()
     {
         const string Pass = "Every sampling check ran and found no problem. This does not prove that the sampler reached every region.\n";
-        Assert.Equal(Pass, Fit().CheckSampling().ToString());
-        Assert.Throws<ArgumentNullException>("options", () => Fit().CheckSampling().ToContent(null!));
+        Assert.Equal(Pass, Fit().CheckSampling(null, Token).ToString());
+        Assert.Throws<ArgumentNullException>("options", () => Fit().CheckSampling(null, Token).ToContent(null!));
     }
 
     [Fact]
     public void OnlyACheckThatDidNotPassThrows()
     {
-        Fit().CheckSampling().ThrowIfFailed();
+        Fit().CheckSampling(null, Token).ThrowIfFailed();
 
         // The first has a finding. In the second, no check could run.
-        var found = Fit(termination: NutsTermination.Divergence).CheckSampling();
-        var unavailable = NetMCImportTests.Import("weighted").CheckSampling();
+        var found = Fit(termination: NutsTermination.Divergence).CheckSampling(null, Token);
+        var unavailable = NetMCImportTests.Import("weighted").CheckSampling(null, Token);
         Assert.Empty(found.Unavailable);
         Assert.Empty(unavailable.Findings);
         foreach (var (check, reason) in new[] { (found, "Chain 2: divergences 1 (maximum 0)."), (unavailable, "could not run.") })
@@ -341,16 +343,16 @@ public sealed class SamplingCheckTests
     {
         SamplingCheck[] results =
         [
-            Fit(constant: true, termination: NutsTermination.Divergence, energy: draw => draw).CheckSampling(),
-            Fit(termination: NutsTermination.MaximumDepth, draws: 5).CheckSampling(),
-            Fit(draws: 3).CheckSampling(new SamplingCheckOptions(maxRHat: 100)),
-            Fit(draws: 1).CheckSampling(),
-            NetMCImportTests.Import("original").CheckSampling(),
+            Fit(constant: true, termination: NutsTermination.Divergence, energy: draw => draw).CheckSampling(null, Token),
+            Fit(termination: NutsTermination.MaximumDepth, draws: 5).CheckSampling(null, Token),
+            Fit(draws: 3).CheckSampling(new SamplingCheckOptions(maxRHat: 100), Token),
+            Fit(draws: 1).CheckSampling(null, Token),
+            NetMCImportTests.Import("original").CheckSampling(null, Token),
             // Every diagnostic that has a record is fine here, so only the missing ones keep this from a pass.
             NetMCImportTests.Import("original").CheckSampling(
-                new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, maxDivergencesPerChain: 100)),
-            NetMCImportTests.Import("weighted").CheckSampling(),
-            NetMCImportTests.Import("moved").CheckSampling(),
+                new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, maxDivergencesPerChain: 100), Token),
+            NetMCImportTests.Import("weighted").CheckSampling(null, Token),
+            NetMCImportTests.Import("moved").CheckSampling(null, Token),
         ];
         Assert.Equal(Enum.GetValues<SamplingDiagnostic>(),
             results.SelectMany(result => result.Unavailable).Select(item => item.Diagnostic)
@@ -448,7 +450,7 @@ public sealed class SamplingCheckTests
     [Fact]
     public void AShortListCountsTheOtherFindingsAndStillNamesEachMissingCheck()
     {
-        var result = Fit(constant: true, draws: 5, termination: NutsTermination.Divergence).CheckSampling(new SamplingCheckOptions(maxRHat: 1));
+        var result = Fit(constant: true, draws: 5, termination: NutsTermination.Divergence).CheckSampling(new SamplingCheckOptions(maxRHat: 1), Token);
         Assert.True(result.Findings.Count >= 2);
         Assert.Equal(2, result.Unavailable.Count);
         var texts = result.ToContent(new() { MaxRows = 1 }).Blocks.OfType<CalloutBlock>().Select(callout => callout.Text.ToString()).ToArray();
@@ -472,7 +474,7 @@ public sealed class SamplingCheckTests
             (new SummaryTable([new ElementSummary(Name, 0, 1, -1, 1, 100, 1)], new SummaryOptions()), 1),
             // The name is in the table, the warning and the list of close models.
             (ModelRanking.Create([KeyValuePair.Create("best", score), KeyValuePair.Create(Name, score)]), 3),
-            (Fit(constant: true, name: Name).CheckSampling(), 3),
+            (Fit(constant: true, name: Name).CheckSampling(null, Token), 3),
         ];
         foreach (var (report, uses) in reports)
         {
@@ -515,7 +517,7 @@ public sealed class SamplingCheckTests
         model.Parameter("a", new Normal(0, 1));
         var b = model.Parameter("b", new Normal(0, 100));
         model.AddLogDensity(Functions.LogAddExp(-0.5 * (b + 10) * (b + 10), -0.5 * (b - 10) * (b - 10)));
-        return model.Sample(new NutsOptions(1), cancellationToken: TestContext.Current.CancellationToken);
+        return model.Sample(new NutsOptions(1), cancellationToken: Token);
     }
 
     private static SamplingFinding Only(SamplingCheck result, SamplingDiagnostic diagnostic)

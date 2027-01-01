@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.QuantityTests
 
 open System
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
@@ -37,6 +38,19 @@ let ``Seq chooses quantities`` () =
     let one = draws.Quantities |> Seq.find (fun quantity -> quantity.Name = "theta[B]")
     Assert.Same(draws, one.Source)
     Assert.Equal<double>(draws["theta"].Draws 1, one.Draws())
+    Assert.Equal((5, 5L, 3), (draws.DrawsPerChain, draws.TotalDraws, draws["theta"].ElementCount))
+    Assert.Equal<double>(draws["mu"].Draws(), draws["mu"].ToArray())
+    Assert.Equal<double>(draws["theta"].ToArray(element = 1), one.ToArray())
+    Assert.Equal<double>(draws["theta"].ToChainArrays(element = 1)[0], one.ToChainArrays()[0])
+    Assert.Throws<InvalidOperationException>(fun () -> draws["theta"].ToArray() |> ignore) |> ignore
+    let row = draws["theta"].Summary(element = 1)
+    Assert.Equal(row, draws["theta"].Summaries()[1])
+    Assert.Equal(row.ClassicSplitRHat, ChainDiagnostics.ClassicSplitRHat(one.ToChainArrays()))
+    Assert.Equal(row.MeanEffectiveSampleSize, ChainDiagnostics.MeanEffectiveSampleSize(one.ToChainArrays()))
+    let frame = draws["theta"].Summaries().ToDataFrame()
+    Assert.Equal(row.ClassicSplitRHat, (nonNull frame["rHat"] :?> Series<double>)[1])
+    Assert.Equal(row.RankNormalizedRHat, (nonNull frame["rankNormalizedRHat"] :?> Series<double>)[1])
+    Assert.Equal(row.MeanEffectiveSampleSize, (nonNull frame["effectiveSampleSize"] :?> Series<double>)[1])
     let borrowed = Array.zeroCreate 5
     one.ChainValues(0).FlattenTo(Span borrowed)
     Assert.Equal<double>(one.Draws(), borrowed)
@@ -208,6 +222,75 @@ let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     Assert.Equal(TextContentWriter.Render check, sprintf "%O" check)
     let error = Assert.Throws<SamplingCheckException>(fun () -> check.ThrowIfFailed())
     Assert.Contains("mu: bulk ESS ", error.Message)
+
+[<Fact>]
+let ``A sampling check takes a token, stops while ranking and can then run again`` () =
+    let token = TestContext.Current.CancellationToken
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    model.Parameter("nu", Normal(0., 1.)) |> ignore
+    let fit = model.Sample(NutsOptions(1937UL, Chains = 2, Warmup = 50, Draws = 20), cancellationToken = token)
+    let limits = SamplingCheckOptions(minEssPerChain = 150)
+
+    let describe (check: SamplingCheck) =
+        check.Findings
+        |> Seq.map (fun item -> struct (item.Diagnostic, item.Quantity, item.Chain, item.Value, item.Limit))
+        |> Seq.toArray
+
+    let usual = describe (fit.CheckSampling(null, token))
+    Assert.NotEmpty usual
+
+    for check in
+        [
+            fit.CheckSampling()
+            fit.CheckSampling null
+            fit.CheckSampling(options = null)
+            fit.CheckSampling(options = null, cancellationToken = token)
+            fit.CheckSampling(Unchecked.defaultof<_>, Threading.CancellationToken.None)
+        ] do
+        Assert.Equal<struct (_ * _ * _ * _ * _)>(usual, describe check)
+
+    Assert.Equal<struct (_ * _ * _ * _ * _)>(
+        describe (fit.CheckSampling limits),
+        describe (fit.CheckSampling(options = limits, cancellationToken = token))
+    )
+
+    let canceled = Threading.CancellationToken(canceled = true)
+
+    let early = Assert.Throws<OperationCanceledException>(fun () -> fit.CheckSampling(null, canceled) |> ignore)
+
+    Assert.Equal(canceled, early.CancellationToken)
+
+    use stop = Threading.CancellationTokenSource.CreateLinkedTokenSource token
+    let started = ResizeArray<SummaryPhase>()
+
+    let cancellation =
+        SummaryCancellation(
+            stop.Token,
+            fun phase ->
+                started.Add phase
+
+                if phase = SummaryPhase.SortRanks then stop.Cancel()
+        )
+
+    let during =
+        Assert.Throws<OperationCanceledException>(fun () -> fit.CheckSamplingCore(null, cancellation) |> ignore)
+
+    Assert.Equal(stop.Token, during.CancellationToken)
+
+    Assert.Equal<SummaryPhase>(
+        [
+            SummaryPhase.Setup
+            SummaryPhase.Chains
+            SummaryPhase.Chains
+            SummaryPhase.Quantity
+            SummaryPhase.PrepareRanks
+            SummaryPhase.SortRanks
+        ],
+        started
+    )
+
+    Assert.Equal<struct (_ * _ * _ * _ * _)>(usual, describe (fit.CheckSampling(null, token)))
 
 [<Fact>]
 let ``Trace locates the shifted prediction even without energy or termination reasons`` () =

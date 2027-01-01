@@ -5,6 +5,7 @@ Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessR
 Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.Options.get -> Axiotypic.Numerics.Optimization.LbfgsOptions!
 Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.Trend.get -> Axiotypic.MachineLearning.GaussianProcesses.LinearTrend?
 Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.LengthScaleEstimate.get -> Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate?
+Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.HasCovariance.get -> bool
 Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate
 Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Converged.get -> bool
 Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Factorizations.get -> int

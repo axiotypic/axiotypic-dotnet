@@ -23,6 +23,7 @@ because `Axiotypic.Numerics`, which this package uses, can return wrong values o
 ## Guides
 
 The first examples are below. The guides have the rest, and most show both C# and F#.
+If you use 0.27.0, see the [table of old and new calls][migration] for counts, copies, diagnostics and maximum likelihood.
 
 | Guide | What it covers |
 | --- | --- |
@@ -116,7 +117,7 @@ Limits interpolate between sorted draws (Linear).
   noise. The replicated count has a beta-binomial distribution. Both counts have theoretical mean 63/11. Their
   variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
 - `Summary().Mean` uses the weight of each draw. The weights are equal here, but an
-  [update](#update-a-posterior-with-new-evidence) changes them. `Draws()` returns the values without the weights, so
+  [update](#update-a-posterior-with-new-evidence) changes them. `ToArray()` returns the values without the weights, so
   their plain average would then be wrong. For one number alone, call [`Mean()`, `StandardDeviation()` or
   `Median()`][single-estimates].
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
@@ -529,7 +530,7 @@ var countsAfter = model.Simulate(fit, 4503);
 foreach (var name in new[] { "known", "new" })
 {
     var interval = countsAfter[name].Summary();
-    Console.WriteLine($"{name}, expected count at first draw {expected[name].Draws()[0]:F2}");
+    Console.WriteLine($"{name}, expected count at first draw {expected[name].ToArray(element: 0)[0]:F2}");
     Console.WriteLine($"90% predictive interval {interval.Lower} to {interval.Upper}");
 }
 ```
@@ -674,6 +675,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [custom-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md
 [convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
 [draws]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md
+[migration]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#move-from-0270
 [sampling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md
 [predictions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md
 [updates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md

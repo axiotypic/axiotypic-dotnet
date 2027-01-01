@@ -243,7 +243,7 @@ public sealed class GroupCoordinatesTests
     [InlineData(2, true, GroupCoordinates.GroupMeans)]
     public void NeitherFormHasASingleBestFit(int columns, bool correlated, GroupCoordinates coordinates)
     {
-        var result = Declare(columns, correlated, coordinates).Model.FindBestFit(new BestFitOptions(1), cancellationToken: Token);
+        var result = Declare(columns, correlated, coordinates).Model.FitMaximumLikelihood(new BestFitOptions(1), cancellationToken: Token);
         Assert.IsType<FlatLikelihood>(result.Value);
     }
 

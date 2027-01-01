@@ -85,8 +85,8 @@ public static partial class FrameValidation
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
-    /// <exception cref="ArgumentException">The columns, labels, split, scores, weights or options are invalid, or a
-    /// training set lacks a class.</exception>
+    /// <exception cref="ArgumentException">The columns, labels, split, scores, weights or options are invalid, a
+    /// training set lacks a class, or the rows times the classes exceed the maximum array length.</exception>
     /// <exception cref="InvalidOperationException">A fold failed to fit or predict, or the progress monitor was reused.</exception>
     /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled validation.</exception>
@@ -134,8 +134,9 @@ public static partial class FrameValidation
     /// <param name="cancellationToken">A token for canceling the search.</param>
     /// <returns>The winning plan fitted to all rows, its held-out probabilities and the scores of every plan.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
-    /// <exception cref="ArgumentException">There are no plans, two plans have other classes or another order, or the
-    /// columns, labels, split, scores, weights or options are invalid.</exception>
+    /// <exception cref="ArgumentException">There are no plans, two plans have other classes or another order, the
+    /// columns, labels, split, scores, weights or options are invalid, a training set lacks a class, or the rows times
+    /// the classes exceed the maximum array length.</exception>
     /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
     /// the plan, and the fold if one failed.</exception>
     /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>

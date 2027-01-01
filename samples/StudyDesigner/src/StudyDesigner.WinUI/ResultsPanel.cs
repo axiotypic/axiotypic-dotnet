@@ -28,7 +28,8 @@ internal sealed class ResultsPanel : Component<ResultsPanelProps>
         if (!page.Tiles.IsEmpty)
         {
             parts.Add(Parts.Columns(Props.Width >= 760 ? 4 : Props.Width >= 380 ? 2 : 1,
-                [.. page.Tiles.Select(tile => Tile(tile, palette))]));
+                [.. page.Tiles.Select(tile =>
+                    Parts.Tile(tile.Label, tile.Value, tile.Caption, tile.Color is { } color ? palette[color] : null))]));
         }
 
         if (!page.Charts.IsEmpty)
@@ -67,12 +68,6 @@ internal sealed class ResultsPanel : Component<ResultsPanelProps>
         // Reactor leaves the button of an earlier notice in place, so a notice with another button is another control.
         return bar.WithKey($"{notice.Action}");
     }
-
-    private static BorderElement Tile(ResultTile tile, ChartPalette palette) => Card(VStack(4,
-            HStack(8, tile.Color is { } color ? Parts.Dot(palette[color]) : Empty(), TextBlock(tile.Label).TextWrapping()),
-            Title(tile.Value),
-            Parts.Note(tile.Caption)))
-        .Padding(Parts.Gap);
 
     private static GridElement Table(ResultTable table)
     {

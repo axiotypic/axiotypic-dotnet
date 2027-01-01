@@ -15,6 +15,7 @@ Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Center.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scale.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scaling.get -> Axiotypic.MachineLearning.Modeling.NumericScaling
 Axiotypic.MachineLearning.Modeling.FittedTreatmentFeature.ReferenceLevel.get -> string!
+Axiotypic.MachineLearning.Modeling.FormulaShapResult.GetMeanAbsoluteContribution(int input) -> double
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan.Classifier.get -> Axiotypic.MachineLearning.MultinomialLogisticClassifier!

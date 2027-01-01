@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using StudyDesigner.Core.Causal;
 using static StudyDesigner.Core.StudyText;
 
 namespace StudyDesigner.Core.Pages;
@@ -9,8 +10,36 @@ namespace StudyDesigner.Core.Pages;
 /// <summary>The words next to the inputs that depend on other inputs.</summary>
 public static class InputLabels
 {
-    /// <summary>The name of each <see cref="StudyDesign"/>, in the order of its values.</summary>
-    public static ImmutableArray<string> Designs { get; } = [.. Enum.GetValues<StudyDesign>().Select(StudyText.Name)];
+    /// <summary>
+    /// The name of each <see cref="StudyDesign"/> that a person can choose, in the order of its values. The last one needs a
+    /// regression from the causal graph page.
+    /// </summary>
+    /// <param name="inputs">The inputs, complete or not.</param>
+    public static ImmutableArray<string> GetDesigns(StudyInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        return [.. Enum.GetValues<StudyDesign>().Where(design => design != StudyDesign.Regression || inputs.Regression is not null)
+            .Select(StudyText.Name)];
+    }
+
+    /// <summary>What a gain is in a regression from the causal graph page, or null for another design.</summary>
+    /// <param name="inputs">The inputs, complete or not.</param>
+    public static string? Regression(StudyInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        if (inputs is not { Design: StudyDesign.Regression, Regression: { } regression })
+        {
+            return null;
+        }
+
+        var alike = regression.Adjusted.IsEmpty
+            ? ""
+            : $" among people with the same {GraphText.List([.. regression.Adjusted.Select(GraphText.InSentence)])}";
+        var (cause, outcome) = (GraphText.InSentence(regression.Cause), GraphText.InSentence(regression.Outcome));
+        return regression.LowersOutcome
+            ? $"The gain is how far one SD more {cause} lowers {outcome}{alike}."
+            : $"The gain is what one SD more {cause} adds to {outcome}{alike}.";
+    }
 
     /// <summary>The name of the size: people per group, or people.</summary>
     /// <param name="design">Who takes part.</param>

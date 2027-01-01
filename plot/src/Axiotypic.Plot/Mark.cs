@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Numerics;
 using Axiotypic.Statistics;
 
@@ -36,6 +37,25 @@ public static partial class Mark
         return Pair(MarkKind.Points, x, y);
     }
 
+    /// <summary>Draws a point for each record. Reads the records once, in order.</summary>
+    /// <remarks>
+    /// Calls <paramref name="x"/> and then <paramref name="y"/> once for each record. If the sequence or a selector throws,
+    /// reading stops and the caller gets the same exception, even if disposing of the sequence then fails too.
+    /// </remarks>
+    /// <typeparam name="T">The type of a record.</typeparam>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <param name="rows">The records.</param>
+    /// <param name="x">Selects the horizontal position of a record.</param>
+    /// <param name="y">Selects the vertical position of a record.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static Layer Points<T, TX, TY>(IEnumerable<T> rows, Func<T, TX> x, Func<T, TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Pair(MarkKind.Points, rows, x, y);
+    }
+
     /// <summary>Copies two arrays and joins the pairs of values with a line, in order.</summary>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
     /// <typeparam name="TY">The type of the vertical positions.</typeparam>
@@ -62,6 +82,25 @@ public static partial class Mark
         return Pair(MarkKind.Line, x, y);
     }
 
+    /// <summary>Joins the records with a line, in order. Reads the records once.</summary>
+    /// <remarks>
+    /// Calls <paramref name="x"/> and then <paramref name="y"/> once for each record. If the sequence or a selector throws,
+    /// reading stops and the caller gets the same exception, even if disposing of the sequence then fails too.
+    /// </remarks>
+    /// <typeparam name="T">The type of a record.</typeparam>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <param name="rows">The records.</param>
+    /// <param name="x">Selects the horizontal position of a record.</param>
+    /// <param name="y">Selects the vertical position of a record.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static Layer Line<T, TX, TY>(IEnumerable<T> rows, Func<T, TX> x, Func<T, TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Pair(MarkKind.Line, rows, x, y);
+    }
+
     /// <summary>Draws the straight line of a fit that the caller already has.</summary>
     /// <typeparam name="T">The type of the horizontal limits.</typeparam>
     /// <param name="fit">The fit. The layer never fits again, so hiding the points cannot change the line.</param>
@@ -79,6 +118,45 @@ public static partial class Mark
     {
         CheckPair(x, y);
         return new(new PairData<TX, TY>(kind, x, y));
+    }
+
+    private static Layer Pair<T, TX, TY>(MarkKind kind, IEnumerable<T> rows, Func<T, TX> x, Func<T, TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        var horizontal = ImmutableArray.CreateBuilder<TX>();
+        var vertical = ImmutableArray.CreateBuilder<TY>();
+        var iterator = rows.GetEnumerator();
+        var complete = false;
+        try
+        {
+            while (iterator.MoveNext())
+            {
+                var row = iterator.Current;
+                horizontal.Add(x(row));
+                vertical.Add(y(row));
+            }
+
+            complete = true;
+        }
+        finally
+        {
+            try
+            {
+                iterator.Dispose();
+            }
+#pragma warning disable CA1031 // A caller's enumerator can throw any exception from Dispose.
+            catch when (!complete)
+#pragma warning restore CA1031
+            {
+                // Keep the exception that stopped the read.
+            }
+        }
+
+        return Pair(kind, Column.Share(horizontal.DrainToImmutable()), Column.Share(vertical.DrainToImmutable()));
     }
 
     private static void CheckPair<TX, TY>(Column<TX> x, Column<TY> y)

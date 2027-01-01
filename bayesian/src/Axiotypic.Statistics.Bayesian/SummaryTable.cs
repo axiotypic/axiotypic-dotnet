@@ -37,8 +37,20 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <inheritdoc/>
     public int Count => _rows.Length;
 
-    /// <inheritdoc/>
-    public ElementSummary this[int index] => _rows[index];
+    /// <summary>Gets the summary at a zero-based position, in the order requested.</summary>
+    /// <param name="index">The zero-based position of the summary.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The index is negative, or is not less than <see cref="Count"/>.
+    /// </exception>
+    public ElementSummary this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _rows.Length);
+            return _rows[index];
+        }
+    }
 
     /// <inheritdoc/>
     public IEnumerator<ElementSummary> GetEnumerator() => ((IEnumerable<ElementSummary>)_rows).GetEnumerator();
@@ -47,7 +59,9 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
 
     /// <summary>Copies the names and all the unrounded statistics into a new data frame.</summary>
     /// <remarks>
-    /// Column names are the property names of <see cref="ElementSummary"/> with a lowercase first letter.
+    /// The columns <c>rHat</c> and <c>effectiveSampleSize</c> retain their original names for
+    /// <see cref="ElementSummary.ClassicSplitRHat"/> and <see cref="ElementSummary.MeanEffectiveSampleSize"/>.
+    /// The printed R-hat is <c>rankNormalizedRHat</c>. The other columns use the property names with a lowercase first letter.
     /// Unavailable statistics are NaN. The last three columns say how the limits were chosen, in every row. The level is
     /// a number. The kind and the quantile method are text that can be missing, such as <c>Central</c> and <c>Linear</c>,
     /// in columns of <see cref="NaValue{T}"/>. The quantile method of a shortest interval is missing, because none applies.
@@ -61,8 +75,8 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
         Column("lower", row => row.Lower),
         Column("upper", row => row.Upper),
         Column("monteCarloStandardError", row => row.MonteCarloStandardError),
-        Column("effectiveSampleSize", row => row.EffectiveSampleSize),
-        Column("rHat", row => row.RHat),
+        Column("effectiveSampleSize", row => row.MeanEffectiveSampleSize),
+        Column("rHat", row => row.ClassicSplitRHat),
         Column("bulkEffectiveSampleSize", row => row.BulkEffectiveSampleSize),
         Column("tailEffectiveSampleSize", row => row.TailEffectiveSampleSize),
         Column("rankNormalizedRHat", row => row.RankNormalizedRHat),

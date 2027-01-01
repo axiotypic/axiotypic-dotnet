@@ -30,8 +30,8 @@ internal static class ProductPrecision
     /// <summary>Subtracts every draw of an element in the first study from every draw of that element in the second.</summary>
     public static Change Measure(VariableDraws original, VariableDraws replication, int element, double tail)
     {
-        var first = original.ByChain(element);
-        var second = replication.ByChain(element);
+        var first = original.ToChainArrays(element);
+        var second = replication.ToChainArrays(element);
         var a = original.Draws(element);
         var b = replication.Draws(element);
         Array.Sort(a);
