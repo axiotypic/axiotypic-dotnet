@@ -24,6 +24,8 @@
     <Compile Include="../../samples/LaunchRisk/*.cs" Exclude="../../samples/LaunchRisk/LaunchRisk.cs" LinkBase="LaunchRisk" />
     <Compile Include="../../samples/ModelAveraging/Growth.cs" Link="Growth.cs" />
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
+    <Compile Include="../../samples/PowerCheck/*.cs" Exclude="../../samples/PowerCheck/PowerCheck.cs"
+             LinkBase="PowerCheck" />
     <Compile Include="../../samples/QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.cs" Link="ReferencePopulation.cs" />
     <Using Include="Axiotypic.Testing" />
