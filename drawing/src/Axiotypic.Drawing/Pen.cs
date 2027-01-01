@@ -13,6 +13,8 @@ namespace Axiotypic.Drawing;
 /// </remarks>
 public sealed class Pen
 {
+    private readonly ImmutableArray<double> _dashes = [];
+
     /// <summary>Creates a pen that draws solid lines.</summary>
     /// <param name="color">The color of the stroke.</param>
     /// <param name="width">The width in logical units. A pen with no width draws nothing.</param>
@@ -41,7 +43,9 @@ public sealed class Pen
         Join = source.Join;
         Cap = source.Cap;
         MiterLimit = source.MiterLimit;
-        Dashes = source.Dashes;
+        // The pattern cannot change, so reuse its measured length even when the copy changes the phase.
+        _dashes = source._dashes;
+        DashCycle = source.DashCycle;
         DashPhase = source.DashPhase;
     }
 
@@ -109,13 +113,13 @@ public sealed class Pen
     /// <exception cref="ArgumentException">The lengths add up to zero, or to more than a double can hold.</exception>
     public ImmutableArray<double> Dashes
     {
-        get;
+        get => _dashes;
         init
         {
             DashCycle = MeasureCycle(value);
-            field = value.IsDefault ? [] : value;
+            _dashes = value.IsDefault ? [] : value;
         }
-    } = [];
+    }
 
     /// <summary>Gets how far into the pattern of <see cref="Dashes"/> each contour starts.</summary>
     /// <remarks>
