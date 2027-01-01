@@ -358,8 +358,8 @@ public sealed class PosteriorShapResult : IContentSource
     /// <param name="level">Central probability strictly between zero and one. The default 0.95
     /// uses the 2.5th and 97.5th percentiles.</param>
     /// <returns>The weighted mean and central credible interval of the mean absolute contribution, on
-    /// <see cref="Scale"/>. <see cref="PosteriorShapSummary.ProbabilityPositive"/> is the posterior weight on draws
-    /// in which the input changes at least one prediction.</returns>
+    /// <see cref="Scale"/>. <see cref="PosteriorShapSummary.ProbabilityPositive"/> is the fraction of posterior weight
+    /// on draws whose computed mean absolute contribution is greater than zero.</returns>
     /// <remarks>
     /// <para>
     /// For each draw, take the absolute contribution at every query and average them with equal weight.
@@ -375,6 +375,10 @@ public sealed class PosteriorShapResult : IContentSource
     /// <see cref="ToContent"/> ranks the inputs by this mean at the default level and rounds only for display.
     /// The interval describes uncertainty in the average for this set of queries. It does not measure how much
     /// the contributions vary from query to query.
+    /// </para>
+    /// <para>
+    /// A positive magnitude does not mean that the input raised a prediction. For direction, use
+    /// <see cref="PosteriorShapSummary.ProbabilityPositive"/> from <see cref="SummarizeContribution"/>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -424,7 +428,7 @@ public sealed class PosteriorShapResult : IContentSource
             }
         }
 
-        return PosteriorShapSummary.Calculate(means, 0, 1, _weights, level);
+        return PosteriorShapSummary.CalculateInPlace(means, _weights, level);
     }
 
     /// <summary>Ranks inputs by the typical size of their contributions across the queries.</summary>

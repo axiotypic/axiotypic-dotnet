@@ -9,6 +9,7 @@ using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Modeling;
+using Axiotypic.Testing;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
@@ -238,6 +239,47 @@ public sealed class PosteriorShapTests
         Assert.Throws<ArgumentOutOfRangeException>("input", () => result.SummarizeMeanAbsoluteContribution(3));
         Assert.Throws<ArgumentOutOfRangeException>("level", () => result.SummarizeMeanAbsoluteContribution(0, 0));
         Assert.Throws<ArgumentOutOfRangeException>("level", () => result.SummarizeMeanAbsoluteContribution(0, 1));
+    }
+
+    // The reference is at x = 0 and every line goes through zero there, so a contribution is the slope times the query.
+    private static PosteriorShapResult Slopes(double[] slopes, double[] queries, ShapLimits? limits = null)
+    {
+        ReadOnlyDataFrame training = [ReadOnlySeries.Create([0d, 1], name: "x"), ReadOnlySeries.Create([1d, 2], name: "y")];
+        var spec = Formula.Gaussian("y").On(Formula.Intercept + Formula.Continuous<double>("x")).Bind(training);
+        var beta = Tensor.Create(slopes.SelectMany(slope => new[] { 0, slope }).ToArray(), [1, slopes.Length, 2]);
+        ReadOnlyDataFrame reference = [ReadOnlySeries.Create([0d], name: "x")];
+        ReadOnlyDataFrame rows = [ReadOnlySeries.Create(queries, name: "x")];
+        return PosteriorShap.ExactFromCoefficients(spec, beta, reference, rows, PredictionScale.Mean, limits: limits,
+            cancellationToken: Token);
+    }
+
+    [Fact]
+    public void AMagnitudeSummaryStaysWithinTheStorageLimitOfTheResult()
+    {
+        // The result holds four arrays of 10,000 doubles, which leaves 180,000 bytes of the limit for a summary.
+        const int Draws = 10_000;
+        const long Limit = 500_000;
+        var slopes = Enumerable.Range(0, Draws).Select(draw => 1d + draw % 2).ToArray();
+        var result = Slopes(slopes, [1], new ShapLimits { MaxBytes = Limit });
+        var size = result.SummarizeMeanAbsoluteContribution(0);
+        Assert.Equal(1.5, size.Mean, 1e-12);
+        Assert.Equal((1, 2), (size.Lower, size.Upper));
+        var bytes = AllocationCounter.Allocated(() => result.SummarizeMeanAbsoluteContribution(0));
+        Assert.InRange(bytes, 1, Limit - 4 * sizeof(double) * Draws);
+    }
+
+    [Fact]
+    public void APositiveMagnitudeDoesNotMeanAPositiveContribution()
+    {
+        // Both draws lower the prediction, so the magnitude is positive in each and the contribution in neither.
+        var lower = Slopes([-1, -2], [1]);
+        Assert.Equal(0, lower.SummarizeContribution(0, 0).ProbabilityPositive);
+        Assert.Equal(1, lower.SummarizeMeanAbsoluteContribution(0).ProbabilityPositive);
+
+        // Half of the smallest double rounds to zero, although one contribution is not zero.
+        var smallest = Slopes([double.Epsilon], [0, 1]);
+        Assert.Equal(1, smallest.SummarizeContribution(1, 0).ProbabilityPositive);
+        Assert.Equal(0, smallest.SummarizeMeanAbsoluteContribution(0).ProbabilityPositive);
     }
 
     [Fact]
