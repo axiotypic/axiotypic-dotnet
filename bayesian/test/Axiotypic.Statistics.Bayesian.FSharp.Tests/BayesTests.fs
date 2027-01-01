@@ -70,7 +70,16 @@ let ``Predictive intervals and randomized percentiles use each row's trials and 
             for bound, p in [ interval.Lower, 0.125; interval.Upper, 0.875 ] do
                 Assert.True(probability (fun x -> x < bound) < p)
                 Assert.True(probability (fun x -> x <= bound) >= p)
-        Assert.Equal(CredibleInterval(0., 0., 1.), intervals[2])
+        let atZero =
+            CredibleInterval(
+                0.,
+                0.,
+                1.,
+                Level = 0.75,
+                Kind = SummaryInterval.Central,
+                QuantileMethod = Axiotypic.Statistics.QuantileMethod.InvertedCdf
+            )
+        Assert.Equal(atZero, intervals[2])
 
 [<Fact>]
 let ``A grouped predictive gap keeps ties weights and both joint draw indices`` () =

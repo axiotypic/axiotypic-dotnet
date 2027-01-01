@@ -101,6 +101,8 @@ this model and the six hits, about 90% of the posterior probability for p lies b
 name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
 ----  -----  -----  ------  ------  ------  --------  --------  -----
 p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
+
+Limits interpolate between sorted draws (Linear).
 ```
 
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
@@ -487,7 +489,9 @@ model.Observe("counts", new Poisson(Functions.Exp(logTrips + eta + effect)), Res
 ```
 
 This is the noncentered form. For the centered form replace the two lines declaring `z` and `effect` with
-`var effect = model.Parameter("effect", new Normal(0, sd), hunters);`. Both give the same distribution of rates.
+`var effect = model.Parameter("effect", new Normal(0, sd), hunters);`. Both give the same distribution of rates. If you
+add `ParameterCoordinates.Standardized` as a fourth argument, that line declares the noncentered form too. See [how to
+choose][parameter-form].
 The [independent calculation][hunter-checks] gives posterior means of −0.005899 per year squared for the quadratic
 coefficient and 0.56023 for the standard deviation of the log rate. These are Bayesian estimates for the fictional data.
 
@@ -664,6 +668,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [likelihoods]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md
 [priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md
 [groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md
+[parameter-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [curves]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md
 [custom-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md

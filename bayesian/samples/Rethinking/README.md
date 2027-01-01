@@ -82,6 +82,8 @@ br        1.27    1.977   -1.912   4.408    0.05      1546      1713  1.001
 sigma    0.625  0.04509   0.5579  0.6998   0.001      1875      1843  1.001
 bl + br  2.126  0.06771    2.018   2.233  0.0015      2142      2096  1.001
 
+Limits interpolate between sorted draws (Linear).
+
 Every sampling check ran and found no problem. This does not prove that the sampler reached every region.
 ```
 

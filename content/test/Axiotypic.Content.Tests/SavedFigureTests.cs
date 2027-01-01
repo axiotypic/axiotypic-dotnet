@@ -340,6 +340,26 @@ public sealed partial class SavedFigureTests : IDisposable
         Assert.Contains("/%C3%A9/figure.html", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("us-ascii", "caf\u00E9", false)]
+    [InlineData("iso-8859-1", "caf\u00E9", true)]
+    [InlineData("utf-8", "caf\u00E9", true)]
+    [InlineData("us-ascii", "50% #1", true)]
+    [InlineData("utf-8", "a\u202Eb", false)]
+    public void WithoutALinkAPathThatCannotBeShownGivesWayToAnAddressThatOpensThePage(string encoding, string name, bool isShown)
+    {
+        var directory = Path.Combine(_root, name);
+        var text = Write(
+            new() { Encoding = Encoding.GetEncoding(encoding) }, page => page.Write(Figure(null)), SavedFiles.Always, directory);
+
+        var shown = text.Split('\n')[^2];
+        Assert.Equal(!isShown, shown.StartsWith("file:///", StringComparison.Ordinal));
+        Assert.Equal(!isShown, shown.Contains('%', StringComparison.Ordinal) && !shown.Contains("50% #1", StringComparison.Ordinal));
+        var path = isShown ? shown : new Uri(shown).LocalPath;
+        Assert.Equal(Path.Combine(directory, "figure.html"), path);
+        Assert.Contains("<figure>", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheDirectoryIsAFullPathAndTheSettingsAreChecked()
     {

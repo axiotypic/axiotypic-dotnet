@@ -444,7 +444,12 @@ public sealed class PredictiveCheckTests
             [1, 1], ["a", "b"], 73, Sum, cancellationToken: Token));
         var check = PredictiveCheck.FromSimulations(hits, [0, 1], draws, ["a", "b"]);
         Assert.Equal([0, 4], check.Trials);
-        Assert.Equal(new CredibleInterval(0, 0, 1), check.Intervals(cancellationToken: Token)[0]);
+        Assert.Equal(new CredibleInterval(0, 0, 1)
+        {
+            Level = 0.9,
+            Kind = SummaryInterval.Central,
+            QuantileMethod = QuantileMethod.InvertedCdf,
+        }, check.Intervals(cancellationToken: Token)[0]);
         var pit = check.Pit(74, Token);
         var rng = new Philox(74);
         Assert.Equal(rng.NextDouble(), pit[0]);
