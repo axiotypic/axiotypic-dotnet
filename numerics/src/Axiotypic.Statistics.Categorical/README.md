@@ -1446,9 +1446,9 @@ which gives the residual of 7.76.
 
 ### Map several factors
 
-`MultipleCorrespondenceAnalysis` maps three or more factors at once. It gives a point to every category of every factor,
-and to every combination of categories in the data. This example has how 240 people travel to work, where they live and
-their hours. The counts are invented.
+`MultipleCorrespondenceAnalysis` maps two or more factors. It gives a point to each category and each row.
+`CompleteIndicator.FromTable` makes one row per cell with a positive count and uses the count as its frequency.
+These invented counts describe how 240 people travel to work, where they live and the hours they work.
 
 ```csharp
 var transport = TableAxis.Create<string>("transport", ["car", "bicycle", "train"]);
