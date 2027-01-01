@@ -220,46 +220,71 @@ internal static class VectorKernels
     /// <summary>Returns the sum of x × y, rounding each product, in the order of <see cref="InterleavedSums"/>.</summary>
     /// <param name="x">The first factor of each product.</param>
     /// <param name="y">The second factor of each product, or one for all of them.</param>
-    public static double SumOfProducts(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        y.Length == 1 ? SumOfProducts(x, new CommonFactor(y[0])) : SumOfProducts(x, new FactorByElement(y[..x.Length]));
+    public static double SumOfProducts(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => y.Length == 1
+        ? SumOfProducts<CommonFactor, No>(x, new CommonFactor(y[0]), out _)
+        : SumOfProducts<FactorByElement, No>(x, new FactorByElement(y[..x.Length]), out _);
 
-    private static double SumOfProducts<TFactor>(ReadOnlySpan<double> x, TFactor y)
+    // The magnitude is the sum of |x × y|, or zero if the caller does not want it. It costs little, because each sum
+    // already waits for its own last addition.
+    private static double SumOfProducts<TFactor, TWantsMagnitude>(ReadOnlySpan<double> x, TFactor y, out double magnitude)
         where TFactor : struct, IFactor, allows ref struct
+        where TWantsMagnitude : struct, IAnswer
     {
         var i = 0;
         var total = 0.0;
+        magnitude = 0;
         if (x.Length >= InterleavedSums.Lanes)
         {
             if (Vector256.IsHardwareAccelerated)
             {
-                Vector256<double> low = default, high = default;
+                Vector256<double> low = default, high = default, lowSize = default, highSize = default;
                 for (; i <= x.Length - InterleavedSums.Lanes; i += InterleavedSums.Lanes)
                 {
-                    low += Vector256.Create(x.Slice(i, 4)) * y.Four(i);
-                    high += Vector256.Create(x.Slice(i + 4, 4)) * y.Four(i + 4);
+                    var first = Vector256.Create(x.Slice(i, 4)) * y.Four(i);
+                    var second = Vector256.Create(x.Slice(i + 4, 4)) * y.Four(i + 4);
+                    low += first;
+                    high += second;
+                    if (TWantsMagnitude.IsYes)
+                    {
+                        lowSize += Vector256.Abs(first);
+                        highSize += Vector256.Abs(second);
+                    }
                 }
 
                 total = InterleavedSums.Combine(low[0], low[1], low[2], low[3], high[0], high[1], high[2], high[3]);
+                magnitude = TWantsMagnitude.IsYes ? Vector256.Sum(lowSize + highSize) : 0;
             }
             else
             {
-                Vector128<double> a = default, b = default, c = default, d = default;
+                Vector128<double> a = default, b = default, c = default, d = default, size = default, nextSize = default;
                 for (; i <= x.Length - InterleavedSums.Lanes; i += InterleavedSums.Lanes)
                 {
-                    a += Vector128.Create(x.Slice(i, 2)) * y.Two(i);
-                    b += Vector128.Create(x.Slice(i + 2, 2)) * y.Two(i + 2);
-                    c += Vector128.Create(x.Slice(i + 4, 2)) * y.Two(i + 4);
-                    d += Vector128.Create(x.Slice(i + 6, 2)) * y.Two(i + 6);
+                    var first = Vector128.Create(x.Slice(i, 2)) * y.Two(i);
+                    var second = Vector128.Create(x.Slice(i + 2, 2)) * y.Two(i + 2);
+                    var third = Vector128.Create(x.Slice(i + 4, 2)) * y.Two(i + 4);
+                    var fourth = Vector128.Create(x.Slice(i + 6, 2)) * y.Two(i + 6);
+                    a += first;
+                    b += second;
+                    c += third;
+                    d += fourth;
+                    if (TWantsMagnitude.IsYes)
+                    {
+                        size += Vector128.Abs(first) + Vector128.Abs(second);
+                        nextSize += Vector128.Abs(third) + Vector128.Abs(fourth);
+                    }
                 }
 
                 total = InterleavedSums.Combine(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]);
+                magnitude = TWantsMagnitude.IsYes ? Vector128.Sum(size + nextSize) : 0;
             }
         }
 
         var tail = 0.0;
         for (; i < x.Length; i++)
         {
-            tail += x[i] * y.One(i);
+            var product = x[i] * y.One(i);
+            tail += product;
+            magnitude += TWantsMagnitude.IsYes ? Math.Abs(product) : 0;
         }
 
         return total + tail;
@@ -276,15 +301,18 @@ internal static class VectorKernels
         // A short sum gains nothing from several lanes, so it keeps the order of its elements.
         if (upstream.Length >= MinimumLength)
         {
-            var total = start + (sign * (factor.IsEmpty ? InterleavedSums.Sum(upstream) : SumOfProducts(upstream, factor)));
-            if (double.IsFinite(total))
+            var total = factor.Length <= 1
+                ? SumOfProducts<CommonFactor, Yes>(upstream, new CommonFactor(factor.IsEmpty ? 1 : factor[0]), out var magnitude)
+                : SumOfProducts<FactorByElement, Yes>(upstream, new FactorByElement(factor[..upstream.Length]), out magnitude);
+            // Whether a partial sum overflows depends on the order, unless the magnitudes leave no room for it. Half of the
+            // range allows for rounding. A magnitude that is not a number fails this test too.
+            if (Math.Abs(start) + magnitude < double.MaxValue / 2)
             {
-                target[0] = total;
+                target[0] = start + (sign * total);
                 return;
             }
         }
 
-        // Partial sums can also overflow on their own and still cancel against what the target holds.
         var stride = Stride(factor);
         for (var i = 0; i < upstream.Length; i++)
         {
@@ -374,6 +402,22 @@ internal static class VectorKernels
         public Vector128<double> Two(int first) => Vector128.Create(_values.Slice(first, 2));
 
         public double One(int index) => _values[index];
+    }
+
+    // An answer that the compiler knows, so that a loop can leave out what nobody asked for.
+    private interface IAnswer
+    {
+        static abstract bool IsYes { get; }
+    }
+
+    private readonly struct Yes : IAnswer
+    {
+        public static bool IsYes => true;
+    }
+
+    private readonly struct No : IAnswer
+    {
+        public static bool IsYes => false;
     }
 
     private readonly struct CommonFactor(double value) : IFactor

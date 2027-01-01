@@ -125,6 +125,27 @@ public sealed class VectorKernelsTests
         }
     }
 
+    // The first two elements overflow when added in order. Each of them cancels in its own lane, so the lanes would not see it.
+    [Theory]
+    [InlineData(VectorKernels.MinimumLength)]
+    [InlineData(1000)]
+    public void ALongSumRefusesAPartialSumThatOverflowsInOrder(int length)
+    {
+        var upstream = new double[length];
+        (upstream[0], upstream[1], upstream[8], upstream[9]) = (1e308, 1e308, -1e308, -1e308);
+        Check(target => VectorKernels.Accumulate(target, upstream));
+        Check(target => VectorKernels.AccumulateNegated(target, upstream));
+        Check(target => VectorKernels.AccumulateProduct(target, upstream, [0.9]));
+        Check(target => VectorKernels.AccumulateProduct(target, upstream, [.. Enumerable.Repeat(0.9, length)]));
+
+        static void Check(Action<double[]> add)
+        {
+            double[] target = [1];
+            add(target);
+            Assert.False(double.IsFinite(target[0]));
+        }
+    }
+
     // The elements cancel, but the product of each with the common factor overflows.
     [Theory]
     [InlineData(4)]
