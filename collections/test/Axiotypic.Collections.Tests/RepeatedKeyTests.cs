@@ -1,13 +1,27 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Axiotypic.Collections.Generic;
 
 public class RepeatedKeyTests
 {
+    // Every way to read a keyed collection: through its converter or through the resolver that describes its contents,
+    // each with reflection and with a generated context.
+    private static readonly Dictionary<string, JsonSerializerOptions> s_readers = new()
+    {
+        ["converter, reflection"] = new() { TypeInfoResolver = new DefaultJsonTypeInfoResolver() },
+        ["converter, generated"] = new() { TypeInfoResolver = RepeatedKeyJsonContext.Default },
+        ["resolver, reflection"] = new() { TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithValueCollections() },
+        ["resolver, generated"] = new() { TypeInfoResolver = RepeatedKeyJsonContext.Default.WithValueCollections() },
+    };
+
+    public static TheoryData<string> Readers => [.. s_readers.Keys];
+
     [Fact]
     public void Constructors_reject_a_repeated_key()
     {
@@ -41,27 +55,106 @@ public class RepeatedKeyTests
     }
 
     [Fact]
-    public void Json_keeps_the_last_value_in_a_dictionary_and_is_rejected_by_a_keyed_collection()
+    public void Json_keeps_the_last_value_in_a_dictionary()
     {
         const string Json = """{"a":1,"a":2}""";
 
         Assert.Equal(2, JsonSerializer.Deserialize<ValueDictionary<string, int>>(Json)!["a"]);
         Assert.Equal(2, JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>(Json)!["a"]);
         Assert.Equal(2, JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>(Json)!["a"]);
-        _ = Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<KeyedByFirstLetter>("""["apple","avocado"]"""));
     }
 
-    [JsonConverter(typeof(JsonKeyedValueCollectionConverter<KeyedByFirstLetter, char, string>))]
-    private sealed class KeyedByFirstLetter : ReadOnlyKeyedValueCollection<char, string>
+    [Theory]
+    [MemberData(nameof(Readers))]
+    public async Task Json_that_repeats_a_key_in_a_keyed_collection_names_the_item_and_the_collection(string reader)
     {
-        public KeyedByFirstLetter()
-        {
-        }
+        ArgumentNullException.ThrowIfNull(reader);
+        await AssertRepeatedKey<KeyedByFirstLetter>("""["apple","avocado"]""", 1, "$", reader);
+        await AssertRepeatedKey<KeyedByFirstLetter>("""["apple","banana","cherry","blueberry","avocado"]""", 3, "$", reader);
+        await AssertRepeatedKey<Basket>("""{"Name":"a","Fruit":["apple","banana","avocado"],"Next":null}""", 2, "$.Fruit", reader);
+        await AssertRepeatedKey<Basket>(
+            """{"Name":"a","Fruit":["apple"],"Next":{"Name":"b","Fruit":["banana","blueberry"],"Next":null}}""", 1, "$.Next.Fruit", reader);
+        await AssertRepeatedKey<Basket[]>(
+            """[{"Name":"a","Fruit":[],"Next":null},{"Name":"b","Fruit":["banana","blueberry"],"Next":null}]""", 1, "$[1].Fruit", reader);
+    }
 
-        public KeyedByFirstLetter(IEnumerable<string> items) : base(items)
-        {
-        }
+    [Theory]
+    [MemberData(nameof(Readers))]
+    public void Json_with_distinct_keys_is_read_in_order(string reader)
+    {
+        const string Json = """{"Name":"a","Fruit":["cherry","apple","banana"],"Next":{"Name":"b","Fruit":[],"Next":null}}""";
 
-        protected override char GetKeyForItem(string item) => item[0];
+        var basket = JsonSerializer.Deserialize<Basket>(Json, s_readers[reader])!;
+
+        Assert.Equal(["cherry", "apple", "banana"], basket.Fruit!);
+        Assert.Equal("banana", basket.Fruit!['b']);
+        Assert.Empty(basket.Next!.Fruit!);
+        Assert.Equal(Json, JsonSerializer.Serialize(basket, s_readers[reader]));
+    }
+
+    [Theory]
+    [MemberData(nameof(Readers))]
+    public void An_exception_from_the_key_selector_reaches_the_caller_of_the_serializer(string reader)
+    {
+        // The selector refuses the second item, before the third repeats the key of the first.
+        var error = Assert.Throws<ArgumentException>(() =>
+            JsonSerializer.Deserialize<KeyedByFaultySelector>("""["apple","","avocado"]""", s_readers[reader]));
+
+        Assert.Same(KeyedByFaultySelector.Error, error);
+        // A key of null is a fault in the selector too.
+        _ = Assert.Throws<ArgumentNullException>(() =>
+            JsonSerializer.Deserialize<KeyedByFaultySelector>("""["apple","null"]""", s_readers[reader]));
+    }
+
+    private static async Task AssertRepeatedKey<T>(string json, int index, string path, string reader)
+    {
+        // A buffer of one byte makes a stream stop and resume inside the collection.
+        foreach (var options in new[] { s_readers[reader], new(s_readers[reader]) { DefaultBufferSize = 1 } })
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+            var read = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<T>(json, options));
+            var streamed = await Assert.ThrowsAsync<JsonException>(async () =>
+                await JsonSerializer.DeserializeAsync<T>(stream, options, TestContext.Current.CancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+
+            Assert.Equal($"The item at index {index} has the same key as an earlier item.", read.Message);
+            Assert.Equal(read.Message, streamed.Message);
+            // When the resolver describes the contents, the serializer adds the item to the path, except from a stream.
+            Assert.Equal(reader.StartsWith("resolver", StringComparison.Ordinal) ? $"{path}[{index}]" : path, read.Path);
+            Assert.Equal(path, streamed.Path);
+        }
     }
 }
+
+[JsonConverter(typeof(JsonKeyedValueCollectionConverter<KeyedByFirstLetter, char, string>))]
+internal sealed class KeyedByFirstLetter : ReadOnlyKeyedValueCollection<char, string>
+{
+    public KeyedByFirstLetter()
+    {
+    }
+
+    public KeyedByFirstLetter(IEnumerable<string> items) : base(items)
+    {
+    }
+
+    protected override char GetKeyForItem(string item) => item[0];
+}
+
+[JsonConverter(typeof(JsonKeyedValueCollectionConverter<KeyedByFaultySelector, string, string>))]
+internal sealed class KeyedByFaultySelector : ReadOnlyKeyedValueCollection<string, string>
+{
+    internal static readonly ArgumentException Error = new("The selector refused an item.");
+
+    protected override string GetKeyForItem(string item) => item switch
+    {
+        "" => throw Error,
+        "null" => null!,
+        _ => item[..1],
+    };
+}
+
+internal sealed record Basket(string Name, KeyedByFirstLetter? Fruit, Basket? Next);
+
+[JsonSerializable(typeof(Basket))]
+[JsonSerializable(typeof(Basket[]))]
+[JsonSerializable(typeof(KeyedByFaultySelector))]
+internal sealed partial class RepeatedKeyJsonContext : JsonSerializerContext;

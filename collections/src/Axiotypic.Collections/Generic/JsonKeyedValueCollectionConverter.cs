@@ -12,22 +12,35 @@ namespace Axiotypic.Collections.Generic;
 /// Apply <see cref="JsonConverterAttribute"/> to the concrete type or register this converter in the options.
 /// </summary>
 /// <remarks>
-/// The parameterless constructor must create an empty collection. Each item gets its key from that collection.
-/// A repeated key throws <see cref="ArgumentException"/>.
+/// <para>
+/// The parameterless constructor must create an empty collection. Each item gets its key from that collection. An
+/// exception from its key selector keeps its type.
+/// </para>
+/// <para>
+/// If two items have the same key, reading throws <see cref="JsonException"/>. The message gives the index of the later
+/// item in the array, counted from 0, but not its key. <see cref="JsonException.Path"/> leads to the collection and can
+/// end with the same index.
+/// </para>
 /// </remarks>
 public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue> : JsonConverter<TCollection>, ICollectionJsonConverter
     where TCollection : ReadOnlyKeyedValueCollection<TKey, TValue>, new()
     where TKey : notnull
 {
     private static readonly CollectionJsonInfo<TCollection> s_info = new(static options =>
-        JsonMetadataServices.CreateImmutableEnumerableInfo<TCollection, TValue>(
-            options, CollectionJsonContext.Sequence<TCollection, TValue>(options),
-            ReadOnlyKeyedValueCollection<TKey, TValue>.FromItems<TCollection>));
+        CreateInfo(options, static (_, index) => new RepeatedKeyException(index)));
 
     /// <inheritdoc/>
     public override TCollection? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        return JsonSerializer.Deserialize(ref reader, s_info.Get(options));
+        try
+        {
+            return JsonSerializer.Deserialize(ref reader, s_info.Get(options));
+        }
+        catch (RepeatedKeyException exception)
+        {
+            // This path starts at the collection. The serializer gives a new exception the path from the document's root.
+            throw new JsonException(exception.Message);
+        }
     }
 
     /// <inheritdoc/>
@@ -38,6 +51,34 @@ public sealed class JsonKeyedValueCollectionConverter<TCollection, TKey, TValue>
 
     JsonTypeInfo ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
     {
-        return s_info.Create(options);
+        // The serializer reads the contents itself here, so it sets the whole path.
+        return CreateInfo(options, static (items, index) =>
+        {
+            // The serializer can end the path with the number of items in its list. Leave only those before the repeat,
+            // so that the path names the same item as the message.
+            if (items is List<TValue> read)
+            {
+                read.RemoveRange(index, read.Count - index);
+            }
+
+            return new JsonException(RepeatedKeyMessage(index));
+        });
     }
+
+    private static JsonTypeInfo<TCollection> CreateInfo(
+        JsonSerializerOptions options, Func<IEnumerable<TValue>, int, JsonException> repeatedKey)
+    {
+        return JsonMetadataServices.CreateImmutableEnumerableInfo<TCollection, TValue>(
+            options, CollectionJsonContext.Sequence<TCollection, TValue>(options),
+            items => ReadOnlyKeyedValueCollection<TKey, TValue>.FromItems<TCollection>(items, repeatedKey));
+    }
+
+    // The key can hold private data from the JSON, so the message leaves it out.
+    private static string RepeatedKeyMessage(int index)
+    {
+        return $"The item at index {index} has the same key as an earlier item.";
+    }
+
+    // Tells Read that the collection itself refused an item, and not a converter inside it.
+    private sealed class RepeatedKeyException(int index) : JsonException(RepeatedKeyMessage(index));
 }

@@ -58,13 +58,21 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     }
 
     // A derived key selector can depend on fields initialized by its parameterless constructor.
-    internal static TCollection FromItems<TCollection>(IEnumerable<TValue> items)
+    // Only the JSON converter calls this, and it decides which exception reports the index of an item with a repeated
+    // key. An exception from the selector passes through.
+    internal static TCollection FromItems<TCollection>(IEnumerable<TValue> items, Func<IEnumerable<TValue>, int, Exception> repeatedKey)
         where TCollection : ReadOnlyKeyedValueCollection<TKey, TValue>, new()
     {
         var collection = new TCollection();
+        var index = 0;
         foreach (var item in items)
         {
-            collection._dictionary.Add(collection.GetKeyForItem(item), item);
+            if (!collection._dictionary.TryAdd(collection.GetKeyForItem(item), item))
+            {
+                throw repeatedKey(items, index);
+            }
+
+            index++;
         }
 
         return collection;
