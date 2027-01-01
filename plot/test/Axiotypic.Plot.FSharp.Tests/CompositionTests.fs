@@ -304,6 +304,31 @@ let ``Contours reject a missing function and missing levels`` () =
     check "f" (fun () -> Mark.functionContours unit unit 2 2 noFunction)
 
 [<Fact>]
+let ``Surfaces of a tensor and of a function are the ones that C# makes`` () =
+    let x, y = [| 0.; 1.; 2. |], [| 0.; 1. |]
+    let f x y = x + 10. * y
+    let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 10.; 11.; 12. |], ReadOnlySpan [| 2n; 3n |])
+    let expected = Plots.Surface(x, y, &values)
+
+    Assert.Equal(expected, Plots.surface x y &values)
+    Assert.Equal(expected, Plots.surfaceFunction (Range<float>(0., 2.)) (Range<float>(0., 1.)) 3 2 f)
+    Assert.Equal(Figure.Single expected, Figure.ofSurface expected)
+
+    let axis = Axis.linear |> Axis.withTitle "Title"
+    let color = Axiotypic.Drawing.Rgba32.FromRgb(1uy, 2uy, 3uy)
+    Assert.Equal(expected.WithX axis, expected |> SurfacePanel.withX axis)
+    Assert.Equal(expected.WithY axis, expected |> SurfacePanel.withY axis)
+    Assert.Equal(expected.WithZ axis, expected |> SurfacePanel.withZ axis)
+    Assert.Equal(expected.WithView(10., 20.), expected |> SurfacePanel.withView 10. 20.)
+    Assert.Equal(expected.WithColor color, expected |> SurfacePanel.withColor color)
+
+    let noFunction = Unchecked.defaultof<float -> float -> float>
+    let unit = Range<float>(0., 1.)
+
+    Assert.Throws<ArgumentNullException>("f", (fun () -> Plots.surfaceFunction unit unit 2 2 noFunction |> ignore))
+    |> ignore
+
+[<Fact>]
 let ``A missing argument is rejected`` () =
     let check (name: string) (call: unit -> 'T) =
         Assert.Throws<ArgumentNullException>(name, (fun () -> call () |> ignore)) |> ignore

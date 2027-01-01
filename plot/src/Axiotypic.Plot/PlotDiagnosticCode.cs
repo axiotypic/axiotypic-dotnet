@@ -26,4 +26,7 @@ public enum PlotDiagnosticCode
 
     /// <summary>Two titled series use the same kinds of marks and the same dashes, markers or fill patterns.</summary>
     IndistinctSeries,
+
+    /// <summary>The fixed limits of the vertical axis cut a surface, because they leave out at least one of its values.</summary>
+    OutsideLimits,
 }
