@@ -1634,9 +1634,10 @@ parameter itself.
 
 **The design of calculated coefficients.** A model can sample standardized values and calculate the coefficients of a
 design from them. The parameter with the standardized values has only the names of the columns. The calculation has
-`schema`, the position of the design, and one value for each of its columns in order. Its dimension cannot have groups.
-Version 4 and earlier cannot hold such a calculation, and a file of those versions needs `column` with every `schema` of
-a calculation. Early builds of version 5 did not write this form or read it. None of them was a stable release.
+`schema`, the position of the design, and one value for each of its columns in order. Its dimension cannot have `schema`,
+`rowSchema` or `columnSchema`. Version 4 and earlier cannot hold such a calculation, and a file of those versions needs
+`column` with every `schema` of a calculation. Early builds of version 5 did not write this form or read it. None of them
+was a stable release.
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.

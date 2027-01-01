@@ -274,6 +274,26 @@ def test_the_groups_of_a_table_cannot_be_the_columns_of_a_design(path, name, ind
     assert_refused(file.write(path), "InvalidReference")
 
 
+@pytest.mark.parametrize("side", ["rowSchema", "columnSchema"])
+def test_calculated_coefficients_cannot_have_the_groups_of_a_table(path, side):
+    # The coefficients have three names, and the group has three keys, so only the two sources of labels conflict.
+    file = SavedFile("standardized")
+    file.content["schemas"].append(copy.deepcopy(SavedFile("table").content["schemas"][1]))
+    dimension = file.content["dimensions"][file.content["variables"][2]["dimension"]]
+    dimension.update({"elementNames": ["a", "b", "c"], side: 1})
+    assert "groups of a table" in assert_refused(file.write(path), "InvalidValue")
+
+
+@pytest.mark.parametrize("version", [4, 5])
+def test_a_column_needs_a_dimension_with_groups(path, version):
+    file = SavedFile("standardized")
+    file.content["version"] = version
+    if version < 5:
+        del file.arrays[file.content["sampler"].pop("tuning")["inverseMass"]["array"]]
+    file.content["variables"][2]["column"] = 0
+    assert "has no groups" in assert_refused(file.write(path), "InvalidValue")
+
+
 def test_the_shares_of_several_groups_cannot_be_groups_themselves(path):
     file = SavedFile("categories")
     dimension = file.content["dimensions"][0]

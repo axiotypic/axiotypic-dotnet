@@ -570,10 +570,14 @@ class _Posterior:
             # From version 5, a calculation without groups can have one value for each column of a design.
             table = self._content["dimensions"][item["dimension"]] if "dimension" in item else {}
             if self._content["version"] >= 5 and "schema" in item and "column" not in item and "schema" not in table:
+                if {"rowSchema", "columnSchema"} & table.keys():
+                    raise SavedDrawsError("InvalidValue", f"{where} has a design and the groups of a table.")
                 variable["dimension"] = self._columns(item, variable["dimension"], where)
             elif ("schema" in item) != ("column" in item):
                 raise SavedDrawsError("MissingField", f"{where} needs both a schema and a column, or neither.")
             elif "schema" in item:
+                if "schema" not in table:
+                    raise SavedDrawsError("InvalidValue", f"{where} has a column, but its dimension has no groups.")
                 columns = _at(self._schemas, item["schema"], where)["labels"].values
                 variable["column"] = _at(columns, item["column"], where)
         shape = (self._chains, self._draws, variable["length"])

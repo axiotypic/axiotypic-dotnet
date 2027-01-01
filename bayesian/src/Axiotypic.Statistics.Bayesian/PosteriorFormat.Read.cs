@@ -926,7 +926,9 @@ internal static partial class PosteriorFormat
 
             if (version >= 5 && block.Dimension?.Groups is null && field.Optional("column") is null)
             {
-                return null;
+                // The coefficients have the names of their columns, so the groups of a table would be a second set of labels.
+                return block.Dimension is not { HasTableGroups: true } ? null
+                    : throw field.Required("dimension").Invalid("a dimension without the groups of a table");
             }
 
             var column = field.Required("column");

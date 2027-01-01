@@ -180,6 +180,8 @@ public sealed class CoefficientCoordinatesTests
         // The names of the columns agree here, and only the design of beta has the mean that the doses lose.
         AssertMismatch("The design of 'beta'", () => Create(Standardized, lastDose: 5).PredictExpectedResponse(loaded, Token));
         AssertMismatch("omit 'beta'", () => Create(Standardized).PredictExpectedResponse(loaded.Keep("mean", "spread", "beta.z"), Token));
+        var kept = Reload(fit.Keep("mean", "spread", "beta.z", "beta"));
+        Assert.Equal(expected, Create(Standardized).PredictExpectedResponse(kept, Token)["difference"].Draws());
         AssertMismatch("'beta' where the file has 'beta.z'", () => Create(Values).PredictExpectedResponse(loaded, Token));
         var values = Reload(Fit(Declare(Values)));
         AssertMismatch("'beta.z' where the file has 'beta'", () => Declare(Standardized).PredictExpectedResponse(values, Token));

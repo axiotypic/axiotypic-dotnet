@@ -438,6 +438,9 @@ alone repaired 21. The other 32 had only R-hat or ESS warnings, and the values t
 The calls that [depend on the form](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) are the same as for
 other parameters. For example, starting values belong to `beta.z`. The prior must be `Normal` or `StudentT`.
 
+To save a smaller file that the model can still predict from, keep the coefficients as well as the sampled values:
+`fit.Keep("spread", "beta.z", "beta")`. The design belongs to `beta`, and a [reloaded fit](Saved-draws.md) needs it.
+
 ## Pair the inputs of a distribution
 
 An input with one value for each element pairs with the elements by position. If the input and the new parameter have the

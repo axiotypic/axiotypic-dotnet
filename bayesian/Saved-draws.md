@@ -64,10 +64,15 @@ model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
-If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
-effects from `ZeroSumEffects` and `ZeroSumTable`, every latent curve and the coefficients of every approximate curve,
-such as `trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others,
-to check that it matches the file.
+If you call `Keep` before you save, keep every parameter and these calculations:
+
+- every group effect, such as `school.slope.effect` or the effects from `ZeroSumEffects` and `ZeroSumTable`
+- the coefficients that you declared with [`ParameterCoordinates.Standardized`](Priors.md#estimate-the-scale-of-several-slopes),
+  such as `beta`, because the file has their design there and not with the sampled values `beta.z`
+- every latent curve, and the coefficients of every approximate curve, such as `trend.coefficients`
+
+Draws in memory need only the parameters. After a reload the model also needs the calculations, to check that it matches
+the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
