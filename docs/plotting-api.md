@@ -506,10 +506,23 @@ the text during layout, because it depends on the culture and the visible ticks.
 
 ## Grid lines
 
-Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of an axis across the plot area.
+Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each major tick of an axis across the plot area.
 Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
 shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
 difference is no conflict.
+
+## Minor ticks
+
+Use `Axis.WithMinorTicks(values)` or `Axis.withMinorTicks values` to add shorter marks without labels at positions in data
+units. An empty list removes them, and an axis has none by default. `Axis.WithMinorGridLines()` and
+`Axis.withMinorGridLines true` continue them across the plot area. That setting is separate from the one for major ticks,
+so an author can show either kind of line or both. The [example](../plot/src/Axiotypic.Plot/README.md#add-minor-ticks)
+shows both languages.
+
+Check the positions as for [numeric ticks](#numeric-ticks). During preparation, reject a position that the axis, or
+another panel of a shared group, also requests as a major tick. Compare all requested positions, including those outside
+the limits. Accept a minor tick that meets an automatic major tick, because the caller does not choose those. In F#,
+`MeasuredPlot.withXMinorTicks` and `MeasuredPlot.withYMinorTicks` check the units.
 
 ## Equal units
 

@@ -75,6 +75,18 @@ internal sealed record TickRequest(ImmutableArray<(ExactNumber Value, string? La
         return new(entries.MoveToImmutable(), labels is { Length: > 0 }, utc);
     }
 
+    /// <summary>Finds a number that both requests place, and returns this request's text for it, or null if there is none.</summary>
+    public string? FindShared(TickRequest other)
+    {
+        if (IsUtc != other.IsUtc)
+        {
+            return null;
+        }
+
+        var positions = other.Entries.Select(entry => entry.Value).ToHashSet();
+        return Entries.FirstOrDefault(entry => positions.Contains(entry.Value)).Label;
+    }
+
     public bool Equals(TickRequest? other) =>
         other is not null && IsUtc == other.IsUtc && Literal == other.Literal && Entries.AsSpan().SequenceEqual(other.Entries.AsSpan());
 

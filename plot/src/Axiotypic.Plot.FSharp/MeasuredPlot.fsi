@@ -72,10 +72,22 @@ module MeasuredPlot =
     val withYTickLabelsDecimal:
         values: decimal<'Y> array -> labels: string array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
 
-    /// Clears the horizontal tick request.
+    /// Sets minor tick positions in the horizontal axis's units, as Axis.withMinorTicks does. An empty array removes them.
+    val withXMinorTicks: values: float<'X> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets minor tick positions in the vertical axis's units. An empty array removes them.
+    val withYMinorTicks: values: float<'Y> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets decimal minor tick positions in the horizontal axis's units. An empty array removes them.
+    val withXMinorTicksDecimal: values: decimal<'X> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Sets decimal minor tick positions in the vertical axis's units. An empty array removes them.
+    val withYMinorTicksDecimal: values: decimal<'Y> array -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
+
+    /// Clears the horizontal request for major ticks and keeps any minor ones.
     val withAutomaticXTicks: panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
 
-    /// Clears the vertical tick request.
+    /// Clears the vertical request for major ticks and keeps any minor ones.
     val withAutomaticYTicks: panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
 
     /// Sets the titles of the horizontal and the vertical axis and keeps their limits. The text is shown as it is, so write

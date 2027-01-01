@@ -291,6 +291,12 @@ grid therefore moves no tick, label or margin. Paint it after the background and
 lines of both axes as one path, so that they stay equally faint where they cross. Clip them to the plot area. Use the
 axis color at about a sixth of its opacity in both themes.
 
+**Minor ticks.** Project [minor ticks](plotting-api.md#minor-ticks) with the function that places major ticks and marks.
+Keep them out of the choice of major ticks and the measurement of margins. After layout, leave out each one less than
+10⁻⁶ page units from a major tick or from the minor tick before it. This tolerance covers the rounding of calculated
+positions, and nobody can see it. Draw the rest 3 units long, where a major tick has 5. That fits in the gap between an
+axis and its title when the major ticks are hidden. Minor grid lines join the path of the major ones and look the same.
+
 **Count axes.** Place automatic ticks at whole numbers when every layer counts categories or shows a histogram
 on the count scale. Skip each step that has a fraction, which leaves 1, 2, 5, 10, 20, 25 and so on. Apply the
 rule to automatic, explicit and shared limits. Shared panels must all show counts. A rule at a height is a layer on the

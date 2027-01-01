@@ -66,17 +66,27 @@ module Axis =
         values: 'T array -> labels: string array -> axis: Axis -> Axis
             when 'T: struct and 'T: (new: unit -> 'T) and 'T :> System.ValueType
 
-    /// Clears this axis's tick request. A shared axis can still take its ticks from another panel.
+    /// Clears this axis's request for major ticks and keeps any minor ones. A shared axis can still take its ticks from
+    /// another panel.
     val withAutomaticTicks: axis: Axis -> Axis
+
+    /// Copies increasing numeric positions for minor ticks, which are shorter marks without labels. Use an empty array to
+    /// remove them. They change no limits, labels or margins. Preparation rejects a position that withTicks also places.
+    /// Where a minor tick meets an automatic major tick, only the major tick shows.
+    val withMinorTicks: values: 'T array -> axis: Axis -> Axis when 'T :> INumber<'T>
 
     /// Writes generated tick labels in a format such as TickFormat.Percent 0. TickFormat.Automatic restores the default.
     /// Automatic ticks go only where the format does not round. Preparation rejects a format on a UTC or category axis and
     /// beside literal labels. Panels that share an axis must agree on any format they set.
     val withTickFormat: format: TickFormat -> axis: Axis -> Axis
 
-    /// Pass true to draw a faint line across the plot area at each tick, or false to hide the lines.
+    /// Pass true to draw a faint line across the plot area at each major tick, or false to hide the lines.
     /// An axis has none by default. Panels that share an axis choose separately.
     val withGridLines: show: bool -> axis: Axis -> Axis
+
+    /// Pass true to draw a faint line across the plot area at each minor tick, or false to hide the lines.
+    /// Combine it with withGridLines to draw a line at every tick.
+    val withMinorGridLines: show: bool -> axis: Axis -> Axis
 
     /// Makes an axis with one position per category.
     val category: Axis

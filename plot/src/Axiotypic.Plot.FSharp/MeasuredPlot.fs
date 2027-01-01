@@ -93,8 +93,23 @@ module MeasuredPlot =
         { panel with Y = change (Axis.withTickLabels (plainDecimal values) labels) panel.Y }
 
     // An axis with neither limits nor ticks must still be able to inherit a shared scale.
-    let private automatic axis =
-        axis |> ValueOption.map Axis.withAutomaticTicks |> ValueOption.filter ((<>) Axis.linear)
+    let private unlessDefault axis = axis |> ValueOption.filter ((<>) Axis.linear)
+
+    let private minor values axis = change (Axis.withMinorTicks values) axis |> unlessDefault
+
+    let withXMinorTicks (values: float<'X> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with X = minor (plain values) panel.X }
+
+    let withYMinorTicks (values: float<'Y> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with Y = minor (plain values) panel.Y }
+
+    let withXMinorTicksDecimal (values: decimal<'X> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with X = minor (plainDecimal values) panel.X }
+
+    let withYMinorTicksDecimal (values: decimal<'Y> array) (panel: MeasuredPanel<'X, 'Y>) =
+        { panel with Y = minor (plainDecimal values) panel.Y }
+
+    let private automatic axis = axis |> ValueOption.map Axis.withAutomaticTicks |> unlessDefault
 
     let withAutomaticXTicks (panel: MeasuredPanel<'X, 'Y>) = { panel with X = automatic panel.X }
 
