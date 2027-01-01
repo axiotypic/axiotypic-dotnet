@@ -287,12 +287,13 @@ outside the checked model still gives an unverified report without sampling.
 
 [`FitLogistic`][fit-logistic] passes the caller's token to the [count solver](#regression-fits-and-refits). It then
 predicts every training row at both treatment levels and averages the paired differences and their gradient. It checks
-before every 256th row in each of these three passes and once more before returning. Extreme predictor values can make the
-sum of the gradient overflow. The passes then run again with exact sums and the same checks.
+before every 256th row in each of these three passes, before it computes the standard error and once more before
+returning. Extreme predictor values can make the sum of the gradient overflow. The passes then run again with exact sums
+and the same checks.
 
-The solve for the standard error can finish after a request. If a check observes cancellation, the method throws
-`OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison or a
-response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
+A solve for the standard error already in progress can finish after a request. If a check observes cancellation, the
+method throws `OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison
+or a response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
 
 ### Hierarchical clustering
 
