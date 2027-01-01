@@ -54,3 +54,8 @@ static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Unit
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+*REMOVED*Axiotypic.Values.ValueExtensions
+*REMOVED*static Axiotypic.Values.ValueCollectionExtensions.Count<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> int
+*REMOVED*static Axiotypic.Values.ValueCollectionExtensions.ToPrimitiveArray<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> T[]!
+*REMOVED*static Axiotypic.Values.ValueCollectionExtensions.ToPrimitiveList<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> System.Collections.Generic.List<T>!
+*REMOVED*static Axiotypic.Values.ValueExtensions.CastToValue<TValue, T>(this T value) -> TValue

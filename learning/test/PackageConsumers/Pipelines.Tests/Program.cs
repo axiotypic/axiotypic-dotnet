@@ -189,6 +189,12 @@ var decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.Pre
 Near("class accuracy", 0.5, decisions.Accuracy);
 Near("B predicted as A", 1, decisions.GetCount("B", "A"));
 
+// One model for each class gives the same shares, and they already add up to 1.
+var oneVersusRest = Classifiers.OneVersusRest(classes, Classifiers.PositiveShare()).Fit(classRows, observed);
+Near("one versus rest", 0.25, oneVersusRest.PredictProbabilities(classRows)[3, 2]);
+Near("log odds of one class", -Math.Log(3), oneVersusRest.PredictLogOdds(classRows)[3, 2]);
+Near("separate models", 0.5, oneVersusRest.Models[0].PredictProbabilities(classRows)[0]);
+
 // Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
 var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), shares, Matrix([1d, 2, 3, 4, 5], 1),
     ["A", "B", "A", "C", "B"], Splits.FromAssignments([0, 1, -1, -1, -1]));

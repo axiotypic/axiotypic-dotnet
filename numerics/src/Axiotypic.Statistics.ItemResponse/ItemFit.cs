@@ -167,6 +167,82 @@ public sealed class ItemFit : IContentSource
         ItemCurveCheck.Run(this, FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken),
             maxDegreeOfParallelism, cancellationToken);
 
+    /// <summary>Checks whether the answers to each pair of items are more alike than ability explains.</summary>
+    /// <remarks>
+    /// <para>
+    /// The model says that two answers of a person have nothing in common except the ability of that person. Two questions about
+    /// one picture break that rule, and so do two items with almost the same words. The scores then count the same evidence
+    /// twice, so their errors are too small.
+    /// </para>
+    /// <para>
+    /// The number of pairs grows with the square of the number of items, so chance alone gives many small p-values. Look at
+    /// <see cref="ItemPairChecks.TestedCount"/>, and adjust the p-values for the number of tests. The check works if people
+    /// answered different items. A pair that few people answered together has no p-value.
+    /// </para>
+    /// <para>
+    /// Pass the same answers and groups as to the fit. <see cref="CheckItems"/> says which changes this can find.
+    /// </para>
+    /// <para>The result does not depend on the number of threads.</para>
+    /// </remarks>
+    /// <param name="responses">The answers that were fitted. A fit does not keep them.</param>
+    /// <param name="groups">
+    /// The group of each person, by the name of the person. It is needed if the fit has more than one group.
+    /// </param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <returns>The checks, with one for each pair of <see cref="Items"/>.</returns>
+    /// <exception cref="ArgumentException">
+    /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public ItemPairChecks CheckPairs(ItemResponses responses, IReadOnlyDictionary<string, string>? groups = null,
+        int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default) =>
+        ItemPairTest.Run(this, FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken),
+            maxDegreeOfParallelism, cancellationToken);
+
+    /// <summary>Checks whether the abilities of the people follow the normal curve that the fit assumed.</summary>
+    /// <remarks>
+    /// <para>
+    /// The fit uses a normal curve to say how many people have which ability. If the people come from two populations that are far
+    /// apart, or most of them are near one end, the curve is wrong. Then the scores and the values of the items are off, and
+    /// <see cref="CheckItems"/> can find fault with good items.
+    /// </para>
+    /// <para>
+    /// A wrong curve changes how often each total score comes up, and that is what the answers show. The test does not use the total
+    /// scores themselves, so it works if people answered different items. It asks whether a curve that two numbers bend would
+    /// describe the answers better. These are the two numbers of <see cref="AbilityShape.Estimated"/>.
+    /// </para>
+    /// <para>
+    /// In a fit with groups, each group has a normal curve of its own, and each one is checked. Pass the same answers and groups as
+    /// to the fit. <see cref="CheckItems"/> says which changes this can find.
+    /// </para>
+    /// <para>
+    /// The method also fits the answers again with an estimated shape, so it can take longer than the first fit. The result does
+    /// not depend on the number of threads.
+    /// </para>
+    /// </remarks>
+    /// <param name="responses">The answers that were fitted. A fit does not keep them.</param>
+    /// <param name="groups">
+    /// The group of each person, by the name of the person. It is needed if the fit has more than one group.
+    /// </param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <returns>The checks, with one for each of <see cref="Groups"/>, or a single one for a fit without groups.</returns>
+    /// <exception cref="InvalidOperationException">The fit estimated the shape, so it assumed no normal curve.</exception>
+    /// <exception cref="ArgumentException">
+    /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public AbilityChecks CheckAbility(ItemResponses responses, IReadOnlyDictionary<string, string>? groups = null,
+        int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(responses);
+
+        return AbilityShapeCheck.Run(this, responses, groups, maxDegreeOfParallelism, cancellationToken);
+    }
+
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>
     /// <returns>
     /// A frame with the columns <c>item</c>, <c>discrimination</c>, <c>discriminationError</c>, <c>difficulty</c>,

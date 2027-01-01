@@ -246,13 +246,14 @@ public sealed class GroupPairAverageTests
             var (s0, s1) = (fit["levelScale"].Draws()[draw], fit["slopeScale"].Draws()[draw]);
             Parallel.For(0, rowsOf.Length, g =>
             {
-                // 231 points from -8 to 8 in each direction. A grid that ends at 6 is too small, because the level and slope of
-                // some people do not fit a strong correlation.
-                const double Step = 0.07;
+                // 461 points from -8 to 8 in each direction. A grid that ends at 6 is too small, because the level and slope of
+                // some people do not fit a strong correlation. Twice this step is too wide for the people with 50 rows. Its
+                // error can then reach 4e-4.
+                const double Step = 0.035;
                 var sum = 0.0;
-                for (var i = -115; i <= 115; i++)
+                for (var i = -230; i <= 230; i++)
                 {
-                    for (var j = -115; j <= 115; j++)
+                    for (var j = -230; j <= 230; j++)
                     {
                         var (a, b) = (Step * i, Step * j);
                         var (u, v) = (s0 * a, s1 * ((correlation * a) + (root * b)));
@@ -1173,17 +1174,20 @@ public sealed class GroupPairAverageTests
     // The effects of the items, or of the people that someone rates, stay the same for a new person. Only their own effect
     // is averaged, so the exact density is that of a normal distribution. In the last case each person is rated by one other.
     [Theory]
-    [InlineData("item", new[] { 0, 1, 0, 1, 0, 1 })]
-    [InlineData("person", new[] { 1, 2, 0, 2, 0, 1 })]
-    [InlineData("person", new[] { 1, 1, 2, 2, 0, 0 })]
-    public void ZeroSumEffectsOfSomethingElseMatchTheExactDensity(string dimension, int[] others)
+    [InlineData("item", new[] { 0, 1, 0, 1, 0, 1 }, ZeroSumCoordinates.StandardNormal)]
+    [InlineData("person", new[] { 1, 2, 0, 2, 0, 1 }, ZeroSumCoordinates.StandardNormal)]
+    [InlineData("person", new[] { 1, 1, 2, 2, 0, 0 }, ZeroSumCoordinates.StandardNormal)]
+    [InlineData("item", new[] { 0, 1, 0, 1, 0, 1 }, ZeroSumCoordinates.EffectScale)]
+    [InlineData("person", new[] { 1, 2, 0, 2, 0, 1 }, ZeroSumCoordinates.EffectScale)]
+    [InlineData("person", new[] { 1, 1, 2, 2, 0, 0 }, ZeroSumCoordinates.EffectScale)]
+    public void ZeroSumEffectsOfSomethingElseMatchTheExactDensity(string dimension, int[] others, ZeroSumCoordinates coordinates)
     {
         ArgumentNullException.ThrowIfNull(others);
         double[] y = [0.1, 0.4, -0.3, 0.9, 0.2, -0.6];
         var people = People([0, 0, 1, 1, 2, 2], 3);
         var groups = dimension == "person" ? Dimension.ForGroups(people) : new Dimension(dimension, 2);
         var model = new Model();
-        var other = model.ZeroSumEffects("other", 0.7, groups);
+        var other = model.ZeroSumEffects("other", 0.7, groups, coordinates);
         var level = model.ParameterBy("level", new Normal(0, 0.9), people);
         model.Observe("y", new Normal(level[people] + other[(ReadOnlySpan<int>)others], 0.5), y);
         var fit = model.Sample(new NutsOptions(1619) { Chains = 1, Warmup = 50, Draws = 1 }, cancellationToken: Token);

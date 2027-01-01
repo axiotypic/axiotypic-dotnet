@@ -1,8 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Text.Json;
+using Axiotypic.Benchmarking;
+using static Axiotypic.Benchmarking.ReportTables;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 
@@ -11,19 +12,10 @@ internal static class Report
 {
     private static readonly string[] s_parts = ["matched", "defaults"];
 
-    /// <summary>The rows of one file. Its name, which the person who ran it chose, stands for the machine.</summary>
-    private sealed record Results(string Name, JsonElement Machine, JsonElement[] Rows)
-    {
-        internal static Results Read(string file)
-        {
-            var rows = File.ReadLines(file).Select(line => JsonElement.Parse(line)).ToArray();
-            return new(Path.GetFileNameWithoutExtension(file), rows[0], rows[1..]);
-        }
-
-        internal double[] Values(string part, string kind, string model, string engine, Func<JsonElement, double> value) =>
-            [.. Rows.Where(r => Text(r, "part") == part && Text(r, "kind") == kind && Text(r, "model") == model
-                && Text(r, "engine") == engine).Select(value).Order()];
-    }
+    private static double[] Values(Results results, string part, string kind, string model, string engine,
+        Func<JsonElement, double> value) =>
+        [.. results.Rows.Where(r => TextOf(r, "part") == part && TextOf(r, "kind") == kind && TextOf(r, "model") == model
+            && TextOf(r, "engine") == engine).Select(value).Order()];
 
     internal static void Write(IEnumerable<string> files, TextWriter output)
     {
@@ -49,41 +41,15 @@ internal static class Report
             output.WriteLine();
             foreach (var part in s_parts)
             {
-                Across($"Seconds to sample with {Name(part)} settings", part, "fit", r => Number(r, "sampling"), results, output);
+                Across($"Seconds to sample with {Name(part)} settings", part, "fit", r => NumberOf(r, "sampling"), results, output);
                 Across($"Microseconds per step with {Name(part)} settings", part, "fit",
-                    r => 1e6 * Number(r, "sampling") / Steps(r), results, output);
+                    r => 1e6 * NumberOf(r, "sampling") / Steps(r), results, output);
             }
         }
 
-        Across("Microseconds per gradient on one thread", "gradients", "gradient", r => 1e6 * Number(r, "seconds"), results, output);
-        Across("Seconds from the start of a process to its end", "launch", "launch", r => Number(r, "seconds"), results, output);
+        Across("Microseconds per gradient on one thread", "gradients", "gradient", r => 1e6 * NumberOf(r, "seconds"), results, output);
+        Across("Seconds from the start of a process to its end", "launch", "launch", r => NumberOf(r, "seconds"), results, output);
         Agreement(results, output);
-    }
-
-    private static void Machines(Results[] results, TextWriter output)
-    {
-        Head("Machines", ["", .. results.Select(r => r.Name)], 1 + results.Length, output);
-        var different = new List<string>();
-        foreach (var field in results[0].Machine.EnumerateObject().Where(f => f.Name != "kind"))
-        {
-            var values = results.Select(r => r.Machine.TryGetProperty(field.Name, out var v) ? v.ToString() : "").ToArray();
-            output.WriteLine($"| {field.Name} | {string.Join(" | ", values)} |");
-            // The other fields describe the machine, which is what the files are meant to compare.
-            if (field.Name is "dotNet" or "python" or "packages" or "blas" or "library" or "inputs" or "settings"
-                or "harness" or "repeats"
-                // A file without Python says nothing about its versions.
-                && values.Where(v => v.Length > 0).Distinct().Count() > 1)
-            {
-                different.Add(field.Name);
-            }
-        }
-
-        output.WriteLine();
-        if (different.Count > 0)
-        {
-            output.WriteLine($"**The files also differ in: {string.Join(", ", different)}.** A gap between them need not come from the machine.");
-            output.WriteLine();
-        }
     }
 
     // The ratio cancels the speed of the machine, so it is the first thing to compare.
@@ -125,7 +91,7 @@ internal static class Report
         output.WriteLine();
 
         double[] Rates(Results r, string model, string engine) =>
-            r.Values(part, "fit", model, engine, row => Number(row, "bulk") / Number(row, "sampling"));
+            Values(r, part, "fit", model, engine, row => NumberOf(row, "bulk") / NumberOf(row, "sampling"));
     }
 
     // Fits that ran into trouble can be fast and wrong, so the warnings stay next to the ratios in every report.
@@ -163,15 +129,15 @@ internal static class Report
 
         internal static Quality Of(Results results, string part, string model, string engine)
         {
-            double[] Values(string name) => results.Values(part, "fit", model, engine, r => Number(r, name));
-            return new(Values("divergences").Sum(), Values("depthHits").Sum(), Values("rHat").LastOrDefault(1),
-                Values("bulk").FirstOrDefault(double.PositiveInfinity));
+            double[] All(string name) => Values(results, part, "fit", model, engine, r => NumberOf(r, name));
+            return new(All("divergences").Sum(), All("depthHits").Sum(), All("rHat").LastOrDefault(1),
+                All("bulk").FirstOrDefault(double.PositiveInfinity));
         }
     }
 
     private static void Fits(string part, Results results, TextWriter output)
     {
-        var fits = results.Rows.Where(r => Text(r, "kind") == "fit" && Text(r, "part") == part).ToArray();
+        var fits = results.Rows.Where(r => TextOf(r, "kind") == "fit" && TextOf(r, "part") == part).ToArray();
         if (fits.Length == 0)
         {
             return;
@@ -179,12 +145,12 @@ internal static class Report
 
         Head($"Fits with {Name(part)} settings", ["Model", "Engine", "Seconds to sample", "Seconds to convert", "Bulk ESS/s", "Range",
             "Tail ESS/s", "Steps (1,000)", "Bulk ESS per 1,000 steps"], 2, output);
-        foreach (var cell in fits.GroupBy(r => (Model: Text(r, "model"), Engine: Text(r, "engine")))
+        foreach (var cell in fits.GroupBy(r => (Model: TextOf(r, "model"), Engine: TextOf(r, "engine")))
             .OrderBy(g => Array.IndexOf(Models.Names, g.Key.Model)).ThenBy(g => Array.IndexOf(Study.Engines, g.Key.Engine)))
         {
             double Median(Func<JsonElement, double> value) => Middle([.. cell.Select(value).Order()]);
-            var rates = cell.Select(r => Number(r, "bulk") / Number(r, "sampling")).Order().ToArray();
-            output.WriteLine(Invariant($"| {cell.Key.Model} | {cell.Key.Engine} | {Digits(Median(r => Number(r, "sampling")))} | {Digits(Median(r => Number(r, "conversion")))} | {Digits(Middle(rates))} | {Digits(rates[0])} to {Digits(rates[^1])} | {Digits(Median(r => Number(r, "tail") / Number(r, "sampling")))} | {Median(Steps) / 1000:N0} | {Median(r => 1000 * Number(r, "bulk") / Steps(r)):F1} |"));
+            var rates = cell.Select(r => NumberOf(r, "bulk") / NumberOf(r, "sampling")).Order().ToArray();
+            output.WriteLine(Invariant($"| {cell.Key.Model} | {cell.Key.Engine} | {Digits(Median(r => NumberOf(r, "sampling")))} | {Digits(Median(r => NumberOf(r, "conversion")))} | {Digits(Middle(rates))} | {Digits(rates[0])} to {Digits(rates[^1])} | {Digits(Median(r => NumberOf(r, "tail") / NumberOf(r, "sampling")))} | {Median(Steps) / 1000:N0} | {Median(r => 1000 * NumberOf(r, "bulk") / Steps(r)):F1} |"));
         }
 
         output.WriteLine();
@@ -195,7 +161,7 @@ internal static class Report
     {
         var rows = (from model in Models.Names
                     from engine in Study.Engines
-                    let cells = results.Select(r => r.Values(part, kind, model, engine, value)).ToArray()
+                    let cells = results.Select(r => Values(r, part, kind, model, engine, value)).ToArray()
                     where cells.Any(c => c.Length > 0)
                     select (model, engine, cells)).ToArray();
         if (rows.Length == 0)
@@ -206,9 +172,7 @@ internal static class Report
         Head(title, ["Model", "Engine", .. results.Select(r => r.Name)], 2, output);
         foreach (var (model, engine, cells) in rows)
         {
-            var text = cells.Select((c, i) => c.Length == 0 ? "" : i == 0 || cells[0].Length == 0 ? Digits(Middle(c))
-                : Invariant($"{Digits(Middle(c))} ({Middle(c) / Middle(cells[0]):F2})"));
-            output.WriteLine($"| {model} | {engine} | {string.Join(" | ", text)} |");
+            output.WriteLine($"| {model} | {engine} | {string.Join(" | ", Medians(cells))} |");
         }
 
         output.WriteLine();
@@ -216,7 +180,7 @@ internal static class Report
 
     private static void Agreement(Results[] results, TextWriter output)
     {
-        var rows = results.SelectMany(r => r.Rows.Where(row => Text(row, "kind") == "agreement").Select(row => (r.Name, Row: row)))
+        var rows = results.SelectMany(r => r.Rows.Where(row => TextOf(row, "kind") == "agreement").Select(row => (r.Name, Row: row)))
             .ToArray();
         if (rows.Length == 0)
         {
@@ -227,8 +191,8 @@ internal static class Report
             "Largest difference in standard errors", "Largest gap in posterior SDs"], 4, output);
         foreach (var (name, r) in rows)
         {
-            var largest = Math.Max(Number(r, "means"), Number(r, "squares"));
-            output.WriteLine(Invariant($"| {name} | {Text(r, "part")} | {Text(r, "model")} | {Text(r, "engine")} | {Number(r, "comparisons"):N0} | {largest:F2} | {Number(r, "largestGapInDeviations"):F3} |"));
+            var largest = Math.Max(NumberOf(r, "means"), NumberOf(r, "squares"));
+            output.WriteLine(Invariant($"| {name} | {TextOf(r, "part")} | {TextOf(r, "model")} | {TextOf(r, "engine")} | {NumberOf(r, "comparisons"):N0} | {largest:F2} | {NumberOf(r, "largestGapInDeviations"):F3} |"));
         }
 
         output.WriteLine();
@@ -236,29 +200,5 @@ internal static class Report
 
     private static string Name(string part) => part == "defaults" ? "default" : part;
 
-    private static void Head(string title, string[] columns, int left, TextWriter output)
-    {
-        output.WriteLine($"### {title}");
-        output.WriteLine();
-        output.WriteLine($"| {string.Join(" | ", columns)} |");
-        output.WriteLine($"| {string.Join(" | ", columns.Select((_, i) => i < left ? "---" : "---:"))} |");
-    }
-
-    private static double Middle(double[] sorted) => (sorted[sorted.Length / 2] + sorted[(sorted.Length - 1) / 2]) / 2;
-
-    private static double Steps(JsonElement row) => Number(row, "steps") + Number(row, "warmupSteps");
-
-    // Three significant digits, without an exponent.
-    private static string Digits(double value)
-    {
-        var decimals = value == 0 ? 0 : Math.Clamp(2 - (int)Math.Floor(Math.Log10(Math.Abs(value))), 0, 6);
-        return value.ToString($"N{decimals}", CultureInfo.InvariantCulture);
-    }
-
-    private static string Text(JsonElement row, string name) =>
-        row.TryGetProperty(name, out var value) ? value.GetString()! : "";
-
-    private static double Number(JsonElement row, string name) => row.GetProperty(name).GetDouble();
-
-    private static string Invariant(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+    private static double Steps(JsonElement row) => NumberOf(row, "steps") + NumberOf(row, "warmupSteps");
 }

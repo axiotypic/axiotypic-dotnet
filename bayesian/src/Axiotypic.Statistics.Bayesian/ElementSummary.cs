@@ -56,6 +56,7 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     public QuantileMethod? QuantileMethod { get; init; }
 
     /// <summary>Gets the larger available ranked or folded split R-hat for unweighted chains.</summary>
+    /// <remarks>With one chain it compares only the two halves, so it can show drift but not agreement between starts.</remarks>
     public double RankNormalizedRHat { get; init; } = double.NaN;
 
     /// <summary>Gets the effective sample size of the rank-normalized draws.</summary>

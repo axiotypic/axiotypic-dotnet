@@ -30,7 +30,7 @@ public sealed class IntervalMethodTests
         var table = Variable([3, 10, 1, 2]).Summaries(0.5, Token);
         Check(table, 1.75, 4.75, SummaryInterval.Central, QuantileMethod.Linear);
         Assert.Equal("50% central interval", Block(table).Title!.ToString());
-        Assert.Equal(LinearNote, Block(table).Notes[^1].ToString());
+        Assert.Equal(LinearNote, QuantileNote(table));
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class IntervalMethodTests
             var table = variable.Summaries(0.5, Token);
             Check(table, 1, 3, SummaryInterval.Central, QuantileMethod.InvertedCdf);
             Assert.Equal("50% central interval", Block(table).Title!.ToString());
-            Assert.Equal(InvertedNote, Block(table).Notes[^1].ToString());
+            Assert.Equal(InvertedNote, QuantileNote(table));
         }
     }
 
@@ -100,7 +100,7 @@ public sealed class IntervalMethodTests
 
         static void CheckNote(string rows, params ElementDraws[] quantities) =>
             Assert.Equal($"{LinearNote} In {rows}, counting from 1, each limit is instead the first draw where the cumulative " +
-                "weight reaches the percentile (InvertedCdf).", Block(quantities.Summary(0.5, Token)).Notes[^1].ToString());
+                "weight reaches the percentile (InvertedCdf).", QuantileNote(quantities.Summary(0.5, Token)));
     }
 
     [Theory]
@@ -185,6 +185,10 @@ public sealed class IntervalMethodTests
         var text = ((Series<NaValue<string>>)frame["quantileMethod"]!)[0];
         Assert.Equal(method?.ToString(), text.HasValue ? text.Value : null);
     }
+
+    // A table can have other notes, such as one about the R-hat of a single chain.
+    private static string QuantileNote(SummaryTable table) =>
+        Assert.Single(Block(table).Notes.Select(note => note.ToString()), note => note.Contains("imit", StringComparison.Ordinal));
 
     private static TableBlock Block(SummaryTable table) =>
         Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks));

@@ -254,11 +254,6 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
             }
 
             var odds = sums.Other / sums.Given;
-            if (isFirst && !JointInformation.IsShort(data, person))
-            {
-                pass.AddLong(part0, part1, part2, odds);
-            }
-
             information[0] += part0 * part0 / odds;
             information[1] += part0 * part1 / odds;
             information[2] += part0 * part2 / odds;
@@ -353,24 +348,6 @@ internal sealed class ItemCurveSearch(FittedAnswers answers, double largestEnd =
 
         /// <summary>Gets the variances and covariances of the derivatives, in rows.</summary>
         internal double[] Information { get; } = new double[Functions * Functions];
-
-        /// <summary>
-        /// Gets the part of <see cref="Information"/> that comes from people with more than
-        /// <see cref="JointInformation.MostItems"/> answers. Only the first pass of an item fills it.
-        /// </summary>
-        internal double[] LongInformation { get; } = new double[Functions * Functions];
-
-        internal void AddLong(double part0, double part1, double part2, double odds)
-        {
-            ReadOnlySpan<double> parts = [part0, part1, part2];
-            for (var row = 0; row < Functions; row++)
-            {
-                for (var column = 0; column < Functions; column++)
-                {
-                    LongInformation[row * Functions + column] += parts[row] * parts[column] / odds;
-                }
-            }
-        }
     }
 
     /// <summary>The sums over the abilities of a person, all up to the same factor.</summary>

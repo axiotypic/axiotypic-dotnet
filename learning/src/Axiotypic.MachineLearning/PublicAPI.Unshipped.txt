@@ -177,6 +177,10 @@ Axiotypic.MachineLearning.MultinomialLogisticClassifier.Fit(Axiotypic.Numerics.L
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.MaxIterations.get -> int
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.Penalty.get -> double
 Axiotypic.MachineLearning.MultinomialLogisticClassifier.Tolerance.get -> double
+Axiotypic.MachineLearning.OneVersusRestClassificationModel<TModel>
+Axiotypic.MachineLearning.OneVersusRestClassificationModel<TModel>.Models.get -> System.Collections.Generic.IReadOnlyList<TModel>!
+Axiotypic.MachineLearning.OneVersusRestClassificationModel<TModel>.PredictLogOdds(System.Numerics.Tensors.Tensor<double>! features) -> System.Numerics.Tensors.Tensor<double>!
+Axiotypic.MachineLearning.OneVersusRestClassifier<TModel>
 Axiotypic.MachineLearning.PrincipalComponents
 Axiotypic.MachineLearning.PrincipalComponents.ComponentCount.get -> int
 Axiotypic.MachineLearning.PrincipalComponents.Fit(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedPrincipalComponents!
@@ -198,8 +202,12 @@ override Axiotypic.MachineLearning.ClassShareClassifier.AcceptsWeights.get -> bo
 override Axiotypic.MachineLearning.MulticlassClassificationPipeline<TModel>.AcceptsWeights.get -> bool
 override Axiotypic.MachineLearning.MulticlassPlanSelection<TModel>.ToString() -> string!
 override Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.ToString() -> string!
+override Axiotypic.MachineLearning.OneVersusRestClassificationModel<TModel>.AcceptsMissingFeatures.get -> bool
+override Axiotypic.MachineLearning.OneVersusRestClassifier<TModel>.AcceptsMissingFeatures.get -> bool
+override Axiotypic.MachineLearning.OneVersusRestClassifier<TModel>.AcceptsWeights.get -> bool
 static Axiotypic.MachineLearning.Classifiers.ClassShares(Axiotypic.MachineLearning.ClassLabels! classes) -> Axiotypic.MachineLearning.ClassShareClassifier!
 static Axiotypic.MachineLearning.Classifiers.MultinomialLogistic(Axiotypic.MachineLearning.ClassLabels! classes, double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.MachineLearning.MultinomialLogisticClassifier!
+static Axiotypic.MachineLearning.Classifiers.OneVersusRest<TModel>(Axiotypic.MachineLearning.ClassLabels! classes, Axiotypic.MachineLearning.IBinaryClassifier<TModel>! classifier) -> Axiotypic.MachineLearning.OneVersusRestClassifier<TModel>!
 static Axiotypic.MachineLearning.ClassLabels.operator !=(Axiotypic.MachineLearning.ClassLabels? left, Axiotypic.MachineLearning.ClassLabels? right) -> bool
 static Axiotypic.MachineLearning.ClassLabels.operator ==(Axiotypic.MachineLearning.ClassLabels? left, Axiotypic.MachineLearning.ClassLabels? right) -> bool
 static Axiotypic.MachineLearning.Clusterers.KMeans(int clusters, int starts = 10, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!

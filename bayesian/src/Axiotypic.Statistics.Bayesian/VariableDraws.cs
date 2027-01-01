@@ -336,7 +336,7 @@ public sealed partial class VariableDraws
     /// <summary>Copies one element into an array in chain order, with all draws of each chain together.</summary>
     /// <remarks>
     /// The array contains values only. After reweighting, averaging it directly ignores the weights.
-    /// Use <see cref="Summary(int, double)"/> for the weighted mean.
+    /// Use <see cref="Mean(int)"/> for the weighted mean.
     /// </remarks>
     public double[] Draws(int element = 0)
     {
@@ -493,7 +493,7 @@ public sealed partial class VariableDraws
     {
         ArgumentNullException.ThrowIfNull(options);
         cancellation.Start(SummaryPhase.Setup);
-        var table = new SummaryTable(Summaries(options, CreateRankWorkspace(), cancellation), options);
+        var table = new SummaryTable(Summaries(options, CreateRankWorkspace(), cancellation), options, Chains == 1 ? _ => true : null);
         cancellation.Check();
         return table;
     }
@@ -570,7 +570,7 @@ public sealed partial class VariableDraws
             var size = _order != RowOrder.Steps ? double.NaN
                 : ChainDiagnostics.WeightedSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths), scratch);
             cancellation.Start(SummaryPhase.Moments);
-            var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
+            var (mean, deviation) = Moments(values);
             var (lower, upper) = Limits(scratch);
             return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN)
             {
@@ -597,8 +597,7 @@ public sealed partial class VariableDraws
         }
 
         cancellation.Start(SummaryPhase.Moments);
-        var spread = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
-        var average = CorrectedMean(values, spread);
+        var (average, spread) = Moments(values);
         var (start, end) = Limits(null);
         return new ElementSummary(Name, average, spread, start, end,
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
@@ -634,6 +633,18 @@ public sealed partial class VariableDraws
             Stats.Quantiles(sorted ?? values, [tail, 1 - tail], limits, QuantileMethod.Linear);
             return (limits[0], limits[1]);
         }
+    }
+
+    // The summaries and the single estimates share this, so that they agree to the last bit.
+    private (double Mean, double StandardDeviation) Moments(double[] values)
+    {
+        if (_weights is not null)
+        {
+            return ImportanceWeights.Moments(values, _weights);
+        }
+
+        var deviation = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
+        return (CorrectedMean(values, deviation), deviation);
     }
 
     private static double CorrectedMean(ReadOnlySpan<double> values, double standardDeviation)

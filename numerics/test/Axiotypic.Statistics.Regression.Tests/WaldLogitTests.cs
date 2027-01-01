@@ -167,6 +167,7 @@ public sealed class WaldLogitTests
         var settings = WaldLogit.Plan(Wald, new(), 0.95, Effect).Settings;
         AssertUnknown("version 2", MethodSpec.Create(Wald, WaldLogit.Kind, 2, Effect).WithSettings(settings));
         AssertUnknown("random numbers", Method(settings).WithStreams(RandomStreamOperation.BayesianFit, 1));
+        AssertUnknown("names its own code", Method(settings).WithCode(MethodCode.Create("s", "1", "f")));
         AssertUnknown("setting 'a\\u001Bb'", Method(settings.With("a\u001bb", 1)));
         AssertUnknown("'level'", Method(MethodValues.Empty.With("maxIterations", 50).With("tolerance", 1e-9)));
         foreach (var (name, value) in new[] { ("level", 1d), ("maxIterations", 0), ("maxIterations", 1.5), ("maxIterations", 1e10), ("tolerance", 0), ("rankTolerance", 2) })

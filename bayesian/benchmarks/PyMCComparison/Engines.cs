@@ -2,8 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text.Json;
+using Axiotypic.Benchmarking;
 using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
@@ -118,14 +118,8 @@ internal sealed class AxiotypicEngine : IEngine
         var positions = points.Select(Flatten).ToArray();
         var gradient = new double[_model.CoordinateCount];
         var workspace = new double[_model.WorkspaceLength];
-        var calls = positions.Length;
-        // Each batch checks its values, so the work cannot be removed. Doubling also gives the JIT time to optimize.
-        while (Batch(calls) < seconds / 22)
-        {
-            calls *= 2;
-        }
-
-        return Enumerable.Range(0, 11).Select(_ => Batch(calls) / calls).Order().ElementAt(5);
+        // Each batch checks its values, so the work cannot be removed. It uses every position equally often.
+        return TurnTimer.SecondsPerCall(rounds => Batch(rounds * positions.Length), seconds, fewest: 11) / positions.Length;
 
         double Batch(int count)
         {
@@ -179,31 +173,29 @@ internal sealed class AxiotypicEngine : IEngine
     private double[] Flatten(Dictionary<string, double[]> point) => [.. Parameters.SelectMany(p => point[p.Name])];
 }
 
-/// <summary>Finds the Python environment of the comparison and starts fit.py in it.</summary>
+/// <summary>Starts fit.py in the Python environment of the comparison.</summary>
 internal static class PythonScript
 {
-    internal static string Python(string directory) => Path.Combine(directory, ".venv",
-        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "Scripts/python.exe" : "bin/python");
+    // PyMC also sets the limit of one thread in its workers, but before they load the matrix library of SciPy, so that
+    // library starts a thread for each processor. Four chains of `curve` then took 60 times as long.
+    internal static ProcessStartInfo Start(string directory, params string[] arguments) =>
+        PythonEnvironment.Start(directory, 1, [Path.Combine(directory, "fit.py"), .. arguments]);
+}
 
-    /// <summary>Describes a process of fit.py with one thread for matrix routines.</summary>
-    internal static ProcessStartInfo Start(string directory, params string[] arguments)
-    {
-        var info = new ProcessStartInfo(Python(directory), [Path.Combine(directory, "fit.py"), .. arguments]);
-        // PyMC also sets this limit in its workers, but before they load the matrix library of SciPy, so that library
-        // starts a thread for each processor. Four chains of `curve` then took 60 times as long.
-        info.Environment["OPENBLAS_NUM_THREADS"] = "1";
-        info.Environment["VECLIB_MAXIMUM_THREADS"] = "1";
-        return info;
-    }
+/// <summary>Times one gradient with each engine.</summary>
+internal static class GradientTimer
+{
+    internal static TurnTimer Of(IEnumerable<IEngine> engines, IReadOnlyList<Dictionary<string, double[]>> points) =>
+        new([.. engines.Select(engine => (Func<double>)(() => engine.GradientSeconds(points, 0.05)))]);
 }
 
 /// <summary>
-/// A process that keeps one compiled model and reads commands as lines of JSON. It runs fit.py, or another build of this
+/// A process that keeps one compiled model. It runs fit.py, or another build of this
 /// program, which answers the same commands in <see cref="Worker"/>.
 /// </summary>
 internal sealed class WorkerEngine : IEngine, IDisposable
 {
-    private readonly Process _process;
+    private readonly WorkerProcess _process;
     private readonly string[] _names;
     private readonly string _scratch = Path.GetTempFileName();
 
@@ -211,11 +203,8 @@ internal sealed class WorkerEngine : IEngine, IDisposable
     {
         Name = name;
         _names = parameters;
-        info.UseShellExecute = false;
-        info.RedirectStandardInput = true;
-        info.RedirectStandardOutput = true;
-        _process = Process.Start(info)!;
-        CompileSeconds = Read().GetProperty("compile").GetDouble();
+        _process = new(name, info);
+        CompileSeconds = _process.Read().GetProperty("compile").GetDouble();
     }
 
     public string Name { get; }
@@ -223,7 +212,7 @@ internal sealed class WorkerEngine : IEngine, IDisposable
 
     public Run Fit(int seed, Settings settings)
     {
-        var result = Send(new
+        var result = _process.Send(new
         {
             command = "fit",
             seed,
@@ -245,25 +234,13 @@ internal sealed class WorkerEngine : IEngine, IDisposable
     }
 
     internal Density[] Evaluate(IReadOnlyList<Dictionary<string, double[]>> points) =>
-        Send(new { command = "density", points }).Deserialize<Density[]>(JsonSerializerOptions.Web)!;
+        _process.Send(new { command = "density", points }).Deserialize<Density[]>(JsonSerializerOptions.Web)!;
 
     public double GradientSeconds(IReadOnlyList<Dictionary<string, double[]>> points, double seconds) =>
-        Send(new { command = "gradient", points, seconds }).GetDouble();
-
-    private JsonElement Send(object command)
-    {
-        _process.StandardInput.WriteLine(JsonSerializer.Serialize(command));
-        _process.StandardInput.Flush();
-        return Read();
-    }
-
-    private JsonElement Read() => JsonElement.Parse(_process.StandardOutput.ReadLine()
-        ?? throw new InvalidOperationException($"The {Name} process ended. See its error output."));
+        _process.Send(new { command = "gradient", points, seconds }).GetDouble();
 
     public void Dispose()
     {
-        _process.StandardInput.Close();
-        _process.WaitForExit();
         _process.Dispose();
         File.Delete(_scratch);
     }
