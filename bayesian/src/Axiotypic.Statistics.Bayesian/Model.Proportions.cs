@@ -102,6 +102,23 @@ internal static class StickBreaking
         }
     }
 
+    // The inverse of LogProportions, for positive shares. Adding from the last share keeps the small ones after a large one.
+    internal static void Coordinates(ReadOnlySpan<double> proportions, Span<double> logits)
+    {
+        var groups = proportions.Length - logits.Length;
+        var width = proportions.Length / groups;
+        for (var i = 0; i < groups; i++)
+        {
+            var row = proportions.Slice(i * width, width);
+            var later = new CompensatedSum(row[^1]);
+            for (var j = width - 2; j >= 0; j--)
+            {
+                logits[(i * (width - 1)) + j] = Math.Log(row[j]) - Math.Log(later.Value);
+                later.Add(row[j]);
+            }
+        }
+    }
+
     private static void LogRow(ReadOnlySpan<double> logits, Span<double> result)
     {
         var remaining = new CompensatedSum();
