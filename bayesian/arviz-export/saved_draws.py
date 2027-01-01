@@ -702,6 +702,8 @@ class _Posterior:
         _require((acceptance >= 0) & (acceptance <= 1), "sampler.meanAcceptance", "numbers from 0 to 1")
         _require((depth >= 0) & (depth <= sampler["maxDepth"]), "sampler.depth", "numbers from 0 to maxDepth")
         _require(steps >= 1, "sampler.leapfrogSteps", "numbers of 1 or more")
+        at_limit = np.array([word == "maximumDepth" for word in words])[codes]
+        _check_steps(depth, steps, sampler["maxDepth"], diverging, at_limit)
         _require(increase >= 0, "sampler.maximumEnergyIncrease", "numbers of 0 or more")
         _require(
             diverging == (increase > sampler["maxEnergyIncrease"]),
@@ -788,6 +790,20 @@ def _check_settings(sampler):
             limit = 1 if name == "targetAcceptance" else math.inf
             if not 0 < _number(sampler[name], f"sampler.{name}") < limit:
                 raise SavedDrawsError("InvalidValue", f"sampler.{name} is not in its range.")
+    if "initialStepSize" in sampler and sampler["initialStepSize"] * 0.5 == 0:
+        raise SavedDrawsError("InvalidValue", "Half of sampler.initialStepSize must be positive.")
+
+
+def _check_steps(depth, steps, max_depth, diverging, at_limit):
+    """Checks the same completed and partial doublings as NutsTrajectory.IsValidWork in .NET."""
+    completed = (1 << depth) - 1
+    extra = steps - completed
+    partial = (depth < max_depth) & (extra > 0) & (extra <= completed + 1)
+    # A turn inside an unfinished doubling joins two complete subtrees, so it follows an even number of steps.
+    turn = (depth > 0) & ((extra == 0) | (partial & (extra % 2 == 0)))
+    limit = (depth == max_depth) & (extra == 0)
+    valid = np.where(diverging, partial, np.where(at_limit, limit, turn))
+    _require(valid, "sampler.leapfrogSteps", "step counts consistent with the depths and reasons for stopping")
 
 
 def _require(valid, where, expected):

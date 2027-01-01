@@ -227,9 +227,9 @@ name a type or run code. An error starts with one of the words in
 It reads versions 1 to 5 of `axiotypic.posterior`. A preview of the library that did not save energies wrote files that
 this script refuses with `MissingField`. The .NET reader refuses them too.
 
-The script checks every part that it uses, with the same ranges as the .NET reader. For example, a transition must end
-with a divergence exactly when its energy increase is above the limit. It does not repeat the checks of parts that the
-tree leaves out, such as the history of an update or the likelihood of each response. It also accepts keys that differ
+The script checks that the number of leapfrog steps matches the tree depth and the reason the transition stopped.
+A transition must end with a divergence exactly when its energy increase exceeds the limit. The script skips checks
+on parts the tree leaves out, such as the history of an update or the response descriptions. It accepts keys that differ
 only in case where the library ignores case, and dimensions and schemas that nothing uses. The library never writes
 either.
 
