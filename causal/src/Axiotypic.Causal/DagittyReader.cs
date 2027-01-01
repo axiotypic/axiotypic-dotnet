@@ -6,7 +6,8 @@ using System.Globalization;
 
 namespace Axiotypic.Causal;
 
-// A method that returns false or null has recorded the fault, and its caller must stop.
+// A failed parse must record a fault before returning false or null.
+// Take and StartsWith can return false without a fault. Use Require for a required token.
 internal sealed class DagittyReader(string text)
 {
     private const int MaxDepth = 64;
