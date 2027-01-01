@@ -10,6 +10,45 @@ namespace Axiotypic.Drawing.Tests;
 public class CoverageTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(int.MaxValue)]
+    public void SplittingADiagonalKeepsTheSamplesOnItsEdge(int many)
+    {
+        // On x = y the left edge includes the sample at 1.8125. Dividing by 7 before multiplying
+        // by 7 can put the edge just to its right.
+        var token = TestContext.Current.CancellationToken;
+        var limit = new WorkLimit(token);
+        var scanner = new Scanlines(7, limit, token) { ManyCrossings = many };
+        foreach (var split in new[] { false, true })
+        {
+            var path = new PathBuilder();
+            path.MoveTo(default);
+            if (split)
+            {
+                path.LineTo(new(2, 2));
+            }
+
+            path.LineTo(new(7, 7));
+            path.LineTo(new(7, 0));
+            var shape = Shape.Create(path.Build(), Affine2D.Identity, null, limit);
+            var row = new Vector4[7];
+            scanner.Paint(row, 1, shape, default, null, Vector4.One);
+            Assert.Equal(36f / 64, row[1].W);
+        }
+    }
+
+    [Fact]
+    public void AnEdgeCanCrossASampleWhenItsHeightIsExtreme()
+    {
+        // The midpoint is x = 1/4 even when multiplying the distance from the top by the width
+        // would underflow or overflow.
+        var tiny = new Shape.Edge(0, -double.Epsilon, 0.5, double.Epsilon, 1);
+        Assert.Equal(0.25, tiny.At(0));
+        var tall = new Shape.Edge(-2, -8e307, 2.5, 8e307, 1);
+        Assert.Equal(0.25, tall.At(0));
+    }
+
+    [Theory]
     [InlineData(-1e20, 8)]
     [InlineData(-1e20, 1e20)]
     public void ALongDiagonalKeepsItsPositionOnThePage(double top, double bottom)

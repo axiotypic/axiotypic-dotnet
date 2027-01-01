@@ -188,13 +188,19 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
                 return DistantIntersection(y);
             }
 
-            // Interpolate the displacement. Weighting both endpoints can round a diagonal
-            // away from an exact sample center and change which side owns that sample.
+            // With integer endpoints on the page, multiplying first keeps exact crossings on sample centers.
+            // If the product overflows or loses precision near zero, interpolate by the fraction instead.
             var height = Bottom - Top;
-            var t = double.IsFinite(height)
-                ? (y - Top) / height
-                : ((y / 2) - (Top / 2)) / ((Bottom / 2) - (Top / 2));
-            return X + (t * (EndX - X));
+            var width = EndX - X;
+            if (double.IsFinite(height))
+            {
+                var down = y - Top;
+                var product = down * width;
+                return X + (double.IsNormal(product) ? product / height : down / height * width);
+            }
+
+            var t = ((y / 2) - (Top / 2)) / ((Bottom / 2) - (Top / 2));
+            return X + (t * width);
         }
 
         private double DistantIntersection(double y)
