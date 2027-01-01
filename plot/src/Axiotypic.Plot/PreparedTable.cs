@@ -81,6 +81,9 @@ public sealed class PreparedTable
     /// <summary>Gets the indices of observations above the last edge.</summary>
     public ImmutableArray<int> OverflowRows { get; internal init; } = [];
 
+    /// <summary>Gets the levels of a contour layer without a line, in increasing order.</summary>
+    internal ImmutableArray<double> EmptyLevels { get; init; } = [];
+
     /// <summary>Gets a column by name. Read density, probability, box positions and stack bounds as double or use ExactValues.</summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The table has no such column of this type.</exception>
