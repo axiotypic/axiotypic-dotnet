@@ -132,6 +132,7 @@ words:
   - Bowker's
   - brentq
   - Breslow
+  - bridgestan
   - brms
   - Brodlie
   - broyden
@@ -186,6 +187,7 @@ words:
   - cutoff
   - cval
   - CVODE
+  - cxxflags
   - DACFX
   - DACPAC
   - DACPACs
@@ -690,6 +692,7 @@ words:
   - printfn
   - proba
   - probit
+  - propto
   - protan
   - Pryce
   - pscustomobject
@@ -888,6 +891,7 @@ words:
   - tukey
   - uharfbuzz
   - uncentered
+  - unconstrain
   - underflowed
   - underflows
   - undrawn

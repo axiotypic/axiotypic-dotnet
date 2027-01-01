@@ -128,7 +128,7 @@ public sealed class PublishedPosteriorTests
         return result;
     }
 
-    private static Model Build(string name, JsonElement data)
+    internal static Model Build(string name, JsonElement data)
     {
         return name switch
         {
@@ -162,26 +162,37 @@ public sealed class PublishedPosteriorTests
         return model;
     }
 
-    private static Model LinearRegression(JsonElement data)
+    internal static Model LinearRegression(JsonElement data, double priorFactor = 1, bool omitJacobian = false)
     {
         var y = Doubles(data.GetProperty("y"));
         double[] x = [.. data.GetProperty("X").EnumerateArray().SelectMany(Doubles)];
         var columns = x.Length / y.Length;
         var model = new Model();
-        var beta = model.Parameter("beta", new Normal(0, 10), new Dimension("column", columns));
-        var sigma = model.Parameter("sigma", new HalfNormal(10));
+        var beta = model.Parameter("beta", new Normal(0, 10 * priorFactor), new Dimension("column", columns));
+        var sigma = model.Parameter("sigma", new HalfNormal(10 * priorFactor));
+        if (omitJacobian)
+        {
+            PublishedRadon.OmitJacobian(model, sigma);
+        }
+
         var mean = Functions.Dot(new ReadOnlyTensorSpan<double>(x, [y.Length, columns]), beta);
         model.Observe("y", new Normal(mean, sigma), y);
         return model;
     }
 
-    private static Model KidScore(JsonElement data, bool manual = false)
+    internal static Model KidScore(JsonElement data, bool manual = false, double priorFactor = 1,
+        bool omitJacobian = false)
     {
         var model = new Model();
 
         // The coefficients have flat priors.
         var beta = model.FreeParameter("beta", new Dimension("coefficient", 2));
-        var sigma = HalfCauchy(model, "sigma", 2.5, manual);
+        var sigma = HalfCauchy(model, "sigma", 2.5 * priorFactor, manual);
+        if (omitJacobian)
+        {
+            PublishedRadon.OmitJacobian(model, sigma);
+        }
+
         var mean = Functions.Gather(beta, [0])
             + (Functions.Gather(beta, [1]) * Expr.Constant(Doubles(data.GetProperty("mom_iq"))));
         model.Observe("kid_score", new Normal(mean, sigma), Doubles(data.GetProperty("kid_score")));
