@@ -1577,10 +1577,10 @@ For `stickBreaking`, each set of K proportions has K − 1 coordinates. Each coo
 fraction of the remaining total. The required `dimension` describes the shares in category order. Each share is between
 zero and one. The shares in each set must sum to one within 1e-12. This transform takes no bounds or design schema.
 
-Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns.
-With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
-Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
-G × (K − 1) coordinates. The last axis of `values` has length G × K.
+Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns. With G
+groups, the file lists all K shares of the first group, then all K shares of the second, and so on. Without
+`proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count G × (K − 1)
+coordinates. The last axis of `values` has length G × K. With `proportionGroups`, the dimension cannot have a `schema`.
 
 If the categories have groups too, `columnSchema` in the dimension gives the position of a schema with their K keys.
 The element names only join the text of the keys, so they do not show the type of a key. No other parameter can have a

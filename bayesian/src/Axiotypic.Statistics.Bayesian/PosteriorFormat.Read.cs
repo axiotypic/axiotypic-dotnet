@@ -684,6 +684,12 @@ internal static partial class PosteriorFormat
 
                 if (groups is not null)
                 {
+                    // The parameter has the groups, and its shares have names. A copy would lose any other groups.
+                    if (block.Dimension is { Groups: not null })
+                    {
+                        throw item.Required("dimension").Invalid("a dimension without groups of its own");
+                    }
+
                     block = block with { Dimension = block.Dimension?.WithCellsNamedAfterKeys() };
                 }
 
