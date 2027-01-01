@@ -55,6 +55,7 @@ let ``The guide shows what each F# example writes`` () =
                 formatAType
                 addToAType
                 combineAFormatterAndACulture
+                addAFormat
                 describeAgain
             ] do
             assertShown "text" (written example)

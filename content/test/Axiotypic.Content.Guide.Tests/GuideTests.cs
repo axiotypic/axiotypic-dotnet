@@ -88,6 +88,7 @@ public sealed class GuideTests
             Written(examples => examples.FormatAType()),
             Written(examples => examples.AddToAType(trial)),
             Written(examples => examples.CombineAFormatterAndACulture()),
+            Written(examples => examples.AddAFormat()),
             WrittenTo(output => output.Write(GuideExamples.ReturnHtml(trial))),
             Written(examples => examples.DescribeAgain(trial)),
             Written(examples => examples.KeepStyles()),

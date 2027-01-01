@@ -265,6 +265,23 @@ let combineAFormatterAndACulture (Console: GuideConsole) =
         page.WriteLineFormat $"Without a format: {1234.5} and {Double.NaN}."
         page.WriteLineFormat $"With a format: {1234.5:N2} and {Double.NaN:N2}."
 
+type PValues(culture: CultureInfo) =
+    interface IFormatProvider with
+        member this.GetFormat formatType =
+            if formatType = typeof<ICustomFormatter> then box this else culture.GetFormat formatType
+
+    interface ICustomFormatter with
+        member _.Format(format, arg, _) =
+            match format, arg with
+            | "p", (:? float as p) -> if p < 0.001 then "< 0.001" else p.ToString("F3", culture)
+            | _ -> Unchecked.defaultof<string>
+
+let addAFormat (Console: GuideConsole) =
+    do
+        let options = ContentOptions(FormatProvider = PValues CultureInfo.InvariantCulture)
+        use page = new ConsoleContentWriter(Console.Out, options)
+        page.WriteLineFormat $"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}."
+
 let display (result: obj) = HtmlContentWriter.Render(result, ContentOptions(MaxRows = 2))
 
 let describeAgain (Console: GuideConsole) =

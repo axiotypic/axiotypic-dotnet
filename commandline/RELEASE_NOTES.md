@@ -36,6 +36,16 @@ The [guide](src/Axiotypic.CommandLine/README.md#ask-before-an-action) explains w
 If the command cannot ask, it throws a `ConfirmationRequiredException`. The runner shows only the message, which names
 the option to pass.
 
+### Large output from another program
+
+`RunForEachLineAsync` passes each line that a program writes to a function and waits for it, without keeping any line. Use
+it in place of `RunAsync` when the output may not fit in memory. The
+[guide](src/Axiotypic.Processes/README.md#process-each-line-without-keeping-it) explains the limits, and what happens after
+a timeout or a cancellation.
+
+Your own implementations of `IProcessRunner` still compile and run. They throw a `NotSupportedException` from the new
+method until you add it. `RunAsync` and `RunForBytesAsync` still keep all of the output.
+
 ### A named choice for a command that cannot ask
 
 `Confirmation.AskAsync` has an overload that takes a `NonInteractiveConfirmation`: `RequireExplicitYes`, `Decline` or

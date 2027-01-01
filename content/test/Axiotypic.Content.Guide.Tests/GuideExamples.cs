@@ -272,6 +272,13 @@ internal sealed class GuideExamples(TextWriter output)
         page.WriteLine($"With a format: {1234.5:N2} and {double.NaN:N2}.");
     }
 
+    public void AddAFormat()
+    {
+        var options = new ContentOptions { FormatProvider = new PValues(CultureInfo.InvariantCulture) };
+        using var page = new ConsoleContentWriter(Console.Out, options);
+        page.WriteLine($"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}.");
+    }
+
     public static string ReturnHtml(DataFrame trial)
     {
         return Display(trial);
@@ -328,4 +335,13 @@ internal sealed class DoseSummary(string drug, double mean, double lower, double
     public RichContent ToContent(ContentOptions options) => RichContent.Create(
         new HeadingBlock(1, drug),
         new ParagraphBlock(options.Text($"Mean {mean:F2}, 90% interval {lower:F2} to {upper:F2}.")));
+}
+
+internal sealed class PValues(CultureInfo culture) : IFormatProvider, ICustomFormatter
+{
+    public object? GetFormat(Type? formatType) =>
+        formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+    public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
+        format is "p" && arg is double p ? (p < 0.001 ? "< 0.001" : p.ToString("F3", culture)) : null!;
 }
