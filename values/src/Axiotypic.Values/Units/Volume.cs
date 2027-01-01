@@ -36,8 +36,10 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// Creates a <see cref="Volume"/> with the given amount and <paramref name="unit"/>, which can be a custom one.
     /// </summary>
     /// <remarks>
-    /// Parsing recognizes only the built-in units, so it cannot read the text of a volume in a custom unit. JSON stores
-    /// such a volume in microliters, which gives an equal volume when it is read.
+    /// Parsing recognizes only the built-in units. It refuses the text of a volume in a custom unit, unless the unit
+    /// shares an abbreviation with a built-in one. Then parsing succeeds but reads the built-in unit, which can give a
+    /// different volume. JSON stores a volume in a custom unit in microliters, which gives an equal volume when it is
+    /// read.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="unit"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
@@ -225,7 +227,26 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
             return Amount;
         }
 
-        return GetBaseAmount(units) / unit.BaseUnits;
+        var baseAmount = GetBaseAmount(units);
+
+        // A tiny amount loses digits, or becomes zero, when it is rounded to microliters. A unit smaller than a microliter
+        // can bring it back into range. The built-in units are all larger.
+        return unit.BaseUnits < 1 && Amount != 0 && !double.IsNormal(baseAmount)
+            ? Rescale(Amount, units.BaseUnits, unit.BaseUnits)
+            : baseAmount / unit.BaseUnits;
+    }
+
+    // Computes amount * from / to on numbers from 1 to 2, and applies the powers of two in one step at the end.
+    private static double Rescale(double amount, double from, double to)
+    {
+        var amountExponent = Math.ILogB(amount);
+        var fromExponent = Math.ILogB(from);
+        var toExponent = Math.ILogB(to);
+
+        var scaled = Math.ScaleB(amount, -amountExponent) * Math.ScaleB(from, -fromExponent)
+            / Math.ScaleB(to, -toExponent);
+
+        return Math.ScaleB(scaled, amountExponent + fromExponent - toExponent);
     }
 
     /// <summary>

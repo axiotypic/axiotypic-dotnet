@@ -285,8 +285,26 @@ printfn "%b" (read[0] = flour) // true
 
 Parsing knows only the built-in units. So `Volume.TryParse` returns `false` for `"2 cup"`, and reads an abbreviation that
 your unit shares with a built-in one as the built-in unit. To write text that must be read back as an equal volume, use
-`ToString(UnitOfVolume.Microliter)`. Equality compares microliters, and converting to another unit can change the last
-digit.
+microliters, because equality compares them and converting to another unit can change the last digit. Use the invariant
+culture on both sides. The `2,5` that a French culture writes is read as 25 by an American one.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Values.Units;
+
+var flour = Volume.From(2, new UnitOfVolume(250_000, "metric cup", "cup"));
+var text = flour.ToStringInvariant(UnitOfVolume.Microliter); // 500000 μL
+var read = Volume.Parse(text, CultureInfo.InvariantCulture); // Equal to flour
+```
+
+```fsharp
+open System.Globalization
+open Axiotypic.Values.Units
+
+let flour = Volume.From(2.0, UnitOfVolume(250_000.0, "metric cup", "cup"))
+let text = flour.ToStringInvariant UnitOfVolume.Microliter // 500000 μL
+let read = Volume.Parse(text, CultureInfo.InvariantCulture) // Equal to flour
+```
 
 JSON is safe without that step. A volume in a custom unit is written in microliters. The volume read back is equal,
 but its unit is the microliter. A `Mass` never keeps a custom unit, because it stores only grams.

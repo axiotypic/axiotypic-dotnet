@@ -12,6 +12,11 @@ public class QuantityFactoryTests
     // Half of the largest finite number. Any scale above two takes it out of range.
     private const double Large = double.MaxValue / 2;
 
+    private const double TwoToMinus500 = 3.054936363499605e-151;
+    private const double TwoToMinus600 = 2.409919865102884e-181;
+    private const double TwoToMinus700 = 1.90109156629516e-211;
+    private const double TwoToMinus1000 = 9.332636185032189e-302;
+
     private static readonly (UnitOfLength Unit, Func<double, Length> Create, string Parameter, double Millimeters)[] s_lengths =
     [
         (UnitOfLength.Millimeter, Length.FromMillimeters, "mm", 2),
@@ -216,6 +221,24 @@ public class QuantityFactoryTests
             Volume.FromMicroliters(-Large).GetValueIn(new UnitOfVolume(0.001, "nanoliter", "nL")));
     }
 
+    // The microliters round to zero or to few digits, but the amount in the other unit does not. Each scale and amount is
+    // a power of two or a small multiple of one, so the expected number is easy to work out by hand.
+    [Theory]
+    [InlineData(double.Epsilon, 0.5, 0.25, 2 * double.Epsilon)]
+    [InlineData(-double.Epsilon, 0.5, 0.25, -2 * double.Epsilon)]
+    [InlineData(3 * double.Epsilon, 0.5, 0.25, 6 * double.Epsilon)]
+    [InlineData(double.Epsilon, 1.5, 0.25, 6 * double.Epsilon)]
+    [InlineData(TwoToMinus600, TwoToMinus600, TwoToMinus700, TwoToMinus500)]
+    [InlineData(TwoToMinus1000, TwoToMinus1000, TwoToMinus1000 * 3, TwoToMinus1000 / 3)]
+    [InlineData(0, 0.5, 0.25, 0)]
+    public void GetValueIn_keeps_an_amount_that_is_tiny_in_microliters(
+        double amount, double from, double to, double expected)
+    {
+        var volume = Volume.From(amount, new UnitOfVolume(from, "source", "s"));
+
+        Assert.Equal(expected, volume.GetValueIn(new UnitOfVolume(to, "target", "t")));
+    }
+
     [Fact]
     public void A_mass_in_a_custom_unit_is_stored_in_grams()
     {
@@ -258,6 +281,16 @@ public class QuantityFactoryTests
         double scale, string name, string abbreviation, string expected)
     {
         AssertJson(expected, Volume.From(2, new UnitOfVolume(scale, name, abbreviation)));
+    }
+
+    [Fact]
+    public void Text_in_a_custom_unit_can_be_read_as_a_built_in_one()
+    {
+        var volume = Volume.From(2, new UnitOfVolume(4_546_090, "gallon", "L"));
+
+        Assert.True(Volume.TryParse(volume.ToString(), out var read));
+        Assert.Equal(Volume.FromLiters(2), read);
+        Assert.NotEqual(volume, read);
     }
 
     [Fact]

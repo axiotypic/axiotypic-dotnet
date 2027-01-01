@@ -3,6 +3,7 @@
 
 module Axiotypic.Values.FSharp.Tests.QuantityFactoryTests
 
+open System.Globalization
 open System.Text.Json
 open Axiotypic.Values.Units
 open Xunit
@@ -55,3 +56,11 @@ let ``a custom unit is kept in memory and replaced in JSON`` () =
     Assert.Equal("2 cup", string flour)
     Assert.Equal(flour, read)
     Assert.Same(UnitOfVolume.Microliter, read.Units)
+
+[<Fact>]
+let ``invariant text in microliters reads back as an equal volume`` () =
+    let flour = Volume.From(0.00001, UnitOfVolume(250_000.0, "metric cup", "cup"))
+    let text = flour.ToStringInvariant UnitOfVolume.Microliter
+
+    Assert.Equal("2.5 μL", text)
+    Assert.Equal(flour, Volume.Parse(text, CultureInfo.InvariantCulture))
