@@ -747,6 +747,25 @@ then require extra work at higher precision. Every trial of a search for the len
 can reuse high-precision training covariances across calls with a cache budget of 64 MiB. The [guide][conditioning]
 explains the checks, and the [benchmarks][timings] show how much the first and later predictions can cost.
 
+**A prediction very close to zero can take seconds, even with ordinary noise.** The model then calculates the mean again
+at higher precision, so that even a tiny mean has accurate digits. In one test with 500 rows, such a prediction took 9.5
+seconds, and an ordinary one took 0.04 milliseconds. The next slow one took 0.3 seconds, because the model keeps the
+training covariances. It keeps all of them up to about 750 rows with one squared exponential kernel. With more rows,
+every such prediction is slow.
+
+This is rare with ordinary noise and more common with little noise. For a model with 500 rows and a kernel variance of
+1, we drew random queries and counted those that took more than 0.1 seconds:
+
+| Noise variance | Slow predictions | Queries |
+| ---: | ---: | ---: |
+| 0.04 | 1 | 400,000 |
+| 0.0025 | 41 | 400,000 |
+| 0.0001 | 104 | 40,041 |
+
+You cannot turn this off. To limit the wait, [pass a cancellation token](#cancel-a-prediction) to the fitted model. The
+prediction methods of a pipeline do not take one. To pay for the first slow prediction only once, keep the fitted model
+and reuse it. The [benchmark][near-zero] has more timings.
+
 `Fit` adds only the supplied noise variance to the diagonal. It throws `InvalidOperationException` if the
 matrix is singular to working precision, for example with a repeated row and no noise. It also rejects
 positive noise too small to resolve relative to any training diagonal entry. With a linear kernel, those
@@ -856,5 +875,6 @@ one model of 3,000 of the rows.
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
 [k-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters
 [length-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/LengthScale.md
+[near-zero]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#means-near-zero
 [roads]: https://archive.ics.uci.edu/dataset/246/3d+road+network+north+jutland+denmark
 [timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#little-noise

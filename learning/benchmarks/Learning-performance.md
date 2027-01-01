@@ -225,15 +225,16 @@ In the ridge and Gaussian process benchmarks above, warmed-up `PredictInto` reus
 rented scratch storage. These measurements exclude the first rental. Extreme scales and severe cancellation can require
 temporary integer storage. With noise variance 0.01 the squared exponential benchmark does not exercise the additional
 solves used to refine a nearly canceled mean or posterior covariance, including cases where a projection underflows
-during the triangular solve. [Smaller noise](#little-noise) requires them for the variance at every query. For a small
-mean, an extra triangular solve can distinguish a distant query from a prediction that needs higher precision. The GP
-fit retains the ordered responses for those mean retries, adding one double per training row. It holds two dense square
-matrices and one permutation of the row indices during factorization. In these cases the noise variance establishes the
-required lower bound on correlation eigenvalues. Fits with little or no noise can require additional checks of the
-correlation matrix using the same storage. For small pivots or eigenvalues, the higher precision likelihood calculation
-also uses three temporary doubles per training row. `GaussianProcessRegressors.EstimateExactFitBytes` includes space for
-optional weight exponents and excludes object headers and arithmetic temporaries. It also excludes the training
-covariances that a model keeps after a refined prediction.
+during the triangular solve. A [mean near zero](#means-near-zero) requires them even with this noise, and [smaller
+noise](#little-noise) requires them for the variance at every query. For a small mean, an extra triangular solve can
+distinguish a distant query from a prediction that needs higher precision. The GP fit retains the ordered responses for
+those mean retries, adding one double per training row. It holds two dense square matrices and one permutation of the
+row indices during factorization. In these cases the noise variance establishes the required lower bound on correlation
+eigenvalues. Fits with little or no noise can require additional checks of the correlation matrix using the same
+storage. For small pivots or eigenvalues, the higher precision likelihood calculation also uses three temporary doubles
+per training row. `GaussianProcessRegressors.EstimateExactFitBytes` includes space for optional weight exponents and
+excludes object headers and arithmetic temporaries. It also excludes the training covariances that a model keeps after a
+refined prediction.
 
 ### Little noise
 
@@ -268,6 +269,31 @@ second query still took 11 s. With noise variance 10⁻⁴ the variances needed 
 The pairs of one query share its corrections. With 100 rows of five uniform random features, length scale 0.2 and noise
 variance 0.01, one joint prediction at 100 queries took about 4 s and allocated 2 GiB on another shared machine.
 
+### Means near zero
+
+[NearZeroMeanBenchmarks](Axiotypic.MachineLearning.Benchmarks/NearZeroMeanBenchmarks.cs) fits a sine curve on both sides
+of zero with noise variance 0.01, which is ordinary noise. It predicts at one point. At 0.25 the mean is almost 1 and
+needs no refinement. At 10⁻⁹ the mean is about 6 × 10⁻⁹, far below the bound on its rounding error, so the model
+calculates it again at high precision. The first such prediction evaluates each pair of training rows. The model keeps
+the results for later ones. FitAndPredictNearZero includes the fit.
+
+These figures are indicative only. They come from a shared virtual machine (four cores of an Intel Xeon at 2.8 GHz, .NET
+11.0.1) on 1 January 2027, with one launch, one warmup iteration and three measurement iterations.
+
+| Method | Training rows | Mean (ms) | StdDev (ms) | Allocated (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Fit | 32 | 0.026 | 0.001 | 0.02 |
+| PredictOrdinaryMean | 32 | 0.0013 | 0.00003 | 0.00003 |
+| FitAndPredictNearZero | 32 | 42.6 | 0.58 | 23.4 |
+| PredictNearZero | 32 | 5.6 | 0.15 | 3.7 |
+| Fit | 100 | 0.189 | 0.0003 | 0.16 |
+| PredictOrdinaryMean | 100 | 0.0027 | 0.00003 | 0.00003 |
+| FitAndPredictNearZero | 100 | 403.6 | 9.5 | 215 |
+| PredictNearZero | 100 | 23.7 | 0.57 | 19.6 |
+
+In single runs on the same machine with 500 rows, the first prediction took 9.5 s and the next took 0.28 s. With a token
+that requested cancellation after 200 ms, the first prediction stopped after 206 ms.
+
 ### Covariance matrices
 
 [CovarianceKernelBenchmarks](Axiotypic.MachineLearning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a 100 × 100
@@ -297,8 +323,8 @@ Linux, .NET 11.0.1), with one launch, three warmup iterations and three measurem
 
 ## Reproduce
 
-Run from the repository root. Change the filter to `"*GaussianProcessBenchmarks*"` or
-`"*CovarianceKernelBenchmarks*"` for the GP cases, or to `"*SparseRidgeBenchmarks*"` for both sparse ones.
+Run from the repository root. Change the filter to `"*GaussianProcessBenchmarks*"` or `"*CovarianceKernelBenchmarks*"`
+or `"*NearZeroMeanBenchmarks*"` for the GP cases, or to `"*SparseRidgeBenchmarks*"` for both sparse ones.
 
 ```shell
 dotnet run -c Release --project learning/benchmarks/Axiotypic.MachineLearning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 10 --warmupCount 5 --launchCount 3 --iterationTime 200
