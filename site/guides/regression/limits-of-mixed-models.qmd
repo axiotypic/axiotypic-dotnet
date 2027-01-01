@@ -154,21 +154,23 @@ attempt, and `Iterations` counts the steps of the attempt that gave the result. 
 [`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does all of this
 for a Gaussian model. If two or more columns vary, it also evaluates the likelihood at 100 other points and searches
 from the best 10. These points cover sizes from 0.03 to 3,000 residual standard deviations and correlations of both
-signs. They are the same in every fit, so a repeated fit gives the same result.
+signs. They are the same in every fit and do not depend on the order of the rows. But in a few difficult models, the
+result can change if you reverse the sign of a predictor.
 
 This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
 of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
 low, and no other was more than 0.01 too low. We also fitted 63,100 random models with several group variances, again
 with many difficult ones, and compared each with searches from 25 random points. 102 results were too low, by up to 5.1.
-A slope varies in 101 of them. In another set of 32,600 models, the largest error was 8.9. With `UseSeveralStarts`, 6 of
+A slope varies in 101 of them. In another set of 32,600 models, the largest error was 8.9. With `UseSeveralStarts`, 7 of
 the 63,100 results were too low, by up to 0.8.
 
 With few rows, the highest maximum can be a nearly perfect fit. The coefficients and the group deviations then match
 some or all rows almost exactly, and `Dispersion` is close to zero. This is so for 21 of the 102 models above, which
 have 18 rows or fewer. Their residual standard deviation at the highest maximum is less than 2% of the one in the
 result. The solver prefers such a maximum if it finds one. Maximum likelihood and REML are defined by the highest value,
-and any lower limit for the residual variance would be arbitrary. But such a fit says little about new data. If
-`Dispersion` is much smaller than the errors you expect in your measurements, use fewer varying columns or more rows.
+and any lower limit for the residual variance would be arbitrary. But such a fit says little about new data.
+`Dispersion` is a variance, so compare `Math.Sqrt(fit.Dispersion)` with the standard deviation that you expect for the
+errors in your measurements. If it is much smaller, use fewer varying columns or more rows.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search

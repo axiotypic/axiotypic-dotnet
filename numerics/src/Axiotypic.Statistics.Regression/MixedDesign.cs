@@ -45,6 +45,9 @@ internal sealed partial class MixedDesign
     {
         // The local column that the row of L multiplies.
         public required double[] Values { get; init; }
+
+        // The sign that an entry of L changes by if the diagonal of R becomes positive.
+        public double Sign { get; init; } = 1;
     }
 
     private readonly Entry[] _entries;
@@ -115,7 +118,8 @@ internal sealed partial class MixedDesign
                 var first = block.Covariance == Covariance.Diagonal ? j : 0;
                 for (var k = first; k <= j; k++)
                 {
-                    entries.Add(new(block, j, k, slot + k) { Values = values });
+                    var sign = basis.R is { } r ? Math.CopySign(1, r[j * q + j]) * Math.CopySign(1, r[k * q + k]) : 1;
+                    entries.Add(new(block, j, k, slot + k) { Values = values, Sign = sign });
                 }
 
                 for (var i = 0; i < n; i++)
@@ -232,6 +236,7 @@ internal sealed partial class MixedDesign
     // Points that cover the sizes of all entries of the factors evenly, on a log scale, and both signs of those off the diagonal. Each
     // coordinate grows by a fixed step and keeps only its fraction. The steps are powers of 1 / g, where g solves
     // g^(d + 1) = g + 1 for d coordinates. Martin Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences" (2018).
+    // An entry and its opposite are not both there. So remove the signs of the orthonormal columns, which the order of the rows decides.
     internal IEnumerable<double[]> Spread(int count)
     {
         var ratio = 2.0;
@@ -247,7 +252,7 @@ internal sealed partial class MixedDesign
             {
                 var place = (0.5 + k * Math.Pow(ratio, -(j + 1))) % 1;
                 point[j] = _entries[j].Row == _entries[j].Column ? Size(place)
-                    : place < 0.5 ? -Size(1 - 2 * place) : Size(2 * place - 1);
+                    : _entries[j].Sign * (place < 0.5 ? -Size(1 - 2 * place) : Size(2 * place - 1));
             }
 
             yield return point;

@@ -304,7 +304,16 @@ public sealed class LikelihoodPeaksTests
     {
         // The order of the rows decides the signs of the orthonormal columns. So it also decides which starting point leads to the
         // highest peak. Swap each two rows. At the lower peak, the log likelihood is 1.07 smaller.
-        var example = s_examples["correlated intercept and two slopes, ML"];
+        AssertTheSamePeakForEachSwap(s_examples["correlated intercept and two slopes, ML"], useSeveralStarts);
+    }
+
+    [Theory]
+    [MemberData(nameof(ManyStarts))]
+    public void ThePeakFromSeveralStartsDoesNotDependOnTheOrderOfTheRows(string name)
+        => AssertTheSamePeakForEachSwap(s_manyStarts[name], useSeveralStarts: true);
+
+    private static void AssertTheSamePeakForEachSwap(Example example, bool useSeveralStarts)
+    {
         var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = useSeveralStarts };
         var expected = example.Evaluate().LogLikelihood;
         for (var i = 0; i < example.Y.Length; i++)

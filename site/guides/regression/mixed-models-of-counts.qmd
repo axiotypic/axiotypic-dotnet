@@ -158,7 +158,7 @@ differ by only 1.1, so these few data do not rule out either explanation.
   Increase `MaxIterations`.
 - **Gaussian fits** already search again if the residuals, or a few other points, suggest a higher maximum. With this
   setting, they always do. If two or more columns vary, they also search from the best 10 of 100 other points. In 63,100
-  simulated sets, many of them difficult, the usual fit was at a lower maximum in 102, and with this setting in 6. Small
+  simulated sets, many of them difficult, the usual fit was at a lower maximum in 102, and with this setting in 7. Small
   models took 2 to 5 times as long, and ordinary ones with 160 or more rows 10 to 30 times. See [the limits of these
   searches](limits-of-mixed-models.qmd#more-than-one-maximum).
 - **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
