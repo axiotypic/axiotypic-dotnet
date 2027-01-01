@@ -105,6 +105,8 @@ let TheSavedSelectionMakesTheSameDecisions () =
     let loaded = FittedFrameLogistic.Load file
     Assert.Equal(selected.LabelRule, loaded.LabelRule)
     Assert.NotEqual(selected.LabelRule, selected.ProbabilityModel.LabelRule)
+    Assert.Equal<float>(selected.ProbabilityModel.PredictProbabilities visits, selected.PredictProbabilities visits)
+    Assert.Equal<float>(selected.PredictProbabilities visits, loaded.PredictProbabilities visits)
     Assert.Equal<float>(selected.PredictLabels visits, loaded.PredictLabels visits)
 
 [<Fact>]

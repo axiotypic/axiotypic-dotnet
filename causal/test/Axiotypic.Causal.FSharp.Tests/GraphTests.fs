@@ -80,6 +80,28 @@ let ``An ID finds the handle that queries accept`` () =
     Assert.Throws<System.Collections.Generic.KeyNotFoundException>(fun () -> graph.GetVariable "Z" |> ignore) |> ignore
 
 [<Fact>]
+let ``The arrows of a graph and of a finding have named ends`` () =
+    let builder = DagBuilder()
+    let prior = builder.Observed "prior"
+    let tutoring = builder.Observed "tutoring"
+    let passed = builder.Observed "passed"
+    let graph = builder.Arrow(prior, tutoring).Arrow(tutoring, passed).Arrow(prior, passed).Build()
+    let ends (arrows: DagArrow seq) = [ for arrow in arrows -> arrow.From.Id, arrow.To.Id ]
+
+    Assert.Equal<string * string>([ "prior", "tutoring"; "tutoring", "passed"; "prior", "passed" ], ends graph.Arrows)
+
+    let finding = Assert.Single(graph.TotalEffect(tutoring, passed).CheckAdjustment([||]).Report.Diagnostics)
+    Assert.Equal("prior", finding.Arrows[0].From.Id)
+    Assert.Equal<string * string>([ "prior", "tutoring"; "prior", "passed" ], ends finding.Arrows)
+    Assert.True((finding.Arrows[0] = graph.Arrows[0]))
+
+    let direct = DagBuilder()
+    let t = direct.Observed "T"
+    let y = direct.Observed "Y"
+    let rejected = direct.Arrow(t, y).Build().TotalEffect(t, y).CheckFrontDoor [||]
+    Assert.Equal<string * string>([ "T", "Y" ], ends (Assert.Single rejected.Report.Diagnostics).Arrows)
+
+[<Fact>]
 let ``A conditioned descendant opens the trail through a latent collider`` () =
     let builder = DagBuilder()
     let a = builder.Observed "A"
