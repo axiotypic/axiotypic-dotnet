@@ -25,10 +25,31 @@ internal sealed partial class OldVersion : IDisposable
     /// <summary>The path of the built program.</summary>
     internal string Program { get; private set; } = "";
 
-    /// <summary>Builds the program. Returns null, and says so, when there is no such commit.</summary>
+    /// <summary>
+    /// Builds the program and compares it with this checkout. Returns the exit code: 2 when there is no such commit, and 1
+    /// when the older library lacks something that the shared code needs.
+    /// </summary>
     /// <param name="directory">The directory of Compare.cs in this checkout.</param>
     /// <param name="commit">A commit, tag or branch.</param>
-    internal static OldVersion? Build(string directory, string commit)
+    /// <param name="row">What a row of the table is, such as "model".</param>
+    /// <param name="compare">Writes the table and returns the exit code.</param>
+    /// <param name="output">Where the table goes.</param>
+    internal static int Compare(string directory, string commit, string row, Func<OldVersion, int> compare, TextWriter output)
+    {
+        try
+        {
+            using var old = Build(directory, commit);
+            return old is null ? 2 : compare(old);
+        }
+        catch (InvalidDataException error)
+        {
+            // The table handles the errors of its own rows, so this one comes from the build.
+            return VersionTable.WriteIncomparable(commit, row, error.Message, output);
+        }
+    }
+
+    // Returns null, and says so, when there is no such commit.
+    private static OldVersion? Build(string directory, string commit)
     {
         var root = Run("git", "-C", directory, "rev-parse", "--show-toplevel");
         if (Machine.Output("git", "-C", root, "rev-parse", "--quiet", "--verify", "--end-of-options", commit + "^{commit}")
@@ -82,6 +103,12 @@ internal sealed partial class OldVersion : IDisposable
             var cases = CasesWithErrors(output);
             if (cases.Length == 0)
             {
+                if (IsIncompatible(output))
+                {
+                    Console.Error.WriteLine(output);
+                    throw new InvalidDataException($"the timing code does not compile with the library of {Commit}");
+                }
+
                 throw new InvalidOperationException($"The build of {Commit} failed.\n{output}");
             }
 
@@ -114,6 +141,15 @@ internal sealed partial class OldVersion : IDisposable
             .ToArray();
         return files.All(parts => parts is [.., "Cases", _]) ? [.. files.Select(parts => parts[^1]).Distinct()] : [];
     }
+
+    /// <summary>
+    /// Whether the C# compiler refused the code. A build can also fail because the SDK or a package is missing, which says
+    /// nothing about the two versions.
+    /// </summary>
+    internal static bool IsIncompatible(string output) => CSharpError().IsMatch(output);
+
+    [GeneratedRegex(@"\(\d+,\d+\): error CS\d+:", RegexOptions.CultureInvariant)]
+    private static partial Regex CSharpError();
 
     [GeneratedRegex(@"^\s*(?<file>\S.*?)\(\d+,\d+\): error ", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex CompilerError();

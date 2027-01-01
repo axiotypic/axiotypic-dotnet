@@ -36,19 +36,26 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     public UnitOfMass Units => UnitOfMass.Gram;
 
     /// <summary>
-    /// Returns the mass expressed in the given <paramref name="unitOfMass"/>.
+    /// Returns the amount of this mass in the given <paramref name="unit"/>. The result is a number, not a
+    /// <see cref="Mass"/>. It is infinite if it exceeds the range of a <see cref="double"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unit"/> is <see langword="null"/>.</exception>
+    public double GetValueIn(UnitOfMass unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+
+        return unit == UnitOfMass.Gram ? Amount : Amount / unit.BaseUnits;
+    }
+
+    /// <summary>
+    /// Returns the mass expressed in the given <paramref name="unitOfMass"/>, as <see cref="GetValueIn"/> does.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="unitOfMass"/> is <see langword="null"/>.</exception>
     public double ConvertValueTo(UnitOfMass unitOfMass)
     {
         ArgumentNullException.ThrowIfNull(unitOfMass);
 
-        if (unitOfMass == UnitOfMass.Gram)
-        {
-            return Amount;
-        }
-
-        return Amount / unitOfMass.BaseUnits;
+        return GetValueIn(unitOfMass);
     }
 
     /// <summary>
@@ -59,7 +66,7 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// <summary>
     /// Gets the mass in kilograms.
     /// </summary>
-    public double Kilograms => ConvertValueTo(UnitOfMass.Kilogram);
+    public double Kilograms => GetValueIn(UnitOfMass.Kilogram);
 
     /// <summary>
     /// A <see cref="Mass"/> of zero grams.
@@ -82,6 +89,46 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     public static Mass FromKilograms(double kg)
     {
         return new Mass(QuantityAmount.ToBaseUnits(kg, UnitOfMass.Kilogram.BaseUnits));
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Mass"/> from a value in milligrams.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in grams.</exception>
+    public static Mass FromMilligrams(double mg)
+    {
+        return new Mass(QuantityAmount.ToBaseUnits(mg, UnitOfMass.Milligram.BaseUnits));
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Mass"/> from a value in ounces.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in grams.</exception>
+    public static Mass FromOunces(double oz)
+    {
+        return new Mass(QuantityAmount.ToBaseUnits(oz, UnitOfMass.Ounce.BaseUnits));
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Mass"/> from a value in pounds.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in grams.</exception>
+    public static Mass FromPounds(double lb)
+    {
+        return new Mass(QuantityAmount.ToBaseUnits(lb, UnitOfMass.Pound.BaseUnits));
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Mass"/> from an amount in the given <paramref name="unit"/>. The unit can be a custom
+    /// one, because only the number of grams is kept.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unit"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in grams.</exception>
+    public static Mass From(double amount, UnitOfMass unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+
+        return new Mass(QuantityAmount.ToBaseUnits(amount, unit.BaseUnits));
     }
 
     /// <summary>
@@ -167,7 +214,7 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     {
         ArgumentNullException.ThrowIfNull(unitOfMass);
 
-        return ConvertValueTo(unitOfMass).ToString(format, formatProvider) + unitOfMass.Abbreviation;
+        return GetValueIn(unitOfMass).ToString(format, formatProvider) + unitOfMass.Abbreviation;
     }
 
     /// <inheritdoc/>

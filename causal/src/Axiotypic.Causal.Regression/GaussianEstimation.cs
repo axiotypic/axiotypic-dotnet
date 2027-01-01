@@ -6,7 +6,10 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Causal.Regression;
 
-/// <summary>Estimates mean differences for checked Gaussian outcome comparisons.</summary>
+/// <summary>
+/// Estimates mean differences for checked Gaussian outcome comparisons. For an outcome with two values, use
+/// <see cref="GlmEstimation.FitLogistic"/>.
+/// </summary>
 public static class GaussianEstimation
 {
     /// <summary>

@@ -40,6 +40,7 @@ let finish: int = given
 let immutableValues: ImmutableArray<float> = given
 let source: Source = given
 let readings: float voption[] = given
+let groups: (string | null)[] = given
 let present: bool[] = given
 let points: DataPoint<float>[] = given
 let rows: Row[] = given
