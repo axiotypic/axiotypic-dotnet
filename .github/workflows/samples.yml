@@ -23,15 +23,16 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  # The programs go to the parts in turn. To split them further, add a part. The analyzers would more than double the
-  # time, and the build of the solution runs them on the same code.
+  # The programs go to the parts in turn. To split them further, add a part. Some Arm64 runners take 1.6 times as long
+  # as others, so leave enough time for a slow one. The analyzers would more than double the time, and the build of the
+  # solution runs them on the same code.
   samples:
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

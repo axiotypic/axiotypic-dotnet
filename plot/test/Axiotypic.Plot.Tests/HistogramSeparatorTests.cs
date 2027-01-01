@@ -114,9 +114,9 @@ public class HistogramSeparatorTests
     [Fact]
     public void ALineCoversThePatternAndHasTheOpacityOfItsLayer()
     {
-        var empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
-        var histogram = Mark.Histogram([0, 1], Bins.Edges([0, 1, 2]), HistogramScale.Density).WithOpacity(0.5);
-        var layout = Layout(Figure.Single(Panel.Create(empty, histogram)), new(640, 480));
+        var histogram = Mark.Histogram([0, 1], Bins.Edges([0, 1, 2]), HistogramScale.Density).WithOpacity(0.5)
+            .WithFillPattern(FillPattern.RisingLines);
+        var layout = Layout(Figure.Single(Panel.Create(histogram)), new(640, 480));
 
         // It is the last thing that the layer draws. The labels follow it.
         var marks = Document(layout).Root!.Elements().ToArray();

@@ -238,32 +238,9 @@ public static class TTest
         var partY = varianceY.GetStandardDeviation(errorExponent)
             * (equalVariances ? sizeFactor : 1.0 / Math.Sqrt(y.Length));
 
-        // A large constant can cancel the difference to test, leaving a sample too small for the same scale.
-        var exponentX = GetExponent(GetMagnitude(x));
-        var exponentY = GetExponent(GetMagnitude(y));
-        var (meanX, restX) = GetMean(x, double.ScaleB(1.0, -exponentX), partX == 0.0);
-        var (meanY, restY) = GetMean(y, double.ScaleB(1.0, -exponentY), partY == 0.0);
-        var exponent = Math.Max(exponentX, exponentY);
-        var scale = double.ScaleB(1.0, -exponent);
-        var scaledRestX = double.ScaleB(restX, exponentX - exponent);
-        var scaledRestY = double.ScaleB(restY, exponentY - exponent);
-        var estimate = double.ScaleB(Sum(meanX * scale, -meanY * scale, scaledRestX, -scaledRestY), exponent);
-        var (distance, distanceExponent) =
-            // When the means cancel, scaling the tested difference by the observations could erase it.
-            meanX == meanY && scaledRestX == scaledRestY ? TestedDistance(difference)
-            : meanX == difference && restX == 0.0 ? (-double.ScaleB(meanY, -exponentY) - restY, exponentY)
-            : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
-            : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
         var standardError = double.Hypot(partX, partY);
-        var scaledError = double.ScaleB(standardError, errorExponent - exponent);
-
-        if ((LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
-                || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
-            && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
-            && TryGetMeanDifference(x, y, difference, out var close))
-        {
-            (estimate, distance, distanceExponent) = close;
-        }
+        var (estimate, distance, distanceExponent) = GetMeanDifference(
+            x, y, difference, partX == 0.0, partY == 0.0, standardError, errorExponent);
 
         return CreateResult(
             distance,
@@ -307,6 +284,59 @@ public static class TTest
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
         return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), difference, alternative, equalVariances);
+    }
+
+    /// <summary>
+    /// Gets the difference between the means of two samples, and its distance from the one tested, divided by a power of two.
+    /// </summary>
+    /// <param name="x">The first sample.</param>
+    /// <param name="y">The second sample.</param>
+    /// <param name="difference">The difference to test.</param>
+    /// <param name="isConstantX">Whether all the values of the first sample are the same.</param>
+    /// <param name="isConstantY">Whether all the values of the second sample are the same.</param>
+    /// <param name="standardError">
+    /// The standard error of the difference, divided by a power of two. If it is small beside the values, the means need
+    /// more digits.
+    /// </param>
+    /// <param name="errorExponent">That power of two.</param>
+    internal static (double Estimate, double Distance, int Exponent) GetMeanDifference<TX, TY>(
+        ReadOnlySpan<TX> x,
+        ReadOnlySpan<TY> y,
+        double difference,
+        bool isConstantX,
+        bool isConstantY,
+        double standardError,
+        int errorExponent)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        // A large constant can cancel the difference to test, leaving a sample too small for the same scale.
+        var exponentX = GetExponent(GetMagnitude(x));
+        var exponentY = GetExponent(GetMagnitude(y));
+        var (meanX, restX) = GetMean(x, double.ScaleB(1.0, -exponentX), isConstantX);
+        var (meanY, restY) = GetMean(y, double.ScaleB(1.0, -exponentY), isConstantY);
+        var exponent = Math.Max(exponentX, exponentY);
+        var scale = double.ScaleB(1.0, -exponent);
+        var scaledRestX = double.ScaleB(restX, exponentX - exponent);
+        var scaledRestY = double.ScaleB(restY, exponentY - exponent);
+        var estimate = double.ScaleB(Sum(meanX * scale, -meanY * scale, scaledRestX, -scaledRestY), exponent);
+        var (distance, distanceExponent) =
+            // When the means cancel, scaling the tested difference by the observations could erase it.
+            meanX == meanY && scaledRestX == scaledRestY ? TestedDistance(difference)
+            : meanX == difference && restX == 0.0 ? (-double.ScaleB(meanY, -exponentY) - restY, exponentY)
+            : meanY == -difference && restY == 0.0 ? (double.ScaleB(meanX, -exponentX) + restX, exponentX)
+            : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
+        var scaledError = double.ScaleB(standardError, errorExponent - exponent);
+
+        if ((LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
+                || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
+            && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
+            && TryGetMeanDifference(x, y, difference, out var close))
+        {
+            return close;
+        }
+
+        return (estimate, distance, distanceExponent);
     }
 
     private static (double Distance, int Exponent) TestedDistance(double difference)
@@ -404,7 +434,7 @@ public static class TTest
     /// <summary>
     /// Gets the power of two to divide values by, so that no distance overflows and the smallest keep their digits.
     /// </summary>
-    private static int GetExponent(double magnitude)
+    internal static int GetExponent(double magnitude)
     {
         // The reciprocal must stay finite. Use the smallest scale also for an error that rounded to zero.
         return Math.Max(Math.ILogB(magnitude), -1022);

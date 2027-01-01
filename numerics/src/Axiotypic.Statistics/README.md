@@ -1971,6 +1971,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`WelchTest.IndependentSamples(samples)`](#compare-the-means-of-several-samples) | `f_oneway` with `equal_var=False` | Do two or more populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`TukeyTest.PairwiseMeans(groups)`](#compare-every-pair-of-groups) | `tukey_hsd` | Which of several groups have different means? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
@@ -2055,6 +2056,7 @@ let same = WelchTest.IndependentSamples columns
 
 F is large if the sample means are far apart for their standard errors. If the population means were equal and the
 assumptions held, the chance of an F at least this large would be about 0.4%. The test does not say which means differ.
+If the variances are equal, [`TukeyTest.PairwiseMeans`](#compare-every-pair-of-groups) compares each pair.
 
 - **Why not assume equal variances.** The usual F test, which a Gaussian regression gives, assumes that they are equal.
   Take samples of 10, 20 and 40 values from normal distributions with equal means, and let the standard deviations be 3,
@@ -2148,6 +2150,65 @@ makes the distances differ slightly and gives a huge F that means nothing.
 [Zimmerman (2004)](https://doi.org/10.1348/000711004849222) simulated that procedure for two samples. It failed to protect
 the significance level and usually made the situation worse. The abstract recommends the test for separate variances every
 time the sample sizes differ. Choose Welch's test before you see the data.
+
+### Compare every pair of groups
+
+A separate t-test for each pair of groups finds differences by chance too often. With five groups there are ten pairs.
+`TukeyTest.PairwiseMeans` allows for all the pairs together, so if the population means are all equal, the chance of any
+p-value of 0.05 or less is at most 5%.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [24, 27, 25, 28, 26];
+double[] second = [31, 29, 33, 30, 32];
+double[] third = [27, 25, 29, 28];
+
+var tukey = TukeyTest.PairwiseMeans([first, second, third]);
+
+foreach (var pair in tukey.Comparisons)
+{
+    var (low, high) = pair.ConfidenceInterval;
+    Console.WriteLine($"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}");
+}
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let first = [| 24.; 27.; 25.; 28.; 26. |]
+let second = [| 31.; 29.; 33.; 30.; 32. |]
+let third = [| 27.; 25.; 29.; 28. |]
+
+let tukey = TukeyTest.PairwiseMeans [| first; second; third |]
+
+for pair in tukey.Comparisons do
+    let struct (low, high) = pair.ConfidenceInterval
+    printfn $"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}"
+```
+
+```text
+0 - 1: -5.00 (-7.76 to -2.24), p = 0.0013
+0 - 2: -1.25 (-4.18 to 1.68), p = 0.5037
+1 - 2: 3.75 (0.82 to 6.68), p = 0.0136
+```
+
+`First` and `Second` are positions in the list, from zero, and the difference is the first mean less the second. The
+second group has a higher mean than the others. The first and the third could be equal, because their interval holds
+zero. All the intervals hold the true differences together with 95% confidence. Pass another `level` to change that.
+
+- **Assumptions.** The observations are independent, and each group comes from a normal population with the same variance.
+  The test pools the groups to estimate that variance, `PooledVariance`. If the variances differ, the results can be
+  misleading, most of all when the group sizes differ too. Do not use it for repeated measurements of the same subjects.
+- **Group sizes.** They can differ. The test then uses the Tukey-Kramer method, whose p-values and intervals are slightly
+  cautious. With two groups the results are those of `TTest.TwoSample` with `equalVariances: true`.
+- **No spread.** A group can have one value if another has more. If no group has any spread, different means give a
+  p-value of zero, and equal means give NaN.
+- **Input.** Pass a list of arrays or of series. An empty group, or a missing or infinite value, throws
+  `NumericsArgumentException`.
+- **Time.** With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four
+  degrees of freedom. Each pair also reads both groups again, which adds about 10 milliseconds for two groups of a million
+  values.
 
 ### Compare two samples by rank
 
@@ -2664,10 +2725,10 @@ for report in reports do
 You decide what a size means. Here it is the number of pupils who start in each group. Each report covers one size.
 
 - **Ask about any number of goals after the run.** `GetRate` reads the stored results, so it runs no study again. The
-  goal can be a narrow interval, for example. A goal with two parameters also gets the true effect of the study, which
-  the analysis never sees. Use it if `generate` draws the effect at random. The [probability of
-  success](#an-uncertain-effect) is then the share of studies that claim a gain where there is one:
-  `report.GetRate((result, gain) => result.PValue <= 0.05 && result.Statistic > 0 && gain > 0)`.
+  goal can be a narrow interval, for example.
+- **Ask about the true effect too.** The analysis never sees it, but a goal can depend on it. Use this if `generate` draws
+  the effect at random. The [probability of success](#an-uncertain-effect) is then the share of studies that [claim a gain
+  where there is one](#studies-without-a-result).
 - **Run enough studies.** The rate has a random error. `Lower` and `Upper` give a 95% interval for it. For a rate near
   80%, the interval reaches about 2.5 points to each side with 1,000 studies and 0.8 points with 10,000. The interval
   says nothing about whether your assumptions are right. [Morris and others (2019)](https://doi.org/10.1002/sim.8086)
@@ -2688,6 +2749,39 @@ You decide what a size means. Here it is the number of pupils who start in each 
   [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
   shows how, and keeps what you expect apart from the prior of the analysis.
 
+A rate can write itself. In the loop above, `Console.WriteLine(power)` would print `66.5% (65.6 to 67.5)` for the first
+size. You can also put a rate in a
+[table](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#make-a-table-from-your-own-rows) without
+a format of your own:
+
+```csharp
+using Axiotypic.Content;
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(reports,
+    new("In each group", report => report.Size),
+    new("Power", report => report.GetRate(result => result.PValue <= 0.05)));
+
+// In each group  Power
+// -------------  --------------------
+//            80  66.5% (65.6 to 67.5)
+//           100  76.1% (75.2 to 76.9)
+//           120  82.4% (81.7 to 83.2)
+```
+
+```fsharp
+open Axiotypic.Content
+
+use page = new ConsoleContentWriter(Console.Out)
+page.WriteTable(
+    reports,
+    ContentColumn("In each group", _.Size),
+    ContentColumn("Power", _.GetRate(fun result -> result.PValue <= 0.05))
+)
+```
+
+#### Studies without a result
+
 If data generation or analysis fails, `Outcomes` keeps the exception and the other studies continue.
 `OutOfMemoryException` ends the run. The simulation never retries with different random numbers. Leaving out
 difficult data sets could make a plan look better than it is. For the same reason, `Rate` is NaN if any study has
@@ -2704,8 +2798,27 @@ if (rate.Missing > 0)
 
 `LowestRate` counts every missing study as a miss, and `HighestRate` counts each one as a success. `Lower` and `Upper` then
 allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
-only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
-not pass its checks.
+only misses the goal. Throw an exception in `analyze` if such a result should count as missing. For a Bayesian fit,
+`fit.CheckSampling().ThrowIfFailed()` does so if the fit does not pass its checks.
+
+In a table, a rate with missing studies shows both ends, such as `62.0-62.5% (55.1 to 68.9)`.
+
+If a goal depends on the true effect, give that part as a second function. This is the probability of success for a
+report whose studies have different gains:
+
+```csharp
+SimulatedRate success = report.GetRate(result => result.PValue <= 0.05 && result.Statistic > 0, truth: gain => gain > 0);
+```
+
+```fsharp
+let success =
+    report.GetRate((fun result -> result.PValue <= 0.05 && result.Statistic > 0.0), truth = fun gain -> gain > 0.0)
+```
+
+A study without a gain cannot claim one that is there, whatever its result would have been. `GetRate` can see this from
+the second function, so it does not count such a study as missing. A single goal can also compare the result with the true
+effect, as in `GetRate((result, gain) => Math.Abs(result.Estimate - gain) < 2)`. Every study without a result then counts
+as missing.
 
 The report does not keep the data. To look into a failure, make the data again from the same random numbers. `generate`
 is the function that you gave to `Run`:

@@ -141,15 +141,7 @@ public static partial class DataFrameExtensions
         var bound = new BoundJoinKeys(left, right, keys, relationship);
         var a = bound.Left;
         var b = bound.Right;
-        var omit = bound.RightKeys;
-        for (int i = 0; i < b.Count; i++)
-        {
-            if (!omit[i] && a.TryFind(b[i].Name!, out _))
-            {
-                throw new ArgumentException($"Rename or drop overlapping column '{MessageText.Describe(b[i].Name)}' before joining.", nameof(right));
-            }
-        }
-
+        RequireDistinctNames(bound, nameof(right));
         var limit = new JoinRowLimit(kind, Math.Min(maxRows, Array.MaxLength));
         // A full join keeps every right row. Preserve duplicate errors when either side must be unique.
         if (kind == JoinKind.Full && relationship == JoinRelationship.ManyToMany && b.RowCount > limit.MaxRows)
@@ -184,18 +176,43 @@ public static partial class DataFrameExtensions
 
         if (rightGaps)
         {
-            for (int i = 0; i < b.Count; i++)
-            {
-                if (!omit[i])
-                {
-                    Series.OperationsFor(b[i].Series).RequireMissing(b[i].Name!, nameof(right));
-                }
-            }
+            RequireRightGaps(bound);
         }
 
         var (rows, lookupRows) = ExpandMatches(matches, checked((int)total), kind, matchedRight);
         var (leftRows, rightRows) = kind == JoinKind.Right ? (lookupRows, rows) : (rows, lookupRows);
-        var columns = new List<ReadOnlySeries>(checked(a.Count + (b.Count - keys.Length)));
+        return CopyJoined(bound, leftRows, rightRows, leftGaps, rightGaps, left.Name);
+    }
+
+    private static void RequireDistinctNames(BoundJoinKeys bound, string parameterName)
+    {
+        for (int i = 0; i < bound.Right.Count; i++)
+        {
+            if (!bound.RightKeys[i] && bound.Left.TryFind(bound.Right[i].Name!, out _))
+            {
+                throw new ArgumentException(
+                    $"Rename or drop overlapping column '{MessageText.Describe(bound.Right[i].Name)}' before joining.", parameterName);
+            }
+        }
+    }
+
+    private static void RequireRightGaps(BoundJoinKeys bound)
+    {
+        for (int i = 0; i < bound.Right.Count; i++)
+        {
+            if (!bound.RightKeys[i])
+            {
+                Series.OperationsFor(bound.Right[i].Series).RequireMissing(bound.Right[i].Name!, "right");
+            }
+        }
+    }
+
+    private static FrameJoin CopyJoined(
+        BoundJoinKeys bound, int[] leftRows, int[] rightRows, bool leftGaps, bool rightGaps, string? name)
+    {
+        var a = bound.Left;
+        var b = bound.Right;
+        var columns = new List<ReadOnlySeries>(checked(a.Count + b.Count));
         for (int i = 0; i < a.Count; i++)
         {
             var series = a[i].Series;
@@ -207,23 +224,23 @@ public static partial class DataFrameExtensions
 
             var operations = Series.OperationsFor(series);
             columns.Add(leftGaps
-                ? operations.CopyWithGaps(series, leftRows, nameof(left))
-                : operations.Copy(series, leftRows, snapshot: false, nameof(left)));
+                ? operations.CopyWithGaps(series, leftRows, "left")
+                : operations.Copy(series, leftRows, snapshot: false, "left"));
         }
 
         for (int i = 0; i < b.Count; i++)
         {
-            if (!omit[i])
+            if (!bound.RightKeys[i])
             {
                 var series = b[i].Series;
                 var operations = Series.OperationsFor(series);
                 columns.Add(rightGaps
-                    ? operations.CopyWithGaps(series, rightRows, nameof(right))
-                    : operations.Copy(series, rightRows, snapshot: false, nameof(right)));
+                    ? operations.CopyWithGaps(series, rightRows, "right")
+                    : operations.Copy(series, rightRows, snapshot: false, "right"));
             }
         }
 
-        return new(new ReadOnlyDataFrame(ReadOnlyListCollection.CreateUnsafe(columns), left.Name), leftRows, rightRows);
+        return new(new ReadOnlyDataFrame(ReadOnlyListCollection.CreateUnsafe(columns), name), leftRows, rightRows);
     }
 
     private static void RequireKeyPairs((ColumnRef Left, ColumnRef Right)[] keys)

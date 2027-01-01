@@ -9,6 +9,7 @@ open System.Threading
 open System.Threading.Tasks
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.Sampling
+open Axiotypic.Statistics.Modeling
 open Xunit
 
 let private model () =
@@ -99,3 +100,42 @@ let ``Default starts still work with and without a monitor`` () =
     Assert.Equal<byte>(save original, save named)
     Assert.Equal<byte>(save original, save result)
     Assert.Equal(SamplingStatus.Completed, progress.Read().Status)
+
+// The numbers of people, of 60, who recalled a list after 0 to 14 days.
+let private recall () =
+    let days = [| 0.; 1.; 3.; 7.; 14. |]
+    let model = Model()
+    let start = model.Parameter("start", Uniform(0., 1.))
+    let rate = model.Parameter("rate", Exponential 1.)
+    let expected = start * Functions.Exp(-rate * days)
+    model.Observe("recalled", Binomial expected, Response.Binomial([| 51; 44; 35; 22; 12 |], 60))
+    model
+
+[<Fact>]
+let ``Chains start at values on the scales of the model`` () =
+    let token = TestContext.Current.CancellationToken
+    let options = NutsOptions(2143UL, Chains = 2, Warmup = 20, Draws = 5)
+    let first = readOnlyDict [ "start", [| 0.85 |]; "rate", [| 0.1 |] ]
+    let run = NutsSampler.SampleRecorded(recall().Compile(), options, [| first |], cancellationToken = token)
+    for chain in run.Record.Chains do
+        let position = (Assert.Single chain.Attempts).Position
+        Assert.Equal(log (0.85 / 0.15), position[0], 1e-14)
+        Assert.Equal(log 0.1, position[1], 1e-14)
+
+    // One set for each chain, and a rate that the sampler draws.
+    let own = [| for p in [ 0.8; 0.9 ] -> readOnlyDict [ "start", [| p |] ] |]
+    let fit = recall().Sample(options, own, token)
+    let again = recall().Compile().Sample(options, own, token)
+    Assert.Equal<float>(fit["rate"].Draws(), again["rate"].Draws())
+
+    let wrong = readOnlyDict [ "start", [| 1.5 |] ]
+    let error = Assert.Throws<ArgumentException>(fun () -> recall().Sample(options, [| wrong |], token) |> ignore)
+    Assert.StartsWith("'start' cannot start at 1.5.", error.Message)
+
+[<Fact>]
+let ``A call that passes null for the positions still starts at random`` () =
+    let token = TestContext.Current.CancellationToken
+    let options = NutsOptions(2143UL, Chains = 2, Warmup = 20, Draws = 5)
+    let expected = recall().Sample(options, cancellationToken = token)
+    for fit in [ recall().Sample(options, null, token); recall().Compile().Sample(options, null, token) ] do
+        Assert.Equal<float>(expected["rate"].Draws(), fit["rate"].Draws())
