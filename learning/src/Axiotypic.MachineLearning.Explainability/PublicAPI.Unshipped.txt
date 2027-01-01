@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.MachineLearning.Explainability.ShapResult.GetMeanAbsoluteContribution(int input) -> double

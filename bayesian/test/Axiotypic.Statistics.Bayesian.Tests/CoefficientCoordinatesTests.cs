@@ -225,7 +225,7 @@ public sealed class CoefficientCoordinatesTests
             var (fitted, x, slopes) = Create();
             fitted.Observe("measured", new Normal(x, 1), [observed]);
             fitted.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), slopes, 1);
-            return fitted.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0.5, 0, 0, 0]], Token);
+            return fitted.FitMaximumLikelihood(new BestFitOptions(1) { Searches = 1 }, [[0.5, 0, 0, 0]], Token);
         }
 
         (Model Model, Expr X, CoefficientExpr Beta) Create()

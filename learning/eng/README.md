@@ -98,11 +98,11 @@ contributions must sum to the prediction. Other checks cover:
   value from the [numerical integration](../samples/PosteriorShap/README.md#check-the-means-without-sampling).
 
 Both ShapPlots consumers draw the same example after a maximum likelihood fit. The starting value, changes and
-prediction must match means of the probabilities that R fitted, within 2e-10 percentage points. So must the level where
-the two bars meet. The numbers behind each figure must equal 100 times the explanation exactly, with their signs. The
-drawn labels must match, and a web page must embed the same picture. A second example holds changes of +3 and -3, which
-must not cancel, and a remainder that must keep its sign. These programs do not read the positions of the dots in a
-distribution plot, because Plot keeps no table for them. The
+prediction must match means of the probabilities that R fitted, within 2e-12. So must the level where the two bars meet.
+The numbers that each chart returns must equal the explanation exactly, with their signs. The ends of the drawn bars
+must be 100 times those numbers. The drawn labels must match, and a web page must embed the same picture. A second
+example holds changes of +3 and -3, which must not cancel, and a remainder that must keep its sign. These programs do
+not read the positions of the dots in a distribution plot, because Plot keeps no table for them. The
 [unit tests](../test/Axiotypic.MachineLearning.Explainability.Plot.Tests/ShapPlotTests.cs) check those positions.
 
 The contract shows that either adapter installs without the other. PosteriorShap restores no Plot, Drawing or Typography

@@ -43,7 +43,7 @@ internal static class Experiments
         }
 
         var fit = run.Sample!.ToPosterior(token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, token);
         var findings = string.Join(Environment.NewLine, check.Findings.Select(x => x.ToString())
             .Concat(check.Unavailable.Select(x => x.ToString())));
         var data = job.Data;

@@ -162,6 +162,7 @@ public sealed class SavedTextClassifierTests
         Assert.DoesNotContain("walrus", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("red red", text, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(SavedTrainingData.None, pipeline.TrainingData);
+        AssertForeseesTrainingData(SavedTrainingData.None, pipeline.TryGetSavedTrainingData, pipeline.Save);
     }
 
     // A word's place in the list is its column, so these are the ways in which a column can be wrong.
@@ -321,6 +322,7 @@ public sealed class SavedTextClassifierTests
         AssertNoBytes("UnknownStep. ", nested.Save);
         Assert.Throws<ArgumentNullException>("destination", () => nested.Save(null!));
         Assert.Throws<NotSupportedException>(() => nested.TrainingData);
+        AssertHasNoSavedForm(nested.TryGetSavedTrainingData);
 
         static void AssertNotSaved(string start, FittedTextClassificationPipeline<LogisticClassificationModel> pipeline) =>
             AssertNoBytes(start, pipeline.Save);

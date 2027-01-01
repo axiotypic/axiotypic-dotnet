@@ -68,6 +68,7 @@ public sealed class SavedMulticlassClassifierTests
         var pipeline = SmallPipeline();
         Assert.Equal(expected, Save(pipeline.Save));
         Assert.Equal(SavedTrainingData.None, pipeline.TrainingData);
+        AssertForeseesTrainingData(SavedTrainingData.None, pipeline.TryGetSavedTrainingData, pipeline.Save);
 
         var loaded = LoadPipeline<MultinomialLogisticClassificationModel>(expected);
         Assert.Equal([10, 20], loaded.Standardizer.Means.ToArray());
@@ -222,9 +223,14 @@ public sealed class SavedMulticlassClassifierTests
             cancellationToken: Token);
         AssertNotSaved("UnknownStep. The model 'DistanceModel' has no saved form.", own.Save);
         Assert.Throws<NotSupportedException>(() => own.TrainingData);
+        AssertHasNoSavedForm(own.TryGetSavedTrainingData);
         var nested = start.Then(start.Then(Classifiers.MultinomialLogistic(s_classes, 1))).Fit(Dense(1, 2, 3, 5, 0, 1), y,
             cancellationToken: Token);
         AssertNotSaved("UnknownStep. ", nested.Save);
+        AssertHasNoSavedForm(nested.TryGetSavedTrainingData);
+        var oneVersusRest = start.Then(Classifiers.OneVersusRest(s_classes, Classifiers.Logistic(1)))
+            .Fit(Dense(1, 2, 3, 5, 0, 1), y, cancellationToken: Token);
+        AssertHasNoSavedForm(oneVersusRest.TryGetSavedTrainingData);
         AssertNotSaved("DimensionMismatch. ",
             new FittedMulticlassClassificationPipeline<MultinomialLogisticClassificationModel>(new([1], [1], null, null),
                 SmallModel()).Save);

@@ -80,7 +80,7 @@ public sealed class DataViewBatchReader : IDisposable
         FeatureCount = FeatureReader.CheckWidth(featureColumn);
         if (model is not null)
         {
-            DataViews.CheckWidth(model, FeatureCount, features);
+            DataViews.CheckFeatures(model, featureColumn);
         }
 
         List<DataViewSchema.Column> active = [featureColumn];

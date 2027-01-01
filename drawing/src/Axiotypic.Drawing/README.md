@@ -24,7 +24,7 @@ var path = Washer(new PointD(0, 0), 10, 4);
 var bounds = path.Bounds; // x -10, y -10, width 20, height 20
 
 // Turn it a quarter clockwise, then move it.
-var place = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(50, 20));
+var place = Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(50, 20));
 var start = place.Transform(path.Points[0]); // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
@@ -41,9 +41,21 @@ let path = washer (PointD(0., 0.)) 10. 4.
 let bounds = path.Bounds // x -10, y -10, width 20, height 20
 
 // Turn it a quarter clockwise, then move it.
-let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
+let place = Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(50., 20.))
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
+
+Up to version 0.27.0, the methods that create a transform had other names. Update all Axiotypic packages to the same
+version, even if your code never calls these methods. Some of the other packages call the old names in version 0.27.0, so
+they fail with a newer version of this one. Then rename each call in C# and F#, and rebuild your code. The arguments and
+results are the same.
+
+| Up to 0.27.0 | Now |
+| --- | --- |
+| `Affine2D.Translation(x, y)` | `Affine2D.CreateTranslation(x, y)` |
+| `Affine2D.Scaling(factor)` | `Affine2D.CreateScale(factor)` |
+| `Affine2D.Scaling(x, y)` | `Affine2D.CreateScale(x, y)` |
+| `Affine2D.RotationDegrees(degrees)` | `Affine2D.CreateRotationDegrees(degrees)` |
 
 ## Arrange rectangles
 
@@ -95,8 +107,11 @@ let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.)) // x 60, y 3
   which is `null` in C#. It never returns a rectangle without an area.
 - **No width or no height.** Such a rectangle contains no point and overlaps nothing, even inside another. `Union` still
   reaches out to it, and `default(RectD)` is a point at the origin.
-- **Rounding.** All comparisons are exact. A union or an overlap never loses an edge, but rounding can make it larger by
-  one step of a double.
+- **Rounding.** All comparisons are exact. A union or an overlap never loses an edge. Where its edges are those of one
+  input, it takes that input's width or height unchanged. Otherwise it finds a new length from two edges, and rounding can
+  make that one step of a double too long. The step depends on the length. If a rectangle starts far from zero and ends
+  near it, its right or bottom edge can move by a whole unit or more. The result of `Intersect(a, b)` can then reach past
+  `a`, so `a` may not contain it, and it can overlap a rectangle that `a` only touches.
 
 ## Choose a color
 
@@ -153,7 +168,7 @@ var chart = builder.Build();
 
 var page = new PictureBuilder(new SizeD(260, 200));
 page.DrawPicture(chart, Affine2D.Identity);
-page.DrawPicture(chart, Affine2D.Scaling(2).Then(Affine2D.Translation(100, 0)), new RectD(0, 0, 50, 100));
+page.DrawPicture(chart, Affine2D.CreateScale(2).Then(Affine2D.CreateTranslation(100, 0)), new RectD(0, 0, 50, 100));
 var ink = page.Build().InkBounds; // x 4, y 16.5, width 196, height 165.5
 ```
 
@@ -175,7 +190,7 @@ let chart = builder.Build()
 
 let page = PictureBuilder(SizeD(260., 200.))
 page.DrawPicture(chart, Affine2D.Identity)
-page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)), RectD(0., 0., 50., 100.))
+page.DrawPicture(chart, Affine2D.CreateScale(2.).Then(Affine2D.CreateTranslation(100., 0.)), RectD(0., 0., 50., 100.))
 let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 ```
 

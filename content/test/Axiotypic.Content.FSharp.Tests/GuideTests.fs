@@ -55,6 +55,8 @@ let ``The guide shows what each F# example writes`` () =
                 formatAType
                 addToAType
                 combineAFormatterAndACulture
+                addAFormat
+                describeAgain
             ] do
             assertShown "text" (written example)
 
@@ -73,7 +75,9 @@ let ``The guide shows what each F# example writes`` () =
             assertShown fence (written model)
 
         assertShown "markdown" (written writeACallout)
+        assertShown "markdown" (written keepStyles)
         assertShown "html" (written writeMarkup)
+        assertShown "html" (written (fun console -> console.Out.Write(display trial)))
 
         let path = Path.GetFullPath "figures/response-by-dose.html"
         assertShown "text" ((written showAFigure).Replace(path, "/home/ann/figures/response-by-dose.html"))
@@ -84,6 +88,9 @@ let ``The guide shows what each F# example writes`` () =
         saveImages ()
         assertShown "markdown" (File.ReadAllText("docs/report.md").ReplaceLineEndings "\n")
         Assert.StartsWith("<svg ", File.ReadAllText "docs/images/response-by-dose.svg")
+
+        showAParagraph ()
+        assertShown "markdown" (File.ReadAllText("progress.md").ReplaceLineEndings "\n")
 
         savePngImages ()
         assertShown "markdown" (File.ReadAllText("report.qmd").ReplaceLineEndings "\n")

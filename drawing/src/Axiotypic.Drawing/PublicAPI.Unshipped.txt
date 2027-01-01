@@ -1,4 +1,8 @@
 #nullable enable
+*REMOVED*static Axiotypic.Drawing.Affine2D.RotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
+*REMOVED*static Axiotypic.Drawing.Affine2D.Scaling(double factor) -> Axiotypic.Drawing.Affine2D
+*REMOVED*static Axiotypic.Drawing.Affine2D.Scaling(double x, double y) -> Axiotypic.Drawing.Affine2D
+*REMOVED*static Axiotypic.Drawing.Affine2D.Translation(double x, double y) -> Axiotypic.Drawing.Affine2D
 abstract Axiotypic.Drawing.PictureSink.BeginPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD? clip) -> bool
 abstract Axiotypic.Drawing.PictureSink.DrawPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Pen! pen) -> void
 abstract Axiotypic.Drawing.PictureSink.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, Axiotypic.Drawing.Rgba32? fill, Axiotypic.Drawing.Pen? outline) -> void
@@ -45,6 +49,10 @@ Axiotypic.Drawing.RectD.Size.get -> Axiotypic.Drawing.SizeD
 Axiotypic.Drawing.RectD.Top.get -> double
 Axiotypic.Drawing.Rgba32.ToHexString() -> string!
 override Axiotypic.Drawing.PathSegment.GetHashCode() -> int
+static Axiotypic.Drawing.Affine2D.CreateRotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateScale(double factor) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateScale(double x, double y) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateTranslation(double x, double y) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.PathSegment.operator !=(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool
 static Axiotypic.Drawing.PathSegment.operator ==(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool
 static Axiotypic.Drawing.RectD.Intersect(Axiotypic.Drawing.RectD first, Axiotypic.Drawing.RectD second) -> Axiotypic.Drawing.RectD?

@@ -180,7 +180,7 @@ public sealed class WeeklyBenchmarkTests
             workflow_runs = items.Select(i => new { id = i.Run, head_sha = i.Commit, created_at = DateTimeOffset.UtcNow.AddDays(-i.DaysAgo) }),
         });
 
-    private static void DeleteRepository(DirectoryInfo directory)
+    internal static void DeleteRepository(DirectoryInfo directory)
     {
         // Git makes the files of its objects read-only, and Windows refuses to delete those.
         foreach (var file in directory.EnumerateFiles("*", SearchOption.AllDirectories))
@@ -191,7 +191,7 @@ public sealed class WeeklyBenchmarkTests
         directory.Delete(recursive: true);
     }
 
-    private static string Commit(string root, string file, int daysAgo)
+    internal static string Commit(string root, string file, int daysAgo)
     {
         var path = Path.Combine(root, file);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -202,7 +202,7 @@ public sealed class WeeklyBenchmarkTests
         return Machine.Output("git", "-C", root, "rev-parse", "HEAD")!;
     }
 
-    private static void Git(string root, string? date, params string[] arguments)
+    internal static void Git(string root, string? date, params string[] arguments)
     {
         var info = new System.Diagnostics.ProcessStartInfo("git", ["-C", root, .. arguments]) { UseShellExecute = false };
         if (date is not null)

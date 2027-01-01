@@ -127,8 +127,13 @@ for each `Covariance.Unstructured` term with two or more columns, the solver als
 close to 1 or -1. The group deviations there are 10 or 100 residual standard deviations, and the other terms stay small.
 A term with two or three columns has a point for each size and each combination of signs. This adds four searches for an
 intercept and a slope, and eight for an intercept and two slopes. More columns have too many combinations. The solver
-then uses only the one with equal signs, and those where one column after the first has the opposite sign. This adds two
-searches for each column, and the result can depend on the order of the rows.
+then chooses the better sign for each column in turn. It uses only this combination, and those where one column after
+the first has the opposite sign. This adds two searches for each column.
+
+The order of the rows does not change these points. But it changes the rounding of sums. In a few difficult models, a
+search is so sensitive to this that it ends at another maximum or at none. We fitted 1,500 difficult models with four or
+five correlated columns in four orders each. The log likelihood changed in one of them, and 52 gave a fit in only some
+of the orders. Neither happened in 400 ordinary models.
 
 The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
 the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never

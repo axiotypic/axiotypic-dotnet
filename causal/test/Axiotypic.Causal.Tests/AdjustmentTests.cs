@@ -138,7 +138,7 @@ public sealed class AdjustmentTests
         Assert.Equal(AdjustmentCode.OpenBackDoor, unadjusted.Code);
         Assert.Equal([prior], unadjusted.Variables);
         Assert.Equal([tutoring, prior, passed], unadjusted.Path);
-        Assert.Equal([(prior, tutoring), (prior, passed)], unadjusted.Arrows);
+        Assert.Equal([(prior, tutoring), (prior, passed)], unadjusted.Arrows.Select(arrow => (arrow.From, arrow.To)));
         Assert.True(question.CheckAdjustment(prior).Report.Passed);
         var choices = question.MinimalAdjustmentSets(1, Token);
         Assert.True(choices.HasAdjustmentSet);
@@ -149,7 +149,7 @@ public sealed class AdjustmentTests
         var blocked = Assert.Single(question.CheckAdjustment(prior, practice).Report.Diagnostics);
         Assert.Equal(AdjustmentCode.BlockedCausalPath, blocked.Code);
         Assert.Equal([tutoring, practice, passed], blocked.Path);
-        Assert.Equal([(tutoring, practice), (practice, passed)], blocked.Arrows);
+        Assert.Equal([(tutoring, practice), (practice, passed)], blocked.Arrows.Select(arrow => (arrow.From, arrow.To)));
         var selection = question.CheckAdjustment(prior, reply);
         Assert.Null(selection.Formula);
         Assert.Collection(selection.Report.Diagnostics,
@@ -162,7 +162,7 @@ public sealed class AdjustmentTests
             {
                 Assert.Equal(AdjustmentCode.OpenedCollider, item.Code);
                 Assert.Equal([tutoring, reply, passed], item.Path);
-                Assert.Equal([(tutoring, reply), (passed, reply)], item.Arrows);
+                Assert.Equal([(tutoring, reply), (passed, reply)], item.Arrows.Select(arrow => (arrow.From, arrow.To)));
                 Assert.Equal([reply], item.Trail!.OpeningRoute(reply));
             });
     }

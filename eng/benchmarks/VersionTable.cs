@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 
 namespace Axiotypic.Benchmarking;
 
@@ -46,8 +47,11 @@ internal static class VersionTable
     /// <param name="limit">The ratio of new to old above which a result is slower.</param>
     /// <param name="measure">Takes the measures of a row.</param>
     /// <param name="output">Where the table goes.</param>
+    /// <param name="record">
+    /// Takes the results as rows of data, or null. The table rounds them, and leaves out the ratio of each pair.
+    /// </param>
     internal static int Write((string Old, string New) commits, string row, string[] columns, IEnumerable<string> names, string[] parts,
-        int pairs, double limit, Measurement measure, TextWriter output)
+        int pairs, double limit, Measurement measure, TextWriter output, Action<JsonObject>? record = null)
     {
         output.WriteLine($"### {commits.Old} and {commits.New}");
         output.WriteLine();
@@ -60,7 +64,7 @@ internal static class VersionTable
         List<string> slower = [], incomparable = [];
         foreach (var name in names)
         {
-            Ratios[]? ratios;
+            Ratios[]? ratios, again = null;
             Judgment?[] first, second;
             try
             {
@@ -68,20 +72,31 @@ internal static class VersionTable
                 if (ratios is null)
                 {
                     output.WriteLine($"| {name} | new |{Empty()}");
+                    record?.Invoke(new() { ["kind"] = "new", ["name"] = name });
                     continue;
                 }
 
                 first = Judge(ratios);
                 string[] slow = [.. ratios.Zip(first).Where(p => p.First.CanFail && p.Second?.Verdict == Verdict.Slower)
                     .Select(p => p.First.Part).Distinct()];
-                second = slow is [] ? new Judgment?[first.Length] : Judge(measure(name, slow, pairs)!);
+                second = new Judgment?[first.Length];
+                if (slow is not [])
+                {
+                    again = measure(name, slow, pairs)!;
+                    second = Judge(again);
+                }
             }
             catch (InvalidDataException error)
             {
                 incomparable.Add($"{name} ({error.Message})");
                 output.WriteLine($"| {name} | failed |{Empty()}");
+                record?.Invoke(Incomparable(name, error.Message));
                 continue;
             }
+
+            // Only now, because the second round can show that the versions do not compare. Then the first says nothing.
+            Record(name, ratios, 1);
+            Record(name, again ?? [], 2);
 
             var cells = new string[ratios.Length];
             for (var i = 0; i < cells.Length; i++)
@@ -120,8 +135,29 @@ internal static class VersionTable
 
         string Empty() => string.Concat(columns.Skip(1).Select(_ => " |"));
 
+        void Record(string name, Ratios[] ratios, int round)
+        {
+            foreach (var ratio in ratios.Where(r => r.Values.Count > 0))
+            {
+                record?.Invoke(new()
+                {
+                    ["kind"] = "ratio",
+                    ["name"] = name,
+                    ["part"] = ratio.Part,
+                    ["measure"] = ratio.Measure,
+                    ["round"] = round,
+                    ["canFail"] = ratio.CanFail,
+                    ["ratios"] = new JsonArray([.. ratio.Values.Select(v => JsonValue.Create(v))]),
+                });
+            }
+        }
+
         Judgment?[] Judge(Ratios[] ratios) => [.. ratios.Select(r => r.Values.Count == 0 ? null : Judgment.Of(r.Values, limit))];
     }
+
+    /// <summary>The row of data for a case that could not be compared, or for all of them when the name is null.</summary>
+    internal static JsonObject Incomparable(string? name, string reason) =>
+        new() { ["kind"] = "incomparable", ["name"] = name, ["reason"] = reason };
 
     /// <summary>
     /// Says that nothing could be compared, because the timing code of this checkout does not build with the older library.

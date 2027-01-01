@@ -33,9 +33,16 @@ internal static class SparsePipelineFormat
     public static SavedFormat FormatOf(SavedFormat[] formats, FittedWordCounter words, FittedWordWeighter? weighter) =>
         formats[weighter is not null ? 2 : words.IncludesPairs ? 1 : 0];
 
-    public static SavedTrainingData TrainingDataOf(ISparseRegressionModel model) => model is SparseRidgeRegressionModel
-        ? SavedTrainingData.None
-        : throw SavedFileError.Save(SavedFileError.UnknownStep, $"The model '{model.GetType().Name}' has no saved form.");
+    public static SavedTrainingData TrainingDataOf(ISparseRegressionModel model) => TryGetTrainingData(model, out var value)
+        ? value
+        : throw PipelineFormat.NoSavedForm(model);
+
+    /// <summary>Gets what a file keeps from the training rows, or returns false if the model has no saved form.</summary>
+    public static bool TryGetTrainingData(ISparseRegressionModel model, out SavedTrainingData value)
+    {
+        value = SavedTrainingData.None;
+        return model is SparseRidgeRegressionModel;
+    }
 
     /// <param name="destination">Receives nothing until every check has passed.</param>
     /// <param name="scaler">The step before the model, or null for a model alone.</param>

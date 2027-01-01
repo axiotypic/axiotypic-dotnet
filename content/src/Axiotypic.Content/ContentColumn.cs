@@ -35,7 +35,8 @@ public sealed class ContentColumn<TRow>
     /// The format of the numbers or dates, such as <c>F2</c>. If it is <see langword="null"/> or empty, a value goes to the
     /// <see cref="ContentOptions.Formatters"/>, and a floating-point number follows <see cref="ContentOptions.MaxDigits"/> only if
     /// no formatter fits it. Any other format comes before both for a number or a date, and the table has no note about rounding
-    /// it.
+    /// it. An <see cref="ICustomFormatter"/> in the <see cref="ContentOptions.FormatProvider"/> can use a format for any value
+    /// that does not describe itself.
     /// </summary>
     public string? Format { get; init; }
 }
