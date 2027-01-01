@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Causal;
 
 /// <summary>An arrow of a graph, from a cause to a direct effect.</summary>
@@ -49,6 +51,7 @@ public sealed record DagArrow
             arrows[i] = isForward(a, b) ? new(a, b) : new(b, a);
         }
 
-        return Array.AsReadOnly(arrows);
+        // Array.AsReadOnly would give a caller the array itself, through ICollection.SyncRoot.
+        return ImmutableCollectionsMarshal.AsImmutableArray(arrows);
     }
 }

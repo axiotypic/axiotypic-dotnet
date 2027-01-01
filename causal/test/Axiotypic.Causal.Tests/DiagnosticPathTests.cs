@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.Testing;
@@ -81,12 +82,19 @@ public sealed class DiagnosticPathTests
             Refuses(arrows());
         }
 
+        Refuses(Chain(4, turn: 0).Arrows);
+
         static void Refuses<T>(IReadOnlyList<T> list)
         {
             Assert.IsNotType<T[]>(list);
             Assert.IsNotType<List<T>>(list);
             var writable = Assert.IsType<IList<T>>(list, exactMatch: false);
             Assert.Throws<NotSupportedException>(() => writable[0] = writable[1]);
+
+            // Some read-only wrappers give out the array behind them as the object to lock. A list can also refuse to give one.
+            object? root = null;
+            _ = Record.Exception(() => root = ((ICollection)list).SyncRoot);
+            Assert.False(root is T[] or List<T>, "SyncRoot gives a caller storage that it can change.");
         }
     }
 
