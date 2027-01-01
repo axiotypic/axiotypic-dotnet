@@ -19,6 +19,13 @@ namespace Axiotypic.CommandLine;
 /// error while reporting a problem leaves the exit code unchanged.
 /// </para>
 /// <para>
+/// After a cancellation, an error writer that blocks cannot hold up the result. The last message has one second to be
+/// written once the command has ended or <see cref="CancellationTimeout"/> has passed. The run then returns without it and
+/// starts no other write. The second begins when the runner's thread for its messages runs, so a busy computer does not
+/// lose the message. A write that the writer has already begun cannot be stopped, so it can still end after the run.
+/// Without a cancellation the run waits for the writer.
+/// </para>
+/// <para>
 /// Ctrl+C and a termination signal cancel the token of a command that has one. They end the process at once if the
 /// command's action is synchronous, because such an action gets no token, and while an option's action runs before the
 /// command, because System.CommandLine does not handle signals yet.
@@ -50,7 +57,7 @@ public sealed class CommandLineRunner
     /// <summary>The exit code when a command throws an exception.</summary>
     public required int FailureExitCode { get; init; }
 
-    /// <summary>The exit code when the user, or the caller's token, canceled a command that had not ended.</summary>
+    /// <summary>The exit code when the user, or the caller's token, canceled a command that had not started or not ended.</summary>
     public required int CancellationExitCode { get; init; }
 
     /// <summary>
@@ -91,6 +98,7 @@ public sealed class CommandLineRunner
     /// <see cref="Timeout.InfiniteTimeSpan"/> sets no limit.
     /// </summary>
     /// <remarks>
+    /// The run can take up to a second more, if the error writer blocks its last message.
     /// If a command runs other programs, give it longer than they have to end. Otherwise it cannot say which of them is
     /// still running.
     /// </remarks>
@@ -113,6 +121,9 @@ public sealed class CommandLineRunner
 
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    /// <summary>Starts the thread that writes the runner's own messages after a cancellation.</summary>
+    internal Action<Thread> StartThread { get; init; } = static thread => thread.UnsafeStart();
+
     /// <summary>
     /// Whether an argument such as <c>@file</c> stands for the arguments in that file. The default is
     /// <see langword="false"/>, so an argument that starts with <c>@</c> stays as it is.
@@ -133,8 +144,9 @@ public sealed class CommandLineRunner
     /// </remarks>
     /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
     /// <param name="cancellationToken">
-    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command,
-    /// and the command then does not start.
+    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command.
+    /// The command does not start if the token is canceled before the run, while the arguments are read or during such an
+    /// action. If it is canceled before the run, the arguments are not read either.
     /// </param>
     /// <returns>The exit code.</returns>
     public Task<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken) =>
@@ -145,8 +157,9 @@ public sealed class CommandLineRunner
     /// <param name="output">Gets what the command writes as its output.</param>
     /// <param name="error">Gets the errors.</param>
     /// <param name="cancellationToken">
-    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command,
-    /// and the command then does not start.
+    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command.
+    /// The command does not start if the token is canceled before the run, while the arguments are read or during such an
+    /// action. If it is canceled before the run, the arguments are not read either.
     /// </param>
     /// <returns>The exit code.</returns>
     public async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
@@ -165,11 +178,13 @@ public sealed class CommandLineRunner
             ProcessTerminationTimeout = Timeout.InfiniteTimeSpan,
             CancellationTimeout = CancellationTimeout,
             Clock = Clock,
+            StartThread = StartThread,
             CallerToken = cancellationToken,
         };
         ParseResult? parsed = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ObservedAction.Observe(_root);
             var configuration = new ParserConfiguration();
             if (!AllowsResponseFiles)
@@ -177,7 +192,7 @@ public sealed class CommandLineRunner
                 configuration.ResponseFileTokenReplacer = null;
             }
 
-            var result = CommandTree.Parse(_root, args, configuration);
+            var (result, validatorFailed) = CommandTree.Parse(_root, args, configuration);
             if (result.Errors.Count > 0)
             {
                 await WriteErrorAsync(errors, string.Join(Environment.NewLine, result.Errors.Select(problem => problem.Message))).ConfigureAwait(false);
@@ -190,6 +205,9 @@ public sealed class CommandLineRunner
             }
 
             parsed = result;
+            run.SkipsPrecedingActions = validatorFailed;
+            // A validator can take time, and the caller can cancel meanwhile.
+            cancellationToken.ThrowIfCancellationRequested();
             var invocation = run.InvokeAsync(parsed);
             run.HasTask.SetResult();
             await Task.WhenAny(invocation, run.IsOver.Task).ConfigureAwait(false);
@@ -205,29 +223,28 @@ public sealed class CommandLineRunner
                 return await (run.HasSignal ? run.Command! : invocation).ConfigureAwait(false);
             }
 
-            run.StopProgress(finished: true);
-            await WriteErrorAsync(errors, "Canceled before the command had ended.").ConfigureAwait(false);
+            await run.EndAsync("Canceled before the command had ended.").ConfigureAwait(false);
             return CancellationExitCode;
         }
         catch (OperationCanceledException exception) when (run.Token.IsCancellationRequested || cancellationToken.IsCancellationRequested)
         {
-            run.StopProgress(finished: true);
-            await WriteErrorAsync(errors, IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
+            run.RequestStop();
+            await run.EndAsync(IsExpected(exception) ? exception.Message : "Canceled.").ConfigureAwait(false);
             return CancellationExitCode;
         }
 #pragma warning disable CA1031 // The process boundary: whatever escaped, the run failed.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
-            run.StopProgress(finished: true);
+            run.RequestStop();
             var message = exception is ConfirmationRequiredException || IsExpected(exception) ? exception.Message
                 : $"{_root.HelpName ?? _root.Name} failed: {(parsed is { } && ShowsStackTrace(parsed) ? exception : $"{exception.GetType().Name}: {exception.Message}")}";
-            await WriteErrorAsync(errors, message).ConfigureAwait(false);
+            await run.EndAsync(message).ConfigureAwait(false);
             return FailureExitCode;
         }
         finally
         {
-            run.StopProgress(finished: true);
+            await run.EndAsync().ConfigureAwait(false);
         }
     }
 
@@ -249,7 +266,7 @@ public sealed class CommandLineRunner
         return output.ToString().TrimEnd('\r', '\n');
     }
 
-    internal static async Task WriteErrorAsync(TextWriter error, string message)
+    private static async Task WriteErrorAsync(TextWriter error, string message)
     {
         try
         {

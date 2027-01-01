@@ -15,6 +15,11 @@ namespace Axiotypic.Content;
 /// as one. In a GitHub comment, an issue number can still become a link.
 /// </para>
 /// <para>
+/// <b>Equations</b> become TeX between dollar signs, <c>$...$</c> in a sentence and <c>$$...$$</c> on their own line. GitHub does
+/// not draw an equation inside a link, and shows its TeX. No command for <c>$</c>, <c>%</c>, <c>&amp;</c> or <c>#</c> works in
+/// every reader of Markdown, so text in an equation gets a similar sign.
+/// </para>
+/// <para>
 /// <b>Images</b> become files in the directory of <see cref="Images"/>. Without one, an image shows its title and description.
 /// </para>
 /// <para>
@@ -66,7 +71,8 @@ public sealed class MarkdownContentWriter : ContentWriter
 
     /// <summary>
     /// Saves a Markdown document to a file. The file, and each image, takes the place of any old one only after
-    /// <paramref name="write"/> returns. If something fails before then, the old files stay as they were.
+    /// <paramref name="write"/> returns. If something fails before then, the old files stay as they were. If a file cannot take its
+    /// place, the old document and its images come back.
     /// </summary>
     /// <param name="path">The file, in a directory that exists.</param>
     /// <param name="write">Writes the document. The writer is of no use after it returns.</param>
@@ -74,8 +80,20 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
     /// <param name="callouts">The form of each note and warning.</param>
     /// <remarks>
+    /// <para>
     /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
     /// old one.
+    /// </para>
+    /// <para>
+    /// The images take their places one at a time, and the document takes its place last. Someone who reads the old document at that
+    /// moment can see a new image in it, or find one missing. If the program is stopped from outside then, the old document stays
+    /// like that. To avoid both, give each run a new directory in <paramref name="images"/>. An old image that cannot come back
+    /// after an error stays beside its place, under a name that ends in <c>.tmp</c>.
+    /// </para>
+    /// <para>
+    /// Finish one save before you start another with the same directory of images, in this program or in any other. If two overlap
+    /// and one fails, it can bring back old images over those of the other. A new directory for each run avoids that too.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
@@ -109,6 +127,7 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// <param name="write">Writes the document. The writer is of no use after it returns.</param>
     /// <param name="images">Where the images go.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <param name="callouts">The form of each note and warning.</param>
     /// <returns>
     /// The path of each image file, in the order of the document. A path starts with <see cref="ImageFolder.Directory"/> as you gave
     /// it, so it equals the one from <see cref="System.IO.Directory.GetFiles(string)"/> for that directory. It is empty if the
@@ -118,14 +137,23 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// This never deletes a file. The paths do not include a file that only a <see cref="RawBlock"/> links to.
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
     /// <exception cref="IOException">The directory does not exist, or a file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or a file cannot be replaced.</exception>
-    public static ImmutableArray<string> SaveWithImages(string path, Action<MarkdownContentWriter> write, ImageFolder images, ContentOptions? options = null)
+    public static ImmutableArray<string> SaveWithImages(
+        string path,
+        Action<MarkdownContentWriter> write,
+        ImageFolder images,
+        ContentOptions? options = null,
+        CalloutForm callouts = CalloutForm.Quotation)
     {
         ArgumentNullException.ThrowIfNull(images);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)callouts, (uint)CalloutForm.Quarto, nameof(callouts));
         MarkdownContentWriter? document = null;
         SavedDocument.Save(
-            path, write, (output, files) => document = new MarkdownContentWriter(output, options) { Images = images, Files = files });
+            path,
+            write,
+            (output, files) => document = new MarkdownContentWriter(output, options) { Images = images, Callouts = callouts, Files = files });
         return [.. (document?._files?.Names ?? []).Select(name => Path.Combine(images.Directory, name))];
     }
 
@@ -162,6 +190,10 @@ public sealed class MarkdownContentWriter : ContentWriter
             case CodeBlock code:
                 StartBlock();
                 WriteCode(code);
+                break;
+            case EquationBlock { Equation: var equation }:
+                StartBlock();
+                Output.WriteLine($"$${equation.ToMarkdown(Output.Encoding)}$$");
                 break;
             case CalloutBlock callout:
                 WriteCallout(callout);

@@ -192,7 +192,8 @@ let fit = model.Sample(NutsOptions(17UL))
 - **The inputs.** `Values` has one value per input, in order. Rows with the same input share one value, which the
   model evaluates once. `At` gives the same curve at other inputs, which need not be known in advance. An input
   outside the interval raises `ArgumentOutOfRangeException`, because the waves say nothing about the curve there.
-- **The mean.** The curve varies around zero. Add a level or a regression to it, as above.
+- **The mean.** The curve varies around zero. Add a level or a regression to it, as above. If the model then samples
+  slowly, [move the level and slope of the whole curve](#choose-the-level-and-slope-that-the-sampler-moves) instead.
 - **What the draws keep.** `trend.z` holds independent standard normals. `trend.coefficients` holds the multiplier of
   each wave, lowest frequency first. The `Dimension` of both holds the `Basis` and the `Kernel`, and stays with them
   through `Keep`, `Reweight`, `ReweightLogRatios`, `Resample` and updates. The draws do not hold the values at the
@@ -248,9 +249,160 @@ accept, choose the basis again with a wider range of length scales, and fit agai
   uncertainty is too small. More functions do not correct that.
 - **More than you need.** The result does not suffer, but each function adds a parameter and time.
 
+### Choose the level and slope that the sampler moves
+
+This is a new example, apart from the recovery data above. A growth model often adds a curve to a level and a slope. The
+curve can take up a level and a slope of its own. The data then fix the sum well, but not the level and the slope alone,
+and the sampler needs many short steps.
+
+You can sample the level and slope of the whole curve instead. Fit a straight line to the curve at the rows by least
+squares, and move the two priors by its level and its slope. The model and its posterior stay the same.
+
+```csharp
+double[] month = [.. Enumerable.Range(0, 25).Select(i => i / 2.0)];
+double[] weight = [3.4, 4.1, 4.7, 5.3, 5.9, 6.3, 6.8, 6.9, 7.4, 7.6, 7.9, 8.2, 8.4, 8.7,
+    8.8, 9.2, 9.2, 9.1, 9.4, 9.4, 9.6, 9.8, 9.8, 9.7, 10];
+
+var growth = new Model();
+var length = growth.Parameter("length", new InverseGamma(shape: 17, scale: 78));
+var sd = growth.Parameter("sd", new HalfNormal(1));
+var noise = growth.Parameter("noise", new HalfNormal(0.2));
+var basis = HilbertSpaceBasis.ForLengthScales(smallestInput: 0, largestInput: 12,
+    shortestLengthScale: 3, longestLengthScale: 7.8);
+var trend = growth.ApproximateGaussianProcess("trend", month, basis, lengthScale: length, variance: sd * sd);
+
+// The priors are level ~ Normal(3.5, 1) and slope ~ Normal(0.5, 0.3).
+var line = LineThrough(month, trend.Values);
+var wholeLevel = growth.Parameter("whole level", new Normal(3.5 + line.Level, 1));
+var wholeSlope = growth.Parameter("whole slope", new Normal(0.5 + line.Slope, 0.3));
+var level = growth.Deterministic("level", wholeLevel - line.Level);
+var slope = growth.Deterministic("slope", wholeSlope - line.Slope);
+growth.Observe("weight", new Normal(level + (slope * month) + trend.Values, noise), weight);
+
+double[] later = [3.25, 6.25, 12];
+growth.Deterministic("expected", level + (slope * later) + trend.At(later));
+var growthFit = growth.Sample(new NutsOptions(7));
+
+// The straight line that fits the curve best at the rows: its value at zero and its slope.
+static (Expr Level, Expr Slope) LineThrough(double[] x, Expr curve)
+{
+    var center = x.Average();
+    var spread = x.Sum(value => (value - center) * (value - center));
+    double[] weights = [.. x.Select(value => (value - center) / spread)];
+    var slope = Functions.Sum(curve * weights);
+    return ((Functions.Sum(curve) / x.Length) - (center * slope), slope);
+}
+```
+
+```fsharp
+let month = Array.init 25 (fun i -> float i / 2.)
+let weight =
+    [|
+        3.4; 4.1; 4.7; 5.3; 5.9; 6.3; 6.8; 6.9; 7.4; 7.6; 7.9; 8.2; 8.4; 8.7; 8.8; 9.2; 9.2; 9.1; 9.4; 9.4; 9.6; 9.8; 9.8
+        9.7; 10.
+    |]
+
+/// The straight line that fits the curve best at the rows: its value at zero and its slope.
+let lineThrough (x: float array) (curve: Expr) =
+    let center = Array.average x
+    let spread = x |> Array.sumBy (fun value -> (value - center) ** 2.)
+    let weights = x |> Array.map (fun value -> (value - center) / spread)
+    let slope = Functions.Sum(curve * weights)
+    Functions.Sum curve / float x.Length - center * slope, slope
+
+let basis =
+    HilbertSpaceBasis.ForLengthScales(
+        smallestInput = 0.,
+        largestInput = 12.,
+        shortestLengthScale = 3.,
+        longestLengthScale = 7.8
+    )
+
+let later = [| 3.25; 6.25; 12. |]
+let growth =
+    build (
+        bayes {
+            let! length = parameter "length" (InverseGamma(shape = 17., scale = 78.))
+            let! sd = parameter "sd" (HalfNormal 1.)
+            let! noise = parameter "noise" (HalfNormal 0.2)
+            let! trend = approximateGaussianProcess "trend" month basis length (sd * sd)
+
+            // The priors are level ~ Normal(3.5, 1) and slope ~ Normal(0.5, 0.3).
+            let lineLevel, lineSlope = lineThrough month trend.Values
+            let levelMean, slopeMean = 3.5 + lineLevel, 0.5 + lineSlope
+            let! wholeLevel = parameter "whole level" (Normal(levelMean, 1.))
+            let! wholeSlope = parameter "whole slope" (Normal(slopeMean, 0.3))
+            let! level = deterministic "level" (wholeLevel - lineLevel)
+            let! slope = deterministic "slope" (wholeSlope - lineSlope)
+            let mean = level + slope * month + trend.Values
+            do! observeValues "weight" (Normal(mean, noise)) weight
+            let! _ = deterministic "expected" (level + slope * later + trend.At later)
+            return ()
+        }
+    )
+
+let growthFit = growth.Sample(NutsOptions(7UL))
+```
+
+**When to try it.** Try the form when the data fix the level and slope of the whole curve much more closely than the
+original ones. One fit tells you:
+
+```csharp
+double Sd(string name) => growthFit[name].Summary().StandardDeviation;
+var levelSpread = Sd("whole level") / Sd("level");
+var slopeSpread = Sd("whole slope") / Sd("slope");
+```
+
+```fsharp
+let sdOf (name: string) = growthFit[name].Summary().StandardDeviation
+let levelSpread = sdOf "whole level" / sdOf "level"
+let slopeSpread = sdOf "whole slope" / sdOf "slope"
+```
+
+Both are about 0.05 here. If both are at most 0.5, try this form. If either is well above 1, declare `level` and `slope`
+as the parameters. In between, either form can do. If you declare `level` and `slope`, record `level + line.Level` as
+`whole level` and `slope + line.Slope` as `whole slope`. Then either form gives the ratios.
+
+**Check the new fit, and keep one that passes.** A low ratio does not promise a better fit. In our
+[study](benchmarks/WholeCurve/README.md), the larger ratio was at most 0.5 for 148 datasets. The form with `level` and
+`slope` passed `CheckSampling` on 44 of them, and on 7 of those the new form failed with divergences. On the other 104,
+the new form passed 52 times. If your first fit passes and the new one fails, keep the first.
+
+We fitted both forms to simulated data, with 20 datasets for each model. A fit passed if `CheckSampling` found nothing
+wrong. The gain is the lowest effective sample size for each step of the sampler, against the other form. A step takes
+up to 40% longer in this form, most in the smallest models.
+
+| Data | Larger ratio | Passed, original values | Passed, whole curve | Gain |
+| --- | ---: | ---: | ---: | ---: |
+| 10 yes or no answers, narrow priors | 2.50 | 20 | 1 | 0.24 |
+| 10 yes or no answers | 1.16 | 20 | 20 | 0.88 |
+| 100 yes or no answers | 0.69 | 16 | 20 | 2.3 |
+| 100 measurements | 0.40 | 4 | 18 | 4.1 |
+| 1,000 measurements | 0.19 | 4 | 9 | 8.1 |
+| 300 measurements, a slowly bending curve | 0.16 | 1 | 10 | 29 |
+
+- **Few data can make it worse.** In the first row, the priors of the level and slope have a standard deviation of 0.2.
+  They then fix them more closely than the data fix the whole curve.
+- **It does not cure every problem.** If both forms fail, see [Convergence](Convergence.md).
+- **Report `level` and `slope`.** They are the values that your priors describe, in both forms. `whole level` and
+  `whole slope` belong to the line through the whole curve at the rows.
+- **Predictions use the original values.** Add `level` and `slope` times the new input to the curve, as `expected` does.
+  After the fit, `PredictCurve` gives the curve at other inputs. Never calculate the line from the new inputs. It
+  belongs to the rows of the fit.
+- **A level alone** needs only the average of the curve at the rows, `Functions.Sum(trend.Values) / month.Length`.
+- **Other priors.** A normal or Student t prior moves by its location. Most others have none. The model then needs a
+  [custom distribution](Custom-models.md) for the moved prior.
+- **A saved posterior.** To predict without the model, keep `level`, `slope` and `trend.coefficients`. After a reload, add
+  `level` and `slope` times the new input to `PredictCurve`. To predict with the model, declare it again in the form of
+  the fit, because the parameters have other names in the other form.
+
+The [C# tests][curve-guide-tests] and [F# tests][curve-guide-fsharp] compare the two forms. The
+[study](benchmarks/WholeCurve/README.md) has all the models and results.
+
 ### Predict and update from a fitted curve
 
-The draws hold all that the curve needs, so neither call below uses the model, the data or the length scale.
+Here `fit` is again the recovery example from [the start of this section](#fit-an-approximate-curve). It has a level and
+no slope. The draws hold all that the curve needs, so neither call below uses the model, the data or the length scale.
 
 ```csharp
 var curve = fit.PredictCurve("trend", [1, 3, 6])["trend"];
@@ -309,4 +461,6 @@ because the coefficients do not depend on them.
 
 [conditioning]: ../docs/gaussian-processes.md#exact-conditioning
 [curve-tests]: test/Axiotypic.Statistics.Bayesian.Tests/GaussianProcessTests.cs
+[curve-guide-tests]: test/Axiotypic.Statistics.Bayesian.Tests/CurveGuideTests.cs
+[curve-guide-fsharp]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/CurveGuideTests.fs
 [basis]: ../numerics/src/Axiotypic.Statistics.GaussianProcesses/HilbertSpaceBasis.cs

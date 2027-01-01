@@ -29,10 +29,7 @@ internal sealed class SamplingCapture
         _attempts[chain].Add(new(position, accepted ? StartStatus.Accepted
             : rejection.FiniteDensity ? StartStatus.NonfiniteGradient : StartStatus.NonfiniteDensity));
 
-    internal void Adapted(int chain, NutsWarmupResult warm) =>
-        _warmup[chain] = new(warm.InitialStepSize, warm.Trajectory.StepSize,
-            [.. warm.Trajectory.Integrator.InverseMass], warm.MassUpdates, warm.MeanAcceptance,
-            warm.Divergences, warm.MaximumDepthHits, warm.LeapfrogSteps);
+    internal void Adapted(int chain, WarmupRecord warm) => _warmup[chain] = warm;
 
     internal SamplingRecord Finish(NutsOptions options, bool succeeded)
     {
@@ -43,7 +40,8 @@ internal sealed class SamplingCapture
         }
 
         return new(new SamplingData(options, _workers, _coordinates, InferenceStreams.Scheme,
-            InferenceOperation.Fit, 0, 0, options.Chains, _supplied.IsEmpty ? SamplingData.Generated : SamplingData.Supplied,
+            InferenceOperation.Fit, 0, 0, options.Chains, _supplied.IsEmpty ? SamplingData.Generated
+                : _supplied.Any(NutsSampler.HasMissing) ? SamplingData.PartlySupplied : SamplingData.Supplied,
             _supplied, chains.MoveToImmutable(), succeeded));
     }
 }

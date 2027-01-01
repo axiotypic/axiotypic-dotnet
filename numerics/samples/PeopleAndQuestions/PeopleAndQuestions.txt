@@ -1,0 +1,4 @@
+Standard deviation between people, Laplace: 1.05
+Standard deviation between people, quadrature: 1.44
+Standard error of the easy question, Curvature: 0.78
+Standard error of the easy question, KnownVariances: 0.64

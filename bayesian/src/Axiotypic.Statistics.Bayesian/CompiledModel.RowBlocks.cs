@@ -249,6 +249,12 @@ public sealed partial class CompiledModel
                 AddShared(total, workspace.AsSpan(size, size));
                 return sum;
             }
+            catch (AggregateException error) when (error.InnerExceptions.All(inner => inner is ArithmeticException))
+            {
+                // A check failed. Which rows the workers reached first depends on their timing, and an earlier part can have
+                // a value that rejects the position instead. Let one worker decide, so that the outcome is always the same.
+                return Evaluate(workspace.AsSpan(0, size), workspace.AsSpan(size, size), workspace.AsSpan(2 * size));
+            }
             finally
             {
                 ArrayPool<double>.Shared.Return(results);
@@ -354,6 +360,8 @@ public sealed partial class CompiledModel
             Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData =>
                 node.Right!.Length == 2,
             Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
+            // The check copies the terms, so it is worth a block only with the operation that gives them.
+            Operation.LogProbability => CanSplit(node.Left!),
             // Parameters, fitted values and constants are already in memory, so a copy would gain nothing.
             _ => false,
         };

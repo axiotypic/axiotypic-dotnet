@@ -17,23 +17,35 @@ namespace Axiotypic.Plot;
 internal sealed record LegendEntry(
     PreparedLayer Layer, bool Fills, PreparedLayer? Patterned, PreparedLayer? Lined, PreparedLayer? Pointed)
 {
-    /// <summary>Gets the width that the sample needs. A line beside a large marker shows as much of its dashes as a line alone.</summary>
-    public double MinimumWidth => PanelPainter.SampleWidth + (2 * HiddenHalf);
+    /// <summary>Gets the width that the sample needs to show its dashes outside the marker.</summary>
+    public double MinimumWidth =>
+        Math.Max(PanelPainter.SampleWidth, Lined is null ? 0 : PanelPainter.DashSpan(Lined)) + (2 * HiddenHalf);
 
-    /// <summary>Gets how much of the line, on each side of the middle, a marker above the default size covers with its outline.</summary>
-    /// <remarks>The sample leaves this part out of the dashes. A smaller marker covers the middle of an unbroken line instead.</remarks>
-    public double HiddenHalf => Lined is not null && Pointed is not null && PanelPainter.MarkerSize(Pointed) > Marker.DefaultDiameter
+    /// <summary>
+    /// Gets how much of the line, on each side of the middle, the sample leaves out because a marker and its outline cover it.
+    /// </summary>
+    /// <remarks>A solid line has no dashes to hide. A marker up to the default size covers the middle of an unbroken one.</remarks>
+    public double HiddenHalf => Lined is not null && Pointed is not null
+        && (PanelPainter.Dashes(Lined) != LineDashes.Solid || PanelPainter.MarkerSize(Pointed) > Marker.DefaultDiameter)
         ? PanelPainter.Symbol(Pointed).HalfWidth + Marker.OutlineWidth
         : 0;
 
-    // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
+    /// <summary>Gets the height of the strip that a fill leaves clear for a line of its own color, or zero without both.</summary>
+    /// <remarks>On the fill, the line would be hard to see and its gaps would not show.</remarks>
+    public double StripHeight => Fills && Lined is not null ? Lined.Style.LineWidth + (2 * Marker.OutlineWidth) : 0;
+
+    /// <summary>Gets the height of the fill above the strip, and of the fill below it. A pattern needs more to be recognized.</summary>
+    public double FillHeight => Patterned is not null && PanelPainter.Pattern(Patterned) != FillPattern.Plain ? 5 : 2.5;
+
+    // A fill without a line shrinks with the row. A line keeps its stroke width and a marker keeps its outline.
     public double MinimumHeight => Math.Max(
-        Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)), Lined?.Style.LineWidth ?? 0);
+        Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)),
+        StripHeight > 0 ? StripHeight + (2 * FillHeight) : Lined?.Style.LineWidth ?? 0);
 
     /// <summary>Joins the titled layers of a series that look the same wherever two of them have the same kind of ink.</summary>
     /// <remarks>
-    /// A line has no marker and points have no dashes, so a choice of one cannot part them. A layer joins the first entry that it
-    /// agrees with.
+    /// A line has no marker and points have no dashes or line width, so a choice of one cannot part them. A layer joins the first
+    /// entry that it agrees with.
     /// </remarks>
     public static ImmutableArray<LegendEntry> Group(ImmutableArray<PreparedLayer> layers)
     {
@@ -41,7 +53,7 @@ internal sealed record LegendEntry(
         var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
         foreach (var layer in layers)
         {
-            if (string.IsNullOrWhiteSpace(layer.Title))
+            if (string.IsNullOrWhiteSpace(layer.Title) || layer.Kind == MarkKind.Text)
             {
                 continue;
             }
@@ -82,7 +94,8 @@ internal sealed record LegendEntry(
     private bool Agrees(LegendEntry other)
     {
         return (Patterned is null || other.Patterned is null || PanelPainter.Pattern(Patterned) == PanelPainter.Pattern(other.Patterned))
-            && (Lined is null || other.Lined is null || PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined))
+            && (Lined is null || other.Lined is null
+                || (PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined) && Lined.Style.LineWidth == other.Lined.Style.LineWidth))
             && (Pointed is null || other.Pointed is null
                 || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
                     && PanelPainter.MarkerSize(Pointed) == PanelPainter.MarkerSize(other.Pointed)));
@@ -121,11 +134,14 @@ internal static partial class PanelPainter
         ImmutableArray<Tick> xTicks,
         ImmutableArray<Tick> yTicks,
         double tickLength,
-        PlotTheme theme,
+        FigureStyle style,
+        Rgba32 page,
+        Action<PictureBuilder, string, Rgba32> drawTexts,
         CancellationToken cancellationToken)
     {
+        var theme = style.Theme;
         var builder = new PictureBuilder(size);
-        builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
+        builder.FillRectangle(new(0, 0, size.Width, size.Height), page);
         PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
         builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
 
@@ -138,7 +154,11 @@ internal static partial class PanelPainter
                 continue;
             }
 
-            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
+            if (layer.Kind == MarkKind.Text)
+            {
+                drawTexts(builder, layer.Key, color);
+            }
+            else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
             {
                 var vertical = layer.Kind == MarkKind.RuleX;
                 var scale = vertical ? x : y;
@@ -151,7 +171,7 @@ internal static partial class PanelPainter
             }
             else if (x is not null && y is not null)
             {
-                Paint(builder, layer, area, x, y, color, theme, cancellationToken);
+                Paint(builder, layer, area, x, y, color, style, cancellationToken);
             }
         }
 
@@ -183,12 +203,32 @@ internal static partial class PanelPainter
 
     public static FillPattern Pattern(LayerStyle style, int? series) => style.Pattern ?? (FillPattern)Style(series);
 
+    /// <summary>Gets the page color of a theme, for a figure without a color of its own.</summary>
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
+
+    /// <summary>Gets the color to paint the page with. It can be translucent, and a transparent one paints nothing.</summary>
+    internal static Rgba32 Page(FigureStyle style) =>
+        style.Background is { } color ? new(color.R, color.G, color.B, color.A) : Background(style.Theme);
+
+    /// <summary>Gets the color of the edges that separate a mark from what is behind it, such as the outline of a marker.</summary>
+    /// <remarks>
+    /// It is opaque, because an edge takes the opacity of its layer instead. Nothing here knows what is behind a page that is not
+    /// opaque, so the page color of the theme stands in for it.
+    /// </remarks>
+    private static Rgba32 Edge(FigureStyle style)
+    {
+        var (over, under) = (Page(style), Background(style.Theme));
+        return new(Mix(over.R, under.R), Mix(over.G, under.G), Mix(over.B, under.B), byte.MaxValue);
+
+        byte Mix(byte top, byte bottom) =>
+            (byte)(((top * over.A) + (bottom * (byte.MaxValue - over.A)) + (byte.MaxValue / 2)) / byte.MaxValue);
+    }
 
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
 
-    private static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
+    /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
+    internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
         // A layer without a series belongs to the frame of the plot, so it looks like an axis.
         var color = layer.Series is { } series ? _colors[series % _colors.Length] : Ink(theme);
@@ -206,9 +246,9 @@ internal static partial class PanelPainter
         static byte Lighten(byte component) => (byte)(100 + (component * 155 / 255));
     }
 
-    public static void Sample(PictureBuilder builder, LegendEntry entry, PlotTheme theme, RectD row)
+    public static void Sample(PictureBuilder builder, LegendEntry entry, FigureStyle style, RectD row)
     {
-        var color = Color(entry.Layer, theme);
+        var color = Color(entry.Layer, style.Theme);
         if (color.A == 0)
         {
             return;
@@ -217,13 +257,17 @@ internal static partial class PanelPainter
         var (left, width, y) = (row.X, row.Width, row.Y + (row.Height / 2));
         if (entry.Fills)
         {
-            // Small text has rows that are lower than the usual sample.
-            var height = Math.Min(SampleHeight, row.Height);
-            var box = new RectD(left, y - (height / 2), width, height);
-            builder.FillRectangle(box, color);
-            if (entry.Patterned is { } patterned)
+            var strip = entry.StripHeight;
+            if (strip > 0)
             {
-                PaintPattern(builder, patterned, box, [box], theme, color, CancellationToken.None);
+                Fill(y - (strip / 2) - entry.FillHeight, entry.FillHeight);
+                Fill(y + (strip / 2), entry.FillHeight);
+            }
+            else
+            {
+                // Small text has rows that are lower than the usual sample.
+                var height = Math.Min(SampleHeight, row.Height);
+                Fill(y - (height / 2), height);
             }
         }
 
@@ -242,21 +286,31 @@ internal static partial class PanelPainter
                 builder.DrawLine(new(left, y), new(left + shown, y), pen);
                 builder.DrawLine(
                     new(left + width - shown, y), new(left + width, y),
-                    new(pen.Color, pen.Width) { Cap = pen.Cap, Join = pen.Join, Dashes = pen.Dashes, DashPhase = pen.Dashes.IsEmpty ? 0 : shown });
+                    new(pen) { DashPhase = pen.Dashes.IsEmpty ? 0 : shown });
             }
         }
 
         if (entry.Pointed is { } pointed)
         {
-            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, theme);
+            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, style);
+        }
+
+        void Fill(double top, double height)
+        {
+            var box = new RectD(left, top, width, height);
+            builder.FillRectangle(box, color);
+            if (entry.Patterned is { } patterned)
+            {
+                PaintPattern(builder, patterned, box, [box], style.Theme, color, CancellationToken.None);
+            }
         }
     }
 
-    /// <summary>Draws markers with an outline in the background color, which separates them from what is behind them.</summary>
+    /// <summary>Draws markers with an outline in the color of the page, which separates them from what is behind them.</summary>
     private static void PaintOutlined(
-        PictureBuilder builder, PreparedLayer layer, ReadOnlySpan<PointD> points, Rgba32 color, PlotTheme theme)
+        PictureBuilder builder, PreparedLayer layer, ReadOnlySpan<PointD> points, Rgba32 color, FigureStyle style)
     {
-        builder.DrawSymbols(Symbol(layer).Surround, points, color, new(Background(theme) with { A = color.A }, Marker.OutlineWidth));
+        builder.DrawSymbols(Symbol(layer).Surround, points, color, new(Edge(style) with { A = color.A }, Marker.OutlineWidth));
     }
 
     private static Pen Stroke(PreparedLayer layer, Rgba32 color)
@@ -278,6 +332,13 @@ internal static partial class PanelPainter
                 _ => [],
             },
         };
+    }
+
+    /// <summary>Gets how much of a line shows each part of its dashes and the start of the next. It is zero for a solid line.</summary>
+    public static double DashSpan(PreparedLayer layer)
+    {
+        var dashes = Stroke(layer, Colors.Black).Dashes;
+        return dashes.IsEmpty ? 0 : dashes.Sum() + layer.Style.LineWidth;
     }
 
     public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
@@ -339,7 +400,7 @@ internal static partial class PanelPainter
     }
 
     private static void Paint(
-        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, FigureStyle style,
         CancellationToken cancellationToken)
     {
         switch (layer.Kind)
@@ -353,7 +414,7 @@ internal static partial class PanelPainter
                 else
                 {
                     // A series can use a point over a bar or line of its own color.
-                    PaintOutlined(builder, layer, points, color, theme);
+                    PaintOutlined(builder, layer, points, color, style);
                 }
 
                 break;
@@ -372,17 +433,17 @@ internal static partial class PanelPainter
                 PaintRanges(builder, layer, x, y, Stroke(layer, color), cancellationToken);
                 break;
             case MarkKind.BoxPlot:
-                PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), theme, cancellationToken);
+                PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), style, cancellationToken);
                 break;
             case MarkKind.Violin:
-                PaintViolins(builder, layer, x, y, color, theme, cancellationToken);
+                PaintViolins(builder, layer, x, y, color, style, cancellationToken);
                 break;
             case MarkKind.Band:
                 builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                PaintRectangles(builder, layer, area, x, y, color, theme, cancellationToken);
+                PaintRectangles(builder, layer, area, x, y, color, style, cancellationToken);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
@@ -390,7 +451,7 @@ internal static partial class PanelPainter
     }
 
     private static void PaintRectangles(
-        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, FigureStyle style,
         CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
@@ -454,10 +515,10 @@ internal static partial class PanelPainter
         builder.FillPath(path.Build(), color);
         if (boxes is { Count: > 0 })
         {
-            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), theme, color, cancellationToken);
+            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), style.Theme, color, cancellationToken);
         }
 
-        separators?.Paint(builder, color, theme);
+        separators?.Paint(builder, color, style);
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.

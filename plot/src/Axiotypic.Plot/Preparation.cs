@@ -30,6 +30,11 @@ internal static class Preparation
             Share(shape.Sharing.Y, input => input.Y);
         }
 
+        foreach (var input in inputs)
+        {
+            input.CheckUnits();
+        }
+
         void Share(AxisSharing scope, Func<PanelPreparation, ScalePreparation> axis)
         {
             if (scope != AxisSharing.Independent)
@@ -52,7 +57,7 @@ internal static class Preparation
             panels.Add(input.Finish());
         }
 
-        return new(figure.Title, panels.MoveToImmutable(), shape, figure.Description, figure.Theme);
+        return new(figure.Title, panels.MoveToImmutable(), shape, figure.Description, figure.Style);
     }
 }
 
@@ -94,7 +99,17 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
     }
 
-    public PreparedPanel Finish() => new(key, _x.Finish(), _y.Finish(), _layers);
+    /// <summary>Checks the axes for equal units. An axis that the panel does not set can take its kind from another panel first.</summary>
+    public void CheckUnits()
+    {
+        if (panel.EqualUnits)
+        {
+            _x.RequireEqualUnits();
+            _y.RequireEqualUnits();
+        }
+    }
+
+    public PreparedPanel Finish() => new(key, _x.Finish(), _y.Finish(), _layers) { EqualUnits = panel.EqualUnits };
 
     public PreparedLayer PreparePair<TX, TY>(Layer layer, PairData<TX, TY> data)
         where TX : notnull
@@ -308,6 +323,17 @@ internal sealed partial class ScalePreparation(
         }
 
         return true;
+    }
+
+    /// <summary>Reports an axis on which the length of a unit changes or has no meaning.</summary>
+    public void RequireEqualUnits()
+    {
+        if (_kind != ScaleKind.Linear)
+        {
+            Report(
+                PlotDiagnosticCode.AxisTypeMismatch,
+                $"The {name} axis of panel '{panel}' is a {AxisKind} axis. Equal units need two linear axes.");
+        }
     }
 
     public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, Func<int, int?>? sourceRow = null)

@@ -76,8 +76,73 @@ public sealed partial class Dimension
         return new Dimension(groups.Name, groups.Count) { Groups = groups };
     }
 
+    // Names each cell of a table after its row and its column. The cells of a row are side by side.
+    internal static Dimension ForCells(Dimension rows, Dimension columns)
+    {
+        var names = new string[checked(rows.Length * columns.Length)];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var (row, column) = Math.DivRem(i, columns.Length);
+            names[i] = $"{Component(rows, row)}, {Component(columns, column)}";
+        }
+
+        return new Dimension($"{rows.Name}, {columns.Name}", names);
+
+        // Quote a component that could be mistaken for part of its neighbor. Double any quotes inside it.
+        static string Component(Dimension dimension, int element)
+        {
+            var text = dimension.ElementLabel(element) ?? $"{element}";
+            return text.AsSpan().ContainsAny(',', '"')
+                ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
+                : text;
+        }
+    }
+
+    // The names of the cells do not show the type of a key or how two keys compare, so a table keeps its groups as well.
+    internal static Dimension ForTable(Dimension rows, Dimension columns)
+    {
+        var cells = ForCells(rows, columns);
+        return new Dimension(cells.Name, cells.ElementNames!)
+        {
+            RowGroups = rows.Groups,
+            ColumnGroups = columns.Groups,
+            HasCellsNamedAfterKeys = rows.Groups is not null || columns.Groups is not null,
+        };
+    }
+
+    // The shares of several groups. The parameter already keeps the groups of the rows.
+    internal static Dimension ForShares(Dimension groups, Dimension categories)
+    {
+        var cells = ForCells(groups, categories);
+        return new Dimension(cells.Name, cells.ElementNames!) { ColumnGroups = categories.Groups, HasCellsNamedAfterKeys = true };
+    }
+
+    // Reads back a table. The length is the number of cells, so each set of groups must divide it.
+    internal Dimension? WithTableGroups(GroupIndex? rows, GroupIndex? columns)
+    {
+        var fits = (rows, columns) is ({ }, { }) ? (long)rows.Count * columns.Count == Length
+            : Length % (rows ?? columns)!.Count == 0;
+        return fits ? new Dimension(Name, ElementNames!) { RowGroups = rows, ColumnGroups = columns, HasCellsNamedAfterKeys = true } : null;
+    }
+
+    // Reads back the shares of several groups. A file has the groups on the parameter, so their dimension does not show them.
+    internal Dimension WithCellsNamedAfterKeys() =>
+        HasCellsNamedAfterKeys ? this : new Dimension(this, this) { HasCellsNamedAfterKeys = true };
+
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
+
+    // The groups of the rows and the columns of a table, if groupings declared them. The shares of several groups have only
+    // those of their categories, as columns.
+    internal GroupIndex? RowGroups { get; private init; }
+
+    internal GroupIndex? ColumnGroups { get; private init; }
+
+    internal bool HasTableGroups => RowGroups is not null || ColumnGroups is not null;
+
+    // The names of these cells come from group keys. The dimension of shares always has this, even if it has no groups of its
+    // own, because the parameter keeps the groups of the rows.
+    internal bool HasCellsNamedAfterKeys { get; private init; }
 
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }
@@ -90,8 +155,9 @@ public sealed partial class Dimension
 
     // What a file must know about recorded values stays with them under any name and dimension.
     // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
+    // In the same way, only a table and the shares of several groups keep their groups. Other values keep the names.
     internal static Dimension? ForOtherValues(Dimension? chosen) =>
-        chosen is { HoldsCoefficients: true } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
+        chosen is { HoldsCoefficients: true } or { HasCellsNamedAfterKeys: true } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
 
     internal static Dimension? ForRecord(Dimension? chosen, Dimension? origin) =>
         origin is not ({ HasTrainingRows: true } or { Basis: not null }) ? ForOtherValues(chosen)

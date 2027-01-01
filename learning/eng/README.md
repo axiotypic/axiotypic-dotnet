@@ -24,7 +24,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
 | Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
-| FramePredictors.Tests | Fit a feature plan, exchange the saved predictor with F#, validate, reject bad inputs, fit and save a classifier, choose its threshold and explain a formula in C# |
+| FramePredictors.Tests | Fit a feature plan, exchange the saved predictor with F#, validate, reject bad inputs, fit and save classifiers for two and for three classes, choose a threshold and explain a formula in C# |
 | FramePredictors.FSharp.Tests | The same checks and expected values in F# |
 | GaussianProcesses.Tests | Fit an exact Gaussian process, predict and read the variances in C# |
 | GaussianProcesses.FSharp.Tests | The same models and expected values in F# |
@@ -46,7 +46,8 @@ which differ from those of the plan's own threshold.
 
 In one example with three classes, each class has its own column. That makes the best slopes easy to work out by hand. With
 the penalty in the program, the class of a row gets the probability 1/2 and each of the others 1/4. The programs also
-choose between two penalties, and check that a loaded classifier keeps the order of its classes.
+choose between two penalties, fit and validate the same rows as a sparse matrix, and check that a loaded classifier keeps
+the order of its classes.
 
 Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against
@@ -65,6 +66,10 @@ They also fit a logistic classifier to two visits and compare three probabilitie
 has no hours and an unknown site. The programs then choose a penalty and a threshold for twelve visits by three people,
 with the same checks as for messages. A saved classifier must load, predict the same bits without the outcome column, and
 reject visits without a site.
+
+Three visits on time, late and missed mirror each other. The penalty in the programs makes the powers of the scores at one
+hour `3 + 2√2`, 2 and `3 − 2√2`. They add up to 8, so the three probabilities are exact fractions of these numbers. The
+programs also choose between two penalties for three people. A loaded classifier must keep the order of the three classes.
 
 The two programs exchange a predictor through [attendance-v2.frame](../test/Fixtures/attendance-v2.frame). Each one fits
 the plan, and its saved bytes must equal that file. It then loads the file, which holds no target or training row, and

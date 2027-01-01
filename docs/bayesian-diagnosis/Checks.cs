@@ -3,40 +3,18 @@
 
 using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Distributions;
 
 namespace DiagnosisTrial;
 
-/// <summary>Builds a case again with data that its fitted model made.</summary>
-internal static class Twin
-{
-    [ThreadStatic]
-    private static double[]? s_data;
-
-    internal static double[] Or(double[] y) => s_data ?? y;
-
-    internal static int[] Or(int[] y) => s_data is null ? y : [.. s_data.Select(v => (int)v)];
-
-    internal static Model Build(Func<int, Model> build, int seed, double[] data)
-    {
-        s_data = data;
-        try
-        {
-            return build(seed);
-        }
-        finally
-        {
-            s_data = null;
-        }
-    }
-}
-
 /// <summary>Two checks that the article suggested, and a comparison of its explanation for the golf example with the book's.</summary>
 internal static class Checks
 {
     internal const string ChainsHeader = "case,seed,passed,rhat,settled,gap,rowRhat,name,twinPassed,twinRhat,twinDivergences";
+    internal const string StartsHeader = "strength,starts,seed,passed,rhat,divergences,kept";
     internal const string GolfHeader = "data,starts,seed,passed,rhat,divergences,depthHits,gap,sigmaAngle,sigmaDistance";
 
     // The names were set before the first run. A peak that is 20 lower in log density has about 2e-9 of the height.
@@ -81,6 +59,33 @@ internal static class Checks
             }
 
             return $"{j.Case.Name},{j.seed},{(fit.CheckSampling().Passed ? 1 : 0)},{F(rhat)},{(settled ? 1 : 0)},{F(gap)},{F(rowRhat)},{name},{twin}";
+        });
+
+    // Does a narrower range of random starts repair the planet, or does it only suit an answer whose logarithm is near zero?
+    internal static string[] Planets(int first, int count) => Trial.Run(
+        from strength in (double[])[0.1, 1, 10]
+        from starts in (string[])["default", "half", "zero", "named"]
+        from seed in Enumerable.Range(first, count)
+        select (strength, starts, seed), j =>
+        {
+            var compiled = Published.Planet(j.seed, j.strength).Compile();
+            var options = new NutsOptions((ulong)(1000 + j.seed)) { Chains = 8, Draws = 500, MaxDegreeOfParallelism = 1 };
+            var rng = new Philox(options.Seed + 80);
+
+            // Gravity holds a circular orbit of radius 1 if its strength is the square of the speed. The guess is up to a factor of 1.6 off.
+            var named = Enumerable.Range(0, options.Chains).Select(_ => j.strength * Math.Exp(rng.NextDouble() - 0.5)).ToArray();
+            var run = j.starts switch
+            {
+                "named" => NutsSampler.SampleRecorded(compiled, options,
+                    [.. named.Select(k => new Dictionary<string, double[]> { ["k"] = [k] })]),
+                "half" => NutsSampler.SampleRecorded(compiled, options, Starts.Within(0.5, compiled, options)),
+                "zero" => NutsSampler.SampleRecorded(compiled, options, [.. named.Select(_ => new double[1])]),
+                _ => NutsSampler.SampleRecorded(compiled, options),
+            };
+            var fit = (run.Sample ?? throw new InvalidOperationException("A planet fit failed.", run.Failure)).ToPosterior();
+            var kept = run.Record.Chains.Select(chain => Math.Exp(chain.Attempts[^1].Position[0])).ToArray();
+            var right = j.starts != "named" || kept.Zip(named).All(p => Math.Abs(p.First / p.Second - 1) < 1e-12);
+            return $"{F(j.strength)},{j.starts},{j.seed},{Describe(fit)},{(right && kept.Length == options.Chains ? 1 : 0)}";
         });
 
     // One dataset from the last draw of the chain with the highest density.

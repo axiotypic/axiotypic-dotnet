@@ -18,13 +18,13 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PreparedFigure
 {
-    internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels, GridShape shape, string? description, PlotTheme theme)
+    internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels, GridShape shape, string? description, FigureStyle style)
     {
         Title = title;
         Panels = panels;
         Shape = shape;
         Description = description;
-        Theme = theme;
+        Style = style;
     }
 
     /// <summary>Gets whether the figure has no data to draw.</summary>
@@ -38,7 +38,7 @@ public sealed class PreparedFigure
 
     internal string? Description { get; }
 
-    internal PlotTheme Theme { get; }
+    internal FigureStyle Style { get; }
 
     internal GridShape Shape { get; }
 
@@ -64,7 +64,7 @@ public sealed class PreparedFigure
 
             var size = string.Create(CultureInfo.InvariantCulture, $"Grid of {Shape.Rows} by {Shape.Columns}.");
             size += Sharing("X", Shape.Sharing.X) + Sharing("Y", Shape.Sharing.Y);
-            if (Shape.Sharing.Legend)
+            if (Shape.Sharing.Legend && !Style.HidesLegend)
             {
                 size += " Shared legend.";
             }
@@ -210,6 +210,12 @@ public sealed class PreparedFigure
                     $"{name} (empirical cumulative distribution), {Count(size, "observation")}, {Count(count, "jump")}.");
             }
 
+            if (layer.Source is TextSource)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (text), {Count(count, "label")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Source is StepSource step)
             {
                 var at = step.Position == StepPosition.Start ? "start" : "end";
@@ -259,7 +265,7 @@ public sealed class PreparedFigure
             return $"{name} ({layer.Kind}), {Count(count, "row")}.";
         });
         var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
-        return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
+        return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
 
         static string Coordinate(PreparedColumn column) =>
             column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();

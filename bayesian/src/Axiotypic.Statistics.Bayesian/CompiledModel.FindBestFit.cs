@@ -5,6 +5,9 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class CompiledModel
 {
+    // Terms that are zero for a positive scale and NaN for any other.
+    internal List<Expr> ScaleChecks { get; init; } = [];
+
     /// <inheritdoc cref="Model.FindBestFit"/>
     public BestFitResult FindBestFit(BestFitOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
@@ -38,7 +41,9 @@ public sealed partial class CompiledModel
             total += Functions.Sum(_observations[i].Terms);
         }
 
-        var used = Order([total]).Where(node => node.Operation == Operation.Parameter).Select(node => node.Offset).ToHashSet();
+        // A check of a scale reads its parameters, but the log likelihood stays flat along them.
+        var used = Order([total], ScaleChecks)
+            .Where(node => node.Operation == Operation.Parameter).Select(node => node.Offset).ToHashSet();
         if (Parameters.FirstOrDefault(parameter => !used.Contains(parameter.Offset)) is { } unused)
         {
             return new FlatLikelihood { Parameter = unused.Name };

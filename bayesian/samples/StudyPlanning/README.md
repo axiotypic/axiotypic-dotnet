@@ -125,6 +125,13 @@ steps and 1,000 draws. The computer had four cores.
 All 600 fits passed their checks. The last row is a shortcut that needs classes of the same size and normal scores. The
 averages and the sum then hold all that the scores say about the gain, and no class needs an effect of its own.
 
+Leaving the groups out of the model is faster still, but the study can then claim too much. We tried this with two
+processes that pass the same share of their items. Each study had 20 batches of ten items from each process, and the pass
+rate changed from batch to batch. A model with one pass rate for each process claims a gain in 7.4% of the studies, which
+is an [exact rate][batch-studies]. A model that also allows for differences between batches claimed a gain in 11 of 500
+simulated studies. That is 2.2%, with a 95% interval from 1.2% to 3.9%. To repeat this result, use the second model in
+[this test][batch-test] with 20 batches, 500 studies and the seed 726. The test itself uses fewer of both to save time.
+
 ## Plan your own study
 
 1. Replace the model in `Analysis` with yours. Use the priors that you will use for the real data.
@@ -146,6 +153,8 @@ averages and the sum then hold all that the scores say about the gain, and no cl
 [simulated-studies]: ../../../numerics/src/Axiotypic.Statistics/README.md#simulated-studies
 [kunzmann]: https://doi.org/10.1080/00031305.2021.1901782
 [coordinates]: ../../Groups.md#choose-what-the-sampler-moves
+[batch-studies]: ../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#batch-studies
+[batch-test]: ../../test/Axiotypic.Statistics.Bayesian.Tests/BatchStudiesTests.cs
 [known-answer]: ../../test/Axiotypic.Statistics.Bayesian.Tests/StudyPlanningTests.cs
 [program-test]: ../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/StudyPlanningTests.cs
 [reference]: ../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#study-planning

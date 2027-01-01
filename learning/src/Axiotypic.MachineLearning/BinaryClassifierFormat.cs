@@ -8,7 +8,7 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Writes and reads two formats. A file of <c>axiotypic.binary-classifier</c> holds a classifier for two labels,
 /// with a standardizer or a column scaler before it, or alone. A file of <c>axiotypic.text-classifier</c> starts with a word
-/// counter. A classifier follows, with a column scaler before it or alone.</summary>
+/// counter. A classifier follows, with a column scaler or word weights before it, or alone.</summary>
 /// <remarks>One format serves dense and sparse features, because one fitted classifier can take both. The format for
 /// documents has its own name and version, so a new kind of step there does not change the files of the other.</remarks>
 internal static class BinaryClassifierFormat
@@ -20,10 +20,7 @@ internal static class BinaryClassifierFormat
     private const double ShareTolerance = 1e-12;
 
     private static readonly SavedFormat s_format = new("axiotypic.binary-classifier", 1, SavedElementType.Float64);
-    private static readonly SavedFormat s_textFormat = new("axiotypic.text-classifier", 1, SavedElementType.Float64);
-
-    // Version 2 counts pairs of words too, as in SparsePipelineFormat.
-    private static readonly SavedFormat s_pairFormat = new("axiotypic.text-classifier", 2, SavedElementType.Float64);
+    private static readonly SavedFormat[] s_textFormats = SparsePipelineFormat.TextFormats("axiotypic.text-classifier");
 
     /// <param name="model">A dense or a sparse classification model. No interface covers both.</param>
     public static SavedTrainingData TrainingDataOf(object model)
@@ -44,11 +41,15 @@ internal static class BinaryClassifierFormat
         Save(destination, Supported(model), limits, rule, scaler.FeatureCount,
             writer => SparsePipelineFormat.Write(writer, scaler));
 
-    /// <summary>Writes a pipeline for documents. The scaler is null if the classifier takes the counts as they are.</summary>
-    public static void Save(Stream destination, FittedWordCounter words, FittedSparseScaler? scaler,
-        ISparseBinaryClassificationModel model, SavedFileLimits limits, LabelRule? rule = null) =>
-        Save(destination, Supported(model), limits, rule, scaler?.FeatureCount ?? words.FeatureCount,
-            scaler is null ? null : writer => SparsePipelineFormat.Write(writer, scaler), words);
+    /// <summary>Writes a pipeline for documents. It has word weights, a scaler or neither, and the others are null.</summary>
+    public static void Save(Stream destination, FittedWordCounter words, FittedWordWeighter? weighter,
+        FittedSparseScaler? scaler, ISparseBinaryClassificationModel model, SavedFileLimits limits, LabelRule? rule = null)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        Save(destination, Supported(model), limits, rule,
+            weighter?.FeatureCount ?? scaler?.FeatureCount ?? words.FeatureCount,
+            SparsePipelineFormat.WriterOf(weighter, scaler), words, SparsePipelineFormat.FormatOf(s_textFormats, words, weighter));
+    }
 
     /// <summary>Writes a model alone.</summary>
     public static void Save(Stream destination, LogisticClassificationModel model, SavedFileLimits limits,
@@ -75,22 +76,20 @@ internal static class BinaryClassifierFormat
     public static FittedTextClassificationPipeline<TModel> LoadTextPipeline<TModel>(Stream source, SavedFileLimits limits)
         where TModel : ISparseBinaryClassificationModel
     {
-        var file = SavedFile.Read(source, s_pairFormat, limits);
-        var wordsKind = SparsePipelineFormat.WordsKindOf(s_pairFormat.Check(file.Content));
+        var file = SavedFile.Read(source, s_textFormats[^1], limits);
+        var version = s_textFormats[^1].Check(file.Content);
         var (features, steps) = PipelineFormat.ReadStart(file.Content, "labelRule");
         var kinds = PipelineFormat.ReadKinds(steps, 3, SparsePipelineFormat.WordsKind, SparsePipelineFormat.PairsKind,
-            SparsePipelineFormat.ScalerKind, LogisticKind, PositiveShareKind);
-        if (kinds is not ([_, LogisticKind or PositiveShareKind] or
-            [_, SparsePipelineFormat.ScalerKind, LogisticKind or PositiveShareKind]) || kinds[0] != wordsKind)
+            SparsePipelineFormat.WeighterKind, SparsePipelineFormat.ScalerKind, LogisticKind, PositiveShareKind);
+        if (kinds is not [.. var before, LogisticKind or PositiveShareKind] ||
+            !SparsePipelineFormat.AllowsSteps(version, before))
         {
-            throw SavedFileError.Load(SavedFileError.UnsupportedContent,
-                $"This library reads one '{wordsKind}', then perhaps one scaler, and then one classifier at {steps.Path}.");
+            throw SparsePipelineFormat.UnsupportedSteps(version, "classifier", steps);
         }
 
-        var words = SparsePipelineFormat.ReadWords(steps.At(0), features);
-        var scaler = kinds.Length == 3 ? SparsePipelineFormat.ReadScaler(file, steps.At(1), features) : null;
+        var (words, weighter, scaler) = SparsePipelineFormat.ReadBeforeModel(file, steps, before, features);
         var model = ReadClassifier(file, steps, kinds, features);
-        return new FittedTextClassificationPipeline<TModel>(words, scaler, PipelineFormat.As<TModel>(model));
+        return new FittedTextClassificationPipeline<TModel>(words, scaler, PipelineFormat.As<TModel>(model), weighter);
     }
 
     public static LogisticClassificationModel LoadLogistic(Stream source, SavedFileLimits limits)
@@ -107,7 +106,8 @@ internal static class BinaryClassifierFormat
     };
 
     private static void Save(Stream destination, BinaryClassificationModel model, SavedFileLimits limits,
-        LabelRule? rule, int features, Action<StepWriter>? writeTransform, FittedWordCounter? words = null)
+        LabelRule? rule, int features, Action<StepWriter>? writeTransform, FittedWordCounter? words = null,
+        SavedFormat? format = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
         if (model.FeatureCount != features || (words is not null && words.FeatureCount != features))
@@ -116,13 +116,7 @@ internal static class BinaryClassifierFormat
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
-        var format = words switch
-        {
-            null => s_format,
-            { IncludesPairs: true } => s_pairFormat,
-            _ => s_textFormat,
-        };
-        PipelineFormat.WriteFile(destination, format, SavedTrainingData.None, limits, features,
+        PipelineFormat.WriteFile(destination, format ?? s_format, SavedTrainingData.None, limits, features,
             json => Write(json, rule ?? model.LabelRule),
             words is null ? null : writer => SparsePipelineFormat.Write(writer, words), writeTransform,
             writer => Write(writer, model));

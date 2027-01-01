@@ -40,7 +40,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(46, Directory.GetFiles(folder).Length);
+        Assert.Equal(58, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -58,11 +58,13 @@ public sealed class PipelineExchangeTests
         Check<MeanRegressionModel>("mean");
         CheckSparse("sparse", SparsePipeline.Load<SparseRidgeRegressionModel>);
         CheckSparse("smallSparse", SparseRidgeRegressionModel.Load);
-        foreach (var (name, includesPairs) in new[] { ("text", false), ("textPairs", true) })
+        foreach (var (name, includesPairs, weighted) in new[]
+            { ("text", false, false), ("textPairs", true, false), ("textWeights", false, true) })
         {
             using var file = File.OpenRead(Path.Combine(folder, name + ".pipeline"));
             var text = TextPipeline.Load<SparseRidgeRegressionModel>(file);
             Assert.Equal(includesPairs, text.WordCounter.IncludesPairs);
+            Assert.Equal(weighted, text.Weighter is not null);
             Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits(text.Predict(s_newDocuments)));
         }
 
@@ -78,6 +80,8 @@ public sealed class PipelineExchangeTests
         CheckClassifier("scaledTextClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
             model => model.LabelRule, TextOutputs);
         CheckClassifier("pairClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
+            model => model.LabelRule, TextOutputs);
+        CheckClassifier("weightClassifier", TextPipeline.LoadClassifier<LogisticClassificationModel>,
             model => model.LabelRule, TextOutputs);
 
         using (var file = File.OpenRead(Path.Combine(folder, "threshold.pipeline")))
@@ -129,6 +133,27 @@ public sealed class PipelineExchangeTests
         var tied = CheckMulticlass("tie", Pipeline.LoadMulticlassClassifier<ClassShareClassificationModel>);
         Assert.All(tied.PredictProbabilities(NewRows()), p => Assert.Equal(0.25, p));
         Assert.All(tied.PredictLabels(NewRows()), label => Assert.Equal("b", label));
+
+        CheckTextMulticlass("textMulticlass", includesPairs: false, scaled: false, weighted: false);
+        CheckTextMulticlass("scaledTextMulticlass", includesPairs: false, scaled: true, weighted: false);
+        CheckTextMulticlass("weightTextMulticlass", includesPairs: true, scaled: false, weighted: true);
+
+        // Each document has every class, so the words say nothing about the class.
+        var textTied = CheckTextMulticlass("textMulticlassTie", includesPairs: false, scaled: false, weighted: false);
+        Assert.All(textTied.PredictProbabilities(s_newDocuments), p => Assert.Equal(0.25, p));
+        Assert.All(textTied.PredictLabels(s_newDocuments), label => Assert.Equal("b", label));
+
+        FittedTextMulticlassClassificationPipeline<MultinomialLogisticClassificationModel> CheckTextMulticlass(string name,
+            bool includesPairs, bool scaled, bool weighted)
+        {
+            using var file = File.OpenRead(Path.Combine(folder, name + ".pipeline"));
+            var model = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel>(file);
+            Assert.Equal(s_classes, model.Classes);
+            Assert.Equal((includesPairs, scaled, weighted),
+                (model.WordCounter.IncludesPairs, model.Scaler is not null, model.Weighter is not null));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), Bits(TextMulticlassOutputs(model)));
+            return model;
+        }
 
         IMulticlassClassificationModel CheckMulticlass(string name,
             Func<Stream, SavedFileLimits?, IMulticlassClassificationModel> load)
@@ -187,9 +212,13 @@ public sealed class PipelineExchangeTests
 
         var words = TextPipeline.Start(Transforms.CountWords());
         var pairs = TextPipeline.Start(Transforms.CountWordsAndPairs(minDocuments: 1));
-        foreach (var (name, counts) in new[] { ("text", words), ("textPairs", pairs) })
+        foreach (var (name, features) in new[]
+            {
+                ("text", words.Then(Transforms.ScaleSparse())), ("textPairs", pairs.Then(Transforms.ScaleSparse())),
+                ("textWeights", words.Then(Transforms.WeightWords())),
+            })
         {
-            var text = counts.Then(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(penalty: 0.3)).Fit(s_documents, s_y);
+            var text = features.Then(Regressors.SparseRidge(penalty: 0.3)).Fit(s_documents, s_y);
             using (var file = File.Create(Path.Combine(folder, name + ".pipeline")))
             {
                 text.Save(file);
@@ -214,6 +243,8 @@ public sealed class PipelineExchangeTests
         SaveOutputs("scaledTextClassifier", scaledTextClassifier.Save, TextOutputs(scaledTextClassifier));
         var pairClassifier = pairs.Then(logistic).Fit(s_documents, labels);
         SaveOutputs("pairClassifier", pairClassifier.Save, TextOutputs(pairClassifier));
+        var weightClassifier = pairs.Then(Transforms.WeightWords()).Then(logistic).Fit(s_documents, labels);
+        SaveOutputs("weightClassifier", weightClassifier.Save, TextOutputs(weightClassifier));
 
         var plan = start.Then(Classifiers.PositiveShare(new LabelRule(3, -2, 0.5, false)));
         var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(3, -2), 1, 4));
@@ -246,6 +277,19 @@ public sealed class PipelineExchangeTests
         SaveOutputs("multiclassAlone", multiclassAlone.Save, MulticlassOutputs(multiclassAlone));
         var tied = start.Then(Classifiers.ClassShares(s_classes)).Fit(Matrix(s_uneven, 2), levels);
         SaveOutputs("tie", tied.Save, MulticlassOutputs(tied));
+
+        foreach (var (name, features) in new[]
+            {
+                ("textMulticlass", words), ("scaledTextMulticlass", words.Then(Transforms.ScaleSparse())),
+                ("weightTextMulticlass", pairs.Then(Transforms.WeightWords())),
+            })
+        {
+            var text = features.Then(multinomial).Fit(s_documents, levels);
+            SaveOutputs(name, text.Save, TextMulticlassOutputs(text));
+        }
+
+        var textTied = words.Then(multinomial).Fit([.. Enumerable.Repeat("red apple", s_classes.Count)], [.. s_classes.Labels]);
+        SaveOutputs("textMulticlassTie", textTied.Save, TextMulticlassOutputs(textTied));
 
         void SaveOutputs(string name, Action<Stream, SavedFileLimits?> save, double[] outputs)
         {
@@ -286,6 +330,13 @@ public sealed class PipelineExchangeTests
     [
         .. model.PredictProbabilities(NewRows()),
         .. model.PredictLabels(NewRows()).Select(label => (double)s_classes.IndexOf(label)),
+    ];
+
+    private static double[] TextMulticlassOutputs(
+        FittedTextMulticlassClassificationPipeline<MultinomialLogisticClassificationModel> model) =>
+    [
+        .. model.PredictProbabilities(s_newDocuments),
+        .. model.PredictLabels(s_newDocuments).Select(label => (double)s_classes.IndexOf(label)),
     ];
 
     private static double[] SparseOutputs(ISparseBinaryClassificationModel model)

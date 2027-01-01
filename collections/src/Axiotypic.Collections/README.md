@@ -79,6 +79,66 @@ The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>
 an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
+## Give a keyed collection its keys
+
+A subclass of `ReadOnlyKeyedValueCollection<TKey, TValue>` decides the key of each item. If the key depends on an argument
+of your constructor, pass a key selector to the base constructor. The lookups, `Contains` and the JSON converter then all
+use that selector.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Collections.Generic;
+
+var items = new Codes([1], "id-");
+int item = items["id-1"]; // 1
+bool found = items.Contains(1); // true
+
+sealed class Codes : ReadOnlyKeyedValueCollection<string, int>
+{
+    private readonly string prefix;
+
+    // Derives every key again, even if the items are another Codes.
+    public Codes(IEnumerable<int> items, string prefix) : base(items, item => Key(prefix, item))
+        => this.prefix = prefix;
+
+    // Keeps the keys and the selector of the source.
+    public Codes(Codes source) : base(source) => prefix = source.prefix;
+
+    protected override string GetKeyForItem(int item) => Key(prefix, item);
+
+    // The key of an item must not change with the current culture.
+    private static string Key(string prefix, int item) => prefix + item.ToString(CultureInfo.InvariantCulture);
+}
+```
+
+```fsharp
+open Axiotypic.Collections.Generic
+
+type Codes(items: seq<int>, prefix: string) =
+    inherit ReadOnlyKeyedValueCollection<string, int>(items, fun item -> prefix + string item)
+    override _.GetKeyForItem item = prefix + string item
+
+let items = Codes([ 1 ], "id-")
+let item = items["id-1"] // 1
+let found = items.Contains 1 // true
+```
+
+The base class calls `GetKeyForItem` only for a collection without a selector. You must still implement it. Give it the
+same rule. The constructor that takes only a sequence, `base(items)`, calls it before the body of your constructor runs.
+A field that the body sets is then still null or zero, so the lookups and `Contains` can use different keys.
+
+JSON holds only the items. The converter creates the collection with its parameterless constructor and uses the selector
+that this constructor passes. If `Codes()` passes the prefix `"json-"`, a collection written with `"id-"` comes back with
+keys such as `"json-1"`.
+
+A collection and its copies keep everything that the selector refers to in memory. To use a value from another
+collection, such as `source.prefix`, copy the value to a parameter first, so that the selector does not hold the source.
+
+To correct a subclass that has this fault, add the selector to its call of the base constructor. Code that creates the
+collection needs no change. A class that derives from your subclass and overrides `GetKeyForItem` does. Its override no
+longer sets the keys, so add a constructor to your subclass that takes a selector, and pass one from the derived class.
+Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
+
 ## Migrate writes to a mutable collection
 
 Move `Add`, `Clear`, `TryAdd` and indexer assignments to a mutable collection before publishing the result. This also
@@ -230,6 +290,13 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 - **References.** With `ReferenceHandler.Preserve`, an item that also appears elsewhere is written as a reference. JSON
   written without this resolver can fail to read with it, and the reverse. Change every program that exchanges such JSON
   at the same time. To keep stored JSON, read it with your old options and write it again with the new ones.
+- **Repeated names.** When it reads a `ReadOnlySortedValueDictionary<string, TValue>`, it holds every value until the
+  object ends, including values that a repeated name replaces. Limit the size of JSON from outside your program, or set
+  `AllowDuplicateProperties` to `false` to stop at an exact repeat.
+- **Custom keys that sort as equal.** If a custom key type sorts two keys as equal but its `Equals` tells them apart, a
+  sorted dictionary can keep an earlier value for them. For example, `{"a":1,"A":2,"a":3}` can keep 2 for a key that sorts
+  without regard to case. The same applies to string keys that you read with a `JsonConverter<object>`. Without this
+  resolver, the last value wins. Make `CompareTo` and `Equals` agree, or leave out the resolver.
 - **Long collections.** `SerializeAsync` can write a collection in parts.
 - **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
   key or item type.

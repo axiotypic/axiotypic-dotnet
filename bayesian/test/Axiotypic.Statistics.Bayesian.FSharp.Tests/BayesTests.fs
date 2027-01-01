@@ -1161,6 +1161,47 @@ let ``Rows for the same child share proportions`` () =
     Assert.Equal<float>(draws["p"].Draws(3) |> Array.map ((*) 5.), expected.Draws(3))
 
 [<Fact>]
+let ``Saved proportions refuse categories with other keys`` () =
+    let children = GroupIndex.Create(Series.Create([| "A"; "B" |], name = "child"), [| "A"; "B" |])
+    let counts = Response.Multinomial(ReadOnlySpan<int array>([| [| 1; 2 |]; [| 3; 1 |] |]))
+    let program categories =
+        bayes {
+            let prior = dirichlet (Array.map Expr.FromDouble [| 2.; 3. |])
+            let! p = proportionsBy "p" children (Dimension.ForGroups categories) prior
+            do! observeMultinomial "counts" (Multinomial(p, children)) counts
+        }
+        |> build
+    let numbers = program (GroupIndex.Create(Series.Create([| 1; 2 |], name = "mode"), [| 1; 2 |]))
+    let texts = program (GroupIndex.Create(Series.Create([| "1"; "2" |], name = "mode"), [| "1"; "2" |]))
+    use stream = new MemoryStream()
+    numbers.SamplePrior(10, 42UL).Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<PriorDraws> stream
+    let same = numbers.PredictExpectedResponse(loaded)
+    Assert.Equal(10, same.Draws)
+    Assert.Throws<ArgumentException>(fun () -> texts.PredictExpectedResponse(loaded) |> ignore) |> ignore
+
+[<Fact>]
+let ``A table refuses cells that group keys name but accepts their names`` () =
+    let children = GroupIndex.Create(Series.Create([| 7; 8 |], name = "child"), [| 7; 8 |])
+    let side = Dimension.ForGroups children
+    let inner = bayes { let! _ = zeroSumTable "p" side side 1. in return () } |> build
+    let cells = nonNull (inner.SamplePrior(5, 1UL).["p"].Dimension)
+    let names = Dimension(cells.Name, nonNull cells.ElementNames)
+    let prior = dirichlet (Array.replicate 4 (Expr.FromDouble 1.))
+
+    let check name (declare: Dimension -> Model) =
+        let error = Assert.Throws<ArgumentException>(fun () -> declare cells |> ignore)
+        Assert.Equal(name, error.ParamName)
+        declare names |> ignore
+
+    check "dimension" (fun cells -> bayes { let! _ = proportionsBy "q" children cells prior in return () } |> build)
+    check "rows" (fun cells -> bayes { let! _ = zeroSumTable "q" cells side 1. in return () } |> build)
+
+    check "columns" (fun cells ->
+        bayes { let! _ = zeroSumTableWith "q" side cells 1. ZeroSumCoordinates.EffectScale in return () } |> build)
+
+[<Fact>]
 let ``Category counts keep rows together for fitting and prediction`` () =
     let rows = [| [| 3; 4; 3 |]; [| 0; 0; 0 |] |]
     let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
@@ -1439,6 +1480,32 @@ let ``A prior can be an argument, a piped value or a choice between two kinds`` 
         expected.Parameter("share", Beta(2., 8.), site) |> ignore
         let q = [| 0.4; -0.7; 1.1 |]
         Assert.Equal<float * float array>(evaluate expected q, evaluate (build (declare wide)) q)
+
+[<Fact>]
+let ``A reloaded fit keeps the step size and the scales that warm-up learned`` () =
+    let compiled =
+        bayes {
+            let! _ = parameter "narrow" (Normal(0., 1.))
+            let! _ = parameter "wide" (Normal(0., 100.))
+            return ()
+        }
+        |> build
+        |> _.Compile()
+
+    let fit = compiled.Sample(NutsOptions(42UL, Chains = 2, Draws = 20))
+    use stream = new MemoryStream()
+    fit.Save stream
+    stream.Position <- 0L
+    let loaded = ParameterDraws.Load<Posterior> stream
+
+    for chain in 0..1 do
+        let first, second = nonNull (fit.Warmup chain), nonNull (loaded.Warmup chain)
+        Assert.Equal(struct (first.StepSize, first.Divergences), struct (second.StepSize, second.Divergences))
+        Assert.Equal<float>(first.InverseMass, second.InverseMass)
+
+        for parameter in compiled.Parameters do
+            let expected = if parameter.Name = "wide" then 100. else 1.
+            Assert.InRange(sqrt second.InverseMass[parameter.Offset] / expected, 0.7, 1.4)
 
 [<Fact>]
 let ``A uniform scale keeps its bounds through fitting, prediction, reload and update`` () =

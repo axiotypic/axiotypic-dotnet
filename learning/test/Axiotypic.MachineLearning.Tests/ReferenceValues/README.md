@@ -124,6 +124,22 @@ The test of a single fit checks that the error is within the bound that the fit 
 The script also writes how much the log loss of a row changes when its scores move, for moves of very different sizes.
 The solver needs these changes to more digits than the difference of two rounded values would have.
 
+## Several classes from named columns
+
+[`FrameMulticlassValidationTests`](../../Axiotypic.MachineLearning.Modeling.Tests/FrameMulticlassValidationTests.cs)
+compares cross-validation of a data frame with `frame_multinomial.json`. The script makes up 36 visits by nine people,
+from a fixed seed. Some visits have no recorded hours. The three folds keep the visits of each person together.
+
+In each fold, the script fills the missing hours with the mean of the training rows, standardizes them and gives each
+site an indicator. It then finds the fit for three penalties by Newton's method in 60-digit arithmetic. The script checks
+that a scikit-learn pipeline, which learns the same steps from the same rows, agrees to 10⁻⁷ on every probability.
+
+The data covers two cases that are easy to get wrong. The test rows of one fold lack a class. The test rows of another
+have a site that none of its training rows have. The penalty in the middle has the lowest log loss, so a search that
+always chose the first or the last plan would fail the test.
+
+The tests allow 10⁻⁹ for the probabilities, because our fit stops at a tolerance.
+
 ## Yes-or-no predictions
 
 [`ClassificationMetricsTests`](../ClassificationMetricsTests.cs) compares the areas, curves, calibration groups, log
@@ -165,14 +181,18 @@ The example data is made up, from a fixed seed. It has 60 rows and 3 features. S
 
 ## Word counts
 
-[`WordCounterTests`](../WordCounterTests.cs), [`WordPairTests`](../WordPairTests.cs) and
-[`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts, and predictions from them, with
-`word_counts.json`.
+[`WordCounterTests`](../WordCounterTests.cs), [`WordPairTests`](../WordPairTests.cs),
+[`WordWeighterTests`](../WordWeighterTests.cs) and [`TextPipelineTests`](../TextPipelineTests.cs) compare our word counts
+and weights, and predictions from them, with `word_counts.json`.
 
 The script counts words with scikit-learn's
 [`CountVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html).
 It splits each document with its own version of the rule for a word, which uses the Unicode data of Python. scikit-learn
 joins adjacent words into pairs, and keeps the words and pairs that at least two documents contain.
+
+[`TfidfTransformer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfTransformer.html)
+with `sublinear_tf=True` gives the weights. It learns them from the first eight documents, and one of those is empty. Some
+of the other documents have words that it did not see. The test allows a relative difference of 10⁻¹².
 
 The documents are made up, from a fixed seed. They contain accents in both encodings, several scripts, and digits.
 
@@ -215,6 +235,7 @@ uv run --locked sparse_ridge.py
 uv run --locked elastic_net.py
 uv run --locked logistic.py
 uv run --locked multinomial.py
+uv run --locked frame_multinomial.py
 uv run --locked classification.py
 uv run --locked kmeans.py
 uv run --locked weights.py

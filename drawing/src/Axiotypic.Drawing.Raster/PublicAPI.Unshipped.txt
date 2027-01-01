@@ -1,3 +1,17 @@
 #nullable enable
 Axiotypic.Drawing.Raster.MixedSvgWriter
+Axiotypic.Drawing.Raster.RasterBitmap.RowBytes.get -> int
+Axiotypic.Drawing.Raster.RasterSize
+Axiotypic.Drawing.Raster.RasterSize.Equals(Axiotypic.Drawing.Raster.RasterSize other) -> bool
+Axiotypic.Drawing.Raster.RasterSize.GetRequiredByteCount(int stride) -> int
+Axiotypic.Drawing.Raster.RasterSize.Height.get -> int
+Axiotypic.Drawing.Raster.RasterSize.RasterSize() -> void
+Axiotypic.Drawing.Raster.RasterSize.RowBytes.get -> int
+Axiotypic.Drawing.Raster.RasterSize.Width.get -> int
+override Axiotypic.Drawing.Raster.RasterSize.GetHashCode() -> int
 static Axiotypic.Drawing.Raster.MixedSvgWriter.Write(Axiotypic.Drawing.Picture! picture, System.IO.Stream! stream, System.Collections.Generic.IEnumerable<string!>! parts, double scale, Axiotypic.Drawing.SvgOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+static Axiotypic.Drawing.Raster.Rasterizer.GetPixelSize(Axiotypic.Drawing.Picture! picture, double scale = 1) -> Axiotypic.Drawing.Raster.RasterSize
+static Axiotypic.Drawing.Raster.RasterSize.operator !=(Axiotypic.Drawing.Raster.RasterSize left, Axiotypic.Drawing.Raster.RasterSize right) -> bool
+static Axiotypic.Drawing.Raster.RasterSize.operator ==(Axiotypic.Drawing.Raster.RasterSize left, Axiotypic.Drawing.Raster.RasterSize right) -> bool
+~override Axiotypic.Drawing.Raster.RasterSize.Equals(object obj) -> bool
+~override Axiotypic.Drawing.Raster.RasterSize.ToString() -> string

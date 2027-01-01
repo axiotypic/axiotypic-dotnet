@@ -14,8 +14,11 @@ namespace Axiotypic.Statistics.Bayesian.Sampling;
 /// <para>
 /// Doubling and recursive stopping follow
 /// <see href="https://jmlr.org/papers/v15/hoffman14a.html">Hoffman and Gelman (2014)</see>, Algorithm 3. As in Stan,
-/// every join is also checked from each end to the nearest state across the join. Progressive multinomial selection
-/// follows <see href="https://doi.org/10.48550/arXiv.1701.02434">Betancourt (2017)</see>, Appendix A.3.
+/// a path also stops when a dot product is zero, and every join is also checked from each end to the nearest state
+/// across the join. The checks use the displacement between two states, as in Algorithm 3. Stan replaces it with the
+/// sum of the momenta, weighted by the inverse mass, so the two can stop at different points. Progressive multinomial
+/// selection follows
+/// <see href="https://doi.org/10.48550/arXiv.1701.02434">Betancourt (2017)</see>, Appendix A.3.
 /// </para>
 /// </remarks>
 public sealed class NutsTrajectory
@@ -48,6 +51,25 @@ public sealed class NutsTrajectory
     }
 
     internal static bool IsValidStepSize(double stepSize) => double.IsFinite(stepSize) && 0.5 * stepSize > 0;
+
+    // The starting state takes no step. Use a long so products with the warm-up count still fit.
+    internal static long CompleteSteps(int depth) => (1L << depth) - 1;
+
+    internal static bool IsValidWork(int depth, int steps, NutsTermination termination, int maxDepth)
+    {
+        var completed = CompleteSteps(depth);
+        var extra = steps - completed;
+        // An unfinished doubling can attempt up to 2^depth steps. A turn inside it
+        // requires a join of two complete subtrees, so it always follows an even number.
+        var partial = depth < maxDepth && extra > 0 && extra <= completed + 1;
+        return termination switch
+        {
+            NutsTermination.MaximumDepth => depth == maxDepth && extra == 0,
+            NutsTermination.Divergence => partial,
+            NutsTermination.Turning => depth > 0 && (extra == 0 || (partial && extra % 2 == 0)),
+            _ => false,
+        };
+    }
 
     /// <summary>Gets the integrator that owns the input and returned states.</summary>
     public LeapfrogIntegrator Integrator { get; }
@@ -125,6 +147,9 @@ public sealed class NutsTrajectory
 
     internal static bool Turns(LeapfrogState left, LeapfrogState right)
     {
+        // Stan replaces Δq with M^(-1) ρ, where ρ is the sum of p over every state from left to right. Times the step
+        // size, M^(-1) ρ is close to Δq plus half a step at each end, so Stan's rule can let a path run longer.
+        // Hoffman and Gelman's test lets a zero dot product pass. This one stops there, as Stan's does.
         // In mass-whitened coordinates the displacement is M^(1/2) Δq and the momentum
         // is M^(-1/2) p. The two factors cancel in each endpoint dot product.
         // Read the spans once. Slices of one length let the compiler drop the bounds checks.

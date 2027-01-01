@@ -4,12 +4,22 @@ Axiotypic.Content.CalloutForm
 Axiotypic.Content.CalloutForm.GitHub = 1 -> Axiotypic.Content.CalloutForm
 Axiotypic.Content.CalloutForm.Quarto = 2 -> Axiotypic.Content.CalloutForm
 Axiotypic.Content.CalloutForm.Quotation = 0 -> Axiotypic.Content.CalloutForm
+virtual Axiotypic.Content.ContentWriter.Dispose(bool disposing) -> void
 Axiotypic.Content.ContentReport
 Axiotypic.Content.ContentReport.AddSection(Axiotypic.Content.RichText! heading) -> Axiotypic.Content.ContentWriter!
 Axiotypic.Content.ContentReport.ContentReport(Axiotypic.Content.RichText! title, Axiotypic.Content.ContentWriter! live) -> void
 Axiotypic.Content.ContentReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.Equation
+Axiotypic.Content.Equation.Tex.get -> string!
+Axiotypic.Content.EquationBlock
+Axiotypic.Content.EquationBlock.Equation.get -> Axiotypic.Content.Equation!
+Axiotypic.Content.EquationBlock.EquationBlock(string! tex) -> void
 Axiotypic.Content.MarkdownContentWriter.Callouts.get -> Axiotypic.Content.CalloutForm
 Axiotypic.Content.MarkdownContentWriter.Callouts.init -> void
+Axiotypic.Content.TextRun.Equation.get -> Axiotypic.Content.Equation?
+override Axiotypic.Content.Equation.ToString() -> string!
+static Axiotypic.Content.Equation.Text(string! text) -> string!
 static Axiotypic.Content.MarkdownContentWriter.Save(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder? images = null, Axiotypic.Content.ContentOptions? options = null, Axiotypic.Content.CalloutForm callouts = Axiotypic.Content.CalloutForm.Quotation) -> void
 static Axiotypic.Content.MarkdownContentWriter.Save(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder? images, Axiotypic.Content.ContentOptions? options) -> void
-static Axiotypic.Content.MarkdownContentWriter.SaveWithImages(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder! images, Axiotypic.Content.ContentOptions? options = null) -> System.Collections.Immutable.ImmutableArray<string!>
+static Axiotypic.Content.MarkdownContentWriter.SaveWithImages(string! path, System.Action<Axiotypic.Content.MarkdownContentWriter!>! write, Axiotypic.Content.ImageFolder! images, Axiotypic.Content.ContentOptions? options = null, Axiotypic.Content.CalloutForm callouts = Axiotypic.Content.CalloutForm.Quotation) -> System.Collections.Immutable.ImmutableArray<string!>
+static Axiotypic.Content.RichText.Equation(string! tex) -> Axiotypic.Content.RichText!

@@ -39,26 +39,36 @@ This page covers the layout of the repository, the checks that CI runs and the t
 
 ## What CI checks
 
-- **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
-  [the tests that the change can affect](#which-tests-a-pull-request-runs), and
-  [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64.
-  The other builds also run F# scripts from `docs/`. For each family whose sample tests CI selects, the builds publish
-  the C# apps for those tests. At the same time, [separate jobs](../.github/workflows/samples.yml) on Ubuntu Arm64 run
-  each C# and F# sample in a clean checkout, where it must build its own libraries. The required Ubuntu x64 check waits
-  for both the x64 build and these jobs. The [site workflow](../.github/workflows/site.yml) builds the
-  [documentation site](../site/README.md) and publishes nothing.
+- **Drafts.** A draft runs lint, the Ubuntu x64 build with the code analyzers, and the tests that the change can affect.
+  Workflows that start only for certain files, such as the proofs, run as usual. The other builds, the samples, the
+  packages and the site wait until you mark the pull request as ready for review, and any of them can then fail.
+- **Every pull request that is ready for review.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64),
+  runs [the tests that the change can affect](#which-tests-a-pull-request-runs), and
+  [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64,
+  except on the sample programs. The other builds also run F# scripts from `docs/`. The
+  [site workflow](../.github/workflows/site.yml) builds the [documentation site](../site/README.md) and publishes
+  nothing.
+- **Samples.** Two jobs on Ubuntu x64, one for the Bayesian samples and one for the rest, publish the sample programs of
+  each family that the change can affect. They run the analyzers on the C# code of the programs, and run their tests.
+  The five builds compile those tests but do not run them. If the change touches the samples, a project file or the
+  shared settings, [more jobs](../.github/workflows/samples.yml) on Ubuntu Arm64 run each C# and F# sample in a clean
+  checkout, where it must build its own libraries. The required Ubuntu x64 check waits for the x64 build and all these
+  jobs.
 - **The merge queue.** GitHub repeats the required checks on a commit that holds the pull request, `main` and the pull
   requests ahead of it. This finds two changes that pass alone and fail together. A pull request that fails leaves the
   queue.
-- **`main`.** The same checks run after a merge, with every test. While one run of the builds is in progress, only the
-  newest commit waits for the next. GitHub shows the run of a commit that it replaced as canceled. The next run covers
-  that commit too.
-- **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) add the tests that need a SQL
-  Server and the packages of every family. They also run
-  [the published posteriors](numerical-validation.md#what-the-posterior-check-does) on every runner.
+- **`main`.** The builds and lint do not run after a merge, because `main` moves to a commit that the merge queue has
+  already checked. The site is built and published, and the packages that the change can affect are checked.
+- **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) run every test on every runner,
+  including the sample tests. Three slow test classes run on all five builds here, but only on Windows Arm64 for a pull
+  request. They are [PublishedPosteriorTests](numerical-validation.md#what-the-posterior-check-does), and
+  `ItemCheckSimulationTests` and `ItemFitSimulationTests` for item response models. The full checks add the tests that
+  need a SQL Server, every sample in a clean checkout and the packages of every family. If a pull request breaks
+  something that its own checks left out, it shows here, up to a day later.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
-  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
-  Lint also compiles the examples on the plotting pages.
+  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs, and it also
+  compiles the examples on the plotting pages. The site build runs once the pull request is ready for review. On a
+  draft, only lint runs, and GitHub waits for the rest.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models and the SciPy
@@ -76,9 +86,10 @@ A test project runs if the change touches one of these:
 - the directory of a project that it references, directly or through others
 - a file that any of these projects links from another directory
 
-CI selects the projects once and gives all five builds the same solution filter. Each family with samples must have a
-`*.Samples.Tests.csproj` that names the libraries the samples use, directly or through other projects. Add a
-`SampleLibrary` item for a library that the project does not already cover.
+CI selects the projects once. All five builds get the same solution filter, which leaves out the sample tests. Those run
+in jobs of their own. Each family with samples must have a `*.Samples.Tests.csproj` that names the libraries the
+samples use, directly or through other projects. Add a `SampleLibrary` item for a library that the project does not
+already cover.
 
 The tests of the engineering commands always run, because they read files of every family. Every test runs if the change
 touches `eng/`, or a file that no project names, such as `Directory.Packages.props` or a workflow. Files that other

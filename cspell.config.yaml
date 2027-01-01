@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/TuningReuse/results.csv'
+  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -64,6 +64,7 @@ words:
   - ADATE
   - addoption
   - Adrain
+  - ageadjust
   - agresti
   - Aitkin
   - Akima
@@ -96,9 +97,11 @@ words:
   - Balakrishnan
   - barycenters
   - Bateman
+  - Bateson
   - baydin
   - bcaboot
   - bdiag
+  - Benjamini
   - Bera
   - betabinom
   - betainc
@@ -129,6 +132,7 @@ words:
   - Bowker's
   - brentq
   - Breslow
+  - bridgestan
   - brms
   - Brodlie
   - broyden
@@ -174,6 +178,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - CRAN
   - cressie
   - Crombie
   - Cronbach
@@ -182,6 +187,7 @@ words:
   - cutoff
   - cval
   - CVODE
+  - cxxflags
   - DACFX
   - DACPAC
   - DACPACs
@@ -240,6 +246,7 @@ words:
   - enso
   - entrywise
   - EOBERT
+  - epitools
   - epsabs
   - epsrel
   - equipartition
@@ -263,6 +270,7 @@ words:
   - fcluster
   - feedz
   - Fellingham
+  - Feuer
   - fftconvolve
   - fftfreq
   - fftshift
@@ -289,6 +297,7 @@ words:
   - functionals
   - fval
   - gammainc
+  - gammaincc
   - gammaln
   - gammaprod
   - Garbow
@@ -304,6 +313,7 @@ words:
   - geyer
   - Giesbrecht
   - Gilby
+  - Gini
   - givens
   - glmer
   - glmm
@@ -333,6 +343,7 @@ words:
   - harfbuzz
   - harfbuzzjs
   - Harter
+  - Hartung
   - Harville
   - Hauck
   - hazen
@@ -351,9 +362,11 @@ words:
   - hindmarsh
   - hinkley
   - hmean
+  - Hochberg
   - Hoenig
   - hormann
   - Hotelling
+  - Hoyert
   - hybr
   - hypergeom
   - hypergeometric
@@ -393,6 +406,7 @@ words:
   - isposinf
   - isready
   - itemsize
+  - itemtype
   - IVXLCDM
   - jacobians
   - Jarratt
@@ -416,6 +430,8 @@ words:
   - Kingma
   - Kleene
   - Kleiber
+  - Knapp
+  - knha
   - Koehler
   - Kolmogorov
   - Kotz
@@ -444,6 +460,7 @@ words:
   - leggauss
   - Leibler
   - lemire
+  - Lentz
   - levenberg
   - Lewandowski
   - Lewandowsky
@@ -497,6 +514,7 @@ words:
   - Marschner
   - Mathlib
   - mathml
+  - mathop
   - mathrm
   - Mathtext
   - matérn
@@ -515,6 +533,7 @@ words:
   - McNemar
   - mcse
   - Menten
+  - metafor
   - meziantou
   - mgcv
   - Michaelis
@@ -550,6 +569,7 @@ words:
   - Narasimhan
   - nbinom
   - ncdf
+  - ncycles
   - ndraws
   - ndtr
   - ndtri
@@ -679,6 +699,7 @@ words:
   - printfn
   - proba
   - probit
+  - propto
   - protan
   - Pryce
   - pscustomobject
@@ -697,7 +718,9 @@ words:
   - pytensor
   - pytestmark
   - pᵀaᵀr
+  - qcut
   - quadpack
+  - quadpts
   - Rabee
   - Radau
   - Raftery
@@ -775,6 +798,8 @@ words:
   - stepanov
   - Stieltjes
   - Stigler
+  - STIX
+  - studentized
   - subnamespace
   - Säilynoja
   - samp
@@ -803,6 +828,7 @@ words:
   - Shrier
   - significands
   - Silverman
+  - Simonian
   - skia
   - slnf
   - slnx
@@ -822,6 +848,7 @@ words:
   - statespace
   - stationarity
   - statsforecast
+  - stdpop
   - strang
   - strd
   - subinterval
@@ -846,6 +873,8 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - Thissen
+  - tfidf
   - Thoemmes
   - tibshirani
   - toarray
@@ -869,6 +898,7 @@ words:
   - tukey
   - uharfbuzz
   - uncentered
+  - unconstrain
   - underflowed
   - underflows
   - undrawn
@@ -926,12 +956,14 @@ words:
   - workstreams
   - wwwroot
   - xatol
+  - xlog
   - xlogy
   - xorshift
   - xoshiro
   - xrefmap
   - xtol
   - ybar
+  - Yekutieli
   - Ying
   - YMDHMS
   - zammitmangion

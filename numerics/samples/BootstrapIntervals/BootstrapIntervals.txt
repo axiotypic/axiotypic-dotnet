@@ -1,0 +1,3 @@
+Nested test: statistic 5.975, p = 0.010, 0 failed repeats
+Log rate ratio: 0.550, 95% interval 0.217 to 0.916
+Failed refits: 0

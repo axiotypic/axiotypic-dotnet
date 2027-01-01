@@ -1,0 +1,68 @@
+---
+title: Allow for extra variation
+description: Correct the standard errors, tests and intervals when counts vary more than the model says.
+---
+
+A Poisson model says that the variance of a count equals its mean. Real counts often vary more. For example, they can
+come in clusters, or an important predictor can be missing. The estimates are then still useful, but the standard errors
+are too small.
+
+**This needs a version later than 0.27.0.**
+
+{{< include _examples.qmd >}}
+
+## Compare two groups of counts
+
+The **dispersion** is the factor by which the variance is larger than the law says. `WithDispersion` estimates it from the
+residuals and uses it in every standard error, test and interval.
+
+The example compares four counts of visits in each of two groups. It tests the difference with the variance of the
+Poisson law and then with the estimated dispersion.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/ExtraVariation/ExtraVariation.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/ExtraVariation/ExtraVariation.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/ExtraVariation/ExtraVariation.txt >}}
+```
+
+The counts vary almost six times as much as the Poisson law says. With the right standard error, they no longer show a
+difference between the two groups.
+
+## Choose the dispersion
+
+| Dispersion | How it is found | Tests |
+| --- | --- | --- |
+| `Dispersion.Pearson` | The squared residuals, each divided by the variance law, over the degrees of freedom. Use this one unless you have a reason not to. | t and F |
+| `Dispersion.Deviance` | The deviance over the degrees of freedom. It can be far off if the expected counts are small. | t and F |
+| `Dispersion.Fixed(value)` | You know it. | Normal and chi-squared |
+
+## Limits
+
+- **Compare models with one dispersion.** `Compare` divides the change in deviance by the dispersion of the larger model.
+  The smaller fit brings none of its own, so two different values cannot be mixed.
+- **Check `Warnings`.** Rows with a single trial cannot show extra variation, because the variance of one trial is fixed
+  by its probability. Combine such rows into groups first. Small expected counts make the t and F distributions
+  unreliable.
+- **When it throws.** There is no estimate without degrees of freedom, or if the fitted means equal the observations. A
+  custom variance law without a deviance has no `Compare`. Use `WaldTest`.
+- **Exact or approximate.** The tests are exact for a Gaussian model with independent normal errors. All others are
+  approximations that need enough data.
+
+The [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ScaledReferenceTests.cs)
+compare ten models with a calculation to 50 digits.

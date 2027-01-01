@@ -76,6 +76,12 @@ let private multiclassOutputs (model: IMulticlassClassificationModel) =
     let positions = model.PredictLabels newRows |> Array.map (fun label -> double (classes.IndexOf label))
     Array.append (Array.ofSeq (model.PredictProbabilities newRows)) positions
 
+let private textMulticlassOutputs
+    (model: FittedTextMulticlassClassificationPipeline<MultinomialLogisticClassificationModel>)
+    =
+    let positions = model.PredictLabels newDocuments |> Array.map (fun label -> double (classes.IndexOf label))
+    Array.append (Array.ofSeq (model.PredictProbabilities newDocuments)) positions
+
 let private outputs (model: IBinaryClassificationModel) =
     Array.concat [ model.PredictLogOdds newRows; model.PredictProbabilities newRows; model.PredictLabels newRows ]
 
@@ -139,8 +145,13 @@ let private saveAll folder =
     let words = TextPipeline.Start(Transforms.CountWords())
     let pairs = TextPipeline.Start(Transforms.CountWordsAndPairs(minDocuments = 1))
 
-    for name, start in [ "text", words; "textPairs", pairs ] do
-        let text = start.Then(Transforms.ScaleSparse()).Then(plan).Fit(documents, ReadOnlySpan targets)
+    for name, features in
+        [
+            "text", words.Then(Transforms.ScaleSparse())
+            "textPairs", pairs.Then(Transforms.ScaleSparse())
+            "textWeights", words.Then(Transforms.WeightWords())
+        ] do
+        let text = features.Then(plan).Fit(documents, ReadOnlySpan targets)
         using (File.Create(Path.Combine(folder, name + ".pipeline"))) text.Save
         File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (text.Predict newDocuments))
 
@@ -168,6 +179,8 @@ let private saveAll folder =
     saveOutputs "scaledTextClassifier" scaledTextClassifier.Save (textOutputs scaledTextClassifier)
     let pairClassifier = pairs.Then(logistic).Fit(documents, ReadOnlySpan labels)
     saveOutputs "pairClassifier" pairClassifier.Save (textOutputs pairClassifier)
+    let weightClassifier = pairs.Then(Transforms.WeightWords()).Then(logistic).Fit(documents, ReadOnlySpan labels)
+    saveOutputs "weightClassifier" weightClassifier.Save (textOutputs weightClassifier)
 
     let plan = start.Then(Classifiers.PositiveShare(LabelRule(3., -2., 0.5, false)))
     let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(3., -2.), 1., 4.))
@@ -210,6 +223,19 @@ let private saveAll folder =
     let tied = start.Then(Classifiers.ClassShares classes).Fit(uneven, levels)
     saveOutputs "tie" tied.Save (multiclassOutputs tied)
 
+    for name, features in
+        [
+            "textMulticlass", words
+            "scaledTextMulticlass", words.Then(Transforms.ScaleSparse())
+            "weightTextMulticlass", pairs.Then(Transforms.WeightWords())
+        ] do
+        let text = features.Then(multinomial).Fit(documents, levels)
+        saveOutputs name text.Save (textMulticlassOutputs text)
+
+    let repeated = List.replicate classes.Count "red apple"
+    let textTied = words.Then(multinomial).Fit(repeated, Array.ofSeq classes.Labels)
+    saveOutputs "textMulticlassTie" textTied.Save (textMulticlassOutputs textTied)
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -228,6 +254,7 @@ let private checkText folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let model = TextPipeline.Load<SparseRidgeRegressionModel> file
     Assert.Equal((name = "textPairs"), model.WordCounter.IncludesPairs)
+    Assert.Equal((name = "textWeights"), not (isNull model.Weighter))
     Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (model.Predict newDocuments))
 
 let private checkClassifiers folder =
@@ -247,6 +274,7 @@ let private checkClassifiers folder =
     check "textClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
     check "scaledTextClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
     check "pairClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
+    check "weightClassifier" TextPipeline.LoadClassifier<LogisticClassificationModel> _.LabelRule textOutputs
 
     // Every probability lies on the threshold, so the tie rule alone decides each label.
     let checkTie
@@ -314,11 +342,30 @@ let private checkMulticlass folder =
     Assert.All(tied.PredictProbabilities newRows, fun p -> Assert.Equal(0.25, p))
     Assert.All(tied.PredictLabels newRows, fun label -> Assert.Equal("b", label))
 
+    let checkText name (includesPairs: bool) (scaled: bool) (weighted: bool) =
+        use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
+        let model = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> file
+        Assert.Equal(classes, model.Classes)
+        Assert.Equal(includesPairs, model.WordCounter.IncludesPairs)
+        Assert.Equal(scaled, not (isNull model.Scaler))
+        Assert.Equal(weighted, not (isNull model.Weighter))
+        Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (textMulticlassOutputs model))
+        model
+
+    checkText "textMulticlass" false false false |> ignore
+    checkText "scaledTextMulticlass" false true false |> ignore
+    checkText "weightTextMulticlass" true false true |> ignore
+
+    // Each document has every class, so the words say nothing about the class.
+    let textTied = checkText "textMulticlassTie" false false false
+    Assert.All(textTied.PredictProbabilities newDocuments, fun p -> Assert.Equal(0.25, p))
+    Assert.All(textTied.PredictLabels newDocuments, fun label -> Assert.Equal("b", label))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(46, Directory.GetFiles(folder).Length))
+        Assert.Equal(58, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -334,6 +381,7 @@ let Load () =
         checkSparse folder "smallSparse" SparseRidgeRegressionModel.Load
         checkText folder "text"
         checkText folder "textPairs"
+        checkText folder "textWeights"
         checkClassifiers folder
         checkClusters folder
         checkMulticlass folder)

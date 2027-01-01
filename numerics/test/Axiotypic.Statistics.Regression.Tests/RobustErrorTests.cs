@@ -110,7 +110,7 @@ public sealed class RobustErrorTests
         var fit = FitGaussian([1, 3, 9, 4, 6], builder => builder
             .Continuous("x", [0d, 1, 2, 3, 4]).Continuous("only", [0d, 0, 1, 0, 0]));
         var error = Assert.Throws<InvalidOperationException>(() => fit.WithErrors(ErrorMethod.UnequalVariance(correction)));
-        Assert.StartsWith($"{correction} divides by zero at row 2,", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith($"{correction} cannot estimate the error at row 2", error.Message, StringComparison.Ordinal);
         var slope = fit.WithErrors(ErrorMethod.UnequalVariance(LeverageCorrection.HC1)).GetCoefficientTest(1);
         Assert.True(double.IsFinite(slope.StandardError) && slope.StandardError > 0);
     }
@@ -126,6 +126,7 @@ public sealed class RobustErrorTests
         {
             var error = Assert.Throws<InvalidOperationException>(() => fit.WithErrors(ErrorMethod.UnequalVariance()));
             Assert.Contains("at row 4", error.Message, StringComparison.Ordinal);
+            Assert.Contains("too close to 1", error.Message, StringComparison.Ordinal);
         }
         else
         {

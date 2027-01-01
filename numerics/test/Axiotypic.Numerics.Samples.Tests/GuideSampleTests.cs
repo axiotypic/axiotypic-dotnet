@@ -6,7 +6,7 @@ namespace Axiotypic.Numerics.Samples;
 [Trait("Tier", "Functional")]
 public sealed class GuideSampleTests
 {
-    /// <summary>Each program is on a page in <c>site/guides/modeling</c>, beside the output that is saved with it.</summary>
+    /// <summary>Each program is on a page in <c>site/guides/modeling</c> or <c>site/guides/regression</c>, beside the output that is saved with it.</summary>
     [Theory]
     [InlineData("DesignMatrix")]
     [InlineData("Formulas")]
@@ -25,6 +25,35 @@ public sealed class GuideSampleTests
     [InlineData("CountTables")]
     [InlineData("ClassCounts")]
     [InlineData("LogLinearDesign")]
+    [InlineData("GaussianFit")]
+    [InlineData("GaussianInference")]
+    [InlineData("PlannedTerm")]
+    [InlineData("NearbyPeriods")]
+    [InlineData("PlanComparison")]
+    [InlineData("EventRates")]
+    [InlineData("WeightedRows")]
+    [InlineData("GrowthFactor")]
+    [InlineData("ExtraVariation")]
+    [InlineData("MedianDose")]
+    [InlineData("CorrelatedErrors")]
+    [InlineData("BootstrapIntervals")]
+    [InlineData("PermutedOutcomes")]
+    [InlineData("AliasedGroups")]
+    [InlineData("FailedFits")]
+    [InlineData("FitControls")]
+    [InlineData("SavedFit")]
+    [InlineData("SchoolScores")]
+    [InlineData("PeopleAndQuestions")]
+    [InlineData("SeveralStarts")]
+    [InlineData("SameAnswers")]
+    [InlineData("LargeDeviations")]
+    [InlineData("SmallSampleTests")]
+    [InlineData("SparseAndDense")]
+    [InlineData("SavedMixedFit")]
+    [InlineData("LogisticRegression")]
+    [InlineData("LogitChecks")]
+    [InlineData("RankedSubsets")]
+    [InlineData("StandardErrors")]
     public async Task BothProgramsPrintTheOutputOnThePage(string sample)
     {
         var path = Path.Combine(SampleProgram.DirectoryFor(sample), $"{sample}.txt");

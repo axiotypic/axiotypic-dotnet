@@ -170,8 +170,9 @@ public sealed class ContentReport : IContentSource
 
         private protected override void WriteParagraphEnd()
         {
-            // If the live view has moved on to another section, the open paragraph there is not this one.
-            if (report._shown == this)
+            // If the live view has moved on to another section, the open paragraph there is not this one. If it has ended, it must
+            // get nothing more, because it may have released what it needs to write.
+            if (report._shown == this && !report._live.IsDisposed)
             {
                 report._live.EndParagraph();
             }

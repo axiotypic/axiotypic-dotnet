@@ -34,9 +34,9 @@ public static partial class Validation
     /// <summary>Fits and tests a plan on each fold of a split of documents, and scores each fold and all the predictions
     /// together.</summary>
     /// <remarks>
-    /// Each fold learns its words, any scales and its model from its own training documents, in source order. The same
-    /// seed and split hold out the same rows as for dense features. The rules for rows that no fold holds out, several
-    /// workers, failed folds and cancellation are the same too.
+    /// Each fold learns its words, any word weights or scales, and its model from its own training documents, in source
+    /// order. The same seed and split hold out the same rows as for dense features. The rules for rows that no fold holds
+    /// out, several workers, failed folds and cancellation are the same too.
     /// </remarks>
     /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
     /// <param name="plan">Pipeline that learns a vocabulary from each training set.</param>
@@ -69,7 +69,8 @@ public static partial class Validation
             FoldFitOf(plan, all, cancellationToken), keepModels: false, cancellationToken);
     }
 
-    /// <summary>Scores the same predictions several ways, learning the words and any scales within each fold.</summary>
+    /// <summary>Scores the same predictions several ways, learning the words and any word weights or scales within
+    /// each fold.</summary>
     /// <remarks>Use <see cref="ValidationScores.KeepModels"/> to inspect each fold's words. Text plans accept
     /// scoring weights only.</remarks>
     /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
@@ -94,9 +95,29 @@ public static partial class Validation
         return RunNamed(scoring, targets, split, options, FoldFitOf(plan, all, cancellationToken), cancellationToken);
     }
 
+    // F# 11 prefers an overload without optional parameters. Without this one and the two for SelectBest, a function that
+    // passes on a plan and targets without a type would not compile, because a classifier for several classes fits too.
+
+    /// <summary>Scores the same predictions several ways, learning the words within each fold, with the default
+    /// options.</summary>
+    /// <remarks>This gives the same result as the overload with options. An F# function that passes on its plan and targets
+    /// can leave out their types, and F# then infers a regression.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures and optional outputs such as training scores and fitted models.</param>
+    /// <param name="plan">Pipeline that learns a vocabulary from each training set.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule identifying the rows held out for each test.</param>
+    /// <returns>Held-out predictions in source order, fold scores and a pooled score.</returns>
+    [OverloadResolutionPriority(-11)]
+    public static CrossValidationResult<FittedTextPipeline<TModel>> CrossValidate<TModel>(ValidationScores scores,
+        TextRegressionPipeline<TModel> plan, IReadOnlyList<string> documents, double[] targets, ValidationSplit split)
+        where TModel : ISparseRegressionModel
+        => CrossValidate(scores, plan, documents, targets, split, options: null, CancellationToken.None);
+
     /// <summary>Compares text pipelines on the same folds, then fits the winner on all supplied documents.</summary>
-    /// <remarks>Each fit learns its own words and any scales. The first plan wins a tie. A failed fit or
-    /// undefined score stops the search and identifies the plan and fold.</remarks>
+    /// <remarks>Each fit learns its own words and any word weights or scales. The first plan wins a tie. A failed fit
+    /// or undefined score stops the search and identifies the plan and fold.</remarks>
     /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
     /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
     /// <param name="documents">Source documents in the same order as the targets.</param>
@@ -137,10 +158,28 @@ public static partial class Validation
         => Candidates(plans, documents, targets, new Scoring(scores, classifier: false), cancellationToken)
             .Select(split, options);
 
+    /// <summary>Chooses a text pipeline by the primary score, then fits it to all documents, with the default
+    /// options.</summary>
+    /// <remarks>This gives the same result as the overload with options. An F# function that passes on its plans and targets
+    /// can leave out their types, and F# then infers a regression.</remarks>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
+    [OverloadResolutionPriority(-11)]
+    public static PlanSelection<FittedTextPipeline<TModel>> SelectBest<TModel>(ValidationScores scores,
+        IReadOnlyList<TextRegressionPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
+        ValidationSplit split)
+        where TModel : ISparseRegressionModel
+        => SelectBest(scores, plans, documents, targets, split, options: null, CancellationToken.None);
+
     /// <summary>Tests the choice of text pipeline on documents excluded from each search and refit.</summary>
     /// <remarks>The inner split builder receives source indices of the outer training documents in order.
-    /// Its split indexes that list from zero. Every inner fit and outer refit learns its own words and any scales.
-    /// Use <c>SelectBest</c> separately for a model fitted to all documents.</remarks>
+    /// Its split indexes that list from zero. Every inner fit and outer refit learns its own words and
+    /// any word weights or scales. Use <c>SelectBest</c> separately for a model fitted to all documents.</remarks>
     /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
     /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
     /// <param name="documents">Source documents in the same order as the targets.</param>
@@ -166,7 +205,8 @@ public static partial class Validation
 
     /// <summary>Tests text pipeline selection and reports every measure at both levels.</summary>
     /// <remarks>The inner split indexes the list of outer training documents. Each retained outer pipeline
-    /// learned its words, any scales and its model on just those documents. Text plans accept scoring weights only.</remarks>
+    /// learned its words, any word weights or scales, and its model on just those documents. Text plans accept scoring
+    /// weights only.</remarks>
     /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
     /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
     /// <param name="plans">Text pipelines in order of preference for ties. Each fit learns its own vocabulary.</param>
@@ -191,12 +231,17 @@ public static partial class Validation
     private static void RejectTextFitWeights(object _) =>
         throw new NotSupportedException("The WordCounter step cannot fit with row weights. Use WeightUse.ScoreOnly.");
 
-    // An F# list finds an item by walking to it. Copy the references once, without learning any words.
     private static string[] CheckDocuments(IReadOnlyList<string> documents, double[] targets,
         CancellationToken cancellationToken)
     {
         TextPipeline.CheckTraining(documents.Count, targets);
-        var all = new string[targets.Length];
+        return CopyDocuments(documents, cancellationToken);
+    }
+
+    // An F# list finds an item by walking to it. Copy the references once, without learning any words.
+    private static string[] CopyDocuments(IReadOnlyList<string> documents, CancellationToken cancellationToken)
+    {
+        var all = new string[documents.Count];
         var row = 0;
         foreach (var document in documents)
         {

@@ -12,9 +12,14 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     private readonly Dictionary<(bool Explicit, string Key), Series> _entries = [];
     private int _next;
 
-    /// <summary>Returns the number of the layer's series, or null for a rule without a title, which is not a series.</summary>
+    /// <summary>Returns the number of the layer's series, or null for text or a rule without a title, which are not series.</summary>
     public int? Index(string panel, Layer layer)
     {
+        if (layer.Data.IsText)
+        {
+            return null;
+        }
+
         if (string.IsNullOrWhiteSpace(layer.Title))
         {
             return layer.Data.IsRule ? null : _next++;
@@ -50,15 +55,15 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 
         /// <summary>Adds a layer, and returns the panel of an earlier one that it cannot share a legend sample with, or null.</summary>
         /// <remarks>
-        /// A line has no marker and points have no dashes, so those settings count only between two layers that can use them. They are
-        /// compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
+        /// A line has no marker and points have no dashes or line width, so those settings count only between two layers that can use
+        /// them. They are compared as they will be drawn, as in <see cref="LegendEntry"/>, so a choice that repeats the default changes nothing.
         /// </remarks>
         public string? Add(string panel, Layer layer)
         {
             var data = layer.Data;
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
                 ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, index), PanelPainter.MarkerSize(layer.Style)))
-                ?? Check(ref _dashed, data.SupportsStroke, layer => PanelPainter.Dashes(layer.Style, index))
+                ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, index), layer.Style.LineWidth))
                 ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, index));
 
             string? Check<T>(ref (string Panel, Layer Layer)? first, bool applies, Func<Layer, T> read)

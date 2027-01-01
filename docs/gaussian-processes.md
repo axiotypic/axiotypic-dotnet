@@ -65,15 +65,15 @@ every pair. `StationaryCovariance` requires a strictly positive variance.
 `Kernels.Exponential` and `GaussianProcessKernel.Exponential` give variance × exp(−d/ℓ) for Euclidean distance d. This is
 the Matérn kernel with smoothness 1/2. Three properties matter when you use it:
 
-* **A cusp.** The covariance falls by about variance × d/ℓ over a small distance d. It has no derivative with respect to
-  an input where two inputs coincide, and a curve has no slope anywhere. The derivatives with respect to the variance
-  and the length scale exist at every distance. The second is zero at distance zero.
-* **An autoregression in time.** At times Δ apart the process is `x[t] = α x[t−1] + e[t]`, with `α = exp(−Δ/ℓ)` and
-  innovation variance `variance × (1 − α²)`. Given the value at one time, earlier and later values are independent. For
-  one feature and no noise, two queries on opposite sides of a training point therefore have a posterior covariance of
-  zero. A joint prediction returns exactly that, but takes longer because it refines each such pair.
-* **A better condition number.** Two rows a small distance d apart have correlation 1 − d/ℓ rather than 1 − ½(d/ℓ)². The
-  training matrix is further from singular than for a squared exponential at the same spacing.
+* **A cusp.** For positive variance the covariance falls by about variance × d/ℓ over a small distance d. It has no
+  derivative with respect to an input where two inputs coincide. A sample curve almost surely has no slope anywhere.
+  The derivatives with respect to variance and length scale exist at every distance.
+* **An autoregression in time.** At times Δ apart the deviations from the mean follow `x[t] = α x[t−1] + e[t]`, with
+  `α = exp(−Δ/ℓ)` and innovation variance `variance × (1 − α²)`. Given the value at one time, earlier and later values
+  are independent. With one feature and no noise, two queries on opposite sides of a training point therefore have
+  zero posterior covariance. A joint prediction may need higher precision to recover that zero.
+* **Two nearby rows.** For d much smaller than ℓ, the correlation is about 1 − d/ℓ. A squared exponential gives about
+  1 − ½(d/ℓ)². For two distinct points this makes the exponential covariance matrix less sensitive to rounding.
 
 ## One model, several questions
 
@@ -151,17 +151,23 @@ other. Leaving it out of one block gives a wrong variance, and can give a negati
 separable covariance `k((s, t), (s′, t′)) = kₛ(s, s′) kₜ(t, t′)`. The [kernel
 package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#give-each-feature-its-own-kernel) has examples.
 
-* **The solver does not use the structure.** On a complete grid the training covariance is the Kronecker product
-  `Kₜ ⊗ Kₛ`, and faster methods exist. This fit treats it as any other matrix. So measurements can be missing, and the cost
-  stays O(n³) for n measurements.
-* **Range.** Two factors can each fit in a double when their product does not, and a large factor can lift a tiny one.
-  Outside the normal range the product is formed from significands and exponents, and rounds once. An exact product
-  keeps as many further bits of each factor as the other factors can multiply.
-* **Signs.** A linear factor can make a product negative. A sum then checks every term for cancellation, and not only the
-  constant and linear ones.
-* **An exponential in time is a filter.** With `kₜ = exp(−|t − t′| / ℓ)` and `φ = exp(−Δ / ℓ)` for a step `Δ`, the values
-  at all places follow `f(t + Δ) = φ f(t) + e`, where `e` has covariance `(1 − φ²) Kₛ`. The first state has covariance
-  `Kₛ`. A Kalman filter with that law gives the same means, variances and log density one time at a time.
+* **A complete grid.** With all sites together at each time, the latent covariance matrix is the Kronecker product
+  `Kₜ ⊗ Kₛ`. Grouping times by site gives `Kₛ ⊗ Kₜ`. The fit uses the same solver with or without missing measurements.
+  It takes O(n³) time for n measurements.
+* **Range.** A small factor and a large one can give a product that fits in a double even when neither factor does.
+  If a factor or partial product leaves the normal range, the kernel tracks the power of two separately. Each
+  multiplication can still round. The higher precision calculation allows for how much the other factors can enlarge
+  each rounding error.
+* **Large expressions.** Replacing `k` with `k * k` doubles the number of factors. After 40 steps a list of the
+  factors would need more than a trillion entries. An evaluation plan stores each squaring once. It tracks lower
+  and upper bounds and repeats the calculation with more bits if the bounds round differently. This keeps the
+  low bits of a shared factor that a later multiplication or subtraction may need. For example, for 65,536 copies
+  of the same scalar kernel `exp(−t)`, the plan can bound `exp(−65536 t)` directly when it can compute `t` exactly.
+* **Signs.** A linear factor can make a product negative. Two negative factors give a positive product. A sum checks
+  for cancellation when terms have opposite signs.
+* **An exponential in time is a filter.** With `kₜ = exp(−|t − t′| / ℓ)` and `φ = exp(−Δ / ℓ)` for a step `Δ`, the
+  deviations from the mean at all sites follow `f(t + Δ) = φ f(t) + e`, where `e` has covariance `(1 − φ²) Kₛ`.
+  The initial covariance is `Kₛ`. A Kalman filter gives the same means, variances and log density one step at a time.
 * **The checks.** The tests multiply out a small Kronecker product and solve it. They also run a filter written for the
   test, on complete and on irregular measurements, and compare after every step. Both agree to 10⁻¹².
 
@@ -222,11 +228,11 @@ Borrow the separation between [PTGP kernels](https://github.com/pymc-devs/ptgp/b
 Validate combinations at construction. Use a trained predictor to own reusable state.
 [One model, several questions](#one-model-several-questions) says which parts of the first target exist.
 
-| Component | First target | Extensions |
+| Component | Available for an exact fit in MachineLearning | Possible extensions |
 | --- | --- | --- |
-| Mean | Zero, or linear coefficients that are known or have a normal prior | Regression design, learned coefficients, offsets, other Bayesian mean functions |
-| Covariance | Constant, linear, squared exponential and Matérn 1/2, 3/2 and 5/2 | Periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
-| Composition | `Sum`, `Product`, `Scale`, optional `+` and `*`, active columns, shared or per-feature length scales | Named axes, parameter sharing, additive component predictions |
+| Mean | Zero, a known linear trend or a normal prior on its coefficients | Regression design, learned coefficients, offsets, other Bayesian mean functions |
+| Covariance | Constant, linear, squared exponential and exponential (Matérn 1/2) | Matérn 3/2 and 5/2 for multiple features, periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
+| Composition | `Sum` or `+`, `Product` or `*`, `OnColumns` by name or position, one length scale per distance kernel | Parameter sharing, additive component predictions |
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
 | Inference | Exact conditioning, log marginal likelihood and one estimated length scale | Optimization of other parameters, posterior sampling, finite basis and inducing-variable approximations |
 
@@ -472,9 +478,9 @@ let curve =
   | r + 3ℓ | 4L / ℓ | 10⁻⁷ of the variance |
 
   Both follow from the bound 2 × variance × (erfc(mπℓ / (√8 L)) + Σₙ exp(−2((L − r + 2nL) / ℓ)²)) for n = 0, 1, ….
-  The first term is the variance above the highest frequency, because S falls and its tail is an integral.
-  The second term is the effect of the ends. By the Poisson summation formula, the sum over all j is the kernel plus
-  copies of it reflected in the ends.
+  Integrating the decreasing spectral density above the last frequency bounds the contribution of the omitted waves.
+  The second term bounds the effect of the ends. By the Poisson summation formula, the sum over all j is the kernel
+  plus copies of it reflected in the ends.
 
   The table and the bound describe exact arithmetic. Rounding adds an error that is usually far smaller. It can exceed
   the variance itself if the length scale and variance are so small that the weights fall below 2.2 × 10⁻³⁰⁸, where a

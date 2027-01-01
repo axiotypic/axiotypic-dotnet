@@ -3,15 +3,15 @@
 [Implementation plan](data-frames-plan.md) · [Missing decimal values](data-frames-decimal.md) ·
 [MachineLearning with named data](machine-learning-api.md#named-data)
 
-Use [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) to read typed columns,
-apply rules and explain which observations an analysis used.
-The [Import package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records and database results, and
-presents a frame as a reader that a database driver can save.
-The [guide to sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel.
-The [CSV package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema.
-The [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads survey files, which bring their own types.
-The [Arrow package](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) exchanges record batches, files and streams.
-The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
+Use [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) to read typed columns, apply rules
+and explain which observations an analysis used. The [Import
+package](../numerics/src/Axiotypic.DataFrames.Import/README.md) reads records, database results and files with fixed
+positions, and presents a frame as a reader that a database driver can save. The [guide to
+sources](data-frames-sources.md) shows how to load from each database, and from Parquet, JSON Lines and Excel. The [CSV
+package](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same schema. The [SPSS
+package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) reads and writes survey files, which bring their own
+types. The [Arrow package](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) exchanges record batches, files and
+streams. The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports feature
 preparation, ridge regression and prediction from a saved fit.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
@@ -165,6 +165,12 @@ An adapter resolves column positions and types before reading. It may have to re
 when the output columns follow a different order. Read the source once. Validate a record before adding its values
 to the column buffers. A zero-row result still has typed columns.
 
+### Read a file with fixed positions
+
+Give the reader a [layout](../numerics/src/Axiotypic.DataFrames.Import/README.md#read-a-file-with-fixed-positions) in place
+of a schema. It holds the start and width of each field, from the document that comes with the file. The
+[example](../numerics/samples/BirthRecords/README.md) reads five birth records in batches.
+
 ### Read an SPSS survey
 
 Reference the [SPSS package](../numerics/src/Axiotypic.DataFrames.Spss/README.md) and import `Axiotypic.DataFrames.Spss`.
@@ -204,6 +210,10 @@ they do not change the mean. It puts the reason in a second column, `satisfactio
 
 The questions, codes and measurement levels are in `survey.Variables` and not in the frame. Keep the survey as well as
 the frame if a later step needs them.
+
+To write a `.sav` file, pass an `SpssDataset` to `SpssFrames.WriteAsync`. After a change to the rows or columns,
+`survey.WithFrame(frame)` keeps the descriptions. The writer stops before the first byte if the file cannot hold a column.
+The [example](../numerics/samples/SpssExport/README.md) writes a frame and reads it again.
 
 ### Records and column buffers
 
@@ -284,11 +294,10 @@ For a visit date, declare [`DateOnly` or `NaValue<DateOnly>`](../numerics/src/Ax
 Import reads a `DateOnly` directly. To use a `DateTime`, choose how to discard the time. Write dates as
 `yyyy-MM-dd` in CSV and JSON. Declare a missing token for CSV. JSON uses `null` for a missing date.
 
-Use [tagged frame JSON](../numerics/src/Axiotypic.DataFrames/README.md#json) for supported types, categories and
-value labels. It omits custom comparers and the order flag on an empty category set. It excludes 128-bit integers.
-Reject a request for an exact round trip if the format cannot preserve the input. A JSON array of row objects
-needs its own adapter. CSV output needs explicit missing tokens, escaping and collision checks. Keep types, labels
-and category definitions in a companion schema.
+Use [tagged frame JSON](data-frame-json.md) for supported types, categories and value labels. It omits custom comparers
+and the order flag on an empty category set. It excludes 128-bit integers. Reject a request for an exact round trip if
+the format cannot preserve the input. A JSON array of row objects needs its own adapter. CSV output needs explicit
+missing tokens, escaping and collision checks. Keep types, labels and category definitions in a companion schema.
 
 ## Work on the frame
 
@@ -334,6 +343,9 @@ Each participant has one row in this example. For repeated visits, count distinc
 count and lose any site with no recorded hours. Grouping first keeps that site with a positive participant count,
 zero recorded durations and a missing mean.
 
+To group by a number, first [put it in bins](../numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins), such as
+ages in age bands. The [example](../numerics/samples/AgeBands/README.md) uses the bands of one survey on the next.
+
 `GroupByColumns` computes group membership once. Keep the input stable until the last summary, or group a
 snapshot. `groups.Members(0)` returns a `RowSelection` for A. Apply it to the source indices to find the
 original observations. `groups.DuplicateRows()` returns all occurrences of repeated keys, in input order.
@@ -359,6 +371,7 @@ to get the same selections in an F# pipeline.
 | `RunningTotal` | Total each group up to and including each row, in input order. Use the result types and checks of the grouped sum. After a gap, stay missing or resume at the next present value, as the caller chooses. |
 | `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
 | `Join`, `JoinWithPositions` | Choose an inner, left, full or right join, typed key pairs, the relationship and a row limit. Missing keys never match. Right joins follow right order, then left order within a match. Other joins follow left order, then right order. Full joins add unmatched right rows last. |
+| `JoinAsOf` | Match each left row to the latest right row at or before its time, within the same group and an age limit. Keep every left row once. The last right row in input order wins a tie. Reject times that go back within a group. |
 | `AppendRows` | Match columns by name, type, labels and category rules. Copy the first frame's rows followed by the second frame's rows. |
 | `PivotLonger`, `PivotWider` | Stack like columns or spread a text column into headings. Specify a width limit when widening. Repeated cells require a combining function. |
 

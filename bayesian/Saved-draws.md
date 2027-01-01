@@ -27,6 +27,9 @@ Version 5 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-ce
 Each element of a parameter can have its own bounds. Keep the reporting ranges and the limits that determined
 which observations entered the sample with your data. The file omits both, so you need them to rebuild the fit.
 
+Version 5 also keeps [what warm-up learned](Sampling.md#see-what-warm-up-learned): the step size, scales and divergences
+of each chain. For an older file `Warmup(chain)` returns null, even after you save its draws again.
+
 Package version 0.23.0 reads only version 1. Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and
 0.27.0 read versions 1 to 3. Newer releases can read files from every earlier stable release.
 
@@ -62,18 +65,19 @@ var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
 If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
-effects from `ZeroSumEffects`, every latent curve and the coefficients of every approximate curve, such as
-`trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others, to check
-that it matches the file.
+effects from `ZeroSumEffects` and `ZeroSumTable`, every latent curve and the coefficients of every approximate curve,
+such as `trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others,
+to check that it matches the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
 
 - the order, names, lengths, transforms, bounds or dimensions of the parameters
 - the columns, centers or scales of a design, including the design of a varying block
-- the keys of a group, or their order
-- the element names of a parameter or of the effects from `ZeroSumEffects`, or their order, if both the model and the
-  file have names
+- the keys of a group, or their order, including the groups of the rows and columns of a `ZeroSumTable` and
+  those of the categories in `ProportionsBy`
+- the element names of a parameter or of the effects from `ZeroSumEffects` or `ZeroSumTable`, or their order, if both the
+  model and the file have names
 - the [distribution of a response](#the-likelihood-of-a-response), or the link or kind of offset of a regression
 - the interval or the number of functions of an approximate curve
 - the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
@@ -85,8 +89,10 @@ These methods do not compare the element names of your own calculations, because
 again. If a calculation has the same elements as a parameter, use one named dimension for both. Another order then gives
 an error.
 
-If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
-parameters the update added.
+An update can add parameters after those of the original fit. A model that lacks one of these gives no error. If the file
+does not have [what warm-up learned](Sampling.md#see-what-warm-up-learned), the library does not know which parameters
+are new. A model that lacks the last parameters of the original fit then gives no error either. This applies to updated
+draws in files from package versions up to 0.27.0, and to updates of draws from the prior.
 
 `PredictGaussianProcess` also calculates the log density again for every draw of the original run. Another value
 means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or
@@ -131,9 +137,10 @@ out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calcul
 `SamplePrior`.
 
 `Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
-with its dimension, even one that you did not keep. It also holds the name of each response of the original fit, and the
-name that you gave to its `CustomDistribution` or `CustomCountDistribution`. `Keep` does not remove these either. If the
-names must stay private, use codes in the model.
+with its dimension, even one that you did not keep. It also has the scales of every parameter, which show roughly how
+uncertain each one was on the sampler's scale. The file also holds the name of each response of the original fit, and
+the name that you gave to its `CustomDistribution` or `CustomCountDistribution`. `Keep` does not remove any of these. If
+the names must stay private, use codes in the model.
 
 ## Make a small file for predictions
 

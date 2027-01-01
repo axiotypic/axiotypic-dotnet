@@ -35,7 +35,7 @@ tasks are sub-issues of [Statistical models](https://github.com/axiotypic/axioty
 | Project | Available |
 | --- | --- |
 | [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/README.md) | Builder, formulas, training schemas, [saved schemas](../site/guides/modeling/save-a-schema.qmd), coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, tables of multinomial counts, offsets, contrasts, reductions, group indexes, [varying intercepts and slopes](../site/guides/modeling/vary-by-group.qmd), and [analysis plans](../site/guides/modeling/plan-an-analysis.qmd) with run records, replication and replay |
-| [Regression](../numerics/src/Axiotypic.Statistics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, pairs bootstrap intervals, [estimable contrasts of aliased designs](../numerics/src/Axiotypic.Statistics.Regression/README.md#estimate-contrasts-of-an-aliased-design) and [saved fits](../numerics/src/Axiotypic.Statistics.Regression/README.md#save-and-load-a-fit) |
+| [Regression](../numerics/src/Axiotypic.Statistics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../site/guides/regression/fit-a-mixed-model.qmd) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, pairs bootstrap intervals, [estimable contrasts of aliased designs](../site/guides/regression/estimate-aliased-contrasts.qmd) and [saved fits](../site/guides/regression/save-a-fit.qmd) |
 | [Bayesian](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) | Graph with reverse-mode gradients, normal, half-normal, [log-normal and beta priors](../bayesian/Priors.md#use-log-normal-and-beta-priors), the same distributions for [continuous data](../bayesian/Likelihoods.md#fit-continuous-data), a [beta-binomial likelihood](../bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial), Poisson counts with [any rate](../bayesian/Likelihoods.md#fit-counts-with-any-rate), [hierarchical models](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/Updates.md#resample-and-move), PSIS-LOO, WAIC and [saved draws](../bayesian/Saved-draws.md) |
 | [F# companion](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C#, a test project and [checks against the packed assemblies](../bayesian/eng/README.md) |
 
@@ -242,11 +242,11 @@ functions available for operations that rely on C# extension operators.
    [LKJ reference](multiple-varying-slopes.md#run-the-reference). Numerics and Statistics have the standalone
    [factor transform, inverse, density and sampler](multiple-varying-slopes.md#implement-the-lkj-prior).
 
-The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model)
+The [frequentist mixed-effects solver](../site/guides/regression/fit-a-mixed-model.qmd)
 fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation, or by adaptive quadrature for
-one effect per group. It uses the same varying blocks and key order. [Small-sample inference](../numerics/src/Axiotypic.Statistics.Regression/README.md#small-sample-inference)
+one effect per group. It uses the same varying blocks and key order. [Small-sample inference](../site/guides/regression/test-a-mixed-model.qmd)
 covers Satterthwaite t and F tests for Gaussian population contrasts, the
-[Kenward-Roger adjustment](../numerics/src/Axiotypic.Statistics.Regression/README.md#kenward-roger-adjustment)
+[Kenward-Roger adjustment](../site/guides/regression/test-a-mixed-model.qmd#kenward-roger-adjustment)
 for Gaussian REML fits and parametric bootstrap comparisons of nested population terms for all three families.
 The general LKJ transform is independent of the NetMC migration.
 

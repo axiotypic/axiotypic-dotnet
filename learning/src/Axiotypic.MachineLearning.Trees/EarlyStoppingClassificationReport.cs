@@ -7,8 +7,8 @@ using Axiotypic.Collections.Generic;
 namespace Axiotypic.MachineLearning.Trees;
 
 /// <summary>Records the held-out scores and the rule that selected the classifier's tree count.</summary>
-/// <remarks>Each score tracks its own best round. The first score to run out of patience selects
-/// the model, even if a different score is still improving.</remarks>
+/// <remarks>Each score tracks its own best round. Only the first score selects the model
+/// unless <see cref="EarlyStoppingClassifier.StopOnAnyScore"/> is true.</remarks>
 public sealed class EarlyStoppingClassificationReport
 {
     internal EarlyStoppingClassificationReport(int[] heldOutRows, ValidationScore[] watched, List<double>[] scores,
@@ -39,8 +39,8 @@ public sealed class EarlyStoppingClassificationReport
     /// A count of zero means the starting probability was best.</remarks>
     public IReadOnlyList<int> BestTreeCounts { get; }
 
-    /// <summary>Gets the first measure to run out of patience, or null if all still had patience
-    /// when the tree limit was reached.</summary>
+    /// <summary>Gets the measure that stopped training, or null if training reached
+    /// the tree limit without meeting the stopping condition.</summary>
     public ValidationScore? EndedBy { get; }
 
     /// <summary>Gets the counts of held-out rows with codes absent from the training rows.

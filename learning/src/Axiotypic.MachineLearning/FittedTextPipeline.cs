@@ -6,12 +6,14 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>A fitted list of words, any column scales, and the predictor trained on the counts.</summary>
+/// <summary>A fitted list of words, any word weights or column scales, and the predictor trained on the counts.</summary>
 public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionModel
 {
-    internal FittedTextPipeline(FittedWordCounter wordCounter, FittedSparseScaler? scaler, TModel model)
+    internal FittedTextPipeline(FittedWordCounter wordCounter, FittedSparseScaler? scaler, TModel model,
+        FittedWordWeighter? weighter = null)
     {
         WordCounter = wordCounter;
+        Weighter = weighter;
         Scaler = scaler;
         Model = model;
     }
@@ -19,10 +21,13 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
     /// <summary>The words learned on the training partition, one for each feature of the model.</summary>
     public FittedWordCounter WordCounter { get; }
 
+    /// <summary>Word weights learned on the training partition, or null if the pipeline does not weight the words.</summary>
+    public FittedWordWeighter? Weighter { get; }
+
     /// <summary>Scales learned on the training partition, or null if the pipeline does not scale the counts.</summary>
     public FittedSparseScaler? Scaler { get; }
 
-    /// <summary>The fitted predictor. Its coefficients refer to the counts, after any scaling.</summary>
+    /// <summary>The fitted predictor. Its coefficients refer to the counts, after any weights or scales.</summary>
     public TModel Model { get; }
 
     /// <summary>Gets what a saved file of this pipeline keeps from the training documents.</summary>
@@ -39,7 +44,7 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
     /// <exception cref="NotSupportedException">The final model is not from this library or has no saved form, the steps have
     /// different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
-        SparsePipelineFormat.Save(destination, Scaler, Model, limits ?? SavedFileLimits.Default, WordCounter);
+        SparsePipelineFormat.Save(destination, Scaler, Model, limits ?? SavedFileLimits.Default, WordCounter, Weighter);
 
     /// <summary>Returns one prediction per document, in input order.</summary>
     /// <remarks>A word that is not in the list adds no count. If <see cref="WordCounter"/> includes pairs, it still
@@ -69,9 +74,6 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
         Model.PredictInto(Count(documents), destination);
     }
 
-    private SparseMatrix<double> Count(IReadOnlyList<string> documents)
-    {
-        var counts = WordCounter.Transform(documents);
-        return Scaler is null ? counts : Scaler.TransformValidated(counts);
-    }
+    private SparseMatrix<double> Count(IReadOnlyList<string> documents) =>
+        TextPipeline.Change(WordCounter.Transform(documents), Weighter, Scaler);
 }

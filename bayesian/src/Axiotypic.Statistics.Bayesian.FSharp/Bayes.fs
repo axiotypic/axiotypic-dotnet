@@ -134,6 +134,10 @@ module ModelProgram =
     let observeAnswers name (distribution: Categorical) (answers: UnorderedAnswers) =
         Step(fun context -> context.Observe(name, distribution, answers))
 
+    let observeAnswerCounts name (distribution: Categorical) (labels: string array) (counts: MultinomialResponse) =
+        let names = Arguments.copy "labels" labels
+        Step(fun context -> context.Observe(name, distribution, names, counts))
+
     let dirichletMultinomial shapes =
         DirichletMultinomial(Arguments.required "shapes" shapes |> Array.map DistributionInput.FromExpr)
 
@@ -175,10 +179,27 @@ module ModelProgram =
     let groupEffectsWith name block prior (coefficients: CoefficientExpr) (coordinates: GroupCoordinates) =
         Step(fun context -> context.GroupEffects(name, block, prior, coefficients, coordinates))
 
-    // The compiler copies this into the caller, which cannot see the constructor of Step.
+    // The compiler copies these four into the caller, which cannot see the constructor of Step.
     let inline zeroSumEffects name dimension (scale: ^Scale) =
         let input = ((^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput) scale)
         Step.ofFunc (Func<ModelScope, Expr>(fun context -> context.ZeroSumEffects(name, input, dimension)))
+
+    let inline zeroSumEffectsWith name dimension (scale: ^Scale) (coordinates: ZeroSumCoordinates) =
+        let input = ((^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput) scale)
+        Step.ofFunc (Func<ModelScope, Expr>(fun context -> context.ZeroSumEffects(name, input, dimension, coordinates)))
+
+    let inline zeroSumTable name rows columns (scale: ^Scale) =
+        let input = ((^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput) scale)
+        Step.ofFunc (
+            Func<ModelScope, ZeroSumEffectTable>(fun context -> context.ZeroSumTable(name, input, rows, columns))
+        )
+
+    let inline zeroSumTableWith name rows columns (scale: ^Scale) (coordinates: ZeroSumCoordinates) =
+        let input = ((^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput) scale)
+        Step.ofFunc (
+            Func<ModelScope, ZeroSumEffectTable>(fun context ->
+                context.ZeroSumTable(name, input, rows, columns, coordinates))
+        )
 
     let observe name (spec: RegressionSpec) beta = Step(fun context -> context.Observe(name, spec, beta))
 
@@ -224,6 +245,11 @@ module ModelProgram =
     let outcomeAnswers name (distribution: Categorical) (labels: string array) (count: int) =
         let names = Arguments.copy "labels" labels
         Step(fun context -> context.Outcome(name, distribution, names, count))
+
+    let outcomeAnswerCounts name (distribution: Categorical) (labels: string array) (trials: int array) =
+        let names = Arguments.copy "labels" labels
+        let totals = Arguments.copy "trials" trials
+        Step(fun context -> context.Outcome(name, distribution, names, ReadOnlySpan<int>(totals)))
 
     let outcomeCategories name (distribution: DirichletMultinomial) (trials: int array) =
         let totals = Arguments.copy "trials" trials

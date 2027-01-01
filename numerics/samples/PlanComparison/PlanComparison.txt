@@ -1,0 +1,4 @@
+original: 1.239 from -0.452 to 2.930
+replication: 0.433 from -0.315 to 1.182
+Change: -0.806 from -2.655 to 1.044
+Reason to treat the studies as independent: Other schools, and no pupil took part in both

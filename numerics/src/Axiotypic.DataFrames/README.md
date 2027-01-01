@@ -610,6 +610,51 @@ declared category order and keeps tied rows in their input order. Text uses ordi
 For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
 and recoding can match the same values.
 
+### Put numbers in bins
+
+A bin is an interval, such as the ages from 15 to 24. `Bin` replaces each number with the name of its bin. You give the
+edges and say which side of each bin is closed, which means that the edge on that side belongs to the bin. With
+`ClosedSide.Left`, a person of 25 is in the band that starts at 25.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
+
+var age = Col.Named<NaInt<int>>("age");
+var ageBand = Col.Named<NaValue<string>>("age_band");
+ReadOnlyDataFrame survey = [ReadOnlySeries.Create(new NaInt<int>[] { 14, 15, 24, 25, null }, "age")];
+
+var bands = NumericBins.FromWholeNumbers([15, 25, 35], ClosedSide.Left, openEnds: true);
+var banded = survey.WithColumn(age.Bin(ageBand, bands));
+// age_band = below 15, 15–24, 15–24, 25–34, NA
+```
+
+A missing number stays missing. Without `openEnds`, the age of 14 throws `InvalidOperationException` with the row, the
+column and the value. The outer edges follow the same rule as the others, so without open ends 35 is outside these bins.
+
+The result has the bins as [ordered categories](#categories), including those with no rows. `NumericBins` holds the edges
+and no data. To give new data the same categories, keep the bins and use them again.
+
+Choose the method by what the names should say.
+
+| Method | Edges 15, 25, 35 closed on the left | Closed on the right |
+| --- | --- | --- |
+| `FromWholeNumbers` | 15–24, 25–34 | 16–25, 26–35 |
+| `FromEdges` | 15 to under 25, 25 to under 35 | over 15 to 25, over 25 to 35 |
+
+The names from `FromWholeNumbers` leave no place for an age of 24.5, so its bins refuse a number with a fraction.
+`WithNames` replaces the names, from the lowest bin to the highest.
+
+Integers are compared with the edges exactly, even those too large for a `double`. A `decimal` is compared with the edge
+as you wrote it, so 0.1 equals an edge of 0.1. A whole edge is exact for every type. A `double` column holds rounded
+numbers, and `0.1 + 0.2` is slightly above an edge of 0.3.
+
+To choose the edges so that the groups are about equal in size, use
+[`QuantileBins`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#groups-of-about-equal-size)
+of Statistics. The [example of age bands](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/AgeBands)
+does both in C# and F#.
+
 ### Summarize a column by group
 
 At each site, the participants with a recorded duration spent two hours in total. The shortest visit lasted zero
@@ -834,6 +879,91 @@ must agree on type, categories and labels. The result includes missing observati
 
 Gaps in a wide frame or a join need a type that accepts NA or NaN, such as `NaValue<decimal>`, `NaInt<int>` or
 `double`. Keep a separate presence indicator if you need to distinguish an absent observation from a recorded NA.
+
+### Join each visit to the latest earlier reading
+
+`JoinAsOf` matches each visit to the most recent reading that existed at the time of the visit. Other libraries call
+this an as-of join. A reading from the future or from another participant never enters the result.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+
+var participant = Col.Named<string>("participant");
+var visited = Col.Named<DateTimeOffset>("visited");
+var measured = Col.Named<DateTimeOffset>("measured");
+DateTimeOffset At(int minute) => new(2024, 2, 29, 9, minute, 0, TimeSpan.Zero);
+
+ReadOnlyDataFrame clinic =
+[
+    ReadOnlySeries.Create(["A", "B", "A", "C"], "participant"),
+    ReadOnlySeries.Create([At(4), At(5), At(6), At(6)], "visited")
+];
+ReadOnlyDataFrame readings =
+[
+    ReadOnlySeries.Create(["A", "B", "A", "A"], "participant"),
+    ReadOnlySeries.Create([At(1), At(4), At(6), At(6)], "measured"),
+    ReadOnlySeries.Create([98.0, 85, 97, 96], "pressure")
+];
+
+var latest = clinic.JoinAsOf(readings.WithColumn(measured.AllowMissing()),
+    (visited, Col.Named<NaValue<DateTimeOffset>>("measured")), [(participant, participant)],
+    ExactTimes.Include, maxAge: TimeSpan.FromMinutes(3), maxRows: 4);
+var pressure = latest.Frame.Column<double>("pressure"); // 98, 85, 96, NaN
+var rows = latest.RightRows;                            // 0, 1, 3, -1
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<string>("participant")
+let visited = Col.Named<DateTimeOffset>("visited")
+let measured = Col.Named<DateTimeOffset>("measured")
+let at minute = DateTimeOffset(2024, 2, 29, 9, minute, 0, TimeSpan.Zero)
+
+let clinic =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "C" |], "participant"),
+        ReadOnlySeries.Create([| at 4; at 5; at 6; at 6 |], "visited")
+    )
+let readings =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "A" |], "participant"),
+        ReadOnlySeries.Create([| at 1; at 4; at 6; at 6 |], "measured"),
+        ReadOnlySeries.Create([| 98.; 85.; 97.; 96. |], "pressure")
+    )
+
+let latest =
+    clinic.JoinAsOf(
+        readings |> Frame.withColumn (measured.AllowMissing()),
+        (visited, Col.Named<NaValue<DateTimeOffset>>("measured")),
+        [| participant, participant |],
+        ExactTimes.Include,
+        TimeSpan.FromMinutes 3.,
+        4
+    )
+let pressure = latest.Frame.Column<float>("pressure") // 98, 85, 96, nan
+```
+
+- **Every visit stays once,** in its original order. A visit with no reading has right position -1. Several visits can
+  use the same reading.
+- **The age limit.** A reading of exactly `maxAge` still matches. `TimeSpan.MaxValue` sets no limit.
+- **The same instant.** `ExactTimes.Include` accepts a reading taken at the time of the visit. `ExactTimes.Exclude`
+  looks for an earlier one. Times compare as instants, so the offsets can differ.
+- **Ties.** If several readings share the latest instant, the last one in input order matches, as for A at minute 6
+  above. To find such readings first, use `readings.GroupByColumns(participant, measured).DuplicateRows()`.
+- **Order.** Sort each participant's rows by time on both sides. Participants can alternate. If times go back, the join
+  throws `ArgumentException` and names the side and both rows.
+- **Groups.** Give one pair of columns for each part of the key. An empty array puts all rows on one timeline. A row
+  with a missing time or key part never matches.
+- **Gaps.** If any visit has no reading, every non-key column from the readings must be able to store a gap, including
+  the time. Call `AllowMissing()` first, as above.
+- **Missing measurements.** The latest reading matches even if its measurement is missing. Its position tells it apart
+  from a visit with no reading. To use an earlier reading instead, drop those rows before joining.
+- **The row limit.** The result has one row for each visit, so `maxRows` must be at least the number of visits.
 
 ## Categories
 
@@ -1186,20 +1316,21 @@ let checkedMonths = PeriodSequence.Create(ReadOnlySpan starts, ResamplingFrequen
 
 ## JSON
 
-A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an
-optional `name`. Mutable frames assign positional names to unnamed columns. Read-only frames
-preserve unnamed columns, including inside a collection.
+The [format page](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frame-json.md) describes the JSON of
+a data frame for a program in any language: its properties, the text of each type, the limits and how the format can
+change. This section covers what is specific to .NET.
 
-A series stores its values in `vec` and its categories, if any, in `cat`. Both objects have a data-type tag
-`d`, a length `l` and an array of values `v`. Readers require `d` before `v` and accept `l` before or after
-`v` or omitted. Only `cat` accepts `ord`.
+The converters throw `JsonException` for a document that breaks a rule of the format, with two exceptions. They read a
+`datetimeoffset` without an offset, as a time in the zone of the reader. In any date and time, they also read an offset
+of hours alone, such as `+01`. A type or property from a newer version of the library also raises `JsonException`. There
+is no option to leave out a column of an unknown type.
 
-An ordered set has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
-set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
-as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
-they refuse an ordinal series instead of reading it as unordered. A series omits `cat` if its set has no
-categories, so an ordered set that is empty reads back unordered. JSON does not store custom comparers.
-For a round trip, use categories and elements that also match under default equality.
+If the whole document is `null`, `JsonSerializer.Deserialize` returns `null` without calling the converter. If you need
+a frame, check the result for `null`.
+
+Mutable frames assign positional names to unnamed columns. Read-only frames preserve unnamed columns, including inside a
+collection. JSON does not store custom comparers. For a round trip, use categories and elements that also match under
+default equality.
 
 The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
 `l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
@@ -1214,34 +1345,24 @@ your own to a copy of the options. Both shared instances are read-only.
 stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
 be read back. To keep the order, put the set in a series or call `CategorySetJsonWriter` and `CategorySetJsonReader`.
 
-The `date` tag (40) stores a `DateOnly` as a string such as `"2024-02-29"`. The `na_date` tag (41) stores a
-`NaValue<DateOnly>` as the same string or `null` for NA. Series, categories, labels and cells require a valid
-`yyyy-MM-dd` date. A time, an offset, a localized date or the string `"NA"` raises `JsonException`.
-For a bare array, call `SeriesValuesJsonReader.ReadDateOnlyValues` or `ReadNaDateOnlyValues`.
+| Tag | Element type | With `na_` |
+| --- | --- | --- |
+| `float64`, `float32`, `float16` | `double`, `float`, `Half` | `NaFloat<T>` |
+| `int64`, `int32`, `int16`, `int8` | `long`, `int`, `short`, `sbyte` | `NaInt<T>` |
+| `uint64`, `uint32`, `uint16`, `uint8` | `ulong`, `uint`, `ushort`, `byte` | `NaInt<T>` |
+| `datetime64` | `DateTime64` | `NaInt<DateTime64>` |
+| `decimal` | `decimal` | `NaValue<decimal>` |
+| `date`, `datetime`, `datetimeoffset` | `DateOnly`, `DateTime`, `DateTimeOffset` | `NaValue<T>` |
+| `bool`, `char`, `string` | `bool`, `char`, `string` | `NaValue<T>` |
 
 **Release note.** Older readers reject files that use `date` or `na_date`. Files without these tags are unchanged.
 
-The `decimal` tag carries JSON numbers. The `na_decimal` tag also accepts `null` for NA. Both tags require exact
-decimals in series, categories, labels and individual `SeriesValue` cells. The reader keeps the scale after applying
-the exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when needed to fit the
-28-place scale limit or the 96-bit coefficient. It accepts `10e-29` as `1e-28` and rejects `1e-29`. A number that
-would require rounding, a quoted number or `"NA"` raises `JsonException`. A `decimal` vector also rejects `null`.
-The writer preserves the scale of zero but drops its minus sign.
+For a bare JSON array, without a tag, call a method of `SeriesValuesJsonReader` such as `ReadNaDecimalValues` or
+`ReadDateOnlyValues` on the opening bracket. Pass the expected length, or `-1` if it is unknown. These methods check the
+same rules for each value.
 
-For a bare JSON array of numbers and nulls, call `SeriesValuesJsonReader.ReadNaDecimalValues` on the opening
-bracket. Pass the expected length or `-1` if it is unknown. This reader checks the same precision limits.
-
-Use a decimal-aware reader when exchanging these numbers with other systems. A standalone `NaValue<decimal>` uses
-the configured decimal converter. That converter and the reader for a `decimal` data point coordinate can round.
-
-In tagged series, categories, labels and cells, a number outside the declared type's range raises `JsonException`.
-So does a fractional value for a whole-number type. The reader accepts `1.0` or `1e3` and uses the original
-digits, so none is rounded away. A floating-point type takes the nearest value it can hold, which must be finite. For
-example, `1e39` is out of range for `float32`, and an infinity is written as the string `"Infinity"`.
-
-A series element of a binary floating-point type can also be `"NaN"`, `"NA"`, `"Infinity"` or `"-Infinity"`, in any
-case. `"NA"` reads as NaN. In a series of `NaInt<T>` or `NaFloat<T>`, `null`, `"NaN"`, `"NA"` and `"NULL"` all read as
-NA, which is written as `null`. The data-type tags also match in any case.
+Use a decimal-aware reader when exchanging decimals with other systems. A standalone `NaValue<decimal>` uses the
+configured decimal converter. That converter and the reader for a `decimal` data point coordinate can round.
 
 Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the type for missing
 text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`, text, label or name.
@@ -1260,15 +1381,12 @@ property of another type: a value is a number and NA is `"NaN"`.
 `{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind, and writes them as
 UTC, so convert a local time first. For a `DateTimeOffset` it keeps the instant and writes it with an offset of zero.
 
-A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
-different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use
-UTC times or `DateTimeOffset` for data that you save.
+A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader.
+Two different times can then become equal, and the categories or value labels of a series cannot hold two equal values.
+Use UTC times or `DateTimeOffset` for data that you save.
 
 A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms. Writing one in the tagged
 format throws `NotSupportedException`, and a payload naming one of their tags fails with `JsonException`.
 The typed numeric readers in `SeriesValuesJsonReader` can still read these types from a bare array.
 
-The tagged readers accept up to 1,048,576 entries per series, category set or label collection. A declared
-length must match the number of entries. Duplicate metadata properties, duplicate categories, repeated label
-names or label values, and nested elements raise `JsonException`. Series elements may repeat. Frame columns may
-share a name. The name indexer returns the first match. `Column<T>(name)` requires a unique match.
+Frame columns may share a name. The name indexer returns the first match. `Column<T>(name)` requires a unique match.

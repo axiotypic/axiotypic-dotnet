@@ -80,6 +80,31 @@ foreach (var method in comparison.Methods)
     Console.WriteLine($"  {method.MethodId}: {method.Result}");
 }
 
+// Analyze the same rows again with a simpler model, in which the groups differ by the same amount at each age.
+var simpler = AnalysisPlan.Create("task-success-parallel",
+        Formula.Binomial("successes", "trials").On(Formula.Intercept + years + arm))
+    .WithUnit("age", "year")
+    .WithSample(SampleRule.RequireComplete("cell"))
+    .WithEstimand(original.Plan.Estimands[0])
+    .WithMethod(original.Plan.Methods[0]);
+var another = RunRequest.Reanalyze(original, 4101, AnalysisKind.Exploratory, "The slopes of the groups look alike");
+var second = Fit(simpler.Bind(data, another)).Finish();
+
+var link = second.Request.Reanalyzed!;
+Console.WriteLine($"Another analysis: {link.Kind}. {link.Reason}.");
+Console.WriteLine($"  It follows the first record: {link.RunFingerprint == original.ComputeFingerprint()}");
+effect = second.Effect("wald", "B-A-at-12");
+Console.WriteLine($"  Log odds ratio: {effect.Estimate:F3}, 95% interval {effect.Lower:F3} to {effect.Upper:F3}");
+
+// Check the link between the two records, and put both answers side by side.
+var history = StudyHistory.Create(original, second);
+Console.WriteLine($"Attempts: {history.Attempts.Count}");
+foreach (var item in history.Compare("B-A-at-12").Estimates)
+{
+    var answer = item.Effect is { } found ? $"{found.Estimate:F3}" : $"{item.Issue!.Code}";
+    Console.WriteLine($"  {item.Attempt.Number}. {item.Attempt.Record.Plan.Id}, {item.MethodId}: {answer}");
+}
+
 // Fit the first method with its settings in the plan, and record its answer.
 static AnalysisRun Fit(BoundAnalysis bound)
 {

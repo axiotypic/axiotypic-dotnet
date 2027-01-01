@@ -5,6 +5,7 @@ module Axiotypic.MachineLearning.FSharp.Tests.TextPipelineTests
 
 open System
 open Axiotypic.MachineLearning
+open Axiotypic.Numerics.LinearAlgebra
 open Xunit
 
 let private documents = [ "red apple"; "green apple"; "red pear"; "green pear plum"; "red plum"; "fig apple" ]
@@ -28,6 +29,58 @@ let ``pairs of adjacent words get columns too`` () =
     Assert.True counter.IncludesPairs
 
 [<Fact>]
+let ``rare words get larger weights and each row has length 1`` () =
+    // WordWeighterTests.cs explains the values.
+    let colors = [ "red red"; "red blue"; "blue green" ]
+    let counter = Transforms.CountWords().Fit colors
+    let weighter = Transforms.WeightWords().Fit(counter.Transform colors)
+    Assert.Equal(3, weighter.FeatureCount)
+    Assert.Equal(1.2876820724517809, weighter.Weights[0], 15)
+    Assert.Equal(1.6931471805599453, weighter.Weights[1], 15)
+    let weighted = weighter.Transform(counter.Transform [ "red red blue"; "pink" ])
+    Assert.Equal(0.5085423203783268, weighted[0, 0], 15)
+    Assert.Equal(0.8610369959439764, weighted[0, 2], 15)
+    Assert.Equal(2, weighted.StoredCount)
+
+    // A value of 1/2 is not a count.
+    let half = SparseMatrix.FromCoordinates(1, 3, ReadOnlySpan [| 0 |], ReadOnlySpan [| 0 |], ReadOnlySpan [| 0.5 |])
+    Assert.Throws<ArgumentException>("counts", fun () -> weighter.Transform half |> ignore) |> ignore
+
+[<Fact>]
+let ``a pipeline of weighted words ignores how often its only word occurs`` () =
+    // One word, so every document that has it gets the value 1. The slope and intercept are those of the next test.
+    let plan =
+        TextPipeline
+            .Start(Transforms.CountWords())
+            .Then(Transforms.WeightWords())
+            .Then(Regressors.SparseRidge(penalty = 0.5))
+    let model = plan.Fit([ "yes"; "" ], ReadOnlySpan [| 3.; 1. |])
+    let predictions = model.Predict [ "yes"; "Yes yes yes!"; "no" ]
+    Assert.Equal(2.5, predictions[0], 12)
+    Assert.Equal(2.5, predictions[1], 12)
+    Assert.Equal(1.5, predictions[2], 12)
+    Assert.Null model.Scaler
+    Assert.Equal(1. + log 1.5, (nonNull model.Weighter).Weights[0], 15)
+
+    let weighted = TextPipeline.Start(Transforms.CountWords()).Then(Transforms.WeightWords())
+    Assert.Throws<InvalidOperationException>(fun () -> weighted.Then(Transforms.ScaleSparse()) |> ignore) |> ignore
+
+[<Fact>]
+let ``a function can pass on a scaler without a type`` () =
+    // This must compile, so the step for word weights is an extension method.
+    let start = TextPipeline.Start(Transforms.CountWords())
+    let scaled step = start.Then(step)
+    let named step = start.Then(transform = step)
+    let weighted (step: WordWeighter) = start.Then(step)
+
+    let fit (plan: TextPipeline) =
+        plan.Then(Regressors.SparseRidge(penalty = 0.5)).Fit([ "yes"; "" ], ReadOnlySpan [| 3.; 1. |])
+
+    Assert.NotNull (fit (scaled (Transforms.ScaleSparse()))).Scaler
+    Assert.NotNull (fit (named (Transforms.ScaleSparse()))).Scaler
+    Assert.NotNull (fit (weighted (Transforms.WeightWords()))).Weighter
+
+[<Fact>]
 let ``a pipeline fits and predicts from documents`` () =
     // One word in one of two documents. With x̄ = 1/2, Σ(x − x̄)² = 1/2 and Σ(x − x̄)y = 1, so the slope is 1 / (1/2 + 1/2)
     // and the intercept 2 − 1/2.
@@ -37,6 +90,7 @@ let ``a pipeline fits and predicts from documents`` () =
     Assert.Equal(3.5, predictions[0], 12)
     Assert.Equal(1.5, predictions[1], 12)
     Assert.Null model.Scaler
+    Assert.Null model.Weighter
 
     // With a scale of 1/2, the values are 2 and 0. Now Σ(x − x̄)² = 2 and Σ(x − x̄)y = 2, so the slope is 2 / (2 + 0.5).
     let scaled =
