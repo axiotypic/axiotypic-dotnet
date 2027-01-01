@@ -76,6 +76,20 @@ progress.SetAction(async (parsed, _) =>
     display.WriteLine("One file left.");
 });
 
+var copy = new Command("copy");
+copy.SetAction(parsed =>
+{
+    var counter = new ProgressCounter("Files", 2);
+    using (var display = ProgressDisplay.StartCounter(parsed, counter, writeToLog: false))
+    {
+        counter.Increment();
+        ((IProgress<long>)counter).Report(2);
+        display.WriteLine("Copied the files.");
+    }
+
+    parsed.InvocationConfiguration.Output.WriteLine(counter.Read().Completed);
+});
+
 var yes = new Option<bool>("--yes");
 var clean = new Command("clean") { yes };
 clean.SetAction(async (parsed, token) =>
@@ -89,7 +103,7 @@ clean.SetAction(async (parsed, token) =>
 });
 
 var trace = new Option<bool>("--trace") { Description = "Show the stack trace of an unexpected error.", Recursive = true };
-var root = new RootCommand("Counts what is in files.") { count, list, wait, trace, progress, clean };
+var root = new RootCommand("Counts what is in files.") { count, list, wait, trace, progress, copy, clean };
 root.HelpName = "counter";
 var tool = new CommandLineRunner(root)
 {
@@ -119,6 +133,7 @@ finally
 }
 
 await RequireAsync(["progress"], 0, "", "One file left.");
+await RequireAsync(["copy"], 0, "2", "Copied the files.");
 await RequireAsync(["clean", "--yes"], 0, "", "");
 await RequireAsync(["list"], 0, "There are no files.*", "");
 await RequireAsync(["list", "-o", "csv"], 2, "", "Argument 'csv' not recognized. Must be one of:*");

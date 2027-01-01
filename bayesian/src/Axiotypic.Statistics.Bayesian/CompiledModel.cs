@@ -95,7 +95,10 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     }
 
     /// <summary>Draws parameters and named calculations from this snapshot of the model.</summary>
-    /// <remarks>Uses the settings, starting coordinates and cancellation behavior of <see cref="Model.Sample"/>.</remarks>
+    /// <remarks>
+    /// Uses the settings, starting coordinates and cancellation behavior of
+    /// <see cref="Model.Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/>.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">Direct gathers in the density omit an element of a free vector
     /// with no other use in the density.</exception>
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,

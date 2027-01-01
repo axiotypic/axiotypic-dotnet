@@ -105,6 +105,8 @@ internal sealed class RefinedSystem
         var n = Order;
         var inverse = InvertFactor(cancellationToken);
         var weights = new (double High, double Low)[n];
+        // The largest weight on a response, α = S⁻¹β, is below 2^largestPower.
+        var largestPower = int.MinValue;
         for (var j = 0; j < n; j++)
         {
             // β = L⁻ᵀ z.
@@ -117,7 +119,16 @@ internal sealed class RefinedSystem
             }
 
             weights[j] = Divide(weight, 1, 0);
+            if (weights[j].High != 0)
+            {
+                largestPower = Math.Max(largestPower, Math.ILogB(weights[j].High) + 1 - _exponents[j]);
+            }
         }
+
+        // Large responses can lift the derivative of a distant pair. A bound on α_iα_j times the variance says how far.
+        // DerivativePrecision allows for A⁻¹.
+        var weightPower = largestPower == int.MinValue
+            ? 0 : Math.Max(0, 2 * largestPower + Math.ILogB(kernel.Maximum) + 1);
 
         var sum = new ExactProductSum();
         for (var i = 1; i < n; i++)
@@ -127,7 +138,7 @@ internal sealed class RefinedSystem
             var tails = inverse.Tails(i);
             for (var j = 0; j < i; j++)
             {
-                var derivative = kernel.ExactLogLengthScaleDerivative(_system.Row(i), _system.Row(j));
+                var derivative = kernel.ExactLogLengthScaleDerivative(_system.Row(i), _system.Row(j), weightPower);
                 if (derivative.Sign == 0)
                 {
                     continue;

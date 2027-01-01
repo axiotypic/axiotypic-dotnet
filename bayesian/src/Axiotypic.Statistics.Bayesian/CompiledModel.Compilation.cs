@@ -176,21 +176,31 @@ public sealed partial class CompiledModel
         var positions = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
         // Only nodes that depend on a parameter need derivatives in the reverse pass.
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        foreach (var node in order)
+        {
+            if (node.Operation == Operation.Parameter || (node.Left is not null && active.Contains(node.Left))
+                || (node.Right is not null && active.Contains(node.Right)))
+            {
+                active.Add(node);
+            }
+        }
+
         var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var zeros = LogsOfZero(order, roots);
         // A log-sum ignores minus infinity, so an overflow in anything that it depends on could go unseen. The density
         // rejects any other infinity, so there only the steps that can keep one need the check.
         var inputs = useBlocks ? [] : ElementDependencies.LogSumInputs(order, roots);
+        // Nor do the sums by row keep values for the nodes that they join.
+        var joined = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var sums = useBlocks ? RowSum.Find(order, assigned, active, zeros, joined) : [];
         var steps = new List<Step>();
         size = 0;
         connected = 0;
         foreach (var node in order)
         {
-            var leftActive = node.Left is not null && active.Contains(node.Left);
-            var rightActive = node.Right is not null && active.Contains(node.Right);
-            if (leftActive || rightActive || node.Operation == Operation.Parameter)
+            if (joined.Contains(node))
             {
-                active.Add(node);
+                continue;
             }
 
             if (assigned.TryGetValue(node, out var factor))
@@ -208,9 +218,10 @@ public sealed partial class CompiledModel
                 continue;
             }
 
-            var blocks = members.TryGetValue(node, out var rows) ? new RowBlocks(rows, positions, active, zeros) : null;
-            var left = node.Left is null || blocks is not null ? 0 : positions[node.Left];
-            var right = node.Right is null ? 0 : positions[node.Right];
+            var blocks = members.TryGetValue(node, out var rows) ? new RowBlocks(rows, positions, active, zeros, sums) : null;
+            var sum = sums.TryGetValue(node, out var terms) ? new RowSum(terms, node.Length, Locate) : null;
+            var left = node.Left is null || blocks is not null || sum is not null ? 0 : positions[node.Left];
+            var right = node.Right is null || sum is not null ? 0 : positions[node.Right];
 
             var isLate = blocks is not null || (node.Left is not null && late.Contains(node.Left))
                 || (node.Right is not null && late.Contains(node.Right));
@@ -222,8 +233,10 @@ public sealed partial class CompiledModel
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
                 node.Weights?.WorkspaceLength ?? node.Function?.WorkspaceLength ?? 0));
+            var leftActive = node.Left is not null && active.Contains(node.Left);
+            var rightActive = node.Right is not null && active.Contains(node.Right);
             var activeInputs = node.Function is { } function ? Array.ConvertAll(function.Inputs, active.Contains) : null;
-            steps.Add(new Step(node, size, left, right, leftActive, rightActive, activeInputs, blocks, isLate,
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive, activeInputs, blocks, sum, isLate,
                 zeros.Contains(node), inputs.GetValueOrDefault(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);
@@ -235,5 +248,9 @@ public sealed partial class CompiledModel
 
         offsets = roots.Select(root => positions[root]).ToArray();
         return [.. steps];
+
+        // Without blocks every operand is a whole vector.
+        RowBlocks.Operand Locate(Expr? operand, bool byRow) => operand is null ? default
+            : new(RowBlocks.Source.Whole, positions[operand], operand.Length, active.Contains(operand) ? positions[operand] : -1);
     }
 }

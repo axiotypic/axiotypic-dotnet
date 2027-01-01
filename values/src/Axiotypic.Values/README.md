@@ -72,6 +72,97 @@ can throw `FormatException` when the method returns `false`.
 of its own, such as `[]` or `default` in C#, no longer compiles. Write `ReadOnlySpan<byte>.Empty`. In F#, annotate a
 parameter whose type the compiler would have to infer from this call.
 
+## Convert and add up collections
+
+Use LINQ or the F# collection functions to read the numbers or text inside a collection of wrappers, and the wrapper's
+own factories to go the other way. `CountValue` below stands for your own `[AddableValue]` wrapper around an `int` that
+rejects negative numbers.
+
+```csharp
+CountValue[] counts = [CountValue.FromValue(2), CountValue.FromValue(3)];
+
+int[] numbers = counts.Select(static v => (int)v).ToArray(); // [2, 3]
+int total = counts.Sum(static v => (int)v);                  // 5
+CountValue[] wrapped = numbers.Select(CountValue.FromValue).ToArray();
+```
+
+```fsharp
+let counts = [| CountValue.FromValue 2; CountValue.FromValue 3 |]
+
+let numbers = counts |> Array.map int // [| 2; 3 |]
+let total = counts |> Array.sumBy int // 5
+let wrapped = numbers |> Array.map CountValue.FromValue
+```
+
+In generic code, where `TValue` is an `IValue<TValue, T>`, write `values.Select(TValue.ConvertTo)` and
+`numbers.Select(TValue.FromValue)`.
+
+Choose how to create a wrapper by where the number comes from:
+
+| The number | Call | If it is invalid |
+| --- | --- | --- |
+| May be invalid, such as input from a person or a file | `CountValue.TryFromValue(number, out var count)` | Returns `false` |
+| Should be valid, so an invalid one is a mistake in the program | `CountValue.FromValue(number)` | Throws `ArgumentOutOfRangeException` |
+| Is a constant, or you have checked it | `(CountValue)5`, which does the same as `FromValue` | Throws `ArgumentOutOfRangeException` |
+
+These are the exceptions of generated wrappers. A wrapper written by hand can throw another one. If it does not define
+`FromValue`, generic code that calls it gets `InvalidCastException`.
+
+### Choose a sum
+
+`ValueCollectionExtensions` has two sums for what LINQ does not cover. `SumPrimitives` returns a number, and `Sum` with
+two type arguments returns a wrapper. Both also take a span.
+
+```csharp
+int number = ValueCollectionExtensions.SumPrimitives<CountValue, int>(counts.AsSpan(0, 1)); // 2
+CountValue all = counts.Sum<CountValue, int>();                                            // 5
+```
+
+```fsharp
+let number = ValueCollectionExtensions.SumPrimitives<CountValue, int>(ReadOnlySpan(counts, 0, 1)) // 2
+let all: CountValue = counts.Sum() // 5. F# works out the type arguments.
+```
+
+| | LINQ `Sum` with a selector | `SumPrimitives` and `Sum<TValue, T>` |
+| --- | --- | --- |
+| Types | `int`, `long`, `float`, `double` and `decimal`. C# adds smaller integers as `int` and `uint` as `long`. `ulong` does not compile. | Any number type, without widening |
+| Integer overflow | Throws `OverflowException` | Throws `OverflowException` |
+| `float` | Adds as `double`, then rounds once | Rounds to `float` at each step |
+| Empty collection | Zero | Zero. `Sum` throws if the wrapper rejects zero. |
+| Spans | No | Yes |
+
+`Sum<TValue, T>` validates only the total, so the sums on the way can be outside the wrapper's range. Adding wrappers
+with `+` validates each step.
+
+In F#, `Seq.sumBy` and `Array.sumBy` also check for overflow and add in the number's own type, without widening. Use them
+for a number, and the sums above for a span or a wrapper.
+
+A null collection throws `ArgumentNullException` when you call a sum as an extension method. From C# 14, a null array that
+you pass to `ValueCollectionExtensions.Sum` or `SumPrimitives` becomes an empty span. It then follows the row for an empty
+collection above, so `SumPrimitives` gives zero and `Sum` throws if the wrapper rejects zero.
+
+### Replace helpers removed after version 0.27.0
+
+Each of these needed two type arguments in C#. A shorter call does the same work:
+
+| Removed call | C# | F# |
+| --- | --- | --- |
+| `values.ToPrimitiveArray<CountValue, int>()` | `values.Select(static v => (int)v).ToArray()` | `values \|> Seq.map int \|> Seq.toArray` |
+| `values.ToPrimitiveList<CountValue, int>()` | `values.Select(static v => (int)v).ToList()` | `values \|> Seq.map int \|> ResizeArray` |
+| `values.Count<CountValue, int>()` | `values.Count()` | `Seq.length values` |
+| `number.CastToValue<CountValue, int>()` | `CountValue.FromValue(number)` | `CountValue.FromValue number` |
+
+`CastToValue` threw `InvalidCastException` for an invalid number. `FromValue` on a generated wrapper throws
+`ArgumentOutOfRangeException`, so change any `catch` that expects the old exception. To keep the old exception, throw it
+yourself when `TryFromValue` returns `false`. The other replacements throw the same exceptions as before.
+
+If you know that a collection is not null, you can read its `Length` or `Count` property instead of calling `Count()`.
+For a null collection, the property throws `NullReferenceException`, but `values.Count()` and `Enumerable.Count(values)`
+throw `ArgumentNullException`, as the removed method did.
+
+F# worked out the type arguments of the removed calls, so look for `values.Count()` and `values.ToPrimitiveArray()` too.
+`values.Count()` still compiles if the file opens `System.Linq`. Rebuild any assembly that used the removed members.
+
 ## JSON strings and dictionary keys
 
 The string converters for wrappers check the length **after** decoding JSON escapes. For example, a `Label` can hold
