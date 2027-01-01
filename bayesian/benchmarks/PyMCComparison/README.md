@@ -310,14 +310,22 @@ dotnet run --file Compare.cs -c Release -- versions origin/main gradients
 ## Run it on the GitHub runners
 
 The [benchmark workflow](../../../.github/workflows/benchmarks.yml) runs Axiotypic alone on Linux and Windows, each on
-x64 and Arm64, and on a Mac with Apple silicon. Start it from the Actions page, or with the GitHub CLI:
+x64 and Arm64, and on a Mac with Apple silicon. It runs this comparison and the
+[one with SciPy](../../../numerics/benchmarks/SciPyComparison/README.md), each in its own job. Start it from the Actions
+page, or with the GitHub CLI:
 
 ```bash
 gh workflow run benchmarks.yml -f baseline=v0.26.0
 ```
 
-With a baseline, it also compares the commit with that one on each runner, and the job of a runner fails when a model is
-slower there. A last job puts the results of every runner in one report, on the page of the run. The files are in its
+To run only one of them, name its directory:
+
+```bash
+gh workflow run benchmarks.yml -f suites='["bayesian/benchmarks/PyMCComparison"]'
+```
+
+With a baseline, it also compares the commit with that one on each runner, and the job of a runner fails when something
+is slower there. A last job puts the results of every runner in one report, on the page of the run. The files are in its
 `benchmarks` artifact, so you can add them to a report with your own machines.
 
 To add a runner, such as a larger one, put its label in the list in the workflow. To try one once, pass the labels:

@@ -26,8 +26,10 @@ public sealed class TokenTextToStringConverter : ValueConverter<TokenText, strin
     /// Converts a <see cref="TokenText"/> to its string representation.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="value"/> is uninitialized.</exception>
     public static string ConvertTo(TokenText value)
     {
+        UninitializedValue.ThrowIfDefault(value);
         return value.ToString();
     }
 
