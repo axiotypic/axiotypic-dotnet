@@ -181,7 +181,7 @@ var keys = location.Levels.Keys; // A, B
 ```fsharp
 let duration = encoder.Features[0] :?> FittedNumericFeature
 let fill = duration.FillValue // 1 hour
-let scale = duration.Standardizer.Scales[0] // about 0.894 hours
+let scale = (nonNull duration.Standardizer).Scales[0] // about 0.894 hours
 
 let siteColumn = encoder.Schema.Columns[1]
 let location = encoder.Features[siteColumn.TermId] :?> FittedTreatmentFeature
