@@ -52,13 +52,15 @@ let label (style: TextStyle) (name: string) (value: string) =
 ```
 
 The example checks the gap between pen positions. Italics and accents can extend beyond them. To check for collisions,
-use `ToRectD` to move each line's ink bounds to its baseline, then compare the rectangles with each other and the clip.
+use `ToRectD` to move each line's ink bounds to its baseline. `IntersectsWith` then finds labels that cover each other,
+and `Contains` says whether a label is inside the clip.
 
 ## A small recording API
 
 | Type or operation | Behavior |
 | --- | --- |
-| `PointD`, `VectorD`, `SizeD`, `RectD` | Immutable double-precision values in logical coordinates. Subtracting one point from another gives a `VectorD`. `RectD` takes x, y, width and height. `RectD.FromCorners` takes two opposite corners in any order, which suits a bar below zero or on a reversed axis. Reject non-finite inputs and negative sizes. |
+| `PointD`, `VectorD`, `SizeD`, `RectD` | Immutable double-precision values in logical coordinates. Subtracting one point from another gives a `VectorD`. `RectD` takes x, y, width and height, or a location and a size. `RectD.FromCorners` takes two opposite corners in any order, which suits a bar below zero or on a reversed axis. Reject non-finite inputs and negative sizes. |
+| `Contains`, `IntersectsWith`, `RectD.Intersect`, `RectD.Union` | A point on the left or top edge is inside, and one on the right or bottom edge is not. A rectangle contains another whose edges touch its own. Rectangles intersect only if they share some area, so touching or having no width is not enough. `Intersect` then has no value. `Union` includes rectangles without an area. Clips and ink bounds follow the same rules. |
 | `Affine2D` | A translation moves a point and leaves a vector unchanged. `first.Then(second)` applies `first`, then `second`. `CreateRotationDegrees` takes degrees, so quarter turns use exact sines and cosines. It and `CreateScale` also take a center that stays in place, apart from rounding. `TransformPoint` and `TransformVector` do the same as the two `Transform` overloads. `IsIdentity` compares exactly. Start from `Affine2D.Identity`. In C#, `default(Affine2D)` holds only zeros and has no inverse. |
 | `Rgba32`, `Colors`, `Pen` | `Rgba32` holds three sRGB bytes and a separate alpha byte. `FromRgb` makes an opaque color. `ParseHex` and `ToHexString` use `#RRGGBB` for an opaque color and `#RRGGBBAA` for others. `Colors` gives named CSS colors. A pen holds color, width, join, cap, miter limit, an immutable array of dash lengths and a phase. An empty array gives a solid stroke. |
 | `PathBuilder` → `Path2D` | Start each contour with a move, then add lines, quadratic or cubic curves and an optional close. The builder's fill rule applies to all contours. `AddRectangle` starts at the top left. `AddEllipse` and `AddCircle` start at the right and use eight cubic curves. All run clockwise on the page. For a circle of radius 300, the largest error is about 0.0013 units. |

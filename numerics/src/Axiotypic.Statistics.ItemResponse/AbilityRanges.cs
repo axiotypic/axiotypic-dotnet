@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Numerics.Integration;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -44,6 +45,12 @@ internal sealed class AbilityRanges
     internal static int Count => s_bounds.Length - 1;
 
     internal static (double Lower, double Upper) GetBounds(int range) => (s_bounds[range], s_bounds[range + 1]);
+
+    /// <summary>Writes a range in the invariant culture.</summary>
+    internal static string Describe(double lower, double upper) =>
+        double.IsInfinity(lower) ? string.Create(CultureInfo.InvariantCulture, $"below {upper:0.#}")
+        : double.IsInfinity(upper) ? string.Create(CultureInfo.InvariantCulture, $"above {lower:0.#}")
+        : string.Create(CultureInfo.InvariantCulture, $"{lower:0.#} to {upper:0.#}");
 
     /// <summary>Gets a weight for each node.</summary>
     internal ReadOnlySpan<double> GetWeights(int range) => _weights[range];

@@ -10,6 +10,7 @@
 #:include Cases.cs
 #:include Fits.cs
 #:include Report.cs
+#:include HeavyTail.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -25,6 +26,10 @@ switch (args)
     case ["report", var path]:
         Report.Write(Report.Read(File.ReadAllLines(path)), Console.Out);
         break;
+    case ["heavy-tail", var first, var count]:
+        HeavyTail.Write(int.Parse(first, CultureInfo.InvariantCulture), int.Parse(count, CultureInfo.InvariantCulture), Console.Out);
+        break;
     default:
-        throw new ArgumentException("Give fits, the first dataset and the number of datasets, with the names of cases to run only those. Or give report and a file.");
+        throw new ArgumentException("Give fits, the first dataset and the number of datasets, with the names of cases to run only those. Or give report and a file, "
+            + "or heavy-tail, the first dataset and the number of datasets.");
 }

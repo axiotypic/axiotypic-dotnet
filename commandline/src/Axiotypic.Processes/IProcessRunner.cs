@@ -18,6 +18,12 @@ public interface IProcessRunner
     /// <param name="command">What to run, and how.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code and the lines. A nonzero exit code is a result, not an exception.</returns>
+    /// <remarks>
+    /// If the program had already ended with the exit code 0 when a timeout or a cancellation stopped the run, the run returns
+    /// a result that may lack some of the output. <see cref="ProcessResult.EnsureSuccess"/> checks only the exit code. Call
+    /// <see cref="ProcessResult.EnsureCompleteOutput"/> too before you rely on the output. Neither checks
+    /// <see cref="ProcessResult.IsStopIncomplete"/>.
+    /// </remarks>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
     /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
     /// <exception cref="ProcessTimeoutException">The run took longer than <see cref="ProcessCommand.Timeout"/>. The exception
@@ -33,7 +39,8 @@ public interface IProcessRunner
     /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a
     /// <see cref="ProcessCommand.Redact"/>, which work on lines.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
-    /// <returns>The exit code and the bytes.</returns>
+    /// <returns>The exit code and the bytes. A nonzero exit code is a result, not an exception.</returns>
+    /// <inheritdoc cref="RunAsync" path="/remarks"/>
     /// <inheritdoc cref="RunAsync" path="/exception"/>
     /// <exception cref="ArgumentException"><paramref name="command"/> has a function that works on lines.</exception>
     Task<ProcessBytesResult> RunForBytesAsync(ProcessCommand command, CancellationToken cancellationToken = default);
@@ -43,7 +50,8 @@ public interface IProcessRunner
     /// <see cref="ProcessCommand.Redact"/>, because nothing reads the output.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. On Linux and macOS, it cannot reach a program
     /// whose parent has ended.</param>
-    /// <returns>The exit code.</returns>
+    /// <returns>The exit code. The result has no output, so <see cref="ProcessResult.EnsureCompleteOutput"/> never throws for
+    /// it.</returns>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
     /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
     /// <exception cref="ProcessTimeoutException">The program ran for longer than

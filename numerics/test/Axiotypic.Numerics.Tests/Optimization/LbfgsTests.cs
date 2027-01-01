@@ -27,7 +27,7 @@ public sealed class LbfgsTests
     {
         const double slope = -1e-300;
         const double overshoot = 1e-60;
-        var bracket = new WolfeBracket(0, slope, 1, double.PositiveInfinity, overshoot);
+        var bracket = new WolfeBracket(0, 0, slope, 1, double.PositiveInfinity, overshoot);
         Assert.Null(bracket.Advance(double.PositiveInfinity, double.NaN, double.NaN));
         var low = bracket.Step;
 
@@ -349,6 +349,37 @@ public sealed class LbfgsTests
             (gradient[0], gradient[1]) = start ? (-1e-16, -1e-16) : (0, share * -1e-16);
             return start ? 1 : 1 + Math.ScaleB(1, -52);
         }
+    }
+
+    // All of these are powers of two. The loss is 1, and the rise is above the limit of 2⁻⁴⁰ for the start of a search.
+    [Theory]
+    [InlineData(-24, -34, -39, true)] // The predicted decrease is 2⁻¹⁰ of the gain.
+    [InlineData(-25, -34, -39, false)] // It is 2⁻⁹ of the gain.
+    [InlineData(-10, -30, -30, true)] // The largest predicted decrease and rise allowed
+    [InlineData(-10, -29, -30, false)]
+    [InlineData(-10, -30, -29, false)]
+    public void TheLimitsForRoundingAreWiderNearTheEndOfASearch(int gain, int predicted, int rise, bool hidden)
+    {
+        var bracket = new WolfeBracket(1, Math.ScaleB(1, gain), -Math.ScaleB(1, predicted), 1, double.PositiveInfinity, 1);
+        var status = bracket.Advance(1 + Math.ScaleB(1, rise), 0, 0);
+        Assert.Equal(hidden, bracket.Hidden);
+        Assert.Equal(hidden ? SolverStatus.Converged : null, status);
+    }
+
+    [Theory]
+    [InlineData(-39, -0.11, false)]
+    [InlineData(-39, -0.09, true)]
+    [InlineData(-39, 0.09, true)]
+    [InlineData(-39, 0.11, false)]
+    [InlineData(-52, 0.11, true)] // The limits for the start of a search already allow this rise.
+    public void AStepThatNeedsTheWiderLimitsMustHaveSlopesNearALine(int rise, double bend, bool kept)
+    {
+        // The slopes at the two ends are -1e-16 and 0. Simpson's rule shows a decrease in every case.
+        const double slope = -1e-16;
+        var bracket = new WolfeBracket(1, 1, slope, 1, double.PositiveInfinity, 1);
+        Assert.Equal(SolverStatus.Converged, bracket.Advance(1 + Math.ScaleB(1, rise), 0, 0));
+        Assert.Equal(kept, bracket.Confirm(1, (0.5 - bend) * slope));
+        Assert.True(kept ? bracket.Step == 1 : bracket.Step is > 0 and < 0.5);
     }
 
     [Fact]

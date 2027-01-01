@@ -38,6 +38,7 @@ try
 {
     ProcessTextResult result = await runner.RunAsync(command, cancellation.Token);
     result.EnsureSuccess();
+    result.EnsureCompleteOutput();
     Console.WriteLine(result.StandardOutput);
     return 0;
 }
@@ -46,7 +47,7 @@ catch (ProgramNotFoundException exception)
     Console.Error.WriteLine($"{exception.Message} Install Git first.");
 }
 catch (Exception exception) when (exception is ProcessStartException or ProcessFailedException
-    or ProcessTimeoutException or OperationCanceledException)
+    or ProcessOutputIncompleteException or ProcessTimeoutException or OperationCanceledException)
 {
     Console.Error.WriteLine(exception.Message);
 }
@@ -69,6 +70,7 @@ let run (runner: IProcessRunner) cancellationToken =
         try
             let! result = runner.RunAsync(command, cancellationToken)
             result.EnsureSuccess()
+            result.EnsureCompleteOutput()
             printfn $"{result.StandardOutput}"
             return 0
         with
@@ -77,6 +79,7 @@ let run (runner: IProcessRunner) cancellationToken =
             return 1
         | :? ProcessStartException
         | :? ProcessFailedException
+        | :? ProcessOutputIncompleteException
         | :? ProcessTimeoutException
         | :? OperationCanceledException as problem ->
             eprintfn $"{problem.Message}"
@@ -99,6 +102,11 @@ and any captured error output. The runner omits the argument list, but the progr
 Only `RunAsync` can use `Redact` to remove secrets. With `RunForBytesAsync`, the exception can include the full decoded
 error stream. The example trusts Git's output. Escape control characters before printing output or exception messages
 from an untrusted source.
+
+An exit code of 0 does not mean that you have all of the output. A program can succeed and leave another one running that
+can still write to the same output. If the timeout or Ctrl+C then ends the run, the run returns the exit code 0 and the
+output so far. `EnsureCompleteOutput` throws in that case, so the example does not print part of the list as if it were
+all of it. [Check a result](#check-a-result) has the details.
 
 ## How a program is found
 
@@ -170,6 +178,35 @@ Windows shows a program's exit code a little before it closes the program's file
 delete the program or its working directory once the run returns, unless `IsStopIncomplete` is `true`. Something that the
 program left running can still hold them.
 
+### Check a result
+
+A result answers three separate questions. No check includes another.
+
+| Question | Property | Method that throws |
+| --- | --- | --- |
+| Did the program end with the exit code 0? | `IsSuccess` | `EnsureSuccess` throws a `ProcessFailedException` |
+| Does the result have all of the captured output? | `IsOutputComplete`, the opposite of `IsOutputIncomplete` | `EnsureCompleteOutput` throws a `ProcessOutputIncompleteException` |
+| Could something still be running after the run had to stop it? | `IsStopIncomplete` | None |
+
+- **To use the output as a complete answer,** call `EnsureSuccess` and then `EnsureCompleteOutput`. A program that failed
+  may have stopped before it wrote everything, even if the result has all that it wrote.
+- **To use partial output,** leave out `EnsureCompleteOutput`. You can also catch its exception and read `Result`, which
+  is the result that you checked.
+- **To reuse what the program used,** such as a file, a port or a database, check `IsStopIncomplete` too. If it is `true`,
+  the run could not confirm that it stopped everything. That can happen when the program succeeded and its output is
+  complete, so the other two checks pass.
+
+If `IsStopIncomplete` is `false`, a file or a port can still be in use. A run that ends by itself stops nothing and does
+not look for what is still running. A program can leave another one behind that writes its output elsewhere, and that one
+can still use the file. If you need the file or the port to yourself, wait until the other program has released it.
+
+`RunInTerminalAsync` captures nothing, so its result lacks nothing. `IsOutputComplete` is always `true` and
+`EnsureCompleteOutput` never throws. Neither says what reached the terminal.
+
+Do not use these checks on the `Result` of a `ProcessTimeoutException` or a `ProcessCanceledException` to decide whether
+the program finished its work. That run was stopped early. Both checks can still pass, because the program can end with
+code 0 after the run asks it to end, and the result can have all that it wrote until then.
+
 ## How a program is stopped
 
 If the runner observes cancellation before startup, it throws `OperationCanceledException` without starting a program.
@@ -184,7 +221,8 @@ precedence over either if the runner observes it before it finishes cleanup.
 `IsOutputIncomplete` is `true` if the result may lack some of the output. This happens when `OnLine` or `Redact` is
 still busy after `StopTimeout`, or when something that is still running holds the output open. It also happens when the
 program succeeded and the run then stopped something that the program had left behind, which could have written more.
-Check it before you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
+[Check it](#check-a-result) before you rely on the output of a run that has a timeout or that you canceled, even if the
+run succeeded.
 
 The runner first asks the program and its descendants to end. They have `GracePeriod` to clean up, for example to remove
 a lock file. The run still reads their output in that time. It goes on as soon as they have all ended. If the program
@@ -242,7 +280,8 @@ to cancel the run. A program that `RunInTerminalAsync` starts does get it.
 
 ## Test code that runs programs
 
-Take an `IProcessRunner`, and give a test one of its own. The results and exceptions have public constructors.
+Take an `IProcessRunner`, and give a test one of its own. The results and exceptions have public constructors. To test what
+your code does with partial output, set `IsOutputIncomplete = true` on a result.
 
 ```csharp
 internal sealed class FakeRunner : IProcessRunner

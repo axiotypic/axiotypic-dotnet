@@ -5,6 +5,15 @@ namespace Axiotypic.MachineLearning;
 
 internal static class MulticlassTargets
 {
+    // Validation keeps a probability for each row and class. Check this before it starts to report progress.
+    internal static void CheckProbabilityCount(ClassLabels classes, int rows, string parameter)
+    {
+        if ((long)rows * classes.Count > Array.MaxLength)
+        {
+            throw new ArgumentException("The classes times the rows exceed the maximum array length.", parameter);
+        }
+    }
+
     // Returns the position of the class of each training row that counts. Every declared class needs one.
     internal static int[] EncodeTraining(ClassLabels classes, ReadOnlySpan<string> targets, int[]? rows = null)
     {

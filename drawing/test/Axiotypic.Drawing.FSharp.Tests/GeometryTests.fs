@@ -97,3 +97,37 @@ let ``The README washer has the stated bounds and position`` () =
 
     Assert.Equal(Nullable(RectD(-10., -10., 20., 20.)), path.Bounds)
     Assert.Equal(PointD(50., 30.), place.Transform path.Points[0])
+
+[<Fact>]
+let ``Rectangles overlap only where they share an area`` () =
+    let first = RectD(PointD(-10., -20.), SizeD(30., 40.))
+
+    Assert.Equal((-10., -20., PointD(5., 0.)), (first.Left, first.Top, first.Center))
+    Assert.True(first.Contains first.Location)
+    Assert.False(first.Contains(PointD(first.Right, first.Bottom)))
+    Assert.True(first.Contains first)
+
+    let shared (second: RectD) = Option.ofNullable (RectD.Intersect(first, second))
+
+    Assert.Equal(Some(RectD(10., -20., 10., 10.)), shared (RectD(10., -30., 30., 20.)))
+    Assert.Equal(None, shared (RectD(20., 0., 5., 5.)))
+    Assert.Equal(None, shared (RectD(0., 0., 0., 5.)))
+
+[<Fact>]
+let ``The README layout places its labels`` () =
+    let page = RectD(PointD(0., 0.), SizeD(200., 100.))
+    let panel = RectD(20., 10., 120., 60.)
+    let labels = [ RectD(25., 15., 40., 12.); RectD(60., 20., 40., 12.); RectD(130., 15., 40., 12.) ]
+
+    let place (shown: RectD list) (label: RectD) =
+        if page.Contains label && not (List.exists label.IntersectsWith shown) then label :: shown else shown
+
+    let shown = labels |> List.fold place [] |> List.rev
+    let used = shown |> List.fold (fun area label -> RectD.Union(area, label)) panel
+    let cut = RectD.Intersect(labels[2], panel) |> Option.ofNullable
+    let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.))
+
+    Assert.Equal<RectD list>([ labels[0]; labels[2] ], shown)
+    Assert.Equal(RectD(20., 10., 150., 60.), used)
+    Assert.Equal(Some(RectD(130., 15., 10., 12.)), cut)
+    Assert.Equal(RectD(60., 30., 40., 20.), note)

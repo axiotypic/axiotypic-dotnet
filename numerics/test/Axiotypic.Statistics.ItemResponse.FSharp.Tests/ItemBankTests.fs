@@ -124,6 +124,25 @@ let ``the pairs of items of a fit can be checked`` () =
     )
 
 [<Fact>]
+let ``the shape of ability can be checked`` () =
+    let twoAges = AbilityPrior.Mixture([| 0.3; 0.7 |], [| 1.4; -0.6 |], [| 0.4; 0.4 |])
+
+    let getWrongCurves (answers: ItemResponses) =
+        let fit = ItemResponseModel.Fit(answers, ItemModel.TwoParameter).GetFitOrThrow()
+
+        [
+            for check in fit.CheckAbility answers do
+                if check.PValue < 0.05 then string check
+        ]
+
+    Assert.Empty(getWrongCurves (bank.Simulate(people = 1_000, seed = 42UL)))
+
+    Assert.Equal<string>(
+        [ "everyone: a gap of 0.128, with a p-value of 8.9E-06" ],
+        getWrongCurves (bank.WithPrior(twoAges).Simulate(people = 1_000, seed = 42UL))
+    )
+
+[<Fact>]
 let ``a bank can be saved to a file and loaded`` () =
     let save (path: string) (bank: ItemBank) =
         use file = File.Create path

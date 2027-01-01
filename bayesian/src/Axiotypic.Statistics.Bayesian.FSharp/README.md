@@ -421,10 +421,11 @@ let example =
     |> build
 ```
 
-See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means,
-and `observeLogLikelihoods` for an expression with one score per row. For counts without a known limit, pass a
-[`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to `addLogDensity` prevents
-prior sampling for the whole model. The added factor has no separate observation scores.
+See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means, and
+`observeLogLikelihoods` for an expression with one score per row. If the rows count successes in known numbers of
+trials, use `observeLogLikelihoodsWithTrials`, so that you can compare the model with a binomial one. For counts without
+a known limit, pass a [`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to
+`addLogDensity` prevents prior sampling for the whole model. The added factor has no separate observation scores.
 
 ## Log-normal and beta priors
 

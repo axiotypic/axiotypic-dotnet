@@ -205,6 +205,7 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 | Strided vector | `Column.FromTensor(view)` | `Column.ofTensor &view` in a synchronous scope |
 | Named frame columns | `source.Column<decimal>("price")` | `Source.column<decimal> "price" source` |
 | Nullable samples | `Column.FromNullable(readings)` | `Column.ofValueOptions readings` |
+| Text with nulls | `Column.FromNullable(groups)` | `Column.FromNullable groups` |
 | Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
 | Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
 | Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
