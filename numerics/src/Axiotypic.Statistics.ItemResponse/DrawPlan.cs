@@ -51,7 +51,7 @@ internal static class DrawPlan
             // Split each value of the fit evenly over the people whose answers depend on it.
             var set = sets[i];
             var own = layout.IsShared ? 1.0 / everyone : 0;
-            ForEach(set, place => own += CountValues(place) / (double)people[place]);
+            ForEach(set, place => own += CountValues(place) / people[place]);
             ForEach(set, place => values[place] += set.People * own);
             shares[i] = new Share(0, own);
         }
@@ -80,9 +80,10 @@ internal static class DrawPlan
             act(layout.ItemCount + set.Curve);
         }
 
-        int CountValues(int place) => place < layout.ItemCount
-            ? layout.IsShared ? 1 : 2
-            : curves.GetFreePlace(place - layout.ItemCount) >= 0 ? 2 : 0;
+        // The fit keeps one curve to set the scale of ability. It could have kept any other, so split the values of the free ones over
+        // all the curves.
+        double CountValues(int place) =>
+            place >= layout.ItemCount ? 2.0 * curves.FreeCount / curves.Count : layout.IsShared ? 1 : 2;
     }
 
     /// <summary>Splits the draws for a set of people into parts.</summary>
