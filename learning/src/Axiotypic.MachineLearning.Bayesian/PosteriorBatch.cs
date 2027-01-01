@@ -25,9 +25,10 @@ internal sealed class PosteriorBatch
     private readonly double[] _means;
     private readonly double[] _remainders;
     private readonly CompensatedTotal[] _totals;
+    private readonly ShapProgress? _progress;
 
     private PosteriorBatch(FormulaRows data, QueryScale scale, RegressionSpec spec,
-        int rows, int draws, int subsets, bool keepRemainders)
+        int rows, int draws, int subsets, bool keepRemainders, long batchCount, ShapProgress? progress)
     {
         _data = data;
         _spec = spec;
@@ -37,10 +38,17 @@ internal sealed class PosteriorBatch
         _means = new double[draws * subsets];
         _remainders = keepRemainders ? new double[_means.Length] : [];
         _totals = new CompensatedTotal[draws];
+        BatchCount = batchCount;
+        _progress = progress;
     }
 
     internal int DrawCount => _totals.Length;
     internal long Evaluations { get; private set; }
+
+    // One batch scores a block of design rows with every draw in the group, including a group whose
+    // draws are all excluded. The count is then known before any coefficient is read.
+    internal long BatchCount { get; }
+
     // Here draw is the position within the current batch. Each slice runs from mask zero (the
     // reference mean) to the full mask (the query prediction). A remainder stores the low-order
     // part of the corresponding mean so subtracting nearly equal means can recover a small change.
@@ -92,7 +100,14 @@ internal sealed class PosteriorBatch
 
         var capacity = (long)((limits.MaxBytes - result - fixedBytes) / drawBytes);
         var draws = Math.Min(Math.Min(count, capacity), Math.Min(limits.MaxBatchRows, Array.MaxLength / subsets));
-        return new PosteriorBatch(data, scale, spec, rows, (int)draws, subsets, keepRemainders);
+
+        // Each query takes one batch for its prediction. The reference mean and every partial subset take
+        // one batch for each block of reference rows. A shared reference mean is computed once per group.
+        // Each batch plans at least one score, so the count cannot exceed the evaluation limit.
+        var blocks = ((long)b + rows - 1) / rows;
+        var perGroup = inputs == 0 ? n : n + blocks * ((long)n * (subsets - 2) + (scale.SharedBase ? 1 : n));
+        var batches = (count + draws - 1) / draws * perGroup;
+        return new PosteriorBatch(data, scale, spec, rows, (int)draws, subsets, keepRemainders, batches, limits.Progress);
     }
 
     internal void Calculate(int query, ReadOnlySpan<CoefficientVector?> vectors, CancellationToken token)
@@ -135,6 +150,7 @@ internal sealed class PosteriorBatch
                     }
                 }
 
+                _progress?.CompleteBatch();
                 first += length;
             }
 

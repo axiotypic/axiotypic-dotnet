@@ -16,6 +16,7 @@ For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser]. The Machi
 in the browser.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[posterior-progress]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Bayesian/README.md#cost-progress-and-cancellation
 
 ## Explain a row with a fitted pipeline
 
@@ -503,7 +504,8 @@ let runExplanation () = task {
 let completed = (runExplanation ()).GetAwaiter().GetResult()
 ```
 
-The same option works with `Exact`, `Linear` and all three binary methods. A read copies only the latest counts.
+The same option works with `Exact`, `Linear` and all three binary methods, and with
+[`PosteriorShap`][posterior-progress]. `FormulaShap` does not use the monitor. A read copies only the latest counts.
 The monitor keeps no rows or history. Until the call validates the inputs, both totals are null.
 
 - `CompletedBatches` counts prediction calls that passed the cancellation and score checks. `TotalBatches` includes

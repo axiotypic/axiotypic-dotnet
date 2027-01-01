@@ -30,6 +30,8 @@ varying effects are unsupported.
 - Use [`PosteriorShap.ExactFromCoefficients`](#check-the-arithmetic-with-two-weighted-draws) if you have
   an array of draws. Start here to check the arithmetic without running a sampler.
 
+Both methods give the same answer for [the same draws](#pass-the-same-draws-by-name-or-as-a-tensor).
+
 ## Using the library from F#
 
 For an F# application, install the same package and `open Axiotypic.MachineLearning.Bayesian`. C# and F# use the
@@ -331,6 +333,81 @@ The prediction stays the same in every draw. The starting value now averages pre
 in B. In this run, it rose from 46.87% to 49.34%. Replacing the group with B leaves every reference row unchanged.
 Group contributes zero and age accounts for the whole difference, about 19.9 percentage points on average.
 
+### Pass the same draws by name or as a tensor
+
+`Exact` takes `coefficientBlockName`, the name you gave the block in the model. It reads the values and their weights
+from the source. `ExactFromCoefficients` takes `coefficients`, a tensor that holds the values, and optional `weights`.
+
+Two kinds of numbers can go with a call. Each weight belongs to a **draw** and applies to every query. Each offset,
+exposure or trial count belongs to a **query** and applies to every draw.
+
+| Argument | Length or shape | `Exact` | `ExactFromCoefficients` |
+| --- | --- | --- | --- |
+| `coefficientBlockName` | One name | Required | Not used |
+| `coefficients` | `[chains, draws, design columns]` | Read from the source | Required |
+| `weights` | `[chains, draws]` | Read from the source | Optional |
+| `offsets`, `exposure`, `trials` | One per query | When the model or scale needs them | When the model or scale needs them |
+
+Continue the fitted example. Explain the expected successes for age 12 in group B with 10 trials and for age 8 in
+group C with 20 trials. Call each method with the same draws.
+
+```csharp
+using System.Numerics.Tensors;
+
+ReadOnlyDataFrame two =
+[
+    ReadOnlySeries.Create(["B", "C"], name: "group"),
+    ReadOnlySeries.Create([12d, 8], name: "age"),
+];
+int[] trials = [10, 20];
+var named = PosteriorShap.Exact(spec, posterior, coefficientBlockName: "beta", reference, two,
+    PredictionScale.ExpectedSuccesses, trials: trials);
+
+var block = posterior["beta"];
+var draws = Tensor.CreateFromShape<double>([posterior.Chains, posterior.Draws, block.Length]);
+block.CopyDrawsTo(draws.AsTensorSpan());
+var drawWeights = Tensor.Create(posterior.Weights(), [posterior.Chains, posterior.Draws]);
+var supplied = PosteriorShap.ExactFromCoefficients(spec, coefficients: draws, reference, two,
+    PredictionScale.ExpectedSuccesses, weights: drawWeights, trials: trials);
+
+for (var row = 0; row < named.QueryCount; row++)
+{
+    var fromName = named.SummarizeContribution(row, 0).Mean;
+    var fromTensor = supplied.SummarizeContribution(row, 0).Mean;
+    Console.WriteLine($"Age adds {fromName:F4} and {fromTensor:F4} successes in {trials[row]} trials");
+}
+```
+
+```fsharp
+open System.Numerics.Tensors
+
+let two = DataFrame()
+two.Add(Series.Create([| "B"; "C" |], name = "group"))
+two.Add(Series.Create([| 12.; 8. |], name = "age"))
+let trials = [| 10; 20 |]
+let named =
+    PosteriorShap.Exact(spec, posterior, coefficientBlockName = "beta", reference = reference, rows = two,
+        scale = PredictionScale.ExpectedSuccesses, trials = trials)
+
+let block = posterior["beta"]
+let shape = [| nativeint posterior.Chains; nativeint posterior.Draws; nativeint block.Length |]
+let draws = Tensor.CreateFromShape<float>(ReadOnlySpan shape)
+block.CopyDrawsTo(draws.AsTensorSpan())
+let drawWeights = Tensor.Create(posterior.Weights(), ReadOnlySpan shape[..1])
+let supplied =
+    PosteriorShap.ExactFromCoefficients(spec, coefficients = draws, reference = reference, rows = two,
+        scale = PredictionScale.ExpectedSuccesses, weights = drawWeights, trials = trials)
+
+for row in 0 .. named.QueryCount - 1 do
+    let fromName = named.SummarizeContribution(row, 0).Mean
+    let fromTensor = supplied.SummarizeContribution(row, 0).Mean
+    printfn "Age adds %.4f and %.4f successes in %d trials" fromName fromTensor trials[row]
+```
+
+In one run, both methods gave the same contributions from age: +1.8250 successes for the first query and −3.7039 for
+the second. Age 12 is above the average of the reference ages and age 8 is below it. In F#, every argument after the
+first named one needs a name too.
+
 ## Check the arithmetic with two weighted draws
 
 Suppose a model predicts a mean along a straight line. Use reference inputs 0 and 2 and explain a query at 3.
@@ -461,7 +538,10 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 | Poisson with log exposure | `Rate` | Mean count per unit of exposure |
 | All three | `LinearPredictor` | Gaussian mean, binomial log odds or log expected count, including any offset |
 
-### Cost and cancellation
+- An error names the argument to change. A model with log exposure and no `exposure` reports `exposure`, even for
+  `Rate`. A model without an offset reports `offsets` or `exposure` if you supply one. Both methods apply the same rules.
+
+### Cost, progress and cancellation
 
 - Exact enumeration supports at most 30 original inputs. Each extra input doubles the number of subsets.
   `ShapLimits` bounds batch rows and draws, total scores and array storage for results and working buffers.
@@ -474,7 +554,65 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
   predictions per draw because it reuses the nine reference predictions. Sharing is possible when the scale
   is `Rate` or you supply no offsets, exposures or trial counts.
 - The token lets you request cancellation between batches, draws and subsets. The call throws
-  `OperationCanceledException` when it detects cancellation. Both methods ignore `ShapLimits.Progress`.
+  `OperationCanceledException` when it detects cancellation.
+
+A call close to the default limit of ten million predictions took about 0.3 seconds on one machine. Progress helps
+when you raise the limits. To follow a call, set `ShapLimits.Progress` to a fresh `ShapProgress` and run the call on
+a worker. One batch scores up to `MaxBatchRows` rows with a whole group of draws. A group has at most `MaxBatchRows`
+draws, or fewer if `MaxBytes` requires it. In the fitted example, 4,000 draws make 16 groups. Each group needs four
+batches, one for each subset of the two inputs, so the total is 64.
+
+```csharp
+using System.Threading;
+using System.Threading.Tasks;
+using Axiotypic.MachineLearning.Explainability;
+
+using var stop = new CancellationTokenSource(); // A cancel button can call stop.Cancel().
+var progress = new ShapProgress();
+var limits = new ShapLimits { Progress = progress };
+var work = Task.Run(() => PosteriorShap.Exact(spec, posterior, "beta", reference, query,
+    PredictionScale.Probability, limits: limits, cancellationToken: stop.Token), stop.Token);
+while (await Task.WhenAny(work, Task.Delay(100)) != work)
+{
+    var now = progress.Read();
+    Console.WriteLine($"{now.CompletedBatches} of {now.TotalBatches} batches");
+}
+
+var observed = await work;
+Console.WriteLine($"{progress.Read().CompletedBatches} batches, {observed.EvaluationCount} predictions");
+```
+
+```fsharp
+open System.Threading
+open System.Threading.Tasks
+open Axiotypic.MachineLearning.Explainability
+
+let explain () = task {
+    use stop = new CancellationTokenSource() // A cancel button can call stop.Cancel().
+    let token = stop.Token
+    let progress = ShapProgress()
+    let limits = ShapLimits(Progress = progress)
+    let run () =
+        PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability,
+            limits = limits, cancellationToken = token)
+    let work = Task.Run<PosteriorShapResult>(run, token)
+    while not work.IsCompleted do
+        let! _ = Task.WhenAny(work, Task.Delay 100)
+        let now = progress.Read()
+        printfn "%d of %O batches" now.CompletedBatches now.TotalBatches
+    return! work
+}
+
+let observed = (explain ()).GetAwaiter().GetResult()
+printfn "%d predictions" observed.EvaluationCount
+```
+
+- `TotalBatches` and `TotalPairs` are null until the inputs, limits and weights pass their checks. A call canceled before
+  then leaves the monitor unused. Once the work starts, `TotalPairs` is zero because this calculation samples no orders.
+- A group whose draws are all excluded still counts its batches, so the total never changes during a call.
+- The method checks the coefficients one group at a time. An invalid coefficient can stop a call after some batches.
+- A canceled or failed call keeps its last counts. Use the returned result to tell that a call succeeded.
+- A monitor belongs to one call. A second call with the same monitor throws `InvalidOperationException`.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws
