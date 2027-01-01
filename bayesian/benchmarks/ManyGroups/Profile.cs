@@ -13,7 +13,7 @@ internal sealed class Profile
     private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
 
     private delegate void ForwardStep(ReadOnlySpan<double> position, Span<double> values, Span<double> output);
-    private delegate void ReverseStep(ReadOnlySpan<double> values, Span<double> derivatives, Span<double> gradient);
+    private delegate void ReverseStep(Span<double> values, Span<double> derivatives, Span<double> gradient);
     private delegate void ForwardRows(Expr node, int first, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output);
     private delegate void ReverseRows(Expr node, int first, ReadOnlySpan<double> upstream, ReadOnlySpan<double> output,
         ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> dx, Span<double> dy);
