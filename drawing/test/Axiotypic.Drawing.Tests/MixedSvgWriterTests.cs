@@ -135,6 +135,30 @@ public class MixedSvgWriterTests
     }
 
     [Fact]
+    public void ASelectedPartCanEncloseSeveralRunsAndTouchTheNextOne()
+    {
+        var group = new PictureBuilder(s_page);
+        group.DrawPart(Rectangle(new(6, 6, 4, 4)), "first");
+        group.FillRectangle(new(14, 6, 4, 4), Colors.Red);
+        group.DrawPart(Rectangle(new(22, 6, 4, 4)), "second");
+        var page = new PictureBuilder(s_page);
+        page.DrawPart(group.Build(), "group");
+        page.DrawPart(Rectangle(new(30, 6, 4, 4)), "second");
+        page.FillRectangle(new(38, 6, 4, 4), Colors.Red);
+        page.DrawPart(Rectangle(new(46, 6, 4, 4)), "first");
+        var picture = page.Build();
+
+        // The middle red square stays a vector unless the whole group is selected.
+        var inside = Mixed(picture, s_both, 1);
+        Assert.Equal(2, inside.Elements(s_svg + "path").Count());
+        Assert.Equal([(4, 8), (20, 16), (44, 8)], Images(inside, 1).Select(i => (i.Left, i.Width)));
+
+        var all = Mixed(picture, ["group", "first", "second"], 1);
+        Assert.Single(all.Elements(s_svg + "path"));
+        Assert.Equal([(4, 32), (44, 8)], Images(all, 1).Select(i => (i.Left, i.Width)));
+    }
+
+    [Fact]
     public void AnImageHoldsOnlyTheMarksThatShow()
     {
         var marks = new PictureBuilder(s_page);
