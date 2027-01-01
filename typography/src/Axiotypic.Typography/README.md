@@ -138,6 +138,9 @@ test and a message describing the problem. `Load` checks the directory, metrics 
 Layout reads the shaping tables on first use. Individual variation mappings, lookup rules and glyph outlines
 are checked as needed, so a damaged font can load and then fail during layout or `GetOutline`.
 
+`Load` throws an `ArgumentException` for a stream whose `CanRead` is false, such as a closed or write-only one. An error
+from reading the stream, such as an `IOException`, reaches you unchanged.
+
 When a composite aligns components by point number, an outline or phantom point of the new component must meet
 an outline point of an earlier component.
 
