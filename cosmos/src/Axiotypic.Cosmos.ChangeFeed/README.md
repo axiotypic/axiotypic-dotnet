@@ -259,9 +259,78 @@ exceptions and quarantine reasons.
 ## Test a processor
 
 `ChangeFeedBatchProcessor` applies the same retries and quarantine to a batch that you give it. Use it to test an item
-processor without a Cosmos account. Supply your own `IChangeFeedQuarantineStore` and `IChangeFeedMetrics`.
+processor without a host or a Cosmos account. You supply the quarantine store, so that the test can see which items were
+quarantined:
 
-The constructor throws an `ArgumentException` if the retry or quarantine settings are outside the limits that a host
+```csharp
+using System.Text.Json;
+using Axiotypic.Cosmos.ChangeFeed;
+
+var quarantine = new ListQuarantineStore();
+var options = new ChangeFeedHostOptions { MaxAttempts = 3, RetryDelay = TimeSpan.Zero };
+var batch = new ChangeFeedBatchProcessor("orders", options, quarantine);
+var processor = new OrderProcessor();
+
+// The first item succeeds. The second fails permanently, so it is quarantined.
+await batch.ProcessBatchAsync(
+    processor,
+    "0",
+    [JsonElement.Parse("""{ "id": "order-1", "total": 5 }"""), JsonElement.Parse("""{ "id": "order-2" }""")],
+    CancellationToken.None);
+
+Console.WriteLine(quarantine.Records[0].Source.Id); // order-2
+Console.WriteLine(quarantine.Records[0].Reason); // The order has no total.
+
+// This item fails transiently on each of its three attempts, so the batch fails.
+try
+{
+    await batch.ProcessBatchAsync(
+        processor, "0", [JsonElement.Parse("""{ "id": "order-3", "total": -1 }""")], CancellationToken.None);
+}
+catch (ChangeFeedBatchFailedException exception)
+{
+    Console.WriteLine(exception.InnerException?.Message); // The service is busy.
+}
+
+public sealed class OrderProcessor : IChangeFeedItemProcessor
+{
+    public ValueTask ProcessAsync(ChangeFeedItem item, CancellationToken cancellationToken)
+    {
+        if (!item.Document.TryGetProperty("total", out var total))
+        {
+            throw ChangeFeedItemException.Permanent("The order has no total.");
+        }
+
+        // A negative total stands in for a service that cannot be reached.
+        return total.GetDecimal() < 0 ? throw new TimeoutException("The service is busy.") : ValueTask.CompletedTask;
+    }
+}
+
+public sealed class ListQuarantineStore : IChangeFeedQuarantineStore
+{
+    public List<QuarantinedChangeFeedItem> Records { get; } = [];
+
+    public ValueTask QuarantineAsync(QuarantinedChangeFeedItem item, CancellationToken cancellationToken)
+    {
+        Records.Add(item);
+        return ValueTask.CompletedTask;
+    }
+}
+```
+
+In F#, the constructor and the call are:
+
+```fsharp
+let options = ChangeFeedHostOptions(MaxAttempts = 3, RetryDelay = TimeSpan.Zero)
+let batch = ChangeFeedBatchProcessor("orders", options, quarantine)
+
+task { do! batch.ProcessBatchAsync(processor, "0", documents, cancellationToken) }
+```
+
+This constructor uses `ChangeFeedFailureClassifier.Default` and the system clock, and records no metrics or logs. To
+supply your own classifier, metrics, clock or logger, use the constructor that takes all four.
+
+Both constructors throw an `ArgumentException` if the retry or quarantine settings are outside the limits that a host
 allows. For a single attempt, set `MaxAttempts` to 1. To retry without a delay, set `RetryDelay` to zero. The other
 settings can keep their defaults. The options are not copied, so a change to them applies from the next batch.
 

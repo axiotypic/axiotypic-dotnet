@@ -22,10 +22,10 @@ because the linear algebra library picks its code to suit the processor. To move
 
 ## Cases
 
-There are 81 cases: every combination of nine kernels, three noise variances and three datasets.
+There are 117 cases: every combination of 13 kernels, three noise variances and three datasets.
 
 - The kernels are the constant, linear and squared exponential kernels, and every sum of two or three of them. The
-  exponential kernel appears alone and with the constant and linear kernels.
+  exponential, Matérn 3/2 and Matérn 5/2 kernels each appear alone and with the constant and linear kernels.
 - The noise variances are 0.0001, 0.3 and 100. The kernel variances are between 0.7 and 2.5.
 - The datasets have one input column, three input columns, and two input columns with each input repeated three times.
 

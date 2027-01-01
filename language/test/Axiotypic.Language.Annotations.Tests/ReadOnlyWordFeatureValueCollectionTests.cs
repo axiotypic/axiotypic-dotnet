@@ -58,6 +58,18 @@ public class ReadOnlyWordFeatureValueCollectionTests
     }
 
     [Fact]
+    public void Parse_KeepsTheOrderOfTheText()
+    {
+        const string text = "PronType=Prs|Case=Nom|Number[psor]=Plur|Gender=Masc|Poss=Yes|Number=Sing";
+        var col = ReadOnlyWordFeatureValueCollection.ParseInvariant(text);
+
+        Assert.Equal(text.Split('|'), col.Select(feature => feature.ToString()));
+        Assert.Equal(text, col.ToString());
+        Assert.NotEqual(col, ReadOnlyWordFeatureValueCollection.ParseInvariant(
+            "Case=Nom|PronType=Prs|Number[psor]=Plur|Gender=Masc|Poss=Yes|Number=Sing"));
+    }
+
+    [Fact]
     public void Constructor_WithLayeredFeature_HoldsIt()
     {
         var col = new ReadOnlyWordFeatureValueCollection(

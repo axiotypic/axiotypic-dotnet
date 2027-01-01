@@ -1,2 +1,43 @@
 #nullable enable
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.GetHashCode() -> int
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.GetHashCode() -> int
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.GetHashCode() -> int
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.GetHashCode() -> int
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.GetHashCode() -> int
+*REMOVED*override Axiotypic.Collections.Generic.ValueSet<T>.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Collections.Generic.ValueSet<T>.GetHashCode() -> int
+*REMOVED*static readonly Axiotypic.Collections.Generic.ListCollection<T>.Empty -> Axiotypic.Collections.Generic.ListCollection<T>!
+*REMOVED*static readonly Axiotypic.Collections.Generic.ValueCollection<T>.Empty -> Axiotypic.Collections.Generic.ValueCollection<T>!
+*REMOVED*static readonly Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Empty -> Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>!
+*REMOVED*static readonly Axiotypic.Collections.Generic.ValueSet<T>.Empty -> Axiotypic.Collections.Generic.ValueSet<T>!
+*REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? other) -> bool
+*REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? other) -> bool
+*REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? other) -> bool
+*REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? other) -> bool
+*REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? other) -> bool
+*REMOVED*virtual Axiotypic.Collections.Generic.ValueSet<T>.Equals(Axiotypic.Collections.Generic.ValueSet<T>? other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? other) -> bool
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! items, System.Func<TValue, TKey>! keySelector) -> void
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.Equals(Axiotypic.Collections.Generic.ValueSet<T>? other) -> bool
+Axiotypic.Collections.Generic.ValueSet<T>.IsReadOnly.get -> bool
+override sealed Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(object? obj) -> bool
+override sealed Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.GetHashCode() -> int
+override sealed Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(object? obj) -> bool
+override sealed Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.GetHashCode() -> int
+override sealed Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Equals(object? obj) -> bool
+override sealed Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.GetHashCode() -> int
+override sealed Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(object? obj) -> bool
+override sealed Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.GetHashCode() -> int
+override sealed Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(object? obj) -> bool
+override sealed Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.GetHashCode() -> int
+override sealed Axiotypic.Collections.Generic.ValueSet<T>.Equals(object? obj) -> bool
+override sealed Axiotypic.Collections.Generic.ValueSet<T>.GetHashCode() -> int

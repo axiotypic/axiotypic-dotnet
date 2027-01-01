@@ -7,10 +7,12 @@
     <Compile Include="DateTests.fs" />
     <Compile Include="GeneratedValueTests.fs" />
     <Compile Include="MissingValueTests.fs" />
+    <Compile Include="QuantityFactoryTests.fs" />
     <Compile Include="UnitBindingsTests.fs" />
     <Compile Include="UnitOrderTests.fs" />
     <Compile Include="ValueParserTests.fs" />
     <Compile Include="VolumeTests.fs" />
+    <Compile Include="CollectionConversionTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

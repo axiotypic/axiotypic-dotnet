@@ -277,8 +277,12 @@ gives a ratio, new divided by old, for three measures:
 - **Time per step of a fit** adds the work of the sampler and of four chains at once.
 - **Steps per effective draw** says how much work the sampler needs for the same information. It does not depend on the
   speed of the machine. When a change leaves the draws the same, it is exactly 1. Otherwise it also varies by chance.
+  The command reports it but does not fail on it, because nine seeds are too few. In one full run, 23 of 40 of these
+  results were unclear. For one model they suggested 25% more steps, but 31 new seeds gave an average ratio of 0.98, with
+  a 95% interval from 0.84 to 1.15.
 
-With the library from before a change that sped up two of these models, the check found the difference:
+With the library from before a change that sped up two of these models, the check found the difference. This table is from
+before the check measured a slow result twice:
 
 | Model | Time per gradient | Time per step of a fit | Steps per effective draw |
 | --- | --- | --- | --- |
@@ -290,10 +294,16 @@ The table gives the median ratio and an interval around it. The interval runs fr
 ratios to the second largest. It misses the true median at most 4% of the time if the pairs are independent, whatever
 the shape of the noise. The verdict comes from the whole interval:
 
-- **Slower.** The whole interval is above the limit, which is 1.1 unless you set `--limit`. The command exits with 1.
+- **Slower.** The whole interval is above the limit, which is 1.1 unless you set `--limit`, and it was above the limit
+  again in a second measurement. The command exits with 1.
+- **Not confirmed.** The first interval was above the limit, but the second was not. The command does not fail.
+- **Above the limit.** The same for steps per effective draw, which is measured once.
 - **Unclear.** The interval contains the limit. Run it again on a quieter machine or with more `--pairs`.
 - **Faster.** The whole interval is below 1 divided by the limit.
 - **No mark.** The whole interval is at or below the limit. A smaller slowdown can still be there.
+
+The second measurement uses new processes and new seeds, and the table gives both. A full comparison has many results, so
+one of them is sometimes above the limit by chance.
 
 The command also exits with 1 if the two versions give different gradients, because their speeds then do not compare, or
 if a sampler never moves, because its draws then have no effective sample size.
@@ -310,14 +320,23 @@ dotnet run --file Compare.cs -c Release -- versions origin/main gradients
 ## Run it on the GitHub runners
 
 The [benchmark workflow](../../../.github/workflows/benchmarks.yml) runs Axiotypic alone on Linux and Windows, each on
-x64 and Arm64, and on a Mac with Apple silicon. Start it from the Actions page, or with the GitHub CLI:
+x64 and Arm64, and on a Mac with Apple silicon. It runs this comparison and the
+[one with SciPy](../../../numerics/benchmarks/SciPyComparison/README.md), each in its own job. It runs
+[every week](../../../eng/benchmarks/README.md#the-weekly-check). To start it yourself, use the Actions page or the
+GitHub CLI:
 
 ```bash
 gh workflow run benchmarks.yml -f baseline=v0.26.0
 ```
 
-With a baseline, it also compares the commit with that one on each runner, and the job of a runner fails when a model is
-slower there. A last job puts the results of every runner in one report, on the page of the run. The files are in its
+To run only one of them, name its directory:
+
+```bash
+gh workflow run benchmarks.yml -f suites='["bayesian/benchmarks/PyMCComparison"]'
+```
+
+With a baseline, it also compares the commit with that one on each runner, and the job of a runner fails when something
+is slower there. A last job puts the results of every runner in one report, on the page of the run. The files are in its
 `benchmarks` artifact, so you can add them to a report with your own machines.
 
 To add a runner, such as a larger one, put its label in the list in the workflow. To try one once, pass the labels:

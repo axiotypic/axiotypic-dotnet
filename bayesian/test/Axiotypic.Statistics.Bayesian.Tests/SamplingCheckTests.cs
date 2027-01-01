@@ -318,6 +318,25 @@ public sealed class SamplingCheckTests
     }
 
     [Fact]
+    public void OnlyACheckThatDidNotPassThrows()
+    {
+        Fit().CheckSampling().ThrowIfFailed();
+
+        // The first has a finding. In the second, no check could run.
+        var found = Fit(termination: NutsTermination.Divergence).CheckSampling();
+        var unavailable = NetMCImportTests.Import("weighted").CheckSampling();
+        Assert.Empty(found.Unavailable);
+        Assert.Empty(unavailable.Findings);
+        foreach (var (check, reason) in new[] { (found, "Chain 2: divergences 1 (maximum 0)."), (unavailable, "could not run.") })
+        {
+            var exception = Assert.Throws<SamplingCheckException>(check.ThrowIfFailed);
+            Assert.StartsWith("The sampling check did not pass.", exception.Message, StringComparison.Ordinal);
+            Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
+            Assert.Equal(check.ToString(), exception.Message + "\n");
+        }
+    }
+
+    [Fact]
     public void TheContentHoldsEachFindingAndEachMissingCheck()
     {
         SamplingCheck[] results =

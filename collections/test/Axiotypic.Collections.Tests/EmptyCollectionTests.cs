@@ -10,7 +10,6 @@ public sealed class EmptyCollectionTests
     [Fact]
     public void EmptyDictionaryViews_DoNotExposeMutableStorageThroughSyncRoot()
     {
-        CheckViews(ValueDictionary<string, int>.Empty);
         CheckViews(ReadOnlyValueDictionary<string, int>.Empty);
         CheckViews(ReadOnlySortedValueDictionary<string, int>.Empty);
 
@@ -43,26 +42,28 @@ public sealed class EmptyCollectionTests
     [Fact]
     public void ReadOnlyLists_RejectChangesThroughTheirInterfaces()
     {
-        CheckList(new ReadOnlyListCollection<int>([1, 2]));
-        CheckList(new ReadOnlyValueCollection<int>([1, 2]));
+        CheckList(ReadOnlyListCollection<int>.Empty, []);
+        CheckList(ReadOnlyValueCollection<int>.Empty, []);
+        CheckList(new ReadOnlyListCollection<int>([1, 2]), [1, 2]);
+        CheckList(new ReadOnlyValueCollection<int>([1, 2]), [1, 2]);
 
-        ICollection<int> collection = new ReadOnlyListCollection<int>([1, 2]);
-        Assert.True(collection.IsReadOnly);
-        _ = Assert.Throws<NotSupportedException>(() => collection.Add(3));
-        _ = Assert.Throws<NotSupportedException>(collection.Clear);
-        _ = Assert.Throws<NotSupportedException>(() => collection.Remove(1));
-        Assert.Equal([1, 2], collection);
-
-        static void CheckList(IList list)
+        static void CheckList(IList list, int[] expected)
         {
+            var collection = (ICollection<int>)list;
+            Assert.True(collection.IsReadOnly);
+            _ = Assert.Throws<NotSupportedException>(() => collection.Add(3));
+            _ = Assert.Throws<NotSupportedException>(collection.Clear);
+            _ = Assert.Throws<NotSupportedException>(() => collection.Remove(1));
+
             Assert.True(list.IsReadOnly);
+            Assert.True(list.IsFixedSize);
             _ = Assert.Throws<NotSupportedException>(() => list[0] = 3);
             _ = Assert.Throws<NotSupportedException>(() => list.Add(3));
             _ = Assert.Throws<NotSupportedException>(list.Clear);
             _ = Assert.Throws<NotSupportedException>(() => list.Insert(0, 3));
             _ = Assert.Throws<NotSupportedException>(() => list.Remove(1));
             _ = Assert.Throws<NotSupportedException>(() => list.RemoveAt(0));
-            Assert.Equal([1, 2], list.Cast<int>());
+            Assert.Equal(expected, collection);
         }
     }
 
@@ -80,40 +81,61 @@ public sealed class EmptyCollectionTests
 
         ReadOnlyValueDictionary<int, int> dictionary = [];
         ReadOnlySortedValueDictionary<int, int> sortedDictionary = [];
-        ListCollection<int> mutableList = [];
-        ValueCollection<int> mutableValueList = [];
-        ValueSet<int> mutableValueSet = [];
-        ValueDictionary<int, int> mutableDictionary = [];
         Assert.NotSame(ReadOnlyValueDictionary<int, int>.Empty, dictionary);
         Assert.NotSame(ReadOnlySortedValueDictionary<int, int>.Empty, sortedDictionary);
-        Assert.NotSame(ListCollection<int>.Empty, mutableList);
-        Assert.NotSame(ValueCollection<int>.Empty, mutableValueList);
-        Assert.NotSame(ValueSet<int>.Empty, mutableValueSet);
-        Assert.NotSame(ValueDictionary<int, int>.Empty, mutableDictionary);
+    }
+
+    [Fact]
+    public void EmptyMutableCollections_AreNewAndWritable()
+    {
+        CheckCollection<ListCollection<int>>(static () => [], 1);
+        CheckCollection<ListCollection<int>>(static () => new(), 1);
+        CheckCollection<ValueCollection<int>>(static () => [], 1);
+        CheckCollection<ValueCollection<int>>(static () => new(), 1);
+        CheckCollection<Set<int>>(static () => [], 1);
+        CheckCollection<Set<int>>(static () => new(), 1);
+        CheckCollection<ValueSet<int>>(static () => [], 1);
+        CheckCollection<ValueSet<int>>(static () => new(), 1);
+        CheckCollection<ValueDictionary<int, int>>(static () => [], new KeyValuePair<int, int>(1, 2));
+        CheckCollection<ValueDictionary<int, int>>(static () => new(), new KeyValuePair<int, int>(1, 2));
+
+        static void CheckCollection<TCollection>(Func<TCollection> create, object item)
+            where TCollection : class, IEnumerable
+        {
+            var changed = create();
+            var other = create();
+            Assert.NotSame(changed, other);
+            if (item is int number)
+            {
+                Add((ICollection<int>)changed, number);
+            }
+            else
+            {
+                Add((ICollection<KeyValuePair<int, int>>)changed, (KeyValuePair<int, int>)item);
+            }
+
+            Assert.Equal(item, Assert.Single(changed));
+            Assert.Empty(other);
+            Assert.Empty(create());
+        }
+
+        static void Add<T>(ICollection<T> collection, T item)
+        {
+            Assert.False(collection.IsReadOnly);
+            collection.Add(item);
+        }
+    }
+
+    [Fact]
+    public void ReadOnlyWrappedSet_HasNoInterfaceThatCouldChangeIt()
+    {
+        Assert.IsNotAssignableFrom<ICollection<int>>(ReadOnlyWrappedSet<int>.Empty);
+        Assert.IsNotAssignableFrom<IList>(ReadOnlyWrappedSet<int>.Empty);
     }
 
     [Fact]
     public void EmptyCollections_AreImmutableAndThrowNotSupportedException()
     {
-        Assert.True(ListCollection<int>.Empty.IsReadOnly);
-        Assert.True(((IList)ListCollection<int>.Empty).IsFixedSize);
-        _ = Assert.Throws<NotSupportedException>(() => ListCollection<int>.Empty.Add(1));
-        _ = Assert.Throws<NotSupportedException>(ListCollection<int>.Empty.Clear);
-
-        Assert.True(ValueCollection<int>.Empty.IsReadOnly);
-        _ = Assert.Throws<NotSupportedException>(() => ValueCollection<int>.Empty.Add(1));
-
-        Assert.True(ValueDictionary<string, int>.Empty.IsReadOnly);
-        _ = Assert.Throws<NotSupportedException>(() => ValueDictionary<string, int>.Empty.Add("a", 1));
-        _ = Assert.Throws<NotSupportedException>(() => ValueDictionary<string, int>.Empty["a"] = 1);
-        _ = Assert.Throws<NotSupportedException>(ValueDictionary<string, int>.Empty.Clear);
-        _ = Assert.Throws<NotSupportedException>(() => ValueDictionary<string, int>.Empty.Remove("a"));
-
-        Assert.True(((ICollection<int>)ValueSet<int>.Empty).IsReadOnly);
-        _ = Assert.Throws<NotSupportedException>(() => ValueSet<int>.Empty.Add(1));
-        _ = Assert.Throws<NotSupportedException>(ValueSet<int>.Empty.Clear);
-        _ = Assert.Throws<NotSupportedException>(() => ValueSet<int>.Empty.UnionWith([1]));
-
         Assert.True(((ICollection<int>)ReadOnlyValueCollection<int>.Empty).IsReadOnly);
         _ = Assert.Throws<NotSupportedException>(() => ((ICollection<int>)ReadOnlyValueCollection<int>.Empty).Add(1));
         _ = Assert.Throws<NotSupportedException>(((ICollection<int>)ReadOnlyValueCollection<int>.Empty).Clear);

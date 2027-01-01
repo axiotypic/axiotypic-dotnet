@@ -124,7 +124,7 @@ inputs, but the specification alone cannot supply the original frame.
 var binding = question.BindOutcome(recipe, students);
 var comparison = binding.RequirePlan().Compare(treated: 1, control: 0);
 
-var estimate = comparison.FitGlm();
+var estimate = comparison.FitLogistic();
 var draws = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
 
 var diagram = CausalPlot.Diagram(dag).Highlight(binding.Report);

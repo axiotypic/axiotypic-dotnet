@@ -72,6 +72,97 @@ can throw `FormatException` when the method returns `false`.
 of its own, such as `[]` or `default` in C#, no longer compiles. Write `ReadOnlySpan<byte>.Empty`. In F#, annotate a
 parameter whose type the compiler would have to infer from this call.
 
+## Convert and add up collections
+
+Use LINQ or the F# collection functions to read the numbers or text inside a collection of wrappers, and the wrapper's
+own factories to go the other way. `CountValue` below stands for your own `[AddableValue]` wrapper around an `int` that
+rejects negative numbers.
+
+```csharp
+CountValue[] counts = [CountValue.FromValue(2), CountValue.FromValue(3)];
+
+int[] numbers = counts.Select(static v => (int)v).ToArray(); // [2, 3]
+int total = counts.Sum(static v => (int)v);                  // 5
+CountValue[] wrapped = numbers.Select(CountValue.FromValue).ToArray();
+```
+
+```fsharp
+let counts = [| CountValue.FromValue 2; CountValue.FromValue 3 |]
+
+let numbers = counts |> Array.map int // [| 2; 3 |]
+let total = counts |> Array.sumBy int // 5
+let wrapped = numbers |> Array.map CountValue.FromValue
+```
+
+In generic code, where `TValue` is an `IValue<TValue, T>`, write `values.Select(TValue.ConvertTo)` and
+`numbers.Select(TValue.FromValue)`.
+
+Choose how to create a wrapper by where the number comes from:
+
+| The number | Call | If it is invalid |
+| --- | --- | --- |
+| May be invalid, such as input from a person or a file | `CountValue.TryFromValue(number, out var count)` | Returns `false` |
+| Should be valid, so an invalid one is a mistake in the program | `CountValue.FromValue(number)` | Throws `ArgumentOutOfRangeException` |
+| Is a constant, or you have checked it | `(CountValue)5`, which does the same as `FromValue` | Throws `ArgumentOutOfRangeException` |
+
+These are the exceptions of generated wrappers. A wrapper written by hand can throw another one. If it does not define
+`FromValue`, generic code that calls it gets `InvalidCastException`.
+
+### Choose a sum
+
+`ValueCollectionExtensions` has two sums for what LINQ does not cover. `SumPrimitives` returns a number, and `Sum` with
+two type arguments returns a wrapper. Both also take a span.
+
+```csharp
+int number = ValueCollectionExtensions.SumPrimitives<CountValue, int>(counts.AsSpan(0, 1)); // 2
+CountValue all = counts.Sum<CountValue, int>();                                            // 5
+```
+
+```fsharp
+let number = ValueCollectionExtensions.SumPrimitives<CountValue, int>(ReadOnlySpan(counts, 0, 1)) // 2
+let all: CountValue = counts.Sum() // 5. F# works out the type arguments.
+```
+
+| | LINQ `Sum` with a selector | `SumPrimitives` and `Sum<TValue, T>` |
+| --- | --- | --- |
+| Types | `int`, `long`, `float`, `double` and `decimal`. C# adds smaller integers as `int` and `uint` as `long`. `ulong` does not compile. | Any number type, without widening |
+| Integer overflow | Throws `OverflowException` | Throws `OverflowException` |
+| `float` | Adds as `double`, then rounds once | Rounds to `float` at each step |
+| Empty collection | Zero | Zero. `Sum` throws if the wrapper rejects zero. |
+| Spans | No | Yes |
+
+`Sum<TValue, T>` validates only the total, so the sums on the way can be outside the wrapper's range. Adding wrappers
+with `+` validates each step.
+
+In F#, `Seq.sumBy` and `Array.sumBy` also check for overflow and add in the number's own type, without widening. Use them
+for a number, and the sums above for a span or a wrapper.
+
+A null collection throws `ArgumentNullException` when you call a sum as an extension method. From C# 14, a null array that
+you pass to `ValueCollectionExtensions.Sum` or `SumPrimitives` becomes an empty span. It then follows the row for an empty
+collection above, so `SumPrimitives` gives zero and `Sum` throws if the wrapper rejects zero.
+
+### Replace helpers removed after version 0.27.0
+
+Each of these needed two type arguments in C#. A shorter call does the same work:
+
+| Removed call | C# | F# |
+| --- | --- | --- |
+| `values.ToPrimitiveArray<CountValue, int>()` | `values.Select(static v => (int)v).ToArray()` | `values \|> Seq.map int \|> Seq.toArray` |
+| `values.ToPrimitiveList<CountValue, int>()` | `values.Select(static v => (int)v).ToList()` | `values \|> Seq.map int \|> ResizeArray` |
+| `values.Count<CountValue, int>()` | `values.Count()` | `Seq.length values` |
+| `number.CastToValue<CountValue, int>()` | `CountValue.FromValue(number)` | `CountValue.FromValue number` |
+
+`CastToValue` threw `InvalidCastException` for an invalid number. `FromValue` on a generated wrapper throws
+`ArgumentOutOfRangeException`, so change any `catch` that expects the old exception. To keep the old exception, throw it
+yourself when `TryFromValue` returns `false`. The other replacements throw the same exceptions as before.
+
+If you know that a collection is not null, you can read its `Length` or `Count` property instead of calling `Count()`.
+For a null collection, the property throws `NullReferenceException`, but `values.Count()` and `Enumerable.Count(values)`
+throw `ArgumentNullException`, as the removed method did.
+
+F# worked out the type arguments of the removed calls, so look for `values.Count()` and `values.ToPrimitiveArray()` too.
+`values.Count()` still compiles if the file opens `System.Linq`. Rebuild any assembly that used the removed members.
+
 ## JSON strings and dictionary keys
 
 The string converters for wrappers check the length **after** decoding JSON escapes. For example, a `Label` can hold
@@ -334,6 +425,113 @@ let startOfYear = DateMonthOnly(2024, 1).StartOfMonth // 2024-01-01
 apart they are. For a number that starts at zero, like `DateOnly.DayNumber`, use
 `(month - DateMonthOnly.MinValue).TotalMonths`.
 
+## Lengths, masses and volumes
+
+`Length`, `Mass` and `Volume` hold an amount as a `double`. Each has a factory for every built-in unit, and `From` takes
+the unit as an argument. `GetValueIn` returns the amount in another unit.
+
+```csharp
+using System;
+using Axiotypic.Values.Units;
+
+var route = Length.FromKilometers(1.5);
+var dose = Mass.FromMilligrams(250);
+var bottle = Volume.From(2, UnitOfVolume.Liter); // The same as Volume.FromLiters(2)
+
+Console.WriteLine(route.GetValueIn(UnitOfLength.Meter)); // 1500
+Console.WriteLine(dose.GetValueIn(UnitOfMass.Gram)); // 0.25
+Console.WriteLine(bottle.GetValueIn(UnitOfVolume.Milliliter)); // 2000
+```
+
+```fsharp
+open Axiotypic.Values.Units
+
+let route = Length.FromKilometers 1.5
+let dose = Mass.FromMilligrams 250.0
+let bottle = Volume.From(2.0, UnitOfVolume.Liter) // The same as Volume.FromLiters 2.0
+
+printfn "%g" (route.GetValueIn UnitOfLength.Meter) // 1500
+printfn "%g" (dose.GetValueIn UnitOfMass.Gram) // 0.25
+printfn "%g" (bottle.GetValueIn UnitOfVolume.Milliliter) // 2000
+```
+
+| Type | Factories | Stored unit |
+| --- | --- | --- |
+| `Length` | `FromMillimeters`, `FromCentimeters`, `FromMeters`, `FromKilometers` | Millimeters |
+| `Mass` | `FromMilligrams`, `FromGrams`, `FromKilograms`, `FromOunces`, `FromPounds` | Grams |
+| `Volume` | `FromMicroliters`, `FromMilliliters`, `FromLiters`, `FromCubicMillimeters`, `FromCubicCentimeters`, `FromCubicMeters` | The unit it was given |
+
+A factory throws `ArgumentOutOfRangeException` if the amount is not finite, or is too large once it is converted to
+millimeters, grams or microliters. It stores negative zero as zero. A null unit throws `ArgumentNullException`. The
+default `Volume` has no unit, so `GetValueIn` throws `InvalidOperationException`.
+
+`GetValueIn` returns a plain number, and you must keep track of its unit. To change the unit that a `Volume` carries,
+create another one: `Volume.From(bottle.GetValueIn(UnitOfVolume.Milliliter), UnitOfVolume.Milliliter)`. A `Length` or
+`Mass` has only its stored unit, so choose another when you format it, as in `route.ToString(UnitOfLength.Meter)`. For
+[decimal quantities](#decimal-quantities), `UnitConverter` returns a new quantity that carries the target unit.
+
+The older `ConvertValueTo`, `Volume.Liter`, `Volume.Milliliter`, `Volume.CubicCentimeter` and `Volume.CubicMeter` still
+work and give the same results as `GetValueIn` and the matching factories.
+
+### Custom units
+
+You can define a `UnitOfMass` or a `UnitOfVolume`, but not a `UnitOfLength`. Give its size in grams or microliters, then
+pass it to `From` or `GetValueIn`.
+
+```csharp
+using System;
+using System.Text.Json;
+using Axiotypic.Values.Units;
+
+var cup = new UnitOfVolume(250_000, "metric cup", "cup");
+var flour = Volume.From(2, cup);
+Console.WriteLine(flour); // 2 cup
+Console.WriteLine(flour.GetValueIn(UnitOfVolume.Milliliter)); // 500
+
+var json = JsonSerializer.Serialize(flour); // 500000 μL, with the μ escaped
+Console.WriteLine(JsonSerializer.Deserialize<Volume>(json) == flour); // True
+```
+
+```fsharp
+open System.Text.Json
+open Axiotypic.Values.Units
+
+let cup = UnitOfVolume(250_000.0, "metric cup", "cup")
+let flour = Volume.From(2.0, cup)
+printfn "%O" flour // 2 cup
+printfn "%g" (flour.GetValueIn UnitOfVolume.Milliliter) // 500
+
+let json = JsonSerializer.Serialize [| flour |] // 500000 μL, with the μ escaped
+let read = nonNull (JsonSerializer.Deserialize<Volume[]> json)
+printfn "%b" (read[0] = flour) // true
+```
+
+Parsing knows only the built-in units. So `Volume.TryParse` returns `false` for `"2 cup"`, and reads an abbreviation that
+your unit shares with a built-in one as the built-in unit. To write text that must be read back as an equal volume, use
+microliters, because equality compares them and converting to another unit can change the last digit. Use the invariant
+culture on both sides. The `2,5` that a French culture writes is read as 25 by an American one.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Values.Units;
+
+var flour = Volume.From(2, new UnitOfVolume(250_000, "metric cup", "cup"));
+var text = flour.ToStringInvariant(UnitOfVolume.Microliter); // 500000 μL
+var read = Volume.Parse(text, CultureInfo.InvariantCulture); // Equal to flour
+```
+
+```fsharp
+open System.Globalization
+open Axiotypic.Values.Units
+
+let flour = Volume.From(2.0, UnitOfVolume(250_000.0, "metric cup", "cup"))
+let text = flour.ToStringInvariant UnitOfVolume.Microliter // 500000 μL
+let read = Volume.Parse(text, CultureInfo.InvariantCulture) // Equal to flour
+```
+
+JSON is safe without that step. A volume in a custom unit is written in microliters. The volume read back is equal,
+but its unit is the microliter. A `Mass` never keeps a custom unit, because it stores only grams.
+
 ## Decimal quantities
 
 Use `DecimalQuantity` when a value must carry an explicit unit and conversions must preserve decimal precision. Equality
@@ -388,7 +586,8 @@ Store the kind alongside the code. A count and a fraction both use `1` and canno
 and Celsius readings support same-unit operations only. Use `Code.Text` for exchange and `Symbol` for display. The
 double-based `Length`, `Mass` and `Volume` types have their own abbreviations. All three can be parsed and are written
 to JSON as text, such as `"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was
-given. The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
+given, except that JSON replaces a [custom unit](#custom-units). The default `Volume` has no unit and is written as `""`
+in JSON. It differs from a volume of zero.
 
 Because of that default, `Volume.Units` and `IQuantity<TAmount, TUnits>.Units` can be null. `Length.Units` and
 `Mass.Units` never are. In C#, check the units before you use them.
@@ -397,7 +596,7 @@ Because of that default, `Volume.Units` and `IQuantity<TAmount, TUnits>.Units` c
 using System;
 using Axiotypic.Values.Units;
 
-Volume[] volumes = [default, Volume.Liter(0)];
+Volume[] volumes = [default, Volume.FromLiters(0)];
 foreach (var volume in volumes)
 {
     Console.WriteLine(volume.Units is { } units ? units.Abbreviation : "not set"); // not set, then L
@@ -409,7 +608,7 @@ In F#, match the units with `null`.
 ```fsharp
 open Axiotypic.Values.Units
 
-for volume in [ Unchecked.defaultof<Volume>; Volume.Liter 0.0 ] do
+for volume in [ Unchecked.defaultof<Volume>; Volume.FromLiters 0.0 ] do
     match volume.Units with
     | null -> printfn "not set"
     | units -> printfn $"{units.Abbreviation}"
