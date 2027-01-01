@@ -2309,6 +2309,7 @@ without most of its plan:
 | `parent` | Present only if the study replicates an earlier one. It has the `study`, `revision`, `seed` and `startedMethods` of the record. `evidence` is optional, because the authors have to release it. |
 | `planChange` | Part of `parent`, and present only if the two plans differ. It has the `kind` of the change, the whole earlier `plan`, and a `reason` if the authors release it. |
 | `replay` | `true` if the run repeats an earlier one on the same rows, and absent if not |
+| `attempt`, `attempts` | Only in version 2. The number of the attempt that the report is about, from 1, and [every attempt](#the-attempts-in-a-public-report) at the study. |
 | `notes` | The notes of the record with their `code`, `column`, `estimand` and `method`. They have no `message`, because that can quote the study. |
 | `significantDigits` | How many digits each number from a method has, from 1 to 17. The `level` of an interval has all of its digits. |
 | `outcomes` | As in the record, with rounded numbers. A method that failed or was blocked has a `reason` only if the authors release it. |
@@ -2324,6 +2325,40 @@ without most of its plan:
 - **A report cannot start a replication or a replay.** Both need the fingerprints in the record.
 - **A report is not anonymous.** The estimates come from the rows, and in a small study they can reveal the counts. The
   [guide to reports](../site/guides/modeling/share-a-report.qmd#protect-a-small-study) gives an example.
+
+### The attempts in a public report
+
+A report made from the history of a study has version 2, because an earlier library cannot read the list. A report made
+from one record still has version 1 and the same bytes as before. These are the two fields for a second attempt with the
+plan of the first:
+
+```json
+{
+  "attempt": 2,
+  "attempts": [
+    { "seed": "4101", "status": "succeeded" },
+    { "follows": 1, "kind": "exploratory", "reason": "Another seed", "seed": "4102", "status": "partial" }
+  ]
+}
+```
+
+| Field of an attempt | Content |
+| --- | --- |
+| `follows` | The number of the attempt that this one follows. It is absent only for the first run. |
+| `kind` | `planned` or `exploratory`, as the record says. For the attempt that the report is about, it is the `kind` of the report. It is absent for the first run, because a record does not say it. |
+| `reason` | Optional, because the authors have to release it. Why there was another attempt. |
+| `replicates` | The name of the independent study that the first run replicates. It is absent if there is none, and for each later attempt. |
+| `reuse` | Only with `replicates`. It is `suspectedReuse` or `reuseNotChecked` if the notes of the first run have that issue. |
+| `seed` | As in the record |
+| `status` | `succeeded`, `partial` or `unsuccessful`, for all, some or none of the methods |
+| `plan` | The whole plan of the attempt, and present only if it differs from that of the report |
+
+- **The list has no estimate and no fingerprint.** It cannot show that the attempts belong together. Only someone with
+  the records can check that.
+- **The reader compares the list with the rest of the report.** The attempt of the report must have its plan, seed,
+  status, kind, earlier study and any `reuse` issue. An attempt with one method cannot be `partial`. One with the plan
+  of the one that it follows must have another seed. A replay is not an attempt, so a file cannot have both `replay` and
+  `attempts`.
 
 ## The rules in each format
 

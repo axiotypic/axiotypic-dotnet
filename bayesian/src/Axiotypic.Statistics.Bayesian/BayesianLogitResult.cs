@@ -11,10 +11,11 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed class BayesianLogitResult
 {
     private readonly Func<CancellationToken, PointwiseLogLikelihood>? _score;
+    private readonly Func<CancellationToken, SensitivityResult>? _sensitivity;
 
     internal BayesianLogitResult(MethodOutcome outcome, SamplingRecord? sampling = null, Posterior? posterior = null, SamplingCheck? check = null,
-        Func<CancellationToken, PointwiseLogLikelihood>? score = null) =>
-        (Outcome, Sampling, Posterior, Check, _score) = (outcome, sampling, posterior, check, score);
+        Func<CancellationToken, PointwiseLogLikelihood>? score = null, Func<CancellationToken, SensitivityResult>? sensitivity = null) =>
+        (Outcome, Sampling, Posterior, Check, _score, _sensitivity) = (outcome, sampling, posterior, check, score, sensitivity);
 
     /// <summary>Gets the outcome to give to <see cref="AnalysisRun.Record"/>.</summary>
     /// <remarks>
@@ -56,6 +57,31 @@ public sealed class BayesianLogitResult
     /// <returns>One term for each row, with the row keys of the study. Each call evaluates them again.</returns>
     /// <exception cref="InvalidOperationException">The method did not succeed. The message has the reason.</exception>
     /// <exception cref="ArithmeticException">A term is not finite.</exception>
-    public PointwiseLogLikelihood LogLikelihood(CancellationToken cancellationToken = default) => _score is { } score ? score(cancellationToken)
-        : throw new InvalidOperationException($"The method {PlanText.Show(Outcome.MethodId)} did not succeed, so there is nothing to score. Its status is {Outcome.Status}. {Outcome.Reason}".TrimEnd());
+    public PointwiseLogLikelihood LogLikelihood(CancellationToken cancellationToken = default) =>
+        _score is { } score ? score(cancellationToken) : throw NothingTo("score");
+
+    /// <summary>Measures how the draws would change if the prior or the likelihood counted for slightly more or slightly less.</summary>
+    /// <remarks>
+    /// <para>
+    /// It raises the prior of all the coefficients together, and then the likelihood, to the powers 0.99 and 1.01. It gives the
+    /// draws new weights and does not fit the model again. A normal prior with a standard deviation of 1 has one of about
+    /// 1.005 at the power 0.99, so the result says nothing certain about a standard deviation of 2. For that, fit another plan.
+    /// </para>
+    /// <para>
+    /// Look at <see cref="Check"/> first. Then look at the weight check of each of the four changes before you use a sensitivity.
+    /// The variable <c>estimands</c> has the sensitivity of each estimand.
+    /// </para>
+    /// <para>
+    /// Draws from a file do not have the prior or the rows. Bind the saved run to its rows with <see cref="RunRequest.Replay"/>,
+    /// and run the method again.
+    /// </para>
+    /// </remarks>
+    /// <param name="cancellationToken">Stops the calculation.</param>
+    /// <exception cref="InvalidOperationException">The method did not succeed. The message has the reason.</exception>
+    /// <exception cref="ArithmeticException">A log density is not finite.</exception>
+    public SensitivityResult Sensitivity(CancellationToken cancellationToken = default) =>
+        _sensitivity is { } sensitivity ? sensitivity(cancellationToken) : throw NothingTo("measure");
+
+    private InvalidOperationException NothingTo(string action) =>
+        new($"The method {PlanText.Show(Outcome.MethodId)} did not succeed, so there is nothing to {action}. Its status is {Outcome.Status}. {Outcome.Reason}".TrimEnd());
 }

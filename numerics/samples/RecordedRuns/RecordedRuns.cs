@@ -96,6 +96,15 @@ Console.WriteLine($"  It follows the first record: {link.RunFingerprint == origi
 effect = second.Effect("wald", "B-A-at-12");
 Console.WriteLine($"  Log odds ratio: {effect.Estimate:F3}, 95% interval {effect.Lower:F3} to {effect.Upper:F3}");
 
+// Check the link between the two records, and put both answers side by side.
+var history = StudyHistory.Create(original, second);
+Console.WriteLine($"Attempts: {history.Attempts.Count}");
+foreach (var item in history.Compare("B-A-at-12").Estimates)
+{
+    var answer = item.Effect is { } found ? $"{found.Estimate:F3}" : $"{item.Issue!.Code}";
+    Console.WriteLine($"  {item.Attempt.Number}. {item.Attempt.Record.Plan.Id}, {item.MethodId}: {answer}");
+}
+
 // Fit the first method with its settings in the plan, and record its answer.
 static AnalysisRun Fit(BoundAnalysis bound)
 {

@@ -24,7 +24,8 @@ random numbers can run.
 Modeling runs no method. Run each one yourself with the settings of the plan, then record its outcome. `Finish` makes a
 `RunRecord`, which holds the plan, the request and the answers, and no rows. The example fits the first method with
 [Axiotypic.Statistics.Regression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/src/Axiotypic.Statistics.Regression),
-and does not run the second. It saves the record, loads it, repeats the calculation and then tries a simpler model.
+and does not run the second. It saves the record, loads it, repeats the calculation, tries a simpler model and lists
+both answers.
 
 ::: {.panel-tabset}
 
@@ -143,6 +144,31 @@ changed. `Bind` throws in each of these cases.
 | `ReanalysisRowsChanged` | A value, a key or the order of the rows differs, or a column that an earlier plan used cannot be read. This covers every run that led to the new one. Keep all those columns in the study, even if the new plan does not use them. If the keys come from another column, they must still be the same. |
 | `ReanalysisUnchanged` | The plan and the seed are those of the earlier run. Use `RunRequest.Replay` to repeat it. |
 
+### See every attempt together
+
+`StudyHistory.Create` takes the record of the first run and those of all later analyses, in any order. It checks each
+link and throws if a record is missing, was changed after the next one was made, or is of another study. It also throws
+if two attempts used other rows, which it can tell if they have another number of rows or if their plans use the same
+columns. `Primary` stays the first run, whatever came later. Printing a history shows each attempt, the reason for it
+and what changed in the plan.
+
+`Compare` lists what each attempt answered to one question of the first plan. An attempt with no answer stays in the
+list with a reason.
+
+| Code | What it means |
+| --- | --- |
+| `EstimateUnavailable` | The method failed or did not run, or the attempt did not ask for this estimand. |
+| `EstimateNotComparable` | The attempt answered another question under the same name. Its outcome, its two profiles or the unit of an input is not that of the first plan. |
+
+- **There is no interval for the difference between two attempts.** Both use the same data, so their errors go together.
+  Nothing in two records says by how much.
+- **`Notes` says which methods share random numbers.** A small difference between two such attempts does not show that
+  either has enough draws. Use another seed for that check.
+- **Give it every attempt.** It finds a missing record only if another record follows it. It cannot know about a last
+  attempt that you leave out.
+
+### What a link can show
+
 - **`RunFingerprint` identifies the earlier record.** It is a hash of everything in that record. If
   `ComputeFingerprint` gives another value for a record, it is a record of another run or someone changed it. The program
   `sha256sum` gives the same digits for a file that `Save` wrote. It can give others for a file that another program
@@ -152,5 +178,6 @@ changed. `Bind` throws in each of these cases.
 - **Another seed with the same plan is allowed.** It shows how much an estimate depends on the random numbers.
 - **A new version of the data is not the same study.** Neither is one with more rows. Start with `RunRequest.Original` for
   those, or with `RunRequest.Replicate` for new, independent data.
-- **You cannot make a public report of a reanalysis yet.** `PublicReport.Create` throws, because the report could not say
-  that other analyses came first.
+- **A reanalysis starts from the run itself.** `RunRequest.Reanalyze` refuses the record of a replay.
+- **A public report of a reanalysis needs the whole history.** Give `PublicReport.Create` the `StudyHistory` and the number
+  of the attempt. The report then [lists every attempt](share-a-report.qmd#report-one-of-several-analyses).
