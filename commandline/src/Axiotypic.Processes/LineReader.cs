@@ -15,13 +15,19 @@ namespace Axiotypic.Processes;
 /// <param name="fail">Makes the exception for a longer line.</param>
 internal sealed class LineReader(Stream stream, Encoding encoding, int maxLength, Func<Exception> fail) : IDisposable
 {
-    // The size that .NET gives the readers of a process.
-    private const int BufferSize = 4096;
+    /// <summary>
+    /// The most bytes that are read at a time. Each read can wait for the processor, for 10 milliseconds or more on a busy
+    /// computer with Windows. .NET reads 4096 bytes, and at that pace 16 MB took 45 seconds.
+    /// </summary>
+    public const int ReadSize = 32 * 1024;
 
     // The reader asks for more bytes at once if it got as many as it has room for, even if it already has the end of a line.
-    // The program may not write more for a long time. So the reader has room for more than it ever gets.
-    private readonly StreamReader _reader = new(new PartStream(stream), encoding, detectEncodingFromByteOrderMarks: true, 2 * BufferSize);
-    private readonly char[] _buffer = new char[BufferSize];
+    // The program may not write more for a long time. So the reader has room for more than it ever gets, even if the start of
+    // a byte order mark is left from the read before.
+    private const int SpareSize = 8;
+
+    private readonly StreamReader _reader = new(new PartStream(stream), encoding, detectEncodingFromByteOrderMarks: true, ReadSize + SpareSize);
+    private readonly char[] _buffer = new char[4096];
 
     // What the buffer still holds.
     private int _position;
@@ -81,7 +87,7 @@ internal sealed class LineReader(Stream stream, Encoding encoding, int maxLength
 
     public void Dispose() => _reader.Dispose();
 
-    /// <summary>Gives at most <see cref="BufferSize"/> bytes at a time. It leaves the inner stream open.</summary>
+    /// <summary>Gives at most <see cref="ReadSize"/> bytes at a time. It leaves the inner stream open.</summary>
     private sealed class PartStream(Stream inner) : Stream
     {
         public override bool CanRead => true;
@@ -99,7 +105,7 @@ internal sealed class LineReader(Stream stream, Encoding encoding, int maxLength
         }
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
-            inner.ReadAsync(buffer[..Math.Min(buffer.Length, BufferSize)], cancellationToken);
+            inner.ReadAsync(buffer[..Math.Min(buffer.Length, ReadSize)], cancellationToken);
 
         public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 

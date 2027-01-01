@@ -116,27 +116,6 @@ public sealed class ProcessLinesTests
         Assert.True(HasGoneOn());
     }
 
-    // The program writes just as much as the run reads at a time, in fewer characters than bytes.
-    [Fact]
-    public async Task A_line_is_passed_on_while_the_program_goes_on()
-    {
-        using var cancellation = new CancellationTokenSource();
-        var line = new string('é', 2_047) + "x";
-        var lines = new List<string>();
-        var command = new ProcessCommand(TestProgram.FullPath, [$"bytes:{Convert.ToHexString(Encoding.UTF8.GetBytes(line + "\n"))}", "wait"]);
-
-        await StoppedAsync(isTimeout: false, () => s_runner.RunForEachLineAsync(
-            command,
-            async (passed, _) =>
-            {
-                lines.Add(passed.Content);
-                await cancellation.CancelAsync();
-            },
-            cancellation.Token));
-
-        Assert.Equal([line], lines);
-    }
-
     [Fact]
     public async Task A_secret_is_removed_before_a_line_is_passed_on()
     {

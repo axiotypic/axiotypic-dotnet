@@ -183,7 +183,7 @@ In C#, the same function is `async (line, token) => await file.WriteLineAsync(li
   order. Two lines from different streams can swap places.
 - **A slow function.** The run stops reading until the function has finished. Once the operating system holds no more of
   its output, the program has to wait. That time counts toward `Timeout`.
-- **Memory.** The run holds at most one line from each stream and a few kilobytes that it has read ahead. A line can
+- **Memory.** The run holds at most one line from each stream, and less than 150 KB of buffers for each. A line can
   have up to 16,777,216 characters. If one is longer, the run stops the program and throws an `InvalidDataException`,
   without waiting for the end of the line. For such output, use `RunForBytesAsync`, which keeps all of it.
 - **The result.** It is a `ProcessResult` with the exit code and no output. The message of `EnsureSuccess` therefore has

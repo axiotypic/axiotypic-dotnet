@@ -37,11 +37,11 @@ public sealed class LineReaderTests
     [Fact]
     public async Task Long_lines_are_whole()
     {
-        string[] lines = [.. Enumerable.Range(0, 50).Select(number => new string((char)('a' + (number % 26)), 4_050 + number)), new string('x', 20_000), "", new string('y', 8_192)];
+        string[] lines = [.. Enumerable.Range(0, 50).Select(number => new string((char)('a' + (number % 26)), 4_050 + number)), new string('x', 3 * LineReader.ReadSize), "", new string('y', LineReader.ReadSize)];
 
         foreach (var end in (string[])["\n", "\r", "\r\n"])
         {
-            Assert.Equal(lines, await ReadAsync(Encoding.UTF8.GetBytes(string.Join(end, lines)), int.MaxValue, Encoding.UTF8, 20_000));
+            Assert.Equal(lines, await ReadAsync(Encoding.UTF8.GetBytes(string.Join(end, lines)), int.MaxValue, Encoding.UTF8, 3 * LineReader.ReadSize));
         }
     }
 
@@ -72,6 +72,21 @@ public sealed class LineReaderTests
         using var reader = new LineReader(stream, Encoding.UTF8, 5, () => new InvalidDataException());
 
         Assert.Equal("one", await reader.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().InTime());
+    }
+
+    // The stream gives as much as is read at a time, in fewer characters than bytes, and then no more.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_line_is_there_even_if_it_fills_a_read(bool startsWithPartOfMark)
+    {
+        // The mark takes three bytes, and the first read gets two of them. The second one then gets all of the rest.
+        var line = startsWithPartOfMark ? new string('é', (LineReader.ReadSize / 2) - 2) + "xx" : new string('é', (LineReader.ReadSize / 2) - 1) + "x";
+        byte[] bytes = [.. startsWithPartOfMark ? Encoding.UTF8.GetPreamble() : [], .. Encoding.UTF8.GetBytes(line + "\n")];
+        using var stream = new Pieces(bytes, int.MaxValue) { IsEndless = true, FirstSize = startsWithPartOfMark ? 2 : int.MaxValue };
+        using var reader = new LineReader(stream, Encoding.UTF8, int.MaxValue, () => new InvalidDataException());
+
+        Assert.Equal(line, await reader.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().InTime());
     }
 
     [Fact]
@@ -118,6 +133,8 @@ public sealed class LineReaderTests
     {
         public bool IsEndless { get; init; }
 
+        public int FirstSize { get; init; } = int.MaxValue;
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             if (IsEndless && Position == Length)
@@ -125,7 +142,7 @@ public sealed class LineReaderTests
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             }
 
-            return await base.ReadAsync(buffer[..Math.Min(buffer.Length, size)], cancellationToken);
+            return await base.ReadAsync(buffer[..Math.Min(buffer.Length, Position is 0 ? Math.Min(size, FirstSize) : size)], cancellationToken);
         }
     }
 }
