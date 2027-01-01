@@ -131,14 +131,27 @@ public sealed class CosmosSessionProgressTests
     [InlineData("0:-1#5", null)]
     [InlineData(null, ResourceIds.First)]
     [InlineData(null, null)]
-    public void JsonKeepsBothParts(string? token, string? owner)
+    public void JsonKeepsBothPartsWhateverTheSettings(string? token, string? owner)
     {
         var progress = new CosmosSessionProgress(token, owner);
 
-        foreach (var options in new[] { JsonSerializerOptions.Default, JsonSerializerOptions.Web })
+        JsonSerializerOptions[] all =
+        [
+            JsonSerializerOptions.Default,
+            JsonSerializerOptions.Web,
+            new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower },
+        ];
+
+        // The process that reads can have other settings than the one that wrote.
+        foreach (var writer in all)
         {
-            var json = JsonSerializer.Serialize(progress, options);
-            Assert.Equal(progress, JsonSerializer.Deserialize<CosmosSessionProgress>(json, options));
+            var json = JsonSerializer.Serialize(progress, writer);
+            Assert.Equal(JsonSerializer.Serialize(progress), json);
+
+            foreach (var reader in all)
+            {
+                Assert.Equal(progress, JsonSerializer.Deserialize<CosmosSessionProgress>(json, reader));
+            }
         }
     }
 

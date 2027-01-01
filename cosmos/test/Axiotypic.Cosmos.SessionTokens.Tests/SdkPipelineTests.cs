@@ -84,6 +84,19 @@ public sealed class SdkPipelineTests
         Assert.Equal(new CosmosSessionProgress("0:-1#100", FakeGateway.OwnerId), next);
     }
 
+    // The README says to discard the progress of a container that was deleted, because of this.
+    [Fact]
+    public async Task AClientThatHasNotSeenTheNewContainerSendsTheOldToken()
+    {
+        using var gateway = new FakeGateway { Lsn = 100 };
+
+        var (sent, next) = await CarryAsync(
+            gateway, new CosmosSessionProgress("0:-1#999", ResourceIds.Old), hasSeenContainer: false);
+
+        Assert.Equal("0:-1#999", sent);
+        Assert.Equal(new CosmosSessionProgress("0:-1#100", FakeGateway.OwnerId), next);
+    }
+
     // The SDK copies the properties to the request, and the copy compares names exactly.
     [Fact]
     public async Task ANameInAnotherCaseIsNotAnOwnerInARequest()

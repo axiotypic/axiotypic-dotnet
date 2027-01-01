@@ -75,7 +75,26 @@ let next = progress.Advance response.Headers
 ```
 
 `SetSessionProgress` also takes the `QueryRequestOptions` of a query. It replaces the token and the owner, and leaves
-your other properties alone. System.Text.Json can write and read the value, if you prefer that to two strings.
+your other properties alone.
+
+System.Text.Json can write and read the value, if you prefer that to two strings. The names are always `Token` and
+`OwnerId`, so the process that reads can have other naming settings than the one that wrote:
+
+```csharp
+var json = JsonSerializer.Serialize(progress, JsonSerializerOptions.Web);
+
+// In another process.
+var progress = JsonSerializer.Deserialize<CosmosSessionProgress>(json);
+```
+
+```fsharp
+let json = JsonSerializer.Serialize(progress, JsonSerializerOptions.Web)
+
+// In another process.
+let progress = JsonSerializer.Deserialize<CosmosSessionProgress> json
+```
+
+Other serializers can use other names. If the names do not match, you get a value with no progress, and no error.
 
 ### Capture or advance
 
@@ -99,8 +118,15 @@ An empty string counts as null. Both parts can be null:
   ignores the token, and the SDK uses its own session.
 - **An owner with no token.** You know which container answered, but not how far it had got. The SDK uses its own session.
 
-The client also ignores a token that has another owner. If a container is deleted and created again with the same name,
-a token from the old one can ask for writes that the new one does not have.
+### Recreated containers
+
+If a container is deleted and created again with the same name, a token from the old one can ask for writes that the new
+one does not have. A client ignores a token from another owner only if it has seen the new container's ID, or the deletion.
+Before that, it sends the old token.
+
+`Advance` drops the old progress when a response has the new ID. A response with no ID, such as one for an item that is
+not found, does not show that the container changed, so `Advance` keeps the old owner. If your application knows that the
+container was deleted, discard the saved progress and start again from the default value.
 
 ### Use the two strings
 

@@ -33,7 +33,7 @@ public readonly record struct CosmosSessionProgress
     /// </summary>
     /// <remarks>
     /// It does not check the format of either value. The <see cref="CosmosSessionTokenHandler"/> drops a token that it
-    /// cannot use.
+    /// cannot read.
     /// </remarks>
     /// <param name="token">The <see cref="Token"/> that you saved. Empty is the same as null.</param>
     /// <param name="ownerId">The <see cref="OwnerId"/> that you saved with it. Empty is the same as null.</param>
@@ -47,11 +47,15 @@ public readonly record struct CosmosSessionProgress
     /// <summary>
     /// Gets the session token, or null if there is none. It is never empty.
     /// </summary>
+    // Without a fixed name, a reader with another naming policy than the writer finds neither part, and gets the default
+    // value with no error. Newtonsoft.Json, which the Cosmos SDK uses by default, writes the same names.
+    [JsonPropertyName("Token")]
     public string? Token { get; }
 
     /// <summary>
     /// Gets the resource ID of the container that the token came from, or null if it is not known. It is never empty.
     /// </summary>
+    [JsonPropertyName("OwnerId")]
     public string? OwnerId { get; }
 
     /// <summary>
@@ -75,14 +79,18 @@ public readonly record struct CosmosSessionProgress
     /// </summary>
     /// <remarks>
     /// <para>
-    /// If the response names a container other than <see cref="OwnerId"/>, or <see cref="OwnerId"/> is null, the result is
-    /// the response's own progress. The old token is dropped even if the response has no token, because nothing shows that
-    /// it belongs to the container that answered.
+    /// If the response has an owner, and <see cref="OwnerId"/> is null or different, the result is the response's own
+    /// progress. The old token is dropped even if the response has no token, because nothing shows that it belongs to the
+    /// container that answered.
     /// </para>
     /// <para>
-    /// Otherwise the owner stays the same. If the response has no token, so does the token. If it has one, the two are
-    /// merged as <see cref="CosmosSessionTokens.TryMerge"/> does, or the response's token replaces the old one if they
-    /// cannot be merged.
+    /// Otherwise, including when neither has an owner, the owner stays the same. If the response has no token, the token
+    /// stays the same too. If it has one, the two are merged as <see cref="CosmosSessionTokens.TryMerge"/> does, or the
+    /// response's token replaces the old one if they cannot be merged.
+    /// </para>
+    /// <para>
+    /// A response with no owner does not show that the container was deleted and created again. If you know that it was,
+    /// start again from the <see langword="default"/> value.
     /// </para>
     /// <para>
     /// These are the rules of <see cref="CosmosSessionTokenExtensions.MergeSessionToken"/>.
