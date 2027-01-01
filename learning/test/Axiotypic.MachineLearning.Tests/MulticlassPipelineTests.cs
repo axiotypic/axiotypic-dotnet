@@ -81,7 +81,7 @@ public sealed class MulticlassPipelineTests
     public void InvalidInputsAreRefused()
     {
         var pipeline = Pipeline.Start(Transforms.Standardize());
-        Assert.Throws<ArgumentNullException>("classifier", () =>
+        Assert.Throws<ArgumentNullException>("multiclassClassifier", () =>
             pipeline.Then((IMulticlassClassifier<ClassShareClassificationModel>)null!));
         Assert.Throws<ArgumentNullException>("pipeline", () => ((Pipeline)null!).Then(Classifiers.ClassShares(s_classes)));
         var plan = pipeline.Then(Classifiers.ClassShares(s_classes));

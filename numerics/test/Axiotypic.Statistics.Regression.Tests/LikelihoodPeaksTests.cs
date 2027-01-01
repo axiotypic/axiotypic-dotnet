@@ -21,6 +21,8 @@ public sealed class LikelihoodPeaksTests
     private static readonly int[] s_sixPairs = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
     private static readonly int[] s_triples = [0, 0, 0, 1, 1, 1, 2, 2, 2];
     private static readonly int[] s_fourTriples = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3];
+    private static readonly int[] s_threeSixes = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
+    private static readonly int[] s_fourFives = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3];
     private static readonly int[] s_uneven = [0, 0, 0, 1, 1, 1, 2, 2];
     private static readonly int[] s_parts = [0, 1, 0, 3, 2, 3, 4, 5];
 
@@ -74,12 +76,71 @@ public sealed class LikelihoodPeaksTests
         ["correlated intercept and two slopes, ML"] = new(Maximum, [7, 8, 13, 10, 7, -2, -6, 4, 24, 25, 22, 27],
             [[-1, 0, 0, 1, -3, -1, 2, -2, 1, -2, 1, 1], [-8, -8, -10, -9, -2, -1, -1, -2, 11, 12, 11, 10]],
             new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], [2098.87, -26.8539, 0.734769, -5.31292, 0.594925, 0.723275])),
+        // Both effects matter at the peak, but their sizes differ. With equal sizes, or with one effect alone, the likelihood does
+        // not lead there.
+        ["independent line, different sizes, ML"] = new(Maximum, [3, 4, 1, 1, 0, 1, 7, 10, 8], [[-2, -2, 0, -2, -7, -7, 1, 4, 2]],
+            new Term(s_triples, [15.0111, 0, 2.24134])),
+        ["crossed, different sizes, REML"] = new(Restricted, [-6, -9, -4, -9, 45, 48, 46, 47, -30, -31, -33, -31],
+            [[1, -2, -3, 1, 0, 2, 4, 6, -1, -5, -4, -4]], new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], [868.899]),
+            new Term([0, 1, 2, 0, 0, 0, 1, 1, 1, 0, 1, 1], [4.2069])),
+        ["crossed, very different sizes, ML"] = new(Maximum, [-63, 77, -34, -64, -34, -34, -62, 77], [[3, 6, 1, 4, -4, -1, 2, 1]],
+            new Term(s_fourPairs, [10.0132]), new Term([0, 1, 2, 0, 2, 2, 0, 1], [50203.1])),
+        // This needs a start where the smaller effect already matters.
+        ["crossed, both effects large, REML"] = new(Restricted, [136, 137, 135, 3, 3, 4, 10, 10, 11],
+            [[-3, -1, 1, -2, -2, 1, 0, -1, -3]], new Term(s_triples, [201977]), new Term([0, 1, 2, 3, 3, 3, 3, 3, 2], [151.586])),
+        // At the lower peak, one effect also holds variation that belongs to the other. The residuals are as small as within the
+        // groups, so they do not show it.
+        ["independent line, variation in the wrong effect, ML"] = new(Maximum,
+            [-12, -11, -14, -18, -13, -10, 50, 54, 48, 20, 45, 39, -8, 1, -10, -42, -9, -3],
+            [[-1, -1, -1, -1, -1, -1, 6, 7, 6, 0, 5, 3, 5, 4, 5, 9, 5, 4]], new Term(s_threeSixes, [3.78773, 0, 69.6918])),
+        ["independent line, variation in the wrong effect, REML"] = new(Restricted,
+            [2, 3, 3, 3, 3, 4, -2, -1, -2, -3, 1, -2, 1, 1, -3, -3, 1, -2],
+            [[5, 7, 6, 8, 7, 7, 2, 5, 4, -5, -2, -1, -4, -9, -4, -3, -2, -6]], new Term(s_threeSixes, [0, 0, 0.0731975])),
+        ["correlated line, variation in the wrong effect, ML"] = new(Maximum,
+            [23, 18, 18, 23, 18, 7, 6, 6, 6, 4, 7, 7, 6, 7, 8, -12, -15, -15, -16, -13],
+            [[-27, -21, -22, -25, -22, -10, -9, -8, -9, -8, 19, 20, 19, 18, 21, 22, 24, 22, 24, 22]],
+            new Term(s_fourFives, [16.2541, 1.83475, 0.207106])),
+        ["correlated line, variation in the wrong effect, REML"] = new(Restricted,
+            [-44, -45, -45, -47, -47, 18, 17, 17, 17, 16, 14, 15, 14, 15, 15, -19, -15, -20, -19, -22],
+            [[-93, -93, -95, -92, -92, 12, 14, 12, 12, 12, 16, 17, 12, 18, 15, 27, 25, 28, 28, 29]],
+            new Term(s_fourFives, [37.445, -5.5503, 0.822695])),
+        ["independent line, larger groups, variation in the wrong effect, REML"] = new(Restricted,
+            [12, 14, 14, 14, 18, 7, 0, 5, 0, 4, 5, 7, 2, 0, 8, -41, -32, -35, -35, -35],
+            [[9, 6, 9, 7, 6, -18, -19, -17, -19, -13, -7, -13, -9, -13, -7, -17, -16, -18, -18, -17]],
+            new Term(s_fourFives, [0, 0, 0.13149])),
+    };
+
+    // The usual fit stops at a lower peak in each of these.
+    private static readonly Dictionary<string, Example> s_manyStarts = new()
+    {
+        // Many rows are left for the residuals, and they vary less than the rows within a group. The likelihood is also low where only
+        // one effect is large. So the usual fit does not try the other starting points.
+        ["correlated line, not suggested by the residuals"] = new(Maximum,
+            [9, 8, 7, 8, 10, -36, -36, -35, -37, -36, -30, -33, -37, -35, -39, -8, -10, -10, -11, -11],
+            [[-28, -25, -22, -24, -24, -49, -49, -47, -48, -48, 12, 14, 17, 17, 18, 0, 1, 2, 1, 1]],
+            new Term(s_fourFives, [0.204374, -0.331575, 0.537946])),
+        // None of the sizes and correlations that the usual fit tries leads to the peaks below.
+        ["independent intercept and two slopes"] = new(Maximum, [-1, 0, 0, 0, 0, 1, 2, 0, -3, 1, -1, 3, -1, 1, 1],
+            [[0, -1, -2, 1, -1, 5, 1, 0, -1, -2, -1, 6, 1, 2, 0], [1, 0, -2, -1, 0, 1, 3, 1, -1, 1, 3, -3, -5, 2, 3]],
+            new Term([0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2], [0, 0, 0.164181, 0, 0, 0.39445])),
+        ["independent line"] = new(Maximum, [148, 146, 146, 276, 277, 277, -345, -345, -344], [[17, 14, 14, 24, 32, 30, -32, -35, -37]],
+            new Term(s_triples, [752973, 0, 1.12409])),
+        ["correlated line"] = new(Maximum, [0, 2, -2, 0, 7, 8, -5, -6], [[18, 15, 1, -3, 5, 6, -5, -5]],
+            new Term(s_fourPairs, [0.735681, 0.650425, 0.57505])),
+        // The solver misses the first of these peaks if it evaluates only points with positive covariances, and the second if it
+        // evaluates only points with negative ones.
+        ["correlated line, negative covariance, REML"] = new(Restricted, [-24, -25, -45, -59, -35, -36, -8, -7],
+            [[141, 149, 65, 72, -78, -70, -55, -76]], new Term(s_fourPairs, [2722.13, -53.6428, 1.057098])),
+        ["correlated line, positive covariance"] = new(Maximum, [-96, -156, 111, 260, 57, 313, -103, -43, 27, 137],
+            [[42, 98, -67, -188, -176, -219, -138, -129, 233, 0]],
+            new Term([0, 0, 1, 1, 2, 2, 3, 3, 4, 4], [125.8787, 0.590909, 0.002773895])),
     };
 
     private static readonly Example s_longStep = new(Restricted, [67, 69, 88, 90, -77, -76, -8, -10, -68, -66],
         [[5, 8, 8, 8, -5, -5, 0, 0, -5, -5]], new Term([0, 0, 1, 1, 2, 2, 3, 3, 4, 4], [3074]));
 
     public static TheoryData<string> Examples => [.. s_examples.Keys];
+    public static TheoryData<string> ManyStarts => [.. s_manyStarts.Keys];
 
     [Theory]
     [MemberData(nameof(Examples))]
@@ -148,18 +209,15 @@ public sealed class LikelihoodPeaksTests
         Assert.InRange(fit.Iterations, 1, 5);
     }
 
-    [Fact]
-    public void SeveralStartsReachAPeakThatTheResidualsDoNotSuggest()
+    [Theory]
+    [MemberData(nameof(ManyStarts))]
+    public void SeveralStartsReachAPeakThatTheUsualFitMisses(string name)
     {
-        // Many rows are left for the residuals, and they vary less than the rows within a group. So the usual fit is one search.
-        int[] groups = [.. Enumerable.Range(0, 20).Select(i => i / 5)];
-        var example = new Example(Restricted, [12, 14, 14, 14, 18, 7, 0, 5, 0, 4, 5, 7, 2, 0, 8, -41, -32, -35, -35, -35],
-            [[9, 6, 9, 7, 6, -18, -19, -17, -19, -13, -7, -13, -9, -13, -7, -17, -16, -18, -18, -17]],
-            new Term(groups, [0, 0, 0.13149]));
+        var example = s_manyStarts[name];
         var options = new MixedFitOptions { Method = example.Method };
         var expected = example.Evaluate().LogLikelihood;
         var usual = GeneralizedLinearMixedModel.Fit(example.Specify(), options, TestContext.Current.CancellationToken).GetFitOrThrow();
-        Assert.InRange(usual.LogLikelihood, expected - 1, expected - 0.2);
+        Assert.InRange(usual.LogLikelihood, expected - 2, expected - 0.2);
         var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), options with { UseSeveralStarts = true },
             TestContext.Current.CancellationToken).GetFitOrThrow();
         Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
@@ -246,7 +304,16 @@ public sealed class LikelihoodPeaksTests
     {
         // The order of the rows decides the signs of the orthonormal columns. So it also decides which starting point leads to the
         // highest peak. Swap each two rows. At the lower peak, the log likelihood is 1.07 smaller.
-        var example = s_examples["correlated intercept and two slopes, ML"];
+        AssertTheSamePeakForEachSwap(s_examples["correlated intercept and two slopes, ML"], useSeveralStarts);
+    }
+
+    [Theory]
+    [MemberData(nameof(ManyStarts))]
+    public void ThePeakFromSeveralStartsDoesNotDependOnTheOrderOfTheRows(string name)
+        => AssertTheSamePeakForEachSwap(s_manyStarts[name], useSeveralStarts: true);
+
+    private static void AssertTheSamePeakForEachSwap(Example example, bool useSeveralStarts)
+    {
         var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = useSeveralStarts };
         var expected = example.Evaluate().LogLikelihood;
         for (var i = 0; i < example.Y.Length; i++)
@@ -264,29 +331,28 @@ public sealed class LikelihoodPeaksTests
     public void CorrelatedStartsNeedAClearExcessOfTheResidualVariance()
     {
         // The variance of the residuals at the first peak is 1.036 times the one within the groups in the first example, and 1.091
-        // times in the second. All searches end at the same peak, so count the evaluations.
+        // times in the second. All searches end at the same peak, so count the evaluations. There are about 30 without the searches
+        // from correlated effects, and more than 100 with them.
         int[] groups = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
         double[] x = [-5, -1, -3, -4, -6, -5, -3, -2, 17, 15, 18, 18, 18, 16, -15, -16, -17, -15, -16, -15];
         RegressionSpec At(double[] y) => new Example(Maximum, y, [x], new Term(groups, [1, 1, 1])).Specify();
         var small = At([-4, 2, 3, 4, -3, -5, 4, 0, -1, 2, -5, -5, -1, 4, 5, 0, -3, -1, -3, -5]);
         var clear = At([-1, -3, -4, -1, 2, 0, -3, 0, 5, -5, 4, -1, 1, -4, -1, -5, -2, 4, 0, 2]);
-
-        // The check itself takes one evaluation.
-        Assert.InRange(CountEvaluations(small, Maximum), 1, CountEvaluations(small, Maximum, useSeveralStarts: true) - 4);
-        Assert.Equal(CountEvaluations(clear, Maximum, useSeveralStarts: true) + 1, CountEvaluations(clear, Maximum));
+        Assert.InRange(CountEvaluations(small), 1, 60);
+        Assert.InRange(CountEvaluations(clear), 100, 300);
     }
 
-    private static int CountEvaluations(RegressionSpec spec, MixedModelMethod method, bool useSeveralStarts = false)
+    private static int CountEvaluations(RegressionSpec spec)
     {
         var count = 0;
         var cancellation = new FitCancellation(TestContext.Current.CancellationToken, trial => count += trial == FitTrial.Objective ? 1 : 0);
-        GeneralizedLinearMixedModel.FitCore(spec, method, 300, 1e-6, MixedModelFactorization.Automatic, 25, null, cancellation,
-            useSeveralStarts: useSeveralStarts).GetFitOrThrow();
+        GeneralizedLinearMixedModel.FitCore(spec, Maximum, 300, 1e-6, MixedModelFactorization.Automatic, 25, null, cancellation)
+            .GetFitOrThrow();
         return count;
     }
 
     // The covariance of a term is its lower triangle by rows. The first row is for the intercept and each other row for the slope of
-    // a column. Without a covariance, the intercept and the slope of a line are independent.
+    // a column. If all covariances are zero, the intercept and the slopes are independent.
     private sealed record Term(int[] Keys, double[] Covariance)
     {
         public int Order => Covariance.Length switch { 1 => 1, 3 => 2, _ => 3 };
@@ -301,7 +367,7 @@ public sealed class LikelihoodPeaksTests
                 (spec, item) => spec.WithVarying(
                     GroupIndex.Create(Series.Create(item.term.Keys, name: $"g{item.j}"), item.term.Keys.Distinct().ToArray()),
                     Design(item.term.Order - 1),
-                    item.term.Covariance is [_, 0, _] ? Covariance.Diagonal : Covariance.Unstructured));
+                    item.term.Covariance is [_, 0, _] or [_, 0, _, 0, 0, _] ? Covariance.Diagonal : Covariance.Unstructured));
 
             DesignMatrix Design(int slopes) => Columns.Take(slopes).Select((column, j) => (column, j)).Aggregate(
                 new DesignMatrixBuilder(Y.Length).Intercept(),

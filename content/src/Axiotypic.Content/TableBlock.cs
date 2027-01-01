@@ -48,6 +48,9 @@ public sealed class TableBlock : Block
         (Columns, Rows) = (table.Columns, table.Rows);
         (Title, EmptyText, Notes) = (table.Title, table.EmptyText, table.Notes);
         (RoundedDigits, Omitted, CanDropColumns) = (table.RoundedDigits, table.Omitted, table.CanDropColumns);
+
+        // This comes last, because RoundedDigits clears it.
+        RoundedColumns = table.RoundedColumns;
     }
 
     /// <summary>The headings, from left to right.</summary>
@@ -76,6 +79,10 @@ public sealed class TableBlock : Block
     /// How many significant digits some of the numbers were rounded to, or <see langword="null"/> if none lost a digit. The
     /// writer adds a note below the table. <see cref="Create"/> sets this.
     /// </summary>
+    /// <remarks>
+    /// After <see cref="Create"/>, the note appears only if a column that the writer shows lost digits. A copy of the table keeps
+    /// this. If you set the number yourself, the note always appears.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The number is less than 1.</exception>
     public int? RoundedDigits
     {
@@ -84,8 +91,16 @@ public sealed class TableBlock : Block
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(value ?? 1, 1, nameof(value));
             field = value;
+            // The digits can be lost in a place that only the caller knows, so no column decides about the note.
+            RoundedColumns = default;
         }
     }
+
+    /// <summary>
+    /// Whether each column has a number that lost digits. It is the default if the caller set <see cref="RoundedDigits"/>, which
+    /// clears it, so set this one afterwards.
+    /// </summary>
+    internal ImmutableArray<bool> RoundedColumns { get; init; }
 
     /// <summary>The rows that the table leaves out, or <see langword="null"/> if it holds them all.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Their place is after the last row.</exception>
@@ -104,6 +119,11 @@ public sealed class TableBlock : Block
     /// or because a terminal is too narrow. It then says how many. The default is <see langword="false"/>.
     /// </summary>
     public bool CanDropColumns { get; init; }
+
+    /// <summary>Whether the note about rounding belongs below a table that keeps this many columns from each end.</summary>
+    internal bool SaysRounded(int first, int last) =>
+        RoundedDigits is not null
+        && (RoundedColumns.IsDefault || RoundedColumns.AsSpan()[..first].Contains(true) || RoundedColumns.AsSpan()[^last..].Contains(true));
 
     /// <summary>Makes a table with a row for each item. It never leaves out a row.</summary>
     /// <typeparam name="TRow">What each row comes from.</typeparam>
@@ -132,7 +152,7 @@ public sealed class TableBlock : Block
             cells[row] = new RichText[columns.Length];
         }
 
-        var isRounded = false;
+        var isRounded = new bool[columns.Length];
         for (var column = 0; column < columns.Length; column++)
         {
             var isNumeric = false;
@@ -155,10 +175,14 @@ public sealed class TableBlock : Block
             for (var row = 0; row < cells.Length; row++)
             {
                 cells[row][column] = options.Cell(values[row][column], columns[column].Format, hasTime, nameof(columns), out var lostDigits);
-                isRounded |= lostDigits;
+                isRounded[column] |= lostDigits;
             }
         }
 
-        return new TableBlock(headings, cells) { RoundedDigits = isRounded ? options.MaxDigits : null };
+        return new TableBlock(headings, cells)
+        {
+            RoundedDigits = isRounded.Contains(true) ? options.MaxDigits : null,
+            RoundedColumns = [.. isRounded],
+        };
     }
 }
