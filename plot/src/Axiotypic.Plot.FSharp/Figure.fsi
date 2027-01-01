@@ -55,3 +55,11 @@ module Figure =
 
     /// Changes the colors without changing the data.
     val withTheme: theme: PlotTheme -> figure: Figure -> Figure
+
+    /// The figure on a page of this color. Colors.Transparent leaves the page unpainted, in SVG and in a bitmap. The theme
+    /// still chooses the color of the text, the axes and each series.
+    val withBackground: color: Rgba32 -> figure: Figure -> Figure
+
+    /// Whether to draw the legends. Set false to hide them and keep the titles of the layers, when the app draws a legend of
+    /// its own.
+    val withLegend: show: bool -> figure: Figure -> Figure

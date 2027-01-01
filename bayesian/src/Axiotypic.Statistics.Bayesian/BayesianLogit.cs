@@ -36,6 +36,10 @@ public static class BayesianLogit
     internal const string UpperError = "upperSimulationError";
     internal const string ProbabilityError = "probabilitySimulationError";
     internal const string Passed = "passed";
+    internal const string Elpd = "elpd";
+    internal const string ElpdError = "elpdStandardError";
+    internal const string HeldOutUnits = "heldOutUnits";
+    internal const string HeldOutWarnings = "heldOutWarnings";
 
     private const int Version = 1;
     private const int MostProblems = 5;
@@ -57,6 +61,10 @@ public static class BayesianLogit
     private const string MinEbfmi = "minEbfmi";
     private const string MaxDivergences = "maxDivergencesPerChain";
     private const string MaxDepthHits = "maxDepthHitsPerChain";
+    private const string HeldOut = "heldOut";
+    private const string HeldOutColumn = "heldOutColumn";
+    private const string HeldOutRow = "row";
+    private const string HeldOutGroup = "group";
 
     /// <summary>Describes the method for a plan.</summary>
     /// <param name="id">The name of the method, which must be the only one with that name in its plan.</param>
@@ -99,6 +107,40 @@ public static class BayesianLogit
             .WithStreams(InferenceOperation.Fit, recipe.Chains);
     }
 
+    /// <summary>Describes the method for a plan, and asks for a score of how well it predicts rows that it did not see.</summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="Run"/> then calculates <see cref="BayesianLogitResult.Score"/> with <see cref="PointwiseLogLikelihood.Loo"/>, and
+    /// the outcome records it. The plan says what the score leaves out at one time. Choose that before you see the outcomes, from
+    /// the question that you ask. The draws are those of a plan without a score.
+    /// </para>
+    /// <para>
+    /// The outcome has the details <c>elpd</c>, <c>elpdStandardError</c>, <c>heldOutUnits</c> and <c>heldOutWarnings</c>. The last
+    /// one counts the units with an unreliable estimate. An older version of this library refuses a plan that asks for a score.
+    /// </para>
+    /// <para>
+    /// The score is a setting of the method. If the plans of a study and its replication do not ask for the same score,
+    /// <see cref="BayesianComparison.Independent"/> gives no change for this method. To add a score to the replication only, put it in
+    /// a second method of that plan.
+    /// </para>
+    /// </remarks>
+    /// <param name="id">The name of the method, which must be the only one with that name in its plan.</param>
+    /// <param name="prior">The prior of the coefficients.</param>
+    /// <param name="recipe">The settings of the sampler. The plan saves each one, so a later default does not change them.</param>
+    /// <param name="level">The level of each interval, such as 0.95.</param>
+    /// <param name="heldOut">What the score leaves out at one time. The column of a group must be a categorical input of the formula
+    /// of the plan. <see cref="Run"/> checks that.</param>
+    /// <param name="estimandIds">The names of one or more different estimands of the plan.</param>
+    /// <exception cref="ArgumentException">A name is blank or is not valid text, or there is no estimand, or one is repeated.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is out of its range, or the level is not between 0 and 1.</exception>
+    public static MethodSpec PlanWithScore(string id, CoefficientPrior prior, NutsRecipe recipe, double level, HeldOutUnit heldOut, params string[] estimandIds)
+    {
+        ArgumentNullException.ThrowIfNull(heldOut);
+        var method = Plan(id, prior, recipe, level, estimandIds);
+        return method.WithSettings(heldOut.Column is { } column
+            ? method.Settings.With(HeldOut, HeldOutGroup).With(HeldOutColumn, column) : method.Settings.With(HeldOut, HeldOutRow));
+    }
+
     /// <summary>Runs the method on one study, with the settings in the plan and the seed in the request.</summary>
     /// <remarks>
     /// <para>The study can stop the method without an exception. Record <see cref="BayesianLogitResult.Outcome"/> in each case.</para>
@@ -138,9 +180,9 @@ public static class BayesianLogit
             return new(MethodOutcome.Blocked(bound, methodId, block));
         }
 
-        var (method, prior, recipe, level) = Read(bound.Plan, methodId);
+        var (method, prior, recipe, level, heldOut) = Read(bound.Plan, methodId);
         var options = recipe.ToOptions(bound.Request.Seed, maxDegreeOfParallelism);
-        return Sample(bound, method, prior, recipe, level, target => NutsSampler.SampleRecorded(target, options, null, cancellationToken), cancellationToken);
+        return Sample(bound, method, prior, recipe, level, heldOut, target => NutsSampler.SampleRecorded(target, options, null, cancellationToken), cancellationToken);
     }
 
     /// <summary>Repeats the sampling of an earlier run from its own sampling record.</summary>
@@ -190,9 +232,9 @@ public static class BayesianLogit
             return new(MethodOutcome.Blocked(bound, methodId, block));
         }
 
-        var (method, prior, recipe, level) = Read(bound.Plan, methodId);
+        var (method, prior, recipe, level, heldOut) = Read(bound.Plan, methodId);
         return FindMismatch(bound, original, method, prior, recipe, sampling) is { } mismatch ? new(MethodOutcome.Blocked(bound, methodId, mismatch))
-            : Sample(bound, method, prior, recipe, level, target => sampling.Replay(target, maxDegreeOfParallelism, cancellationToken), cancellationToken);
+            : Sample(bound, method, prior, recipe, level, heldOut, target => sampling.Replay(target, maxDegreeOfParallelism, cancellationToken), cancellationToken);
     }
 
     /// <summary>Gets whether a study is bound as a replay of a record. The binding has compared its plan and rows with those of the replay.</summary>
@@ -228,9 +270,10 @@ public static class BayesianLogit
     }
 
     private static BayesianLogitResult Sample(BoundAnalysis bound, MethodSpec method, CoefficientPrior prior, NutsRecipe recipe, double level,
-        Func<ILogDensity, SamplingRun> sample, CancellationToken cancellationToken)
+        HeldOutUnit? heldOut, Func<ILogDensity, SamplingRun> sample, CancellationToken cancellationToken)
     {
-        if (CheckDrawCount(bound, method, recipe.ToOptions(bound.Request.Seed, -1)) is { } failure)
+        // A score needs one term for each row at each draw.
+        if (CheckDrawCount(bound, method, recipe.ToOptions(bound.Request.Seed, -1), heldOut is null ? 0 : bound.RowKeys.Count) is { } failure)
         {
             return new(failure);
         }
@@ -240,7 +283,8 @@ public static class BayesianLogit
         {
             var model = Build(bound, estimands, prior).Compile();
             var run = sample(model).WithTarget(LogitTarget.Identify(bound, prior));
-            return run.Succeeded ? Report(bound, method.Id, estimands, prior, recipe.Checks, level, run.Record, model, run.Sample.ToPosterior(cancellationToken))
+            return run.Succeeded ? Report(bound, method.Id, estimands, prior, recipe.Checks, level, heldOut, run.Record, model,
+                    run.Sample.ToPosterior(cancellationToken), cancellationToken)
                 : new(MethodOutcome.Failed(bound, method.Id, Explain(run), Identify(run.Record)), run.Record);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -253,9 +297,9 @@ public static class BayesianLogit
         MethodValues.Empty.With(SamplingFingerprint.Detail, SamplingFingerprint.Compute(sampling));
 
     // The sampler checks each chain separately. A plan from someone else can ask for more draws than fit together.
-    internal static MethodOutcome? CheckDrawCount(BoundAnalysis bound, MethodSpec method, NutsOptions options)
+    internal static MethodOutcome? CheckDrawCount(BoundAnalysis bound, MethodSpec method, NutsOptions options, int scoredRows = 0)
     {
-        var width = Math.Max(bound.Specification.Design.ColumnCount, method.EstimandIds.Count);
+        var width = Math.Max(Math.Max(bound.Specification.Design.ColumnCount, method.EstimandIds.Count), scoredRows);
         return (Int128)options.Chains * options.Draws * width > Array.MaxLength
             ? MethodOutcome.Failed(bound, method.Id, "The plan asks for more draws than an array can hold.") : null;
     }
@@ -281,7 +325,8 @@ public static class BayesianLogit
     }
 
     private static BayesianLogitResult Report(BoundAnalysis bound, string methodId, BoundEstimand[] estimands, CoefficientPrior prior,
-        SamplingCheckOptions limits, double level, SamplingRecord sampling, CompiledModel model, Posterior posterior)
+        SamplingCheckOptions limits, double level, HeldOutUnit? heldOut, SamplingRecord sampling, CompiledModel model, Posterior posterior,
+        CancellationToken cancellationToken)
     {
         var check = posterior.CheckSampling(limits);
         var details = Identify(sampling)
@@ -306,10 +351,48 @@ public static class BayesianLogit
             effects[i] = effect;
         }
 
-        return new(MethodOutcome.Succeeded(bound, methodId, effects, details), sampling, posterior, check,
-            token => model.LogLikelihood(posterior, Successes, token).From(ScoredStudy.From(bound, methodId, check)),
-            token => model.Sensitivity(posterior, cancellationToken: token));
+        var score = heldOut is null ? null : Score(bound, heldOut, LogLikelihood, posterior, cancellationToken);
+        if (heldOut is not null)
+        {
+            details = AddNumber(details, Elpd, score?.Elpd ?? double.NaN);
+            details = AddNumber(details, ElpdError, score?.StandardError ?? double.NaN);
+            if (score is not null)
+            {
+                details = details.With(HeldOutUnits, score.Pointwise.Count).With(HeldOutWarnings, score.WarningCount);
+            }
+        }
+
+        return new(MethodOutcome.Succeeded(bound, methodId, effects, details), sampling, posterior, check, LogLikelihood,
+            token => model.Sensitivity(posterior, cancellationToken: token), score);
+
+        PointwiseLogLikelihood LogLikelihood(CancellationToken token) =>
+            model.LogLikelihood(posterior, Successes, token).From(ScoredStudy.From(bound, methodId, check));
     }
+
+    /// <summary>Scores the draws, or gives null if they have no score. The estimates are still good then.</summary>
+    private static PredictiveScore? Score(BoundAnalysis bound, HeldOutUnit heldOut, Func<CancellationToken, PointwiseLogLikelihood> evaluate,
+        Posterior posterior, CancellationToken cancellationToken)
+    {
+        // The weights of a single draw say nothing about a fit without some rows.
+        if (posterior.Chains * posterior.Draws < 2)
+        {
+            return null;
+        }
+
+        try
+        {
+            var rows = evaluate(cancellationToken);
+            return (heldOut.Column is { } column ? rows.ByGroup(FindLevels(bound, column)) : rows).Loo(cancellationToken);
+        }
+        catch (ArithmeticException)
+        {
+            return null;
+        }
+    }
+
+    // The study passed its checks, so the column is there once and each of its keys is a level of the plan.
+    private static int[] FindLevels(BoundAnalysis bound, string column) =>
+        ((PlanCategory)bound.Plan.Description.Find(column)!).TryRead(bound.Data.Find(column).Single().Values!)!;
 
     private static ReportedEffect? Describe(VariableDraws draws, int element, BoundEstimand estimand, CoefficientPrior prior, double level)
     {
@@ -373,7 +456,7 @@ public static class BayesianLogit
     }
 
     /// <summary>Reads a method to run. The check for shared random numbers trusts the streams in the plan, so they must be right.</summary>
-    internal static (MethodSpec Method, CoefficientPrior Prior, NutsRecipe Recipe, double Level) Read(AnalysisPlan plan, string methodId)
+    internal static (MethodSpec Method, CoefficientPrior Prior, NutsRecipe Recipe, double Level, HeldOutUnit? HeldOut) Read(AnalysisPlan plan, string methodId)
     {
         var read = ReadSettings(plan, methodId);
         return FindStreams(read.Method, read.Recipe, 0) is not null ? read
@@ -385,10 +468,11 @@ public static class BayesianLogit
         method.FindStreams(seed) is { } streams && streams.Operation == InferenceOperation.Fit && streams.Count == recipe.Chains ? streams : null;
 
     /// <summary>Reads a method and its settings, which can come from someone else's file or from a later version.</summary>
-    internal static (MethodSpec Method, CoefficientPrior Prior, NutsRecipe Recipe, double Level) ReadSettings(AnalysisPlan plan, string methodId)
+    internal static (MethodSpec Method, CoefficientPrior Prior, NutsRecipe Recipe, double Level, HeldOutUnit? HeldOut) ReadSettings(
+        AnalysisPlan plan, string methodId)
     {
         var settings = MethodSettings.Open(plan, methodId, Kind, Version, Level, PriorMean, PriorDeviation, Start, Chains, Warmup, Draws,
-            AdaptMass, TargetAcceptance, InitialStepSize, MaxDepth, MaxEnergyIncrease, MaxRHat, MinEssPerChain, MinEbfmi, MaxDivergences, MaxDepthHits);
+            AdaptMass, TargetAcceptance, InitialStepSize, MaxDepth, MaxEnergyIncrease, MaxRHat, MinEssPerChain, MinEbfmi, MaxDivergences, MaxDepthHits, HeldOut, HeldOutColumn);
         settings.RequireText(Start, SamplingData.Generated);
         var recipe = new NutsRecipe
         {
@@ -405,9 +489,29 @@ public static class BayesianLogit
         };
 
         var prior = CoefficientPrior.IndependentNormal(settings.ReadNumber(PriorMean, double.IsFinite), settings.ReadNumber(PriorDeviation, IsPositive));
-        return (settings.Method, prior, recipe, settings.ReadNumber(Level, IsFraction));
+        return (settings.Method, prior, recipe, settings.ReadNumber(Level, IsFraction), ReadHeldOut(plan, settings));
 
         static bool IsPositive(double value) => value > 0;
+    }
+
+    /// <summary>Reads what the score leaves out, or gives null for a plan that asks for no score.</summary>
+    private static HeldOutUnit? ReadHeldOut(AnalysisPlan plan, MethodSettings settings)
+    {
+        var values = settings.Method.Settings;
+        if (!values.Contains(HeldOutColumn))
+        {
+            if (!values.Contains(HeldOut))
+            {
+                return null;
+            }
+
+            settings.RequireText(HeldOut, HeldOutRow);
+            return HeldOutUnit.Row;
+        }
+
+        settings.RequireText(HeldOut, HeldOutGroup);
+        return values.TryGetText(HeldOutColumn, out var column) && plan.Description.Find(column) is PlanCategory ? HeldOutUnit.Group(column)
+            : throw settings.Refuse($"needs a categorical input of the formula for '{HeldOutColumn}'");
     }
 
     private static bool IsFraction(double value) => value is > 0 and < 1;

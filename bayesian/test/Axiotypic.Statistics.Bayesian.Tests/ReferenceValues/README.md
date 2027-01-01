@@ -26,6 +26,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
+| `held_out_logit.py` | `held_out_logit.json` | [Scores of rows that a fit did not see](#scores-of-rows-that-a-fit-did-not-see) for the first of these studies, on a grid. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | [Chains of draws](#chain-diagnostics-from-r) with their rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, or their diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
@@ -194,6 +195,7 @@ uv run --locked batch_comparison.py
 uv run --locked batch_studies.py
 uv run --locked probability_priors.py
 uv run --locked prior_scales.py
+uv run --locked held_out_logit.py
 uv run --locked best_fit.py
 ```
 
@@ -1119,6 +1121,21 @@ Invert the same corrected cumulative sum as above for the limits, with a monoton
 
 The script stops if a step of 0.06 or a range of ±18 moves any value by more than 1e-4, or if a standard deviation of 1
 does not give the values in `replication.csv` within 1e-4.
+
+### Scores of rows that a fit did not see
+
+`held_out_logit.py` gives the log probability of some rows of the original study, given all the other rows. It does this
+for each row and for each group, and for a model with and without the product of age and group. Each coefficient has a
+normal prior with a mean of 0 and a standard deviation of 1. It uses NumPy and SciPy and takes about 30 seconds.
+
+The score of some rows is log p(all rows) − log p(the other rows). Given the line of A, the lines of B and C are
+independent, so each of the two sums is one over the line of A. It multiplies the likelihood of A by that of B and of C,
+each averaged over the prior of its difference from A. The step is 0.04, with the intercept and the slope of A within ±8
+and those of B and C within ±16. The script stops if a step of 0.08 or a range of ±10 moves any score by more than 1e-6.
+
+The totals are −15.155 for the rows and −17.365 for the groups without the product, and −17.401 and −20.238 with it. The
+tests compare `BayesianLogitResult.Score` with these values. An estimate for a row that has no warning must be within
+0.3. The estimates for whole groups have warnings, and a refit without the group must be within 0.15.
 
 ### Check sampling separately
 

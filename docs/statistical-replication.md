@@ -324,7 +324,11 @@ static MethodSpec Create(string id, string kind, int version, params string[] es
 MethodSpec WithSettings(MethodValues settings);
 MethodSpec WithStreams(RandomStreamOperation operation, long count);
 MethodSpec WithUnknownStreams();
+MethodSpec WithCode(MethodCode code);
 PhiloxStreamRange? FindStreams(ulong seed);
+
+// MethodCode
+static MethodCode Create(string source, string revision, string entryPoint);
 
 // StudyData
 static StudyData FromFrame(string studyId, string revision, IReadOnlyDataFrame frame);
@@ -1052,7 +1056,9 @@ paired LOO or WAIC differences on the same held-out units. Require matching obse
 kind and grouping, plus aligned observation identity for verified comparisons. Different predictor matrices are allowed.
 Keep the existing refusal on unverifiable reloads. Independently recruited cohorts must not enter this paired API.
 [Compare two models of one study](../bayesian/Analysis-plans.md#compare-two-models-of-one-study) shows how to do this
-for two plans.
+for two plans. The plan can also say [what a score leaves
+out](../bayesian/Analysis-plans.md#record-a-score-and-what-it-left-out), a row or a group, and the record then has the
+score.
 
 **Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Link its run to the first one
 with `RunRequest.Reanalyze`. Refit with independent Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example,
