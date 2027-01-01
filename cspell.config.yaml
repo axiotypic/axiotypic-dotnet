@@ -328,6 +328,7 @@ words:
   - gonnet
   - Gosset
   - gough
+  - gpgsign
   - gpos
   - größe
   - gsub
@@ -579,6 +580,7 @@ words:
   - Nesterov
   - netcore
   - netmc
+  - netsdk
   - netstandard
   - neumaier
   - newbyteorder
