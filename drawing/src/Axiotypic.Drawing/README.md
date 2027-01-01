@@ -24,7 +24,7 @@ var path = Washer(new PointD(0, 0), 10, 4);
 var bounds = path.Bounds; // x -10, y -10, width 20, height 20
 
 // Turn it a quarter clockwise, then move it.
-var place = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(50, 20));
+var place = Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(50, 20));
 var start = place.Transform(path.Points[0]); // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
@@ -41,9 +41,21 @@ let path = washer (PointD(0., 0.)) 10. 4.
 let bounds = path.Bounds // x -10, y -10, width 20, height 20
 
 // Turn it a quarter clockwise, then move it.
-let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
+let place = Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(50., 20.))
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
+
+Up to version 0.27.0, the methods that create a transform had other names. Update all Axiotypic packages to the same
+version, even if your code never calls these methods. Some of the other packages call the old names in version 0.27.0, so
+they fail with a newer version of this one. Then rename each call in C# and F#, and rebuild your code. The arguments and
+results are the same.
+
+| Up to 0.27.0 | Now |
+| --- | --- |
+| `Affine2D.Translation(x, y)` | `Affine2D.CreateTranslation(x, y)` |
+| `Affine2D.Scaling(factor)` | `Affine2D.CreateScale(factor)` |
+| `Affine2D.Scaling(x, y)` | `Affine2D.CreateScale(x, y)` |
+| `Affine2D.RotationDegrees(degrees)` | `Affine2D.CreateRotationDegrees(degrees)` |
 
 ## Arrange rectangles
 
@@ -153,7 +165,7 @@ var chart = builder.Build();
 
 var page = new PictureBuilder(new SizeD(260, 200));
 page.DrawPicture(chart, Affine2D.Identity);
-page.DrawPicture(chart, Affine2D.Scaling(2).Then(Affine2D.Translation(100, 0)), new RectD(0, 0, 50, 100));
+page.DrawPicture(chart, Affine2D.CreateScale(2).Then(Affine2D.CreateTranslation(100, 0)), new RectD(0, 0, 50, 100));
 var ink = page.Build().InkBounds; // x 4, y 16.5, width 196, height 165.5
 ```
 
@@ -175,7 +187,7 @@ let chart = builder.Build()
 
 let page = PictureBuilder(SizeD(260., 200.))
 page.DrawPicture(chart, Affine2D.Identity)
-page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)), RectD(0., 0., 50., 100.))
+page.DrawPicture(chart, Affine2D.CreateScale(2.).Then(Affine2D.CreateTranslation(100., 0.)), RectD(0., 0., 50., 100.))
 let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 ```
 

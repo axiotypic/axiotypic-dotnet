@@ -64,7 +64,7 @@ public sealed class FrontDoorTests
             {
                 Assert.Equal(FrontDoorCode.OutcomeBackDoor, second.Code);
                 Assert.Equal([m, v, t, u, y], second.Path);
-                Assert.Equal([(v, m), (v, t), (u, t), (u, y)], second.Arrows);
+                Assert.Equal([(v, m), (v, t), (u, t), (u, y)], second.Arrows.Select(arrow => (arrow.From, arrow.To)));
             });
         Assert.Contains("M <- V (latent) -> T <- U (latent) -> Y", check.Report.ToString(), StringComparison.Ordinal);
     }

@@ -17,9 +17,10 @@ public sealed partial class Dag : IContentSource
     private readonly IReadOnlyList<DagVariable>[] _children;
 
     internal Dag(IReadOnlyList<DagVariable> variables, IReadOnlyList<DagVariable>[] parents,
-        IReadOnlyList<DagVariable>[] children, IReadOnlyList<DagVariable> topologicalOrder)
+        IReadOnlyList<DagVariable>[] children, IReadOnlyList<DagVariable> topologicalOrder, IReadOnlyList<DagArrow> arrows)
     {
         Variables = variables;
+        Arrows = arrows;
         _parents = parents;
         _children = children;
         TopologicalOrder = topologicalOrder;
@@ -27,6 +28,14 @@ public sealed partial class Dag : IContentSource
 
     /// <summary>Gets all variables in declaration order.</summary>
     public IReadOnlyList<DagVariable> Variables { get; }
+
+    /// <summary>Gets each arrow once, in declaration order.</summary>
+    /// <remarks>
+    /// An imported graph has its arrows in the order in which the DAGitty reader declared them. The reader finishes a nested
+    /// group before it connects the group to anything else, so <c>A -> { B -> C }</c> declares <c>B -> C</c> first.
+    /// <see cref="ToString"/> groups arrows by cause instead, so its order can differ.
+    /// </remarks>
+    public IReadOnlyList<DagArrow> Arrows { get; }
 
     /// <summary>Gets all variables in a stable order with each parent before its children.</summary>
     public IReadOnlyList<DagVariable> TopologicalOrder { get; }

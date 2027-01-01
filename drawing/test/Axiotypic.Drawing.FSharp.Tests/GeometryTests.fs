@@ -18,8 +18,8 @@ let ``Points and vectors support operators`` () =
 
 [<Fact>]
 let ``Transforms apply in reading order`` () =
-    let shift = Affine2D.Translation(10., 0.)
-    let scale = Affine2D.Scaling 2.
+    let shift = Affine2D.CreateTranslation(10., 0.)
+    let scale = Affine2D.CreateScale 2.
     let point = PointD(1., 1.)
 
     Assert.Equal(PointD(22., 2.), shift.Then(scale).Transform point)
@@ -27,8 +27,20 @@ let ``Transforms apply in reading order`` () =
     Assert.Equal(VectorD(1., 1.), shift.Transform(VectorD(1., 1.)))
 
 [<Fact>]
+let ``Transform factories take named arguments and work as functions`` () =
+    Assert.Equal(Affine2D(1., 0., 0., 1., 3., 4.), Affine2D.CreateTranslation(y = 4., x = 3.))
+    Assert.Equal(Affine2D(2., 0., 0., 2., 0., 0.), Affine2D.CreateScale(factor = 2.))
+    Assert.Equal(Affine2D(2., 0., 0., 5., 0., 0.), Affine2D.CreateScale(y = 5., x = 2.))
+
+    let turns = [ 0.; 90. ] |> List.map Affine2D.CreateRotationDegrees
+    Assert.Equal<Affine2D list>([ Affine2D.Identity; Affine2D(0., 1., -1., 0., 0., 0.) ], turns)
+
+    let stretches = [ 2., 5. ] |> List.map Affine2D.CreateScale
+    Assert.Equal<Affine2D list>([ Affine2D(2., 0., 0., 5., 0., 0.) ], stretches)
+
+[<Fact>]
 let ``An inverse comes back as a pair`` () =
-    match Affine2D.Scaling(2., 4.).TryInvert() with
+    match Affine2D.CreateScale(2., 4.).TryInvert() with
     | true, inverse -> Assert.Equal(PointD(1., 1.), inverse.Transform(PointD(2., 4.)))
     | false, _ -> Assert.Fail "A scale by 2 and 4 has an inverse."
 
@@ -59,7 +71,7 @@ let ``The README washer has the stated bounds and position`` () =
         builder.Build()
 
     let path = washer (PointD(0., 0.)) 10. 4.
-    let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
+    let place = Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(50., 20.))
 
     Assert.Equal(Nullable(RectD(-10., -10., 20., 20.)), path.Bounds)
     Assert.Equal(PointD(50., 30.), place.Transform path.Points[0])

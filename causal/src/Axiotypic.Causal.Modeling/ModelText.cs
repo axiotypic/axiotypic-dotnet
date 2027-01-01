@@ -47,9 +47,9 @@ internal static class ModelText
             text += (finding.Variables.Count == 1 ? " Affected variable " : " Affected variables ") + GraphText.Names(finding.Variables) + ".";
         }
 
-        if (finding.Adjustment is { Path.Count: > 1 } adjustment)
+        if (finding.Adjustment is { } adjustment && adjustment.FindPath() is { Count: > 1 } path)
         {
-            text += " Path " + GraphText.Route(adjustment) + ".";
+            text += " Path " + GraphText.Route(path, adjustment.IsForward, options) + ".";
         }
 
         if (finding.SourceName is { } name && !finding.Variables.Any(variable => variable.Id == name))
