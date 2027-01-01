@@ -105,6 +105,22 @@ let ``Characters, arrays and spans are text, as a string is`` () =
     Assert.Equal<string>([| "a"; "ba"; "b"; "cb1.5d"; "a"; "b"; "b"; "" |], written)
 
 [<Fact>]
+let ``A line feed in an interpolated string ends the line only if F# makes the string first`` () =
+    let feed = '\n'
+    Assert.Equal<string>([| "a"; "b"; "" |], write (fun page -> page.Write $"a{feed}b"))
+    Assert.Equal<string>([| "a\\nb"; "" |], write (fun page -> page.WriteFormat $"a{feed}b"))
+
+[<Fact>]
+let ``A method that takes an array can be the writer`` () =
+    let written =
+        write (fun page ->
+            let write = Action<char[]> page.Write
+            write.Invoke [| 'a' |]
+            [| [| 'b' |]; [| 'c' |] |] |> Array.iter page.WriteLine)
+
+    Assert.Equal<string>([| "ab"; "c"; "" |], written)
+
+[<Fact>]
 let ``A formatter gets a character or an array only if the caller boxes it`` () =
     let text (content: string) = RichContent.Create(ParagraphBlock content)
 

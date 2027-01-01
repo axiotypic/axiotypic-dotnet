@@ -93,12 +93,14 @@ public sealed class TextInPiecesTests
     [Fact]
     public void TheLinesOfTheIssueEndWhereTheyShould()
     {
+        char[] letters = ['a', 'b'];
+
         Assert.Equal("a\nb\nab\n", Written(s_formats[0], page =>
         {
             page.Write("a");
             page.Write('\n');
             page.WriteLine("b");
-            page.WriteLine(new char[] { 'a', 'b' });
+            page.WriteLine(letters);
         }));
         Assert.Equal("a\nb\n\nc\n", Written(s_formats[0], page =>
         {
@@ -158,6 +160,34 @@ public sealed class TextInPiecesTests
         }));
 
     [Fact]
+    public void AReturnInALineFromAReportIsPartOfAValue()
+    {
+        using var live = new StringWriter { NewLine = "\n" };
+        using var page = new TextContentWriter(live);
+        var report = new ContentReport("Report", page);
+        var section = report.AddSection("Section");
+        section.WriteLine("a\r");
+        var saved = Assert.IsType<ParagraphBlock>(report.ToContent(section.Options).Blocks[^1]).Lines[0];
+        section.Write(saved);
+        section.Write('\n');
+
+        var lines = Assert.IsType<ParagraphBlock>(report.ToContent(section.Options).Blocks[^1]).Lines;
+        Assert.Equal("a\r|a\r", string.Join('|', lines));
+    }
+
+    [Fact]
+    public void AMethodThatTakesAnArrayCanBeTheWriter() =>
+        Assert.Equal("ab\nc\nd\n", Written(s_formats[0], page =>
+        {
+            Action<char[]> write = page.Write;
+            char[][] lines = [['b'], ['c']];
+            string[] strings = ["d"];
+            write(['a']);
+            Array.ForEach(lines, page.WriteLine);
+            Array.ForEach(strings, page.WriteLine);
+        }));
+
+    [Fact]
     public void TheWriterKeepsACopyOfASpan()
     {
         Span<char> buffer = ['a', 'b'];
@@ -195,6 +225,13 @@ public sealed class TextInPiecesTests
             page.Write((object)'a');
             page.Write((object)array);
         }, options));
+        Assert.Equal("aoneb\n", Written(s_formats[0], page => page.Write($"a{'x'}b"), options));
+        Assert.Equal("a\n\none\n\nb\n", Written(s_formats[0], page =>
+        {
+            page.Write('a');
+            page.Write((object)'x');
+            page.Write('b');
+        }, options));
     }
 
     [Fact]
@@ -221,6 +258,8 @@ public sealed class TextInPiecesTests
             page.Write([]);
             page.Write(default(ReadOnlySpan<char>));
             page.WriteLine('b');
+            page.WriteLine((char[]?)null);
+            page.WriteLine(null);
         }));
 
     [Fact]

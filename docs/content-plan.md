@@ -171,6 +171,7 @@ public abstract class ContentWriter : IDisposable
     public void Write(string? text);
     public void Write(char character);
     public void Write(ReadOnlySpan<char> text);
+    public void Write(char[]? text);
     public void Write(RichText text);
     public void Write(object? value);
     public void Write([InterpolatedStringHandlerArgument("")] ContentWriterHandler text);
@@ -194,11 +195,12 @@ public abstract class ContentWriter : IDisposable
   text can hold values. `WriteLine()` on an empty line starts a new paragraph. A table or heading ends the open
   paragraph. A line break in a table cell, or in a value inside `$"..."`, does not start a new line. A terminal shows it
   as `\n`, as CommandLine does today.
-- **A character and a span are text, as a string is.** Without their overloads, C# and F# choose the one for `object`. A
-  line feed then wrote nothing, and an array wrote `System.Char[]`. An array needs no overload of its own, because both
-  languages convert it to a span. With one, `Write(null)` does not compile in C#. The overload for `object` has a lower
-  priority, because C# otherwise finds it as good as the span for an `ArraySegment<char>`. A character that the caller casts
-  to `object` is still a value, so a formatter can describe it.
+- **A character, an array and a span are text, as a string is.** Without their overloads, C# and F# choose the one for
+  `object`. A line feed then wrote nothing, and an array wrote `System.Char[]`. A character that the caller casts to
+  `object` is still a value, so a formatter can describe it.
+- **The overloads have priorities, so that C# calls still compile.** The string comes first, because a `null` fits an array
+  too. The array and the span come next. The array needs its own overload because `Action<char[]> write = page.Write` does
+  not compile with the span alone. The `object` comes last, because an `ArraySegment<char>` fits it as well as the span.
 - **Text in pieces gives the same lines as the whole text.** A program that copies a file reads it in blocks, and a block
   can end between `\r` and `\n`. So a line feed at the start of a call completes a line break if the call before it ended
   with `\r`. Both must be the caller's own text. A carriage return from a value stays in the line as `\r`.

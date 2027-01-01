@@ -89,12 +89,21 @@ public abstract class ContentWriter : IDisposable
     public void Write(char character) => Write(character.ToString());
 
     /// <summary>Adds text to the line, as a string with the same characters would. Each line break in it ends a line.</summary>
-    /// <param name="text">The text, such as an array of characters or a part of one. The writer copies it during the call.</param>
+    /// <param name="text">The text, such as a part of a string or of an array. The writer copies it during the call.</param>
+    /// <remarks>This does not ask the <see cref="ContentOptions.Formatters"/>.</remarks>
+    // C# must choose the array for an array, because a method that takes a span cannot be an Action<char[]>.
+    [OverloadResolutionPriority(-1)]
+    public void Write(ReadOnlySpan<char> text) => Write(text.ToString());
+
+    /// <summary>Adds text to the line, as a string with the same characters would. Each line break in it ends a line.</summary>
+    /// <param name="text">The text, which the writer copies during the call. A <see langword="null"/> writes nothing.</param>
     /// <remarks>
     /// This does not ask the <see cref="ContentOptions.Formatters"/>. An array of characters that you cast to
     /// <see cref="object"/> is a value, and without a formatter it gives the name of its type.
     /// </remarks>
-    public void Write(ReadOnlySpan<char> text) => Write(text.ToString());
+    // Without the priority, C# cannot choose between this and the string for a null.
+    [OverloadResolutionPriority(-1)]
+    public void Write(char[]? text) => Write(text.AsSpan());
 
     /// <summary>Adds text with styles or links to the line.</summary>
     /// <param name="text">The text.</param>
@@ -114,8 +123,8 @@ public abstract class ContentWriter : IDisposable
     /// Nothing is written if the value cannot give its content. If the text comes from <see cref="object.ToString"/>, a line break
     /// at its end is left out. So a line feed that you cast to <see cref="object"/> writes nothing.
     /// </remarks>
-    // Without the priority, C# cannot choose between this and the span for an ArraySegment<char>.
-    [OverloadResolutionPriority(-1)]
+    // Without a priority below that of the span, C# cannot choose between the two for an ArraySegment<char>.
+    [OverloadResolutionPriority(-2)]
     public void Write(object? value) => _ = WriteValue(value);
 
     /// <summary>Adds an interpolated string to the line, with its values in the culture of the <see cref="Options"/>.</summary>
@@ -164,7 +173,17 @@ public abstract class ContentWriter : IDisposable
 
     /// <inheritdoc cref="Write(ReadOnlySpan{char})"/>
     /// <remarks>This then ends the line.</remarks>
+    [OverloadResolutionPriority(-1)]
     public void WriteLine(ReadOnlySpan<char> text)
+    {
+        Write(text);
+        EndLine();
+    }
+
+    /// <inheritdoc cref="Write(char[])"/>
+    /// <remarks>This then ends the line.</remarks>
+    [OverloadResolutionPriority(-1)]
+    public void WriteLine(char[]? text)
     {
         Write(text);
         EndLine();
@@ -180,7 +199,7 @@ public abstract class ContentWriter : IDisposable
 
     /// <inheritdoc cref="Write(object?)"/>
     /// <remarks>This then ends the line, if the value joined one. Nothing is written if the value cannot give its content.</remarks>
-    [OverloadResolutionPriority(-1)]
+    [OverloadResolutionPriority(-2)]
     public void WriteLine(object? value)
     {
         if (WriteValue(value))
@@ -413,6 +432,8 @@ public abstract class ContentWriter : IDisposable
     {
         var line = RichText.Join(_line);
         _line.Clear();
+        // The caller can get the run back from a report and write it again, and it is then part of a value.
+        _openReturn = null;
         if (line.Runs.IsEmpty)
         {
             EndParagraph();
