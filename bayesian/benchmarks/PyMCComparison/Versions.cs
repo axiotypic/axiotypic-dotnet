@@ -20,7 +20,7 @@ internal static class Versions
 
     /// <summary>Writes a table of new divided by old, and returns the exit code: 2 when there is no such commit.</summary>
     internal static int Compare(string directory, string commit, Selection selection, int pairs, double limit, TextWriter output) =>
-        OldVersion.Compare(directory, commit, "model", old =>
+        OldVersion.Compare(directory, commit, "model", selection.Text("--results"), () => About(directory, pairs), limit, (old, record) =>
         {
             var data = Path.GetTempFileName();
             try
@@ -28,13 +28,19 @@ internal static class Versions
                 File.WriteAllText(data, JsonSerializer.Serialize(Datasets.Create(directory)));
                 return VersionTable.Write((old.Commit, Machine.Commit(directory)), "model",
                     ["Time per gradient", "Time per step of a fit", "Steps per effective draw"], selection.Names, selection.Parts,
-                    pairs, limit, (model, parts, firstPair) => Measure(model, data, old.Program, parts, firstPair, pairs), output);
+                    pairs, limit, (model, parts, firstPair) => Measure(model, data, old.Program, parts, firstPair, pairs), output,
+                    record);
             }
             finally
             {
                 File.Delete(data);
             }
         }, output);
+
+    private static Machine About(string directory, int pairs) =>
+        Machine.Read(directory, null, Machine.Hash(directory, JsonSerializer.Serialize(Datasets.Create(directory)), "Models.cs"),
+            FormattableString.Invariant($"{s_fit.Warmup}/{s_fit.Draws}/{s_fit.Target}"),
+            Machine.Hash(directory, "", "Versions.cs", "Engines.cs", "Scoring.cs", "../../../eng/benchmarks/TurnTimer.cs"), pairs);
 
     /// <summary>Returns the ratios of each column of the table.</summary>
     /// <exception cref="InvalidDataException">The two versions disagree on a gradient, or a sampler did not move.</exception>

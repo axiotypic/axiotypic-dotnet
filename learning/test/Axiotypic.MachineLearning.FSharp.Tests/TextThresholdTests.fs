@@ -117,7 +117,8 @@ let ``a saved selection makes the same decisions`` () =
     Assert.Equal(selected.LabelRule, loaded.LabelRule)
     Assert.NotEqual(selected.LabelRule, selected.ProbabilityModel.LabelRule)
     let query = messages @ [ ""; "unknown"; "BROKEN, late" ]
-    Assert.Equal<float>(selected.ProbabilityModel.PredictProbabilities query, loaded.PredictProbabilities query)
+    Assert.Equal<float>(selected.ProbabilityModel.PredictProbabilities query, selected.PredictProbabilities query)
+    Assert.Equal<float>(selected.PredictProbabilities query, loaded.PredictProbabilities query)
     Assert.Equal<float>(selected.PredictLabels query, loaded.PredictLabels query)
     Assert.NotEqual<float>(selected.ProbabilityModel.PredictLabels query, loaded.PredictLabels query)
 

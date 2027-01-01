@@ -72,7 +72,9 @@ static Axiotypic.Plot.Figure.Single(Axiotypic.Plot.SurfacePanel! panel) -> Axiot
 static Axiotypic.Plot.Mark.Contours(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Contours(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Counts<T>(T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Line<TX, TY>(TX[]! x, TY[]! y) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Points<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Points<TX, TY>(TX[]! x, TY[]! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Text<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<string!>! labels) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Text<TX, TY>(TX[]! x, TY[]! y, string?[]! labels) -> Axiotypic.Plot.Layer!
@@ -85,6 +87,7 @@ static Axiotypic.Plot.Plots.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypi
 static Axiotypic.Plot.Plots.Counts<T>(T[]! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Histogram<T>(T[]! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Surface(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values) -> Axiotypic.Plot.SurfacePanel!
 static Axiotypic.Plot.Plots.Surface(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount) -> Axiotypic.Plot.SurfacePanel!
 static Axiotypic.Plot.Plots.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!

@@ -92,6 +92,10 @@ module Plots =
     val lineSeries:
         x: IReadOnlySeries<'X> -> y: IReadOnlySeries<'Y> -> Panel when 'X :> IEquatable<'X> and 'Y :> IEquatable<'Y>
 
+    /// A line through the records, in order, with a function to select each position. Reads the records once. Raises
+    /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
+    val lineBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Panel when 'X: not null and 'Y: not null
+
     /// Copies a series and counts each category.
     val counts: values: IReadOnlySeries<'T> -> Panel when 'T :> IEquatable<'T>
 

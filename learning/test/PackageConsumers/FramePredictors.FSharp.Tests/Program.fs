@@ -360,10 +360,7 @@ let lastVisits = newVisits [| 3.; 1. |] [| "C"; "B" |]
 let loadedChoice = reload chosen.Save
 require (chosen.BestIndex = 0 && loadedChoice.LabelRule = chosen.LabelRule) "The loaded classifier has another rule."
 
-sameBits
-    "the loaded selection"
-    (chosen.ProbabilityModel.PredictProbabilities lastVisits)
-    (loadedChoice.PredictProbabilities lastVisits)
+sameBits "the loaded selection" (chosen.PredictProbabilities lastVisits) (loadedChoice.PredictProbabilities lastVisits)
 
 sameBits "the decisions of the selection" [| 7.; 2. |] (chosen.PredictLabels lastVisits)
 sameBits "the decisions of the loaded selection" [| 7.; 2. |] (loadedChoice.PredictLabels lastVisits)

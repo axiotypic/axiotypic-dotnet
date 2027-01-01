@@ -73,6 +73,17 @@ public class RectangleTests
         Assert.Equal(new PointD(-3, 9), new RectD(-3, 7, 0, 4).Center);
     }
 
+    [Fact]
+    public void TheCenterUsesTheWidthAndNotARoundedEdge()
+    {
+        var far = Math.ScaleB(1, 53);
+        var box = new RectD(1 - far, 0, 2 * far, 1);
+
+        // The right edge would be far + 1, which is not a double.
+        Assert.Equal(far, box.Right);
+        Assert.Equal(1, box.Center.X);
+    }
+
     [Theory]
     [InlineData(-10, -20, true)] // The top-left corner
     [InlineData(-10, 0, true)] // The left edge
@@ -298,6 +309,50 @@ public class RectangleTests
             return new(
                 numbers.Next(-scale, scale), numbers.Next(-scale, scale), numbers.Next(0, scale), numbers.Next(0, scale));
         }
+    }
+
+    [Fact]
+    public void AnOverlapThatStartsFarFromZeroCanReachPastTheRectanglesItCameFrom()
+    {
+        // The exact width is far + 1, and the next double that covers it is far + 2.
+        var far = Math.ScaleB(1, 53);
+        var first = new RectD(-far, 0, far + 2, 1);
+        var second = new RectD(1 - far, 0, far + 4, 1);
+        var neighbor = new RectD(2, 0, 1, 1);
+
+        var shared = RectD.Intersect(first, second)!.Value;
+
+        Assert.Equal((2, 5, 3), (first.Right, second.Right, shared.Right));
+        Assert.False(first.Contains(shared));
+        Assert.False(first.IntersectsWith(neighbor));
+        Assert.True(shared.IntersectsWith(neighbor));
+    }
+
+    [Fact]
+    public void AUnionThatStartsFarFromZeroCanReachPastTheExactBoundingBox()
+    {
+        // The exact width is far + 1, and the next double that covers it is far + 2.
+        var far = Math.ScaleB(1, 53);
+        var first = new RectD(-far, 0, far, 1);
+        var second = new RectD(0, 0, 1, 1);
+        var neighbor = new RectD(1, 0, 1, 1);
+
+        var union = RectD.Union(first, second);
+
+        Assert.Equal(2, union.Right);
+        Assert.False(first.IntersectsWith(neighbor) || second.IntersectsWith(neighbor));
+        Assert.True(union.IntersectsWith(neighbor));
+    }
+
+    [Fact]
+    public void AWidthThatDiffersFromItsRoundedEdgesIsKept()
+    {
+        // Doubles near 1e16 are 2 apart.
+        var box = new RectD(1e16, 0, 2.5, 1);
+        Assert.Equal(2, box.Right - box.Left);
+
+        Assert.Equal(box, RectD.Union(box, box));
+        Assert.Equal(box, RectD.Intersect(box, box));
     }
 
     [Fact]

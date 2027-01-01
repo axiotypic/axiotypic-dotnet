@@ -148,12 +148,13 @@ A writer looks for the content of a value in this order:
 
 1. a formatter in its options, the last one added first
 2. content or a block, then `IContentSource` on the value
-3. text, or a number or date in the culture of the options
+3. the text from an `ICustomFormatter` in the `FormatProvider`, or else text, or a number or date in the culture of the
+   options
 4. `ToString()`, as a code block if it has several lines, so that columns stay in line
 
 A format for one value, such as `F2` in `{mean:F2}` or on a column, comes before all four if the value is an
-`IFormattable`. The caller chose it for that value, and a formatter covers a whole type. The
-[guide](../content/Guide.md#combine-a-format-a-formatter-and-a-culture) has the rules.
+`IFormattable` or a custom formatter uses the format. The caller chose it for that value, and a formatter covers a whole
+type. The [guide](../content/Guide.md#combine-a-format-a-formatter-and-a-culture) has the rules.
 
 It never lists the properties of an unknown type. That would need reflection, which does not work with trimming, and
 could print a value that nobody meant to show.
@@ -554,11 +555,18 @@ Accepting the plan settled the first seven of these choices. The last came later
 7. The family is `content`, the package is `Axiotypic.Content` and the writer is `ContentWriter`. The first idea was
    `ValueWriter`, but [`Axiotypic.Values`](../values/src/Axiotypic.Values/README.md) already uses "value" for validated
    types such as quantities.
-8. Content will ask the `FormatProvider` for an `ICustomFormatter`, as `string.Format` and `string.Create` do. It does
-   not yet. Support changes reports that have such a provider today, so it comes as a separate change. That change defines
-   its place in the order above, how its text is escaped and what a table says about rounding.
+8. Content asks the `FormatProvider` for an `ICustomFormatter`, as `string.Format` and `string.Create` do:
+   - **Its place.** A value with a format goes to it before any formatter, because the caller chose the format for that
+     value. A value without one goes to it after the formatters and the value's own content, in place of the usual text.
+     Content never goes to it, unless it is also an `IFormattable` with a format. A `null` value never does.
+   - **What `null` means.** The value has its usual text. `string.Format` does the same, but `string.Create` leaves the
+     value out. A report must not lose a number.
+   - **What it gets.** It gets the provider itself, because many custom formatters do nothing for any other object.
+   - **Escaping.** Its text is like any other string. It can hold what somebody else wrote, so direction marks in it show
+     as escapes.
+   - **Rounding.** A table has no note about its cells, because it cannot tell whether the text lost digits. A column with
+     a format has none either. The notes that a table writes itself never go to it.
 
-   `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string. An
-   `ICustomFormatter` can act on a format such as `F2`, and a formatter never gets a number that has one.
+   `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

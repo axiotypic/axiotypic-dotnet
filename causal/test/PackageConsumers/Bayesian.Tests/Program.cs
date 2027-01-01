@@ -16,7 +16,7 @@ var options = new NutsOptions(8128) { Chains = 4, Warmup = 500, Draws = 1000 };
 var result = comparison.SampleLogistic(prior, options);
 Console.WriteLine($"Seed {options.Seed}");
 
-var posterior = result.Posterior ?? throw new InvalidOperationException(Messages(result.Report));
+var posterior = result.Posterior;
 Check(result.Report.Passed, Messages(result.Report));
 var sampling = posterior.CheckSampling();
 Check(sampling.Passed, sampling.ToString());
@@ -54,12 +54,23 @@ Check(rows[2].Treated == "tutoring = 1" && rows[2].Control == "tutoring = 0", ro
 Check(rows[2].Target == "All 200 training rows, equally weighted", rows[2].Target);
 Console.WriteLine($"{rows[2].Interval} interval for {rows[2].Target}");
 
-// A predictor that the check cannot see leaves the model unverified, so nothing is sampled.
-var unverified = comparison.SampleLogistic(prior, options, additionalPredictor: 0.0);
-Check(unverified.Report.Result == ModelResult.Unverified, "The extra predictor is not in the report.");
-Check(unverified.Report.Diagnostics[^1].Code == ModelCode.UnverifiedInput, Messages(unverified.Report));
-Check(unverified.Posterior is null && unverified.Summary.Count == 0, "An unverified model has no draws.");
-Console.WriteLine($"Refused {unverified.Report.Diagnostics[^1].Code}");
+// A predictor that the check cannot see gives a separate report. The comparison and its fit keep the original check.
+var unverified = comparison.Plan.Report.WithUnverifiedInput("extra");
+Check(unverified.Result == ModelResult.Unverified, "The extra predictor is not in the report.");
+Check(unverified.Diagnostics[^1].Code == ModelCode.UnverifiedInput, Messages(unverified));
+Check(ReferenceEquals(result.Report, comparison.Plan.Report) && result.Report.Passed, "The fit must keep the original check.");
+Console.WriteLine($"Reported {unverified.Diagnostics[^1].Code}");
+
+// A canceled token stops the call before it samples.
+try
+{
+    comparison.SampleLogistic(prior, options, new CancellationToken(canceled: true));
+    Check(false, "A canceled call must not return a result.");
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine("Canceled before sampling");
+}
 
 static void Moment(string name, IReadOnlyList<double[]> chains, double expected)
 {

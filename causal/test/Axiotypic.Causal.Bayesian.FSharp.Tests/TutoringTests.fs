@@ -4,6 +4,7 @@
 module Axiotypic.Causal.Bayesian.FSharp.Tests.TutoringTests
 
 open System
+open System.Threading
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Causal
 open Axiotypic.Causal.Bayesian
@@ -35,23 +36,46 @@ let private comparisonForTutoring () =
 let private normal = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 
 [<Fact>]
-let ``An extra predictor prevents sampling without changing the original report`` () =
+let ``An unchecked predictor changes only its own report`` () =
     let comparison = comparisonForTutoring ()
     let report = comparison.Plan.Report
-    let result =
-        comparison.SampleLogistic(
-            normal,
-            NutsOptions(8128UL),
-            additionalPredictor = Expr.FromDouble 0.,
-            cancellationToken = TestContext.Current.CancellationToken
-        )
+    let unverified = report.WithUnverifiedInput "extra"
 
+    Assert.Equal(ModelResult.Unverified, unverified.Result)
+    let finding = Seq.last unverified.Diagnostics
+    Assert.Equal(ModelCode.UnverifiedInput, finding.Code)
+    Assert.Equal("extra", finding.SourceName)
+    Assert.Same(report, comparison.Plan.Report)
     Assert.True(report.Passed)
-    Assert.Equal(ModelResult.Unverified, result.Report.Result)
-    Assert.Equal(ModelCode.UnverifiedInput, (Seq.last result.Report.Diagnostics).Code)
-    Assert.Null(result.Posterior)
-    Assert.Empty(result.Summary)
-    Assert.Contains("additionalPredictor", sprintf "%O" result, StringComparison.Ordinal)
+
+[<Fact>]
+let ``A canceled token stops the fit whether or not the call names it`` () =
+    let comparison = comparisonForTutoring ()
+    let options = NutsOptions(8128UL)
+    let token = CancellationToken true
+    let calls: (unit -> LogisticResult) list =
+        [
+            fun () -> comparison.SampleLogistic(normal, options, token)
+            fun () -> comparison.SampleLogistic(normal, options, cancellationToken = token)
+        ]
+
+    for call in calls do
+        let error = Assert.Throws<OperationCanceledException>(fun () -> call () |> ignore)
+        Assert.Equal(token, error.CancellationToken)
+
+[<Fact>]
+[<Trait("Tier", "Slow")>]
+let ``A call without a token gives the same draws as a call with one`` () =
+    let comparison = comparisonForTutoring ()
+    let options = NutsOptions(8128UL, Chains = 1, Warmup = 20, Draws = 8)
+    let expected = comparison.SampleLogistic(normal, options, TestContext.Current.CancellationToken)
+
+    for result in
+        [
+            comparison.SampleLogistic(normal, options)
+            comparison.SampleLogistic(normal, options, Unchecked.defaultof<_>)
+        ] do
+        Assert.Equal<float>(expected.Posterior["difference"].Draws(), result.Posterior["difference"].Draws())
 
 [<Fact>]
 [<Trait("Tier", "Slow")>]
@@ -73,28 +97,26 @@ let ``The comparison keeps the two probabilities paired at each draw`` () =
     Assert.Equal(comparison.ControlLabel, result.Summary[2].Control)
     Assert.Contains("95% credible interval", sprintf "%O" result, StringComparison.Ordinal)
 
-    match result.Posterior with
-    | null -> failwith "Expected a posterior for the checked observation."
-    | posterior ->
-        Assert.Same(posterior.Sampler, result.SamplerDiagnostics)
-        Assert.Equal(options.Seed, posterior.Seed)
+    let posterior = result.Posterior
+    Assert.Same(posterior.Sampler, result.SamplerDiagnostics)
+    Assert.Equal(options.Seed, posterior.Seed)
 
-        for i = 0 to options.Draws - 1 do
-            let draw = posterior.GetDraw(0, i)
-            let control = draw["control"]
-            let treated = draw["treated"]
-            Assert.Equal(treated - control, draw["difference"], 1e-12)
+    for i = 0 to options.Draws - 1 do
+        let draw = posterior.GetDraw(0, i)
+        let control = draw["control"]
+        let treated = draw["treated"]
+        Assert.Equal(treated - control, draw["difference"], 1e-12)
 
-        let difference = posterior["difference"]
-        Assert.Equal(difference.Draws() |> Array.average, result.Summary[2].Value, 1e-12)
+    let difference = posterior["difference"]
+    Assert.Equal(difference.Draws() |> Array.average, result.Summary[2].Value, 1e-12)
 
-        // Interpolation puts the 2.5th percentile of eight draws 7 * 0.025 = 0.175 of the way from the first to the second.
-        let sorted = Array.sort (difference.Draws())
-        let row = difference.Summary(0, 0.95, TestContext.Current.CancellationToken)
-        Assert.Equal(sorted[0] + 0.175 * (sorted[1] - sorted[0]), row.Lower, 1e-12)
-        Assert.Equal(sorted[7] - 0.175 * (sorted[7] - sorted[6]), row.Upper, 1e-12)
-        Assert.Equal(row.Lower, result.Summary[2].Lower.Value, 1e-12)
-        Assert.Equal(row.Upper, result.Summary[2].Upper.Value, 1e-12)
-        Assert.Equal(Nullable 0.95, row.IntervalLevel)
-        Assert.Equal(Nullable SummaryInterval.Central, row.IntervalKind)
-        Assert.Equal(Nullable QuantileMethod.Linear, row.QuantileMethod)
+    // Interpolation puts the 2.5th percentile of eight draws 7 * 0.025 = 0.175 of the way from the first to the second.
+    let sorted = Array.sort (difference.Draws())
+    let row = difference.Summary(0, 0.95, TestContext.Current.CancellationToken)
+    Assert.Equal(sorted[0] + 0.175 * (sorted[1] - sorted[0]), row.Lower, 1e-12)
+    Assert.Equal(sorted[7] - 0.175 * (sorted[7] - sorted[6]), row.Upper, 1e-12)
+    Assert.Equal(row.Lower, result.Summary[2].Lower.Value, 1e-12)
+    Assert.Equal(row.Upper, result.Summary[2].Upper.Value, 1e-12)
+    Assert.Equal(Nullable 0.95, row.IntervalLevel)
+    Assert.Equal(Nullable SummaryInterval.Central, row.IntervalKind)
+    Assert.Equal(Nullable QuantileMethod.Linear, row.QuantileMethod)

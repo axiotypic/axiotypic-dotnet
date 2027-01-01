@@ -72,6 +72,11 @@ module Plots =
 
     let lineSeries (x: IReadOnlySeries<'X>) (y: IReadOnlySeries<'Y>) : Panel = Plots.Line(x, y)
 
+    let lineBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Panel =
+        ArgumentNullException.ThrowIfNull(x, nameof x)
+        ArgumentNullException.ThrowIfNull(y, nameof y)
+        Plots.Line(rows, x, y)
+
     let counts (values: IReadOnlySeries<'T>) : Panel = Plots.Counts values
 
     let countsArray (values: 'T array) : Panel = Plots.Counts<'T>(values)

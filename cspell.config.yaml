@@ -288,6 +288,7 @@ words:
   - flatnonzero
   - fontconfig
   - Forney
+  - Forsythe
   - Fournier
   - fprod
   - Freireich
@@ -295,6 +296,7 @@ words:
   - Fritsch
   - Frobenius
   - frombuffer
+  - fromjson
   - Fstat
   - ftol
   - fukaya
@@ -468,6 +470,7 @@ words:
   - lemire
   - Lentz
   - levenberg
+  - Levene
   - Lewandowski
   - Lewandowsky
   - lfilter
@@ -895,8 +898,10 @@ words:
   - toarray
   - tobytes
   - tocsr
+  - todate
   - toeplitz
   - tofile
+  - tonumber
   - treebank
   - treedepth
   - triang
