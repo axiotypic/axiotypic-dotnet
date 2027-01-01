@@ -166,9 +166,11 @@ public class FactoryTests
             Assert.Equal([1, 0, 2], table.Values<int>("count"));
         }
 
-        var bars = Assert.IsType<PairData<int, int>>(Plots.Bars(column, Column.Copy([1, 2, 3])).Layers[0].Data);
-        Assert.Equal("stage", bars.X.Name);
-        Assert.NotNull(bars.X.Categories);
+        // The last height is missing, because a category can have only one.
+        var bars = Plots.Bars(column, Column.FromNullable<int>([1, 2, null]));
+        var layout = Figure.Single(bars).Layout(TestContext.Current.CancellationToken);
+        Assert.Equal(["40", "10", "70"], layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text));
+        Assert.Equal("stage", Assert.IsType<PairData<int, int>>(bars.Layers[0].Data).X.Name);
     }
 
     [Fact]
