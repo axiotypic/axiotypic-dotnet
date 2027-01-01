@@ -243,6 +243,32 @@ let chances, inDraws = predict () // About 0.83 and 0.58, then the chance in sch
 uncertain it is. If the draws have weights, `Predict` uses them and `draws.Weights()` lists them. The mean is not a new
 observation: the spread of its draws leaves out the chance in each student's result.
 
+`PredictIntervals` gives the mean and two limits for each row, without keeping the draws of every row. You choose the
+level:
+
+```csharp
+var intervals = predictor.PredictIntervals(students, level: 0.9);
+for (var i = 0; i < intervals.RowCount; i++)
+{
+    Console.WriteLine($"{intervals.Means[i]:F2}, from {intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}");
+}
+```
+
+```fsharp
+let printIntervals (predictor: RegressionPredictor) (students: IReadOnlyDataFrame) =
+    let intervals = predictor.PredictIntervals(students, level = 0.9)
+
+    for i in 0 .. intervals.RowCount - 1 do
+        printfn $"{intervals.Means[i]:F2}, from {intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}"
+```
+
+These are credible intervals. Given the data, the model and its priors, the chance in each school lies between the limits
+with a probability of 90%. The limits are quantiles of the draws, with the rule of `Quantile` on the draws of a parameter.
+If all weights are equal, the predictor does not keep them, and it interpolates between draws as it does without weights.
+A predictor from a fit by maximum likelihood gives confidence intervals instead. [The two kinds
+differ](../site/guides/modeling/predict-from-a-saved-regression.qmd#show-how-uncertain-a-mean-is), and
+`intervals.Kind` says which one you have.
+
 The weights have a sum of 1. This function uses them to find the probability that the mean of a row is above a limit:
 
 ```csharp

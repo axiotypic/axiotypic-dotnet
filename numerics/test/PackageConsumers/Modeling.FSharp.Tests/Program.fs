@@ -251,3 +251,28 @@ inDraws
         (found.Length = expected.Length
          && Array.forall2 (fun mean value -> abs (mean - value) <= fitTolerance) found expected)
         ("Expected the draws " + list text expected + ", found " + list text found + "."))
+
+let checkIntervals label resource kind (expected: (float * float) array) (frame: ReadOnlyDataFrame) =
+    let intervals = (load label resource).PredictIntervals(frame, level = 0.9)
+    require (intervals.Kind = kind && intervals.RowCount = expected.Length) (label + ": the kind or the rows differ.")
+
+    expected
+    |> Array.iteri (fun row (lower, upper) ->
+        require
+            (abs (intervals.Lower[row] - lower) <= 10. * fitTolerance
+             && abs (intervals.Upper[row] - upper) <= 10. * fitTolerance)
+            (label + ": expected the limits " + list text [| lower; upper |] + "."))
+
+// At a level of 0.9 each tail has less weight than either draw, so the limits are the two draws.
+let drawLimits = inDraws |> Array.map (fun row -> Array.min row, Array.max row)
+students |> checkIntervals "intervals of the classes" "classes" IntervalKind.Credible drawLimits
+
+// The standard error of a log rate is one over the square root of the count, and 1.6448536 is the 95% point of the normal
+// distribution.
+let factor = exp (1.6448536269514722 / 3.)
+
+ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([| "b" |], name = "site"),
+    ReadOnlySeries.Create([| 2 |], name = "hours")
+)
+|> checkIntervals "intervals of the visits" "visits" IntervalKind.Confidence [| 6. / factor, 6. * factor |]

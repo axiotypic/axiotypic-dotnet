@@ -1,4 +1,7 @@
 #nullable enable
+Axiotypic.Statistics.Modeling.IntervalKind
+Axiotypic.Statistics.Modeling.IntervalKind.Confidence = 0 -> Axiotypic.Statistics.Modeling.IntervalKind
+Axiotypic.Statistics.Modeling.IntervalKind.Credible = 1 -> Axiotypic.Statistics.Modeling.IntervalKind
 Axiotypic.Statistics.Modeling.Plans.AnalysisKind
 Axiotypic.Statistics.Modeling.Plans.AnalysisKind.Exploratory = 1 -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
 Axiotypic.Statistics.Modeling.Plans.AnalysisKind.Planned = 0 -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
@@ -121,12 +124,24 @@ Axiotypic.Statistics.Modeling.PosteriorChecks.Divergences.get -> int
 Axiotypic.Statistics.Modeling.PosteriorChecks.IsModelProved.get -> bool
 Axiotypic.Statistics.Modeling.PosteriorChecks.RankNormalizedRHat.get -> double?
 Axiotypic.Statistics.Modeling.PosteriorChecks.TailEffectiveSampleSize.get -> double?
+Axiotypic.Statistics.Modeling.PredictedIntervals
+Axiotypic.Statistics.Modeling.PredictedIntervals.Kind.get -> Axiotypic.Statistics.Modeling.IntervalKind
+Axiotypic.Statistics.Modeling.PredictedIntervals.Level.get -> double
+Axiotypic.Statistics.Modeling.PredictedIntervals.Lower.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Modeling.PredictedIntervals.Means.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.Modeling.PredictedIntervals.RowCount.get -> int
+Axiotypic.Statistics.Modeling.PredictedIntervals.Scale.get -> Axiotypic.Statistics.Modeling.PredictionScale
+Axiotypic.Statistics.Modeling.PredictedIntervals.Upper.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Modeling.PredictionDraws
 Axiotypic.Statistics.Modeling.PredictionDraws.DrawCount.get -> int
 Axiotypic.Statistics.Modeling.PredictionDraws.Row(int row) -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.Modeling.PredictionDraws.RowCount.get -> int
 Axiotypic.Statistics.Modeling.PredictionDraws.Scale.get -> Axiotypic.Statistics.Modeling.PredictionScale
 Axiotypic.Statistics.Modeling.PredictionDraws.Weights() -> double[]!
+Axiotypic.Statistics.Modeling.PredictionOptions
+Axiotypic.Statistics.Modeling.PredictionOptions.PredictionOptions() -> void
+Axiotypic.Statistics.Modeling.PredictionOptions.Scale.get -> Axiotypic.Statistics.Modeling.PredictionScale?
+Axiotypic.Statistics.Modeling.PredictionOptions.Scale.init -> void
 Axiotypic.Statistics.Modeling.PredictorOptions.UseDoublePrecision.get -> bool
 Axiotypic.Statistics.Modeling.PredictorOptions.UseDoublePrecision.init -> void
 Axiotypic.Statistics.Modeling.PredictorSource
@@ -136,6 +151,7 @@ Axiotypic.Statistics.Modeling.RegressionPredictor.DrawCount.get -> int
 Axiotypic.Statistics.Modeling.RegressionPredictor.PosteriorChecks.get -> Axiotypic.Statistics.Modeling.PosteriorChecks?
 Axiotypic.Statistics.Modeling.RegressionPredictor.PredictDraws(Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> Axiotypic.Statistics.Modeling.PredictionDraws!
 Axiotypic.Statistics.Modeling.RegressionPredictor.PredictDraws(Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.Statistics.Modeling.PredictionScale scale) -> Axiotypic.Statistics.Modeling.PredictionDraws!
+Axiotypic.Statistics.Modeling.RegressionPredictor.PredictIntervals(Axiotypic.DataFrames.IReadOnlyDataFrame! data, double level, Axiotypic.Statistics.Modeling.PredictionOptions? options = null) -> Axiotypic.Statistics.Modeling.PredictedIntervals!
 Axiotypic.Statistics.Modeling.RegressionPredictor.Source.get -> Axiotypic.Statistics.Modeling.PredictorSource
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Classes.get -> Axiotypic.Statistics.Modeling.Tables.TableAxis!
