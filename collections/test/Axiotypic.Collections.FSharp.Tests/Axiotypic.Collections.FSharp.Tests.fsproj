@@ -4,6 +4,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="ArrayBuilderTests.fs" />
     <Compile Include="ReadOnlyKeyedValueCollectionTests.fs" />
   </ItemGroup>
   <ItemGroup>

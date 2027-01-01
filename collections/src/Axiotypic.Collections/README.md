@@ -318,9 +318,12 @@ Escape untrusted text before you display it in a terminal or log.
 ## Array builder
 
 The experimental `Axiotypic.Collections.Memory.ArrayBuilder<T>` can grow from a caller's span into pooled storage.
-Suppress `AXIOTYPIC001` to use it. F# reports warning 57 instead. Pass the builder by reference and dispose it once.
-C# cannot pass a `using` variable by reference. To share the builder with another method, declare an ordinary variable
-and call `Dispose` in a `finally` block.
+Suppress `AXIOTYPIC001` to use it. F# reports warning 57 instead. Dispose the builder once.
+
+To let another method change the builder, pass it with `ref`. C# does not allow that for a `using` variable, so declare
+an ordinary variable and call `Dispose` in a `finally` block. A method that only reads the builder can take it with
+`in`. Do not call `Add`, `AddRange`, `DrainToMemory` or `Dispose` through an `in` or `ref readonly` parameter. C# runs
+them on a copy, and two copies can return the same rented array to the pool.
 
 ```csharp
 #pragma warning disable AXIOTYPIC001 // The builder stays in this method.
@@ -357,7 +360,8 @@ Each way to read the items has one rule, whatever storage the builder uses:
 | `DrainToMemory()` | The items themselves. The builder is left empty. | As long as you keep it |
 
 `DrainToMemory()` passes on an array that the builder allocated without copying it. It has to copy a rented array or a
-caller's span. No member returns memory over a rented array.
+caller's span. No member returns memory over a rented array. Call it on the builder's own variable or on a `ref`
+parameter. Through an `in` or `ref readonly` parameter, use `ToMemory()`.
 
 `AddRange` takes an array, a span or any other sequence. A span can be part of the builder's own storage, as in
 `builder.AddRange(builder.WrittenSpan)`. A null array or sequence throws `ArgumentNullException`. C# converts a null
@@ -371,6 +375,7 @@ The builder clears pooled arrays that contain references. It does not erase byte
 | --- | --- |
 | `Buffer` | `WrittenSpan` |
 | `BufferAllocated` | Removed. To see whether the items are still in your span, use `builder.WrittenSpan.Overlaps(span)`. |
-| `ToMemory()` or `ToReadOnlyMemory()` on the last use of a builder | `DrainToMemory()`, which avoids a copy |
+| `ToMemory()` or `ToReadOnlyMemory()` on the last use of a local builder or a `ref` parameter | `DrainToMemory()`, which avoids a copy |
+| `ToMemory()` or `ToReadOnlyMemory()` on an `in` or `ref readonly` parameter | No change. Do not use `DrainToMemory()` there. |
 | `ToMemory()` to edit the builder's items | No replacement. It now always copies, so edits no longer reach the builder. |
 | The static class `ArrayBuilder` | Removed. It had no public members. |

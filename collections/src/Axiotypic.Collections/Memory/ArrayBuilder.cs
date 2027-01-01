@@ -18,7 +18,8 @@ namespace Axiotypic.Collections.Memory;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Pass the builder by reference and dispose it once. A copy can return the same rented array twice.
+/// Pass the builder with <c>ref</c> and dispose it once. A copy can return the same rented array twice. C# makes a copy
+/// when you call a method that changes the builder through an <c>in</c> or <c>ref readonly</c> parameter.
 /// The builder clears arrays that contain references before it returns them. It does not erase other data.
 /// </para>
 /// <para>
@@ -133,6 +134,8 @@ public ref struct ArrayBuilder<T>
     /// </summary>
     /// <remarks>If enumeration throws, the builder keeps the items already added.</remarks>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="items"/> is null.</exception>
+    // ArraySegment<T> is a sequence and also converts to a span. Prefer the span, so that the call is not ambiguous.
+    [OverloadResolutionPriority(-1)]
     public void AddRange(IEnumerable<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -162,6 +165,18 @@ public ref struct ArrayBuilder<T>
     public void AddRange(T[] items)
     {
         // Without this overload, C# would convert a null array to an empty span and add nothing.
+        ArgumentNullException.ThrowIfNull(items);
+        AddRange(new ReadOnlySpan<T>(items));
+    }
+
+    /// <summary>
+    /// Copies every item in an array of a more derived type, resizing the backing array at most once.
+    /// </summary>
+    /// <typeparam name="TItem">The type of the items, such as <see cref="string"/> for a builder of objects.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    public void AddRange<TItem>(TItem[] items) where TItem : class?, T
+    {
+        // C# prefers the span to T[] for such an array, so this overload also keeps the check for null.
         ArgumentNullException.ThrowIfNull(items);
         AddRange(new ReadOnlySpan<T>(items));
     }
@@ -255,6 +270,11 @@ public ref struct ArrayBuilder<T>
     /// An array that the builder allocated changes hands without a copy, and can be longer than the result. Items in a
     /// rented array or a caller's span are copied, and a rented array goes back to the pool. Afterward the builder has
     /// no capacity. If you add items again, it allocates or rents a new array as it did before.
+    /// <para>
+    /// Call this on the builder's own variable or on a <c>ref</c> parameter. Through an <c>in</c> or
+    /// <c>ref readonly</c> parameter, C# drains a copy. The original then still uses the same array, and can return a
+    /// rented one a second time. Use <see cref="ToMemory"/> there.
+    /// </para>
     /// </remarks>
     public Memory<T> DrainToMemory()
     {

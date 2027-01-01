@@ -179,6 +179,13 @@ public class ArrayBuilderTests
             builder.AddRange(items);
         }
 
+        static void AddDerivedArray()
+        {
+            using var builder = new ArrayBuilder<object>();
+            string[] items = null!;
+            builder.AddRange(items);
+        }
+
         static void AddSequence()
         {
             using var builder = new ArrayBuilder<int>();
@@ -188,6 +195,7 @@ public class ArrayBuilderTests
 
         _ = Assert.Throws<ArgumentNullException>("items", Act);
         _ = Assert.Throws<ArgumentNullException>("items", AddArray);
+        _ = Assert.Throws<ArgumentNullException>("items", AddDerivedArray);
         _ = Assert.Throws<ArgumentNullException>("items", AddSequence);
     }
 
@@ -410,8 +418,27 @@ public class ArrayBuilderTests
         builder.AddRange([]);
         builder.AddRange(array.Where(item => item > 1));
         builder.AddRange(items: array);
+        builder.AddRange(new ArraySegment<int>(array, 1, 1));
 
-        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 2, 1, 2], builder.ToArray());
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 2, 1, 2, 2], builder.ToArray());
+    }
+
+    [Fact]
+    public void AddRange_AcceptsItemsOfAMoreDerivedType()
+    {
+        using var builder = new ArrayBuilder<object>(capacity: 1);
+        string[] array = ["a", "b"];
+        List<string> list = ["c"];
+        var next = "d";
+
+        builder.AddRange(array);
+        builder.AddRange(list);
+        builder.AddRange([next, "e"]);
+        builder.AddRange([next, 1]);
+        builder.AddRange(array.AsSpan());
+        builder.AddRange(new ArraySegment<string>(array, 1, 1));
+
+        Assert.Equal(["a", "b", "c", "d", "e", "d", 1, "a", "b", "b"], builder.ToArray());
     }
 
     [Fact]
