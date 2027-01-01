@@ -93,6 +93,8 @@ the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes
 | --- | --- |
 | Transient | The item is attempted up to `MaxAttempts` times (5). The delays between attempts are random, up to `RetryDelay` (1 second) at first and doubling to `MaxRetryDelay` (30 seconds). If the item still fails, the feed delivers the whole batch again, usually within 15 seconds. |
 | Permanent | The item is stored in the quarantine container, then skipped. |
+| An `AggregateException` with one or more causes, all permanent | The default classifier treats it as permanent. The item is quarantined. |
+| An empty `AggregateException` or one with any transient or unknown cause | The default classifier treats it as transient. The item is retried. |
 | A document without a usable `id` | It is stored in the quarantine container without an attempt to process it. |
 | The quarantine record cannot be stored | The feed delivers the whole batch again. |
 
@@ -101,10 +103,33 @@ Throw `ChangeFeedItemException.Permanent` or `ChangeFeedItemException.Transient`
 a `JsonException`, or that has no type discriminator where the type needs one. Anything else that a constructor or
 converter throws is left as it is, because it can be temporary or a mistake in the type.
 
-For other exceptions, `ChangeFeedFailureClassifier` treats a `CosmosException` with status 400, 413 or 415 as permanent,
-and everything else as transient. That includes a `JsonException`, which can come from the response of a system
-that you call. To change this, register an `IChangeFeedFailureClassifier` as a singleton, either for every processor
-or with the processor name as its key.
+`ChangeFeedFailureClassifier` follows ordinary wrappers to their inner exception. It honors a `ChangeFeedItemException`
+even when that exception wraps an aggregate. It treats a `CosmosException` with status 400, 413 or 415 as permanent.
+It retries unknown failures, including a `JsonException`, which can come from the response of a system that you call.
+
+The aggregate rules in the table apply at every level, including inside a wrapper. Up to version 0.27.0, the default
+classifier checked only the first cause. If an aggregate contains a permanent failure and a timeout, the processor now
+retries the item in either order. An empty nested aggregate also makes the whole failure transient.
+
+To use a different policy, register an `IChangeFeedFailureClassifier` as a singleton. For example, to retry every
+`AggregateException` that `orders-search` throws directly, register a classifier with the processor name as its key.
+
+```csharp
+builder.Services.AddKeyedSingleton<IChangeFeedFailureClassifier, OrderFailureClassifier>("orders-search");
+
+public sealed class OrderFailureClassifier : ChangeFeedFailureClassifier
+{
+    public override ChangeFeedItemFailureKind Classify(Exception exception)
+    {
+        return exception is AggregateException
+            ? ChangeFeedItemFailureKind.Transient
+            : base.Classify(exception);
+    }
+}
+```
+
+Use `builder.Services.AddSingleton<IChangeFeedFailureClassifier, OrderFailureClassifier>()` to apply the policy to
+every processor without its own classifier.
 
 A transient failure that lasts holds up the items after it. Alert on `batches.failed` and `estimated_pending_items`.
 
