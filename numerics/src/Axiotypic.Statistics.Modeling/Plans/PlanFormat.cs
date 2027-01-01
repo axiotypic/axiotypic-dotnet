@@ -23,6 +23,9 @@ internal static class PlanFormat
 
     private static readonly SavedFormat s_populationFormat = new("axiotypic.analysis-plan", 3);
 
+    // Only a method with code of its own needs this version, so an earlier library can still read every other plan.
+    private static readonly SavedFormat s_codeFormat = new("axiotypic.analysis-plan", 4);
+
     // The same bytes on every system, so the line ends do not depend on it.
     public static JsonWriterOptions Options { get; } = SavedJson.Options with { Indented = true, IndentSize = 2, NewLine = "\n" };
 
@@ -127,7 +130,7 @@ internal static class PlanFormat
     {
         var formula = plan.Description;
         writer.WriteStartObject();
-        (plan.Population is null ? s_format : s_populationFormat).Write(writer);
+        (HasCode(plan) ? s_codeFormat : plan.Population is null ? s_format : s_populationFormat).Write(writer);
         writer.WriteString("id", plan.Id);
 
         writer.WriteStartObject("response");
@@ -269,6 +272,15 @@ internal static class PlanFormat
             }
 
             writer.WriteEndObject();
+            if (method.Code is { } code)
+            {
+                writer.WriteStartObject("code");
+                writer.WriteString("source", code.Source);
+                writer.WriteString("revision", code.Revision);
+                writer.WriteString("entryPoint", code.EntryPoint);
+                writer.WriteEndObject();
+            }
+
             if (method.Streams is { } streams)
             {
                 writer.WriteStartObject("streams");
@@ -320,7 +332,7 @@ internal static class PlanFormat
     /// <summary>Reads a plan from its JSON object, which can be a part of another file.</summary>
     public static AnalysisPlan Read(SavedField root, SavedFileLimits limits)
     {
-        var version = s_populationFormat.Check(root);
+        var version = s_codeFormat.Check(root);
         if (version == 1)
         {
             root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands");
@@ -363,13 +375,19 @@ internal static class PlanFormat
             return plan;
         }
 
+        var methodsField = root.Required("methods");
         var methodIds = new HashSet<string>(StringComparer.Ordinal);
-        plan = plan.WithChecked(root.Required("methods").Items(item =>
+        plan = plan.WithChecked(methodsField.Items(item =>
         {
-            var method = ReadMethod(item);
+            var method = ReadMethod(item, canHaveCode: version == 4);
             return Valid(item, () => AnalysisPlan.CheckMethod(method, methodIds.Add(method.Id), ids.Contains));
         }));
-        if (version == 3)
+        if (version == 4 && !HasCode(plan))
+        {
+            throw methodsField.Invalid("a method with code of its own, or version 2 or 3 of the format");
+        }
+
+        if (version == 3 || root.Optional("population") is not null)
         {
             var field = root.Required("population");
             var population = ReadPopulation(field, plan.Description);
@@ -378,6 +396,8 @@ internal static class PlanFormat
 
         return plan;
     }
+
+    private static bool HasCode(AnalysisPlan plan) => plan.Methods.Any(method => method.Code is not null);
 
     private static PopulationTarget ReadPopulation(SavedField field, PlanFormula formula)
     {
@@ -505,9 +525,10 @@ internal static class PlanFormat
         return profile;
     }
 
-    private static MethodSpec ReadMethod(SavedField field)
+    private static MethodSpec ReadMethod(SavedField field, bool canHaveCode)
     {
-        field.CheckObject("id", "kind", "version", "estimands", "settings", "streams");
+        string[] names = ["id", "kind", "version", "estimands", "settings", "streams"];
+        field.CheckObject(canHaveCode ? [.. names, "code"] : names);
         var (id, kind) = (field.Required("id").NonblankText(), field.Required("kind").NonblankText());
         var version = field.Required("version").Integer<int>();
         var estimands = field.Required("estimands").Items(item => item.NonblankText());
@@ -519,6 +540,14 @@ internal static class PlanFormat
         }
 
         var method = Valid(field, () => MethodSpec.Create(id, kind, version, estimands).WithSettings(settings));
+        if (field.Optional("code") is { } codeField)
+        {
+            codeField.CheckObject("source", "revision", "entryPoint");
+            var (source, revision, entryPoint) = (codeField.Required("source").NonblankText(), codeField.Required("revision").NonblankText(),
+                codeField.Required("entryPoint").NonblankText());
+            method = Valid(codeField, () => method.WithCode(MethodCode.Create(source, revision, entryPoint)));
+        }
+
         if (field.Optional("streams") is not { } streams)
         {
             return method;

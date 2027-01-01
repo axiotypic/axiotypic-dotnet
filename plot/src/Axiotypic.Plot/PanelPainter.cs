@@ -151,34 +151,46 @@ internal static partial class PanelPainter
         foreach (var layer in panel.Layers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var color = Color(layer, theme);
-            if (color.A == 0)
-            {
-                continue;
-            }
 
-            if (layer.Kind == MarkKind.Text)
-            {
-                drawTexts(builder, layer.Key, color);
-            }
-            else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
-            {
-                var vertical = layer.Kind == MarkKind.RuleX;
-                var scale = vertical ? x : y;
-                if (scale is not null && scale.Place(layer.Channels[0], 0, out var position) == 0)
-                {
-                    var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
-                    var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
-                    builder.DrawLine(from, to, Stroke(layer, color));
-                }
-            }
-            else if (x is not null && y is not null)
-            {
-                Paint(builder, layer, area, x, y, color, style, cancellationToken);
-            }
+            // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout. A layer can
+            // have any key, also that of a panel. A panel has no slash in its key, so the two names always differ.
+            var marks = new PictureBuilder(size);
+            PaintLayer(marks, layer, area, x, y, style, drawTexts, cancellationToken);
+            builder.DrawPart(marks.Build(), $"{panel.Key}/{layer.Key}");
         }
 
         return builder;
+    }
+
+    private static void PaintLayer(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale? x, PlotScale? y, FigureStyle style,
+        Action<PictureBuilder, string, Rgba32> drawTexts, CancellationToken cancellationToken)
+    {
+        var color = Color(layer, style.Theme);
+        if (color.A == 0)
+        {
+            return;
+        }
+
+        if (layer.Kind == MarkKind.Text)
+        {
+            drawTexts(builder, layer.Key, color);
+        }
+        else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
+        {
+            var vertical = layer.Kind == MarkKind.RuleX;
+            var scale = vertical ? x : y;
+            if (scale is not null && scale.Place(layer.Channels[0], 0, out var position) == 0)
+            {
+                var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
+                var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
+                builder.DrawLine(from, to, Stroke(layer, color));
+            }
+        }
+        else if (x is not null && y is not null)
+        {
+            Paint(builder, layer, area, x, y, color, style, cancellationToken);
+        }
     }
 
     public static MarkerShape Shape(PreparedLayer layer) => Shape(layer.Style, layer.Look);

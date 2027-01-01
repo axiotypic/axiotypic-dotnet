@@ -307,6 +307,12 @@ let decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.Pre
 near "class accuracy" 0.5 decisions.Accuracy
 near "B predicted as A" 1. (float (decisions.GetCount("B", "A")))
 
+// One model for each class gives the same shares, and they already add up to 1.
+let oneVersusRest = Classifiers.OneVersusRest(classes, Classifiers.PositiveShare()).Fit(classRows, observed)
+near "one versus rest" 0.25 (Seq.last (oneVersusRest.PredictProbabilities classRows))
+near "log odds of one class" (-log 3.) (Seq.last (oneVersusRest.PredictLogOdds classRows))
+near "separate models" 0.5 (Array.head (oneVersusRest.Models[0].PredictProbabilities classRows))
+
 // Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
 let folds =
     Validation.CrossValidate(

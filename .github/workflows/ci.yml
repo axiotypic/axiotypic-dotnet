@@ -4,10 +4,15 @@ name: CI
 # The merge queue repeats the checks of a pull request on top of main and the pull requests ahead of it. Pull requests
 # from forks run without secrets and with a read-only token.
 
+# A draft runs only the Ubuntu x64 build, with the analyzers, so that drafts leave the runners to the merge queue. The
+# rules for main require checks that a draft never reports, so it cannot merge before the full run.
+
 # This does not run on main, because main moves to a commit that the merge queue has already checked. full.yml runs
 # every test each night.
 on:
   pull_request:
+    # Marking a draft as ready starts the checks that it skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
 
@@ -55,8 +60,9 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Share one solution filter across all five builds. The sample tests get a filter of their own, which is empty if
-      # the change affects none of them. The command itself writes the families to run from a clean checkout.
+      # Share one solution filter across all five builds. The sample tests get two parts, each with a filter of its own.
+      # A part that the change does not affect is left out, and with no parts the output is empty. The command itself
+      # writes the families to run from a clean checkout.
       - name: Select test projects and sample families
         id: select
         if: steps.compare.outputs.prose-only != 'true'
@@ -65,8 +71,12 @@ jobs:
             select-tests artifacts/tests.slnf --since HEAD^1
           tests=$(jq -ce '.solution.projects |= map(select(endswith(".Samples.Tests.csproj") | not))' \
             artifacts/tests.slnf)
-          samples=$(jq -c '.solution.projects |= map(select(endswith(".Samples.Tests.csproj")))
-            | select(.solution.projects != [])' artifacts/tests.slnf)
+          samples=$(jq -c '. as $filter
+            | [.solution.projects[] | select(endswith(".Samples.Tests.csproj"))]
+            | group_by(startswith("bayesian/"))
+            | map({part: (if .[0] | startswith("bayesian/") then "bayesian" else "other" end),
+                   tests: (. as $part | $filter | .solution.projects = $part | @json)})
+            | select(. != [])' artifacts/tests.slnf)
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
           echo "sample-tests=$samples" >> "$GITHUB_OUTPUT"
 
@@ -78,18 +88,28 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       runner: ubuntu-26.04
-      analyzers: false
+      # On a draft, no other build runs them.
+      analyzers: ${{ github.event.pull_request.draft == true }}
       tests: ${{ needs.changes.outputs.tests }}
-      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+      test-filter: >-
+        --filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
 
-  # These publish and run every sample program, which takes too long to repeat in all five builds. A manual run skips
-  # this job, because its builds run every test. full.yml runs the sample tests on every runner and without SIMD.
+  # These publish and run every sample program, which takes too long to repeat in all five builds. The Bayesian samples
+  # take about as long as all the others, so they have a job of their own. A manual run skips these jobs, because its
+  # builds run every test. full.yml runs the sample tests on every runner and without SIMD.
   sample-tests:
-    name: sample tests
+    name: sample tests (${{ matrix.part }})
     needs: changes
-    if: needs.changes.outputs.sample-tests != ''
+    if: github.event.pull_request.draft != true && needs.changes.outputs.sample-tests != ''
     runs-on: ubuntu-26.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.sample-tests) }}
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -105,12 +125,12 @@ jobs:
       # Keep the path relative to the solution the same as in the job that wrote the filter.
       - name: Write the test filter
         env:
-          TESTS: ${{ needs.changes.outputs.sample-tests }}
+          TESTS: ${{ matrix.tests }}
         run: |
           mkdir -p artifacts
           printf '%s\n' "$TESTS" > artifacts/samples.slnf
 
-      # Only this job analyzes the C# programs. The Ubuntu Arm64 build analyzes the libraries and the tests.
+      # Only these jobs analyze the C# programs. The Ubuntu Arm64 build analyzes the libraries and the tests.
       - name: Build the tests and publish the programs
         run: dotnet build artifacts/samples.slnf --configuration Release -p:RunAnalyzers=false -p:AnalyzeSamples=true
 
@@ -122,7 +142,8 @@ jobs:
   samples:
     needs: changes
     if: >-
-      ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' && needs.changes.outputs.samples != '[]' }}
+      ${{ !cancelled() && github.event.pull_request.draft != true
+      && needs.changes.outputs.prose-only != 'true' && needs.changes.outputs.samples != '[]' }}
     uses: ./.github/workflows/samples.yml
     with:
       families: ${{ needs.changes.outputs.samples }}
@@ -130,7 +151,8 @@ jobs:
   ubuntu:
     name: build (ubuntu-26.04) / build
     needs: [changes, linux-x64, sample-tests, samples]
-    if: ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' }}
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.draft != true && needs.changes.outputs.prose-only != 'true' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     steps:
@@ -152,8 +174,9 @@ jobs:
 
   build:
     needs: changes
-    # A skipped or failed comparison leaves the filter empty. Run everything unless the run was canceled.
-    if: ${{ !cancelled() }}
+    # A skipped or failed comparison leaves the filter empty. Run everything unless this is a draft or the run was
+    # canceled.
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     strategy:
       fail-fast: false
       matrix:
@@ -162,30 +185,38 @@ jobs:
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
-    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64, and alone runs the published posteriors,
-    # which take seven to eight minutes of processor time. Keep the runner as the only matrix value because
-    # the rules for main name each check.
+    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. It alone runs the published posteriors,
+    # which take about eight minutes of processor time, and ItemCheckSimulationTests and ItemFitSimulationTests, which
+    # take about nine together. Keep the runner as the only matrix value because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
       tests: ${{ needs.changes.outputs.tests }}
       test-filter: >-
         ${{ matrix.runner != 'windows-11-vs2026-arm'
-        && '--filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests' || '' }}
+        && '--filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests' || '' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
-  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors, which take several minutes
-  # without SIMD. full.yml runs them on every runner and without SIMD, each night and before a release.
+  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors,
+  # ItemCheckSimulationTests and ItemFitSimulationTests, as the other builds do, except Windows Arm64. full.yml runs
+  # them on every runner and without SIMD, each night and before a release.
   scalar:
     needs: changes
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     uses: ./.github/workflows/build.yml
     with:
       runner: ubuntu-26.04-arm
       hardware-intrinsics: false
       analyzers: false
       tests: ${{ needs.changes.outputs.tests }}
-      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+      test-filter: >-
+        --filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}

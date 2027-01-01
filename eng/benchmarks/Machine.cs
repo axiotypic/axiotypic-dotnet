@@ -9,48 +9,48 @@ using System.Runtime.Intrinsics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Win32;
 
-namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
+namespace Axiotypic.Benchmarking;
 
 /// <summary>
 /// The first row of a file of results: what can explain a difference between two files. It leaves out the names of the
 /// computer and the user, because the results are public. Library is the last commit that changed the source of a
-/// library, and says whether there are later edits. Inputs is a hash of the data and of both declarations of the models.
-/// Settings and Harness, a hash of the code that runs and times the fits, keep results of different methods apart.
+/// library, and says whether there are later edits. Inputs is a hash of the data and of what is calculated from it.
+/// Settings and Harness, a hash of the code that runs and times the work, keep results of different methods apart.
 /// Python, Packages and Blas are empty when only Axiotypic ran.
 /// </summary>
 internal sealed record Machine(string Processor, int LogicalProcessors, int VectorBits, string OS, string Architecture,
     string DotNet, string Python, string Packages, string Blas, string Library, string Inputs,
     string Settings, string Harness, int Repeats)
 {
-    /// <summary>Whether the library that this program uses was built without optimization.</summary>
-    internal static bool IsDebugBuild =>
-        typeof(NutsOptions).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true;
+    /// <summary>Whether a library was built without optimization.</summary>
+    internal static bool IsDebugBuild(Assembly library) =>
+        library.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true;
 
-    internal static Machine Read(string directory, string data, int repeats, bool python)
+    /// <param name="directory">The directory of the program, inside the repository.</param>
+    /// <param name="python">The versions that the Python side reports, or null when only Axiotypic runs.</param>
+    /// <param name="inputs">A hash of the data and of what is calculated from it.</param>
+    /// <param name="settings">The settings of the calculations.</param>
+    /// <param name="harness">A hash of the code that runs and times them.</param>
+    /// <param name="repeats">How often each measurement is repeated.</param>
+    internal static Machine Read(string directory, JsonElement? python, string inputs, string settings, string harness, int repeats)
     {
-        var about = python
-            ? JsonElement.Parse(Output(PythonScript.Python(directory), Path.Combine(directory, "fit.py"), "about")
-                ?? throw new InvalidOperationException("The Python environment does not work. Run 'uv sync --locked'."))
-            : (JsonElement?)null;
-        string About(string name) => about?.GetProperty(name).GetString() ?? "";
+        string About(string name) => python?.GetProperty(name).GetString() ?? "";
         return new(Name(), Environment.ProcessorCount,
             Vector512.IsHardwareAccelerated ? 512 : Vector256.IsHardwareAccelerated ? 256 : 128,
             RuntimeInformation.OSDescription, RuntimeInformation.ProcessArchitecture.ToString(),
             RuntimeInformation.FrameworkDescription, About("python"), About("packages"), About("blas"), Commit(directory),
-            Hash(directory, data, "Models.cs", "models.py"), DescribeSettings(),
-            Hash(directory, "", "Study.cs", "Engines.cs", "Timing.cs", "Scoring.cs", "fit.py"), repeats);
+            inputs, settings, harness, repeats);
     }
 
-    /// <summary>Installs the locked Python packages, which takes no time when they are already there.</summary>
-    internal static void InstallPython(string directory)
+    /// <summary>The first row of a file of results.</summary>
+    internal JsonObject ToRow()
     {
-        if (Output("uv", "sync", "--locked", "--project", directory) is null)
-        {
-            throw new InvalidOperationException(
-                "'uv sync --locked' failed. Install uv from https://docs.astral.sh/uv/, or run the command to see why.");
-        }
+        var row = JsonSerializer.SerializeToNode(this, JsonSerializerOptions.Web)!.AsObject();
+        row.Insert(0, "kind", "machine");
+        return row;
     }
 
     internal static string Name()
@@ -80,16 +80,8 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
             : $"{commit} with edits";
     }
 
-    // For each part that samples: warmup, draws and target acceptance, once if every engine has the same.
-    private static string DescribeSettings() => string.Join("; ", Study.Parts[2..].Select(part =>
-    {
-        var settings = Study.Engines.Select(engine => Study.SettingsFor(part, engine)).ToArray();
-        var text = settings.Select(s => FormattableString.Invariant($"{s.Warmup}/{s.Draws}/{s.Target}")).ToArray();
-        return $"{part} " + (settings.Distinct().Count() == 1 ? text[0]
-            : string.Join(", ", Study.Engines.Zip(text, (engine, t) => $"{engine} {t}")));
-    }));
-
-    private static string Hash(string directory, string data, params string[] files)
+    /// <summary>A short hash of some text and of files, whose paths are relative to the directory.</summary>
+    internal static string Hash(string directory, string data, params string[] files)
     {
         // Git can check out text with either line ending.
         var inputs = data + string.Concat(files.Select(name =>
@@ -97,7 +89,7 @@ internal sealed record Machine(string Processor, int LogicalProcessors, int Vect
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(inputs)))[..12];
     }
 
-    // Returns null when the program is missing or fails.
+    /// <summary>The output of a program, or null when it is missing or fails.</summary>
     internal static string? Output(string program, params string[] arguments)
     {
         var info = new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, UseShellExecute = false };
