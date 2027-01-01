@@ -189,7 +189,12 @@ public abstract class ContentWriter : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
     /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     /// <exception cref="FormatException">The composite format is invalid.</exception>
-    public void WriteHeadingFormat(int level, FormattableString text) => WriteHeading(level, Options.Format(text));
+    public void WriteHeadingFormat(int level, FormattableString text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ThrowIfDisposed(); // Before the format, which can run the caller's code.
+        WriteHeading(level, Options.Format(text));
+    }
 
     /// <summary>
     /// Writes a block as it is. A heading keeps its level, as one from <c>WriteHeading</c> does. To nest the headings of a value

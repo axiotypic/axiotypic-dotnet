@@ -112,8 +112,29 @@ public sealed class InterpolationTests
         Assert.Throws<ArgumentNullException>("text", () => page.WriteHeadingFormat(1, null!));
         Assert.Throws<ArgumentOutOfRangeException>("level", () => page.WriteHeadingFormat(0, $"a"));
         Assert.Throws<ArgumentOutOfRangeException>("level", () => page.WriteHeadingFormat(7, $"a"));
+    }
+
+    /// <summary>A formatter and <c>ToString</c> are the caller's code, which must not run for a document that has ended.</summary>
+    [Fact]
+    public void AWriterThatHasEndedRefusesAFormatWithoutReadingItsValues()
+    {
+        var calls = 0;
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<Version>((_, _) =>
+            {
+                calls++;
+                throw new InvalidOperationException("The value was read.");
+            }),
+        };
+        var page = new TextContentWriter(TextWriter.Null, options);
         page.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => page.WriteHeadingFormat(1, $"a"));
+        FormattableString text = $"{new Version(1, 2)}";
+
+        Assert.Throws<ObjectDisposedException>(() => page.WriteFormat(text));
+        Assert.Throws<ObjectDisposedException>(() => page.WriteLineFormat(text));
+        Assert.Throws<ObjectDisposedException>(() => page.WriteHeadingFormat(1, text));
+        Assert.Equal(0, calls);
     }
 
     private static string Markdown(Action<ContentWriter> write, ContentOptions? options = null) =>

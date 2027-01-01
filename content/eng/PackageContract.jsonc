@@ -16,10 +16,10 @@
   "browserConsumers": ["Writing.Tests"],
 
   // Neither a block nor RichText knows the culture, so a number in the text of one must not compile. A method with Format in
-  // its name needs the values, so a string that C# makes first must not compile there either.
+  // its name needs the values, so a string that C# makes first must not compile there either. The patterns leave out quotation marks, which differ between the languages of the compiler.
   "failingBuilds": [
     { "consumer": "Writing.Tests", "property": "CheckBlockNumber", "error": "error CS0619:.*Use options\\.Text" },
-    { "consumer": "Writing.Tests", "property": "CheckTextNumber", "error": "error CS0619:.*'RichText\\.AppendFormatted.*Use options\\.Text" },
-    { "consumer": "Writing.Tests", "property": "CheckChosenText", "error": "error CS1503:.*'string'.*'System\\.FormattableString'" }
+    { "consumer": "Writing.Tests", "property": "CheckTextNumber", "error": "error CS0619:.*\\bRichText\\.AppendFormatted.*Use options\\.Text" },
+    { "consumer": "Writing.Tests", "property": "CheckChosenText", "error": "error CS1503:.*\\bstring\\b.*System\\.FormattableString" }
   ]
 }

@@ -96,10 +96,16 @@ public sealed record ContentOptions
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
     /// <returns>The text.</returns>
     /// <remarks>
-    /// Use this where a method takes any value or a string, such as <see cref="HtmlContentWriter.Render"/>. C# makes
-    /// <c>$"..." + "..."</c> and <c>known ? $"..." : "..."</c> into a plain string first, and this method then cannot bring back
-    /// the styles or the culture. So call it for each interpolated string. <see cref="Format"/> refuses such a string when you
-    /// build the program.
+    /// <para>
+    /// Use this where a method takes any value, such as <see cref="HtmlContentWriter.Render"/>, and pass the result as it is.
+    /// Where a method needs a string, such as the heading of a <see cref="ContentColumn{TRow}"/>, add <c>.ToString()</c>. That
+    /// keeps the culture of the numbers but drops styles and links.
+    /// </para>
+    /// <para>
+    /// C# makes <c>$"..." + "..."</c> and <c>known ? $"..." : "..."</c> into a plain string first, and this method then cannot
+    /// bring back the styles or the culture. So call it for each interpolated string. <see cref="Format"/> refuses such a string
+    /// when you build the program.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     public RichText Text([InterpolatedStringHandlerArgument("")] OptionsTextHandler text) => text.ToText();
@@ -110,9 +116,15 @@ public sealed record ContentOptions
     /// <returns>The text.</returns>
     /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     /// <remarks>
-    /// Use this where a method takes any value or a string, such as <see cref="HtmlContentWriter.Render"/>. A writer has
-    /// <see cref="ContentWriter.WriteFormat"/>, <see cref="ContentWriter.WriteLineFormat"/> and
+    /// <para>
+    /// Use this where a method takes any value, such as <see cref="HtmlContentWriter.Render"/>, and pass the result as it is.
+    /// Where a method needs a string, such as the heading of a <see cref="ContentColumn{TRow}"/>, add <c>.ToString()</c>. That
+    /// keeps the culture of the numbers but drops styles and links.
+    /// </para>
+    /// <para>
+    /// A writer has <see cref="ContentWriter.WriteFormat"/>, <see cref="ContentWriter.WriteLineFormat"/> and
     /// <see cref="ContentWriter.WriteHeadingFormat"/>, which do the same with its own options.
+    /// </para>
     /// </remarks>
     /// <exception cref="FormatException">The format of the string is not valid. A compiler never makes such a string.</exception>
     public RichText Format(FormattableString text)
