@@ -36,9 +36,12 @@ public class CausalCasesTests
         AssertFault(@case.Obstacle, analysis.Obstacle, graph);
         Assert.Equal(@case.Obstacle is null, analysis.HasAnswer);
         Assert.True(analysis.HasAllPredictions);
-        Assert.Equal(
-            @case.Predictions.Select(pair => (pair.First, pair.Second, string.Join('|', pair.Alike))),
-            analysis.Predictions.Select(pair => (graph[pair.First].Name, graph[pair.Second].Name, string.Join('|', GetNames(pair.Alike, graph)))));
+        Assert.Equal(@case.Predictions.Length, analysis.Predictions.Length);
+        foreach (var (expected, pair) in @case.Predictions.Zip(analysis.Predictions))
+        {
+            Assert.Equal((expected.First, expected.Second), (graph[pair.First].Name, graph[pair.Second].Name));
+            Assert.Equal(expected.Alike, GetNames(pair.Alike, graph));
+        }
     }
 
     [Theory]
@@ -101,7 +104,14 @@ public class CausalCasesTests
         Assert.NotEmpty(@case.Plans);
         foreach (var expected in @case.Plans)
         {
-            var study = page.CreateStudy(new() { StandardDeviation = expected.StandardDeviation ?? double.NaN });
+            var before = expected.Before;
+            var study = page.CreateStudy(new()
+            {
+                StandardDeviation = before.StandardDeviation ?? double.NaN,
+                Analysis = before.Analysis,
+                Claim = before.Claim,
+                Level = before.Level,
+            });
             Assert.Equal(expected.Inputs is null, study is null);
             Assert.Equal(expected.Inputs is null, expected.Results is null);
             if (study is not null)
@@ -177,7 +187,7 @@ public class CausalCasesTests
     private static void AssertInputs(PlannerInputs expected, StudyInputs study)
     {
         var regression = study.Regression!;
-        Assert.Equal((StudyDesign.Regression, AnalysisKind.PValue, expected.Claim), (study.Design, study.Analysis, study.Claim));
+        Assert.Equal((StudyDesign.Regression, expected.Analysis, expected.Claim), (study.Design, study.Analysis, study.Claim));
         Assert.Equal((expected.Cause, expected.Outcome, expected.LowersOutcome),
             (regression.Cause, regression.Outcome, regression.LowersOutcome));
         Assert.Equal(expected.Adjusted, regression.Adjusted);
@@ -250,11 +260,13 @@ public class CausalCasesTests
 
     private sealed record Pair(string First, string Second, string[] Alike);
 
-    private sealed record PlannedStudy(double? StandardDeviation, PlannerInputs? Inputs, PlannerResults? Results);
+    private sealed record PlannedStudy(PlannerSettings Before, PlannerInputs? Inputs, PlannerResults? Results);
+
+    private sealed record PlannerSettings(double? StandardDeviation, AnalysisKind Analysis, StudyClaim Claim, double Level);
 
     private sealed record PlannerInputs(
         string Cause, string Outcome, string[] Adjusted, double Spread, bool LowersOutcome, double Gain, double StandardDeviation,
-        double GainStandardDeviation, StudyClaim Claim, double Level, int People, double TargetPercent);
+        double GainStandardDeviation, AnalysisKind Analysis, StudyClaim Claim, double Level, int People, double TargetPercent);
 
     private sealed record PlannerResults(
         double DegreesOfFreedom, double StandardError, double CriticalEstimate, double SmallestGain, double Power, double Success,

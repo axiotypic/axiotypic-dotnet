@@ -20,6 +20,7 @@ LEVEL = 0.025
 MOST_PEOPLE = 100_000
 LARGEST_PLAN = 1_000_000
 USUAL_SD = 10
+USUAL_PLANNER = {"standardDeviation": USUAL_SD, "analysis": "pValue", "claim": "gainOnly", "level": LEVEL}
 RANDOM = np.random.default_rng(20270101)
 
 DESCRIPTION = (
@@ -38,13 +39,14 @@ DESCRIPTION = (
     "add to the choice or to take out, or null if neither helps. obstacle is the reason that no choice removes. A "
     "remedy measures a variable, or chooses the cause at random. In the second, arrows has the effects in the "
     "standard deviations of the new study, rounded to six decimals. predictions are the pairs without a link among "
-    "people who are alike in some variables. Each of plans sends the current choice to the planner. Its first "
-    "standardDeviation is the points that the planner had for one standard deviation of the outcome, or null for an "
-    "empty box. inputs is what the planner then has, or null if it gets nothing. Its gain is never negative, and "
-    "lowersOutcome says that a lower outcome is the gain. sizeForPower is the size with the target power, and "
-    "sizeForSuccess the one with the same chance averaged over the plausible gains, both up to 1,000,000. tolerances "
-    "are the largest absolute differences. A value without one must be equal: counts, sizes, names, order, what is "
-    "valid and why something is missing."
+    "people who are alike in some variables. Each of plans sends the current choice to the planner. before has the "
+    "settings that the planner had. Its standardDeviation is the points in one standard deviation of the outcome, or "
+    "null for an empty box. inputs is what the planner then has, or null if it gets nothing. It keeps the points, and "
+    "the other settings in before change to those of the graph page. Its gain is never negative, and lowersOutcome "
+    "says that a lower outcome is the gain. sizeForPower is the size with the target power, and sizeForSuccess the "
+    "one with the same chance averaged over the plausible gains, both up to 1,000,000. tolerances are the largest "
+    "absolute differences. A value without one must be equal: counts, sizes, names, order, what is valid and why "
+    "something is missing."
 )
 
 # Set from the precision of the methods, before any comparison. Linear algebra on a few variables loses a few digits,
@@ -277,11 +279,14 @@ def round_amount(amount):
     return round(amount, min(15, max(6, 5 - math.floor(math.log10(amount)))))
 
 
-def get_plan(graph, study, choice, effect, deviation):
-    """The planner gets a valid choice with an effect to find. An empty box gets the usual standard deviation."""
+def get_plan(study, choice, effect, before):
+    """The planner gets a valid choice with an effect to find. An empty box gets the usual standard deviation.
+
+    Of the settings before, only the standard deviation stays.
+    """
     if not choice["valid"] or effect is None or abs(effect) <= 1e-9:
-        return {"standardDeviation": deviation, "inputs": None, "results": None}
-    points = USUAL_SD if deviation is None else deviation
+        return {"before": before, "inputs": None, "results": None}
+    points = USUAL_SD if before["standardDeviation"] is None else before["standardDeviation"]
     gain = round_amount(abs(effect) * points)
     gain_deviation = max(1e-9, round_amount(gain / 2))
     adjusted, people, target = len(choice["adjusted"]), study["people"], study["targetPercent"] / 100
@@ -295,7 +300,7 @@ def get_plan(graph, study, choice, effect, deviation):
         lambda at: test.power(people, at) - target, 0, 20 * test.error(people), xtol=1e-15, rtol=1e-14
     )
     return {
-        "standardDeviation": deviation,
+        "before": before,
         "inputs": {
             "cause": study["cause"],
             "outcome": study["outcome"],
@@ -305,6 +310,7 @@ def get_plan(graph, study, choice, effect, deviation):
             "gain": gain,
             "standardDeviation": points,
             "gainStandardDeviation": gain_deviation,
+            "analysis": "pValue",
             "claim": "gainOnly",
             "level": LEVEL,
             "people": people,
@@ -327,7 +333,7 @@ def get_plan(graph, study, choice, effect, deviation):
     }
 
 
-def analyze(name, variables, arrows, cause, outcome, adjusted, people=150, target=80, deviations=(10,), choices=False):
+def analyze(name, variables, arrows, cause, outcome, adjusted, people=150, target=80, planner=None, choices=False):
     study = {
         "format": "study-designer-causal-graph",
         "version": 1,
@@ -369,7 +375,7 @@ def analyze(name, variables, arrows, cause, outcome, adjusted, people=150, targe
         hidden = next(fault for fault in current["faults"] if fault["fix"] is None)
         case |= {"obstacle": hidden, "remedies": get_remedies(graph, study)}
     case["predictions"] = get_predictions(graph)
-    case["plans"] = [get_plan(graph, study, current, effect, deviation) for deviation in deviations]
+    case["plans"] = [get_plan(study, current, effect, USUAL_PLANNER | (planner or {}))]
     return case
 
 
@@ -396,6 +402,9 @@ TUTORING_ARROWS = [
 QUESTION = ("Tutoring", "Score")
 BEST = ["Prior grade", "Exam version"]
 
+# What the planner can have from an earlier study. A regression needs other settings.
+BAYESIAN = {"analysis": "posteriorProbability", "claim": "gainOrLoss", "level": 0.05}
+
 
 def place(*names):
     return [(name, True, i / (len(names) - 1), 0.5) for i, name in enumerate(names)]
@@ -417,7 +426,7 @@ def main():
     decrease = [(*arrow[:2], -0.5) if arrow[:2] == QUESTION else arrow for arrow in TUTORING_ARROWS]
     hidden = [("Motivation", "Tutoring", 0.3), ("Motivation", "Score", 0.3)]
     cases = [
-        analyze("tutoring", TUTORING, TUTORING_ARROWS, *QUESTION, BEST, choices=True),
+        analyze("tutoring", TUTORING, TUTORING_ARROWS, *QUESTION, BEST, planner=BAYESIAN, choices=True),
         analyze("tutoring without adjustment", TUTORING, TUTORING_ARROWS, *QUESTION, []),
         analyze(
             "a cause of both that nobody measures",
@@ -426,7 +435,9 @@ def main():
             *QUESTION,
             BEST,
         ),
-        analyze("a decrease", TUTORING, decrease, *QUESTION, BEST, people=60, target=98, deviations=(None,)),
+        analyze(
+            "a decrease", TUTORING, decrease, *QUESTION, BEST, people=60, target=98, planner={"standardDeviation": None}
+        ),
         analyze(
             "effects that no data can have", place("T", "B", "Y"), [("T", "Y", 0.9), ("B", "Y", 0.5)], "T", "Y", []
         ),
@@ -438,7 +449,16 @@ def main():
             "Y",
             [],
         ),
-        analyze("a small effect", place("T", "Y"), [("T", "Y", 0.01)], "T", "Y", [], people=50_000, deviations=(15,)),
+        analyze(
+            "a small effect",
+            place("T", "Y"),
+            [("T", "Y", 0.01)],
+            "T",
+            "Y",
+            [],
+            people=50_000,
+            planner={"standardDeviation": 15},
+        ),
         analyze(
             "an effect that only the planner finds a size for",
             place("T", "Y"),
