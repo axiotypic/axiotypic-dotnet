@@ -1777,8 +1777,34 @@ once and calls both functions once for each record. Two calls read it twice, as 
 or a stream in a list first.
 
 Records stay in their original order, and a line joins them in that order. Plot does not sort them or combine records with
-the same position. A [missing value](#leave-out-missing-values) leaves out its record. If the sequence or a function throws,
-reading stops and your code gets the same exception.
+the same position. If the sequence or a function throws, reading stops and your code gets the same exception.
+
+A NaN or another [missing value](#leave-out-missing-values) leaves out its record. Each function must return the
+underlying type, and not a nullable number or an F# option. For a floating-point number, return NaN when there is no
+value:
+
+```csharp
+using Axiotypic.Plot;
+
+(double Time, double? Observed)[] rows = [(0, 1.5), (1, null), (2, 4.5)];
+
+// The line has a gap at time 1.
+var panel = Plots.Line(rows, r => r.Time, r => r.Observed ?? double.NaN);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let rows =
+    [ {| Time = 0.; Observed = Some 1.5 |}
+      {| Time = 1.; Observed = None |}
+      {| Time = 2.; Observed = Some 4.5 |} ]
+
+// The line has a gap at time 1.
+let panel = rows |> Plots.lineBy (fun r -> r.Time) (fun r -> r.Observed |> Option.defaultValue nan)
+```
+
+For other types, such as `int?` and `decimal?`, [make a column](#leave-out-missing-values) for each position.
 
 ## Leave out missing values
 
