@@ -12,12 +12,17 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </summary>
 /// <remarks>
 /// <para>
-/// It checks the exception and then its inner exceptions. A <see cref="ChangeFeedItemException"/> is
-/// classified as it says. A <see cref="CosmosException"/> with status 400, 413 or 415 is permanent.
-/// Everything else is transient.
+/// It follows ordinary wrappers to their inner exception. A <see cref="ChangeFeedItemException"/> gives
+/// the classification even if it wraps another failure. A <see cref="CosmosException"/> with status
+/// 400, 413 or 415 is permanent.
 /// </para>
 /// <para>
-/// That includes a <see cref="System.Text.Json.JsonException"/>, which can come from the response of a
+/// An <see cref="AggregateException"/> is permanent only if it has at least one cause and every cause
+/// is permanent. The same rule applies to wrapped and nested aggregates. An empty aggregate or any
+/// transient or unknown cause makes the aggregate transient, regardless of cause order.
+/// </para>
+/// <para>
+/// Other failures are transient. A <see cref="System.Text.Json.JsonException"/> can come from the response of a
 /// system that the processor calls as well as from the item. Read the item with
 /// <see cref="ChangeFeedItem.Deserialize{T}(System.Text.Json.Serialization.Metadata.JsonTypeInfo{T})"/>, which
 /// throws a permanent failure.
@@ -40,22 +45,64 @@ public class ChangeFeedFailureClassifier : IChangeFeedFailureClassifier
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        for (var current = exception; current is not null; current = current.InnerException)
+        // Keep sibling causes on a stack so that nested aggregates do not consume the call stack.
+        Stack<Exception>? pending = null;
+        HashSet<AggregateException>? expanded = null;
+        var current = exception;
+        while (true)
         {
             switch (current)
             {
                 case ChangeFeedItemException classified:
-                    return classified.Kind;
+                    if (pending is null)
+                    {
+                        return classified.Kind;
+                    }
+
+                    if (classified.Kind != ChangeFeedItemFailureKind.Permanent)
+                    {
+                        return ChangeFeedItemFailureKind.Transient;
+                    }
+
+                    break;
 
                 case CosmosException cosmosException when IsPermanentCosmosStatus(cosmosException.StatusCode):
-                    return ChangeFeedItemFailureKind.Permanent;
+                    break;
+
+                case AggregateException aggregate:
+                    if (aggregate.InnerExceptions.Count == 0)
+                    {
+                        return ChangeFeedItemFailureKind.Transient;
+                    }
+
+                    // Several causes can share an aggregate. Expand it only once, even through wrappers.
+                    expanded ??= new HashSet<AggregateException>(ReferenceEqualityComparer.Instance);
+                    if (!expanded.Add(aggregate))
+                    {
+                        break;
+                    }
+
+                    pending ??= new Stack<Exception>();
+                    foreach (var cause in aggregate.InnerExceptions)
+                    {
+                        pending.Push(cause);
+                    }
+
+                    break;
+
+                case { InnerException: { } inner }:
+                    current = inner;
+                    continue;
 
                 default:
-                    break;
+                    return ChangeFeedItemFailureKind.Transient;
+            }
+
+            if (pending is null || !pending.TryPop(out current))
+            {
+                return ChangeFeedItemFailureKind.Permanent;
             }
         }
-
-        return ChangeFeedItemFailureKind.Transient;
     }
 
     private static bool IsPermanentCosmosStatus(HttpStatusCode statusCode)
