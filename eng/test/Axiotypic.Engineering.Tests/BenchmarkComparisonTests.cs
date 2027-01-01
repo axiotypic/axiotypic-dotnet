@@ -115,25 +115,75 @@ public sealed class BenchmarkComparisonTests
     {
         using var output = new StringWriter();
 
-        var code = Compare(output, name => name switch
+        var code = Compare(output, (name, _, _) => name switch
         {
-            "slow" => [new("one-thread", [.. s_steady.Select(r => 1.5 * r)]), new("all-threads", [])],
+            "slow" => [new("one-thread", "one-thread", Times(1.5)), new("all-threads", "all-threads", [])],
             "wrong" => throw new InvalidDataException("different answers"),
             "added" => null,
-            _ => [new("one-thread", [.. s_steady]), new("all-threads", [.. s_steady])],
+            _ => [new("one-thread", "one-thread", Times(1)), new("all-threads", "all-threads", Times(1))],
         });
 
         Assert.Equal(1, code);
         var text = output.ToString();
-        Assert.Contains("| slow | 1.50 (1.48 to 1.52) **slower** |  |", text, StringComparison.Ordinal);
+        Assert.Contains("| slow | 1.50 (1.48 to 1.52), then 1.50 (1.48 to 1.52) **slower** |  |", text, StringComparison.Ordinal);
         Assert.Contains("| wrong | failed | |", text, StringComparison.Ordinal);
         Assert.Contains("| added | new | |", text, StringComparison.Ordinal);
         Assert.Contains("| steady | 1.00 (0.99 to 1.01) | 1.00 (0.99 to 1.01) |", text, StringComparison.Ordinal);
-        Assert.Contains("Failed: slow (one-thread), wrong (different answers).", text, StringComparison.Ordinal);
+        Assert.Contains("Slower both times: slow (one-thread).", text, StringComparison.Ordinal);
+        Assert.Contains("Could not compare: wrong (different answers).", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1.5, 1)]
+    [InlineData(1.1, 0)]
+    [InlineData(1.0, 0)]
+    public void ASlowResultFailsOnlyWhenNewPairsAreSlowToo(double again, int expected)
+    {
+        using var output = new StringWriter();
+        var calls = new List<string>();
+
+        var code = Compare(output, (name, parts, firstPair) =>
+        {
+            calls.Add($"{name} {string.Join('+', parts)} from {firstPair}");
+            var times = name == "slow" ? Times(firstPair == 0 ? 1.5 : again) : Times(1);
+            return [new("one-thread", "one-thread", times), new("all-threads", "all-threads", firstPair == 0 ? Times(1) : [])];
+        });
+
+        Assert.Equal(expected, code);
+        // Only the slow part runs again, and its pairs have new numbers, so a fit gets new seeds.
+        Assert.Equal(["slow one-thread+all-threads from 0", "slow one-thread from 9", "wrong one-thread+all-threads from 0"], calls[..3]);
+        Assert.Equal(5, calls.Count);
+        Assert.Contains(expected == 1 ? "**slower** |" : "*not confirmed* |", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains(expected == 1 ? "Slower both times: slow (one-thread)." : "No slowdown beyond the limit in any case.",
+            output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ANewCaseAloneIsNoFailure() => Assert.Equal(0, Compare(TextWriter.Null, _ => null));
+    public void AMeasureThatIsOnlyReportedNeverFailsOrRunsAgain()
+    {
+        using var output = new StringWriter();
+        var calls = 0;
+
+        var code = Compare(output, (_, _, _) =>
+        {
+            calls++;
+            return [new("one-thread", "time", Times(1)), new("one-thread", "steps", Times(1.5), CanFail: false)];
+        });
+
+        Assert.Equal(0, code);
+        Assert.Equal(4, calls);
+        Assert.Contains("| slow | 1.00 (0.99 to 1.01) | 1.50 (1.48 to 1.52) *above the limit* |", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/old/eng/benchmarks/suite/Case.cs(3,7): error CS0246: The type or namespace name 'Real' could not be found", true)]
+    [InlineData("/sdk/Microsoft.NET.Sdk.targets(266,5): error NETSDK1045: The current .NET SDK does not support it", false)]
+    [InlineData("/old/Library.csproj : error NU1301: Unable to load the service index", false)]
+    public void OnlyACompilerErrorMeansThatTheVersionsDoNotFit(string output, bool expected) =>
+        Assert.Equal(expected, OldVersion.IsIncompatible(output));
+
+    [Fact]
+    public void ANewCaseAloneIsNoFailure() => Assert.Equal(0, Compare(TextWriter.Null, (_, _, _) => null));
 
     // The compiler writes the path of the file first, on Windows with the other slash.
     [Theory]
@@ -262,9 +312,11 @@ public sealed class BenchmarkComparisonTests
             FormattableString.Invariant($$"""{"kind":"time","part":"one-thread","case":"sum","size":{{size}},"unit":"values","engine":"{{engine}}","threads":1,"seconds":{{s}}}"""));
     }
 
-    private static int Compare(TextWriter output, Func<string, Ratios[]?> measure) =>
+    private static int Compare(TextWriter output, Measurement measure) =>
         VersionTable.Write(("old", "new"), "case", ["Time on one thread", "Time on all threads"],
-            ["slow", "wrong", "added", "steady"], 9, 1.1, measure, output);
+            ["slow", "wrong", "added", "steady"], ["one-thread", "all-threads"], 9, 1.1, measure, output);
+
+    private static List<double> Times(double change) => [.. s_steady.Select(r => change * r)];
 
     private static Selection? Parse(params string[] arguments) =>
         Selection.Parse(arguments, ["gradients", "fits"], ["schools", "radon"], ["--pairs", "--limit"], []);

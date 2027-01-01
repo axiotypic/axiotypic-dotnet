@@ -19,6 +19,12 @@ internal sealed class AbilityLikelihood(int capacity)
     /// <summary>Gets the number of answers.</summary>
     public int Count { get; private set; }
 
+    /// <summary>Gets the discrimination of each item that was answered, with a minus sign if the answer is a no.</summary>
+    public ReadOnlySpan<double> Slopes => _slopes.AsSpan(0, Count);
+
+    /// <summary>Gets the difficulty of each item that was answered.</summary>
+    public ReadOnlySpan<double> Difficulties => _difficulties.AsSpan(0, Count);
+
     /// <summary>Gets the number of answers that are a yes.</summary>
     public int YesCount { get; private set; }
 
@@ -57,6 +63,25 @@ internal sealed class AbilityLikelihood(int capacity)
         Steepest = Math.Max(Steepest, item.Discrimination);
         Easiest = Math.Min(Easiest, item.Difficulty);
         Hardest = Math.Max(Hardest, item.Difficulty);
+    }
+
+    /// <summary>
+    /// Puts the answers in order of difficulty, then of discrimination, with each no before a yes. Then nothing that uses them
+    /// depends on the order in which they came, and identical items follow each other.
+    /// </summary>
+    public void Sort()
+    {
+        var answers = new (double Difficulty, double Size, double Slope)[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            answers[i] = (_difficulties[i], Math.Abs(_slopes[i]), _slopes[i]);
+        }
+
+        Array.Sort(answers);
+        for (var i = 0; i < Count; i++)
+        {
+            (_difficulties[i], _, _slopes[i]) = answers[i];
+        }
     }
 
     /// <summary>Gets the logarithm of the likelihood.</summary>

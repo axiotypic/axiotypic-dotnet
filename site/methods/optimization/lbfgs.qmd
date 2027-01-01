@@ -63,7 +63,7 @@ The search increases the step until it finds an acceptable step or brackets one.
 
 | Difference | Reason |
 | --- | --- |
-| The first direction and any restart use $-g$ divided by its largest absolute component. The initial step is the larger of 1 and the absolute value of the matching coordinate of $x$. If the slope overflows, the solver scales the direction down and the step up. The paper starts from the identity matrix. | A unit step can round away when a coordinate is large. |
+| The first direction and any restart use $-g$ divided by its largest absolute component. The initial step is `InitialStep`, or the larger of 1 and the absolute value of the matching coordinate of $x$ if that is not set. If the slope overflows, the solver scales the direction down and the step up. The paper starts from the identity matrix. | A unit step can round away when a coordinate is large. A caller who knows the scale of $f$ can choose a shorter step, so that the search does not jump over a narrow minimum. |
 | Until the search has an interval, each trial doubles the step. After that, trials come from a quadratic fit, limited to between a tenth and nine tenths of the interval, or from bisection when the interval shrinks slowly. If the value at one end is not finite, the code bisects. If no step has yet given a sufficient decrease, it divides the interval by ten instead. The paper uses a routine based on cubic interpolation. | A steep value at one end would otherwise make the interval shrink slowly. A value that is not finite gives no curvature, and the domain can be far smaller than the step. |
 | If the predicted decrease is within $2^{-46}\lvert f(x_k)\rvert$ and the actual change within $2^{-40}\lvert f(x_k)\rvert$, the search replaces @eq-lbfgs-decrease with $g(x_k + \alpha d_k)^\top d_k \le (2c_1 - 1)\, g_k^\top d_k$ [@hager2005, equation 4.1]. It also compares and fits such trials by their slopes. If the computed $f$ rises, the slope halfway along the step must confirm the decrease by Simpson's rule. | Close to a minimum, the decrease can be smaller than the rounding error in $f$. That error grows with the number of terms if $f$ is a sum. The two conditions are the same if $f$ is quadratic. Simpson's rule is exact up to degree four, and can find a rise that the two ends miss. |
 | Both limits in the row above are $2^{-30}\lvert f(x_k)\rvert$ if the predicted decrease is at most $2^{-10}(f(x_0) - f(x_k))$. If the computed $f$ rises on a step that needs these wider limits, the slope halfway must also differ from the mean of the slopes at the two ends by at most $0.1\lvert g_k^\top d_k\rvert$. | A sum of many equal terms can have a larger rounding error. A constant added to $f$ also widens the limits, so without these two checks it could hide a real rise. |
@@ -77,7 +77,8 @@ The search increases the step until it finds an acceptable step or brackets one.
 
 ## Accuracy and limits
 
-- **Local minimum only.** A small gradient cannot tell a minimum from a saddle point. If $f$ is not convex, compare
+- **Local minimum only.** A small gradient cannot tell a minimum from a saddle point or from level ground. A first step
+  that is longer than the nearest minimum is wide can jump over it. If $f$ is not convex, compare
   several starting points.
 - **Convergence.** @liu1989 [Theorem 6.1] prove convergence to the unique minimum when $f$ is twice continuously
   differentiable and its second derivatives are bounded above and away from zero on a convex region that contains the

@@ -7,7 +7,7 @@
 using Axiotypic.Causal.Regression;
 using Axiotypic.Content;
 
-var result = TutoringStudy.Compare().FitGlm();
+var result = TutoringStudy.Compare().FitLogistic();
 
 using var page = new ConsoleContentWriter(Console.Out);
 page.Write(result);

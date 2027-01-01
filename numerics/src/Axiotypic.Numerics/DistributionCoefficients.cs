@@ -484,6 +484,22 @@ internal static class DistributionCoefficients
         0.00037399278550952057,
     ];
 
+    /// <summary>(atanh(s) / s - 1) / s², in powers of s², for |s| ≤ 1/3.</summary>
+    public static ReadOnlySpan<double> AtanhTail =>
+    [
+        0.3333333333333333,
+        0.19999999999999762,
+        0.1428571428580005,
+        0.11111111099118386,
+        0.09090909948981357,
+        0.07692271982430275,
+        0.06667589315724629,
+        0.05867139530651599,
+        0.05422589197440007,
+        0.03746071897775383,
+        0.07815288900461426,
+    ];
+
     /// <summary>ln Γ(z) / ((1 - z) (2 - z)) for z from 1/2 to 3, in powers of 1 / (z + 5/4) - 0.4.</summary>
     public static ReadOnlySpan<double> LogGammaRatio =>
     [

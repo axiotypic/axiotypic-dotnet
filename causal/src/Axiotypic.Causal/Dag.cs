@@ -81,11 +81,42 @@ public sealed partial class Dag : IContentSource
     /// </remarks>
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
-    public IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit)
+    public IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit) =>
+        SimplePaths(first, second, limit, CancellationToken.None);
+
+    /// <summary>
+    /// Enumerates at most <paramref name="limit"/> simple paths from the first variable to the second, including both
+    /// endpoints, until the caller cancels. A path can follow arrows in either direction and visits no variable twice.
+    /// </summary>
+    /// <param name="first">The start of each path.</param>
+    /// <param name="second">The end of each path.</param>
+    /// <param name="limit">The largest number of paths to return. Zero returns none.</param>
+    /// <param name="cancellationToken">
+    /// Stops the enumeration. Each request for a path checks it first, even if the limit is zero or already reached. The
+    /// search then checks it at every step, so it can also stop while the caller waits for the next path.
+    /// </param>
+    /// <remarks>
+    /// The call checks its arguments at once and starts no search. It does not check the token, so a canceled token throws
+    /// when the enumeration starts. Each path is read-only, and those already returned stay valid after cancellation. The
+    /// search considers parents before children, in arrow declaration order. Finding the first path or ruling it out takes
+    /// linear time in the graph size. The number of paths can grow exponentially.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
+    /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled. The enumeration throws this, not the call.</exception>
+    public IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit,
+        CancellationToken cancellationToken) => SimplePaths(first, second, limit, null, cancellationToken);
+
+    // Tests watch each step to cancel at a known point.
+    internal IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit,
+        Action<DagVariable>? expanding, CancellationToken cancellationToken)
     {
         CheckEndpoints(first, second);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
-        return limit == 0 ? [] : EnumeratePaths(first, second, limit);
+        return limit == 0 && !cancellationToken.CanBeCanceled
+            ? []
+            : EnumeratePaths(first, second, limit, expanding, cancellationToken);
     }
 
     /// <summary>Lists the arrows, and then the variables that have none. Markdown gets a Mermaid diagram instead.</summary>
@@ -185,8 +216,16 @@ public sealed partial class Dag : IContentSource
         }
     }
 
-    private IEnumerable<IReadOnlyList<DagVariable>> EnumeratePaths(DagVariable first, DagVariable second, int limit)
+    private IEnumerable<IReadOnlyList<DagVariable>> EnumeratePaths(DagVariable first, DagVariable second, int limit,
+        Action<DagVariable>? expanding, CancellationToken cancellationToken)
     {
+        // Check first, because the search needs arrays as long as the list of variables.
+        cancellationToken.ThrowIfCancellationRequested();
+        if (limit == 0)
+        {
+            yield break;
+        }
+
         // If only one neighbor leads to the destination, a path that reaches it must finish
         // immediately. Even a dense component hanging off that neighbor can be skipped.
         var lastNeighbor = (_parents[second.Index], _children[second.Index]) switch
@@ -201,8 +240,16 @@ public sealed partial class Dag : IContentSource
         List<int> deadEnds = [];
         var successfulDepth = 0;
         blocked[first.Index] = true;
-        while (limit > 0 && path.Count > 0)
+        while (true)
         {
+            // This also runs when the caller asks for the next path, and before the search reports that it has ended.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (limit == 0 || path.Count == 0)
+            {
+                yield break;
+            }
+
+            expanding?.Invoke(path[^1]);
             var index = path[^1].Index;
             var parents = _parents[index];
             var children = _children[index];

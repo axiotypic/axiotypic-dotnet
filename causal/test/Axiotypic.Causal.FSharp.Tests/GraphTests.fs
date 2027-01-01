@@ -127,6 +127,56 @@ let ``A conditioned descendant opens the trail through a latent collider`` () =
     Assert.Equal<DagVariable>(witness.Variables, graph.SimplePaths(a, b, 1) |> Seq.exactlyOne)
 
 [<Fact>]
+let ``Independence queries work with and without a conditioning set`` () =
+    let graph = Dagitty.Read("dag { A -> C B -> C C -> D }").Graph
+    let a, b = graph.GetVariable "A", graph.GetVariable "B"
+    let c, d = graph.GetVariable "C", graph.GetVariable "D"
+    Assert.True(graph.IsDSeparated(a, b))
+    Assert.Equal(graph.IsDSeparated(a, b, []), graph.IsDSeparated(a, b))
+    Assert.False(graph.IsDSeparated(a, d))
+
+    match graph.TryFindOpenTrail(a, b, [ d ]) with
+    | true, NonNull trail ->
+        Assert.Equal<DagVariable>([| a; c; b |], trail.Variables)
+        Assert.Equal<DagVariable>([| c; d |], trail.OpeningRoute c)
+    | _ -> Assert.Fail "Conditioning on D must open the trail."
+
+    let found, missing = graph.TryFindOpenTrail(a, b, [])
+    Assert.False found
+    Assert.Null missing
+
+[<Fact>]
+let ``A caller can cancel a path search and keep the paths it has`` () =
+    let graph = Dagitty.Read("dag { A -> B A -> C B -> C }").Graph
+    let a, b, c = graph.GetVariable "A", graph.GetVariable "B", graph.GetVariable "C"
+    use source = new System.Threading.CancellationTokenSource()
+    let paths = ResizeArray<DagVariable seq>()
+
+    let error =
+        Assert.Throws<System.OperationCanceledException>(fun () ->
+            for path in graph.SimplePaths(a, c, limit = 10, cancellationToken = source.Token) do
+                paths.Add path
+                source.Cancel())
+
+    Assert.Equal(source.Token, error.CancellationToken)
+    Assert.Equal<DagVariable>([| a; b; c |], Assert.Single paths)
+    Assert.Equal(2, graph.SimplePaths(a, c, 10) |> Seq.length)
+
+[<Fact>]
+let ``A causal path differs from an open trail and from an adjustment set`` () =
+    let question (text: string) =
+        let graph = Dagitty.Read(text).Graph
+        graph.TotalEffect(graph.GetVariable "T", graph.GetVariable "Y")
+
+    let backDoor = question "dag { Z -> T Z -> Y }"
+    Assert.False backDoor.HasCausalPath
+    Assert.False(backDoor.Graph.IsDSeparated(backDoor.Treatment, backDoor.Outcome))
+
+    let confounded = question "dag { U [latent] U -> T U -> Y T -> Y }"
+    Assert.True confounded.HasCausalPath
+    Assert.False(confounded.HasAdjustmentSet())
+
+[<Fact>]
 let ``Both build methods report the same faults and the builder can recover`` () =
     let builder = DagBuilder()
     let earlier = builder.Observed("A", System.Nullable 1)

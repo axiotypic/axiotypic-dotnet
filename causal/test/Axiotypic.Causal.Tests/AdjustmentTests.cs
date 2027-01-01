@@ -49,6 +49,28 @@ public sealed class AdjustmentTests
         }
     }
 
+    [Theory]
+    [InlineData("Z -> T Z -> Y", false, true, true, true)] // Only an open back door joins the endpoints.
+    [InlineData("T -> C Y -> C", false, false, true, true)] // Nothing open joins them.
+    [InlineData("T -> M M -> Y", true, true, true, true)]
+    [InlineData("T -> Y U -> T U -> Y U [latent]", true, true, true, false)] // A latent common cause.
+    [InlineData("T [latent] T -> Y", true, true, false, false)]
+    [InlineData("T [latent] Z -> T Z -> Y", false, true, false, false)]
+    public void ACausalPathIsNotAnOpenTrailASupportedQuestionOrAnAdjustmentSet(string text, bool causal, bool connected,
+        bool supported, bool adjustable)
+    {
+        var graph = Dagitty.Read($"dag {{ {text} }}").Graph;
+        var t = graph.GetVariable("T");
+        var y = graph.GetVariable("Y");
+        var question = graph.TotalEffect(t, y);
+
+        Assert.Equal(causal, question.HasCausalPath);
+        Assert.Equal(causal, graph.CanReach(t, y));
+        Assert.Equal(connected, graph.TryFindOpenTrail(t, y, [], out _));
+        Assert.Equal(supported, question.IsSupported);
+        Assert.Equal(adjustable, question.HasAdjustmentSet());
+    }
+
     [Fact]
     public void ReversingAChainCanRequireADescendantOfTheOutcome()
     {

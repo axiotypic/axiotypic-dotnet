@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
+
 namespace Axiotypic.Processes.Tests;
 
 /// <summary>What is left of a run that took too long.</summary>
@@ -25,8 +27,29 @@ public sealed class ProcessTimeoutTests
         Assert.Equal("problem", result.StandardError);
         Assert.NotEqual(0, result.ExitCode);
         Assert.False(result.IsStopIncomplete);
+        // It has all that the program wrote before it was killed.
+        result.EnsureCompleteOutput();
+        Assert.Throws<ProcessFailedException>(result.EnsureSuccess);
         Assert.Equal($"The run of {TestProgram.FullPath} did not end within 00:00:{exception.Timeout.Seconds:00}, and was stopped.", exception.Message);
         await TestProgram.AssertEndedAsync(TestProgram.Ids(result));
+    }
+
+    [Fact]
+    public async Task A_program_that_had_succeeded_before_a_timeout_can_have_incomplete_output()
+    {
+        var result = await RunPastSuccessAsync(command => s_runner.RunAsync(command, TestContext.Current.CancellationToken));
+        var bytes = await RunPastSuccessAsync(command => s_runner.RunForBytesAsync(command, TestContext.Current.CancellationToken));
+
+        Assert.Equal("before", result.StandardOutput);
+        Assert.Equal("before", Encoding.UTF8.GetString(bytes.StandardOutput.Span).TrimEnd());
+        Assert.All<ProcessResult>([result, bytes], checkedResult =>
+        {
+            Assert.True(checkedResult.IsSuccess);
+            Assert.False(checkedResult.IsOutputComplete);
+            Assert.False(checkedResult.IsStopIncomplete);
+            checkedResult.EnsureSuccess();
+            Assert.Same(checkedResult, Assert.Throws<ProcessOutputIncompleteException>(checkedResult.EnsureCompleteOutput).Result);
+        });
     }
 
     [Fact]
@@ -66,6 +89,34 @@ public sealed class ProcessTimeoutTests
 
         Assert.True(isCanceled);
         Assert.False(exception.Result.IsStopIncomplete);
+    }
+
+    /// <summary>
+    /// Runs a program that succeeds and leaves another one behind, which holds the output open until the timeout. Runs it
+    /// again with twice the timeout if that was too short for the first one to end or the second one to write.
+    /// </summary>
+    private static async Task<TResult> RunPastSuccessAsync<TResult>(Func<ProcessCommand, Task<TResult>> run)
+        where TResult : ProcessResult
+    {
+        for (var timeout = s_firstTimeout; ; timeout *= 2)
+        {
+            using var directory = new TestDirectory();
+            try
+            {
+                string[] steps = ["start-and-exit:0", "out:before", $"id-in:{directory.FullName}", "wait"];
+                var result = await run(new ProcessCommand(TestProgram.FullPath, steps) { Timeout = timeout }).InTime();
+                if (Directory.GetFiles(directory.FullName).Length > 0)
+                {
+                    return result;
+                }
+            }
+            catch (ProcessTimeoutException) when (timeout < s_lastTimeout)
+            {
+                continue;
+            }
+
+            Assert.True(timeout < s_lastTimeout, "The program did not start.");
+        }
     }
 
     /// <summary>

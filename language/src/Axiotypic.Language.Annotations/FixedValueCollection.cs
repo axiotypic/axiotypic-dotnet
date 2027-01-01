@@ -10,7 +10,7 @@ namespace Axiotypic.Language.Annotations;
 /// </summary>
 /// <param name="items">The items. Nothing else may keep this list.</param>
 internal sealed class FixedValueCollection<T>(List<T> items)
-    : ReadOnlyValueCollection<T>(items, noCopy: true)
+    : ReadOnlyValueCollection<T>(items, CollectionOwnership.Transfer)
 {
     /// <summary>
     /// Returns a snapshot of the items. Only collections known to own their storage can be reused.

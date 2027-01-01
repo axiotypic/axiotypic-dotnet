@@ -10,6 +10,20 @@ namespace Axiotypic.Plot;
 /// <remarks>Preparation calculates statistics. A function layer samples its function when you create the layer.</remarks>
 public static partial class Mark
 {
+    /// <summary>Copies two arrays and draws a point for each pair of values.</summary>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
+    /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
+    public static Layer Points<TX, TY>(TX[] x, TY[] y)
+        where TX : notnull
+        where TY : notnull
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return Points(Column.Copy(x), Column.Copy(y));
+    }
+
     /// <summary>Draws a point for each row of two columns.</summary>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
     /// <typeparam name="TY">The type of the vertical positions.</typeparam>
@@ -20,6 +34,20 @@ public static partial class Mark
         where TY : notnull
     {
         return Pair(MarkKind.Points, x, y);
+    }
+
+    /// <summary>Copies two arrays and joins the pairs of values with a line, in order.</summary>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
+    /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
+    public static Layer Line<TX, TY>(TX[] x, TY[] y)
+        where TX : notnull
+        where TY : notnull
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        return Line(Column.Copy(x), Column.Copy(y));
     }
 
     /// <summary>Joins the rows of two columns with a line, in row order.</summary>

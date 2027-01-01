@@ -323,23 +323,22 @@ public sealed class PosteriorShapResult : IContentSource
     ///         for (var i = 0; i &lt; result.InputNames.Length; i++)
     ///         {
     ///             var change = result.SummarizeContribution(row, i, level: 0.90);
-    ///             Console.WriteLine($"{result.InputNames[i]} on the {result.Scale} scale " +
-    ///                 $"{change.Mean:G4} ({change.Lower:G4} to {change.Upper:G4})");
+    ///             Console.WriteLine($"{result.InputNames[i]} on the {result.Scale} scale {change.Mean:G4}, " +
+    ///                 $"{change.IntervalKind} {change.Level:P0} interval {change.Lower:G4} to {change.Upper:G4}");
     ///         }
     ///     }
     /// }
     /// </code>
-    /// In F#, <c>summaries result 0</c> returns one tuple per input for the first query. The fields
-    /// are the input name, signed mean and two interval endpoints. Copy the names from the span
-    /// to an array so <c>Array.mapi</c> can pass each name and its index to the function.
+    /// In F#, <c>summaries result 0</c> returns one tuple per input for the first query. The fields are the input
+    /// name and the whole summary, which keeps the level, the kind and the quantile method with the endpoints.
+    /// Copy the names from the span to an array so <c>Array.mapi</c> can pass each name and its index to the function.
     /// <code language="fsharp">
     /// open Axiotypic.MachineLearning.Bayesian
     ///
     /// let summaries (result: PosteriorShapResult) (row: int) =
     ///     result.InputNames.ToArray()
     ///     |&gt; Array.mapi (fun input name -&gt;
-    ///         let change = result.SummarizeContribution(row, input, level = 0.90)
-    ///         name, change.Mean, change.Lower, change.Upper)
+    ///         name, result.SummarizeContribution(row, input, level = 0.90))
     /// </code>
     /// </example>
     /// <exception cref="ArgumentOutOfRangeException">Either index is invalid or <paramref name="level"/>
@@ -368,6 +367,9 @@ public sealed class PosteriorShapResult : IContentSource
     /// The interval describes uncertainty in the mean magnitude for this set of queries. It does
     /// not measure how much the contributions vary from query to query. Limiting the displayed rows
     /// still requires ranking all inputs, using the stored contributions without scoring the model again.
+    /// <para>
+    /// The level of the interval is fixed. Its limits follow the rule in <see cref="PosteriorShapSummary.QuantileMethod"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
@@ -391,6 +393,7 @@ public sealed class PosteriorShapResult : IContentSource
             [
                 FormulaShapResult.Description(options, Method, Scale, QueryCount, ReferenceCount),
                 "The mean and central 95% credible interval use the posterior weights of the draws.",
+                "Each limit is the first draw where the cumulative weight reaches the percentile (InvertedCdf).",
             ],
             Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
         });
