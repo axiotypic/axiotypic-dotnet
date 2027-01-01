@@ -145,12 +145,8 @@ internal sealed partial class ScalePreparation
             return;
         }
 
-        // Declared text comes before inferred text, whichever panel is first.
-        if (first._labels is { Inferred: true })
-        {
-            first = group.FirstOrDefault(scale => scale._labels is { Inferred: false } && first.Matches(scale)) ?? first;
-        }
-
+        const string SameScale = "the same scale kind, category keys, order and labels";
+        var labels = first._labels;
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
         var tickScale = group.FirstOrDefault(scale => scale.Ticks is not null);
@@ -167,8 +163,21 @@ internal sealed partial class ScalePreparation
 
             if (!first.Matches(scale))
             {
-                scale.Conflict(first, PlotDiagnosticCode.AxisTypeMismatch, "the same scale kind, category keys, order and labels");
+                scale.Conflict(first, PlotDiagnosticCode.AxisTypeMismatch, SameScale);
                 continue;
+            }
+
+            if (labels is not null && scale._labels is not null)
+            {
+                if (labels.Merge(scale._labels) is not { } merged)
+                {
+                    // The conflict can be with a later panel than the first. Two sets of labels agree with a third only if all pairs agree.
+                    var other = group.First(other => other._labels is not null && first.Matches(other) && other._labels.Merge(scale._labels) is null);
+                    scale.Conflict(other, PlotDiagnosticCode.AxisTypeMismatch, SameScale);
+                    continue;
+                }
+
+                labels = merged;
             }
 
             if (scale._reversed != first._reversed)
@@ -220,7 +229,7 @@ internal sealed partial class ScalePreparation
         foreach (var scale in group)
         {
             scale._kind = first._kind;
-            scale._labels = first._labels;
+            scale._labels = labels;
             scale._reversed = first._reversed;
             scale._limits = limits;
             scale._sharedTicks = sharedTicks;
@@ -256,13 +265,14 @@ internal sealed partial class ScalePreparation
         }
     }
 
+    /// <summary>Says whether two scales have the same kind and equal category keys. It does not compare the labels.</summary>
     private bool Matches(ScalePreparation other)
     {
         if (_matchesKeys is not null)
         {
             return other._keys is null
                 ? other._kind is ScaleKind.Category or ScaleKind.Ordinal
-                : _kind == other._kind && _matchesKeys(other._keys) && _labels!.Matches(other._labels!);
+                : _kind == other._kind && _matchesKeys(other._keys);
         }
 
         return _kind == other._kind;

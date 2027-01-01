@@ -51,10 +51,7 @@ internal sealed class Categories<T>
     }
 
     /// <summary>Gives the text of each key.</summary>
-    public CategoryLabels Label() => new(
-        [.. Keys.Select(_column.Label)],
-        [.. Keys.Select(_column.InferLabel)],
-        _column.Categories is null);
+    public CategoryLabels Label() => new([.. Keys.Select(_column.DescribeLabel)]);
 }
 
 internal sealed partial class ScalePreparation
@@ -64,6 +61,7 @@ internal sealed partial class ScalePreparation
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
     private CategoryLabels? _labels;
+    private bool _reportedLabels;
 
     public bool IsCategorical => _kind is ScaleKind.Category or ScaleKind.Ordinal;
 
@@ -146,6 +144,13 @@ internal sealed partial class ScalePreparation
         }
 
         var labels = levels.Label();
+        // Check every layer. When a layer declares its categories, the axis shows that layer's own labels.
+        if (!_reportedLabels && !labels.AreDistinct)
+        {
+            _reportedLabels = true;
+            Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
+        }
+
         var kind = column.Categories?.IsOrdered == true ? ScaleKind.Ordinal : ScaleKind.Category;
         if (_keys is null)
         {
@@ -153,19 +158,14 @@ internal sealed partial class ScalePreparation
             _matchesKeys = other => other is ImmutableArray<T> levels && keys.SequenceEqual(levels);
             _kind = kind;
             _labels = labels;
-            if (labels.Texts.Any(string.IsNullOrWhiteSpace) || labels.Texts.Distinct(StringComparer.Ordinal).Count() != keys.Length)
-            {
-                Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
-            }
         }
-        else if (!_matchesKeys!(keys) || !_labels!.Matches(labels) || _kind != kind)
+        else if (_matchesKeys!(keys) && _kind == kind && _labels!.Merge(labels) is { } merged)
+        {
+            _labels = merged;
+        }
+        else
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch, "Give layers on a shared axis the same categories in the same order.", layer);
-        }
-        else if (_labels.Inferred)
-        {
-            // Declared text comes before inferred text, whichever layer is first.
-            _labels = labels;
         }
 
         return (indices, keys);

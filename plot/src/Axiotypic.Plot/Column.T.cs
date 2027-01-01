@@ -98,8 +98,11 @@ public sealed class Column<T>
         return LabelOf?.Invoke(category) ?? CategoryText.Declare(category);
     }
 
-    /// <summary>Gives the text that a category would have if no source declared it, or null if it has a label of its own.</summary>
-    internal string? InferLabel(T category) => LabelOf?.Invoke(category) is null ? CategoryText.Infer(category) : null;
+    /// <summary>Gives the text of a category and where it comes from.</summary>
+    internal CategoryLabel DescribeLabel(T category) =>
+        LabelOf?.Invoke(category) is { } label ? new(ValueLabel: label)
+        : CategoryOf is null ? new(Inferred: CategoryText.Infer(category))
+        : new(Declared: CategoryText.Declare(category), DeclaredNumber: CategoryText.Infer(category));
 
     /// <summary>Makes a column of other values that keeps only the labels of this one.</summary>
     /// <param name="values">The values.</param>

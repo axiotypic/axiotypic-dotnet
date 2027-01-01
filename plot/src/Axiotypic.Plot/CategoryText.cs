@@ -61,7 +61,12 @@ internal static class CategoryText
 
             // The quotient has the fewest digits, so 100 becomes 1E+02. Adding zero restores 100 where it fits.
             var reduced = number / _paddedOne;
-            return Declare(T.Abs(reduced) < _limit ? reduced + T.Zero : reduced);
+            var text = Declare(T.Abs(reduced) < _limit ? reduced + T.Zero : reduced);
+
+            // At the largest exponents a number has no shorter form, as in 1.000000E+96.
+            var end = text.IndexOf('E', StringComparison.Ordinal);
+            return end < 0 || !text.Contains('.', StringComparison.Ordinal) ? text
+                : string.Concat(text.AsSpan(0, end).TrimEnd('0').TrimEnd('.'), text.AsSpan(end));
         }
     }
 }

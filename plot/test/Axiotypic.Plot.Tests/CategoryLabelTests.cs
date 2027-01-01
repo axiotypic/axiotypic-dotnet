@@ -173,6 +173,54 @@ public class CategoryLabelTests
         Assert.Equal(["-0", "0"], TableLabels(Mark.Bars(zeros, Column.Copy([3, 4]))));
     }
 
+    [Fact]
+    public void TheLargestIeeeDecimalsHaveNoTrailingZerosEither()
+    {
+        Assert.Equal("1E+96", CategoryText.Infer(Decimal32.Parse("1E96", CultureInfo.InvariantCulture)));
+        Assert.Equal("-1.5E+96", CategoryText.Infer(Decimal32.Parse("-1.5E96", CultureInfo.InvariantCulture)));
+        Assert.Equal("1E+384", CategoryText.Infer(Decimal64.Parse("1E384", CultureInfo.InvariantCulture)));
+        Assert.Equal("1E+6144", CategoryText.Infer(Decimal128.Parse("1E6144", CultureInfo.InvariantCulture)));
+        Assert.Equal("9.999999E+96", CategoryText.Infer(Decimal32.MaxValue));
+        Assert.Equal("1E-101", CategoryText.Infer(Decimal32.Epsilon));
+    }
+
+    [Fact]
+    public void DeclaredTextCannotRepeatAValueLabel()
+    {
+        // The labels of the first are 1 and 1.00, and those of the second are 1.00 and 1.00.
+        var inferred = Column.FromSeries(new Series<decimal>([1m, 2m]).WithValueLabels([new(2m, "1.00")]));
+        var declared = Column.FromSeries(
+            new Series<decimal>([1m, 2m]).WithCategories(CategorySet.Create([1.00m, 2m])).WithValueLabels([new(2m, "1.00")]));
+        Assert.Equal(["1", "1.00"], Overlay(inferred, inferred).Prepare().Panels[0].X.Categories);
+        foreach (var figure in new[]
+        {
+            Overlay(inferred, declared), Overlay(declared, inferred), Overlay(declared, declared),
+            Share(inferred, declared), Share(declared, inferred),
+        })
+        {
+            Assert.False(figure.TryPrepare(out _, out var faults));
+            Assert.Equal((PlotDiagnosticCode.InvalidData, "x"), (Assert.Single(faults).Code, faults[0].Channel));
+        }
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("1.00")]
+    public void AValueLabelStillCountsAfterAnotherLayerOrPanel(string label)
+    {
+        // The label 1 conflicts with the declared 1.00, and the label 1.00 with the inferred 1. The other pairs agree.
+        var (declared, inferred) = (Declare([1m], [1.00m]), Column.Copy([1m]));
+        var labeled = Column.FromSeries(new Series<decimal>([1m]).WithValueLabels([new(1m, label)]));
+        CheckConflict(declared, inferred, labeled);
+        CheckConflict(inferred, labeled, declared);
+        CheckConflict(labeled, declared, inferred);
+
+        // The message names the two panels that conflict, and not the one that agrees with both.
+        Column<decimal>[] columns = label == "1" ? [inferred, labeled, declared] : [declared, labeled, inferred];
+        Assert.False(Share(columns).TryPrepare(out _, out var faults));
+        Assert.StartsWith("Panels 'panel-2' and 'panel-3' ", Assert.Single(faults).Message, StringComparison.Ordinal);
+    }
+
     private static Column<T> Declare<T>(T[] values, T[] categories, IEqualityComparer<T>? comparer = null)
         where T : IEquatable<T>
     {
