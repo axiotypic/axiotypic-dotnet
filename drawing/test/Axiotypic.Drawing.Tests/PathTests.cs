@@ -423,7 +423,7 @@ public class PathTests
             var shape = new PictureBuilder(new(10, 10));
             shape.FillPath(path, Colors.Black);
             var page = new PictureBuilder(new(10, 10));
-            page.DrawPicture(shape.Build(), Affine2D.Translation(-clip.X, 0), clip);
+            page.DrawPicture(shape.Build(), Affine2D.CreateTranslation(-clip.X, 0), clip);
 
             Assert.Equal(new RectD(0, 0, clip.Width, 10), page.Build().InkBounds);
             Assert.Equal(clip, path.Bounds);
@@ -865,7 +865,7 @@ public class PathTests
     public void TheReadmeWasherHasTheStatedBoundsAndPosition()
     {
         var path = Washer(new PointD(0, 0), 10, 4);
-        var place = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(50, 20));
+        var place = Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(50, 20));
 
         Assert.Equal(new RectD(-10, -10, 20, 20), path.Bounds);
         Assert.Equal(new PointD(50, 30), place.Transform(path.Points[0]));

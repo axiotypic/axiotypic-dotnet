@@ -17,7 +17,7 @@ public class PictureSinkTests
         var child = new PictureBuilder(s_page);
         child.FillRectangle(new(0, 0, 10, 10), Colors.Red);
         var layer = new PictureBuilder(s_page);
-        layer.DrawPicture(child.Build(), Affine2D.Translation(5, 0), new(0, 0, 4, 4));
+        layer.DrawPicture(child.Build(), Affine2D.CreateTranslation(5, 0), new(0, 0, 4, 4));
         layer.DrawSymbols(Square(), [new(1, 1), new(2, 2)], Colors.Transparent, pen);
         var page = new PictureBuilder(s_page);
         page.DrawLine(new(0, 0), new(1, 1), pen);
