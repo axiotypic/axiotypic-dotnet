@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 
 namespace Axiotypic.Statistics.Bayesian.Stan;
@@ -80,9 +81,11 @@ public sealed class StanPrograms : IAsyncLifetime
         Assert.Equal(StanPosteriors.Comparisons, _sources.Values.Sum(source => 2 * source.Reference.Parameters.Count));
 
         var rejecting = ProgramPath(Rejecting);
-        if (!File.Exists(rejecting))
+        // The cache can hold an older version of this program. Write it only when it differs, because make compiles a program
+        // that is newer than its library.
+        if (!File.Exists(rejecting) || await File.ReadAllTextAsync(rejecting, token) != RejectingProgram)
         {
-            await File.WriteAllTextAsync(rejecting, RejectingProgram, token);
+            await WriteAsync(rejecting, Encoding.UTF8.GetBytes(RejectingProgram), token);
         }
 
         await CompileAsync([.. _sources.Values.Select(source => source.Program).Append(Rejecting).Distinct()], token);
@@ -182,13 +185,18 @@ public sealed class StanPrograms : IAsyncLifetime
         }
 
         var content = await client.GetByteArrayAsync(new Uri(path, UriKind.Relative), token);
+        await WriteAsync(file, content, token);
+        return content;
+    }
+
+    // Posteriors share programs and data, so two of them can write one file. A move replaces it in one step, and a run that
+    // stops early leaves no partial file.
+    private static async Task WriteAsync(string file, byte[] content, CancellationToken token)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        // Posteriors share programs and data, so two of them can write one file. A move replaces it in one step, and a run
-        // that stops early leaves no partial file.
         var part = $"{file}.{Guid.NewGuid():N}";
         await File.WriteAllBytesAsync(part, content, token);
         File.Move(part, file, overwrite: true);
-        return content;
     }
 
     private sealed record Source(string Program, string Data, PosteriorReference Reference);
