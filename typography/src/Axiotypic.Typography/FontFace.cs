@@ -89,10 +89,14 @@ public sealed class FontFace
     /// The font copies the bytes, so the caller may close or change the stream afterward. Loading checks the table
     /// directory, metrics and character map. The first layout reads the layout tables. <see cref="GetOutline"/>
     /// checks each glyph as it reads it.
-    /// An error from the stream itself, such as an <see cref="IOException"/>, reaches the caller unchanged.
+    /// An error from reading the stream, such as an <see cref="IOException"/>, reaches the caller unchanged.
     /// </remarks>
     /// <param name="stream">The font file. The method does not close it.</param>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="stream"/> cannot be read: <see cref="Stream.CanRead"/> is <see langword="false"/>, as it is for a
+    /// closed stream.
+    /// </exception>
     /// <exception cref="TypographyException">The font is damaged, too large or of an unsupported kind.</exception>
     public static FontFace Load(Stream stream)
     {
@@ -103,6 +107,13 @@ public sealed class FontFace
     internal static FontFace Load(Stream stream, FontLimits limits)
     {
         ArgumentNullException.ThrowIfNull(stream);
+
+        // Check before the length, so that every unreadable stream gives the same error.
+        if (!stream.CanRead)
+        {
+            throw new ArgumentException("The stream cannot be read. It is closed or does not support reading.", nameof(stream));
+        }
+
         return new FontFace(FontData.Read(stream, limits.Bytes), limits);
     }
 
