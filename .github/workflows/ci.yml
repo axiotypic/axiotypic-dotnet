@@ -166,9 +166,9 @@ jobs:
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
-    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. It alone runs the published posteriors and the
-    # simulations of item response models, which take about eight and nine minutes of processor time. Keep the runner
-    # as the only matrix value because the rules for main name each check.
+    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. It alone runs the published posteriors,
+    # which take about eight minutes of processor time, and ItemCheckSimulationTests and ItemFitSimulationTests, which
+    # take about nine together. Keep the runner as the only matrix value because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
@@ -183,9 +183,9 @@ jobs:
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
-  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors and the
-  # simulations of item response models, as the other builds do, except Windows Arm64. full.yml runs them on every
-  # runner and without SIMD, each night and before a release.
+  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors,
+  # ItemCheckSimulationTests and ItemFitSimulationTests, as the other builds do, except Windows Arm64. full.yml runs
+  # them on every runner and without SIMD, each night and before a release.
   scalar:
     needs: changes
     if: ${{ !cancelled() }}
