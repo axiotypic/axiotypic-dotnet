@@ -23,39 +23,47 @@ internal sealed class SurfaceCell
     private const double DepthSlack = 1e-9;
     private const double LeastArea = 1e-12;
 
-    private readonly BoxPoint[] _corners;
-    private readonly SeenPoint[] _seen;
     private readonly SurfaceView _view;
+    private readonly BoxLine?[] _edges;
 
-    // The part of each triangle inside the box, or null when the outline of the cell is enough to paint it. Only these are safe for a
-    // calculation with areas and depths, because a corner can be too far outside the box for one.
+    // The corners on the page, which are enough to paint a cell with a convex outline. Any other cell has pieces instead.
+    private readonly SeenPoint[] _outline = [];
+
+    // The part of each triangle inside the box.
     private readonly SeenPoint[][]? _pieces;
 
+    /// <summary>Makes a cell that is wholly inside the box.</summary>
     public SurfaceCell(BoxPoint[] corners, SurfaceView view)
     {
-        _corners = corners;
         _view = view;
-        _seen = Array.ConvertAll(corners, view.See);
-        var middle = new BoxPoint(
-            corners.Sum(corner => corner.U / Edges), corners.Sum(corner => corner.V / Edges), corners.Sum(corner => corner.W / Edges));
+        _edges = [.. corners.Select((corner, i) => (BoxLine?)new BoxLine(corner, corners[Next(i)], true))];
+        _outline = Array.ConvertAll(corners, view.See);
 
         bool turnsRight = false, turnsLeft = false;
         for (var i = 0; i < Edges; i++)
         {
-            var turn = SeenPoint.Cross(_seen[i], _seen[Next(i)], _seen[Next(Next(i))]);
+            var turn = SeenPoint.Cross(_outline[i], _outline[Next(i)], _outline[Next(Next(i))]);
             turnsRight |= turn > 0;
             turnsLeft |= turn < 0;
         }
 
         // Without both turns the outline is convex on the page, and the triangles fill it exactly. With both the cell is folded.
-        if ((turnsRight && turnsLeft) || !corners.All(corner => corner.IsInside))
+        if (turnsRight && turnsLeft)
         {
-            _pieces = new SeenPoint[Edges][];
-            for (var i = 0; i < Edges; i++)
-            {
-                _pieces[i] = [.. Cut([corners[i], corners[Next(i)], middle]).Select(view.See)];
-            }
+            var middle = view.See(new(
+                corners.Average(corner => corner.U), corners.Average(corner => corner.V), corners.Average(corner => corner.W)));
+            _pieces = [.. _outline.Select((corner, i) => new[] { corner, _outline[Next(i)], middle })];
         }
+    }
+
+    /// <summary>Makes a cell that the limits cut.</summary>
+    public SurfaceCell(ExactPoint[] corners, SurfaceBox box, SurfaceView view)
+    {
+        _view = view;
+        var middle = ExactPoint.Mean(corners);
+        var cuts = box.FindCuts(corners);
+        _edges = [.. corners.Select((corner, i) => box.Cut(corner, corners[Next(i)], cuts))];
+        _pieces = [.. corners.Select((corner, i) => box.Cut([corner, corners[Next(i)], middle], cuts).Select(view.See).ToArray())];
     }
 
     /// <summary>Returns the area to paint, or null when none is inside the box.</summary>
@@ -64,7 +72,7 @@ internal sealed class SurfaceCell
         var path = new PathBuilder();
         if (_pieces is null)
         {
-            Add(_seen);
+            Add(_outline);
             return path.Build();
         }
 
@@ -117,7 +125,7 @@ internal sealed class SurfaceCell
         for (var i = first; i < first + Edges; i++)
         {
             var edge = i % Edges;
-            if (!chosen[edge] || CutEdge(edge) is not { } line)
+            if (!chosen[edge] || _edges[edge] is not { } line)
             {
                 goesOn = false;
                 continue;
@@ -125,7 +133,7 @@ internal sealed class SurfaceCell
 
             foreach (var (start, end) in hide ? FindVisible(line, edge) : [(0, 1)])
             {
-                if (!goesOn || start > 0 || !line.StartsAtCorner)
+                if (!goesOn || start > 0)
                 {
                     path.MoveTo(projection.ToPage(BoxPoint.Between(line.From, line.To, start)));
                 }
@@ -141,25 +149,8 @@ internal sealed class SurfaceCell
 
     private static int Next(int corner) => (corner + 1) % Edges;
 
-    /// <summary>Returns the part of an edge inside the box, or null when there is none.</summary>
-    private EdgePart? CutEdge(int edge)
-    {
-        var (from, to) = (_corners[edge], _corners[Next(edge)]);
-        var (start, end) = (0.0, 1.0);
-        for (var axis = 0; axis < BoxPoint.Axes; axis++)
-        {
-            var (first, last) = (from.Coordinate(axis), to.Coordinate(axis));
-            Narrow(BoxPoint.Limit + first, BoxPoint.Limit + last, ref start, ref end);
-            Narrow(BoxPoint.Limit - first, BoxPoint.Limit - last, ref start, ref end);
-        }
-
-        return start < end
-            ? new(BoxPoint.Between(from, to, start), BoxPoint.Between(from, to, end), start == 0, end == 1)
-            : null;
-    }
-
     /// <summary>Finds the parts of an edge that the cell itself does not hide, as shares of its length in increasing order.</summary>
-    private List<(double Start, double End)> FindVisible(EdgePart line, int edge)
+    private List<(double Start, double End)> FindVisible(BoxLine line, int edge)
     {
         // A cell with a convex outline has its edges around it, and hides none of them.
         List<(double Start, double End)> parts = [(0, 1)];
@@ -250,52 +241,4 @@ internal sealed class SurfaceCell
             end = Math.Min(end, from / (from - to));
         }
     }
-
-    /// <summary>Returns the part of a flat shape inside the box, going around it in the same direction.</summary>
-    private static List<BoxPoint> Cut(List<BoxPoint> shape)
-    {
-        for (var axis = 0; axis < BoxPoint.Axes; axis++)
-        {
-            shape = CutSide(CutSide(shape, axis, 1), axis, -1);
-        }
-
-        return shape;
-
-        // See Sutherland and Hodgman, "Reentrant polygon clipping", https://doi.org/10.1145/360767.360802.
-        static List<BoxPoint> CutSide(List<BoxPoint> shape, int axis, int side)
-        {
-            if (shape.All(IsInside))
-            {
-                return shape;
-            }
-
-            var kept = new List<BoxPoint>(shape.Count + 1);
-            for (var i = 0; i < shape.Count; i++)
-            {
-                var (point, next) = (shape[i], shape[(i + 1) % shape.Count]);
-                if (IsInside(point))
-                {
-                    kept.Add(point);
-                }
-
-                if (IsInside(point) != IsInside(next))
-                {
-                    var (from, to) = (point.Coordinate(axis), next.Coordinate(axis));
-                    var limit = side * BoxPoint.Limit;
-                    kept.Add(BoxPoint.Between(point, next, (limit - from) / (to - from)).With(axis, limit));
-                }
-            }
-
-            return kept;
-
-            bool IsInside(BoxPoint point) => side * point.Coordinate(axis) <= BoxPoint.Limit;
-        }
-    }
-
-    /// <summary>The part of an edge inside the box.</summary>
-    /// <param name="From">Its start, on the way around the cell.</param>
-    /// <param name="To">Its end.</param>
-    /// <param name="StartsAtCorner">Whether it starts where the edge does.</param>
-    /// <param name="EndsAtCorner">Whether it ends where the edge does.</param>
-    private readonly record struct EdgePart(BoxPoint From, BoxPoint To, bool StartsAtCorner, bool EndsAtCorner);
 }

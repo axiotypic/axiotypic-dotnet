@@ -14,12 +14,6 @@ internal readonly record struct BoxPoint(double U, double V, double W)
     /// <summary>The distance from the middle of the box to each side.</summary>
     public const double Limit = 0.5;
 
-    public const int Axes = 3;
-
-    public bool IsInside => Math.Abs(U) <= Limit && Math.Abs(V) <= Limit && Math.Abs(W) <= Limit;
-
-    public double Coordinate(int axis) => axis switch { 0 => U, 1 => V, _ => W };
-
     /// <summary>Returns the position at a share of the way from one position to another. Both ends are exact.</summary>
     public static BoxPoint Between(BoxPoint from, BoxPoint to, double share)
     {
@@ -27,13 +21,6 @@ internal readonly record struct BoxPoint(double U, double V, double W)
 
         double Mix(double first, double last) => first + (share * (last - first));
     }
-
-    public BoxPoint With(int axis, double value) => axis switch
-    {
-        0 => this with { U = value },
-        1 => this with { V = value },
-        _ => this with { W = value },
-    };
 }
 
 /// <summary>A position as the reader sees it, in widths of the box from its middle.</summary>

@@ -84,7 +84,7 @@ internal static class SurfacePainter
             for (var i = 0; i < shape.Columns; i++)
             {
                 var column = nearerColumn > 0 ? i : shape.Columns - 1 - i;
-                if (!shape.HasCell(column, row))
+                if (!shape.HasCell(column, row) || shape.GetCell(column, row, view) is not { } cell)
                 {
                     continue;
                 }
@@ -95,7 +95,6 @@ internal static class SurfacePainter
                 edges[nearerRow > 0 ? SurfaceCell.LowerYEdge : SurfaceCell.HigherYEdge] = true;
                 edges[nearerRow > 0 ? SurfaceCell.HigherYEdge : SurfaceCell.LowerYEdge] = !shape.HasCell(column, row + nearerRow);
 
-                var cell = shape.GetCell(column, row, view);
                 if (cell.Outline(projection) is { } outline)
                 {
                     builder.FillPath(outline, color);

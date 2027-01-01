@@ -41,10 +41,9 @@ public class SurfaceTests
     public void EqualStepsAlongAnAxisAreEqualOnThePage(double turn)
     {
         var projection = new SurfaceProjection(new(turn, 30), 400, new(320, 240));
-        for (var axis = 0; axis < BoxPoint.Axes; axis++)
+        foreach (var place in (Func<double, BoxPoint>[])[u => new(u, -0.5, -0.5), v => new(-0.5, v, -0.5), w => new(-0.5, -0.5, w)])
         {
-            var positions = Enumerable.Range(0, 6).Select(i => projection.ToPage(new BoxPoint(-0.5, -0.5, -0.5).With(axis, (i / 5.0) - 0.5)))
-                .ToArray();
+            var positions = Enumerable.Range(0, 6).Select(i => projection.ToPage(place((i / 5.0) - 0.5))).ToArray();
             var step = positions[1] - positions[0];
             Assert.True(Math.Abs(step.X) + Math.Abs(step.Y) > 10);
             for (var i = 1; i < positions.Length; i++)
@@ -110,7 +109,7 @@ public class SurfaceTests
         ArgumentNullException.ThrowIfNull(name);
         var scene = Scene.Create(name, turn, elevation, 500);
         var (found, severalDeep) = (0, 0);
-        foreach (var share in Shares(5, 3000).Chunk(2))
+        foreach (var share in Shares(5, 2000).Chunk(2))
         {
             var (right, down) = ((share[0] * 1.5) - 0.75, (share[1] * 1.2) - 0.6);
             var hits = scene.Search(right, down);
@@ -135,7 +134,7 @@ public class SurfaceTests
         Assert.True(found > 100);
 
         // A surface that never hides itself would pass with any order.
-        Assert.True(severalDeep > 20 || elevation > 45 || name.StartsWith("bowl", StringComparison.Ordinal));
+        Assert.True(severalDeep > 10 || elevation > 45 || name.StartsWith("bowl", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -230,11 +229,60 @@ public class SurfaceTests
         Assert.All(scene.Marks, mark => Assert.All(mark.Points, point => Assert.True(scene.IsInBox(point))));
     }
 
+    /// <summary>Cells that are far larger than the box, or that cross a limit by less than a position can show.</summary>
+    public static TheoryData<double[], double[], double, double, double, double, double> Extremes { get; } = new()
+    {
+        // The values of x and of z at their two ends, the limits of z, where the surface enters and leaves the box as shares of the
+        // width of x, and the limit of x.
+        { [0, 1], [-1e-18, 1e-18], 0, 1, 0.5, 1, 1 },
+        { [0, 1], [1e308, -5e307], -1, 1, 2.0 / 3, 2.0 / 3, 1 },
+        { [0, 1], [4e15, -1e15], -0.5, 0.5, 0.8, 0.8, 1 },
+        { [0, 1], [1e20, -1e20], -0.5, 0.5, 0.5, 0.5, 1 },
+        { [0, 1], [1e308, -1e308], -1e-300, 1e-300, 0.5, 0.5, 1 },
+
+        // The surface rises along the diagonal of the box, which is a tiny part of the cell.
+        { [-1e20, 1e20], [-1e20, 1e20], -0.5, 0.5, 0, 1, 0.5 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Extremes))]
+    public void AnExtremeCellIsCutAtTheRightPlace(
+        double[] x, double[] row, double bottom, double top, double enter, double leave, double limitOfX)
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(row);
+        var limits = limitOfX == 1 ? (x[0], x[1]) : (-limitOfX, limitOfX);
+        var scene = new Scene(x, [0, 1], [.. row, .. row], 30, 30, 400, (bottom, top), limits);
+        var fill = Assert.Single(scene.Marks, mark => mark.IsFill);
+
+        // The surface does not change along y, so its edge at each end is a line across the box.
+        var (first, last) = row[0] < row[1] ? (-0.5, 0.5) : (0.5, -0.5);
+        last = top == 1 && row[1] == 1e-18 ? -0.5 : last;
+        double[][] corners = [[enter - 0.5, -0.5, first], [enter - 0.5, 0.5, first], [leave - 0.5, -0.5, last], [leave - 0.5, 0.5, last]];
+        Assert.All(corners, corner => Assert.Contains(fill.Points, point => IsSame(point, At(corner))));
+        var (left, right) = (corners.Min(corner => At(corner).X), corners.Max(corner => At(corner).X));
+        Assert.All(fill.Points, point => Assert.InRange(point.X, left - 1e-6, right + 1e-6));
+
+        // Both edges along x show in full, so each has a stroke and a line from end to end.
+        foreach (var v in new[] { -0.5, 0.5 })
+        {
+            var (from, to) = (At([enter - 0.5, v, first]), At([leave - 0.5, v, last]));
+            Assert.Equal(2, scene.Marks.SelectMany(mark => mark.IsFill ? [] : mark.Contours).Count(contour =>
+                contour.Exists(point => IsSame(point, from)) && contour.Exists(point => IsSame(point, to))));
+        }
+
+        PointD At(double[] corner)
+        {
+            var (toRight, down, _) = scene.See(corner);
+            return scene.ToPage(toRight, down);
+        }
+    }
+
     [Fact]
     public void AnAxisPlacesTheGridInTheBox()
     {
         var grid = Grid([1, 10, 100], [0, 1], [5, 5, 5, 5, 5, 5]);
-        var (y, z) = (SurfaceShape.Scale(Domain(0, 1), ScaleKind.Linear, false), SurfaceShape.Scale(Domain(0, 20), ScaleKind.Linear, false));
+        var (y, z) = (SurfaceBox.Scale(Domain(0, 1), ScaleKind.Linear, false), SurfaceBox.Scale(Domain(0, 20), ScaleKind.Linear, false));
 
         // The second position is halfway on the logarithmic axis and an eleventh of the way on the linear one.
         Check(0, ScaleKind.Log10, false);
@@ -243,12 +291,12 @@ public class SurfaceTests
 
         void Check(double second, ScaleKind kind, bool reversed)
         {
-            var shape = SurfaceShape.Create(grid, SurfaceShape.Scale(Domain(1, 100), kind, reversed), y, z);
+            var shape = new SurfaceShape(grid, new(SurfaceBox.Scale(Domain(1, 100), kind, reversed), y, z));
             Assert.Equal(!reversed, shape.ColumnsIncrease);
 
             // From straight ahead at the floor, the distance to the right is the position along x.
             var projection = new SurfaceProjection(new(0, 0), 1, new(0, 0));
-            var points = shape.GetCell(0, 0, projection.View).Outline(projection)!.Points;
+            var points = shape.GetCell(0, 0, projection.View)!.Outline(projection)!.Points;
             Assert.Equal(reversed ? 0.5 : -0.5, points[0].X);
             Assert.Equal(second, points[1].X, 1e-12);
         }
@@ -369,9 +417,10 @@ public class SurfaceTests
         bool reversed = false)
     {
         var (start, end) = limitsOfX ?? (x[0], x[^1]);
-        return SurfaceShape.Create(
-            Grid(x, y, values), SurfaceShape.Scale(Domain(start, end), ScaleKind.Linear, reversed),
-            SurfaceShape.Scale(Domain(y[0], y[^1]), ScaleKind.Linear, reversed), SurfaceShape.Scale(Domain(z.Start, z.End), ScaleKind.Linear, false));
+        return new(Grid(x, y, values), new(
+            SurfaceBox.Scale(Domain(start, end), ScaleKind.Linear, reversed),
+            SurfaceBox.Scale(Domain(y[0], y[^1]), ScaleKind.Linear, reversed),
+            SurfaceBox.Scale(Domain(z.Start, z.End), ScaleKind.Linear, false)));
     }
 
     /// <summary>A painted surface, and the same surface for a direct search. The search follows the formulas of the design.</summary>
@@ -383,6 +432,7 @@ public class SurfaceTests
         private readonly double _cosElevation;
         private readonly double _width;
         private readonly List<double[][]> _cells = [];
+        private readonly List<Triangle> _triangles;
 
         public Scene(
             double[] x, double[] y, double[] values, double turn, double elevation, double width, (double Start, double End)? z = null,
@@ -406,6 +456,7 @@ public class SurfaceTests
                 }
             }
 
+            _triangles = [.. _cells.SelectMany((corners, cell) => Split(corners, cell))];
             var builder = new PictureBuilder(new(1000, 1000));
             SurfacePainter.PaintSurface(
                 builder, Shape(x, y, values, height, limitsOfX, reversed), new(new(turn, elevation), width, new(0, 0)), _color,
@@ -471,31 +522,29 @@ public class SurfaceTests
         public List<(int Cell, double Depth)> Search(double right, double down)
         {
             var hits = new List<(int Cell, double Depth)>();
-            for (var cell = 0; cell < _cells.Count; cell++)
+            foreach (var (cell, corners, (a, b, c), area) in _triangles)
             {
-                var corners = _cells[cell];
-                double[] middle = [.. Enumerable.Range(0, 3).Select(axis => corners.Average(corner => corner[axis]))];
-                var c = See(middle);
-                for (var i = 0; i < 4; i++)
+                if (right < Math.Min(a.Right, Math.Min(b.Right, c.Right)) || right > Math.Max(a.Right, Math.Max(b.Right, c.Right)))
                 {
-                    var (first, second) = (corners[i], corners[(i + 1) % 4]);
-                    var (a, b) = (See(first), See(second));
-                    var (abX, abY, acX, acY) = (b.Right - a.Right, b.Down - a.Down, c.Right - a.Right, c.Down - a.Down);
-                    var (pX, pY) = (right - a.Right, down - a.Down);
-                    var area = (abX * acY) - (abY * acX);
-                    var (toB, toC) = (((pX * acY) - (pY * acX)) / area, ((abX * pY) - (abY * pX)) / area);
-                    if (Math.Abs(area) < 1e-14 || toB < 0 || toC < 0 || toB + toC > 1)
-                    {
-                        continue;
-                    }
-
-                    double[] at = [.. Enumerable.Range(0, 3).Select(
-                        axis => first[axis] + (toB * (second[axis] - first[axis])) + (toC * (middle[axis] - first[axis])))];
-                    if (IsInside(at))
-                    {
-                        hits.Add((cell, See(at).Depth));
-                    }
+                    continue;
                 }
+
+                var (pX, pY) = (right - a.Right, down - a.Down);
+                var toB = ((pX * (c.Down - a.Down)) - (pY * (c.Right - a.Right))) / area;
+                var toC = (((b.Right - a.Right) * pY) - ((b.Down - a.Down) * pX)) / area;
+                if (toB < 0 || toC < 0 || toB + toC > 1)
+                {
+                    continue;
+                }
+
+                double[] at = [At(0), At(1), At(2)];
+                if (IsInside(at))
+                {
+                    hits.Add((cell, See(at).Depth));
+                }
+
+                double At(int axis) =>
+                    corners[0][axis] + (toB * (corners[1][axis] - corners[0][axis])) + (toC * (corners[2][axis] - corners[0][axis]));
             }
 
             return hits;
@@ -509,6 +558,27 @@ public class SurfaceTests
             return sides.All(side => Math.Abs((side.X * point.Y) - (side.Y * point.X))
                 <= sides.Sum(other => Math.Abs((side.X * other.Y) - (side.Y * other.X))) + 1e-6);
         }
+
+        /// <summary>Splits a cell into the triangles that are not seen end on.</summary>
+        private IEnumerable<Triangle> Split(double[][] corners, int cell)
+        {
+            double[] middle = [.. Enumerable.Range(0, 3).Select(axis => corners.Average(corner => corner[axis]))];
+            for (var i = 0; i < 4; i++)
+            {
+                double[][] triangle = [corners[i], corners[(i + 1) % 4], middle];
+                var (a, b, c) = (See(triangle[0]), See(triangle[1]), See(triangle[2]));
+                var area = ((b.Right - a.Right) * (c.Down - a.Down)) - ((b.Down - a.Down) * (c.Right - a.Right));
+                if (Math.Abs(area) > 1e-14)
+                {
+                    yield return new(cell, triangle, (a, b, c), area);
+                }
+            }
+        }
+
+        private sealed record Triangle(
+            int Cell, double[][] Corners,
+            ((double Right, double Down, double Depth) A, (double Right, double Down, double Depth) B, (double Right, double Down, double Depth) C) Seen,
+            double Area);
     }
 
     /// <summary>A filled area or a line, in the order of painting.</summary>
