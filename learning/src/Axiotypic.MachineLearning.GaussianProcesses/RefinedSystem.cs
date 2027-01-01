@@ -76,7 +76,7 @@ internal sealed class RefinedSystem
         }
 
         // Accumulate zᵀz / 2 without first rounding z.
-        _z = SolveLower(targets, cancellationToken);
+        _z = SolveLower(targets, [], cancellationToken);
         var halfQuadratic = new ExactProductSum();
         foreach (var (leading, remainder) in _z)
         {
@@ -97,7 +97,8 @@ internal sealed class RefinedSystem
     private int Order => _diagonalTails.Length;
 
     // Solve L z = S⁻¹ y. The slope can use the same factor with different responses at repeated inputs.
-    private (double High, double Low)[] SolveLower(ReadOnlySpan<double> targets, CancellationToken cancellationToken)
+    private (double High, double Low)[] SolveLower(ReadOnlySpan<double> targets,
+        ReadOnlySpan<(double Value, int Exponent)> remainders, CancellationToken cancellationToken)
     {
         var z = new (double High, double Low)[Order];
         for (var i = 0; i < Order; i++)
@@ -105,6 +106,12 @@ internal sealed class RefinedSystem
             cancellationToken.ThrowIfCancellationRequested();
             var response = new ExactProductSum();
             response.AddProduct(targets[i], 1, -_exponents[i]);
+            if (!remainders.IsEmpty)
+            {
+                var (value, exponent) = remainders[i];
+                response.AddProduct(value, 1, exponent - _exponents[i]);
+            }
+
             var row = Row(i);
             var tails = Tails(i);
             for (var j = 0; j < i; j++)
@@ -120,11 +127,11 @@ internal sealed class RefinedSystem
 
     // The derivative that TrainingSystem.LogLengthScaleDerivative gives, at the precision of this factorization. With
     // E = S⁻¹ D S⁻¹ and β = B⁻¹S⁻¹y it is ½(βᵀEβ − tr(B⁻¹E)). The scales keep B⁻¹ in range where A⁻¹ can overflow.
-    internal double LogLengthScaleDerivative(DistanceKernel kernel, double[]? averaged,
+    internal double LogLengthScaleDerivative(DistanceKernel kernel, TrainingSystem.AveragedResponses? averaged,
         CancellationToken cancellationToken)
     {
         var n = Order;
-        var z = averaged is null ? _z : SolveLower(averaged, cancellationToken);
+        var z = averaged is null ? _z : SolveLower(averaged.Values, averaged.Remainders, cancellationToken);
         var inverse = InvertFactor(cancellationToken);
         var weights = new (double High, double Low)[n];
         // The largest weight on a response, α = S⁻¹β, is below 2^largestPower.

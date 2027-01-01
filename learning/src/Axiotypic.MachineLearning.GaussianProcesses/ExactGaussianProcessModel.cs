@@ -197,20 +197,21 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         CancellationToken cancellationToken)
     {
         var averaged = _system.AverageRepeatedResponses(_targets);
-        if (refined is null)
+        // A rounding error in a mean can cost half the significand in a slope of order one when the
+        // response quadratic exceeds 2^26. Keep the low parts even if the factor itself is well conditioned.
+        var keepRemainders = averaged is not null && _targetNormPower > 26
+            && Array.Exists(averaged.Remainders, part => part.Value != 0);
+        if (refined is null && !keepRemainders)
         {
-            var weights = averaged is null ? _weights : _system.Factor.SolveScaled(averaged);
+            var weights = averaged is null ? _weights : _system.Factor.SolveScaled(averaged.Values);
             var derivative = _system.LogLengthScaleDerivative(kernel, weights, matrix, cancellationToken);
             if (double.IsFinite(derivative))
             {
                 return derivative;
             }
-
-            refined = new RefinedSystem(_system, averaged ?? _targets, matrix, new int[_targets.Length],
-                cancellationToken);
-            averaged = null;
         }
 
+        refined ??= new RefinedSystem(_system, _targets, matrix, new int[_targets.Length], cancellationToken);
         return refined.LogLengthScaleDerivative(kernel, averaged, cancellationToken);
     }
 
