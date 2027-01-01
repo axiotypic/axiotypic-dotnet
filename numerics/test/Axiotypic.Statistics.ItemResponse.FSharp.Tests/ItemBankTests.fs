@@ -95,6 +95,35 @@ let ``the items of a fit can be checked`` () =
     Assert.Equal<string>([ "think: a gap of 0.066, with a p-value of 2.5E-05" ], doubtful)
 
 [<Fact>]
+let ``the pairs of items of a fit can be checked`` () =
+    let rows = bank.Simulate(people = 1_000, seed = 42UL).ToDataFrame()
+    let asked = rows.Column<string> "item"
+    let ticks = rows.Column<int> "answer" |> Array.ofSeq
+
+    // One parent in four gives "dog" the answer to the word before it.
+    let copied =
+        ticks
+        |> Array.mapi (fun row tick ->
+            if asked[row] = "dog" && row / words.Length % 4 = 0 then ticks[row - 1] else tick)
+
+    let lists = ItemResponses.Create(rows.Column<string> "person", asked, Series.Create copied)
+    let fit = ItemResponseModel.Fit(lists, ItemModel.TwoParameter).GetFitOrThrow()
+
+    let alike =
+        [
+            for pair in fit.CheckPairs lists do
+                if pair.PValue < 0.001 then string pair
+        ]
+
+    Assert.Equal<string>(
+        [
+            "ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09"
+            "ball and milk: an extra correlation of -0.12, with a p-value of 0.00065"
+        ],
+        alike
+    )
+
+[<Fact>]
 let ``a bank can be saved to a file and loaded`` () =
     let save (path: string) (bank: ItemBank) =
         use file = File.Create path
