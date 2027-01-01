@@ -93,7 +93,7 @@ public sealed class ProfileOmissionTests
         var (model, beta) = Declare();
         model.Observe("event", new Binomial(Chance(profiles, beta)), Response.Binomial(events, 1));
         var fit = model.Sample(options, cancellationToken: Token);
-        Assert.True(fit.CheckSampling().Passed);
+        Assert.True(fit.CheckSampling(null, Token).Passed);
         var score = model.LogLikelihood(fit, "event", Token).Loo(Token);
         Assert.Equal(300, score.Pointwise.Count);
 
@@ -106,7 +106,7 @@ public sealed class ProfileOmissionTests
         var refit = split.Prepare(smaller, new Binomial(Chance(split.Training(profiles), beta)),
             new Binomial(Chance(split.HeldOut(profiles), beta)));
         var rest = refit.Training.Sample(options with { Seed = 4300 }, cancellationToken: Token);
-        Assert.True(rest.CheckSampling().Passed);
+        Assert.True(rest.CheckSampling(null, Token).Passed);
         var expected = Profiles[profile].GetProperty("deletions")[1];
         var chance = rest["chance"].Summary(profile, 0.9, Token);
         AssertWithin(expected.Number("mean"), chance.Mean, chance.MonteCarloStandardError, "mean without the record");

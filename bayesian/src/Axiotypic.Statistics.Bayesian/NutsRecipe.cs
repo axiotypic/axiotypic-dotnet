@@ -10,7 +10,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed class NutsRecipe
 {
-    /// <summary>Gets the number of chains. Each has a random stream of its own.</summary>
+    /// <summary>Gets the number of chains. Each has a random stream of its own. The draws of one chain never pass their check.</summary>
     public int Chains { get; init; } = 4;
 
     /// <summary>Gets the number of discarded transitions in each chain.</summary>

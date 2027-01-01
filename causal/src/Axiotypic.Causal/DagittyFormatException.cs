@@ -3,15 +3,15 @@
 
 namespace Axiotypic.Causal;
 
-/// <summary>A fault in the text passed to <see cref="Dagitty.Read"/>.</summary>
+/// <summary>A fault in the text passed to <see cref="Dagitty.Parse"/> or <see cref="Dagitty.Read"/>.</summary>
 /// <remarks>The message describes the fault without quoting the input.</remarks>
 public sealed class DagittyFormatException : FormatException
 {
-    internal DagittyFormatException(int line, int column, string reason)
-        : base($"Line {line}, column {column}. {reason}")
+    internal DagittyFormatException(DagittyFault fault)
+        : base($"Line {fault.Line}, column {fault.Column}. {fault.Reason}")
     {
-        Line = line;
-        Column = column;
+        Line = fault.Line;
+        Column = fault.Column;
     }
 
     /// <summary>Gets the line, counting from one. CR, LF and CRLF each end one line.</summary>

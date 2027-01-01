@@ -181,7 +181,7 @@ var keys = location.Levels.Keys; // A, B
 ```fsharp
 let duration = encoder.Features[0] :?> FittedNumericFeature
 let fill = duration.FillValue // 1 hour
-let scale = duration.Standardizer.Scales[0] // about 0.894 hours
+let scale = (nonNull duration.Standardizer).Scales[0] // about 0.894 hours
 
 let siteColumn = encoder.Schema.Columns[1]
 let location = encoder.Features[siteColumn.TermId] :?> FittedTreatmentFeature
@@ -208,8 +208,8 @@ ReadOnlyDataFrame later = [ReadOnlySeries.Create([double.NaN, 9d, 90], "hours")]
 var typical = Features.Combine(hours.ImputeMedian().ScaleByInterquartileRange()).Fit(skewed);
 var byQuartiles = typical.Transform(later); // 0, 1 and 21.25
 
-var rule = (FittedNumericFeature)typical.Features[0];
-var numbers = (rule.FillValue, rule.Center, rule.Scale); // 5, 5 and 4 hours
+var hoursRule = (FittedNumericFeature)typical.Features[0];
+var numbers = (hoursRule.FillValue, hoursRule.Center, hoursRule.Scale); // 5, 5 and 4 hours
 var byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).Transform(later);
 // About 0.045, 0.090 and 1
 ```
@@ -220,8 +220,8 @@ let later = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| nan; 9.; 90. |], "
 let typical = Features.Combine(hours.ImputeMedian().ScaleByInterquartileRange()).Fit(skewed)
 let byQuartiles = typical.Transform later // 0, 1 and 21.25
 
-let rule = typical.Features[0] :?> FittedNumericFeature
-let numbers = rule.FillValue, rule.Center, rule.Scale // 5, 5 and 4 hours
+let hoursRule = typical.Features[0] :?> FittedNumericFeature
+let numbers = hoursRule.FillValue, hoursRule.Center, hoursRule.Scale // 5, 5 and 4 hours
 let byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).Transform later
 // About 0.045, 0.090 and 1
 ```
@@ -526,14 +526,30 @@ choice. To get one classifier to use, call `SelectThreshold` on all the visits.
 
 ```csharp
 var chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey: person);
-var chance = chosen.ProbabilityModel.PredictProbabilities(next);
-var call = chosen.PredictLabels(next);
+double[] chance = chosen.PredictProbabilities(next); // about 0.343
+double[] call = chosen.PredictLabels(next); // 1
+
+using var chosenFile = new System.IO.MemoryStream();
+chosen.Save(chosenFile);
+chosenFile.Position = 0;
+var loadedChoice = FittedFrameLogistic.Load(chosenFile);
+double[] laterChance = loadedChoice.PredictProbabilities(next); // the same probability
+double[] laterCall = loadedChoice.PredictLabels(next); // 1
 ```
 
 ```fsharp
 let chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey = person)
-let chance = chosen.ProbabilityModel.PredictProbabilities next
-let call = chosen.PredictLabels next
+let chance = chosen.PredictProbabilities next // about 0.343
+let call = chosen.PredictLabels next // 1
+
+let loadedChoice =
+    use file = new System.IO.MemoryStream()
+    chosen.Save file
+    file.Position <- 0L
+    FittedFrameLogistic.Load file
+
+let laterChance = loadedChoice.PredictProbabilities next // the same probability
+let laterCall = loadedChoice.PredictLabels next // 1
 ```
 
 Both penalties reach a cost of 1 on the pooled probabilities, so the first in the list wins. Its threshold is about
@@ -541,9 +557,11 @@ Both penalties reach a cost of 1 on the pooled probabilities, so the first in th
 
 `next` is the visit from the [yes-or-no example](#predict-a-yes-or-no-outcome), with a new site and no duration. Its
 probability of a missed visit is about 0.343. That is above 0.268, so the chosen rule gives label 1 and the clinic
-phones. The classifier in `chosen.ProbabilityModel` keeps the rule of its plan. Its own `PredictLabels` uses 0.5 and
-gives label 0. Call `PredictLabels` and `Save` on `chosen` to use the chosen rule. `FittedFrameLogistic.Load` reads the
-saved file and restores that rule.
+phones. Call `PredictProbabilities`, `PredictLabels` and `Save` on `chosen`, so that the labels and the saved file use the
+chosen rule. `FittedFrameLogistic.Load` reads the file and restores that rule.
+
+To inspect the fitted classifier, read `chosen.ProbabilityModel`. It gives the same probabilities but keeps the rule of
+its plan. Its own `PredictLabels` uses 0.5 and gives label 0, and a file from its own `Save` does the same.
 
 List the plans in order of preference, because the first one wins a tie. They can differ in their columns as well as
 their penalty, but must share both labels. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the decisions.
@@ -945,9 +963,9 @@ The columns of the probabilities keep their order, and the class declared first 
 classifier predicts from exactly the same numbers. The last digits of a probability can still depend on the processor,
 the version of .NET and the other rows in the call.
 
-The reader rejects a file whose classes repeat, or whose number of classes does not match the scores. It also rejects
-the file of a classifier for two labels. The class labels are in the file as text, so check that they do not identify
-anyone before you share it.
+The reader rejects repeated classes, a class count that disagrees with the scores, and files saved by
+`FittedFrameLogistic`. A multinomial classifier can have as few as two classes. The file stores class labels as text,
+so check that they do not identify anyone before you share it.
 
 ## Explain a fitted formula with Shapley values
 

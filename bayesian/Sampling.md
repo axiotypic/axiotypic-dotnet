@@ -30,10 +30,11 @@ Repeat with several seeds, matching the seed, starts, warm-up and draw counts wi
 Compare estimates and tail probabilities against a reference when available, allowing for Monte Carlo error.
 Compare bulk and tail ESS per second for the quantities you report on reliable fits.
 
-If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model.
-Center and scale predictors with very different units. For weakly informed groups, try a standard normal deviation
-multiplied by the group scale. In the [comparison across datasets][acceptance-study], changing to this noncentered
-form helped more than raising the target. Even a fit with zero divergences can miss a tail.
+If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model. Center and
+scale predictors with very different units. For weakly informed groups, [sample standardized
+values](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior), which the group scale multiplies. In the
+[comparison across datasets][acceptance-study], changing to this noncentered form helped more than raising the target.
+Even a fit with zero divergences can miss a tail.
 
 Set the target yourself in an analysis that you will repeat. Changing it can change the draws for the same seed. Saved
 fits keep their recorded target.
@@ -384,6 +385,9 @@ match.
 
 First run longer. A short run can fail with nothing wrong. The test below shortened the runs of 11 sound models until
 about half of the fits failed. With the default 500 warm-up steps and 1,000 draws, the same models failed 7 of 264 fits.
+
+**Use at least two chains.** A fit with [one chain](Convergence.md#explore-with-one-chain) never passes, and neither does
+a fit to simulated data with the same settings. If the failed fit had one chain, repeat it with more before you go on.
 
 If the longer fit also fails, take these steps:
 

@@ -3,13 +3,14 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Limits for <see cref="ParameterDraws.CheckSampling"/>. A value on a limit is acceptable.</summary>
+/// <summary>Limits for <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>. A value on a limit is acceptable.</summary>
 /// <remarks>
 /// By default, each chain must have no divergences or depth-limit hits and an energy
 /// diagnostic (E-BFMI) of at least 0.3. For each checked quantity, rank-normalized
 /// R-hat must be at most 1.01. Both bulk and tail effective sample sizes must reach
 /// 100 times the number of chains. For example, four chains need at least 400 effective
 /// draws by each measure. These limits flag possible problems without proving convergence.
+/// No limit lets a fit with one chain pass, because its R-hat cannot compare independent starts.
 /// </remarks>
 public sealed class SamplingCheckOptions
 {

@@ -13,7 +13,10 @@ public sealed partial class PredictiveScore
     /// <param name="full">The posterior that supplied this score. Its sampling check must pass.</param>
     /// <param name="target">The ordered observation keys, scalar name, reporting scale and population requirements.</param>
     /// <param name="rowKeys">Distinct observation keys in the desired report order.</param>
-    /// <param name="options">Fit settings. Seeds use the original row positions as offsets.</param>
+    /// <param name="options">
+    /// Fit settings. Seeds use the original row positions as offsets. Use at least two chains, because a fit with one chain
+    /// never passes its check.
+    /// </param>
     /// <param name="rebuild">A fresh model per split. Use Model.LeaveOut for fixed, common inputs.</param>
     /// <param name="workers">Maximum concurrent builders and fits. Each sampler runs its chains on one worker.</param>
     /// <param name="checks">Sampling checks for both the full and omitted fits, or null for defaults.</param>
@@ -31,14 +34,14 @@ public sealed partial class PredictiveScore
         ArgumentNullException.ThrowIfNull(rebuild);
         var indices = SelectRows(full, target, rowKeys);
         var scalar = target.Scalar(full);
-        var check = full.CheckSampling(checks);
+        // Even a pre-canceled request reports the full estimate and every reserved stream, so this work ignores the token.
+        var check = full.CheckSampling(checks, CancellationToken.None);
         if (!check.Passed)
         {
             var reason = check.Findings.Count > 0 ? check.Findings[0].ToString() : check.Unavailable[0].ToString();
             throw new InvalidOperationException($"The full fit failed its sampling check. {reason}");
         }
 
-        // Even a pre-canceled request reports the full estimate and every reserved stream.
         var summary = scalar.Summary(element: 0, level: 0.9, CancellationToken.None);
         if (!double.IsFinite(summary.Mean))
         {

@@ -45,6 +45,56 @@ let ``Features that contradict each other are refused`` () =
     |> ignore
 
 [<Fact>]
+let ``A named feature equals its tag and value`` () =
+    let pairs =
+        [
+            FontFeature.TabularFigures, FontFeature "tnum"
+            FontFeature.ProportionalFigures, FontFeature "pnum"
+            FontFeature.LiningFigures, FontFeature "lnum"
+            FontFeature.OldStyleFigures, FontFeature "onum"
+            FontFeature.SlashedZero, FontFeature "zero"
+            FontFeature.SmallCapitals, FontFeature "smcp"
+            FontFeature.Kerning true, FontFeature("kern", 1)
+            FontFeature.Kerning false, FontFeature("kern", 0)
+            FontFeature.StandardLigatures true, FontFeature("liga", 1)
+            FontFeature.StandardLigatures false, FontFeature("liga", 0)
+        ]
+
+    for named, raw in pairs do
+        Assert.Equal(raw, named)
+
+[<Fact>]
+let ``A style takes named features`` () =
+    let style =
+        TextStyle(
+            load (),
+            size = 1000.,
+            Features = ImmutableArray.Create(FontFeature.TabularFigures, FontFeature.StandardLigatures false)
+        )
+
+    Assert.Equal<FontFeature>([ FontFeature "tnum"; FontFeature("liga", 0) ], style.Features)
+
+    // FontFeatureTests.cs has the same advances, and names their source.
+    Assert.Equal(4. * 572., TextLayout.SingleLine("0105", style).Advance)
+    Assert.Equal(605. + 344. + 344. + 258. + 480. + 564., TextLayout.SingleLine("office", style).Advance)
+
+[<Fact>]
+let ``Named features that contradict each other are refused`` () =
+    let face = load ()
+
+    for first, second in
+        [
+            FontFeature.TabularFigures, FontFeature.ProportionalFigures
+            FontFeature.LiningFigures, FontFeature.OldStyleFigures
+            FontFeature.Kerning true, FontFeature.Kerning false
+        ] do
+        Assert.Throws<ArgumentException>(
+            "value",
+            fun () -> TextStyle(face, size = 16., Features = ImmutableArray.Create(first, second)) |> ignore
+        )
+        |> ignore
+
+[<Fact>]
 let ``A style takes either choice for unsupported text`` () =
     let face = load ()
 
@@ -67,3 +117,36 @@ let ``Another number is not a choice for unsupported text`` (number: int) =
         )
 
     Assert.Equal(box choice, error.ActualValue)
+
+[<Fact>]
+let ``Another size keeps the other settings`` () =
+    let style =
+        TextStyle(
+            load (),
+            size = 16.,
+            FallbackFaces = ImmutableArray.Create(load ()),
+            Language = "sr",
+            Features = ImmutableArray.Create(FontFeature "tnum"),
+            UnsupportedText = UnsupportedText.Replace
+        )
+
+    let caption = style.WithSize(style.Size * 0.5)
+
+    Assert.Equal(16., style.Size)
+    Assert.Equal(8., caption.Size)
+    Assert.Same(style.Face, caption.Face)
+    Assert.Equal<FontFace>(style.FallbackFaces, caption.FallbackFaces)
+    Assert.Equal(style.Language, caption.Language)
+    Assert.Equal<FontFeature>(style.Features, caption.Features)
+    Assert.Equal(style.UnsupportedText, caption.UnsupportedText)
+    Assert.Same(style, style.WithSize 16.)
+
+[<Theory>]
+[<InlineData(0.)>]
+[<InlineData(-1.)>]
+[<InlineData(Double.NaN)>]
+[<InlineData(Double.PositiveInfinity)>]
+let ``Another size is positive and finite`` (size: float) =
+    let style = TextStyle(load (), size = 16.)
+
+    Assert.Throws<ArgumentOutOfRangeException>("size", (fun () -> style.WithSize size |> ignore)) |> ignore

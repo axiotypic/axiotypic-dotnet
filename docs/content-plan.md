@@ -148,8 +148,13 @@ A writer looks for the content of a value in this order:
 
 1. a formatter in its options, the last one added first
 2. content or a block, then `IContentSource` on the value
-3. text, or a number or date in the culture of the options
+3. the text from an `ICustomFormatter` in the `FormatProvider`, or else text, or a number or date in the culture of the
+   options
 4. `ToString()`, as a code block if it has several lines, so that columns stay in line
+
+A format for one value, such as `F2` in `{mean:F2}` or on a column, comes before all four if the value is an
+`IFormattable` or a custom formatter uses the format. The caller chose it for that value, and a formatter covers a whole
+type. The [guide](../content/Guide.md#combine-a-format-a-formatter-and-a-culture) has the rules.
 
 It never lists the properties of an unknown type. That would need reflection, which does not work with trimming, and
 could print a value that nobody meant to show.
@@ -169,6 +174,9 @@ public abstract class ContentWriter : IDisposable
     public bool CloseOutput { get; init; } // false
 
     public void Write(string? text);
+    public void Write(char character);
+    public void Write(ReadOnlySpan<char> text);
+    public void Write(char[]? text);
     public void Write(RichText text);
     public void Write(object? value);
     public void Write([InterpolatedStringHandlerArgument("")] ContentWriterHandler text);
@@ -178,6 +186,7 @@ public abstract class ContentWriter : IDisposable
 
     public void WriteHeading(int level, RichText text);
     public void WriteHeading(int level, [InterpolatedStringHandlerArgument("")] ContentWriterHandler text);
+    public void WriteHeadingFormat(int level, FormattableString text);
     public void WriteBlock(Block block);
     public void WriteTable<TRow>(IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns);
 
@@ -192,18 +201,36 @@ public abstract class ContentWriter : IDisposable
   text can hold values. `WriteLine()` on an empty line starts a new paragraph. A table or heading ends the open
   paragraph. A line break in a table cell, or in a value inside `$"..."`, does not start a new line. A terminal shows it
   as `\n`, as CommandLine does today.
+- **A character, an array and a span are text, as a string is.** Without their overloads, C# and F# choose the one for
+  `object`. A line feed then wrote nothing, and an array wrote `System.Char[]`. A character that the caller casts to
+  `object` is still a value, so a formatter can describe it.
+- **The overloads have priorities, so that C# calls still compile.** The string comes first, because a `null` fits an array
+  too. The array and the span come next. The array needs its own overload because `Action<char[]> write = page.Write` does
+  not compile with the span alone. The `object` comes last, because an `ArraySegment<char>` fits it as well as the span.
+- **Text in pieces gives the same lines as the whole text.** A program that copies a file reads it in blocks, and a block
+  can end between `\r` and `\n`. So a line feed at the start of a call completes a line break if the call before it ended
+  with `\r`. Both must be the caller's own text. A carriage return from a value stays in the line as `\r`.
 - **Values in `$"..."` use the culture of the options.** In C#, an [interpolated string handler][handler] receives each
   value. F# has none, and it rejects a method that has overloads for both `FormattableString` and a handler. So F# calls
-  `WriteFormat`, and `Format` in place of `Text`. Give `Format` no overload that takes an `object`, because F# then
-  chooses that one. F# can also call `Write` with `$"..."`, but the text is made first, in the invariant culture, and a
-  `RichText` inside it loses its style.
+  `WriteFormat`, `WriteLineFormat` and `WriteHeadingFormat`, and `Format` in place of `Text`. Give none of them an
+  overload that takes an `object` or a `string`, because F# then chooses that one. F# can also call `Write` with `$"..."`,
+  but the text is made first, in the invariant culture, and a `RichText` inside it loses its style.
 - **A block has no options.** In C#, `new ParagraphBlock($"Mean {mean:F2}")` would make a `string` first, in the current
   culture. So `RichText` is itself a handler that accepts only strings and `RichText`. A number there does not compile,
   and the message says to use `options.Text`. This also covers list items, headings, cells, titles and notes. The first
   design had a handler on three blocks alone, and a number anywhere else followed the culture of the machine. A handler
   has to add each part to the text, so the first read of a `RichText` completes it. After that, adding a part throws.
 - **The compiler still misses some strings.** C# makes `$"..." + "..."` and `known ? $"..." : "..."` into a `string`
-  before anything converts it. Only an analyzer could find a number there.
+  before anything converts it. `Render` takes an `object`, so there even a `$"..."` on its own becomes a `string`. The
+  [guide](../content/Guide.md#keep-styles-and-cultures-in-text) shows the safe form beside each.
+- **The methods with `Format` in their name are the strict ones.** They take a `FormattableString`, which a `string` never
+  converts to. So both languages refuse a string that was made first. This is why F# has `WriteHeadingFormat`, although
+  `WriteHeading(1, page.Options.Format $"...")` writes the same. A caller who forgets `Format` there gets no error.
+- **There is no analyzer for the rest.** A trial one looked for a style, or a number or date that depends on the culture,
+  in a `$"..."` that C# makes into a `string` in a call to this package. In 46 projects and 100 samples of this repository
+  it found none outside the tests of this behavior. What it did find was meant as plain text, or held only a whole number.
+  It cannot see F#, where the loss is easiest to miss, or a string that comes from a variable. A package that depends on
+  nothing would also have to carry it. Look at this again if callers report lost styles in C#.
 - **The protected member is not called `Render`.** Each writer has a static `Render` that takes any value. Inside that
   class, C# would choose the static method for `Render(block)`, and the block would not be written.
 - **A line holds only inline content.** `$"The data: {frame}"` cannot put a table inside a sentence. In the trial it
@@ -517,7 +544,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 
 ## Decisions
 
-Accepting the plan settled these choices:
+Accepting the plan settled the first seven of these choices. The last came later:
 
 1. Each type describes its content once. A formatter on a writer covers the exceptions.
 2. `ContentWriter` takes a `TextWriter` and does not derive from it.
@@ -528,5 +555,18 @@ Accepting the plan settled these choices:
 7. The family is `content`, the package is `Axiotypic.Content` and the writer is `ContentWriter`. The first idea was
    `ValueWriter`, but [`Axiotypic.Values`](../values/src/Axiotypic.Values/README.md) already uses "value" for validated
    types such as quantities.
+8. Content asks the `FormatProvider` for an `ICustomFormatter`, as `string.Format` and `string.Create` do:
+   - **Its place.** A value with a format goes to it before any formatter, because the caller chose the format for that
+     value. A value without one goes to it after the formatters and the value's own content, in place of the usual text.
+     Content never goes to it, unless it is also an `IFormattable` with a format. A `null` value never does.
+   - **What `null` means.** The value has its usual text. `string.Format` does the same, but `string.Create` leaves the
+     value out. A report must not lose a number.
+   - **What it gets.** It gets the provider itself, because many custom formatters do nothing for any other object.
+   - **Escaping.** Its text is like any other string. It can hold what somebody else wrote, so direction marks in it show
+     as escapes.
+   - **Rounding.** A table has no note about its cells, because it cannot tell whether the text lost digits. A column with
+     a format has none either. The notes that a table writes itself never go to it.
+
+   `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

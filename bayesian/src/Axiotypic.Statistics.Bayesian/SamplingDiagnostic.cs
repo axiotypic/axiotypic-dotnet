@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A measure that <see cref="ParameterDraws.CheckSampling"/> checks.</summary>
+/// <summary>A measure that <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> checks.</summary>
 /// <remarks>
 /// R-hat checks whether chains agree. Bulk effective sample size measures the
 /// information in the middle of the distribution, while tail effective sample size
@@ -16,7 +16,7 @@ public enum SamplingDiagnostic
     Divergences,
     /// <summary>Number of transitions stopped by the depth limit in one chain.</summary>
     MaximumDepthHits,
-    /// <summary>Rank-normalized split R-hat of one quantity.</summary>
+    /// <summary>Rank-normalized split R-hat of one quantity. With one chain it compares only the two halves.</summary>
     RankNormalizedRHat,
     /// <summary>Effective sample size in the bulk of one quantity.</summary>
     BulkEffectiveSampleSize,

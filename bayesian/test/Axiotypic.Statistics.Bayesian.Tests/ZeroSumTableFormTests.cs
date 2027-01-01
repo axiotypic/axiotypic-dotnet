@@ -149,7 +149,7 @@ public sealed class ZeroSumTableFormTests
         var both = model.ZeroSumTable("both", 1.5, Dimension.ForGroups(years), Dimension.ForGroups(ages), coordinates);
         model.Observe("y", new Normal(average + yearEffect[years] + ageEffect[ages] + both[years, ages], 1.2), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.True(check.Passed, check.ToString());
 
         // Two readings per cell give its mean the variance 0.72, against 2.25 for the scale.
@@ -235,7 +235,8 @@ public sealed class ZeroSumTableFormTests
         Assert.Equal(["average", "year.z", "age.z", "scale", Sampled("year and age", coordinates), "year", "age", "year and age"],
             loaded.Variables.Select(v => v.Name));
         Assert.Equal("year and age[2024, middle]", loaded["year and age"].Summary(4, 0.95, Token).Name);
-        Assert.Equal(fit["year and age"].Draws(), loaded["year and age"].Draws());
+        Assert.All(fit.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), loaded.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
         var means = Declare().PredictExpectedResponse(loaded, Token)["next"];
         for (var chain = 0; chain < loaded.Chains; chain++)
         {

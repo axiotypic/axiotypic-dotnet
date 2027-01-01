@@ -1,10 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-/// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates", and calls FindBestFit from F#.
+/// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates" and "Find the peak of the posterior",
+/// and calls FindBestFit from F#.
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.BestFitTests
 
+open System
+open System.Numerics.Tensors
 open Xunit
+open Axiotypic.Numerics.Optimization
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Statistics.Modeling
@@ -64,6 +68,47 @@ let ``The two models without an ordinary fit give the reasons in the guide`` () 
     Assert.Equal("p = 1 (AtEdge)", describe certain)
     Assert.Equal("The data do not settle every parameter.", describe groups)
 
+[<Fact>]
+let ``The best fit and the peaks on two scales are the fractions in the guide`` () =
+    let model =
+        bayes {
+            let! chance = parameter "chance" (Beta(2., 2.))
+            do! observeSuccesses "successes" (Binomial chance) (Response.Binomial([| 6 |], 9))
+        }
+        |> build
+
+    let byHand =
+        bayes {
+            let! logOdds = freeParameter "logOdds"
+            let share = Logistic logOdds
+            do! addLogDensity (Log share + Log(1. - share)) // Beta(2, 2), without its constant.
+            do! observeSuccesses "successes" (Binomial share) (Response.Binomial([| 6 |], 9))
+        }
+        |> build
+
+    // Climbs from log odds of zero, and converts the peak to a chance.
+    let peak (model: Model) =
+        let target = model.Compile()
+
+        let objective =
+            ObjectiveGradient(fun point gradient ->
+                // Lbfgs looks for the lowest point, so turn the density upside down.
+                let value = target.Evaluate(point, gradient)
+                TensorPrimitives.Negate<float>(gradient, gradient)
+                -value)
+
+        let search = Lbfgs.Minimize(objective, ReadOnlySpan [| 0. |])
+
+        if not search.Converged then failwith $"The search stopped with {search.Status}."
+
+        1. / (1. + exp -search.Point.Span[0])
+
+    // The C# test says where the fractions come from.
+    let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
+    Assert.Equal(6. / 9., fit["chance"].Value, 1e-5)
+    Assert.Equal(7. / 11., peak byHand, 1e-5)
+    Assert.Equal(8. / 13., peak model, 1e-5)
+
 let private name (model: Model) =
     match model.FindBestFit(BestFitOptions 1434UL).Value with
     | :? BestFit as fit ->
@@ -76,6 +121,30 @@ let private name (model: Model) =
     | :? SeveralBestFits as several -> $"{several.Fits.Count} fits"
     | :? SearchStopped -> "stopped"
     | _ -> "empty"
+
+[<Fact>]
+let ``The searches start at values on the scales of the model`` () =
+    let days = [| 0.; 1.; 3.; 7.; 14. |]
+    let free = Model()
+    let share = free.Parameter("start", Uniform(0., 1.)) * Exp(-free.FreeParameter("rate") * days)
+    free.Observe("recalled", Binomial share, Response.Binomial([| 51; 44; 35; 22; 12 |], 60))
+
+    let first = readOnlyDict [ "rate", [| 0.1 |] ]
+    let fit = free.FindBestFit(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
+    let rate = fit["rate"]
+    Assert.Equal("0.110 ± 0.016", $"{rate.Value:F3} ± {rate.StandardError:F3}")
+    Assert.Equal((32, 32), (fit.SearchesThatAgree, fit.Searches))
+
+    let own = [| for value in [ 0.05; 0.2 ] -> readOnlyDict [ "rate", [| value |] ] |]
+    let again = free.Compile().FindBestFit(BestFitOptions(1UL, Searches = 2), own).GetFitOrThrow()
+    Assert.Equal(rate.Value, again["rate"].Value, 1e-5)
+
+    // A null by position still means no starting positions, and then a parameter without a prior has nowhere to start.
+    let error =
+        Assert.Throws<System.InvalidOperationException>(fun () ->
+            free.FindBestFit(BestFitOptions 1UL, null, TestContext.Current.CancellationToken) |> ignore)
+
+    Assert.StartsWith("'rate' has no prior", error.Message)
 
 [<Fact>]
 let ``FindBestFit gives each case of the result`` () =

@@ -93,6 +93,16 @@ module ModelProgram =
     let parameter name prior = Step(fun context -> context.Parameter(name, prior))
     let parameterOn name dimension prior = Step(fun context -> context.Parameter(name, prior, dimension))
     let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
+
+    let parameterWith name prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.Parameter(name, prior, null, coordinates))
+
+    let parameterOnWith name dimension prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.Parameter(name, prior, dimension, coordinates))
+
+    let parameterByWith name groups prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.ParameterBy(name, prior, groups, coordinates))
+
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
     let observeValues name (distribution: RealDistribution) (observed: float array) =
@@ -102,6 +112,15 @@ module ModelProgram =
     let observeLogLikelihoods name terms kind (observed: float array) =
         let data = Arguments.copy "observed" observed
         Step(fun context -> context.ObserveLogLikelihoods(name, terms, kind, ReadOnlySpan data))
+
+    let observeLogLikelihoodsWithTrials name terms kind (observed: float array) (trials: int array) =
+        let data = Arguments.copy "observed" observed
+        let totals = Arguments.copy "trials" trials
+        Step(fun context ->
+            // The core reads an empty span as no trial counts, so it would drop them without an error.
+            if Array.isEmpty totals then
+                raise (ArgumentException("Supply one trial count per row, for at least one row.", "trials"))
+            context.ObserveLogLikelihoods(name, terms, kind, ReadOnlySpan data, ReadOnlySpan totals))
 
     let observeMultivariateNormal name (distribution: MultivariateNormal) (observed: float[,]) =
         let data = Array2D.copy (Arguments.required "observed" observed)

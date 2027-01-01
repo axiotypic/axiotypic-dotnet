@@ -301,8 +301,26 @@ public interface IMulticlassClassificationModel
   fits before the first fit. The dense call also has an overload without options. With it, F# infers a tensor in a
   function such as `let validate x = Validation.CrossValidate(scores, plan, x, y, split)`, even if the plan fits both
   kinds of features. With options, such a function must name the type of its features in F# 11.
+* **One versus rest.** `Classifiers.OneVersusRest(classes, classifier)` fits an `IBinaryClassifier<TModel>` once for each
+  class, on the same rows with the same options. For separate probabilities `pₖ`, it predicts `pₖ / Σⱼ pⱼ`. This leaves
+  probabilities alone that already add up to 1. It works with `log pₖ = −log(1 + exp(−sₖ))`, where `sₖ` is the log odds,
+  so a row whose `pₖ` all round to 0 keeps their ratios. If every `sₖ` is negative infinity, each class gets `1 / K`.
+  Dividing the odds `pₖ / (1 − pₖ)` by their total picks the same class, but changes probabilities that are already
+  right. Nothing calibrates the result. A classifier with a threshold other than 0.5 is rejected, because the largest
+  probability decides. If the fit for a class fails, an `InvalidOperationException` names the class and keeps the original
+  error as its inner exception. The fitted type exposes the separate models and their log odds, and has no saved form.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Documents.** A `TextPipeline` also ends in an `ISparseMulticlassClassifier<TModel>`. `CrossValidate` and
+  `SelectBest` take the resulting `TextMulticlassClassificationPipeline<TModel>` with a list of strings. Each fit learns
+  its words, and any weights or scales, from its own training documents. The word counter rejects weights for the fits.
+* **Types in F# 11.** `Then` for several classes is in `MulticlassPipelineExtensions`, for a `Pipeline` and for
+  documents, and its parameter is `multiclassClassifier`. An F# function that passes on a classifier without a type
+  therefore still gets the one for two labels. The calls of `CrossValidate` and `SelectBest` for a text regressor, and
+  those of `SelectBest` for a tensor and several classes, also have overloads without options. With them, F# 11 still
+  infers the documents' regression or the tensor. A function must name a type if it passes on options or a cancellation
+  token. So must one that passes on its plan, features and targets to `CrossValidate`, for example `(y: string[])`. F#
+  preview infers the types in both cases.
 * **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
   text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
   not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
@@ -313,7 +331,8 @@ public interface IMulticlassClassificationModel
   [a format of its own](saved-files.md#the-fields-of-a-frame-predictor).
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
-  for ties. The format for two labels did not change.
+  for ties. A pipeline for documents has [another format](saved-files.md#the-fields-of-a-text-classifier-for-several-classes)
+  with the same classes and rule. The formats for two labels did not change.
 
 ### Numerical choices that change the answer
 
@@ -1185,9 +1204,9 @@ as `NaN` and cannot win. The search fails if a plan has no defined score. A scor
 rows even if it is undefined in one fold. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the
 decisions without changing any fit. `FitOnly` and `FitAndScore` also weight the refit.
 
-For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new
-rows. Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on
-those rows and applies the chosen rule to the outer test rows.
+For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new rows.
+Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on those rows and
+applies the chosen rule to the outer test rows. The features in `next` are for new rows, which have no labels yet.
 
 In C#,
 
@@ -1196,6 +1215,8 @@ var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 4
 var plan = Classifiers.Logistic(0.3);
 var report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold(5), _ => Splits.KFold(3), search);
 var selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3), search);
+double[] probabilities = selected.PredictProbabilities(next);
+double[] decisions = selected.PredictLabels(next);
 ```
 
 In F#,
@@ -1209,23 +1230,29 @@ let inner _ = Splits.KFold(3, shuffle = false) :> ValidationSplit
 let outer = Splits.KFold(5, shuffle = false)
 let report = Validation.EvaluateThreshold(plan, x, y, outer, inner, search)
 let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = false), search)
+let next = column [| 1.5; 3.5 |]
+let probabilities = selected.PredictProbabilities next // about 0.151 and 0.296
+let decisions = selected.PredictLabels next // 0 and 1
 ```
 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
 `NaN` for rows used only for training. `report.Selections[i].LabelRule` gives the rule for outer fold `i`.
 `report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
+In the F# example it is 6, which estimates the cost on ten new rows. The labels that `selected` gives for `x` cost only
+4, because the same rows trained the classifier and chose its threshold.
 
 The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
-and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
-`selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
-use the chosen rule. The probability model itself keeps the plan's original rule.
+and scores in `selected.Scores[i].Thresholds.Points`. Call `selected.PredictProbabilities`, `selected.PredictLabels`
+and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection. The labels and the saved file use the
+chosen rule. Use `selected.ProbabilityModel` to inspect the fitted model. It gives the same probabilities but keeps the
+plan's original rule.
 
 `SelectThreshold` and `EvaluateThreshold` also take
 [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
 with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
-scales from its own training documents. Call `PredictLabels` with documents and
-[`Save`](saved-files.md#the-fields-of-a-text-classifier) on the selection to use the chosen rule. A file from the
-probability model's own `Save` holds the plan's original rule.
+scales from its own training documents. Call `PredictProbabilities` and `PredictLabels` with documents, and
+[`Save`](saved-files.md#the-fields-of-a-text-classifier), on the selection. The labels and the saved file use the chosen
+rule. A file from the probability model's own `Save` holds the plan's original rule.
 
 For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
 `SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and
@@ -1251,7 +1278,7 @@ Each addition needs something that ridge does not.
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
 | Binary logistic regression | Reuse the [statistical fitter](../site/guides/regression/fit-logistic-regression.qmd) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
-| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). Add one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
+| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). `Classifiers.OneVersusRest` fits a classifier for two labels once for each class. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |

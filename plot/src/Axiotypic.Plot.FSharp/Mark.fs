@@ -3,6 +3,7 @@
 
 namespace Axiotypic.Plot.FSharp
 
+open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Statistics
@@ -40,6 +41,40 @@ module Mark =
         System.ArgumentNullException.ThrowIfNull(f, nameof f)
         Mark.Function(System.Func<float, float>(f), domain, sampleCount)
 
+    let contours (x: float array) (y: float array) (values: inref<ReadOnlyTensorSpan<float>>) : Layer =
+        Mark.Contours(x, y, &values)
+
+    let contoursAt
+        (levels: float array)
+        (x: float array)
+        (y: float array)
+        (values: inref<ReadOnlyTensorSpan<float>>)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(levels, nameof levels)
+        Mark.Contours(x, y, &values, levels)
+
+    let functionContours
+        (x: Axiotypic.Range<float>)
+        (y: Axiotypic.Range<float>)
+        (xCount: int)
+        (yCount: int)
+        (f: float -> float -> float)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Contours(System.Func<float, float, float>(f), x, y, xCount, yCount)
+
+    let functionContoursAt
+        (levels: float array)
+        (x: Axiotypic.Range<float>)
+        (y: Axiotypic.Range<float>)
+        (xCount: int)
+        (yCount: int)
+        (f: float -> float -> float)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(levels, nameof levels)
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Contours(System.Func<float, float, float>(f), x, y, xCount, yCount, levels)
+
     let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Layer = Mark.QqPlot(values, distribution)
 
     let qqPlotColumn (distribution: ContinuousDistribution) (missing: MissingValues) (values: Column<'T>) : Layer =
@@ -49,9 +84,24 @@ module Mark =
 
     let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)
 
+    let points (x: 'X array) (y: 'Y array) : Layer = Mark.Points(x, y)
+
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Points(x, y)
 
+    let pointsBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Layer =
+        // The delegates passed to C# are non-null even when the functions they wrap are null.
+        System.ArgumentNullException.ThrowIfNull(x, nameof x)
+        System.ArgumentNullException.ThrowIfNull(y, nameof y)
+        Mark.Points(rows, x, y)
+
+    let line (x: 'X array) (y: 'Y array) : Layer = Mark.Line(x, y)
+
     let lineColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Line(x, y)
+
+    let lineBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Layer =
+        System.ArgumentNullException.ThrowIfNull(x, nameof x)
+        System.ArgumentNullException.ThrowIfNull(y, nameof y)
+        Mark.Line(rows, x, y)
 
     let fittedLine (fit: LinearRegressionResult) (domain: Range<'T>) : Layer = Mark.FittedLine(fit, domain)
 
@@ -83,6 +133,10 @@ module Mark =
         Mark.Histogram(values, bins, scale, missing)
 
     let counts (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
+
+    let countsArray (values: 'T array) : Layer = Mark.Counts<'T>(values)
+
+    let countsColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
 
     let boxPlot (values: 'T array) : Layer = Mark.BoxPlot values
 

@@ -132,6 +132,18 @@ A fit can need the same work if there are more columns than rows and the penalty
 200 columns, a fit took 0.2 seconds with a penalty of 10⁻¹⁰ and 17 seconds with 10⁻¹³. Pass a cancellation token if you
 try such penalties.
 
+**With thousands of columns, try `Regressors.ElasticNet(penalty, l1Ratio: 0)`.** Ridge is slow with many more columns
+than rows. In one test with 160 rows and 2,000 columns, a fit and prediction took about 9 seconds and allocated 246 MiB.
+That was seven times as long as with 1,000 columns. Fits with penalties from 0.01 to 100 took about as long as each
+other. The elastic net with a ratio of 0 has the [same solution](#set-some-slopes-to-zero), but it stops at a tolerance
+instead of solving exactly. It took less than 0.2 seconds. It does not support row weights, saving or a penalty on the
+intercept.
+
+**Check the difference on new rows.** In that test the targets had a standard deviation of about 1.7. The predictions of
+the two models for the training rows differed by less than 10⁻⁶. For 320 new rows they differed by up to 4 × 10⁻⁶ with a
+penalty of 100, and up to 2 × 10⁻⁴ with 0.01. `ErrorBound` limits the root mean square difference from the exact fit on
+the training rows only.
+
 Ordinary least squares needs linearly independent columns, including the intercept. If you supply the same feature
 twice, only the sum of its two slopes is determined. Ridge can handle such a pair because the penalty favors splitting
 the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
@@ -209,6 +221,9 @@ better.
 information, the lasso often keeps only one, and a small change in the data can make it keep the other. A slope that is
 not zero does not show that a feature matters either. In that simulation the lasso kept a median of 36 features. A ratio
 below 1 tends to give similar slopes to features that vary together.
+
+For a yes-or-no outcome, you can
+[fit logistic regression to the columns that the lasso kept](#fit-only-the-columns-that-the-lasso-chose).
 
 **When the fit stops.** The fit is iterative. `ErrorBound` limits how far the training predictions are from those of the
 exact fit, as a root mean square and relative to the standard deviation of the targets. The fit stops once this bound is
@@ -700,8 +715,8 @@ did not test regression, pairs of words or languages other than English.
 **Limits.** The step takes counts only, so `Fit` and `Transform` throw `ArgumentException` for a value such as 0.5. A
 pipeline cannot use it together with `ScaleSparse`, which would undo the length of 1.
 
-**Saved files.** `Save`, `Load` and `LoadClassifier` work as [for any model of documents](#save-a-model-for-documents),
-with words or pairs. Version 0.27.0 and older cannot read a file with weights.
+**Saved files.** `Save` and the methods that load a file work as [for any model of
+documents](#save-a-model-for-documents), with words or pairs. Version 0.27.0 and older cannot read a file with weights.
 
 ## Fit and predict with other number types
 
@@ -896,6 +911,162 @@ standardize the features.
 For standard errors and tests of a fit without a penalty, use
 [Regression](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-logistic-regression.html).
 
+### Fit only the columns that the lasso chose
+
+With many columns, a model can be better without those that do not matter. The [lasso](#set-some-slopes-to-zero) can
+choose the columns, and logistic regression can then fit only those. The choice uses the outcomes, so it is part of the
+fit. Put both steps in one classifier of your own.
+
+```csharp
+using Axiotypic.MachineLearning;
+using System.Numerics.Tensors;
+
+// Hours of practice, hours of sleep and height in centimeters for ten students, and whether each one passed.
+var students = Tensor.Create<double>(
+    [1, 7, 171, 2, 8, 160, 3, 6, 182, 4, 9, 168, 5, 7, 175, 6, 6, 163, 7, 8, 170, 8, 7, 181, 9, 9, 165, 10, 8, 174],
+    [10, 3]);
+double[] passedTest = [0, 0, 0, 0, 1, 0, 1, 1, 1, 1];
+
+var choosing = Pipeline.Start(Transforms.Standardize())
+                       .Then(new ChooseThenFit(choosePenalty: 2, fitPenalty: 1));
+var chosen = choosing.Fit(students, passedTest);
+Console.WriteLine(string.Join(", ", chosen.Model.Kept)); // 0, the hours of practice
+
+var others = Tensor.Create<double>([3, 8, 170, 8, 6, 165], [2, 3]);
+double[] chancesOfOthers = chosen.PredictProbabilities(others); // 0.240 and 0.760
+
+sealed class ChooseThenFit(double choosePenalty, double fitPenalty) : BinaryClassifier<ChosenColumns>
+{
+    protected override ChosenColumns FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
+        FitOptions options, CancellationToken cancellationToken)
+    {
+        // The targets are 1 and 0 here, so the lasso can fit them as numbers.
+        var slopes = Regressors.Lasso(choosePenalty).FitSpan(features, targets, options, cancellationToken).Slopes;
+        var kept = new List<int>();
+        for (var column = 0; column < slopes.Length; column++)
+        {
+            if (slopes[column] != 0)
+            {
+                kept.Add(column);
+            }
+        }
+
+        int[] columns = [.. kept];
+        IBinaryClassificationModel model = columns.Length == 0
+            ? Classifiers.PositiveShare().FitSpan(features, targets, options, cancellationToken)
+            : Classifiers.Logistic(fitPenalty)
+                .FitSpan(ChosenColumns.Select(features, columns), targets, options, cancellationToken);
+        return new(slopes.Length, columns, model, LabelRule);
+    }
+}
+
+sealed class ChosenColumns(int featureCount, int[] kept, IBinaryClassificationModel model, LabelRule rule)
+    : BinaryClassificationModel(featureCount, rule)
+{
+    public IReadOnlyList<int> Kept => kept;
+
+    public static Tensor<double> Select(in ReadOnlyTensorSpan<double> features, int[] columns)
+    {
+        var rows = (int)features.Lengths[0];
+        var values = new double[rows * columns.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = features[i / columns.Length, columns[i % columns.Length]];
+        }
+
+        return Tensor.Create(values, [rows, columns.Length]);
+    }
+
+    // With no column left, the model ignores the features.
+    protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        => model.PredictLogOddsInto(kept.Length == 0 ? features : Select(features, kept), destination);
+}
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open System.Threading
+open Axiotypic.MachineLearning
+
+let select (features: inref<ReadOnlyTensorSpan<float>>, columns: int[]) =
+    let rows, width = int features.Lengths[0], int features.Lengths[1]
+    let cells = Array.zeroCreate (rows * width)
+    features.FlattenTo(Span cells)
+    let values = [| for row in 0 .. rows - 1 do for column in columns -> cells[row * width + column] |]
+    Tensor.Create(values, ReadOnlySpan [| nativeint rows; nativeint columns.Length |])
+
+type ChosenColumns(featureCount: int, kept: int[], model: IBinaryClassificationModel, rule: LabelRule) =
+    inherit BinaryClassificationModel(featureCount, rule)
+    member _.Kept = kept
+
+    override _.PredictLogOddsCore(features: inref<ReadOnlyTensorSpan<float>>, destination: Span<float>) =
+        // With no column left, the model ignores the features.
+        if kept.Length = 0 then
+            model.PredictLogOddsInto(&features, destination)
+        else
+            let chosen = select(&features, kept).AsReadOnlyTensorSpan()
+            model.PredictLogOddsInto(&chosen, destination)
+
+type ChooseThenFit(choosePenalty: float, fitPenalty: float) =
+    inherit BinaryClassifier<ChosenColumns>()
+
+    override this.FitCore
+        (
+            features: inref<ReadOnlyTensorSpan<float>>,
+            targets: ReadOnlySpan<float>,
+            options: FitOptions,
+            token: CancellationToken
+        ) =
+        // The targets are 1 and 0 here, so the lasso can fit them as numbers.
+        let slopes = Regressors.Lasso(choosePenalty).FitSpan(&features, targets, options, token).Slopes.ToArray()
+        let kept = [| for column in 0 .. slopes.Length - 1 do if slopes[column] <> 0. then column |]
+
+        let model: IBinaryClassificationModel =
+            if kept.Length = 0 then
+                Classifiers.PositiveShare().FitSpan(&features, targets, options, token)
+            else
+                let chosen = select(&features, kept).AsReadOnlyTensorSpan()
+                Classifiers.Logistic(fitPenalty).FitSpan(&chosen, targets, options, token)
+
+        ChosenColumns(slopes.Length, kept, model, this.LabelRule)
+
+let matrix columns (values: float[]) =
+    Tensor.Create(values, ReadOnlySpan [| nativeint (values.Length / columns); nativeint columns |])
+
+// Hours of practice, hours of sleep and height in centimeters for ten students, and whether each one passed.
+let students =
+    matrix 3 [|
+        1.; 7.; 171.; 2.; 8.; 160.; 3.; 6.; 182.; 4.; 9.; 168.; 5.; 7.; 175.
+        6.; 6.; 163.; 7.; 8.; 170.; 8.; 7.; 181.; 9.; 9.; 165.; 10.; 8.; 174.
+    |]
+
+let passedTest = [| 0.; 0.; 0.; 0.; 1.; 0.; 1.; 1.; 1.; 1. |]
+
+let choosing = Pipeline.Start(Transforms.Standardize()).Then(ChooseThenFit(choosePenalty = 2., fitPenalty = 1.))
+let chosen = choosing.Fit(students, passedTest)
+let keptColumns = chosen.Model.Kept // [| 0 |], the hours of practice
+let chancesOfOthers = chosen.PredictProbabilities(matrix 3 [| 3.; 8.; 170.; 8.; 6.; 165. |]) // 0.240 and 0.760
+```
+
+`Standardize` comes first, so that the units of a column do not decide whether the lasso keeps it. To choose the two
+penalties, [compare several plans](#compare-plans-and-keep-the-best). If the lasso keeps no column, the model predicts the
+share of positive rows.
+
+**Do not choose the columns before you split the rows.** The choice would then use the outcomes of the rows that test the
+model. In a test with 100 rows, 1,000 columns of random numbers and labels that had nothing to do with them, five folds
+should give an area under the ROC curve near 0.5, which is guessing. With the columns chosen from all rows first, the
+mean area over ten data sets was 0.97. With the classifier above, which chooses again in each fold, it was 0.53. The same
+holds for any step that looks at the outcomes, such as keeping the columns with the highest correlation.
+
+**When this helps.** In simulations with 300 rows and 200 columns, 10 of which mattered, it lowered the log loss by about
+0.07 compared with logistic regression on every column. With columns that vary together in groups, the gain was 0.007. It
+did not help when every column mattered a little. Folds chose the penalties, and could choose an elastic net instead of
+the lasso. A chosen column is not evidence of a cause, and another sample can
+[lead to other columns](#set-some-slopes-to-zero).
+
+For a numeric outcome, derive from `Regressor<TModel>` and `RegressionModel` in the same way.
+
 ### Classify features that are mostly zero
 
 `Classifiers.Logistic` also fits a [`SparseMatrix<double>`][sparse-matrices], such as a table of word counts. It never
@@ -960,10 +1131,11 @@ would need 8 GB.
 Some outcomes have more than two labels, such as a reading level below, at or above what is expected. Declare every
 class first with `ClassLabels`. The order in which you list them is the order of the probability columns.
 
-Two classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
+Three classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
 each class, whatever the features are. `Classifiers.MultinomialLogistic`
-[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better. You can also
-[write your own](#write-a-classifier-for-several-classes).
+[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better.
+`Classifiers.OneVersusRest` [builds on a classifier for two labels](#use-a-classifier-for-two-labels), such as boosted
+trees. You can also [write your own](#write-a-classifier-for-several-classes).
 
 ```csharp
 var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
@@ -1007,6 +1179,9 @@ only if they are exactly equal. Apart from ties, another order of the classes on
 
 **Every class needs a training row.** `Fit` throws `ArgumentException` if a declared class has no row, and the message
 names the class. A row with weight 0 does not count. The model could only guess at such a class.
+
+**Long labels.** A message about a class shows at most 64 characters of its label. If it shortens the label, it adds the
+zero-based position of the class, as in `class 'xx...' at position 2`.
 
 **Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
 class is then its part of the total weight. The score methods below accept weights as their last argument.
@@ -1119,7 +1294,8 @@ let returnsSlope = router.Slopes[ReadOnlySpan<nativeint> [| 2n; 2n |]] // 0.768
 tolerance and rounding. The columns keep the declared order of the classes. A word that no training message contains
 gets a slope of zero for every class. The scores of a message with no words are the intercepts.
 
-**What does not work yet.** A sparse fit does not accept row weights. Sparse scaling and the comparison of plans do not
+**What does not work yet.** A sparse fit does not accept row weights. Outside a
+[pipeline for documents](#classify-documents-into-several-classes), sparse scaling and the comparison of plans do not
 support several classes. If a few words have much larger counts than the others, you can store the logarithm
 of 1 plus each count instead. A count of zero then stays zero.
 
@@ -1127,6 +1303,75 @@ of 1 plus each count instead. A count of zero then stays zero.
 a fit took between 0.8 and 3.8 seconds on one thread, depending on the penalty. It allocated less than 270 MB, and the
 whole process never used more than 300 MB. A dense matrix would need 8 GB. Predicting all the rows took under 0.1
 seconds.
+
+### Use a classifier for two labels
+
+Some classifiers know only two labels. [Boosted trees][trees-classes] are an example. `Classifiers.OneVersusRest` fits
+such a classifier once for each class. Each fit separates the rows of its class from all the others, so these are its
+targets for the four children above:
+
+| Child | Level | Model "below" | Model "expected" | Model "above" |
+| --- | --- | --- | --- | --- |
+| 1 | expected | 0 | 1 | 0 |
+| 2 | expected | 0 | 1 | 0 |
+| 3 | below | 1 | 0 | 0 |
+| 4 | above | 0 | 0 | 1 |
+
+Each model then gives a new row the probability of its own class. The models do not know about each other, so these
+separate probabilities need not add up to 1. `OneVersusRest` divides each one by their total:
+
+| Row | Separate probabilities | Total | Result | Prediction |
+| --- | --- | --- | --- | --- |
+| Usual | 0.6, 0.3, 0.3 | 1.2 | 0.5, 0.25, 0.25 | below |
+| A tie | 0.4, 0.4, 0 | 0.8 | 0.5, 0.5, 0 | below, which is declared first |
+| All zero | 0, 0, 0 | 0 | 1/3, 1/3, 1/3 | below, which is declared first |
+
+The example uses logistic regression, because this package has it, and the nine children above.
+
+```csharp
+var separate = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty: 1.0)).Fit(hours, grades);
+var two = Tensor.Create(new double[] { 2, 9 }, [2, 1]);
+var combined = separate.PredictProbabilities(two); // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+string[] chosen = separate.PredictLabels(two); // "below" and "above"
+double[] aboveAlone = separate.Models[2].PredictProbabilities(two); // 0.011 and 0.716
+```
+
+```fsharp
+let separate = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty = 1.0)).Fit(hours, grades)
+let two = column [| 2.; 9. |]
+let combined = separate.PredictProbabilities two // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+let chosen = separate.PredictLabels two // "below" and "above"
+let aboveAlone = separate.Models[2].PredictProbabilities two // 0.011 and 0.716
+```
+
+**When to use it.** For logistic regression, prefer `Classifiers.MultinomialLogistic`, which fits all the classes
+together. For a classifier that knows only two labels, compare this one with others on
+[held-out rows](#compare-plans-for-several-classes).
+
+**What the probabilities mean.** They are only as good as the separate models. Nothing calibrates them. So among rows
+with a result of 0.5 for a class, the share that is in the class can differ from one half.
+
+**Very small probabilities.** The calculation starts from the log odds, which stay finite where a probability rounds
+to 0. A row with log odds of −800, −801 and −900 gets about 0.73, 0.27 and 0. `PredictLogOdds` returns these raw scores,
+with one column per class. Two log odds above about 37 can both give a probability of 1, and then the classes tie.
+
+**What each fit gets.** Each model gets the same rows, weights, seed and number of workers. So it is the model that the
+classifier gives alone with the targets in the table. The fits run one after another. Row weights and missing features
+work if the classifier for two labels accepts them.
+
+**What is rejected.** The classifier must have a probability threshold of 0.5. Another one would have no effect here, so
+it is an error. Its rule for a tie has no effect either. A class without a training row is an error before the first
+fit. You cannot save the combined model yet.
+
+**If a fit fails.** The call throws an `InvalidOperationException` that names the class. Its inner exception is the
+original error. That one can mention the labels in the first table above, where 1 is the class and 0 is all the others.
+For example, early stopping can hold out every row of a rare class:
+
+```text
+The fit for class 'above' failed: Every row to train on has the label 0, but a classifier needs rows with both labels. A stratified holdout keeps some of each. (Parameter 'targets')
+```
+
+[trees-classes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Trees/README.md#predict-several-classes
 
 ### Score predictions of several classes
 
@@ -1259,9 +1504,50 @@ same order. You can also
 [search a grid or sample settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings)
 with a function that builds each plan.
 
-You can [save the winner](#save-a-classifier-for-several-classes). Nested and repeated selection, learning curves and
-documents do not support several classes yet. Neither does a comparison on
+You can [save the winner](#save-a-classifier-for-several-classes). To compare plans that start from text, see
+[the next section](#classify-documents-into-several-classes). Nested and repeated selection and learning curves do not
+support several classes yet. Neither does a comparison on
 [sparse features](#classify-sparse-features-into-several-classes).
+
+### Classify documents into several classes
+
+End a [text pipeline](#classify-documents) with a classifier for several classes. These are the six messages behind the
+counts in the [sparse example](#classify-sparse-features-into-several-classes), and the example compares two penalties:
+
+```csharp
+string[] mail =
+    ["invoice invoice", "invoice parcel parcel", "refund", "invoice refund", "parcel", "refund refund"];
+double[] mailPenalties = [5, 0.5];
+var mailPlans = mailPenalties.Select(penalty => TextPipeline.Start(Transforms.CountWords())
+    .Then(Classifiers.MultinomialLogistic(topics, penalty))).ToArray();
+var mailChoice = Validation.SelectBest(measures, mailPlans, mail, subjects, Splits.KFold(2, shuffle: false));
+
+double mailPenalty = mailPenalties[mailChoice.BestIndex]; // 0.5
+double mailLoss = mailChoice.Best.PooledScore; // 0.574
+string[] sortedMail = mailChoice.Model.PredictLabels(["Where is my parcel?"]); // "delivery"
+```
+
+```fsharp
+let mail = [ "invoice invoice"; "invoice parcel parcel"; "refund"; "invoice refund"; "parcel"; "refund refund" ]
+let mailPenalties = [ 5.; 0.5 ]
+let mailPlans =
+    [ for penalty in mailPenalties ->
+        TextPipeline.Start(Transforms.CountWords()).Then(Classifiers.MultinomialLogistic(topics, penalty)) ]
+let mailChoice = Validation.SelectBest(measures, mailPlans, mail, subjects, Splits.KFold(2, shuffle = false))
+
+let mailPenalty = mailPenalties[mailChoice.BestIndex] // 0.5
+let mailLoss = mailChoice.Best.PooledScore // 0.574
+let sortedMail = mailChoice.Model.PredictLabels [ "Where is my parcel?" ] // "delivery"
+```
+
+Each fit learns its words from its own training documents, and so does the final fit to all of them. The model ignores a
+word that it did not learn, such as `where`. A message without a known word gets its probabilities from the intercepts
+alone. To scale the counts or weight the words, insert `.Then(Transforms.ScaleSparse())` or
+`.Then(Transforms.WeightWords())` before the classifier.
+
+`CrossValidate` takes one such plan, and `SelectBest` also takes a grid of settings. The rules for the classes are
+[those for dense features](#validate-a-classifier-for-several-classes). Only the scores can use weights, with
+`WeightUse.ScoreOnly`. You can [save the winner](#save-a-classifier-for-documents-and-several-classes).
 
 ### Write a classifier for several classes
 
@@ -2264,8 +2550,9 @@ include every row. The calculations use the weight in each cell, such as `FalseP
 
 To learn the cutoff from data, use `Validation.SelectThreshold`. It compares rules on pooled held-out probabilities.
 For example, a fold with no predicted positives has undefined precision, but precision across all folds can still be
-defined. Call `PredictLabels` on the returned selection to use the chosen rule. Its `ProbabilityModel` still uses the
-original rule. To estimate performance on separate rows, see [Choose and test a decision threshold][threshold].
+defined. Call `PredictProbabilities` and `PredictLabels` on the returned selection. The labels use the chosen rule. Its
+`ProbabilityModel` gives the same probabilities but still uses the original rule. To estimate performance on separate
+rows, see [Choose and test a decision threshold][threshold].
 
 **Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
 Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
@@ -2327,7 +2614,9 @@ Console.WriteLine($"{errors.FalsePositives} false alarms, {errors.FalseNegatives
 // 6 false alarms, 1 miss, cost 10
 
 var final = Validation.SelectThreshold(plans, messages, urgent, folds, search);
-double[] alarms = final.PredictLabels(["my parcel is broken", "thanks"]); // 1 and 0
+string[] newMessages = ["my parcel is late", "thanks"];
+double[] alarmChances = final.PredictProbabilities(newMessages); // about 0.341 and 0.162
+double[] alarms = final.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2353,7 +2642,9 @@ printfn $"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, co
 // 6 false alarms, 1 miss, cost 10
 
 let final = Validation.SelectThreshold(plans, messages, urgent, folds, search)
-let alarms = final.PredictLabels [ "my parcel is broken"; "thanks" ] // 1 and 0
+let newMessages = [ "my parcel is late"; "thanks" ]
+let alarmChances = final.PredictProbabilities newMessages // about 0.341 and 0.162
+let alarms = final.PredictLabels newMessages // 1 and 0
 ```
 
 At a threshold of 0.5, the same outer probabilities would give three false alarms and four misses, for a cost of 19. But
@@ -2364,9 +2655,9 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and `Save`
-on `final` itself, because the probability model keeps the threshold of its plan. The file then holds the chosen
-threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictProbabilities`,
+`PredictLabels` and `Save` on `final` itself, because the probability model keeps the threshold of its plan. The file
+then holds the chosen threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
 
 ```csharp
 using (var file = File.Create("alarms.pipeline"))
@@ -2376,7 +2667,8 @@ using (var file = File.Create("alarms.pipeline"))
 
 using var savedAlarms = File.OpenRead("alarms.pipeline");
 var loadedAlarms = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedAlarms);
-double[] laterAlarms = loadedAlarms.PredictLabels(["my parcel is late", "thanks"]); // 1 and 0
+double[] laterChances = loadedAlarms.PredictProbabilities(newMessages); // the same probabilities
+double[] laterAlarms = loadedAlarms.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2392,7 +2684,8 @@ let loadAlarms path =
 
 saveAlarms final "alarms.pipeline"
 let loadedAlarms = loadAlarms "alarms.pipeline"
-let laterAlarms = loadedAlarms.PredictLabels [ "my parcel is late"; "thanks" ] // 1 and 0
+let laterChances = loadedAlarms.PredictProbabilities newMessages // the same probabilities
+let laterAlarms = loadedAlarms.PredictLabels newMessages // 1 and 0
 ```
 
 `final.ProbabilityModel.Save` also works, but [that file](#save-a-classifier-for-documents) holds the plan's threshold of
@@ -2929,6 +3222,45 @@ After a [search for a threshold](#choose-a-text-classifier-and-its-threshold), c
 `TextPipeline.LoadClassifier` then gives a classifier with the chosen threshold.
 
 The file holds the words but no training document. The advice on
+[privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
+
+### Save a classifier for documents and several classes
+
+This saves the winner of the [example with six messages](#classify-documents-into-several-classes).
+`TextPipeline.LoadMulticlassClassifier` reads the file.
+
+```csharp
+using (var file = File.Create("mail.pipeline"))
+{
+    mailChoice.Model.Save(file);
+}
+
+using var savedMail = File.OpenRead("mail.pipeline");
+var loadedMail = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel>(savedMail);
+string[] laterMail = loadedMail.PredictLabels(["Where is my parcel?"]); // "delivery"
+```
+
+```fsharp
+open System.IO
+
+let saveMail (model: FittedTextMulticlassClassificationPipeline<MultinomialLogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadMail path =
+    use file = File.OpenRead path
+    TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> file
+
+saveMail mailChoice.Model "mail.pipeline"
+let laterMail = (loadMail "mail.pipeline").PredictLabels [ "Where is my parcel?" ] // "delivery"
+```
+
+The file holds the words, any weights or scales, the classes in the declared order and the coefficients. It also names
+the rule for ties, by which the class declared first wins. The loaded model predicts from exactly the same words and
+numbers. The last digits of a probability can still depend on the processor, the version of .NET and the other documents
+in the call, as they do without a file.
+
+The file holds no training document, but the words and the labels are readable text. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
 
 ## Data and ownership

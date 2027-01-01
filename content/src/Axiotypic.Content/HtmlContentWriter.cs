@@ -87,6 +87,12 @@ public sealed class HtmlContentWriter : ContentWriter
     /// <param name="value">The value. A <see langword="null"/> gives no text.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
     /// <returns>The HTML. Each line ends with <c>\n</c> on every system.</returns>
+    /// <remarks>
+    /// An interpolated string becomes a plain one before this method gets it. Its styles and links are then gone, and its numbers
+    /// have the culture of the machine in C# or the invariant culture in F#. To keep them, give the same options to both calls:
+    /// <c>Render(options.Text($"..."), options)</c> in C#, or <c>Render(options.Format $"...", options)</c> in F#. See
+    /// <see cref="ContentOptions.Text(OptionsTextHandler)"/> and <see cref="ContentOptions.Format"/>.
+    /// </remarks>
     public static string Render(object? value, ContentOptions? options = null)
     {
         using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };

@@ -257,7 +257,8 @@ printf "%O" report
 ```
 
 `Original` keeps every score and Pareto warning. `Score` replaces only units whose training fit passed
-`CheckSampling` and gave a finite log predictive density. For a group the calculation sums log likelihoods
+`CheckSampling` and gave a finite log predictive density. A fit with [one chain](Convergence.md#explore-with-one-chain)
+cannot pass, so set `Chains` to at least two in the options of every refit. For a group the calculation sums log likelihoods
 within each draw, then takes the log of the mean joint likelihood across draws. A replacement still has Monte
 Carlo error. It supplies neither a predictive percentile nor an estimate of a posterior quantity.
 
@@ -321,9 +322,11 @@ match followed.ProgressFailure with
   refits continue, and their results, statuses and counts do not change. An exception from your model goes to `Failure`
   on its attempt instead. An `OutOfMemoryException` still ends the whole call.
 - **How to stop the work.** Cancel the token that you pass as `cancellationToken`. The call returns a partial report with
-  the finished attempts, and the others are `Canceled` or `NotStarted`. The callback can cancel the token or check it.
-  Once the token is canceled, an `OperationCanceledException` with that same token is not a failure. One with another
-  token is, for example if the display has its own.
+  the finished attempts, and the others are `Canceled` or `NotStarted`. The sampling check of a refit
+  [can stop early too](Convergence.md#cancel-a-check), and its attempt then has no `Check`. `Influence` always finishes
+  the check of the full fit, because its report needs it. The callback can cancel the token or check it. Once the token
+  is canceled, an `OperationCanceledException` with that same token is not a failure. One with another token is, for
+  example if the display has its own.
 
 ## Keep the inputs of a regression
 

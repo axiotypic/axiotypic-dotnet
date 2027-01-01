@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Reflection;
 
 namespace Axiotypic.Typography.Tests;
 
@@ -168,5 +169,59 @@ public class TextStyleTests
         Assert.Throws<ArgumentException>(() => new FontFeature("tn\u00FCm"));
         Assert.Throws<ArgumentOutOfRangeException>(() => new FontFeature("tnum", -1));
         Assert.Throws<ArgumentException>(() => new TextStyle(s_face, 1) { Features = [null!] });
+    }
+
+    [Fact]
+    public void AnotherSizeKeepsEveryOtherSetting()
+    {
+        var plain = new TextStyle(s_face, 10);
+        var style = new TextStyle(s_face, 10)
+        {
+            FallbackFaces = [TestFont.LoadNew("NotoSans-Regular.ttf"), TestFont.LoadNew("NotoSans-Regular.ttf")],
+            Features = [new("tnum"), new("liga", 0)],
+            Language = "sr-Cyrl",
+            UnsupportedText = UnsupportedText.Replace,
+        };
+
+        var resized = style.WithSize(8.5);
+
+        Assert.Equal((10, 8.5), (style.Size, resized.Size));
+        Assert.Same(style.Face, resized.Face);
+        foreach (var property in typeof(TextStyle).GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (property.Name is nameof(TextStyle.Face) or nameof(TextStyle.Size))
+            {
+                continue;
+            }
+
+            // A new setting needs a value above. Otherwise this test could not tell whether the copy keeps it.
+            Assert.NotEqual(property.GetValue(plain), property.GetValue(style));
+            Assert.Equal(property.GetValue(style), property.GetValue(resized));
+        }
+    }
+
+    [Fact]
+    public void TheSameSizeGivesTheSameStyle()
+    {
+        var style = new TextStyle(s_face, 10.5);
+
+        Assert.Same(style, style.WithSize(10.5));
+        Assert.NotSame(style, style.WithSize(double.BitIncrement(10.5)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void AnotherSizeIsPositiveAndFinite(double size)
+    {
+        var style = new TextStyle(s_face, 10);
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>(nameof(size), () => style.WithSize(size));
+
+        Assert.Equal(size, error.ActualValue);
+        Assert.Equal(10, style.Size);
     }
 }

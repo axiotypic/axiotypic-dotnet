@@ -103,7 +103,7 @@ public class PictureTests
 
         var ink = new RectD(0, 0, 10, 10);
         Assert.Equal(
-            [new("all", 1, 2, ink), new("square", 2, 1, ink), new("nothing", 3, 0, null)],
+            [new("all", 1, 2, ink, 0), new("square", 2, 1, ink, 1), new("nothing", 3, 0, null, 1)],
             outer.Build().Parts);
     }
 
@@ -158,7 +158,7 @@ public class PictureTests
         var pageBuilder = new PictureBuilder(s_page);
         pageBuilder.DrawPicture(childBuilder.Build(), Affine2D.Identity);
         childBuilder.FillRectangle(new(50, 50, 10, 10), Colors.Blue);
-        pageBuilder.DrawPicture(childBuilder.Build(), Affine2D.Translation(5, 0));
+        pageBuilder.DrawPicture(childBuilder.Build(), Affine2D.CreateTranslation(5, 0));
         var page = pageBuilder.Build();
 
         Assert.Equal([1, 2], page.Commands.Select(command => ((PictureCommand.Nested)command).Picture.Commands.Length));
@@ -227,7 +227,7 @@ public class PictureTests
         var builder = new PictureBuilder(s_page);
         builder.DrawPath(path, pen);
         builder.FillPath(path, Colors.Red);
-        builder.DrawPicture(child, Affine2D.Scaling(2), new(0, 0, 3, 3));
+        builder.DrawPicture(child, Affine2D.CreateScale(2), new(0, 0, 3, 3));
         builder.DrawPicture(child, Affine2D.Identity);
         builder.DrawPath(path, pen);
 
@@ -235,7 +235,7 @@ public class PictureTests
             [
                 new PictureCommand.Stroke(path, pen),
                 new PictureCommand.Fill(path, Colors.Red),
-                new PictureCommand.Nested(child, Affine2D.Scaling(2), new RectD(0, 0, 3, 3)),
+                new PictureCommand.Nested(child, Affine2D.CreateScale(2), new RectD(0, 0, 3, 3)),
                 new PictureCommand.Nested(child, Affine2D.Identity, null),
                 new PictureCommand.Stroke(path, pen),
             ],
@@ -530,10 +530,12 @@ public class PictureTests
         Affine2D[] transforms =
         [
             default,
-            Affine2D.Scaling(0),
-            Affine2D.Scaling(1, 0),
+            Affine2D.CreateScale(0),
+            Affine2D.CreateScale(1, 0),
             new(1, 2, 2, 4, 5, 6),
-            Affine2D.RotationDegrees(30).Then(Affine2D.Scaling(1, 0)).Then(Affine2D.RotationDegrees(-50)),
+            Affine2D.CreateRotationDegrees(30)
+                .Then(Affine2D.CreateScale(1, 0))
+                .Then(Affine2D.CreateRotationDegrees(-50)),
         ];
         var child = Square(10);
         var builder = new PictureBuilder(s_page);
@@ -586,7 +588,7 @@ public class PictureTests
             builder => builder.DrawLine(new(-1e308, 0), new(1e308, 0), new(Colors.Black, 1)),
             builder => builder.DrawLine(new(Far, 0), new(Far, 1), new(Colors.Black, 1e300)),
             builder => builder.DrawSymbols(Disc(1e300), [new(Far, 0)], Colors.Red),
-            builder => builder.DrawPicture(Square(1e200), Affine2D.Scaling(1e150)),
+            builder => builder.DrawPicture(Square(1e200), Affine2D.CreateScale(1e150)),
         ];
 
         Assert.All(marks, mark =>
@@ -619,7 +621,10 @@ public class PictureTests
 
         var page = new PictureBuilder(new SizeD(260, 200));
         page.DrawPicture(chart, Affine2D.Identity);
-        page.DrawPicture(chart, Affine2D.Scaling(2).Then(Affine2D.Translation(100, 0)), new RectD(0, 0, 50, 100));
+        page.DrawPicture(
+            chart,
+            Affine2D.CreateScale(2).Then(Affine2D.CreateTranslation(100, 0)),
+            new RectD(0, 0, 50, 100));
 
         Assert.Equal(new RectD(4, 16.5, 72, 74.5), chart.InkBounds);
         Assert.Equal(new RectD(4, 16.5, 196, 165.5), page.Build().InkBounds);
@@ -647,8 +652,8 @@ public class PictureTests
         var chart = builder.Build();
 
         var page = new PictureBuilder(new SizeD(200, 100));
-        page.DrawPicture(chart, Affine2D.Translation(5, 5));
-        page.DrawPicture(chart, Affine2D.RotationDegrees(90).Then(Affine2D.Translation(195, 5)));
+        page.DrawPicture(chart, Affine2D.CreateTranslation(5, 5));
+        page.DrawPicture(chart, Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(195, 5)));
         var twice = page.Build();
 
         // The bars cover 0 to 90 and 15 to 75. The discs reach 4 above and below, and the pen can reach 2 more.

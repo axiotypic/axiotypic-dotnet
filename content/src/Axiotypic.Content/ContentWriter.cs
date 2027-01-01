@@ -12,13 +12,24 @@ namespace Axiotypic.Content;
 /// <remarks>
 /// <para>
 /// <b>Lines.</b> <c>Write</c> adds to the current line and <c>WriteLine</c> ends it. The lines form one paragraph.
-/// <see cref="WriteLine()"/> on an empty line starts another paragraph, and so does a heading, a table or any other block. The
-/// writer keeps a line until it ends.
+/// <see cref="EndParagraph"/> ends it, and so do <see cref="WriteLine()"/> on an empty line and a heading, a table or any other
+/// block.
+/// </para>
+/// <para>
+/// <b>When a reader sees the text.</b> Every writer keeps a line until it ends. <see cref="TextContentWriter"/> and
+/// <see cref="ConsoleContentWriter"/> then give it to the output at once. Any other writer keeps the whole paragraph until the
+/// paragraph ends. The output can have a buffer of its own, as a <see cref="StreamWriter"/> does. So to show everything so far,
+/// call <see cref="EndParagraph"/> and then <see cref="TextWriter.Flush()"/> on the output. To flush the output alone never changes
+/// the document, and does not show what the writer still keeps.
 /// </para>
 /// <para>
 /// <b>Escaping.</b> Text shows as it is in every format, so <c>Write("&lt;b&gt;")</c> shows <c>&lt;b&gt;</c>. Only a
-/// <see cref="RawBlock"/> writes markup. A line break in a string that you give to <c>Write</c>, or in your own part of an
-/// interpolated string, ends the line. One inside a value or a <see cref="RichText"/> shows as an escape.
+/// <see cref="RawBlock"/> writes markup. A line break in a string, a character or a span that you give to <c>Write</c>, or in
+/// your own part of an interpolated string, ends the line. One inside a value or a <see cref="RichText"/> shows as an escape.
+/// </para>
+/// <para>
+/// <b>Text in pieces.</b> A line break is <c>\n</c> or <c>\r\n</c>. Text that you write in pieces, such as the blocks that you
+/// read from a file, gives the same result as the whole text in one call, even if a piece ends between <c>\r</c> and <c>\n</c>.
 /// </para>
 /// <para>
 /// <b>The end.</b> <see cref="Dispose()"/> ends the document. It leaves the output open unless <see cref="CloseOutput"/> is
@@ -31,11 +42,14 @@ namespace Axiotypic.Content;
 public abstract class ContentWriter : IDisposable
 {
     private readonly List<TextRun> _line = [];
-    private readonly List<RichText> _paragraph = [];
+    private KeptParagraph _paragraph = new();
     private int _level;
     private bool _isInParagraph;
     private bool _isEnding;
     private bool _isDisposed;
+
+    /// <summary>The last text from the caller, if it ends with a carriage return. A line feed in the next call completes it.</summary>
+    private TextRun? _openReturn;
 
     /// <param name="output">Gets the text. Its <see cref="TextWriter.NewLine"/> ends each line.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
@@ -63,6 +77,16 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Whether the document has ended.</summary>
     internal bool IsDisposed => _isDisposed;
 
+    /// <summary>Whether <see cref="Dispose()"/> has started.</summary>
+    private protected bool IsEnding => _isEnding;
+
+    /// <summary>What the writer keeps of the open paragraph. A writer that writes each line at once keeps nothing and never rejects it.</summary>
+    internal virtual KeptParagraph OpenParagraph => _paragraph;
+
+    /// <summary>Whether a report with this live writer must leave out the lines of a paragraph, because it could not be written.</summary>
+    /// <param name="paragraph">The <see cref="OpenParagraph"/> when the writer got the lines.</param>
+    internal virtual bool Rejected(KeptParagraph paragraph) => paragraph.IsRejected;
+
     /// <summary>Gets the text.</summary>
     protected TextWriter Output { get; }
 
@@ -73,6 +97,31 @@ public abstract class ContentWriter : IDisposable
         ThrowIfDisposed();
         Append(text ?? "");
     }
+
+    /// <summary>Adds a character to the line, as a string that holds it would. A line feed ends the line.</summary>
+    /// <param name="character">The character.</param>
+    /// <remarks>
+    /// This does not ask the <see cref="ContentOptions.Formatters"/>. To write the character as a value, cast it to
+    /// <see cref="object"/>.
+    /// </remarks>
+    public void Write(char character) => Write(character.ToString());
+
+    /// <summary>Adds text to the line, as a string with the same characters would. Each line break in it ends a line.</summary>
+    /// <param name="text">The text, such as a part of a string or of an array. The writer copies it during the call.</param>
+    /// <remarks>This does not ask the <see cref="ContentOptions.Formatters"/>.</remarks>
+    // C# must choose the array for an array, because a method that takes a span cannot be an Action<char[]>.
+    [OverloadResolutionPriority(-1)]
+    public void Write(ReadOnlySpan<char> text) => Write(text.ToString());
+
+    /// <summary>Adds text to the line, as a string with the same characters would. Each line break in it ends a line.</summary>
+    /// <param name="text">The text, which the writer copies during the call. A <see langword="null"/> writes nothing.</param>
+    /// <remarks>
+    /// This does not ask the <see cref="ContentOptions.Formatters"/>. An array of characters that you cast to
+    /// <see cref="object"/> is a value, and without a formatter it gives the name of its type.
+    /// </remarks>
+    // Without the priority, C# cannot choose between this and the string for a null.
+    [OverloadResolutionPriority(-1)]
+    public void Write(char[]? text) => Write(text.AsSpan());
 
     /// <summary>Adds text with styles or links to the line.</summary>
     /// <param name="text">The text.</param>
@@ -88,7 +137,12 @@ public abstract class ContentWriter : IDisposable
     /// on its own, with its headings below the last one from <c>WriteHeading</c>.
     /// </summary>
     /// <param name="value">The value. A <see langword="null"/> writes nothing.</param>
-    /// <remarks>Nothing is written if the value cannot give its content.</remarks>
+    /// <remarks>
+    /// Nothing is written if the value cannot give its content. If the text comes from <see cref="object.ToString"/>, a line break
+    /// at its end is left out. So a line feed that you cast to <see cref="object"/> writes nothing.
+    /// </remarks>
+    // Without a priority below that of the span, C# cannot choose between the two for an ArraySegment<char>.
+    [OverloadResolutionPriority(-2)]
     public void Write(object? value) => _ = WriteValue(value);
 
     /// <summary>Adds an interpolated string to the line, with its values in the culture of the <see cref="Options"/>.</summary>
@@ -119,9 +173,55 @@ public abstract class ContentWriter : IDisposable
         EndLine();
     }
 
+    /// <summary>
+    /// Ends the line and the paragraph, if they have text, and gives them to the output. The next text starts another paragraph.
+    /// If there is no open line and no open paragraph, this does nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Use it to show a paragraph before a long calculation. This does not flush the output, so if the output has a buffer, call
+    /// <see cref="TextWriter.Flush()"/> on it afterwards.
+    /// </para>
+    /// <para>
+    /// <see cref="WriteLine()"/> ends the paragraph if the current line is empty. Otherwise it ends only the line.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The document has ended.</exception>
+    public void EndParagraph()
+    {
+        ThrowIfDisposed();
+        EndOpenParagraph();
+    }
+
     /// <inheritdoc cref="Write(string?)"/>
     /// <remarks>This then ends the line.</remarks>
     public void WriteLine(string? text)
+    {
+        Write(text);
+        EndLine();
+    }
+
+    /// <inheritdoc cref="Write(char)"/>
+    /// <remarks>This then ends the line.</remarks>
+    public void WriteLine(char character)
+    {
+        Write(character);
+        EndLine();
+    }
+
+    /// <inheritdoc cref="Write(ReadOnlySpan{char})"/>
+    /// <remarks>This then ends the line.</remarks>
+    [OverloadResolutionPriority(-1)]
+    public void WriteLine(ReadOnlySpan<char> text)
+    {
+        Write(text);
+        EndLine();
+    }
+
+    /// <inheritdoc cref="Write(char[])"/>
+    /// <remarks>This then ends the line.</remarks>
+    [OverloadResolutionPriority(-1)]
+    public void WriteLine(char[]? text)
     {
         Write(text);
         EndLine();
@@ -137,6 +237,7 @@ public abstract class ContentWriter : IDisposable
 
     /// <inheritdoc cref="Write(object?)"/>
     /// <remarks>This then ends the line, if the value joined one. Nothing is written if the value cannot give its content.</remarks>
+    [OverloadResolutionPriority(-2)]
     public void WriteLine(object? value)
     {
         if (WriteValue(value))
@@ -165,6 +266,10 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Writes a heading. The headings of each value that follows go below it.</summary>
     /// <param name="level">The level, from 1 to 6.</param>
     /// <param name="text">The text.</param>
+    /// <remarks>
+    /// F# makes an interpolated string into a plain one before this method gets it, so styles and links are gone. In F#, use
+    /// <see cref="WriteHeadingFormat"/> for one that has a value in it.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
     public void WriteHeading(int level, RichText text) => WriteBlock(new HeadingBlock(level, text));
 
@@ -178,6 +283,21 @@ public abstract class ContentWriter : IDisposable
         WriteHeading(level, text.ToText());
 
     /// <summary>
+    /// Does the same as <see cref="WriteHeading(int, ContentWriterHandler)"/> for F#, which has no interpolated string handlers.
+    /// </summary>
+    /// <param name="level">The level, from 1 to 6.</param>
+    /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
+    /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
+    /// <exception cref="FormatException">The composite format is invalid.</exception>
+    public void WriteHeadingFormat(int level, FormattableString text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ThrowIfDisposed(); // Before the format, which can run the caller's code.
+        WriteHeading(level, Options.Format(text));
+    }
+
+    /// <summary>
     /// Writes a block as it is. A heading keeps its level, as one from <c>WriteHeading</c> does. To nest the headings of a value
     /// below your own, use <see cref="Write(object?)"/>.
     /// </summary>
@@ -186,7 +306,7 @@ public abstract class ContentWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(block);
         ThrowIfDisposed();
-        EndParagraph();
+        EndOpenParagraph();
         if (block is HeadingBlock heading)
         {
             _level = heading.Level;
@@ -235,7 +355,7 @@ public abstract class ContentWriter : IDisposable
         {
             try
             {
-                EndParagraph();
+                EndOpenParagraph();
                 WriteEnd();
                 Output.Flush();
             }
@@ -334,13 +454,24 @@ public abstract class ContentWriter : IDisposable
     /// </summary>
     /// <param name="line">The line, which is not empty.</param>
     /// <param name="isFirst">Whether the line starts a paragraph.</param>
-    private protected virtual void WriteParagraphLine(RichText line, bool isFirst) => _paragraph.Add(line);
+    private protected virtual void WriteParagraphLine(RichText line, bool isFirst) => _paragraph.Lines.Add(line);
 
     /// <summary>Writes what ends a paragraph, after its last line.</summary>
     private protected virtual void WriteParagraphEnd()
     {
-        WriteCore(new ParagraphBlock([.. _paragraph]));
-        _paragraph.Clear();
+        // The next paragraph must not get these lines, also if this one fails.
+        var paragraph = _paragraph;
+        _paragraph = new KeptParagraph();
+        try
+        {
+            WriteCore(new ParagraphBlock([.. paragraph.Lines]));
+        }
+        catch
+        {
+            // A report keeps what its live writer fails to write while it ends, because the report goes on without it.
+            paragraph.IsRejected = !_isEnding;
+            throw;
+        }
     }
 
     /// <summary>Ends the line if it has text. The paragraph stays open.</summary>
@@ -378,7 +509,7 @@ public abstract class ContentWriter : IDisposable
             return false;
         }
 
-        EndParagraph();
+        EndOpenParagraph();
         foreach (var block in content.Nest(_level).Blocks)
         {
             WriteCore(block);
@@ -402,7 +533,21 @@ public abstract class ContentWriter : IDisposable
         }
     }
 
-    private void Append(string text) => Append(LineBreaks.Split(text).Select(RichText.FromString));
+    private void Append(string text)
+    {
+        if (text.Length is 0)
+        {
+            return;
+        }
+
+        if (text[0] is '\n' && _line is [.., var last] && ReferenceEquals(last, _openReturn))
+        {
+            _line[^1] = new TextRun(last.Text[..^1]);
+        }
+
+        Append(LineBreaks.Split(text).Select(RichText.FromString));
+        _openReturn = text[^1] is '\r' ? _line[^1] : null;
+    }
 
     /// <summary>Adds the first text to the line, and starts a line for each one after it.</summary>
     private void Append(IEnumerable<RichText> lines)
@@ -424,9 +569,11 @@ public abstract class ContentWriter : IDisposable
     {
         var line = RichText.Join(_line);
         _line.Clear();
+        // The caller can get the run back from a report and write it again, and it is then part of a value.
+        _openReturn = null;
         if (line.Runs.IsEmpty)
         {
-            EndParagraph();
+            EndOpenParagraph();
             return;
         }
 
@@ -436,7 +583,7 @@ public abstract class ContentWriter : IDisposable
     }
 
     /// <summary>Ends the open line and the open paragraph, if there are any.</summary>
-    internal void EndParagraph()
+    private void EndOpenParagraph()
     {
         EndOpenLine();
         if (_isInParagraph)

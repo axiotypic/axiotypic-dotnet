@@ -91,7 +91,8 @@ public sealed class LogProbabilityCheckTests
         var compiled = model.Compile();
         Assert.Equal(2 * excess, compiled.Evaluate([excess], new double[1]));
         var error = Assert.Throws<ArithmeticException>(() => compiled.Evaluate([Math.BitIncrement(excess)], new double[1]));
-        Assert.Contains($"is {Math.BitIncrement(excess):R}. The limit is 1E-06,", error.Message, StringComparison.Ordinal);
+        Assert.Contains(FormattableString.Invariant($"is {Math.BitIncrement(excess):R}. The limit is 1E-06,"),
+            error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

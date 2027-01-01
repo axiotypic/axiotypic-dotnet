@@ -56,14 +56,15 @@ public class RuleStyleTests
         static (string? Color, string? Opacity, string? Width) Look(XElement rule) =>
             (rule.Attribute("stroke")?.Value, rule.Attribute("stroke-opacity")?.Value, rule.Attribute("stroke-width")?.Value);
 
-        // The rule is the second layer, where a series would be dashed. The line after it is the second series.
+        // The rule comes second, where a titled layer would be dashed. The line after it is the second series.
         XElement Draw(Layer styled)
         {
             var line = Mark.Line(Column.Copy([0, 10]), Column.Copy([1, 2]));
-            var page = Read(Panel.Create(line, styled, line), theme);
+            var (first, second) = (line.WithTitle("First"), line.WithTitle("Second"));
+            var page = Read(Panel.Create(first, styled, second), theme);
             var drawn = Assert.Single(TakeRules(page));
             Assert.Null(drawn.Attribute("stroke-dasharray"));
-            Assert.Equal(Read(Panel.Create(line, line), theme).ToString(), page.ToString());
+            Assert.Equal(Read(Panel.Create(first, second), theme).ToString(), page.ToString());
             return drawn;
         }
     }

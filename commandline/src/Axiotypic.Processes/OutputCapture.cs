@@ -14,6 +14,11 @@ internal abstract class OutputCapture<TResult>
 
     public virtual bool IsCaptured => true;
 
+    /// <summary>
+    /// Whether a run that was stopped must throw if some of the output is missing, even if the program had succeeded.
+    /// </summary>
+    public virtual bool MustBeComplete => false;
+
     /// <summary>Whether nothing more is kept or passed on. It changes only under <see cref="Gate"/>.</summary>
     protected bool IsClosed => _isClosed;
 
@@ -36,11 +41,23 @@ internal abstract class OutputCapture<TResult>
         return (reading, EndAsync(reading, streams, both));
     }
 
+    /// <summary>Tells the capture that the run is about to stop the program.</summary>
+    public virtual void BeginStop(TimeSpan gracePeriod)
+    {
+    }
+
+    /// <summary>Tells a function of the caller's that is still busy to give up, if it has not been told yet.</summary>
+    /// <returns>How long ago it was told, or <see langword="null"/> if none is busy or none can be told.</returns>
+    public virtual TimeSpan? EndStop() => null;
+
+    /// <summary>Whether an exception ended the reading only because the run was being stopped.</summary>
+    public virtual bool IsGivenUp(Exception exception) => false;
+
     /// <summary>
     /// Ends the capture. A reading that cannot be ended may go on after the run. It must then not change the result, or
     /// pass on another line.
     /// </summary>
-    public void Close()
+    public virtual void Close()
     {
         lock (Gate)
         {

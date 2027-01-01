@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Axiotypic.Causal;
@@ -10,7 +11,7 @@ namespace Axiotypic.Causal;
 /// <remarks>
 /// The role lists are read-only and follow the order in which variables first appear. Both .NET writers preserve
 /// variable declaration order and group arrows by source. Reading the text back can change the order of a variable's
-/// parents and which path <see cref="Dag.SimplePaths"/> returns first.
+/// parents and which path <see cref="Dag.SimplePaths(DagVariable, DagVariable, int)"/> returns first.
 /// DAGitty itself sorts variable names when it writes a graph. This can change the layout and how a search breaks ties.
 /// </remarks>
 public sealed class Dagitty
@@ -64,7 +65,55 @@ public sealed class Dagitty
     public static Dagitty Read(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return new DagittyReader(text).Read();
+        return TryParseWithFault(text, out var document, out var fault) ? document : throw new DagittyFormatException(fault);
+    }
+
+    /// <summary>Reads one DAGitty <c>dag { ... }</c> block, in the same way as <see cref="Read"/>.</summary>
+    /// <remarks>To handle invalid text without an exception, use <see cref="TryParse"/>.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="DagittyFormatException">
+    /// The text is malformed, exceeds a limit, uses unsupported syntax or has a repeated arrow or a directed cycle.
+    /// </exception>
+    public static Dagitty Parse(string text) => Read(text);
+
+    /// <summary>Reads one DAGitty <c>dag { ... }</c> block and returns whether the text is valid.</summary>
+    /// <param name="text">The text. Null is not valid.</param>
+    /// <param name="document">The graph, roles and positions if the text is valid, otherwise null.</param>
+    /// <returns>
+    /// False if <paramref name="text"/> is null or if <see cref="Parse"/> would throw
+    /// <see cref="DagittyFormatException"/>, otherwise true.
+    /// </returns>
+    /// <remarks>To find out where the text is invalid and why, use <see cref="TryParseWithFault"/>.</remarks>
+    public static bool TryParse(string? text, [NotNullWhen(true)] out Dagitty? document) =>
+        TryParseWithFault(text, out document, out _);
+
+    // This is not an overload of TryParse. F# callers leave out trailing out arguments, and the compiler could not
+    // then tell the two apart.
+
+    /// <summary>
+    /// Reads one DAGitty <c>dag { ... }</c> block, returns whether the text is valid and reports the fault if it is not.
+    /// </summary>
+    /// <param name="text">The text. Null is not valid, and its fault is at line 1, column 1.</param>
+    /// <param name="document">The graph, roles and positions if the text is valid, otherwise null.</param>
+    /// <param name="fault">
+    /// Null if the text is valid, otherwise the fault that stopped the reader. For text that is not null, it has the
+    /// location that <see cref="DagittyFormatException"/> gives.
+    /// </param>
+    /// <returns>
+    /// False if <paramref name="text"/> is null or if <see cref="Parse"/> would throw
+    /// <see cref="DagittyFormatException"/>, otherwise true.
+    /// </returns>
+    public static bool TryParseWithFault(string? text, [NotNullWhen(true)] out Dagitty? document,
+        [NotNullWhen(false)] out DagittyFault? fault)
+    {
+        if (text is null)
+        {
+            document = null;
+            fault = new DagittyFault(1, 1, "The text is null.");
+            return false;
+        }
+
+        return new DagittyReader(text).TryRead(out document, out fault);
     }
 
     /// <summary>Writes the graph with its roles and variable positions, omitting the items in <see cref="Notes"/>.</summary>

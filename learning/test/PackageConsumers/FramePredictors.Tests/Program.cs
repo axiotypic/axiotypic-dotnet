@@ -249,7 +249,7 @@ void CheckClassifierSearch()
     var next = Visits([3, 1], ["C", "B"]);
     var loaded = Reload(chosen.Save);
     Require(chosen.BestIndex == 0 && loaded.LabelRule == chosen.LabelRule, "The loaded classifier has another rule.");
-    SameBits("the loaded selection", chosen.ProbabilityModel.PredictProbabilities(next), loaded.PredictProbabilities(next));
+    SameBits("the loaded selection", chosen.PredictProbabilities(next), loaded.PredictProbabilities(next));
     SameBits("the decisions of the selection", [7, 2], chosen.PredictLabels(next));
     SameBits("the decisions of the loaded selection", [7, 2], loaded.PredictLabels(next));
     SameBits("the decisions of the plan's own rule", [2, 2], chosen.ProbabilityModel.PredictLabels(next));

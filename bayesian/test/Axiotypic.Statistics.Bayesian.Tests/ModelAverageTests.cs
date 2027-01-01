@@ -18,13 +18,13 @@ public sealed class ModelAverageTests
         Assert.Equal(1024, paths.Draws);
         Assert.Equal(512, paths.Models.Count(id => id == "low"));
         Assert.Equal(512, paths.Models.Count(id => id == "high"));
-        var level = paths["level"].Draws();
+        var level = paths["level"].Draws(0);
         Assert.Equal(15, level.Average());
         Assert.DoesNotContain(15.0, level);
         Assert.Equal(level, paths["level"].Draws(1));
-        var first = paths["signal"].Draws();
+        var first = paths["signal"].Draws(0);
         var second = paths["signal"].Draws(1);
-        var paired = paths["paired"].Draws();
+        var paired = paths["paired"].Draws(0);
         var later = paths["paired"].Draws(1);
         for (var i = 0; i < paths.Draws; i++)
         {
@@ -110,12 +110,12 @@ public sealed class ModelAverageTests
     {
         var model = Constant("only", 10, noise: 0.05);
         var means = Predict(model).Predictions!;
-        Assert.InRange(means["signal"].Draws().Average(), 10.78, 10.82);
+        Assert.InRange(means["signal"].Draws(0).Average(), 10.78, 10.82);
         var paths = ModelAverage.Predict([model], 1024, 82309, simulate: true, cancellationToken: Token).Predictions!;
-        var level = paths["level"].Draws();
+        var level = paths["level"].Draws(0);
         Assert.Equal(1024, level.Distinct().Count());
         Assert.InRange(level.Average(), 9.85, 10.15);
-        Assert.InRange(paths["signal"].Draws().Average(), 10.65, 10.95);
+        Assert.InRange(paths["signal"].Draws(0).Average(), 10.65, 10.95);
     }
 
     [Fact]

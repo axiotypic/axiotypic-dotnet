@@ -8,6 +8,8 @@ name: Packages
 
 on:
   pull_request:
+    # Marking a draft as ready starts the checks that it skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -39,6 +41,8 @@ env:
 jobs:
   select:
     name: Select the families
+    # A draft skips every job here. The full checks call this workflow with every-family set, so they never skip it.
+    if: inputs.every-family || github.event.pull_request.draft != true
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     outputs:

@@ -12,6 +12,10 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 /// <typeparam name="T">The underlying value type being wrapped.</typeparam>
+/// <remarks>
+/// A struct with <see cref="DivisibleValueAttribute"/> must implement this interface. Generic code can require only the
+/// operators that it uses, such as <see cref="IMultiplyOperators{TSelf, TOther, TResult}"/>.
+/// </remarks>
 public interface IDivisibleValue<TSelf, T>
     : IAddableValue<TSelf, T>,
       IDivisionOperators<TSelf, TSelf, TSelf>,

@@ -26,7 +26,7 @@ public sealed class PosteriorChecks
     /// <summary>Gets the largest rank-normalized R-hat of any number in the predictor, or null if none has one.</summary>
     /// <remarks>
     /// A value near 1 suggests that the chains agree. It is infinite if each chain stayed at one value and these values differ.
-    /// Weighted draws have none.
+    /// With one chain it compares only the two halves of that chain. Weighted draws have none.
     /// </remarks>
     public double? RankNormalizedRHat { get; }
 

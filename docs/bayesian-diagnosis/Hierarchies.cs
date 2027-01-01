@@ -5,6 +5,7 @@ using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 namespace DiagnosisTrial;
@@ -17,10 +18,15 @@ internal static class Hierarchies
     internal const string RepairsHeader = "groups,rowsPerGroup,seed,form,findings,divergences,again,target095,target099,longer,otherForm";
     internal const string LibraryHeader = "rowsPerGroup,seed,form,passed,findings,stepsPerDraw";
 
+    internal const string RuleHeader = "data,groups,rowsPerGroup,seed,form,passed,findings,dataShare,ess,stepsPerDraw,scaleMean,scaleError";
+
     private static readonly int[] s_groups = [8, 30];
     private static readonly double[] s_rowsPerGroup = [0.25, 0.5, 1, 2, 4, 8, 16, 64, 256];
     private static readonly bool[] s_centered = [false, true];
     private static readonly int[] s_libraryRows = [1, 4, 16, 64];
+    private static readonly string[] s_data = ["normal", "student", "successes", "unequal"];
+    private static readonly int[] s_ruleGroups = [5, 12, 50];
+    private static readonly int[] s_ruleRows = [1, 4, 16, 64, 256];
     private static readonly string[] s_forms = ["GroupEffects", "GroupEffects four times longer", "deviations", "group means", "group means around beta"];
 
     // The spread between groups is 1 and each row has variance 1, so n rows give a group mean with variance 1 / n.
@@ -108,6 +114,58 @@ internal static class Hierarchies
         m.Observe("y", new Normal(theta, 1 / Math.Sqrt(rows)), y);
         return m;
     }
+
+    // Tests the limits on the data share with settings that did not shape them. A row says as much about its group as a
+    // reading with standard deviation 2. The kind "unequal" has groups with each number of rows, so it has one setting.
+    internal static string[] Rule(int first, int count) => Trial.Run(
+        from data in s_data
+        from groups in s_ruleGroups
+        from rows in data == "unequal" ? [0] : s_ruleRows
+        from seed in Enumerable.Range(first, count)
+        from form in Enum.GetValues<ParameterCoordinates>()
+        select (data, groups, rows, seed, form), j =>
+        {
+            const double Freedom = 4;
+            var r = new Philox(((ulong)Array.IndexOf(s_data, j.data) << 48) + (ulong)(20_000_000 + (100_000 * j.groups) + (1000 * j.rows) + j.seed));
+            var student = j.data == "student";
+            var effects = new StudentTDistribution(Freedom);
+            int[] rows = [.. Enumerable.Range(0, j.groups).Select(i => j.rows > 0 ? j.rows : s_ruleRows[i % s_ruleRows.Length])];
+            double[] truth = [.. rows.Select(_ => 0.5 + (student ? effects.Sample(r) : NormalDistribution.Standard.Sample(r)))];
+            var m = new Model();
+            var mu = m.Parameter("mu", new Normal(0, 2));
+            var tau = m.Parameter("tau", new HalfNormal(2));
+            var theta = m.Parameter("theta", student ? new StudentT(Freedom, mu, tau) : new Normal(mu, tau), new Dimension("group", j.groups), j.form);
+            if (j.data == "successes")
+            {
+                int[] successes = [.. truth.Zip(rows, (t, n) => Enumerable.Range(0, n).Count(_ => r.NextDouble() < 1 / (1 + Math.Exp(-t))))];
+                m.Observe("y", new Binomial(Functions.Logistic(theta)), Response.Binomial(successes, rows));
+            }
+            else
+            {
+                double[] errors = [.. rows.Select(n => 2 / Math.Sqrt(n))];
+                m.Observe("y", new Normal(theta, Expr.Constant(errors)), [.. truth.Zip(errors, (t, e) => t + (e * NormalDistribution.Standard.Sample(r)))]);
+            }
+
+            var fit = m.Sample(Options(j.seed, j.form == ParameterCoordinates.Values));
+            var check = fit.CheckSampling();
+
+            // As in Signals, with the variance of a Student t effect in place of its squared scale.
+            double[][] draws = [.. Enumerable.Range(0, j.groups).Select(i => fit["theta"].Draws(i).ToArray())];
+            double[] center = [.. Enumerable.Range(0, draws[0].Length).Select(k => draws.Average(d => d[k]))];
+            var left = draws.Average(d =>
+            {
+                double[] effect = [.. d.Zip(center, (a, b) => a - b)];
+                var mean = effect.Average();
+                return effect.Average(e => (e - mean) * (e - mean));
+            });
+            var between = fit["tau"].Draws().ToArray().Average(t => t * t) * (student ? Freedom / (Freedom - 2) : 1);
+            var scale = fit["tau"].Summary();
+            var ess = fit.Summary().Min(s => s.EffectiveSampleSize);
+            var steps = Enumerable.Range(0, 4).Average(c => fit.Statistics(c).ToArray().Average(d => (double)d.LeapfrogSteps));
+            var findings = string.Join('+', check.Findings.Select(f => f.Diagnostic).Distinct().Order());
+            return FormattableString.Invariant($"{j.data},{j.groups},{j.rows},{j.seed},{j.form},{(check.Passed ? 1 : 0)},{findings},")
+                + FormattableString.Invariant($"{1 - (left / between):G3},{ess:F0},{steps:F1},{scale.Mean:G6},{scale.MonteCarloStandardError:G4}");
+        });
 
     // A random intercept through GroupEffects, against the same model with the deviations or the group means as parameters.
     // The last form keeps the intercept of the regression. Its effect is a sampled group mean minus that intercept.

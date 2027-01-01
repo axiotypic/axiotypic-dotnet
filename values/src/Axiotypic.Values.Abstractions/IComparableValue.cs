@@ -10,6 +10,10 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 /// <typeparam name="T">The underlying value type being wrapped.</typeparam>
+/// <remarks>
+/// A struct with <see cref="ComparableValueAttribute"/> must implement this interface. To order values in generic code,
+/// require <see cref="IComparable{T}"/>.
+/// </remarks>
 public interface IComparableValue<TSelf, T>
     : IEquatableValue<TSelf, T>,
       IComparable<TSelf>,
