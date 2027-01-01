@@ -98,8 +98,7 @@ The source code names no source for this test or for the number 32.
 - **Other coefficients can still be of interest.** A fit without the separated rows can give them, as in the table above.
   Then also leave out any column that has become a combination of the others.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#handle-a-failed-fit)
-shows how to read the result of a failed fit.
+[The guide](../../guides/regression/handle-a-failed-fit.qmd) shows how to read the result of a failed fit.
 
 ## Validation
 

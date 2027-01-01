@@ -138,7 +138,7 @@ and the one from [HC3 standard errors](robust-standard-errors.qmd). In all six c
 slope more often than any bootstrap interval. This simulation is not one of the tests.
 
 [The
-guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#pairs-bootstrap-intervals)
+guide](../../guides/regression/bootstrap-a-fit.qmd#pairs-bootstrap-intervals)
 has examples.
 
 ## Validation
