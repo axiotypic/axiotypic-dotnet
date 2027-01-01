@@ -68,7 +68,7 @@ public static partial class Plots
     /// <summary>Draws a point for each record. Reads the records once, in order.</summary>
     /// <remarks>
     /// Calls <paramref name="x"/> and then <paramref name="y"/> once for each record. If the sequence or a selector throws,
-    /// reading stops and the caller gets the same exception.
+    /// reading stops and the caller gets the same exception, even if disposing of the sequence then fails too.
     /// </remarks>
     /// <typeparam name="T">The type of a record.</typeparam>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
@@ -129,7 +129,7 @@ public static partial class Plots
     /// <summary>Joins the records with a line, in order. Reads the records once.</summary>
     /// <remarks>
     /// Calls <paramref name="x"/> and then <paramref name="y"/> once for each record. If the sequence or a selector throws,
-    /// reading stops and the caller gets the same exception.
+    /// reading stops and the caller gets the same exception, even if disposing of the sequence then fails too.
     /// </remarks>
     /// <typeparam name="T">The type of a record.</typeparam>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>

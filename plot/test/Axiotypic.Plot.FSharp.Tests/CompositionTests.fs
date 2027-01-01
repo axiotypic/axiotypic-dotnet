@@ -117,6 +117,12 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.Line(Seq.zip x y, (fun (x, _) -> x), (fun (_, y) -> y)))
     Assert.Equal(points, Mark.Points(columnX, columnY) |> Panel.single)
     Assert.Equal(line, (columnX, columnY) |> Mark.Line |> Panel.single)
+
+    // With two overloads, F# needs the arguments before it can store a method as a function.
+    let makePoints (x, y) = Mark.Points(x, y)
+    let makeLine (x, y) = Mark.Line(x, y)
+    Assert.Equal(points, makePoints (columnX, columnY) |> Panel.single)
+    Assert.Equal(line, makeLine (columnX, columnY) |> Panel.single)
     Assert.Equal(points, Mark.Points(Array.zip x y, fst, snd) |> Panel.single)
     Assert.Equal(line, Mark.Line(List.zip (List.ofArray x) (List.ofArray y), fst, snd) |> Panel.single)
 

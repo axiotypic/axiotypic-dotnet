@@ -84,6 +84,27 @@ public class RecordTests
 
     [Theory]
     [MemberData(nameof(Factories))]
+    public void AFailedDisposalDoesNotHideTheFirstException(string factory)
+    {
+        var (first, disposal) = (new FormatException("The record is wrong."), new IOException("The file did not close."));
+        foreach (var source in new[] { "x", "y", "rows", "none" })
+        {
+            var rows = new OnePass<int>([1], _ => Throw("rows"), () => throw disposal);
+
+            var thrown = Record.Exception(() => Create(factory, rows, _ => Throw("x"), _ => Throw("y")));
+
+            Assert.Same(source == "none" ? disposal : first, thrown);
+            Assert.Equal(1, rows.Disposals);
+
+            int Throw(string name)
+            {
+                return name == source ? throw first : 1;
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Factories))]
     public void TheRecordsKeepTheirOrderAndRepeatedPositions(string factory)
     {
         (int X, decimal Y)[] rows = [(5, 2.5m), (1, 1), (5, 1), (1, 1), (3, 2.5m)];
@@ -167,15 +188,17 @@ public class RecordTests
     }
 
     /// <summary>A sequence that can be read only once, like a stream.</summary>
-    private sealed class OnePass<T>(T[] values, Action<int>? beforeRead = null) : IEnumerable<T>
+    private sealed class OnePass<T>(T[] values, Action<int>? beforeRead = null, Action? onDispose = null) : IEnumerable<T>
     {
+        private T[] Values { get; } = values;
+
         public int Passes { get; private set; }
 
         public int Disposals { get; private set; }
 
         public IEnumerator<T> GetEnumerator()
         {
-            return ++Passes == 1 ? Read() : throw new InvalidOperationException("The sequence was read twice.");
+            return ++Passes == 1 ? new Enumerator(this) : throw new InvalidOperationException("The sequence was read twice.");
         }
 
         IEnumerator IEnumerable.GetEnumerator()
@@ -183,19 +206,46 @@ public class RecordTests
             return GetEnumerator();
         }
 
-        private IEnumerator<T> Read()
+        private void Read(int index)
         {
-            try
+            beforeRead?.Invoke(index);
+        }
+
+        private void Close()
+        {
+            Disposals++;
+            onDispose?.Invoke();
+        }
+
+        // An iterator method would also run its cleanup when a read fails or ends, before anything calls Dispose.
+        private sealed class Enumerator(OnePass<T> source) : IEnumerator<T>
+        {
+            private readonly T[] _values = source.Values;
+            private int _index = -1;
+
+            public T Current => _values[_index];
+
+            object? IEnumerator.Current => Current;
+
+            public bool MoveNext()
             {
-                for (var index = 0; index < values.Length; index++)
+                if (++_index == _values.Length)
                 {
-                    beforeRead?.Invoke(index);
-                    yield return values[index];
+                    return false;
                 }
+
+                source.Read(_index);
+                return true;
             }
-            finally
+
+            public void Reset()
             {
-                Disposals++;
+                throw new NotSupportedException();
+            }
+
+            public void Dispose()
+            {
+                source.Close();
             }
         }
     }
