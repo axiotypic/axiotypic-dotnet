@@ -61,14 +61,11 @@ public sealed partial class CompiledModel
     internal static ObservedFactor RequireObservation(IReadOnlyList<ObservedFactor> observations,
         ParameterDraws source, string name, PredictionGroups? groups, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        cancellationToken.ThrowIfCancellationRequested();
-        var factor = observations.FirstOrDefault(row => row.Name == name)
-            ?? throw new InvalidOperationException($"No observed data for '{name}'. A prediction-only outcome has no observations.");
+        var factor = FindObservation(observations, source, name, cancellationToken);
         if (factor.Ranges is not null)
         {
-            throw new InvalidOperationException($"'{name}' has censored values. Apply the reporting rule to simulated values first.");
+            throw new InvalidOperationException($"'{name}' has censored values. Apply the reporting rule to simulated values " +
+                "first. For times until an event, use CheckSurvival.");
         }
 
         if (factor.UpperCounts is not null)
@@ -86,5 +83,15 @@ public sealed partial class CompiledModel
         }
 
         return factor;
+    }
+
+    private static ObservedFactor FindObservation(IReadOnlyList<ObservedFactor> observations, ParameterDraws source,
+        string name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        cancellationToken.ThrowIfCancellationRequested();
+        return observations.FirstOrDefault(row => row.Name == name)
+            ?? throw new InvalidOperationException($"No observed data for '{name}'. A prediction-only outcome has no observations.");
     }
 }

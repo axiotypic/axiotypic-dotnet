@@ -111,8 +111,11 @@ public sealed class BayesianTutoringSampleTests
                 // SVG y increases down the page. Only the credible interval crosses the zero line.
                 var paths = picture.Descendants(svg + "path");
                 var zero = Segments(paths.Single(path => (string?)path.Attribute("stroke") == "#5f6c7a")).Single().Start;
-                var bars = paths.Where(path => (string?)path.Attribute("stroke") == "#007a7d").Select(Segments);
-                var intervals = bars.Single(segments => segments.Length == 2); // The four end caps share a separate path.
+
+                // The end caps are horizontal, so only the intervals themselves have two different values of y.
+                var intervals = paths.Where(path => (string?)path.Attribute("stroke") == "#007a7d").SelectMany(Segments)
+                    .Where(segment => segment.Start != segment.End).ToArray();
+                Assert.Equal(2, intervals.Length);
                 var confidence = intervals[0];
                 var credible = intervals[1];
                 Assert.True(confidence.End < confidence.Start && confidence.Start < zero);

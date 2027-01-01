@@ -97,6 +97,10 @@ public sealed class DiagramTests
             original.Highlight(question.CheckAdjustment()),
             adjusted.AdjustmentView(),
             adjusted.Intervene(tutoring, value: 1),
+            adjusted.InterveneAt(tutoring, "yes"),
+            adjusted.InterveneAt(tutoring, 9_007_199_254_740_993),
+            adjusted.InterveneAt(tutoring, value: 1),
+            adjusted.InterveneAt(tutoring, new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1)),
             reordered,
         ];
 

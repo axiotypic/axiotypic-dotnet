@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
+  - filename: 'bayesian/benchmarks/{FirstMass,TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -79,6 +79,7 @@ words:
   - arandiga
   - arctan
   - arev
+  - Argb
   - Aràndiga
   - ascontiguousarray
   - asymptotics
@@ -95,6 +96,7 @@ words:
   - backtests
   - Bakirov
   - Balakrishnan
+  - Barndorff
   - barycenters
   - Bateman
   - Bateson
@@ -149,6 +151,7 @@ words:
   - cdist
   - Chandrupatla
   - chebyfit
+  - Chernoff
   - chisquare
   - chordality
   - chordless
@@ -170,6 +173,7 @@ words:
   - configfile
   - congruential
   - conlim
+  - Consolas
   - corrcoef
   - Correia
   - Correll
@@ -286,6 +290,7 @@ words:
   - Forney
   - Fournier
   - fprod
+  - Freireich
   - frequentist
   - Fritsch
   - Frobenius
@@ -303,6 +308,7 @@ words:
   - Garbow
   - gdef
   - gelman
+  - gelsd
   - gelss
   - gelsy
   - gemv
@@ -325,6 +331,7 @@ words:
   - gonnet
   - Gosset
   - gough
+  - gpgsign
   - gpos
   - größe
   - gsub
@@ -417,6 +424,7 @@ words:
   - kahan
   - Kallioinen
   - Kampen
+  - Kaplan
   - KaTeX
   - keepdims
   - kendalltau
@@ -487,6 +495,7 @@ words:
   - logp
   - logpdf
   - logpmf
+  - logrank
   - longley
   - lotka
   - LSMR
@@ -497,6 +506,8 @@ words:
   - LXXVI
   - Maathuis
   - Machado
+  - machdep
+  - mapfile
   - mackinnon
   - majumdar
   - Makransky
@@ -515,6 +526,7 @@ words:
   - Mathtext
   - matérn
   - mavro
+  - maxcor
   - maxfev
   - Mayol
   - maxclust
@@ -533,6 +545,8 @@ words:
   - mgcv
   - Michaelis
   - michelso
+  - microliter
+  - microliters
   - Milnes
   - minibatch
   - minibatches
@@ -544,6 +558,7 @@ words:
   - mlemodel
   - mnorm
   - Modrák
+  - Moeschberger
   - Molenaar
   - Moler
   - momiq
@@ -573,8 +588,10 @@ words:
   - Nesterov
   - netcore
   - netmc
+  - netsdk
   - netstandard
   - neumaier
+  - Neoverse
   - newbyteorder
   - nextafter
   - Neyman
@@ -637,6 +654,7 @@ words:
   - Olsson
   - Olver
   - oneill
+  - OPENBLAS
   - opset
   - opsets
   - optout
@@ -671,6 +689,7 @@ words:
   - pointwise
   - pois
   - polychoric
+  - polyfit
   - polyroots
   - polyval
   - Polzer
@@ -744,6 +763,7 @@ words:
   - rescored
   - restext
   - resumable
+  - retstep
   - resvg
   - reweight
   - reweighted
@@ -780,6 +800,7 @@ words:
   - rvalue
   - Schipf
   - Schucany
+  - segoeui
   - Silvapulle
   - sivula
   - Skaug
@@ -828,6 +849,7 @@ words:
   - slogdet
   - Smirnov
   - smyth
+  - Snijders
   - snupkg
   - Sobol
   - spearmanr
@@ -919,6 +941,7 @@ words:
   - Vankelecom
   - vanzee
   - varepsilon
+  - VECLIB
   - vectorizer
   - vehtari
   - Verbeek

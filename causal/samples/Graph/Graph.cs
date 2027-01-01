@@ -18,9 +18,9 @@ page.Write(dag);
 page.WriteHeading(1, "Are the invitation and interest related?");
 
 // The arrows meet at reply. Conditioning on its descendant opens the trail.
-var separated = dag.IsDSeparated(invitation, interest, []);
+var separated = dag.IsDSeparated(invitation, interest);
 page.WriteLine($"Separated before conditioning? {separated}");
-if (!dag.IsDSeparated(invitation, interest, [followUp], out var trail))
+if (dag.TryFindOpenTrail(invitation, interest, [followUp], out var trail))
 {
     var collider = trail.Colliders.Single();
     page.WriteLine($"Open trail given follow-up through {string.Join(", ", trail.Variables)}");

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Axiotypic.Causal;
 
 // Prior attainment affects tutoring and the result. Practice carries part of the effect. Both affect who replies.
@@ -26,6 +27,7 @@ Separated(prior, reply, [tutoring, passed], expected: true);
 
 var question = graph.TotalEffect(tutoring, passed);
 Check(question.IsSupported, "The question has two measured variables.");
+Check(question.HasCausalPath, "Tutoring can affect the result.");
 var minimal = question.MinimalAdjustmentSets(maxResults: 1);
 Check(minimal.IsComplete && minimal.HasAdjustmentSet, "The search finds every set.");
 Same([prior], minimal.Sets.Single().Variables);
@@ -53,6 +55,11 @@ Check(dag.IsDSeparated(invitation, interest, []), "The invitation does not depen
 Check(!dag.IsDSeparated(invitation, interest, [followUp], out var trail), "The follow-up opens the trail.");
 Same([invitation, answer, interest], trail!.Variables);
 Same([answer, followUp], trail.OpeningRoute(trail.Colliders.Single()));
+Check(dag.IsDSeparated(invitation, interest), "No conditioning set means the empty one.");
+Check(dag.TryFindOpenTrail(invitation, interest, [followUp], out var found), "The follow-up opens a trail.");
+Same(trail.Variables, found!.Variables);
+Same(trail.Variables, dag.SimplePaths(invitation, interest, 2).Single());
+Same(trail.Variables, dag.SimplePaths(invitation, interest, 2, CancellationToken.None).Single());
 Console.WriteLine($"Opened by {Names(trail.OpeningRoute(answer))}");
 
 // An unmeasured common cause leaves no valid choice. A cycle is not a graph of causes.

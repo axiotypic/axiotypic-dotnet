@@ -111,11 +111,31 @@ The example uses four chains with 500 warmup iterations and 1,000 retained draws
 | `treated` | Average probability of passing with tutoring |
 | `difference` | Average of the paired changes, treated minus control |
 
-`Summary` gives the posterior means in that order. The difference row also carries the central 95% credible
-interval. The posterior mean difference is about 0.128, or 12.8 percentage points. Using the mean coefficients
-in a single prediction would change the estimate because the inverse link is nonlinear. Use `difference` for the
-change. The model computes it from the treatment and interaction terms before averaging over students, so a small
-change can survive even when the two probabilities round to the same value.
+`Summary` gives the posterior means in that order. The difference row also carries the central 95% credible interval.
+Its level is fixed, and its limits [interpolate between sorted draws][intervals] (`Linear`). The posterior mean
+difference is about 0.128, or 12.8 percentage points. Using the mean coefficients in a single prediction would change
+the estimate because the inverse link is nonlinear. Use `difference` for the change. The model computes it from the
+treatment and interaction terms before averaging over students, so a small change can survive even when the two
+probabilities round to the same value.
+
+For another level or kind of interval, summarize the draws of `difference`. That summary also records how its limits
+were chosen. At 95% they are those of the difference row, up to rounding.
+
+```csharp
+if (result.Posterior is { } draws)
+{
+    var row = draws["difference"].Summary(level: 0.9);
+    Console.WriteLine($"{row.IntervalKind} {row.IntervalLevel:P0} interval {row.Lower:F3} to {row.Upper:F3}");
+}
+```
+
+```fsharp
+match result.Posterior with
+| null -> ()
+| draws ->
+    let row = draws["difference"].Summary(level = 0.9)
+    printfn "%O %O interval %.3f to %.3f" row.IntervalKind row.IntervalLevel row.Lower row.Upper
+```
 
 Use `Posterior.GetDraw(chain, draw)` to inspect coefficients and predictions together. Check `SamplerDiagnostics`
 for divergences and trajectories reaching the depth limit. Check the rank-normalized R-hat and effective sample
@@ -137,6 +157,7 @@ sampler diagnostics. The original graph check remains available through `Compari
 predictor's sources in the formula and bind it again to check them.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[intervals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#compare-intervals-from-different-operations
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
 [reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/BayesianTutoring/README.md

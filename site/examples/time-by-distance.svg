@@ -55,7 +55,7 @@ Time (minutes)
     <use xlink:href="#symbol1" x="530.003" y="114.64" />
     <use xlink:href="#symbol1" x="605.556" y="27.23" />
   </g>
-  <path d="M76.682 411.832L152.235 359.387L227.789 306.941L303.342 254.495L378.896 202.049L454.449 149.604L530.003 97.158L605.556 44.712" fill="none" stroke="#b43c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" />
+  <path d="M76.682 411.832L152.235 359.387L227.789 306.941L303.342 254.495L378.896 202.049L454.449 149.604L530.003 97.158L605.556 44.712" fill="none" stroke="#b43c00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   <g transform="translate(298.975585938 469.169921875)">
     <title>Distance (km)</title>
     <g transform="matrix(0.005859375 0 0 0.005859375 0 0)">

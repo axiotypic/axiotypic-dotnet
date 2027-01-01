@@ -65,10 +65,10 @@ public sealed class NumericInputTests
         var token = TestContext.Current.CancellationToken;
         var a = first.PredictGaussianProcess("y", first.SamplePrior(5, 3, token), q, seed: 8, cancellationToken: token);
         var b = second.PredictGaussianProcess("y", second.SamplePrior(5, 3, token), query, seed: 8, cancellationToken: token);
-        foreach (var name in new[] { "mean", "latentVariance", "observationVariance", "latent", "observed" })
-        {
-            Assert.Equal(a[name].Draws(), b[name].Draws());
-        }
+        string[] names = ["mean", "latentVariance", "observationVariance", "latent", "observed"];
+        Assert.Equal(names.Order(), a.Variables.Select(variable => variable.Name).Order());
+        Assert.All(a.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), b.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
     }
 
     [Fact]

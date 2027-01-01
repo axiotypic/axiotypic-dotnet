@@ -35,7 +35,10 @@ public sealed partial class Model
     /// <summary>Fits this model once per excluded fold, with a choice for its priors and inputs, and scores each unit.</summary>
     /// <param name="name">The name of the observations.</param>
     /// <param name="folds">One key per row. Each fit leaves out the rows with one key.</param>
-    /// <param name="options">The settings of each fit. Its seed is options.Seed plus the zero-based fold position.</param>
+    /// <param name="options">
+    /// The settings of each fit. Its seed is options.Seed plus the zero-based fold position. Use at least two chains, because a
+    /// fit with one chain never passes its check.
+    /// </param>
     /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
     /// <param name="units">One key per row. Rows with the same key get one joint score. Omit it to score each row.</param>
     /// <param name="workers">The most fits at the same time. Each one runs its chains on one worker.</param>

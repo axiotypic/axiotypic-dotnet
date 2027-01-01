@@ -42,7 +42,8 @@ cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation
 
 A `decimal` series stores ordinary .NET decimals, including zero and both extrema. Use `NaValue<decimal>` when
 a value can be missing. Its default value is NA. Both forms store present decimals unboxed in arrays and spans.
-Reading a present decimal through `SeriesValue` or a frame row boxes it. Use the typed column for repeated calculations.
+Reading a present decimal through `SeriesValue`, which the indexer of a frame row returns, boxes it. Use the typed column
+for repeated calculations, or `row.GetValue<decimal>(0)` for one cell.
 
 ```csharp
 using Axiotypic.DataFrames;
@@ -172,6 +173,53 @@ let missing = (frame.Rows[1][1]).ToNaDateOnly().IsNa // true
 
 Dates sort in calendar order unless an ordered category set specifies another order. Missing dates form a
 group of their own. A missing date never matches another missing date in a join.
+
+### Times and UTC offsets
+
+Read a `DateTime` or `DateTimeOffset` cell with `row.GetValue<T>(columnIndex)` or from the typed column. Both return the
+value as it was stored. The row's indexer returns a `SeriesValue`, which keeps less:
+
+| Column | `row.GetValue<T>(0)` | `row[0]` |
+| --- | --- | --- |
+| `DateTime` | The same ticks and `Kind` | The same ticks, always marked as UTC |
+| `DateTimeOffset` | The same local time and offset | The same instant with an offset of zero |
+
+In this example, the indexer turns a local 09:00 into 09:00 UTC and moves the arrival to the day before.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var opened = Series.Create([new DateTime(2024, 5, 1, 9, 0, 0, DateTimeKind.Local)], "opened");
+var arrived = Series.Create([new DateTimeOffset(2024, 5, 1, 0, 30, 0, TimeSpan.FromHours(1))], "arrived");
+var frame = DataFrame.Create(opened, arrived);
+var row = frame.Rows[0];
+DateTimeKind kind = row.GetValue<DateTime>(0).Kind;             // Local
+DateTimeOffset exact = row.GetValue<DateTimeOffset>(1);         // May 1, 00:30 +01:00
+DateTimeOffset same = frame.Column<DateTimeOffset>("arrived")[0];
+DateTimeOffset shifted = row[1].ToDateTimeOffset();             // April 30, 23:30 +00:00
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+
+let opened = Series.Create([| DateTime(2024, 5, 1, 9, 0, 0, DateTimeKind.Local) |], "opened")
+let arrived = Series.Create([| DateTimeOffset(2024, 5, 1, 0, 30, 0, TimeSpan.FromHours 1.) |], "arrived")
+let frame = DataFrame.Create(opened, arrived)
+let row = frame.Rows[0]
+let kind = row.GetValue<DateTime>(0).Kind // Local
+let exact = row.GetValue<DateTimeOffset>(1) // May 1, 00:30 +01:00
+let same = frame.Column<DateTimeOffset>("arrived")[0]
+let shifted = row[1].ToDateTimeOffset() // April 30, 23:30 +00:00
+```
+
+`GetValue` works for every element type and converts nothing. The type must be the column's own, so a column of
+`NaValue<DateTime>` needs `GetValue<NaValue<DateTime>>`. Another type throws `ArgumentException`, and a position outside
+the row throws `ArgumentOutOfRangeException`. A `string` cell can be null, and the C# compiler warns if you do not check.
+
+A saved row of a `DataFrame` reads the columns that the frame holds now. `GetValue` checks only the column that you ask
+for. If that column has the right type but no longer contains the row, it throws `IndexOutOfRangeException`. For example,
+after a column of two values replaces one of three, rows 0 and 1 still work and row 2 throws.
 
 ## Data frames
 
@@ -879,6 +927,91 @@ must agree on type, categories and labels. The result includes missing observati
 
 Gaps in a wide frame or a join need a type that accepts NA or NaN, such as `NaValue<decimal>`, `NaInt<int>` or
 `double`. Keep a separate presence indicator if you need to distinguish an absent observation from a recorded NA.
+
+### Join each visit to the latest earlier reading
+
+`JoinAsOf` matches each visit to the most recent reading that existed at the time of the visit. Other libraries call
+this an as-of join. A reading from the future or from another participant never enters the result.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+
+var participant = Col.Named<string>("participant");
+var visited = Col.Named<DateTimeOffset>("visited");
+var measured = Col.Named<DateTimeOffset>("measured");
+DateTimeOffset At(int minute) => new(2024, 2, 29, 9, minute, 0, TimeSpan.Zero);
+
+ReadOnlyDataFrame clinic =
+[
+    ReadOnlySeries.Create(["A", "B", "A", "C"], "participant"),
+    ReadOnlySeries.Create([At(4), At(5), At(6), At(6)], "visited")
+];
+ReadOnlyDataFrame readings =
+[
+    ReadOnlySeries.Create(["A", "B", "A", "A"], "participant"),
+    ReadOnlySeries.Create([At(1), At(4), At(6), At(6)], "measured"),
+    ReadOnlySeries.Create([98.0, 85, 97, 96], "pressure")
+];
+
+var latest = clinic.JoinAsOf(readings.WithColumn(measured.AllowMissing()),
+    (visited, Col.Named<NaValue<DateTimeOffset>>("measured")), [(participant, participant)],
+    ExactTimes.Include, maxAge: TimeSpan.FromMinutes(3), maxRows: 4);
+var pressure = latest.Frame.Column<double>("pressure"); // 98, 85, 96, NaN
+var rows = latest.RightRows;                            // 0, 1, 3, -1
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<string>("participant")
+let visited = Col.Named<DateTimeOffset>("visited")
+let measured = Col.Named<DateTimeOffset>("measured")
+let at minute = DateTimeOffset(2024, 2, 29, 9, minute, 0, TimeSpan.Zero)
+
+let clinic =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "C" |], "participant"),
+        ReadOnlySeries.Create([| at 4; at 5; at 6; at 6 |], "visited")
+    )
+let readings =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "A" |], "participant"),
+        ReadOnlySeries.Create([| at 1; at 4; at 6; at 6 |], "measured"),
+        ReadOnlySeries.Create([| 98.; 85.; 97.; 96. |], "pressure")
+    )
+
+let latest =
+    clinic.JoinAsOf(
+        readings |> Frame.withColumn (measured.AllowMissing()),
+        (visited, Col.Named<NaValue<DateTimeOffset>>("measured")),
+        [| participant, participant |],
+        ExactTimes.Include,
+        TimeSpan.FromMinutes 3.,
+        4
+    )
+let pressure = latest.Frame.Column<float>("pressure") // 98, 85, 96, nan
+```
+
+- **Every visit stays once,** in its original order. A visit with no reading has right position -1. Several visits can
+  use the same reading.
+- **The age limit.** A reading of exactly `maxAge` still matches. `TimeSpan.MaxValue` sets no limit.
+- **The same instant.** `ExactTimes.Include` accepts a reading taken at the time of the visit. `ExactTimes.Exclude`
+  looks for an earlier one. Times compare as instants, so the offsets can differ.
+- **Ties.** If several readings share the latest instant, the last one in input order matches, as for A at minute 6
+  above. To find such readings first, use `readings.GroupByColumns(participant, measured).DuplicateRows()`.
+- **Order.** Sort each participant's rows by time on both sides. Participants can alternate. If times go back, the join
+  throws `ArgumentException` and names the side and both rows.
+- **Groups.** Give one pair of columns for each part of the key. An empty array puts all rows on one timeline. A row
+  with a missing time or key part never matches.
+- **Gaps.** If any visit has no reading, every non-key column from the readings must be able to store a gap, including
+  the time. Call `AllowMissing()` first, as above.
+- **Missing measurements.** The latest reading matches even if its measurement is missing. Its position tells it apart
+  from a visit with no reading. To use an earlier reading instead, drop those rows before joining.
+- **The row limit.** The result has one row for each visit, so `maxRows` must be at least the number of visits.
 
 ## Categories
 

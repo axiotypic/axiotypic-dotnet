@@ -51,7 +51,7 @@ internal sealed record PageMark(
                 case PictureCommand.Symbols symbols:
                     foreach (var position in symbols.Positions)
                     {
-                        var move = Affine2D.Translation(position.X, position.Y);
+                        var move = Affine2D.CreateTranslation(position.X, position.Y);
                         Add(symbols.Symbol, move.Then(place), symbols.FillColor, symbols.Outline);
                     }
 
