@@ -132,8 +132,7 @@ internal sealed class RunningProgram : IDisposable
         {
             // Windows shows the exit code a little before the program has ended, and the wait above returns at once if there is
             // a code. Until the end, Windows keeps the program's own files open, and the caller could not delete them.
-            Task end = Process.SafeHandle.WaitForExitAsync(limit);
-            await end.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            _ = await IsSoonAsync(HasEnded, limit).ConfigureAwait(false);
         }
     }
 

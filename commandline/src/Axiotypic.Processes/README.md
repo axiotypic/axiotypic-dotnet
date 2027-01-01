@@ -167,8 +167,8 @@ one too. On Windows this can happen even when the other program writes elsewhere
 output on to everything that it starts. .NET programs do so by default. A timeout or a cancellation ends the wait.
 
 Windows shows a program's exit code a little before it closes the program's files. The run waits for that too, so you can
-delete the program or its working directory once the run returns. Something that the program left running can still hold
-them.
+delete the program or its working directory once the run returns, unless `IsStopIncomplete` is `true`. Something that the
+program left running can still hold them.
 
 ## How a program is stopped
 
