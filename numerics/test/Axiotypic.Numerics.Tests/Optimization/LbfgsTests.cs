@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
+
 namespace Axiotypic.Numerics.Optimization;
 
 public sealed class LbfgsTests
@@ -309,60 +311,196 @@ public sealed class LbfgsTests
 
     [Theory]
     [InlineData(1e-16, 0, 1, true)]
-    [InlineData(1e-16, -8e-17, 1, true)] // The slope falls by a fifth
-    [InlineData(1e-16, -9.5e-17, 1, false)] // The slope falls by a twentieth
-    [InlineData(1e-16, 9.5e-17, -1, false)] // Too far past the minimum, although the loss is lower
-    [InlineData(1e-16, 0, 4194304, true)] // An increase of 2^-30, the largest that can be rounding error
-    [InlineData(1e-16, 0, 4194305, false)] // Resolvable increase
-    [InlineData(1.4e-14, 0, 1, true)] // Just below 2^-46, the largest predicted decrease before the loss has fallen
+    [InlineData(1e-16, -9.5e-17, 1, false)] // The slope is hardly flatter
+    [InlineData(1e-16, 0, 4096, true)] // The largest increase allowed, 2⁻⁴⁰
+    [InlineData(1e-16, 0, 4097, false)] // Resolvable increase
+    [InlineData(1.4e-14, 0, 1, true)] // Just below the largest predicted decrease, 2⁻⁴⁶
     [InlineData(1.5e-14, 0, 1, false)] // A real reduction was expected
     [InlineData(1, 0, 1, false)]
     public void RoundingAllowanceRequiresSmallChangesAndAFlatterSlope(
         double initialNorm, double derivative, int ulps, bool accepted)
     {
         var result = Lbfgs.Minimize(Objective, [0],
-            new() { GradientTolerance = 0, MaxIterations = 1, MaxLineSearchEvaluations = 2 });
-        // The first trial is at 1. After rejecting it, the search can accept a shorter step.
-        Assert.Equal(accepted, result.Point.Span[0] == 1);
-        if (accepted)
-        {
-            // A larger increase needs a second call, halfway. The result must still describe the first trial.
-            Assert.Equal(ulps > 64 ? 3 : 2, result.Evaluations);
-            Assert.Equal(1 + Math.ScaleB(ulps, -52), result.Value);
-            Assert.Equal(Math.Abs(derivative), result.GradientNorm);
-        }
+            new() { GradientTolerance = 0, MaxLineSearchEvaluations = 1 });
+        Assert.Equal(accepted ? SolverStatus.Converged : SolverStatus.LineSearchFailed, result.Status);
+        Assert.Equal(accepted ? 1 : 0, result.Point.Span[0]);
 
         double Objective(ReadOnlySpan<double> point, Span<double> gradient)
         {
-            gradient[0] = point[0] == 0 ? -initialNorm : point[0] == 1 ? derivative : 0.5 * (derivative - initialNorm);
+            gradient[0] = point[0] == 0 ? -initialNorm : derivative;
             return point[0] == 0 ? 1 : 1 + Math.ScaleB(ulps, -52);
         }
     }
 
     [Theory]
-    [InlineData(0, 1e-14, 0, true)]
-    [InlineData(0, 2e-14, 0, false)] // Above 2^-46 of the loss
-    [InlineData(6.4e-8, 9e-10, 0, true)]
-    [InlineData(6.4e-8, 1.1e-9, 0, false)] // Above 2^-30 of the loss
-    [InlineData(6.4e-10, 9e-12, 0, true)]
-    [InlineData(6.4e-10, 1.1e-11, 0, false)] // Above 1/64 of the gain
-    [InlineData(6.4e-8, 9e-10, 0.09, true)]
-    [InlineData(6.4e-8, 9e-10, 0.11, false)] // The middle slope is too far from the line between the other two
-    [InlineData(6.4e-8, 9e-10, -0.11, false)]
-    public void AHiddenDecreaseMustBeSmallNextToTheGainAndHaveSlopesNearALine(
-        double gain, double predicted, double bend, bool accepted)
+    [InlineData(1.7, true)]
+    [InlineData(1.9, false)]
+    public void AStepHiddenByRoundingIsJudgedByItsSlope(double share, bool accepted)
     {
-        // The loss rises by 1e-12 from 1, and the step ends where the slope is zero.
-        var bracket = new WolfeBracket(1, gain, -predicted, 1, double.PositiveInfinity, 1);
-        var status = bracket.Advance(1 + 1e-12, 0, 0);
-        if (bracket.Checking)
+        // The largest gradient component grows, but the slope along the step falls to half of this share.
+        var result = Lbfgs.Minimize(Objective, [0, 0],
+            new() { GradientTolerance = 0, MaxLineSearchEvaluations = 1, MaxIterations = 1 });
+        Assert.Equal(accepted ? SolverStatus.IterationLimit : SolverStatus.LineSearchFailed, result.Status);
+        Assert.Equal(accepted ? 1 : 0, result.Iterations);
+
+        double Objective(ReadOnlySpan<double> point, Span<double> gradient)
         {
-            Assert.Null(status);
-            Assert.Equal(0.5, bracket.Step);
-            status = bracket.Advance(1, (bend - 0.5) * predicted, 0.5 * predicted);
+            var start = point[0] == 0;
+            (gradient[0], gradient[1]) = start ? (-1e-16, -1e-16) : (0, share * -1e-16);
+            return start ? 1 : 1 + Math.ScaleB(1, -52);
+        }
+    }
+
+    // All of these are powers of two. The loss is 1, and the rise is above the limit of 2⁻⁴⁰ for the start of a search.
+    [Theory]
+    [InlineData(-24, -34, -39, true)] // The predicted decrease is 2⁻¹⁰ of the gain.
+    [InlineData(-25, -34, -39, false)] // It is 2⁻⁹ of the gain.
+    [InlineData(-10, -30, -30, true)] // The largest predicted decrease and rise allowed
+    [InlineData(-10, -29, -30, false)]
+    [InlineData(-10, -30, -29, false)]
+    public void TheLimitsForRoundingAreWiderNearTheEndOfASearch(int gain, int predicted, int rise, bool hidden)
+    {
+        var bracket = new WolfeBracket(1, Math.ScaleB(1, gain), -Math.ScaleB(1, predicted), 1, double.PositiveInfinity, 1);
+        var status = bracket.Advance(1 + Math.ScaleB(1, rise), 0, 0);
+        Assert.Equal(hidden, bracket.Hidden);
+        Assert.Equal(hidden ? SolverStatus.Converged : null, status);
+    }
+
+    [Theory]
+    [InlineData(-39, -0.11, false)]
+    [InlineData(-39, -0.09, true)]
+    [InlineData(-39, 0.09, true)]
+    [InlineData(-39, 0.11, false)]
+    [InlineData(-52, 0.11, true)] // The limits for the start of a search already allow this rise.
+    public void AStepThatNeedsTheWiderLimitsMustHaveSlopesNearALine(int rise, double bend, bool kept)
+    {
+        // The slopes at the two ends are -1e-16 and 0. Simpson's rule shows a decrease in every case.
+        const double slope = -1e-16;
+        var bracket = new WolfeBracket(1, 1, slope, 1, double.PositiveInfinity, 1);
+        Assert.Equal(SolverStatus.Converged, bracket.Advance(1 + Math.ScaleB(1, rise), 0, 0));
+        Assert.Equal(kept, bracket.Confirm(1, (0.5 - bend) * slope));
+        Assert.True(kept ? bracket.Step == 1 : bracket.Step is > 0 and < 0.5);
+    }
+
+    [Fact]
+    public void SlopesChooseTheNextTrialWhenRoundingHidesTheChange()
+    {
+        // The loss has the same error at every point but the start, so it cannot tell trials apart. The first trial
+        // overshoots to 1. The slopes of this quadratic then give its minimum in one interpolation.
+        const double minimum = 0.3;
+        var points = new List<double>();
+        var fit = Lbfgs.Minimize(Objective, [0], new() { GradientTolerance = 1e-28 });
+        Assert.Equal(SolverStatus.Converged, fit.Status);
+
+        // The start, two trials, and the midpoint of the second because it raises the computed loss.
+        Assert.Equal([0, 1, minimum, 0.5 * minimum], points, (a, b) => Math.Abs(a - b) <= 1e-12);
+
+        double Objective(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            points.Add(point[0]);
+            gradient[0] = 1e-16 * (point[0] - minimum);
+            return point[0] == 0 ? 1 : 1 + Math.ScaleB(1, -42);
+        }
+    }
+
+    [Fact]
+    public void AnUncheckedStepIsNotTakenWhenTheEvaluationsRunOut()
+    {
+        // The trial raises the loss by one unit in the last place, so the search must check its midpoint.
+        var result = Lbfgs.Minimize(Objective, [0], new() { GradientTolerance = 0, MaxEvaluations = 2 });
+        Assert.Equal(SolverStatus.EvaluationLimit, result.Status);
+        Assert.Equal(2, result.Evaluations);
+        Assert.Equal(0, result.Point.Span[0]);
+
+        static double Objective(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            gradient[0] = point[0] == 0 ? -1e-16 : 0;
+            return point[0] == 0 ? 1 : Math.BitIncrement(1.0);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)] // Noise
+    [InlineData(0)] // No visible change
+    public void ASearchStallsAfterAHundredHiddenStepsWithoutProgress(double change)
+    {
+        var stall = new StallCounter(2);
+        for (var i = 0; i < 99; i++)
+        {
+            Assert.False(stall.Add(2, hidden: true, change));
         }
 
-        Assert.Equal(accepted, status == SolverStatus.Converged && bracket.Checking);
+        // A new smallest gradient starts the count again. A step that visibly lowers the loss leaves it as it is.
+        Assert.False(stall.Add(1, hidden: true, change));
+        for (var i = 0; i < 99; i++)
+        {
+            Assert.False(stall.Add(1, hidden: true, change));
+            Assert.False(stall.Add(3, hidden: false, -1));
+        }
+
+        Assert.True(stall.Add(1, hidden: true, change));
+    }
+
+    [Fact]
+    public void AFallingLossIsProgressOnlyUntilItRises()
+    {
+        var stall = new StallCounter(1);
+        for (var i = 0; i < 1000; i++)
+        {
+            Assert.False(stall.Add(1, hidden: true, i % 2 == 0 ? 0 : -1));
+        }
+
+        for (var i = 0; i < 99; i++)
+        {
+            Assert.False(stall.Add(1, hidden: true, i % 2 == 0 ? 1 : -1));
+        }
+
+        Assert.True(stall.Add(1, hidden: true, -1));
+    }
+
+    [Theory]
+    [InlineData(false, 1e-4)]
+    [InlineData(true, 1e-4)]
+    [InlineData(false, 1e-3)]
+    [InlineData(true, 1e-3)]
+    public void AGradientLessAccurateThanTheToleranceStopsTheSearch(bool bounded, double error)
+    {
+        double[] curvatures = [1, 4, 15, 60, 250, 1000];
+        for (var seed = 1UL; seed <= 10; seed++)
+        {
+            var random = new Pcg64Dxsm(seed);
+            var (status, point) = Fit();
+            Assert.True(status == SolverStatus.Stagnation, $"{status} with seed {seed}");
+            foreach (var coordinate in point.Span)
+            {
+                Assert.Equal(1, coordinate, 10 * error);
+            }
+
+            (SolverStatus Status, ReadOnlyMemory<double> Point) Fit()
+            {
+                if (bounded)
+                {
+                    var inside = LbfgsB.Minimize(Loss, new double[6], [-9, -9, -9, -9, -9, -9], [9, 9, 9, 9, 9, 9]);
+                    return (inside.Status, inside.Point);
+                }
+
+                var free = Lbfgs.Minimize(Loss, new double[6]);
+                return (free.Status, free.Point);
+            }
+
+            double Loss(ReadOnlySpan<double> x, Span<double> gradient)
+            {
+                var loss = 1e5;
+                for (var j = 0; j < x.Length; j++)
+                {
+                    var distance = x[j] - 1;
+                    loss += 0.5 * curvatures[j] * distance * distance;
+                    gradient[j] = curvatures[j] * distance + error * (2 * random.NextDouble() - 1);
+                }
+
+                return loss;
+            }
+        }
     }
 
     [Theory]

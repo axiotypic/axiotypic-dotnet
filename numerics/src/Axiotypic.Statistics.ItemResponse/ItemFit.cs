@@ -167,6 +167,40 @@ public sealed class ItemFit : IContentSource
         ItemCurveCheck.Run(this, FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken),
             maxDegreeOfParallelism, cancellationToken);
 
+    /// <summary>Checks whether the answers to each pair of items are more alike than ability explains.</summary>
+    /// <remarks>
+    /// <para>
+    /// The model says that two answers of a person have nothing in common except the ability of that person. Two questions about
+    /// one picture break that rule, and so do two items with almost the same words. The scores then count the same evidence
+    /// twice, so their errors are too small.
+    /// </para>
+    /// <para>
+    /// The number of pairs grows with the square of the number of items, so chance alone gives many small p-values. Look at
+    /// <see cref="ItemPairChecks.TestedCount"/>, and adjust the p-values for the number of tests. The check works if people
+    /// answered different items. A pair that few people answered together has no p-value.
+    /// </para>
+    /// <para>
+    /// Pass the same answers and groups as to the fit. <see cref="CheckItems"/> says which changes this can find.
+    /// </para>
+    /// <para>The result does not depend on the number of threads.</para>
+    /// </remarks>
+    /// <param name="responses">The answers that were fitted. A fit does not keep them.</param>
+    /// <param name="groups">
+    /// The group of each person, by the name of the person. It is needed if the fit has more than one group.
+    /// </param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <returns>The checks, with one for each pair of <see cref="Items"/>.</returns>
+    /// <exception cref="ArgumentException">
+    /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public ItemPairChecks CheckPairs(ItemResponses responses, IReadOnlyDictionary<string, string>? groups = null,
+        int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default) =>
+        ItemPairTest.Run(this, FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken),
+            maxDegreeOfParallelism, cancellationToken);
+
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>
     /// <returns>
     /// A frame with the columns <c>item</c>, <c>discrimination</c>, <c>discriminationError</c>, <c>difficulty</c>,

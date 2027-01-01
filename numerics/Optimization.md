@@ -201,33 +201,43 @@ recursion costs O(nm) time and storage for n parameters and m saved pairs. Each 
 temporary storage from the array pool. The initial vector is copied. Never retain references to the callback buffers.
 
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
-`0.9`. Near a minimum, rounding can hide the decrease in the loss. The search then judges a trial by its slopes, with the
-approximate Wolfe conditions of [Hager and Zhang (2005)](https://doi.org/10.1137/030601880). It does this only if:
+`0.9`. Near the minimum, the rounding error of a summed loss can be larger than the change from one step to the next. If
+the predicted decrease is within `2^-46 * abs(previous loss)` and the absolute change is within
+`2^-40 * abs(previous loss)`, the search uses the slopes at the two ends of the step instead of the two losses. For a
+quadratic loss, half the sum of those slopes times the step is the exact change. The curvature condition still applies.
+If the computed loss rises, the search also evaluates the point halfway along the step. It keeps the step only if the
+three slopes together show a decrease. That extra call counts toward `MaxEvaluations`.
 
-- the predicted decrease and the absolute change are both at most `2^-30 * abs(previous loss)`, about 1e-9 of it
-- the predicted decrease is also at most 1/64 of the decrease since the initial point, or at most `2^-46` of the loss.
+A long sum with many equal terms, such as the loss for one yes-or-no predictor, can have a larger rounding error. So near
+the end of a search both limits are `2^-30 * abs(previous loss)`. The end is when the predicted decrease is at most
+`2^-10` of the decrease since the initial point. If the computed loss rises on a step that needs these wider limits, its
+three slopes must also lie close to a straight line. A search that starts very close to the minimum has little decrease
+to compare with, so it can still fail on such a loss.
 
-If the loss rises by more than `2^-46` of it, the search also evaluates the middle of the step. It accepts the trial only
-if the three slopes lie near a line and show a decrease, because two flat slopes can also belong to a minimum and a
-maximum. The loss can then rise by up to `2^-30` of it in a step. `Converged` still needs a gradient within the
-tolerance. See [how the number of rows affects rounding](#sum-the-loss-over-many-rows).
+The gradient has rounding error too. If that error is above `GradientTolerance`, the search seldom converges. It stops
+with `Stagnation` after 100 steps judged by their slopes without progress. Progress is a new smallest gradient norm. A
+fall in the computed loss counts too, unless the loss has risen since that norm was reached, because noise can also
+lower it. The last point can still be close to the minimum. Sum the gradient more accurately, or raise the tolerance.
 
-A large constant in the loss hides real changes as well as rounding. If it is more than about 1e9 times the changes that
-matter, the search can occasionally accept a step that raises the loss. Leave out terms that do not depend on the
-parameters. A search that starts very close to the minimum has little decrease to compare with, so there a long plain sum
-can still end it with `LineSearchFailed`.
+The rounding error of a plain sum grows with the number of terms. If it changes the loss by more than these limits, the
+search can end with `LineSearchFailed` or `Stagnation` close to the minimum. First look for cancellation in the loss and
+remove it. For a long sum, or one whose terms have both signs, keep what each addition loses and add it at the end:
 
-If the tolerance is smaller than the rounding error of the gradient, no point may meet it. The search stops with
-`Stagnation` after 100 evaluations without progress. A step makes progress if it gives a new lowest loss or gradient
-norm, or changes a parameter by more than `2^-26`, about 1.5e-8, of its value. A search can also end near the minimum
-with `LineSearchFailed`. Compare `GradientNorm` with the tolerance, and choose a larger tolerance if the result is good
-enough.
+```csharp
+double sum = 0, lost = 0;
+foreach (var term in terms)
+{
+    var next = sum + term;
+    lost += Math.Abs(sum) >= Math.Abs(term) ? sum - next + term : term - next + sum;
+    sum = next;
+}
 
-A loss with more rounding error than the search allows can end it in the same way. First look for cancellation in the
-loss, for example between correlated predictors, and remove it. If the gradient is still more accurate than the loss,
-search again from the last point x₀ with gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is
-the change in a quadratic, so it is only valid near the minimum. Reject a trial if its true loss rises by more than the
-rounding error. The
+var loss = sum + lost;
+```
+
+If the loss still has too much error but the gradient does not, search again from the last point x₀ with
+gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is the change in a quadratic, so
+it is only valid near the minimum. Reject a trial if its true loss rises by more than the rounding error. The
 [mixed-model solver](../site/guides/regression/limits-of-mixed-models.qmd#derivatives-and-rounding) does this.
 
 After a trial overshoots, interpolation chooses the next step between the best step so far and the overshoot. The search
@@ -245,68 +255,13 @@ the search. The extra trials count toward `MaxEvaluations`.
 | `GradientTolerance` | 1e-6 | Stop when the largest absolute gradient component is at most this value |
 | `MaxIterations` | 1,000 | Limit on accepted steps |
 | `MaxEvaluations` | 10,000 | Total objective calls including the start and rejected trials |
-| `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction |
+| `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction, without the midpoints |
 
 Supply a nonempty, finite starting vector. Use consistent scales for the parameters and choose a gradient tolerance
 appropriate to the units and magnitude of the loss. For maximum likelihood estimation, minimize the negative log
 likelihood and supply its gradient. Fit positive parameters in log coordinates when appropriate and apply the
 chain rule. For a nonconvex loss, compare several starting points. A small gradient alone cannot distinguish a
 local minimum from a saddle point.
-
-### Sum the loss over many rows
-
-Each addition in a plain sum rounds the total, so the error grows with the number of rows. For n terms with the same
-sign, the relative error is at most about n × 2⁻⁵³
-([Higham, 2002, section 4.2](https://doi.org/10.1137/1.9780898718027)). The errors mostly cancel when the terms vary.
-They do not when a few values repeat, as in a logistic regression with one yes or no predictor. The largest errors in 40
-or fewer such fits were:
-
-| Rows | Largest relative error of a plain sum |
-| ---: | ---: |
-| 10,000 | 2⁻⁴² |
-| 100,000 | 2⁻³⁹ |
-| 1,000,000 | 2⁻³⁶ |
-| 10,000,000 | 2⁻³² |
-
-The search allows for an error of 2⁻³⁰ between two losses. That covers plain sums of up to 2²², about 4 million, terms
-with the same sign, and usually many more. Correct the sum if you have more rows, if terms of opposite sign cancel, or if
-you compare the losses of different fits. Neumaier's method keeps what each addition loses and adds it back at the end.
-Here is a logistic regression with an intercept and one slope:
-
-```csharp
-using Axiotypic.Numerics.Optimization;
-
-double[] x = [-2, -1, 0, 1, 2, 3];
-double[] y = [0, 1, 0, 1, 0, 1];
-
-double NegativeLogLikelihood(ReadOnlySpan<double> point, Span<double> gradient)
-{
-    var (sum, lost, g0, g1) = (0.0, 0.0, 0.0, 0.0);
-    for (var i = 0; i < x.Length; i++)
-    {
-        var eta = point[0] + point[1] * x[i];
-        var term = Math.Max(eta, 0) - y[i] * eta + Math.Log(1 + Math.Exp(-Math.Abs(eta)));
-        var next = sum + term;
-        lost += Math.Abs(sum) >= Math.Abs(term) ? sum - next + term : term - next + sum;
-        sum = next;
-        var residual = 1 / (1 + Math.Exp(-eta)) - y[i];
-        g0 += residual;
-        g1 += residual * x[i];
-    }
-
-    (gradient[0], gradient[1]) = (g0, g1);
-    return sum + lost;
-}
-
-var logistic = Lbfgs.Minimize(NegativeLogLikelihood, [0, 0]);
-```
-
-This corrects only the additions. Each term can still lose accuracy. For example, with `eta` at 40 and `y` at 1, this
-term and its residual both round to zero, but each should be about 4e-18 in size. If the log-odds can be that large, use
-[`Losses.BinaryCrossEntropyFromLogits`](#batch-losses), which keeps them.
-
-The gradient is a sum too, and its rounding error also grows with the rows. `GradientTolerance` is absolute, so with many
-rows either raise it or divide both the loss and the gradient by the number of rows.
 
 ### Set the gradient to zero with `Fill`
 
@@ -566,7 +521,7 @@ Invalid arguments throw before the search begins. Exceptions from callbacks prop
 | `InvalidBracket` | The endpoint values have the same nonzero sign. Supply a bracket containing a sign change. |
 | `NonFiniteValue` | A scalar search reports the offending sample. Vector solvers stop on invalid starting evaluations and can retry invalid trial steps. |
 | `LineSearchFailed` | L-BFGS or L-BFGS-B exhausted its line search budget without finding an acceptable step. Check the gradient, the objective's domain and its rounding error. |
-| `Stagnation` | The solver cannot make further progress at the working precision. For L-BFGS and L-BFGS-B, compare the gradient norm with the tolerance. |
+| `Stagnation` | The solver cannot make further representable progress. L-BFGS and L-BFGS-B also report this if rounding error keeps the gradient above the tolerance. |
 | `NotStarted` | A default-initialized scalar result. |
 
 On a budget limit the minimizer reports the best sample seen and the root solver reports

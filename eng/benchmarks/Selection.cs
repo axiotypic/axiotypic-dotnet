@@ -4,13 +4,13 @@
 
 using System.Globalization;
 
-namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
+namespace Axiotypic.Benchmarking;
 
-/// <summary>What a command runs. When the arguments name no part or no model, it is all of them.</summary>
-internal sealed record Selection(string[] Parts, string[] ModelNames, Dictionary<string, string> Options)
+/// <summary>What a command runs. When the arguments name no part, or no model or case, it is all of them.</summary>
+internal sealed record Selection(string[] Parts, string[] Names, Dictionary<string, string> Options)
 {
-    /// <summary>Reads parts, models, options with a value and flags in any order. Returns null for anything else.</summary>
-    internal static Selection? Parse(string[] arguments, string[] parts, string[] models, string[] options, string[] flags)
+    /// <summary>Reads parts, names, options with a value and flags in any order. Returns null for anything else.</summary>
+    internal static Selection? Parse(string[] arguments, string[] parts, string[] names, string[] options, string[] flags)
     {
         var words = new HashSet<string>();
         var values = new Dictionary<string, string>();
@@ -25,7 +25,7 @@ internal sealed record Selection(string[] Parts, string[] ModelNames, Dictionary
             {
                 values[argument] = arguments[++i];
             }
-            else if (parts.Contains(argument) || models.Contains(argument))
+            else if (parts.Contains(argument) || names.Contains(argument))
             {
                 words.Add(argument);
             }
@@ -36,8 +36,8 @@ internal sealed record Selection(string[] Parts, string[] ModelNames, Dictionary
         }
 
         string[] chosenParts = [.. parts.Intersect(words)];
-        string[] chosenModels = [.. models.Intersect(words)];
-        return new(chosenParts is [] ? parts : chosenParts, chosenModels is [] ? models : chosenModels, values);
+        string[] chosenNames = [.. names.Intersect(words)];
+        return new(chosenParts is [] ? parts : chosenParts, chosenNames is [] ? names : chosenNames, values);
     }
 
     internal bool Has(string flag) => Options.ContainsKey(flag);

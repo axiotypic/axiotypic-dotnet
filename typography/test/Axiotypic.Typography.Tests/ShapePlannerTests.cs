@@ -20,11 +20,13 @@ public class ShapePlannerTests
         var style = new TextStyle(Create(500).Load(), 1) { Language = "SR-Latn-RS" };
         Assert.Null(ShapePlanner.FindProblem(style));
 
-        var before = AllocationCounter.Start();
-        var problem = ShapePlanner.FindProblem(style);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // EmbeddedFontTests can unload an assembly at the same time, and that can make one count wrong.
+        var allocated = AllocationCounter.Allocated(() =>
+        {
+            Assert.Null(ShapePlanner.FindProblem(style));
+            return style;
+        });
 
-        Assert.Null(problem);
         Assert.Equal(0, allocated);
     }
 

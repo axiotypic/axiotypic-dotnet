@@ -19,9 +19,14 @@ public static partial class LbfgsB
     /// It finds the generalized Cauchy point of the quadratic model, minimizes in its free subspace
     /// and searches along a feasible segment.
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. A step that reaches the
-    /// first bound may also be accepted with a negative slope. Changes in the value of at most 2^-30 of
-    /// it are treated as rounding error, as in <see cref="Lbfgs.Minimize"/>. Non-finite trials cause
-    /// backtracking.
+    /// first bound may also be accepted with a negative slope. If the predicted decrease is
+    /// within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, the search judges the step by its
+    /// slopes instead. Both limits are 2⁻³⁰ once the predicted decrease is at most 2⁻¹⁰ of the decrease
+    /// since the initial point. If the computed loss rises, it also evaluates the midpoint of the step.
+    /// After 100 such steps without progress, it stops with <see cref="SolverStatus.Stagnation"/>.
+    /// Progress is a smaller projected gradient norm, or a fall in the computed loss if it has not risen
+    /// since that norm was last reached.
+    /// Non-finite trials cause backtracking.
     /// If a search that uses saved correction pairs fails, the solver drops them and tries once more
     /// from the same point. With no finite bounds, the solver uses <see cref="Lbfgs.Minimize"/>
     /// directly. Callback exceptions propagate. Storage is linear in the dimension times the history
@@ -49,12 +54,12 @@ public static partial class LbfgsB
 
         options = Lbfgs.Check(options);
         var capacity = options.Capacity;
-        if (capacity > (Array.MaxLength - 16L * n) / (4L * n + 5))
+        if (capacity > (Array.MaxLength - 14L * n) / (4L * n + 5))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The L-BFGS-B workspace is too large.");
         }
 
-        using var storage = new PooledBuffer<double>(16 * n + capacity * (4 * n + 5));
+        using var storage = new PooledBuffer<double>(14 * n + capacity * (4 * n + 5));
         using var order = new PooledBuffer<int>(n);
         var search = new Search(lowerBounds, upperBounds, storage.Values, order.Values, capacity);
         return search.Run(objective, initialPoint.ToArray(), options);
@@ -76,7 +81,6 @@ public static partial class LbfgsB
         private readonly Span<double> _solution;
         private readonly Span<double> _times;
         private readonly Span<double> _tail;
-        private readonly Span<double> _kept;
         private readonly Span<int> _order;
         private readonly Span<double> _steps;
         private readonly Span<double> _changes;
@@ -111,8 +115,7 @@ public static partial class LbfgsB
             _times = storage.Slice(10 * n, n);
             _tail = storage.Slice(11 * n, n);
             var size = n * capacity;
-            _kept = storage.Slice(12 * n, 2 * n);
-            storage = storage[(14 * n)..];
+            storage = storage[(12 * n)..];
             _steps = storage[..size];
             _changes = storage.Slice(size, size);
             _basis = storage.Slice(2 * size, 2 * size);
@@ -128,15 +131,15 @@ public static partial class LbfgsB
                 point[i] = Math.Clamp(point[i], _lower[i], _upper[i]);
             }
 
-            var value = Lbfgs.Evaluate(objective, point, _gradient);
+            var initialValue = Lbfgs.Evaluate(objective, point, _gradient);
+            var value = initialValue;
             var norm = ProjectedNorm(point, _gradient);
             var iterations = 0;
             var evaluations = 1;
             var status = double.IsFinite(value) && double.IsFinite(norm)
                 ? options.Stop(norm, iterations, evaluations)
                 : SolverStatus.NonFiniteValue;
-            var plateau = new RoundingPlateau(value, norm);
-            var initialValue = value;
+            var stall = new StallCounter(norm);
             while (status is null)
             {
                 if (!BuildTarget(point))
@@ -151,8 +154,8 @@ public static partial class LbfgsB
                     continue;
                 }
 
-                var search = LineSearch(objective, options, point, value, initialValue - value, norm, ref evaluations,
-                    out var nextValue, out var nextNorm);
+                var search = LineSearch(objective, options, point, value, initialValue - value, ref evaluations,
+                    out var nextValue, out var nextNorm, out var hidden);
                 if (search != SolverStatus.Converged)
                 {
                     if (_count > 0 && search != SolverStatus.EvaluationLimit)
@@ -167,8 +170,8 @@ public static partial class LbfgsB
                 }
 
                 iterations++;
-                status = options.Stop(nextNorm, iterations, evaluations)
-                    ?? plateau.Advance(point, _trial, nextValue, nextNorm, evaluations);
+                status = options.Stop(nextNorm, iterations, evaluations) ??
+                    (stall.Add(nextNorm, hidden, nextValue - value) ? SolverStatus.Stagnation : null);
                 if (status is null)
                 {
                     AddCorrection(point);

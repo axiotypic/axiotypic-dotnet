@@ -9,8 +9,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// Use the normalized weights when summarizing these draws. For example, values 2 and
 /// 6 with weights 0.75 and 0.25 have mean 3. An ordinary average would give 4.
-/// <see cref="VariableDraws.Summary(int, double)"/> accounts for the weights. Check
-/// <see cref="UpdateDiagnostics"/> before interpreting the result.
+/// <see cref="VariableDraws.Mean()"/> and <see cref="VariableDraws.Summary(int, double)"/> account for the
+/// weights. Check <see cref="UpdateDiagnostics"/> before interpreting the result.
 /// </remarks>
 public sealed partial class UpdatedPosterior : ParameterDraws
 {
