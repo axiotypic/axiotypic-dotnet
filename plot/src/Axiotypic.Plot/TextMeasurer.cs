@@ -138,7 +138,7 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
         cancellationToken.ThrowIfCancellationRequested();
         if (!_lines.TryGetValue(text, out var measurement))
         {
-            if (TextLayout.TrySingleLine(text, style, out var line, out var problems))
+            if (TextLayout.TrySingleLine(text, style, cancellationToken, out var line, out var problems))
             {
                 _ascent = Math.Max(_ascent, Math.Max(line.Ascent, -line.InkBounds?.Top ?? 0));
                 _descent = Math.Max(_descent, Math.Max(line.Descent, line.InkBounds?.Bottom ?? 0));

@@ -18,6 +18,7 @@
 *REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? other) -> bool
 *REMOVED*virtual Axiotypic.Collections.Generic.ValueSet<T>.Equals(Axiotypic.Collections.Generic.ValueSet<T>? other) -> bool
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! items, System.Func<TValue, TKey>! keySelector) -> void
 Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? other) -> bool
 Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>? other) -> bool
 Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? other) -> bool
