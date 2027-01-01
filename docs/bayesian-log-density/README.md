@@ -80,8 +80,8 @@ Of 4,300 fits of sound models, 4,264 pass today. The log density warns on three 
 - **We could not test a warning on wrong fits that pass.** The built models gave no such fit. A model could exist in
   which the values are wrong, every present check passes, and only the log density warns. We did not find one.
 - **Another computer can give other counts.** We ran the fits on Ubuntu 24.04 on x64, with .NET SDK 11.0.101 and runtime
-  11.0.1. Fits repeated there were identical. A reviewer ran `heavy-tail` on macOS on Arm64, and the log density warned on
-  6 of 14 passing fits, where our run has 1 of 9. The rule applies to the run in [fits.csv](fits.csv).
+  11.0.1. Fits repeated there were identical. A reviewer ran `heavy-tail` on macOS on Arm64, and the log density warned
+  on 6 of 14 passing fits, where our run has 1 of 9. The rule applies to the run in [fits.csv](fits.csv).
 - **Few hard fits passed.** The plan expected about 130, and we got 72. The upper 95% limit of the share with a warning
   is 6.4%, so the true share for these models could be above 5%. The plan says that an unclear result keeps the present
   check.
