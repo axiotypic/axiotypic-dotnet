@@ -297,7 +297,8 @@ internal sealed class PartImages
                     end++;
                 }
 
-                if (RunInk(i, end) is { } ink && Draw(picture, places, i, end, ink, _scale) is { } image)
+                if (places.Count != 0 && RunInk(i, end) is { } ink
+                    && Draw(picture, places, i, end, ink, _scale) is { } image)
                 {
                     commands.Add(image);
                 }
