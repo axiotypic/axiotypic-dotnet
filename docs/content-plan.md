@@ -532,17 +532,11 @@ Accepting the plan settled the first seven of these choices. The last came later
 7. The family is `content`, the package is `Axiotypic.Content` and the writer is `ContentWriter`. The first idea was
    `ValueWriter`, but [`Axiotypic.Values`](../values/src/Axiotypic.Values/README.md) already uses "value" for validated
    types such as quantities.
-8. Content does not ask the `FormatProvider` for an `ICustomFormatter`. The reasons are:
-   - **A formatter for the type does the same work.** `ContentFormatters.With<T>` can return any content. An
-     `ICustomFormatter` gives only a string.
-   - **It gets values of every type.** .NET passes it strings and values without a format too. Content would need a rule
-     for which of them it may replace, and for a value that describes itself.
-   - **A table could not say what it rounded.** The table adds its note because it rounds the number itself. It cannot
-     tell whether a custom string lost digits.
-   - **Reports would change.** A provider that has one today has no effect on most values.
+8. Content will ask the `FormatProvider` for an `ICustomFormatter`, as `string.Format` and `string.Create` do. It does
+   not yet. Support changes reports that have such a provider today, so it comes as a separate change. That change defines
+   its place in the order above, how its text is escaped and what a table says about rounding.
 
-   Some types, such as `Complex`, ask for one in their own `ToString`. Content passes them the provider and does not hide
-   it. If a caller needs full support, first decide its place in the order above, how to escape its text and what the table
-   says about rounding. Review it as a change in behavior.
+   `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string. An
+   `ICustomFormatter` can act on a format such as `F2`, and a formatter never gets a number that has one.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

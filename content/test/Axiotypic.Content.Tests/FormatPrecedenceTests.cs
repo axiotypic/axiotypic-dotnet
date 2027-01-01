@@ -60,16 +60,7 @@ public sealed class FormatPrecedenceTests
         TableBlock Cell(string? format) =>
             TableBlock.Create(options, [Number], new ContentColumn<double>("a", value => value) { Format = format });
 
-        string Written(Action<ContentWriter> write)
-        {
-            using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
-            using (var page = new TextContentWriter(output, options))
-            {
-                write(page);
-            }
-
-            return output.ToString();
-        }
+        string Written(Action<ContentWriter> write) => WrittenWith(options, write);
     }
 
     [Fact]
@@ -89,6 +80,30 @@ public sealed class FormatPrecedenceTests
         Assert.Equal("yes", options.Text($"{true:F2}").ToString());
         Assert.Equal("yes", options.Format($"{true:F2}").ToString());
         Assert.Equal("yes", TableBlock.Create(options, [true], new ContentColumn<bool>("a", value => value) { Format = "F2" }).Rows[0][0].ToString());
+    }
+
+    /// <summary>The overloads for a string and for <see cref="RichText"/> add the text as it is.</summary>
+    [Fact]
+    public void OnlyTheOverloadForAnObjectSendsTextToAFormatter()
+    {
+        var options = new ContentOptions { Formatters = ContentFormatters.Empty.With<object>((_, _) => Paragraph("replacement")) };
+        var text = "sample";
+        var rich = RichText.Strong("sample");
+
+        Assert.Equal("sample\n", Written(page => page.Write(text)));
+        Assert.Equal("sample\n", Written(page => page.WriteLine(text)));
+        Assert.Equal("sample\n", Written(page => page.Write(rich)));
+        Assert.Equal("sample\n", Written(page => page.WriteLine(rich)));
+        Assert.Equal("replacement\n", Written(page => page.Write((object)text)));
+        Assert.Equal("replacement\n", Written(page => page.WriteLine((object)text)));
+        Assert.Equal("replacement\n", Written(page => page.Write((object)rich)));
+        Assert.Equal("replacement\n", Written(page => page.WriteLine((object)rich)));
+
+        Assert.Equal("replacement", Line(options.GetContent(text)));
+        Assert.Equal("replacement replacement", options.Text($"{text} {rich}").ToString());
+        Assert.Equal("replacement", TableBlock.Create(options, [text], new ContentColumn<string>("a", value => value)).Rows[0][0].ToString());
+
+        string Written(Action<ContentWriter> write) => WrittenWith(options, write);
     }
 
     [Fact]
@@ -134,6 +149,17 @@ public sealed class FormatPrecedenceTests
         Assert.Equal("1.50 2026-12-08 a", options.Text($"{1.5:F2} {date} {"a"}").ToString());
         Assert.Equal("1.50 2026-12-08 a", options.Format($"{1.5:F2} {date} {"a"}").ToString());
         Assert.Equal("<custom; custom>", options.Text($"{new Complex(1, 2)}").ToString());
+    }
+
+    private static string WrittenWith(ContentOptions options, Action<ContentWriter> write)
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        using (var page = new TextContentWriter(output, options))
+        {
+            write(page);
+        }
+
+        return output.ToString();
     }
 
     private static RichContent Paragraph(RichText text) => RichContent.Create(new ParagraphBlock(text));

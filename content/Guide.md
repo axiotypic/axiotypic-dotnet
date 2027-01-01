@@ -946,6 +946,8 @@ Three things can change the text of a number or a date: a format such as `N2`, a
 the options. Here a formatter replaces the numbers that are missing, and the options ask for German numbers:
 
 ```csharp
+using System.Globalization;
+
 var german = new ContentOptions
 {
     FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
@@ -959,6 +961,8 @@ page.WriteLine($"With a format: {1234.5:N2} and {double.NaN:N2}.");
 ```
 
 ```fsharp
+open System.Globalization
+
 let german =
     ContentOptions(
         FormatProvider = CultureInfo.GetCultureInfo "de-DE",
@@ -986,7 +990,7 @@ The writer uses the first of these that applies to the value:
 1. **The format that you give for this one value,** in `{value:N2}` or as the `Format` of a column. This step needs a value
    that is an `IFormattable`, such as a number, a date or an `enum`. Any other value ignores the format and goes to the
    next step. An empty format counts as none, and so does a width alone, as in `{value,8}`.
-2. **A formatter for its type,** the last one added first. `Write(value)`, `GetContent` and a column without a `Format`
+2. **A formatter for its type,** the last one added first. `Write(object?)`, `GetContent` and a column without a `Format`
    start here, because they have no format.
 3. **The content that the value gives itself.**
 4. **Its text.** A number or a date has the form that the `FormatProvider` gives.
@@ -1000,15 +1004,20 @@ The rules in more detail:
 - **A formatter can ask for the usual content of its own value.** Its `inner` options hold every other formatter but not
   itself, so `inner.GetContent(number)` goes to the formatters before it and then to steps 3 and 4. It never calls the
   same formatter again.
+- **A string or a `RichText` that you pass to `Write` or `WriteLine` does not go to a formatter.** Each has its own
+  overload, which adds the text as it is. This matters only for a formatter that fits them, such as one for `object` or
+  `string`. To use it, cast the value to `object`, or use `box` in F#. Inside `$"..."` and in a table, they do go to it.
 - **A formatter for `double` replaces the rounding in a table.** The cell shows what the formatter returns, and
   `inner.GetContent(number)` has all the digits. The note below the table about rounding does not count these cells, or
   those of a column with a `Format`.
 - **A provider can have only part of a culture.** A `NumberFormatInfo` has no dates, so dates then use the invariant form,
   such as `2026-12-08`. The culture of the machine is never used.
 - **Content does not use an `ICustomFormatter`.** `string.Format` and `string.Create` ask the provider for one and let it
-  replace the text of any value. Content does not ask. Use `With<T>` for the type instead, or make the string first and
-  write that: `page.WriteLine(string.Create(provider, $"{value:F2}"))`. Some types ask for one in their own `ToString`,
-  such as `Complex` and `Vector2`, and Content passes the provider to them. Their parts can then have its text.
+  replace the text of any value. Content does not ask. Use `With<T>` to change what a type shows without a format. An
+  `ICustomFormatter` can also act on a format such as `F2`, and a formatter never gets a number that has one. To keep
+  that, make the string first and write it: `page.WriteLine(string.Create(provider, $"{value:F2}"))`. Some types ask for
+  an `ICustomFormatter` in their own `ToString`, such as `Complex` and `Vector2`, and Content passes the provider to them.
+  Their parts can then have its text.
 
 ## Show content in F# Interactive
 

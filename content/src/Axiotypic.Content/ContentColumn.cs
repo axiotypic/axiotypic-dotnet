@@ -32,9 +32,10 @@ public sealed class ContentColumn<TRow>
     public CellAlignment? Alignment { get; init => field = value is { } chosen ? TableHeading.Defined(chosen, nameof(value)) : null; }
 
     /// <summary>
-    /// The format of the numbers or dates, such as <c>F2</c>. If it is <see langword="null"/>, floating-point numbers follow
-    /// <see cref="ContentOptions.MaxDigits"/>. With a format, a number or a date does not go to the
-    /// <see cref="ContentOptions.Formatters"/>, and the table has no note about rounding it.
+    /// The format of the numbers or dates, such as <c>F2</c>. If it is <see langword="null"/> or empty, a value goes to the
+    /// <see cref="ContentOptions.Formatters"/>, and a floating-point number follows <see cref="ContentOptions.MaxDigits"/> only if
+    /// no formatter fits it. Any other format comes before both for a number or a date, and the table has no note about rounding
+    /// it.
     /// </summary>
     public string? Format { get; init; }
 }
