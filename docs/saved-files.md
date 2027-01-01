@@ -192,9 +192,9 @@ it.
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population, [boosted trees](#the-fields-of-boosted-trees) without categories, and a sampling record that names no
-  target and no starting values for only some parameters keep the version before, because the newest one only adds a part
-  that they do not have. A [text pipeline](#the-fields-of-a-text-pipeline) or
+  population or a method with code of its own, [boosted trees](#the-fields-of-boosted-trees) without categories, and a
+  sampling record that names no target and no starting values for only some parameters keep an earlier version, because
+  a newer one only adds a part that they do not have. A [text pipeline](#the-fields-of-a-text-pipeline) or
   [classifier](#the-fields-of-a-text-classifier) gets the oldest version that has its steps.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
@@ -2083,11 +2083,16 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
 | `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
 | `methods` | From version 2. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
-| `population` | Version 3 only. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
+| `code` | Version 4 only, and only for a method with code of its own. It has the `source`, the `revision` and the `entryPoint` of the code. |
+| `population` | From version 3. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
 | `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. It is the text `"unknown"` if the plan cannot say which numbers the method draws. |
 
-- **The reader accepts all three versions.** Version 1 has no methods. The writer uses version 2 for a plan without a
-  reference population. Version 3 adds one required field, `population`.
+- **The reader accepts all four versions.** If any method has `code`, the writer uses version 4. Otherwise it uses
+  version 3 for a plan with a `population` and version 2 for a plan without one. Version 1 has no methods, and the
+  writer no longer uses it. Version 3 must have a `population`. In version 4 at least one method must have `code`, and
+  the `population` is optional.
+- **A plan names code and does not hold it.** The reader checks that all three texts of `code` are there, and it opens
+  nothing. It refuses a `source` that is a web address with a user name or a password.
 - **The population fixes the quantity across studies.** Each cell has a `profile` in the plan's input units, a
   nonnegative integer number of `trials` and a `group` of `fitted`, `newGroup` or `averageOverGroups`. Counts must sum
   to a positive number. The `prediction` is `probabilityPerTrial` or `expectedSuccesses`. See the

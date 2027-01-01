@@ -696,15 +696,18 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], style, new(Padding, box.Y, _sampleWidth, box.Height));
         }
 
+        // The painter has named each layer. The panel also has the axes, the labels and its own legend.
+        var picture = new PictureBuilder(_size);
+        picture.DrawPart(builder.Build(), _panel.Key);
         return new(
-            builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
+            picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
             diagnostics.DrainToImmutable());
 
-        void DrawTexts(PictureBuilder picture, string layer, Rgba32 color)
+        void DrawTexts(PictureBuilder marks, string layer, Rgba32 color)
         {
             foreach (var label in texts[layer])
             {
-                measurer.Draw(picture, label, color);
+                measurer.Draw(marks, label, color);
             }
         }
 
@@ -767,8 +770,9 @@ internal sealed partial class FigureLayout
             }
 
             // A range, band, stacked bar or rectangle can put two coordinates per row on the same axis.
-            var length = panel.Layers.Sum(layer =>
-                layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange || layer.IsStacked ? 2 : 1));
+            var length = panel.Layers.Sum(layer => layer.Source is ContourSource contours
+                ? contours.Positions.Sum(column => column.Length)
+                : layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange || layer.IsStacked ? 2 : 1));
             // Even a single bar has two y values. Its zero baseline is implicit in the mark.
             var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Ecdf && !layer.Runs.IsEmpty)
                 ? scale.ZeroPosition
@@ -785,16 +789,19 @@ internal sealed partial class FigureLayout
                 var count = 0;
                 foreach (var layer in panel.Layers)
                 {
-                    for (var i = 0; i < layer.Channels.Length; i++)
+                    // The points of a contour are calculated, so two of them can differ by only a rounding error. Check its grid.
+                    var contours = layer.Source as ContourSource;
+                    var channels = contours?.Positions ?? layer.Channels;
+                    for (var i = 0; i < channels.Length; i++)
                     {
-                        var column = layer.Channels[i];
+                        var column = channels[i];
                         var horizontal = layer.Kind == MarkKind.Rectangles ? i < 2 : column.Name == "x";
                         if (horizontal != (name == "x"))
                         {
                             continue;
                         }
 
-                        foreach (var run in layer.Runs)
+                        foreach (var run in contours is null ? layer.Runs : [new(0, column.Length)])
                         {
                             for (var row = run.Start; row < run.Start + run.Length; row++)
                             {
@@ -844,6 +851,14 @@ internal sealed partial class FigureLayout
             finally
             {
                 ArrayPool<Projection>.Shared.Return(buffer, clearArray: true);
+            }
+
+            if (panel.Layers.FirstOrDefault(layer => layer.Source is ContourSource contours
+                && ContourLines.HaveLevelsSharingAPosition(contours.Grid, contours.Levels, name == "x", scale, cancellationToken)) is { } close)
+            {
+                problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Lines of different levels share a position on the page.",
+                    panel.Key, close.Key, name));
+                return;
             }
 
             if (name == "y" && panel.Layers.FirstOrDefault(layer => HasFlatShape(layer, scale)) is { } flat)

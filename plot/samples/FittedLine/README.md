@@ -4,7 +4,7 @@ The doses are 0, 1 and 10. Their responses are 10, -7 and 22. The least squares 
 vertical distances from the points to the line. Here it starts at a response of 1 and rises by 2 per unit of dose.
 
 Look at the point for dose 1. It sits one tenth of the way across the plot because the horizontal axis measures dose.
-The dashed line runs from (0, 1) to (10, 21).
+The line runs from (0, 1) to (10, 21).
 
 ## Run the sample
 

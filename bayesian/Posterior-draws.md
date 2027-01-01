@@ -61,6 +61,36 @@ let coefficient = draw["beta", 1]
 Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
 `Weights()` exports an independent flat array in the same order as `Draws()`.
 
+## Get a mean, standard deviation or median
+
+`Summary()` gives the mean and the standard deviation with an interval and the chain diagnostics. For one number alone,
+call `Mean()`, `StandardDeviation()` or `Median()` on a scalar or on a [chosen quantity](#choose-quantities). For an
+element of a vector, give its position, as in `Mean(1)`. Without one, a vector throws `InvalidOperationException`.
+
+```csharp
+double mean = fit["p"].Mean();
+double spread = fit["p"].StandardDeviation();
+double median = fit["p"].Median();
+```
+
+```fsharp
+let mean = fit["p"].Mean()
+let spread = fit["p"].StandardDeviation()
+let median = fit["p"].Median()
+```
+
+These methods use the weight of each draw, as `Summary()` does. For example, give the values 2 and 6 the weights 0.75
+and 0.25. The mean is 0.75 × 2 + 0.25 × 6 = 3. `Draws()` returns only the values, and their plain average is 4.
+`HasImportanceWeights` on a set of draws says whether you need to think about this. It is true after an
+[update](Updates.md) and for predictions from updated draws. It is false after resampling, because every row then counts
+equally.
+
+- Draws that have importance weights follow slightly different rules, even if the weights are equal. The variance is the
+  weighted mean of the squared deviations. Without weights, it divides their sum by one less than the number of draws.
+- The weighted median is the first value at which the cumulative weight reaches one half. Without weights, the median of
+  an even number of draws is halfway between the middle two.
+- The methods run no checks. [Check the chains](Convergence.md) after a fit, and `UpdateDiagnostics` after an update.
+
 ## Choose a credible interval
 
 `Summary()` gives a central 90% interval. Its `Lower` and `Upper` are the 5th and 95th percentiles. At other levels the
@@ -208,7 +238,7 @@ Console.WriteLine(table);
 var frame = table.ToDataFrame();
 var south = prior.Quantities.Single(q => q.Name == "rate[South]");
 double firstDraw = south.ChainValues(0)[0];
-double average = south.Draws().Average();
+double mean = south.Mean();
 ```
 
 ```fsharp
@@ -224,7 +254,7 @@ printfn "%O" table
 let frame = table.ToDataFrame()
 let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
 let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
-let average = south.Draws() |> Array.average
+let mean = south.Mean()
 ```
 
 This table shows the shortest contiguous interval covering at least 80% of the weight. The rows follow the order of
@@ -234,9 +264,9 @@ size for the mean, into a new data frame. Unavailable values are `NaN`.
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.
 
-`ChainValues(chain)` borrows the draws of one chain and never copies them. `Draws()` copies those of every chain. The
-average above counts each draw equally. After an update, multiply each draw by its weight from `Source.Weights()`, which
-has the same order as `Draws()`, and add the products. Leave out any draw with a weight of zero. Its value can be NaN,
-and that would make the whole sum NaN.
+`ChainValues(chain)` borrows the draws of one chain and never copies them. `Draws()` copies those of every chain.
+`Mean()` [uses the weights](#get-a-mean-standard-deviation-or-median). To estimate something else after an update,
+multiply your value for each draw by its weight from `Source.Weights()`, which has the same order as `Draws()`, and add
+the products. Leave out any draw with a weight of zero. Its value can be NaN, and that would make the whole sum NaN.
 
 [posterior]: src/Axiotypic.Statistics.Bayesian/Posterior.cs

@@ -16,17 +16,17 @@ public sealed partial class CompiledModel
 #pragma warning restore RS0026
         => NutsSampler.SampleFromValues(this, options, startingValues, cancellationToken).ToPosterior(cancellationToken);
 
-    // One position per chain on the scale of the sampler. NaN stands for a coordinate of a parameter without a value.
-    internal double[][] ToPositions(ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues, int chains)
+    // One position per chain or search, on the scale of the sampler. NaN stands for a coordinate of a parameter without a value.
+    internal double[][] ToPositions(ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues, int count, string units = "chains")
     {
-        if (startingValues.Length != 1 && startingValues.Length != chains)
+        if (startingValues.Length != 1 && startingValues.Length != count)
         {
-            throw new ArgumentException($"Supply one set of starting values for all chains, or one for each of the {chains} chains. " +
+            throw new ArgumentException($"Supply one set of starting values for all {units}, or one for each of the {count} {units}. " +
                 $"There are {startingValues.Length}.", nameof(startingValues));
         }
 
-        var positions = new double[chains][];
-        for (var i = 0; i < chains; i++)
+        var positions = new double[count][];
+        for (var i = 0; i < count; i++)
         {
             positions[i] = i > 0 && startingValues.Length == 1 ? positions[0] : ToPosition(startingValues[i]);
         }

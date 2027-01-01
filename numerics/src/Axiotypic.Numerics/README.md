@@ -41,7 +41,7 @@ and pass its address, as above.
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Numerics` | [Interpolation and smoothing](#interpolation-and-smoothing), and numbers that [can be missing](#missing-values) |
+| `Axiotypic.Numerics` | [Interpolation and smoothing](#interpolation-and-smoothing), [special functions](#special-functions), and numbers that [can be missing](#missing-values) |
 | `Axiotypic.Numerics.LinearAlgebra` | [Matrices and factorizations](#dense-linear-algebra), [sparse matrices](#sparse-matrices) and [least squares](#least-squares) |
 | `Axiotypic.Numerics.Conditioning` | [Updates of a Gaussian vector](#gaussian-conditioning) after an observation |
 | `Axiotypic.Numerics.RandomNumbers` | [Random number generators and their streams](#random-numbers-and-sampling) |
@@ -256,6 +256,47 @@ per sample. By default it fits the first and last complete windows to estimate t
 nearest, wrap and constant. Odd windows center on the current sample. Even windows center half a step to the right,
 with interpolated ends at the original positions. Reuse a filter across signals and pass a destination span to avoid
 allocating an output array. For a series, pass `series.AsReadOnlySpan()`.
+
+## Special functions
+
+`SpecialFunctions.LogGamma` returns the natural logarithm of the gamma function, and `SpecialFunctions.Digamma` returns
+its derivative. Use them for a density of your own whose shape is unknown. This example finds the log density of a gamma
+distribution at 1.5, and how fast it changes with the shape.
+
+```csharp
+using Axiotypic.Numerics;
+
+double shape = 2.5, rate = 2, x = 1.5;
+double logDensity = (shape * Math.Log(rate)) - SpecialFunctions.LogGamma(shape)
+    + ((shape - 1) * Math.Log(x)) - (rate * x);                         // -0.94362
+double slope = Math.Log(rate) - SpecialFunctions.Digamma(shape) + Math.Log(x); // 0.39546
+```
+
+```fsharp
+open Axiotypic.Numerics
+
+let shape, rate, x = 2.5, 2.0, 1.5
+
+let logDensity =
+    shape * log rate - SpecialFunctions.LogGamma shape + (shape - 1.0) * log x - rate * x // -0.94362
+
+let slope = log rate - SpecialFunctions.Digamma shape + log x // 0.39546
+```
+
+Both accept every positive finite number and return NaN for any other. `LogGamma` keeps its digits next to 1 and 2, where
+it is zero. `Digamma` is zero near 1.4616, and next to that point only its absolute error is small.
+
+The distributions in
+[Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md)
+give other common functions. Import `Axiotypic.Statistics.Distributions` for these calls, which are the same in F#.
+
+| Function | Call |
+| --- | --- |
+| Regularized lower incomplete gamma, P(a, x) | `new GammaDistribution(a, 1).CumulativeProbability(x)` |
+| Regularized upper incomplete gamma, Q(a, x) | `new GammaDistribution(a, 1).UpperProbability(x)` |
+| Regularized incomplete beta, Iₓ(a, b) | `new BetaDistribution(a, b).CumulativeProbability(x)` |
+| Error function, erf(x) for x ≥ 0 | `2 * new NormalDistribution(0, 1).ProbabilityBetween(0, x * Math.Sqrt(2))` |
+| Complementary error function, erfc(x) | `2 * new NormalDistribution(0, 1).UpperProbability(x * Math.Sqrt(2))` |
 
 ## Fourier transforms, convolution and correlation
 

@@ -10,11 +10,16 @@ namespace Axiotypic.Plot;
 internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
     private readonly Dictionary<(bool Explicit, string Key), Series> _entries = [];
+    private readonly HashSet<(int Color, int Look)> _taken = [];
     private int _next;
 
     /// <summary>Returns the number of the layer's series, or null for text or a rule without a title, which are not series.</summary>
-    public int? Index(string panel, Layer layer)
+    /// <param name="panel">The key of the panel.</param>
+    /// <param name="layer">The layer.</param>
+    /// <param name="look">The number of the default marker, dashes and fill pattern. It is 0, the plainest, for text and for a layer without a title.</param>
+    public int? Index(string panel, Layer layer, out int look)
     {
+        look = 0;
         if (layer.Data.IsText)
         {
             return null;
@@ -22,6 +27,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 
         if (string.IsNullOrWhiteSpace(layer.Title))
         {
+            // No legend names this layer, so a style would tell a reader nothing. Its color still tells it from the others.
             return layer.Data.IsRule ? null : _next++;
         }
 
@@ -30,7 +36,8 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
         var key = byKey ? layer.Key! : layer.Title;
         if (!_entries.TryGetValue((byKey, key), out var series))
         {
-            _entries.Add((byKey, key), series = new(_next++));
+            var color = _next++;
+            _entries.Add((byKey, key), series = new(color, ChooseLook(color % PanelPainter.ColorCount)));
         }
 
         if (shared && series.Add(panel, layer) is { } other)
@@ -40,11 +47,35 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
                 panel, layer.Key, "legend"));
         }
 
+        look = series.Look;
         return series.Index;
     }
 
+    /// <summary>Chooses the look of the next titled series, so that it differs from each earlier one in color or in look.</summary>
+    /// <remarks>
+    /// The first six series differ in look alone. The looks then start again one further on, because the colors start again too. An
+    /// untitled layer takes a color and no look, so the two can fall out of step. A pair that is taken then moves on to the next look.
+    /// Each color comes six times in the first 36 layers and has six looks, so the series among those layers always differ.
+    /// </remarks>
+    private int ChooseLook(int color)
+    {
+        const int Count = PanelPainter.LookCount;
+        var place = _entries.Count;
+        var first = ((place % Count) + (place / Count)) % Count;
+        for (var i = 0; i < Count; i++)
+        {
+            var look = (first + i) % Count;
+            if (_taken.Add((color, look)))
+            {
+                return look;
+            }
+        }
+
+        return first;
+    }
+
     /// <summary>One series, with the first of its layers that can use each setting.</summary>
-    private sealed class Series(int index)
+    private sealed class Series(int index, int look)
     {
         private (string Panel, Layer Layer)? _first;
         private (string Panel, Layer Layer)? _marked;
@@ -52,6 +83,8 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
         private (string Panel, Layer Layer)? _patterned;
 
         public int Index => index;
+
+        public int Look => look;
 
         /// <summary>Adds a layer, and returns the panel of an earlier one that it cannot share a legend sample with, or null.</summary>
         /// <remarks>
@@ -62,9 +95,9 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
         {
             var data = layer.Data;
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
-                ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, index), PanelPainter.MarkerSize(layer.Style)))
-                ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, index), layer.Style.LineWidth))
-                ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, index));
+                ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, look), PanelPainter.MarkerSize(layer.Style)))
+                ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, look), layer.Style.LineWidth))
+                ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, look));
 
             string? Check<T>(ref (string Panel, Layer Layer)? first, bool applies, Func<Layer, T> read)
             {
