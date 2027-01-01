@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- Issue 2215: the arrows of both diagnostics are DagArrow objects, not tuples. F# cannot see the names of tuple elements. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.AdjustmentDiagnostic.get_Arrows</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.FrontDoorDiagnostic.get_Arrows</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

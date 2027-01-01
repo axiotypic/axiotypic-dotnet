@@ -54,13 +54,13 @@ public class StudyChartTests
         // normal curve around the gain has far less above the planned limit: 0.03% and not 7.9% for the first study.
         var plan = new StudyPlanner().Plan(
             Examples.Plan with { Design = design, Size = size }, TestContext.Current.CancellationToken);
-        var (limit, curve) = (plan.CriticalEstimate, new EstimateCurve(plan.Planned, plan.Inputs.Gain));
+        var (limit, curve) = (plan.CriticalEstimate, new EstimateCurve(plan, plan.Inputs.Gain));
         var shaded = Grid.Between(limit, curve.Last, 2001).Select(curve.GetHeight).ToArray();
         var area = (shaded.Sum() - ((shaded[0] + shaded[^1]) / 2)) * (curve.Last - limit) / 2000 / plan.Planned.StandardError;
 
         Assert.StartsWith(subtitle, PlanPage.Create(plan).Charts[0].Subtitle, StringComparison.Ordinal);
         Assert.Equal(plan.Planned.Power, curve.GetShareAbove(limit), 1e-9);
-        Assert.Equal(plan.Inputs.Level, new EstimateCurve(plan.Planned, 0).GetShareAbove(limit), 1e-9);
+        Assert.Equal(plan.Inputs.Level, new EstimateCurve(plan, 0).GetShareAbove(limit), 1e-9);
 
         // The curve leaves out its thin ends.
         Assert.InRange(area, plan.Planned.Power - 0.005, plan.Planned.Power);
@@ -69,6 +69,7 @@ public class StudyChartTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void AnyCompleteInputs_HaveChartsThatCanBeDrawn()
     {
         // Values at the ends of what the inputs accept, and combinations that no person would choose. A chart that divides by

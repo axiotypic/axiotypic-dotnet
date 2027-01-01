@@ -141,10 +141,16 @@ public static partial class GraphFile
                 .Select(child => new GraphArrow(ids[variable], ids[child], UsualEffect))));
         var inputs = new CausalInputs { Graph = isPlaced ? graph : graph.Arrange() };
         return new(
-            Ask(inputs, First(file.Treatments), First(file.Outcomes), file.Adjusted.Select(variable => ids[variable])),
-            $"A file from DAGitty has no effects. Each arrow has an effect of {GraphText.Effect(UsualEffect)} until you change it.");
+            Ask(inputs, GetOnly(file.Treatments), GetOnly(file.Outcomes), file.Adjusted.Select(variable => ids[variable])),
+            $"A file from DAGitty has no effects. Each arrow has an effect of {GraphText.Effect(UsualEffect)} until you change it."
+                + AskFor(file.Treatments, "causes", "cause") + AskFor(file.Outcomes, "outcomes", "outcome"));
 
-        int? First(IReadOnlyList<DagVariable> roles) => roles.Count == 0 ? null : ids[roles[0]];
+        // The page answers a question about one cause and one outcome. Which of several the person means is not in the file.
+        int? GetOnly(IReadOnlyList<DagVariable> roles) => roles.Count == 1 ? ids[roles[0]] : null;
+
+        static string AskFor(IReadOnlyList<DagVariable> roles, string many, string one) => roles.Count > 1
+            ? $" It has {roles.Count} {many}: {GraphText.List([.. roles.Select(variable => variable.Id)])}. Choose one {one}."
+            : "";
 
         static double Fit(double place, List<double> all) =>
             all.Max() - all.Min() is > 0 and var length && double.IsFinite(length) ? (place - all.Min()) / length : 0.5;

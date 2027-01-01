@@ -69,11 +69,13 @@ have no link. Test them in your data before you trust the graph.
 - **Use the keyboard.** The Tab key goes through the variables and the effects. The arrow keys move a variable, and Delete
   removes what you selected. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+O and Ctrl+S open and save.
 - **Open and save.** The app saves a graph with its question as JSON. It also opens a text file with a [DAGitty][dagitty]
-  graph. Such a file has no effects, so each arrow gets the same one.
+  graph. Such a file has no effects, so each arrow gets the same one. If it names several causes or outcomes, choose one.
 - **Go on with the plan.** _Plan this study in Power and assurance_ takes a valid analysis to the other page.
 
 The effects are guesses, and the numbers are only as good as they are. The app assumes that every effect is linear and
-that the variables have normal distributions. It plans a regression with a one-sided test at level 0.025.
+that the variables have normal distributions. It plans a regression with a one-sided test at level 0.025. The cause
+varies more in some studies than in others, and the more it varies, the more a study can tell. The power is the average
+over all of them, which matters most for a small study.
 
 ## How it is built
 

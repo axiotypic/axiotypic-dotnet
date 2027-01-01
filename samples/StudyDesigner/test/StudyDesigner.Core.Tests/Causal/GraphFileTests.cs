@@ -128,6 +128,22 @@ public class GraphFileTests
         Assert.Empty(inputs.GetProblems());
     }
 
+    // The page has one cause and one outcome. Which one of several the person means is their choice.
+    [Theory]
+    [InlineData("A [exposure] B [exposure] Y [outcome] A -> B -> Y", null, "Y", "It has 2 causes: A and B. Choose one cause.")]
+    [InlineData("A [exposure] Y [outcome] Z [outcome] A -> Y -> Z", "A", null, "It has 2 outcomes: Y and Z. Choose one outcome.")]
+    [InlineData("A [exposure] Y [outcome] A -> Y", "A", "Y", "until you change it.")]
+    [InlineData("A -> Y", null, null, "until you change it.")]
+    public void Dagitty_WithSeveralCausesOrOutcomes_LeavesTheChoice(string graph, string? cause, string? outcome, string note)
+    {
+        var opened = GraphFile.Read($"dag {{ {graph} }}");
+
+        Assert.Equal((cause, outcome), (GetName(opened.Inputs.Cause), GetName(opened.Inputs.Outcome)));
+        Assert.EndsWith(note, opened.Note, StringComparison.Ordinal);
+
+        string? GetName(int? id) => id is { } known ? opened.Inputs.Graph[known].Name : null;
+    }
+
     [Fact]
     public void Dagitty_WithoutPlaces_IsArranged()
     {

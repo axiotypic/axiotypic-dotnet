@@ -112,13 +112,20 @@ public sealed class BentPriorTests
     }
 
     [Fact]
-    public void ACanceledTokenStopsTheScoring()
+    public void CancelingDuringTheOnlyPersonStopsTheScoring()
     {
         var bank = ItemFitTests.MakeBank(5).WithPrior(AbilityPrior.Bent(new BentNormal(1, 1)));
-        var responses = bank.Simulate(5, seed: 62, cancellationToken: Token);
-        var token = new CancellationToken(canceled: true);
+        var responses = bank.Simulate(1, seed: 62, cancellationToken: Token);
 
-        Assert.All([ScoreMethod.PosteriorMean, ScoreMethod.PosteriorMode],
-            method => Assert.ThrowsAny<OperationCanceledException>(() => bank.Score(responses, method, token)));
+        // Cancel after the check before the only person, so that the calculation has to stop.
+        Assert.All([ScoreMethod.PosteriorMean, ScoreMethod.PosteriorMode], method =>
+        {
+            using var source = new CancellationTokenSource();
+
+            var thrown = Assert.Throws<OperationCanceledException>(
+                () => bank.ScoreWith(_ => source.Cancel(), responses, method, source.Token));
+
+            Assert.Equal(source.Token, thrown.CancellationToken);
+        });
     }
 }

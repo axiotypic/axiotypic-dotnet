@@ -15,6 +15,9 @@ public sealed record StudyPlan
     /// <summary>The planned study, if the gain is exactly the one that is expected.</summary>
     public required PlannedTTestResult Planned { get; init; }
 
+    /// <summary>How precise the planned study could be. Only a regression has more than one precision.</summary>
+    internal ImmutableArray<StudyPrecision> Precisions { get; init; } = StudyPrecision.Usual;
+
     /// <summary>
     /// An estimate above this counts as a gain, if the study finds the planned standard deviation. The test uses the one that the
     /// study finds, so the limit of a small study can be far from this.

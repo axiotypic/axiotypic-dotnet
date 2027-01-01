@@ -76,11 +76,11 @@ public sealed class StudyCodeTests : IDisposable
             await RunAsync(inputs));
     }
 
-    // SciPy gives the size of 465, and 1,037,874 people for the first gain. The second gain is above zero with a probability of
+    // SciPy gives the size of 468, and 1,037,873 people for the first gain. The second gain is above zero with a probability of
     // 97.7%, so no size reaches 99%.
     [Theory]
     [InlineData(0.00275, 0.001, 80, "over 1,000,000", "over 1,000,000")]
-    [InlineData(2, 1, 99, "465", "none")]
+    [InlineData(2, 1, 99, "468", "none")]
     public async Task RegressionWithoutASize_SaysWhy(double gain, double spread, double target, string forPower, string forSuccess)
     {
         var inputs = Examples.Regression with
@@ -95,7 +95,7 @@ public sealed class StudyCodeTests : IDisposable
 
         Assert.Equal([$"Size for the target power: {forPower}", $"Size for the target success: {forSuccess}"],
             (await RunAsync(inputs)).Where(line => line.StartsWith("Size", StringComparison.Ordinal)));
-        Assert.Equal(forPower == "465" ? 465 : null, plan.SizeForPower.Size);
+        Assert.Equal(forPower == "468" ? 468 : null, plan.SizeForPower.Size);
         Assert.Null(plan.SizeForSuccess!.Value.Size);
     }
 

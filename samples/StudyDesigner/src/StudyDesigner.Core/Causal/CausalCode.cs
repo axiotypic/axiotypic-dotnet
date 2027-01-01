@@ -9,16 +9,17 @@ namespace StudyDesigner.Core.Causal;
 /// <summary>Writes a small program that builds a graph and checks an analysis with the Axiotypic libraries.</summary>
 public static class CausalCode
 {
-    // The words that C# reserves, and the names that the program uses itself. A variable cannot have one of these.
+    // The words that C# reserves, and the names that the program uses itself. A variable cannot have one of these. C# reserves
+    // "await" only where a program can wait, and the top level of a program is such a place.
     private static readonly string[] s_taken =
     [
-        .. ("abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else " +
+        .. ("abstract as await base bool break byte case catch char checked class const continue decimal default delegate do double else " +
             "enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock " +
             "long namespace new null object operator out override params private protected public readonly ref return sbyte sealed " +
             "short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort " +
             "using virtual void volatile while").Split(' '),
         "args", "builder", "graph", "question", "check", "problem", "set", "pair", "effect", "spread", "others", "people",
-        "largest", "tooSmall", "enough", "middle",
+        "largest", "tooSmall", "enough", "middle", "squares", "average", "root",
     ];
 
     /// <summary>Creates the source of a C# file-based app.</summary>
@@ -34,7 +35,9 @@ public static class CausalCode
             #:package Axiotypic.Statistics@*
 
             using Axiotypic.Causal;
+            using Axiotypic.Numerics.Integration;
             using Axiotypic.Statistics;
+            using Axiotypic.Statistics.Distributions;
 
             // What affects what.
             var builder = new DagBuilder();
@@ -113,8 +116,19 @@ public static class CausalCode
                     return $"{enough}";
                 }
 
-                static double GetPower(int people) => PlannedTTest.FromStandardError(effect, spread / Math.Sqrt(people - others - 3),
-                    people - others - 2, AlternativeHypothesis.{{direction}}, level: {{Write(CausalInputs.Level)}}).Power;
+                // The cause varies more in some studies than in others, and the more it varies, the smaller the standard error. Its sum of
+                // squares has a chi-squared distribution, after the regression has used the other variables. This is the average power over
+                // the root of that sum, which is within 6 of its most likely value in practically every study.
+                static double GetPower(int people)
+                {
+                    var squares = new ChiSquaredDistribution(people - others - 1);
+                    var middle = Math.Sqrt(people - others - 2);
+                    var average = Integrate.GaussKronrod(
+                        root => 2 * root * squares.Density(root * root) * PlannedTTest.FromStandardError(effect, spread / root,
+                            people - others - 2, AlternativeHypothesis.{{direction}}, level: {{Write(CausalInputs.Level)}}).Power,
+                        Math.Max(0, middle - 6), middle + 6, new IntegrationOptions { RelativeTolerance = 1e-6 });
+                    return average.Value;
+                }
 
                 """);
         }

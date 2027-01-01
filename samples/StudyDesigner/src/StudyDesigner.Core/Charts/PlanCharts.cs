@@ -18,7 +18,7 @@ internal static class PlanCharts
     private static StudyChart Estimates(StudyPlan plan)
     {
         var (gain, limit) = (plan.Inputs.Gain, plan.CriticalEstimate);
-        var (nothing, expected) = (new EstimateCurve(plan.Planned, 0), new EstimateCurve(plan.Planned, gain));
+        var (nothing, expected) = (new EstimateCurve(plan, 0), new EstimateCurve(plan, gain));
         var twoSided = plan.Inputs.Claim == StudyClaim.GainOrLoss;
         var first = double.Min(double.Min(nothing.First, expected.First), twoSided ? -1.1 * limit : 0);
         var last = double.Max(double.Max(nothing.Last, expected.Last), 1.1 * limit);

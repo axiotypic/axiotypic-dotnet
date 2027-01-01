@@ -60,6 +60,8 @@ public class ProcessResult
     /// <remarks>
     /// The exit code can still be 0, because the program had ended by itself before the run was stopped. This is then also
     /// <see langword="true"/> if the run stopped something that the program had left behind, which could have written more.
+    /// <see cref="IProcessRunner.RunForEachLineAsync"/> keeps no output. There, this says whether its function may have missed
+    /// some, and it can be <see langword="true"/> only in the result of an exception.
     /// </remarks>
     public bool IsOutputIncomplete { get; init; }
 
@@ -75,7 +77,8 @@ public class ProcessResult
     /// </para>
     /// <para>
     /// <see cref="IProcessRunner.RunInTerminalAsync"/> captures nothing, so its result lacks nothing and this is
-    /// <see langword="true"/>. It does not say what reached the terminal.
+    /// <see langword="true"/>. It does not say what reached the terminal. It is also <see langword="true"/> for every result
+    /// that <see cref="IProcessRunner.RunForEachLineAsync"/> returns, because that run throws if its function missed a line.
     /// </para>
     /// </remarks>
     public bool IsOutputComplete => !IsOutputIncomplete;
@@ -88,7 +91,8 @@ public class ProcessResult
     /// </remarks>
     /// <exception cref="ProcessFailedException">The exit code is not 0. The message names the program, the exit code and
     /// any captured standard error. The output can repeat arguments or secrets. Only a run that reads lines can apply
-    /// <see cref="ProcessCommand.Redact"/>. A byte result includes the decoded error stream in the message.</exception>
+    /// <see cref="ProcessCommand.Redact"/>. A byte result includes the decoded error stream in the message. A run that keeps
+    /// no output has no standard error to include.</exception>
     public void EnsureSuccess()
     {
         if (!IsSuccess)
@@ -100,8 +104,8 @@ public class ProcessResult
     /// <summary>Throws if the result may lack some of the output. It checks nothing else.</summary>
     /// <remarks>
     /// Call <see cref="EnsureSuccess"/> first, because a program that failed may not have written all of its answer. This never
-    /// throws for a result of <see cref="ProcessRunner.RunInTerminalAsync"/>, which captures nothing. It does not check
-    /// <see cref="IsStopIncomplete"/>.
+    /// throws for a result of <see cref="ProcessRunner.RunInTerminalAsync"/>, which captures nothing, or for one that
+    /// <see cref="ProcessRunner.RunForEachLineAsync"/> returns. It does not check <see cref="IsStopIncomplete"/>.
     /// </remarks>
     /// <exception cref="ProcessOutputIncompleteException"><see cref="IsOutputIncomplete"/> is <see langword="true"/>. The
     /// exception has this result, with the output so far. The message does not include any output.</exception>
