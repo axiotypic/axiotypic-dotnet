@@ -10,5 +10,7 @@
     <!-- Both estimators share the effect table. Regression also uses the logistic slopes for its confidence interval. -->
     <InternalsVisibleTo Include="Axiotypic.Causal.Regression" />
     <InternalsVisibleTo Include="Axiotypic.Causal.Bayesian" />
+    <!-- A diagram writes a treatment level as the comparison does. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Plot" />
   </ItemGroup>
 </Project>

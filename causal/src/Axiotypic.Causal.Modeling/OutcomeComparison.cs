@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics;
@@ -24,8 +23,8 @@ public sealed class OutcomeComparison
         ControlRows = controlRows;
         var treatment = plan.Report.Question!.Treatment;
         string name = treatment.Id;
-        TreatedLabel = $"{name} = {Label(treated)}";
-        ControlLabel = $"{name} = {Label(control)}";
+        TreatedLabel = $"{name} = {TreatmentLabel.Format(treated)}";
+        ControlLabel = $"{name} = {TreatmentLabel.Format(control)}";
         MeanDifferenceContrast = meanDifferenceContrast;
         if (meanDifferenceContrast is not null)
         {
@@ -233,14 +232,4 @@ public sealed class OutcomeComparison
 
         return exact.Scale(1, values.Length);
     }
-
-    // The default date and time formats omit fractional seconds and can label both interventions alike.
-    private static string Label(SeriesValue value) => value.DataType switch
-    {
-        SeriesDataType.DateTime => value.ToDateTime().ToString("O", CultureInfo.InvariantCulture),
-        SeriesDataType.DateTimeOffset => value.ToDateTimeOffset().ToString("O", CultureInfo.InvariantCulture),
-        SeriesDataType.NaDateTime => value.ToNaDateTime().Value.ToString("O", CultureInfo.InvariantCulture),
-        SeriesDataType.NaDateTimeOffset => value.ToNaDateTimeOffset().Value.ToString("O", CultureInfo.InvariantCulture),
-        _ => value.ToString()
-    };
 }

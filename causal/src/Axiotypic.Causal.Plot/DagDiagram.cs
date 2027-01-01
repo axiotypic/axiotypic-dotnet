@@ -2,7 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Numerics;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Typography;
 
@@ -239,12 +241,34 @@ public sealed class DagDiagram
     /// <summary>Shows a fixed treatment value and hides every arrow into the treatment, including latent causes.</summary>
     /// <remarks>
     /// This replaces an adjustment view or another intervention. It keeps a highlight, unless that is the report of a question
-    /// about another treatment.
+    /// about another treatment. For a category, a date or an integer that a double cannot hold exactly, use
+    /// <see cref="InterveneAt"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">The treatment belongs to a different graph snapshot.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
     /// <exception cref="ArgumentNullException">The treatment is null.</exception>
-    public DagDiagram Intervene(DagVariable treatment, double value)
+    public DagDiagram Intervene(DagVariable treatment, double value) => InterveneAt(treatment, value);
+
+    /// <summary>
+    /// Shows a fixed treatment value of any type and hides every arrow into the treatment, including latent causes.
+    /// </summary>
+    /// <remarks>
+    /// The caption writes the value as <see cref="OutcomeComparison.TreatedLabel"/> and
+    /// <see cref="OutcomeComparison.ControlLabel"/> do, and escapes it as <see cref="DiagramLayout.Summary"/> does. The diagram
+    /// has no data, so it cannot check that the value was observed or find its category. If a category has several spellings,
+    /// pass <see cref="OutcomeComparison.Treated"/> or <see cref="OutcomeComparison.Control"/> to show the spelling that the
+    /// comparison uses.
+    /// <para>
+    /// This replaces an adjustment view or another intervention. It keeps a highlight, unless that is the report of a question
+    /// about another treatment.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The treatment belongs to a different graph snapshot, or the value is missing or a null string.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is a number that is not finite.</exception>
+    /// <exception cref="ArgumentNullException">The treatment is null.</exception>
+    public DagDiagram InterveneAt(DagVariable treatment, SeriesValue value)
     {
         ArgumentNullException.ThrowIfNull(treatment);
         IReadOnlyList<DagVariable> parents;
@@ -258,7 +282,12 @@ public sealed class DagDiagram
             throw new ArgumentException("The treatment does not belong to this graph.", nameof(treatment), exception);
         }
 
-        if (!double.IsFinite(value))
+        if (IsMissing(value))
+        {
+            throw new ArgumentException("The intervention value must not be missing.", nameof(value));
+        }
+
+        if (!IsFinite(value))
         {
             throw new ArgumentOutOfRangeException(nameof(value), "The intervention value must be finite.");
         }
@@ -266,9 +295,34 @@ public sealed class DagDiagram
         return new(_layout, _labels, _view.For(treatment, null) with
         {
             IsAdjustmentView = false,
-            Caption = FormattableString.Invariant($"Intervention at {value} hides arrows into the treatment."),
+            Caption = $"Intervention at {DiagramText.Escape(TreatmentLabel.Format(value))} hides arrows into the treatment.",
             Hidden = [.. parents.Select(parent => (parent, treatment))],
         });
+    }
+
+    // Every missing value has the same text. Only a string can have that text and not be missing.
+    private static bool IsMissing(SeriesValue value) => value.DataType switch
+    {
+        SeriesDataType.String => value == SeriesValue.FromString(null!),
+        SeriesDataType.NaString => value.ToNaString().IsNa,
+        _ => value.ToString() == NaValue.NaValueLabel
+    };
+
+    private static bool IsFinite(SeriesValue value)
+    {
+        return value.DataType switch
+        {
+            SeriesDataType.Float16 => Check(value.ToFloat16()),
+            SeriesDataType.Float32 => Check(value.ToFloat32()),
+            SeriesDataType.Float64 => Check(value.ToFloat64()),
+            SeriesDataType.NaFloat16 => Check(value.ToNaFloat16()),
+            SeriesDataType.NaFloat32 => Check(value.ToNaFloat32()),
+            SeriesDataType.NaFloat64 => Check(value.ToNaFloat64()),
+            _ => true
+        };
+
+        // The types that allow NA implement this check only through the interface.
+        static bool Check<T>(T number) where T : INumberBase<T> => T.IsFinite(number);
     }
 
     /// <summary>Chooses the page size, and returns the picture, geometry and text summary.</summary>
