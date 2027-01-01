@@ -164,16 +164,16 @@ let ``A formatter can add to the usual content of its value`` () =
         lines text
     )
 
-/// Gives a custom formatter, and no numbers or dates. .NET lets it replace each value of an interpolated string.
+/// Gives a custom formatter, and no numbers or dates. It can replace each value, as in an interpolated string of .NET.
 type private CustomProvider() =
     interface IFormatProvider with
         member this.GetFormat formatType = if formatType = typeof<ICustomFormatter> then box this else null
 
     interface ICustomFormatter with
-        member _.Format(_, _, _) = "custom"
+        member _.Format(format, _, _) = $"custom {format}".TrimEnd()
 
 [<Fact>]
-let ``A format comes before a formatter, and the provider gives only the form of a number`` () =
+let ``A format comes before a formatter, and the provider gives the text of a number`` () =
     let number = 1234.56789
 
     let formatters =
@@ -202,9 +202,9 @@ let ``A format comes before a formatter, and the provider gives only the form of
 
     let numbers = CultureInfo.GetCultureInfo("de-DE").NumberFormat
 
-    Assert.Equal("1234.57", check (CustomProvider()) ContentFormatters.Empty "1234.56789" "1234.57")
+    Assert.Equal("custom", check (CustomProvider()) ContentFormatters.Empty "custom" "custom F2")
     Assert.Equal("1234,57", check numbers ContentFormatters.Empty "1234,56789" "1234,57")
-    Assert.Equal("<1234.6>", check (CustomProvider()) formatters "<1234.6>" "1234.57")
+    Assert.Equal("<custom F1>", check (CustomProvider()) formatters "<custom F1>" "custom F2")
     Assert.Equal("<1234,6>", check numbers formatters "<1234,6>" "1234,57")
 
 [<Fact>]

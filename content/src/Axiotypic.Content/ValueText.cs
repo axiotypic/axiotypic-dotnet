@@ -12,7 +12,20 @@ internal static class ValueText
     /// <summary>From here up, a rounded number has an exponent, because so many digits are hard to read.</summary>
     private const double FirstWithExponent = 1E15;
 
-    /// <summary>The text of a value that does not describe itself.</summary>
+    /// <summary>
+    /// The text that the provider's own <see cref="ICustomFormatter"/> gives, as one run, or <see langword="null"/> if it leaves the
+    /// value to the usual text. It can hold what somebody else wrote, so it does not keep direction marks.
+    /// </summary>
+    /// <remarks>
+    /// The formatter gets the provider itself and not <see cref="Complete"/>. Many compare it with themselves and do nothing if it is
+    /// another object.
+    /// </remarks>
+    public static RichText? Custom(object value, string? format, IFormatProvider provider) =>
+        GetCustomFormatter(provider)?.Format(string.IsNullOrEmpty(format) ? null : format, value, provider) is { } text
+            ? RichText.FromString(text)
+            : null;
+
+    /// <summary>The text of a value that does not describe itself, without asking an <see cref="ICustomFormatter"/> for it.</summary>
     public static string Of(object? value, string? format, IFormatProvider provider) => value switch
     {
         null => "",
@@ -92,13 +105,12 @@ internal static class ValueText
     /// The text of a value, which keeps its direction marks if .NET made it from a number or a date. The text of any other type
     /// can hold what somebody else wrote.
     /// </summary>
-    public static RichText Mark(object? value, string text) => RichText.FromRuns(MarkRun(value, text));
-
-    /// <summary>The same as one run, which can be empty.</summary>
-    public static TextRun MarkRun(object? value, string text) =>
-        value is { } && (IsNumber(value) || value is Complex or DateTime or DateOnly or TimeOnly or DateTimeOffset or TimeSpan)
+    public static RichText Mark(object value, string text, IFormatProvider provider) => RichText.FromRuns(
+        IsNumber(value) || value is DateTime or DateOnly or TimeOnly or DateTimeOffset or TimeSpan
+        // A complex number asks a custom formatter for its parts, and that can return any text.
+        || (value is Complex && GetCustomFormatter(provider) is null)
             ? TextRun.Formatted(text)
-            : new(text);
+            : new TextRun(text));
 
     /// <summary>Whether dates have no form of their own here: in the invariant culture, or if the provider has only numbers.</summary>
     private static bool IsInvariant(IFormatProvider provider) =>
@@ -110,11 +122,26 @@ internal static class ValueText
     /// .NET uses the culture of the machine for a kind of format that a provider lacks. Dates and numbers each need one, so fill
     /// the gap with the invariant culture.
     /// </summary>
-    private static IFormatProvider Complete(IFormatProvider provider) => provider is CultureInfo ? provider : new CompleteProvider(provider);
+    private static IFormatProvider Complete(IFormatProvider provider) =>
+        provider is CultureInfo && GetCustomFormatter(provider) is null ? provider : new CompleteProvider(provider);
 
-    private sealed class CompleteProvider(IFormatProvider provider) : IFormatProvider
+    private static ICustomFormatter? GetCustomFormatter(IFormatProvider provider) =>
+        provider.GetFormat(typeof(ICustomFormatter)) as ICustomFormatter;
+
+    private sealed class CompleteProvider(IFormatProvider provider) : IFormatProvider, ICustomFormatter
     {
         public object? GetFormat(Type? formatType) =>
-            provider.GetFormat(formatType) ?? CultureInfo.InvariantCulture.GetFormat(formatType);
+            formatType == typeof(ICustomFormatter)
+                ? GetCustomFormatter(provider) is null ? null : this
+                : provider.GetFormat(formatType) ?? CultureInfo.InvariantCulture.GetFormat(formatType);
+
+        /// <summary>
+        /// The text of a part, for a value that asks for it in its own <c>ToString</c>. An interpolated string in .NET shows nothing
+        /// if the custom formatter gives <see langword="null"/>, so give the usual text here.
+        /// </summary>
+        public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
+            GetCustomFormatter(provider)?.Format(format, arg, provider)
+            ?? (arg is IFormattable formattable ? formattable.ToString(format, this) : arg?.ToString())
+            ?? "";
     }
 }
