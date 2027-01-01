@@ -181,6 +181,9 @@ public sealed partial class CompiledModel
         // A log-sum ignores minus infinity, so an overflow in anything that it depends on could go unseen. The density
         // rejects any other infinity, so there only the steps that can keep one need the check.
         var inputs = useBlocks ? [] : ElementDependencies.LogSumInputs(order, roots);
+        // Nor do the sums by row keep values for the nodes that they join.
+        var joined = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        var sums = useBlocks ? RowSum.Find(order, assigned, zeros, joined) : [];
         var steps = new List<Step>();
         size = 0;
         connected = 0;
@@ -191,6 +194,11 @@ public sealed partial class CompiledModel
             if (leftActive || rightActive || node.Operation == Operation.Parameter)
             {
                 active.Add(node);
+            }
+
+            if (joined.Contains(node))
+            {
+                continue;
             }
 
             if (assigned.TryGetValue(node, out var factor))
@@ -208,9 +216,10 @@ public sealed partial class CompiledModel
                 continue;
             }
 
-            var blocks = members.TryGetValue(node, out var rows) ? new RowBlocks(rows, positions, active, zeros) : null;
-            var left = node.Left is null || blocks is not null ? 0 : positions[node.Left];
-            var right = node.Right is null ? 0 : positions[node.Right];
+            var blocks = members.TryGetValue(node, out var rows) ? new RowBlocks(rows, positions, active, zeros, sums) : null;
+            var sum = sums.TryGetValue(node, out var terms) ? new RowSum(terms, node.Length, Locate) : null;
+            var left = node.Left is null || blocks is not null || sum is not null ? 0 : positions[node.Left];
+            var right = node.Right is null || sum is not null ? 0 : positions[node.Right];
 
             var isLate = blocks is not null || (node.Left is not null && late.Contains(node.Left))
                 || (node.Right is not null && late.Contains(node.Right));
@@ -223,7 +232,7 @@ public sealed partial class CompiledModel
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
                 node.Weights?.WorkspaceLength ?? node.Function?.WorkspaceLength ?? 0));
             var activeInputs = node.Function is { } function ? Array.ConvertAll(function.Inputs, active.Contains) : null;
-            steps.Add(new Step(node, size, left, right, leftActive, rightActive, activeInputs, blocks, isLate,
+            steps.Add(new Step(node, size, left, right, leftActive, rightActive, activeInputs, blocks, sum, isLate,
                 zeros.Contains(node), inputs.GetValueOrDefault(node)));
             positions.Add(node, size);
             size = checked(size + node.Length);
@@ -235,5 +244,9 @@ public sealed partial class CompiledModel
 
         offsets = roots.Select(root => positions[root]).ToArray();
         return [.. steps];
+
+        // Without blocks every operand is a whole vector.
+        RowBlocks.Operand Locate(Expr? operand, bool byRow) => operand is null ? default
+            : new(RowBlocks.Source.Whole, positions[operand], operand.Length, active.Contains(operand) ? positions[operand] : -1);
     }
 }

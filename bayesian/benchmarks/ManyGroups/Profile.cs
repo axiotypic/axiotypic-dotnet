@@ -20,14 +20,19 @@ internal sealed class Profile
     private delegate bool Accepts(ReadOnlySpan<double> values, bool allowsLogOfZero);
     private delegate ReadOnlySpan<double> ValuesOf(Expr? node, int first, int count, ReadOnlySpan<double> values, ReadOnlySpan<double> block);
     private delegate Span<double> DerivativesOf(int first, int count, Span<double> derivatives, Span<double> block, Span<double> shared);
+    private delegate void ForwardSum(int first, ReadOnlySpan<double> values, ReadOnlySpan<double> block, Span<double> output);
+    private delegate void ReverseSum(int first, ReadOnlySpan<double> upstream, ReadOnlySpan<double> values, ReadOnlySpan<double> block,
+        Span<double> derivatives, Span<double> blockDerivatives, Span<double> shared);
+    private delegate void ClearTouched(int part, Span<double> copy);
+    private delegate void AddTouched(int part, ReadOnlySpan<double> copy, Span<double> total);
     private delegate void AddShared(ReadOnlySpan<double> total, Span<double> derivatives);
     private delegate double SumOf(ReadOnlySpan<double> values);
 
     private sealed record Whole(Expr Node, int Start, bool Late, bool LogOfZero, ForwardStep Forward, ReverseStep Reverse, Blocks? Blocks);
     private sealed record Row(Expr Node, int Offset, bool LogOfZero, bool Active, ValuesOf Left, ValuesOf Right,
-        DerivativesOf LeftTarget, DerivativesOf RightTarget, int Clock);
+        DerivativesOf LeftTarget, DerivativesOf RightTarget, ForwardSum? SumForward, ReverseSum? SumReverse, int Clock);
     private sealed record Blocks(Row[] Rows, int Count, int BlockCount, int Parts, int SharedLength, int Clock, int CopyClock,
-        AddShared AddShared);
+        ClearTouched ClearTouched, AddTouched AddTouched, AddShared AddShared);
 
     private static readonly Type s_step = typeof(CompiledModel).GetNestedType("Step", Hidden)!;
     private static readonly Type s_blocks = typeof(CompiledModel).GetNestedType("RowBlocks", Hidden)!;
@@ -65,7 +70,7 @@ internal sealed class Profile
     {
         var node = Get<Expr>(step, "Node");
         var blocks = step.GetType().GetProperty("Blocks", Hidden)!.GetValue(step);
-        _labels.Add(Label(node));
+        _labels.Add(Label(node, IsSum(step)));
         return new(node, Get<int>(step, "Start"), Get<bool>(step, "Late"), Get<bool>(step, "AllowsLogOfZero"),
             Closed<ForwardStep>(step, "Forward"), Closed<ReverseStep>(step, "Reverse"),
             blocks is null ? null : ReadBlocks(blocks));
@@ -79,21 +84,23 @@ internal sealed class Profile
             var node = Get<Expr>(row, "Node");
             var left = Get<object>(row, "Left");
             var right = Get<object>(row, "Right");
+            var sum = IsSum(row) ? Get<object>(row, "Sum") : null;
             rows.Add(new(node, Get<int>(row, "Offset"), Get<bool>(row, "AllowsLogOfZero"),
-                Get<bool>(left, "Active") || Get<bool>(right, "Active"),
+                sum is not null || Get<bool>(left, "Active") || Get<bool>(right, "Active"),
                 Closed<ValuesOf>(left, "Values"), Closed<ValuesOf>(right, "Values"),
-                Closed<DerivativesOf>(left, "Derivatives"), Closed<DerivativesOf>(right, "Derivatives"), -1));
+                Closed<DerivativesOf>(left, "Derivatives"), Closed<DerivativesOf>(right, "Derivatives"),
+                sum is null ? null : Closed<ForwardSum>(sum, "Forward"), sum is null ? null : Closed<ReverseSum>(sum, "Reverse"), -1));
         }
 
         var count = Get<int>(blocks, "_rows");
         for (var i = 0; i < rows.Count; i++)
         {
-            rows[i] = rows[i] with { Clock = AddLabel(Label(rows[i].Node)) };
+            rows[i] = rows[i] with { Clock = AddLabel(Label(rows[i].Node, rows[i].SumForward is not null)) };
         }
 
         return new([.. rows], count, Get<int>(blocks, "_blocks"), Get<int>(blocks, "_parts"),
             Get<int>(blocks, "_sharedLength"), AddLabel("Sum and clear a block"), AddLabel("Copies of shared derivatives"),
-            Closed<AddShared>(blocks, "AddShared"));
+            Closed<ClearTouched>(blocks, "ClearTouched"), Closed<AddTouched>(blocks, "AddTouched"), Closed<AddShared>(blocks, "AddShared"));
 
         int AddLabel(string label)
         {
@@ -227,11 +234,11 @@ internal sealed class Profile
         for (var part = 1; part < blocks.Parts; part++)
         {
             var start = Stopwatch.GetTimestamp();
-            next.Clear();
+            blocks.ClearTouched(part, next);
             _backward[blocks.CopyClock] += Stopwatch.GetTimestamp() - start;
             sum += EvaluatePart(blocks, part, values, derivatives, block, next);
             start = Stopwatch.GetTimestamp();
-            VectorKernels.Add(total, next, total);
+            blocks.AddTouched(part, next, total);
             _backward[blocks.CopyClock] += Stopwatch.GetTimestamp() - start;
         }
 
@@ -257,8 +264,16 @@ internal sealed class Profile
             {
                 var begin = Stopwatch.GetTimestamp();
                 var output = blockValues.Slice(row.Offset, count);
-                s_forward(row.Node, first, row.Left(row.Node.Left, first, count, values, blockValues),
-                    row.Right(row.Node.Right, first, count, values, blockValues), output);
+                if (row.SumForward is not null)
+                {
+                    row.SumForward(first, values, blockValues, output);
+                }
+                else
+                {
+                    s_forward(row.Node, first, row.Left(row.Node.Left, first, count, values, blockValues),
+                        row.Right(row.Node.Right, first, count, values, blockValues), output);
+                }
+
                 if (!s_accepts(output, row.LogOfZero))
                 {
                     throw new InvalidOperationException("The profile needs a position with a finite density.");
@@ -282,11 +297,20 @@ internal sealed class Profile
                 }
 
                 var begin = Stopwatch.GetTimestamp();
-                s_reverse(row.Node, first, blockDerivatives.Slice(row.Offset, count), blockValues.Slice(row.Offset, count),
-                    row.Left(row.Node.Left, first, count, values, blockValues),
-                    row.Right(row.Node.Right, first, count, values, blockValues),
-                    row.LeftTarget(first, count, derivatives, blockDerivatives, shared),
-                    row.RightTarget(first, count, derivatives, blockDerivatives, shared));
+                var upstream = blockDerivatives.Slice(row.Offset, count);
+                if (row.SumReverse is not null)
+                {
+                    row.SumReverse(first, upstream, values, blockValues, derivatives, blockDerivatives, shared);
+                }
+                else
+                {
+                    s_reverse(row.Node, first, upstream, blockValues.Slice(row.Offset, count),
+                        row.Left(row.Node.Left, first, count, values, blockValues),
+                        row.Right(row.Node.Right, first, count, values, blockValues),
+                        row.LeftTarget(first, count, derivatives, blockDerivatives, shared),
+                        row.RightTarget(first, count, derivatives, blockDerivatives, shared));
+                }
+
                 _backward[row.Clock] += Stopwatch.GetTimestamp() - begin;
                 _calls[row.Clock]++;
             }
@@ -295,8 +319,11 @@ internal sealed class Profile
         return sum;
     }
 
-    private static string Label(Expr node) => node.Operation switch
+    private static bool IsSum(object step) => step.GetType().GetProperty("Sum", Hidden)!.GetValue(step) is not null;
+
+    private static string Label(Expr node, bool isSum) => node.Operation switch
     {
+        _ when isSum => "Sum by row, with its lookups and products",
         Operation.Dot => $"Dot, {node.Left!.Length} columns",
         Operation.Gather when node.Length > 1 => "Gather (look up by group)",
         _ => node.Operation.ToString(),

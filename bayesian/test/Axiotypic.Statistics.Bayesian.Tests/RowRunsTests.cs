@@ -9,26 +9,42 @@ public sealed class RowRunsTests
     private static readonly int[] s_indices =
         [4, .. Enumerable.Repeat(2, 20), .. Enumerable.Repeat(0, 7), .. Enumerable.Repeat(3, 12), 2, 2, 2];
 
-    [Fact]
-    public void EveryRangeOfRowsAddsToTheElementsThatItLooksUp()
+    // No factor, a common one and one for each row, each added and subtracted.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0, -1)]
+    [InlineData(1, 1)]
+    [InlineData(1, -1)]
+    [InlineData(2, 1)]
+    [InlineData(2, -1)]
+    public void EveryRangeOfRowsMatchesOneRowAtATime(int kind, int sign)
     {
         var runs = RowRuns.Find(s_indices);
         Assert.NotNull(runs);
         // Any order gives the exact sum of integers.
         double[] derivatives = [.. Enumerable.Range(0, s_indices.Length).Select(i => (double)((i * i) - 300))];
+        double[] factors = kind == 0 ? [] : kind == 1 ? [3] : [.. Enumerable.Range(0, s_indices.Length).Select(i => 20.0 - i)];
         for (var first = 0; first < s_indices.Length; first++)
         {
             for (var count = 1; count <= s_indices.Length - first; count++)
             {
+                var factor = kind == 2 ? factors.AsSpan(first, count) : factors;
+                double[] elements = [1, 2, 3, 4, 5];
                 double[] expected = [1, 2, 3, 4, 5];
-                for (var i = first; i < first + count; i++)
+                var rows = derivatives[first..(first + count)];
+                for (var i = 0; i < count; i++)
                 {
-                    expected[s_indices[i]] += derivatives[i];
+                    var weight = sign * (kind == 0 ? 1 : factor[kind == 1 ? 0 : i]);
+                    expected[s_indices[first + i]] += weight * rows[i];
+                    rows[i] += weight * elements[s_indices[first + i]];
                 }
 
                 double[] actual = [1, 2, 3, 4, 5];
-                runs.Accumulate(actual, s_indices, derivatives.AsSpan(first, count), first);
+                runs.Accumulate(actual, sign, s_indices, derivatives.AsSpan(first, count), factor, first);
                 Assert.Equal(expected, actual);
+                actual = derivatives[first..(first + count)];
+                runs.Add(elements, sign, s_indices, factor, first, actual);
+                Assert.Equal(rows, actual);
             }
         }
     }
