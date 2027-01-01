@@ -1,0 +1,65 @@
+---
+title: Choose another link or variance law
+description: Fit positive measurements, a probit model or data with a variance law of your own.
+---
+
+A generalized linear model has two parts. The **link** turns the mean into a number that is linear in the predictors. The
+**variance law** says how the variance of an observation depends on its mean.
+
+| Data | Method | Links |
+| --- | --- | --- |
+| Successes in a number of trials | `GlmSpec.Create` with `VarianceLaw.Binomial` | `Logit`, `Probit`, `Cloglog` |
+| Positive numbers, such as times or costs, that vary more if their mean is larger | `GlmSpec.Gamma` | `Log`, `Identity`, `NegativeReciprocal` or a custom one |
+| Waiting times for an event with a constant rate | `GlmSpec.Exponential` | The same |
+| Data for which you know only how the variance depends on the mean | `GlmSpec.Quasi` | Any |
+
+**This needs a version later than 0.27.0.**
+
+{{< include _examples.qmd >}}
+
+## Fit times that vary more when they are longer
+
+In a gamma model the standard deviation is a fixed proportion of the mean. This one asks by what factor a time grows for
+each step of a size.
+
+The second model has a variance law of its own, which is not one of the named laws.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/GrowthFactor/GrowthFactor.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/GrowthFactor/GrowthFactor.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/GrowthFactor/GrowthFactor.txt >}}
+```
+
+The standard deviation is 14% of the mean. The two variance laws give similar factors.
+
+## Limits
+
+- **The response.** `Response.Gaussian` holds any real numbers. The variance law decides which of them are possible, so
+  a gamma model refuses zero.
+- **A quasi model.** It says nothing about the probability of an observation, only about its mean and variance.
+  `LogLikelihood` is null, so there is no likelihood ratio test, AIC or BIC. The dispersion is always an estimate.
+- **Links that allow impossible means.** `Identity` and `NegativeReciprocal` can give a negative mean. The solver takes
+  only steps that keep every mean possible. If the best fit has a mean of zero, the result is `NotConverged`. With one of
+  these links, a gamma likelihood can have more than one peak, and the solver returns the one that it reaches.
+- **Custom functions.** The fit checks that a deviance agrees with its variance law. It cannot check that the parts of a
+  custom link agree with each other.
+- **Files.** None of these fits can be saved. Only the three ordinary models have a file format.
+
+The [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ExtendedReferenceTests.cs)
+compare 16 fits with a calculation to 50 digits.

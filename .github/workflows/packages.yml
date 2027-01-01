@@ -22,8 +22,8 @@ on:
 permissions:
   contents: read
 
-# As in ci.yml, a new commit cancels the run for the last one on a pull request, but not on main. Each run checks only
-# the families that its own change can affect, so the next run on main would not repeat what it cancels.
+# A new commit cancels the run for the last one on a pull request, but not on main. Each run checks only the families
+# that its own change can affect, so the next run on main would not repeat what it cancels.
 concurrency:
   group: packages-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

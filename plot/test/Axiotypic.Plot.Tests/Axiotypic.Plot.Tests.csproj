@@ -3,6 +3,9 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../typography/test/Axiotypic.Typography.Tests/ObservedFont.cs" Link="ObservedFont.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../eng/ColorMath.cs" LinkBase="Scripts" />
     <Compile Include="../../eng/ColorScales.cs" LinkBase="Scripts" />

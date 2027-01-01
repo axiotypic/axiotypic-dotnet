@@ -357,7 +357,8 @@ public sealed class MulticlassSelectionTests
         {
             OnFit = _ =>
             {
-                if (plan!.Fits == cancelAt)
+                // Two workers can both count their fits before either reads the count, so it can pass this number unseen.
+                if (plan!.Fits >= cancelAt)
                 {
                     source.Cancel();
                 }

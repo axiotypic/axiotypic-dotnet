@@ -12,7 +12,7 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// <para>
 /// A panel never changes, and threads can share one. Each method returns a new panel that shares the layers it keeps. Two
-/// panels are equal when they have equal layers in the same order, equal axes and the same bar layout.
+/// panels are equal when they have equal layers in the same order, equal axes and the same settings.
 /// </para>
 /// <para>
 /// Each layer has its own key. A layer without one gets <c>layer-1</c> as the first layer, <c>layer-2</c> as the second,
@@ -22,12 +22,14 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class Panel : IContentSource
 {
-    private Panel(ImmutableArray<Layer> layers, Axis? x, Axis? y, BarLayout barLayout = BarLayout.Overlay)
+    private Panel(
+        ImmutableArray<Layer> layers, Axis? x, Axis? y, BarLayout barLayout = BarLayout.Overlay, bool equalUnits = false)
     {
         Layers = layers;
         X = x;
         Y = y;
         BarLayout = barLayout;
+        EqualUnits = equalUnits;
     }
 
     /// <summary>Gets the layers in paint order. The last one is on top. Each has a key.</summary>
@@ -40,6 +42,9 @@ public sealed class Panel : IContentSource
     internal Axis? Y { get; }
 
     internal BarLayout BarLayout { get; }
+
+    /// <summary>Gets whether one unit has the same length on the page on both axes.</summary>
+    internal bool EqualUnits { get; }
 
     /// <summary>Makes a panel from layers in paint order. A panel can start with no layers.</summary>
     /// <exception cref="ArgumentException">A layer is null, or two layers have the same key.</exception>
@@ -105,7 +110,7 @@ public sealed class Panel : IContentSource
             throw UsedTwice(layer.Key!, used, Layers.Length, nameof(layer));
         }
 
-        return new(Layers.Add(layer), X, Y, BarLayout);
+        return new(Layers.Add(layer), X, Y, BarLayout, EqualUnits);
     }
 
     /// <summary>Returns a panel with another layer in the place of the one that has a key.</summary>
@@ -139,7 +144,7 @@ public sealed class Panel : IContentSource
             throw UsedTwice(layer.Key!, used, index, nameof(layer));
         }
 
-        return new(Layers.SetItem(index, layer), X, Y, BarLayout);
+        return new(Layers.SetItem(index, layer), X, Y, BarLayout, EqualUnits);
     }
 
     /// <summary>Returns a panel with this horizontal axis in place of any earlier one.</summary>
@@ -147,7 +152,7 @@ public sealed class Panel : IContentSource
     public Panel WithX(Axis axis)
     {
         ArgumentNullException.ThrowIfNull(axis);
-        return new(Layers, axis, Y, BarLayout);
+        return new(Layers, axis, Y, BarLayout, EqualUnits);
     }
 
     /// <summary>Returns a panel with this vertical axis in place of any earlier one.</summary>
@@ -155,7 +160,7 @@ public sealed class Panel : IContentSource
     public Panel WithY(Axis axis)
     {
         ArgumentNullException.ThrowIfNull(axis);
-        return new(Layers, X, axis, BarLayout);
+        return new(Layers, X, axis, BarLayout, EqualUnits);
     }
 
     /// <summary>Chooses how the panel arranges bars and counts. Other layers keep their positions.</summary>
@@ -168,8 +173,27 @@ public sealed class Panel : IContentSource
             throw new ArgumentOutOfRangeException(nameof(layout), layout, "Choose a known bar layout.");
         }
 
-        return new(Layers, X, Y, layout);
+        return new(Layers, X, Y, layout, EqualUnits);
     }
+
+    /// <summary>Gives one unit of the horizontal axis and one unit of the vertical axis the same length on the page.</summary>
+    /// <remarks>
+    /// <para>
+    /// A reader can then compare distances in any direction. The plot area becomes narrower or lower and moves to the middle of the
+    /// space that it had. The limits stay the same, so the setting hides no value and adds none.
+    /// </para>
+    /// <para>
+    /// Both axes must be linear. Another kind of axis gives <see cref="PlotDiagnosticCode.AxisTypeMismatch"/> when the figure is
+    /// prepared. If the limits leave one axis too short for its labels, layout reports
+    /// <see cref="PlotDiagnosticCode.NotEnoughSpace"/>.
+    /// </para>
+    /// <para>
+    /// Panels that share an axis keep plot areas of the same length along it. So all panels that share an axis with this one, directly
+    /// or through another panel, can become smaller.
+    /// </para>
+    /// </remarks>
+    /// <param name="equal">False to let each axis fill the space again, which is the default for a panel.</param>
+    public Panel WithEqualUnits(bool equal = true) => new(Layers, X, Y, BarLayout, equal);
 
     /// <summary>Describes the panel as a figure of its own, which has no title.</summary>
     /// <inheritdoc cref="Figure.ToContent(ContentOptions)"/>
@@ -179,7 +203,7 @@ public sealed class Panel : IContentSource
     /// <remarks>This prepares the panel, which reads every value. It does not lay the panel out.</remarks>
     public override string ToString() => Figure.Single(this).ToString();
 
-    /// <summary>Says whether another panel has equal layers in the same order, equal axes and the same bar layout.</summary>
+    /// <summary>Says whether another panel has equal layers in the same order, equal axes and the same settings.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
@@ -187,6 +211,7 @@ public sealed class Panel : IContentSource
                 && Equals(X, other.X)
                 && Equals(Y, other.Y)
                 && BarLayout == other.BarLayout
+                && EqualUnits == other.EqualUnits
                 && Layers.AsSpan().SequenceEqual(other.Layers.AsSpan()));
     }
 
@@ -197,6 +222,7 @@ public sealed class Panel : IContentSource
         hash.Add(X);
         hash.Add(Y);
         hash.Add(BarLayout);
+        hash.Add(EqualUnits);
         foreach (var layer in Layers)
         {
             hash.Add(layer);

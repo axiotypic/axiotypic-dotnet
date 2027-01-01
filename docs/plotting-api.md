@@ -390,6 +390,13 @@ fixed value. For a layer, use `Mark.Area` or `Mark.area`. The [filled area examp
 crosses the target twice. Supply the baseline in the numeric type of y. Each complete pair contributes
 one row to the table, with columns `x`, `y` and `baseline`. The summary reports the baseline even for empty input.
 
+### Text
+
+Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
+Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
+setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
+series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+
 ### Bands
 
 Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric or UTC x positions and the two y bounds.
@@ -475,6 +482,16 @@ Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of
 Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
 shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
 difference is no conflict.
+
+## Equal units
+
+Use `Panel.WithEqualUnits()` or `Panel.withEqualUnits true` to give one unit the same length on both axes. Pass `false`
+to restore the default. The [example](../plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction) shows
+both languages. The setting belongs to the panel, because it ties its two axes together.
+
+Accept two linear axes only. Report any other kind during preparation, with one `AxisTypeMismatch` for each axis. Keep the
+limits, and [shorten one axis](plotting-rendering.md#portable-rendering) instead. In F#, `MeasuredPlot.withEqualUnits`
+requires the same unit of measure on both axes.
 
 ## UTC axes
 

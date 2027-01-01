@@ -36,7 +36,7 @@ public sealed class DagittyReferenceTests
                 Assert.Equal(item.Positions.Count, document.Positions.Count);
                 foreach (var position in item.Positions)
                 {
-                    var variable = graph.Variables.Single(v => v.Id == position.Id);
+                    var variable = graph.GetVariable(position.Id);
                     Assert.Equal((position.X, position.Y), document.Positions[variable]);
                 }
 

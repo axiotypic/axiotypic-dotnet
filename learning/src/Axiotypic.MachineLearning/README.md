@@ -894,7 +894,7 @@ on a very large scale beside a small penalty, for example values that spread ove
 standardize the features.
 
 For standard errors and tests of a fit without a penalty, use
-[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression).
+[Regression](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-logistic-regression.html).
 
 ### Classify features that are mostly zero
 

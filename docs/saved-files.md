@@ -74,11 +74,12 @@ The top level has exactly two fields:
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
-`axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
-`axiotypic.multiclass-classifier`, `axiotypic.text-multiclass-classifier`, `axiotypic.clusters`,
-`axiotypic.boosted-trees`, `axiotypic.item-bank`, `axiotypic.item-response-fit`, `axiotypic.run-record`,
-`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` and an `axiotypic.public-report`
-are [plain JSON](#the-fields-of-an-analysis-plan) and do not have this layout.
+`axiotypic.frame-multinomial-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
+`axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`,
+`axiotypic.text-multiclass-classifier`, `axiotypic.clusters`, `axiotypic.boosted-trees`, `axiotypic.item-bank`,
+`axiotypic.item-response-fit`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
+`axiotypic.analysis-plan` and an `axiotypic.public-report` are [plain JSON](#the-fields-of-an-analysis-plan) and do not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -501,7 +502,7 @@ hold them. One entry of each array belongs to each column:
 | `standardErrors` and `statistics` | The standard error and the t statistic of each coefficient |
 
 A Gaussian fit refuses its tests [if rounding could change
-them](../numerics/src/Axiotypic.Statistics.Regression/README.md#when-rounding-could-change-a-test). It decides that from
+them](../site/guides/regression/rounding-in-tests.qmd). It decides that from
 `weights`, `smallWeights`, `covarianceFactor` and the residual norm, so a loaded fit makes the same decision.
 
 With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `covarianceFactor`, `standardErrors` and
@@ -853,10 +854,13 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Each format saves
-the rules for preparing named columns and a fitted model. Each reader checks the format name and the kind of the
-final step. Version 2 of both adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`, and changes nothing else.
-The library writes version 2 and reads both.
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge`, `axiotypic.frame-logistic` and
+`axiotypic.frame-multinomial-logistic`. Each format saves the rules for preparing named columns and a fitted model. Each
+reader checks the format name and the kind of the final step.
+
+Version 2 of the formats for ridge and for two labels adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`,
+and changes nothing else. The library writes version 2 and reads both. The format for several classes has these steps from
+its version 1.
 
 | Field | Content |
 | --- | --- |
@@ -864,8 +868,9 @@ The library writes version 2 and reads both.
 | `elementType` | `float64` |
 | `pipelineVersion` | 2, the version of the [standardizer and ridge fields](#the-fields-of-a-pipeline) |
 | `schema` | An embedded [design schema](#who-owns-the-schema) with one main effect per input in input order. The model supplies the intercept. There are no groups or interactions. |
-| `labelRule` | Required for the classifier and absent for ridge. It gives both labels, the probability threshold and the decision at a tie. A classifier saved from a [threshold selection](machine-learning-api.md#choose-and-test-a-decision-threshold) holds the chosen rule. |
-| `steps` | One preparation step per input in schema order, followed by one `ridge` or `logistic` step matching the format. |
+| `labelRule` | Only in `axiotypic.frame-logistic`, which needs it. It gives both labels, the probability threshold and the decision at a tie. A classifier saved from a [threshold selection](machine-learning-api.md#choose-and-test-a-decision-threshold) holds the chosen rule. |
+| `classes` and `tieRule` | Only in `axiotypic.frame-multinomial-logistic`, which needs both. They have the meaning and the checks of a [classifier for several classes](#the-fields-of-a-classifier-for-several-classes). |
+| `steps` | One preparation step per input in schema order, followed by one `ridge`, `logistic` or `multinomialLogistic` step matching the format. |
 
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
 corresponding schema input. The encoded column names must be distinct and match the coding order.
@@ -902,9 +907,15 @@ The `centers` and `slopes` arrays each have one finite value per encoded column 
 The log odds and probability refer to `positiveLabel`. If the probability equals `threshold`,
 `tieIsPositive` selects `positiveLabel` when true and `negativeLabel` when false.
 
-Both files omit the frame, target name and row assignments. The classifier and a mean-only ridge fit report
+For [several classes](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#save-a-classifier-for-several-classes),
+the final `multinomialLogistic` step has the same fields as in a
+[file without named columns](#the-fields-of-a-classifier-for-several-classes). Its `centers` have one value per encoded
+column, and `slopes` has the shape `[classes, encoded columns]`. This is a format of its own, because the reader in a
+released package knows only two labels.
+
+The files omit the frame, target name and row assignments. The classifiers and a mean-only ridge fit report
 `trainingData` as `none`. Ridge reports `derived` for cross products or exact results derived from them.
-Category keys and results from small groups can identify individuals in either case.
+Category keys, class labels and results from small groups can identify individuals in either case.
 
 ## The fields of a sparse pipeline
 
@@ -1524,7 +1535,7 @@ Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Versi
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
 Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds, separate
 transforms for elements without a design schema, the log likelihood kind `censored`, the groups of the rows and columns
-of a table, and the `tuning` of the sampler.
+of a table or of the categories of proportions, and the `tuning` of the sampler.
 
 The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
 Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
@@ -1632,6 +1643,14 @@ Only `stickBreaking` can have `proportionGroups`, the position of a schema with 
 With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
 Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
 G × (K − 1) coordinates. The last axis of `values` has length G × K.
+
+If the categories have groups too, `columnSchema` in the dimension gives the position of a schema with their K keys.
+The element names only join the text of the keys, so they do not show the type of a key. No other parameter can have a
+dimension with `columnSchema`, and none can have one with `rowSchema`.
+
+A file without `columnSchema` has only the names of the categories. Version 4 has no such field, and early builds of
+version 5 did not write it, even if the categories had keys. No stable release wrote either. These files still load. A
+model whose categories have keys refuses them, because the file cannot show that the keys are the same.
 
 Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
 prediction must have the same bounds.
@@ -2352,6 +2371,7 @@ without most of its plan:
 | `parent` | Present only if the study replicates an earlier one. It has the `study`, `revision`, `seed` and `startedMethods` of the record. `evidence` is optional, because the authors have to release it. |
 | `planChange` | Part of `parent`, and present only if the two plans differ. It has the `kind` of the change, the whole earlier `plan`, and a `reason` if the authors release it. |
 | `replay` | `true` if the run repeats an earlier one on the same rows, and absent if not |
+| `attempt`, `attempts` | Only in version 2. The number of the attempt that the report is about, from 1, and [every attempt](#the-attempts-in-a-public-report) at the study. |
 | `notes` | The notes of the record with their `code`, `column`, `estimand` and `method`. They have no `message`, because that can quote the study. |
 | `significantDigits` | How many digits each number from a method has, from 1 to 17. The `level` of an interval has all of its digits. |
 | `outcomes` | As in the record, with rounded numbers. A method that failed or was blocked has a `reason` only if the authors release it. |
@@ -2368,11 +2388,45 @@ without most of its plan:
 - **A report is not anonymous.** The estimates come from the rows, and in a small study they can reveal the counts. The
   [guide to reports](../site/guides/modeling/share-a-report.qmd#protect-a-small-study) gives an example.
 
+### The attempts in a public report
+
+A report made from the history of a study has version 2, because an earlier library cannot read the list. A report made
+from one record still has version 1 and the same bytes as before. These are the two fields for a second attempt with the
+plan of the first:
+
+```json
+{
+  "attempt": 2,
+  "attempts": [
+    { "seed": "4101", "status": "succeeded" },
+    { "follows": 1, "kind": "exploratory", "reason": "Another seed", "seed": "4102", "status": "partial" }
+  ]
+}
+```
+
+| Field of an attempt | Content |
+| --- | --- |
+| `follows` | The number of the attempt that this one follows. It is absent only for the first run. |
+| `kind` | `planned` or `exploratory`, as the record says. For the attempt that the report is about, it is the `kind` of the report. It is absent for the first run, because a record does not say it. |
+| `reason` | Optional, because the authors have to release it. Why there was another attempt. |
+| `replicates` | The name of the independent study that the first run replicates. It is absent if there is none, and for each later attempt. |
+| `reuse` | Only with `replicates`. It is `suspectedReuse` or `reuseNotChecked` if the notes of the first run have that issue. |
+| `seed` | As in the record |
+| `status` | `succeeded`, `partial` or `unsuccessful`, for all, some or none of the methods |
+| `plan` | The whole plan of the attempt, and present only if it differs from that of the report |
+
+- **The list has no estimate and no fingerprint.** It cannot show that the attempts belong together. Only someone with
+  the records can check that.
+- **The reader compares the list with the rest of the report.** The attempt of the report must have its plan, seed,
+  status, kind, earlier study and any `reuse` issue. An attempt with one method cannot be `partial`. One with the plan
+  of the one that it follows must have another seed. A replay is not an attempt, so a file cannot have both `replay` and
+  `attempts`.
+
 ## The rules in each format
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning | Item response |
 | --- | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.text-multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` | `axiotypic.item-bank` and `axiotypic.item-response-fit` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.frame-multinomial-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.text-multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` | `axiotypic.item-bank` and `axiotypic.item-response-fit` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all | Reads all |
 | In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, classes and tie rule of one for several classes, number of components and clusters. For trees, their number, the starting value and the categories. | Names of items and groups, the model, the shape, the prior, counts, the log likelihood, items set aside |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, axes, weights, slopes, centers, exact ridge numbers, nodes of trees | Discrimination, difficulty, their standard errors, answers and yes answers |

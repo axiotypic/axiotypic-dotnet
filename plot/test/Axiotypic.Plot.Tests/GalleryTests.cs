@@ -40,6 +40,25 @@ public class GalleryTests
     }
 
     [Fact]
+    public void EqualUnits()
+    {
+        double[] east = [0, 3, 11];
+        double[] north = [0, 4, -2];
+        var panel = Plots.Line(east, north).Add(Mark.Points(Column.Copy(east), Column.Copy(north)))
+            .WithX(Axis.Linear().WithTitle("East (km)")).WithY(Axis.Linear().WithTitle("North (km)")).WithEqualUnits();
+        var figure = Figure.Single(panel).WithTitle("Two legs of a route");
+
+        Compare("equal-units", figure, Gallery.equalUnits());
+
+        // The legs are 5 and 10 kilometers long.
+        var place = Assert.Single(figure.Layout(TestContext.Current.CancellationToken).Panels);
+        var lengths = Enumerable.Range(0, 2).Select(i => Math.Sqrt(
+            Math.Pow(place.X!.ToPosition(east[i + 1]) - place.X.ToPosition(east[i]), 2)
+            + Math.Pow(place.Y!.ToPosition(north[i + 1]) - place.Y.ToPosition(north[i]), 2))).ToArray();
+        Assert.Equal(2, lengths[1] / lengths[0], 1e-12);
+    }
+
+    [Fact]
     public void BoxPlots()
     {
         string[] routes = ["North", "South", "North", "South", "North", "South", "North", "South", "North"];

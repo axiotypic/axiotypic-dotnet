@@ -12,7 +12,7 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>Each has its own name and version, so a new kind of step does not change the files of the other.</remarks>
 internal static class MulticlassClassifierFormat
 {
-    private const string MultinomialLogisticKind = "multinomialLogistic";
+    public const string MultinomialLogisticKind = "multinomialLogistic";
     private const string ClassSharesKind = "classShares";
 
     // ClassLabels.Decide follows this rule. The file names it, so that another rule would need another word.
@@ -135,7 +135,7 @@ internal static class MulticlassClassifierFormat
         return (standardizer, model);
     }
 
-    private static void Write(Utf8JsonWriter json, ClassLabels classes)
+    public static void Write(Utf8JsonWriter json, ClassLabels classes)
     {
         json.WriteStartArray("classes");
         for (var position = 0; position < classes.Count; position++)
@@ -149,7 +149,7 @@ internal static class MulticlassClassifierFormat
     }
 
     // The constructor of ClassLabels checks the same rules, but its messages repeat a label, which can be personal data.
-    private static ClassLabels ReadClasses(SavedField content)
+    public static ClassLabels ReadClasses(SavedField content)
     {
         var field = content.Required("classes");
         var labels = field.Items(item => item.NonblankText());
@@ -174,7 +174,7 @@ internal static class MulticlassClassifierFormat
             : throw tieRule.Invalid($"'{FirstDeclared}'");
     }
 
-    private static void Write(StepWriter writer, MulticlassClassificationModel model)
+    public static void Write(StepWriter writer, MulticlassClassificationModel model)
     {
         if (model is ClassShareClassificationModel baseline)
         {
@@ -194,7 +194,7 @@ internal static class MulticlassClassifierFormat
         SavedJson.WriteFiniteNumber(writer.Json, "errorBound", logistic.ErrorBound);
     }
 
-    private static MultinomialLogisticClassificationModel ReadMultinomialLogistic(SavedFile file, SavedField step,
+    public static MultinomialLogisticClassificationModel ReadMultinomialLogistic(SavedFile file, SavedField step,
         int features, ClassLabels classes)
     {
         step.CheckObject("kind", "penalty", "centerScores", "centers", "slopes", "iterations", "errorBound");

@@ -9,7 +9,7 @@ public readonly record struct PermutationTestResult
     /// <summary>Gets the statistic evaluated on the original samples.</summary>
     public required double Statistic { get; init; }
 
-    /// <summary>Gets the p-value, or NaN if any statistic is nonfinite.</summary>
+    /// <summary>Gets the p-value, or NaN if any value that the test counts is nonfinite.</summary>
     public required double PValue { get; init; }
 
     /// <summary>Gets the tail or tails tested.</summary>

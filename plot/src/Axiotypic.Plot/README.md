@@ -345,6 +345,45 @@ The lines are one unit wide, in a faint tint of the axis color. They lie behind 
 rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
 change no limits, ticks, tables or legends. Panels that share an axis choose separately.
 
+## Compare distances in any direction
+
+By default, each axis fills the space on the page. One unit of x and one unit of y then have different lengths, so a
+distance on the page depends on its direction. When both axes use the same unit, call `WithEqualUnits` to give them the
+same length. Here a route has legs of 5 km and 10 km. On the page, the second leg is twice as long as the first.
+
+```csharp
+using Axiotypic.Plot;
+
+var route = Plots.Line([0, 3, 11], [0, 4, -2])
+    .WithX(Axis.Linear().WithTitle("East (km)"))
+    .WithY(Axis.Linear().WithTitle("North (km)"))
+    .WithEqualUnits();
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let route =
+    Plots.line [| 0; 3; 11 |] [| 0; 4; -2 |]
+    |> Panel.withX (Axis.linear |> Axis.withTitle "East (km)")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "North (km)")
+    |> Panel.withEqualUnits true
+```
+
+The plot area becomes narrower or lower and moves to the middle of the space that it had. The titles of the axes move
+with it. The limits stay the same, so the setting never hides a value. The summary says that the units are equal.
+Pass `false` to restore the default.
+
+- **Both axes must be linear.** `Prepare` reports `AxisTypeMismatch` for each category, logarithmic, square-root or UTC
+  axis.
+- **Very different ranges.** With limits of 0 to 1,000 and 0 to 1, one axis has no room for its labels. Layout then reports
+  `NotEnoughSpace`. Set limits that are closer in size, or leave the setting out.
+- **Shared axes.** Panels that share an axis keep the same length for it. So one length for a unit holds in all panels with
+  the setting that share an axis, directly or through another panel. The panel with the least room sets it. A panel without
+  the setting only follows the length of the axis that it shares.
+
+In F#, `MeasuredPlot.withEqualUnits true` compiles only if both axes have the same unit of measure.
+
 ## Change the margin around the data
 
 By default, Plot adds 5% of the data range at each end of a continuous axis. Here the doses run from 1 to 3 and the
@@ -662,7 +701,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
   [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
   Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
-  still fits when enlarged. A category axis never drops a label, so many categories need a larger page.
+  still fits when enlarged, unless the figure [names positions with text](#name-positions-with-text). A category axis
+  never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -1367,6 +1407,56 @@ hide caps beyond the limits. Equal endpoints draw a single cap or, without caps,
 
 The table keeps the original types in `position`, `lower` and `upper`. Each complete interval has one row in
 source order, even when outside the plot. `SourceRows` holds its original index and `OmittedRows` lists missing rows.
+
+## Name positions with text
+
+Use `Mark.Text` to write a label at each position. Here the third town has no label, so its point has no name.
+
+```csharp
+using Axiotypic.Plot;
+
+double[] east = [0, 3, 7, 11];
+double[] north = [0, 4, 1, -2];
+var names = Mark.Text(east, north, ["Ashby", "Brook", null, "Castle Hill"]).WithTextPlacement(TextPlacement.Below, 8);
+var panel = Plots.Points(east, north).Add(names.WithKey("names"))
+    .WithX(Axis.Linear().WithMargin(0.1)).WithY(Axis.Linear().WithMargin(0.1));
+var labels = Figure.Single(panel).Prepare().GetTable("names").Values<string>("label");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let east = [| 0.; 3.; 7.; 11. |]
+let north = [| 0.; 4.; 1.; -2. |]
+
+let names =
+    Mark.text east north [| "Ashby"; "Brook"; null; "Castle Hill" |]
+    |> Mark.withTextPlacement TextPlacement.Below 8.
+    |> Mark.withKey "names"
+
+let wide = Axis.linear |> Axis.withMargin 0.1
+let panel = Plots.points east north |> Panel.add names |> Panel.withX wide |> Panel.withY wide
+let labels = (panel |> Figure.single |> Figure.prepare).GetTable("names").Values<string>("label")
+```
+
+Positions take the same types as points. For columns, use the same `Mark.Text` in C# and `Mark.textColumns` in F#.
+
+- **Place.** A label is above its position by default, 6 units from it. Choose `Above`, `Below`, `Left`, `Right` or
+  `Center`, and a distance to the nearest edge of the text. The height of the text includes the room that its font keeps
+  above and below the letters. The side is that of the page, so a reversed axis moves the position and not the side.
+- **Missing values.** A row without a position or a label is left out, and so is one with a blank label. The table keeps
+  `x`, `y` and `label` for the others, with their row numbers and those left out. The summary gives the number of labels.
+- **Limits.** Only the positions count for automatic limits. A position outside fixed limits has a row in the table but
+  no label on the page.
+- **Edges.** A label can go past the plot area. If it would leave the page, or its cell in a grid, layout reports
+  `NotEnoughSpace` with its row. Use another place, a [wider margin](#change-the-margin-around-the-data) or wider fixed
+  limits. A larger page does not always help. Layout keeps no room for labels, and other ticks can make the space beside
+  the plot area smaller.
+- **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
+  that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
+  series color and has no legend entry, even with a title.
+- **Overlaps.** Labels stay where you put them, even if they overlap.
 
 ## Fill an area to a baseline
 

@@ -334,7 +334,7 @@ public static class ItemResponseModel
     }
 
     /// <summary>Gets the group of each person as a place in a list of names, in the order in which they first appear.</summary>
-    private static int[] ReadGroups(ItemResponses responses, IReadOnlyDictionary<string, string> groups, out string[] names)
+    internal static int[] ReadGroups(ItemResponses responses, IReadOnlyDictionary<string, string> groups, out string[] names)
     {
         var places = new Dictionary<string, int>(StringComparer.Ordinal);
         var groupOfPerson = new int[responses.People.Count];

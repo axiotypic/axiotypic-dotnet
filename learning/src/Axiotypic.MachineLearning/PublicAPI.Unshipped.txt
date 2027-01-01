@@ -198,7 +198,6 @@ override Axiotypic.MachineLearning.ClassShareClassifier.AcceptsWeights.get -> bo
 override Axiotypic.MachineLearning.MulticlassClassificationPipeline<TModel>.AcceptsWeights.get -> bool
 override Axiotypic.MachineLearning.MulticlassPlanSelection<TModel>.ToString() -> string!
 override Axiotypic.MachineLearning.MulticlassValidationResult<TModel>.ToString() -> string!
-static Axiotypic.MachineLearning.ClassificationPipelineExtensions.Then<TModel>(this Axiotypic.MachineLearning.Pipeline! pipeline, Axiotypic.MachineLearning.IMulticlassClassifier<TModel>! classifier) -> Axiotypic.MachineLearning.MulticlassClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.Classifiers.ClassShares(Axiotypic.MachineLearning.ClassLabels! classes) -> Axiotypic.MachineLearning.ClassShareClassifier!
 static Axiotypic.MachineLearning.Classifiers.MultinomialLogistic(Axiotypic.MachineLearning.ClassLabels! classes, double penalty, double tolerance = 1E-08, int maxIterations = 10000) -> Axiotypic.MachineLearning.MultinomialLogisticClassifier!
 static Axiotypic.MachineLearning.ClassLabels.operator !=(Axiotypic.MachineLearning.ClassLabels? left, Axiotypic.MachineLearning.ClassLabels? right) -> bool
@@ -216,6 +215,7 @@ static Axiotypic.MachineLearning.Metrics.MulticlassLogLoss(System.ReadOnlySpan<s
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictLabels<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> string![]!
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictProbabilities<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> System.Numerics.Tensors.Tensor<double>!
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictProbabilitiesInto<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> features, System.Span<double> destination) -> void
+static Axiotypic.MachineLearning.MulticlassPipelineExtensions.Then<TModel>(this Axiotypic.MachineLearning.Pipeline! pipeline, Axiotypic.MachineLearning.IMulticlassClassifier<TModel>! multiclassClassifier) -> Axiotypic.MachineLearning.MulticlassClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.MulticlassPipelineExtensions.Then<TModel>(this Axiotypic.MachineLearning.TextPipeline! pipeline, Axiotypic.MachineLearning.ISparseMulticlassClassifier<TModel>! multiclassClassifier) -> Axiotypic.MachineLearning.TextMulticlassClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.MultinomialLogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.MultinomialLogisticClassificationModel!
 static Axiotypic.MachineLearning.Pipeline.LoadMulticlassClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>!

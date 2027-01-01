@@ -26,3 +26,5 @@ module Panel =
     let withY (axis: Axis) (panel: Panel) : Panel = panel.WithY axis
 
     let withBarLayout (layout: BarLayout) (panel: Panel) : Panel = panel.WithBarLayout layout
+
+    let withEqualUnits (equal: bool) (panel: Panel) : Panel = panel.WithEqualUnits equal
