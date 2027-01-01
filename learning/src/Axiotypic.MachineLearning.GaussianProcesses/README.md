@@ -593,8 +593,8 @@ even though they share the same function value.
 
 With two or fewer updated degrees of freedom, a Student t component with positive spread has infinite variance.
 If even one such component has positive posterior probability, the marginal `Variance` reports positive infinity.
-You can still use quantiles and draws. A joint prediction has a covariance only above two degrees of freedom. Check
-`HasCovariance` first, because `Covariance` throws `InvalidOperationException` when it is false.
+You can still use quantiles and draws. The joint prediction exposes `Covariance` only above two degrees of freedom.
+Check `HasCovariance` first, because `Covariance` throws `InvalidOperationException` when it is false.
 
 This example has one noisy reading of 2 at `x = 1`, for a line through the origin. The prior has one degree of freedom,
 so the prediction has two. Draws still describe how much the line rises from 1 to 2.
@@ -664,9 +664,9 @@ else
 ```
 
 The rise is the slope of the line. It has a Student t distribution with two degrees of freedom, center 1 and squared
-scale 0.75, so the exact probability is 0.816. For a single query, `GetInterval` and `Quantile` on the result of
-`PredictLatent` or `PredictObservations` need no draws. Do not replace the covariance with one calculated from the draws.
-When a variance is infinite, the sample variance does not settle as you draw more.
+scale 0.75, so the exact probability is `1/2 + 1/√10`, or about 0.816. For a single query, `GetInterval` and `Quantile`
+on the result of `PredictLatent` or `PredictObservations` need no draws. Do not replace the covariance with one
+calculated from the draws. When a variance is infinite, the sample variance does not settle as you draw more.
 
 When `HasCovariance` is false, the covariance is unavailable, which differs from zero. With a prior of three degrees of
 freedom the prediction has four, so its covariance is available. The line is known to be 0 at `x = 0`, so a latent
