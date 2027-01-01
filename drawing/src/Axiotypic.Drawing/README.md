@@ -45,6 +45,38 @@ let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
+## Choose a color
+
+Use a name from `Colors` or three numbers for an opaque color. To share a color with CSS, Matplotlib or R, use
+hexadecimal text.
+
+```csharp
+var blue = Rgba32.FromRgb(70, 130, 180);
+var purple = Rgba32.ParseHex("#8B5CF6");
+var faded = Rgba32.ParseHex("#8B5CF680"); // alpha 128
+if (Rgba32.TryParseHex("#8b5cf6", out var color))
+    Console.WriteLine(color.ToHexString()); // #8B5CF6
+```
+
+```fsharp
+let blue = Rgba32.FromRgb(70uy, 130uy, 180uy)
+let purple = Rgba32.ParseHex "#8B5CF6"
+let faded = Rgba32.ParseHex "#8B5CF680" // alpha 128
+
+match Rgba32.TryParseHex "#8b5cf6" with
+| true, color -> printfn "%s" (color.ToHexString()) // #8B5CF6
+| false, _ -> ()
+```
+
+- **Forms.** Write `#RRGGBB` for an opaque color or `#RRGGBBAA` with the alpha last, in upper or lower case. The text
+  needs the `#`. Short forms such as `#F80`, color names and spaces around the text are not accepted.
+- **Invalid text.** `ParseHex` throws `FormatException`, or `ArgumentNullException` for a null string. `TryParseHex`
+  returns `false` and gives `Colors.Transparent`. Both take a string or a span of characters.
+- **Output.** `ToHexString` uses upper case. It leaves out the alpha of an opaque color and writes any other alpha, so
+  reading the text back gives the same four numbers.
+- **Alpha first.** Some .NET libraries, such as WPF, write `#AARRGGBB`. Move the alpha to the end before you parse such
+  text, because both orders have eight digits.
+
 ## Record a picture
 
 Draw three bars with a marker on each. Then place the picture twice, once whole and once enlarged with only its left
@@ -160,6 +192,106 @@ let save () =
     SvgWriter.Write(page.Build(), file, options)
 ```
 
+## Draw it another way
+
+To draw a picture on a screen or in another format, derive from `PictureSink` and pass it to `Replay`. The marks arrive
+in paint order. This one finds the text of a picture and counts its shapes, including those of the letters.
+
+```csharp
+var reader = new Reader();
+page.Build().Replay(reader);
+var shapes = reader.Shapes; // 10, because the bars are one shape and the chart is placed twice
+
+internal sealed class Reader : PictureSink
+{
+    public int Shapes { get; private set; }
+
+    public List<string> Texts { get; } = [];
+
+    public override void FillPath(Path2D path, Rgba32 color) => Shapes++;
+
+    public override void DrawPath(Path2D path, Pen pen) => Shapes++;
+
+    public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline) =>
+        Shapes += positions.Length;
+
+    // Return false to skip the marks of this picture.
+    public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => true;
+
+    public override void EndPicture()
+    {
+    }
+
+    public override bool BeginText(string text, Picture outlines, PointD baseline)
+    {
+        Texts.Add(text);
+        return base.BeginText(text, outlines, baseline);
+    }
+}
+```
+
+```fsharp
+type Reader() =
+    inherit PictureSink()
+    member val Shapes = 0 with get, set
+    member val Texts = ResizeArray<string>()
+    override this.FillPath(_, _) = this.Shapes <- this.Shapes + 1
+    override this.DrawPath(_, _) = this.Shapes <- this.Shapes + 1
+    override this.DrawSymbols(_, positions, _, _) = this.Shapes <- this.Shapes + positions.Length
+    // Return false to skip the marks of this picture.
+    override _.BeginPicture(_, _, _) = true
+    override _.EndPicture() = ()
+
+    override this.BeginText(text, outlines, baseline) =
+        this.Texts.Add text
+        base.BeginText(text, outlines, baseline)
+
+let reader = Reader()
+page.Build().Replay reader
+let shapes = reader.Shapes // 10, because the bars are one shape and the chart is placed twice
+```
+
+A real renderer also applies the transform and the clip of each picture that has begun and not ended.
+
+To say what each shape stands for, give the builder one item number for each position with `DrawNumberedSymbols`, or for
+each contour with `FillNumberedPath`. A sink that overrides the methods of the same names receives them. No writer shows
+them.
+
+```csharp
+PointD[] visits = [new(10, 20), new(30, 40)];
+int[] rows = [4, 7];
+builder.DrawNumberedSymbols(disc.Build(), visits, rows, Colors.White);
+```
+
+```fsharp
+let visits = [| PointD(10., 20.); PointD(30., 40.) |]
+let rows = [| 4; 7 |]
+builder.DrawNumberedSymbols(disc.Build(), visits, rows, Colors.White)
+```
+
+## Reuse a pen
+
+Copy a pen to change one option and keep the rest, including the miter limit.
+
+```csharp
+var dashed = new Pen(Colors.Black, 2) { Dashes = [4, 2], MiterLimit = 10 };
+var shifted = new Pen(dashed) { DashPhase = 1 };
+var solid = new Pen(dashed) { Dashes = [] };
+```
+
+```fsharp
+open System.Collections.Immutable
+
+let dashed = Pen(Colors.Black, 2., Dashes = ImmutableArray.Create(4., 2.), MiterLimit = 10.)
+let shifted = Pen(dashed, DashPhase = 1.)
+let solid = Pen(dashed, Dashes = ImmutableArray.Empty)
+```
+
+`Dashes` and `DashPhase` are in logical units along the path. They do not depend on the width of the pen. The first pen
+draws 4 units and skips 2. The second starts 1 unit into the pattern, so it draws 3, skips 2 and then draws 4. Matplotlib
+and R usually multiply dash lengths by the line width. To match them, multiply the lengths yourself. Round and square caps
+make each dash longer by the width of the pen in total, and each gap shorter by the same amount.
+
 ## What to know
 
 - **Coordinates.** X grows to the right and Y grows downward. Inputs must be finite. Arithmetic on points, vectors
@@ -174,9 +306,11 @@ let save () =
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.
 - **Bounds.** `Path2D.Bounds` measures the curves themselves and excludes the stroke. It has no value for an empty path.
 - **Colors.** `Rgba32` is sRGB, and its alpha does not change the other three numbers. `Colors` has the CSS values, so
-  `Colors.Green` is dark.
+  `Colors.Green` is dark. `new Rgba32 { R = 255 }` leaves the alpha at zero, so nothing shows. Use `Rgba32.FromRgb` for
+  an opaque color.
 - **Pens.** The defaults are those of SVG: pointed corners up to a limit of 4, ends that stop at the last point, and
-  solid lines. A transform that enlarges a picture widens its strokes too.
+  solid lines. A transform that enlarges a picture widens its strokes too. A pen never changes, but `new Pen(pen)` copies
+  one so that you can [change some options](#reuse-a-pen).
 - **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later
   marks cover earlier ones. Marks that plainly paint nothing are left out, such as a fill whose points are all in line.
 - **Rectangles that touch.** Fill them in one `FillRectangles` call to avoid faint seams. Overlaps receive the color

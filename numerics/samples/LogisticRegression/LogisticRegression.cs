@@ -38,7 +38,8 @@ var results = Array.ConvertAll(specs, item =>
 
 // Rows 5 and 2 compare groups B and A at age 12, two years above the mean.
 var fit = results[0].Full;
-var probability = fit.PredictMean(built.Design)[5];
+var means = fit.PredictMean(built.Design);
+var probability = means[5];
 var change = fit.Estimate(Contrast.Difference(built.Design, 5, 2))[0];
 
 using var page = new ConsoleContentWriter(Console.Out);
@@ -52,3 +53,4 @@ page.WriteTable(results,
     new("Likelihood ratio p", result => result.Comparison.PValue));
 page.WriteHeading(1, "Groups A and B at age 12");
 page.WriteLine($"Group B has a fitted probability of {probability:F3}. Its log odds are {change.Estimate:F3} above those of group A.");
+page.WriteLine($"Group A has {means[2]:F3}, a difference of {probability - means[2]:F3}. The odds ratio is {Math.Exp(change.Estimate):F3}.");

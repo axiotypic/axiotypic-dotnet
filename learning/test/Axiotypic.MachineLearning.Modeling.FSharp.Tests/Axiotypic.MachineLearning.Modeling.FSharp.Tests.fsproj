@@ -10,7 +10,9 @@
     <Compile Include="FrameThresholdTests.fs" />
     <Compile Include="FrameMultinomialLogisticTests.fs" />
     <Compile Include="FrameRidgeTests.fs" />
+    <Compile Include="FrameExchange.fs" />
     <Compile Include="SavedFrameLogisticTests.fs" />
+    <Compile Include="SavedFrameMultinomialLogisticTests.fs" />
     <Compile Include="SavedFrameRidgeTests.fs" />
     <Compile Include="FormulaShapTests.fs" />
     <PackageReference Include="FSharp.Core" />

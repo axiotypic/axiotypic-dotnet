@@ -666,6 +666,33 @@ internal static partial class PosteriorFormat
                 }
 
                 var block = ReadShape(item, dimensions, kind, groups);
+
+                // A table is a calculation. Of the parameters, only the shares of several groups can have groups of columns.
+                // The groups of their rows are in proportionGroups.
+                if (block.Dimension is { HasTableGroups: true } table)
+                {
+                    if (groups is null || table.RowGroups is not null)
+                    {
+                        throw item.Required("dimension").Invalid("a dimension without the groups of a table");
+                    }
+
+                    if ((long)groups.Count * table.ColumnGroups!.Count != table.Length)
+                    {
+                        throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The groups do not match the shares at {item.Path}.");
+                    }
+                }
+
+                if (groups is not null)
+                {
+                    // The parameter has the groups, and its shares have names. A copy would lose any other groups.
+                    if (block.Dimension is { Groups: not null })
+                    {
+                        throw item.Required("dimension").Invalid("a dimension without groups of its own");
+                    }
+
+                    block = block with { Dimension = block.Dimension?.WithCellsNamedAfterKeys() };
+                }
+
                 if (kind == ParameterTransform.StickBreaking && item.Optional("schema") is not null)
                 {
                     throw item.Invalid("a vector of proportions without a design");

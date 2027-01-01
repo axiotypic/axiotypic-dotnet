@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.Statistics.Bayesian.Sampling;
+using Axiotypic.Statistics.Modeling;
 using static Axiotypic.Statistics.Bayesian.SamplingDiagnostic;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -13,6 +14,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// Read <see cref="Findings"/> for warnings and <see cref="Unavailable"/> for checks
 /// that could not run. Even close agreement between chains can miss a region they all
 /// failed to visit. Check the precision of the quantity you plan to report as well.
+/// <para>
+/// A fit with one chain never passes. Its R-hat compares only the two halves of that chain, so nothing shows whether a
+/// chain from another start would agree. <see cref="Findings"/> still has every problem that the one chain shows.
+/// </para>
 /// </remarks>
 /// <example>
 /// For a standard normal parameter, symmetry gives a probability of 0.5 above zero.
@@ -45,6 +50,9 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </example>
 public sealed class SamplingCheck : IContentSource
 {
+    private const int MostNames = 5;
+    private const string OneChain = "One chain cannot show whether chains from other starts agree. Run at least two, and preferably four.";
+
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
 
@@ -83,20 +91,22 @@ public sealed class SamplingCheck : IContentSource
     }
 
     /// <summary>Gets whether every check ran and found no problem. A pass cannot establish that every region was reached.</summary>
+    /// <remarks>It is false for a fit with one chain, because <see cref="Unavailable"/> then lists R-hat.</remarks>
     public bool Passed => Findings.Count == 0 && Unavailable.Count == 0;
 
     /// <summary>Gets every diagnostic outside its limit or undefined, in chain order then quantity order.</summary>
     public IReadOnlyList<SamplingFinding> Findings { get; }
 
-    /// <summary>Gets the checks that could not run and the reason for each.</summary>
+    /// <summary>Gets the checks that could not run, or could not cover every parameter or compare chains, and the reason for each.</summary>
+    /// <remarks><see cref="Findings"/> still has the problems that an incomplete check did find.</remarks>
     public IReadOnlyList<UnavailableSamplingCheck> Unavailable { get; }
 
-    /// <summary>Describes the result, with a warning for each finding and for each check that could not run.</summary>
+    /// <summary>Describes the result, with a warning for each finding and for each check that is missing or incomplete.</summary>
     /// <param name="options">The culture, and the most findings to show.</param>
     /// <returns>A paragraph that says whether the check passed, then the warnings.</returns>
     /// <remarks>
     /// If there are more findings than <see cref="ContentOptions.MaxRows"/>, it shows the first ones and a warning gives the
-    /// number of the others. It always names every check that could not run.
+    /// number of the others. It always names every check in <see cref="Unavailable"/>.
     /// </remarks>
     public RichContent ToContent(ContentOptions options)
     {
@@ -115,8 +125,8 @@ public sealed class SamplingCheck : IContentSource
             warnings.Add(options.Text($"{hidden} more {(hidden == 1 ? "problem is" : "problems are")} not shown."));
         }
 
-        warnings.AddRange(Unavailable.Select(missing =>
-            (RichText)$"The check of {SamplingFinding.Name(missing.Diagnostic)} could not run. {missing.Reason}"));
+        warnings.AddRange(Unavailable.Select(missing => (RichText)(
+            $"The check of {SamplingFinding.Name(missing.Diagnostic)} {(missing.IsIncomplete ? "is incomplete" : "could not run")}. {missing.Reason}")));
         return RichContent.Create([
             new ParagraphBlock(DescribeResult(options)),
             .. warnings.Select(warning => new CalloutBlock(CalloutKind.Warning, warning)),
@@ -128,13 +138,41 @@ public sealed class SamplingCheck : IContentSource
         var problems = Findings.Count == 0 ? "no problem"
             : options.Text($"{Findings.Count} {(Findings.Count == 1 ? "problem" : "problems")}");
         var result = options.Text($"The sampling check did not pass. It found {problems}");
-        return Unavailable.Count == 0 ? result + "."
-            : result + options.Text($", and {Unavailable.Count} {(Unavailable.Count == 1 ? "check" : "checks")} could not run.");
+        var incomplete = Unavailable.Count(missing => missing.IsIncomplete);
+        var absent = Unavailable.Count - incomplete;
+        if (absent > 0)
+        {
+            result += options.Text($", {(incomplete == 0 ? "and " : "")}{absent} {(absent == 1 ? "check" : "checks")} could not run");
+        }
+
+        if (incomplete > 0)
+        {
+            result += options.Text($", and {incomplete} {(incomplete == 1 ? "check was" : "checks were")} incomplete");
+        }
+
+        return result + ".";
     }
 
     /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
     public override string ToString() => TextContentWriter.Render(this);
+
+    /// <summary>Throws an exception that describes the result, unless the check passed.</summary>
+    /// <remarks>
+    /// Use this where a fit that did not pass must stop the work, such as the analysis of one simulated study. The study then counts
+    /// as failed.
+    /// </remarks>
+    /// <exception cref="SamplingCheckException">
+    /// The check found a problem, or part of it could not run or was incomplete. The message has the text from
+    /// <see cref="ToString"/>.
+    /// </exception>
+    public void ThrowIfFailed()
+    {
+        if (!Passed)
+        {
+            throw new SamplingCheckException(this);
+        }
+    }
 
     private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options)
     {
@@ -206,20 +244,15 @@ public sealed class SamplingCheck : IContentSource
 
     private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction)
     {
+        var omission = DescribeOmission(fit);
+        var noEss = fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : null;
+        AddMissing(RankNormalizedRHat, fit.Draws < 4 ? "Rank R-hat needs at least four draws per chain." : null,
+            fit.Chains == 1 ? OneChain : null, omission);
+        AddMissing(BulkEffectiveSampleSize, noEss, omission);
+        AddMissing(TailEffectiveSampleSize, noEss, omission);
         if (fit.Draws < 4)
         {
-            _unavailable.Add(new(RankNormalizedRHat, "Rank R-hat needs at least four draws per chain."));
-        }
-
-        if (fit.Draws < 6)
-        {
-            const string Reason = "Rank ESS needs at least six draws per chain.";
-            _unavailable.Add(new(BulkEffectiveSampleSize, Reason));
-            _unavailable.Add(new(TailEffectiveSampleSize, Reason));
-            if (fit.Draws < 4)
-            {
-                return;
-            }
+            return;
         }
 
         var minimum = (double)options.MinEssPerChain * fit.Chains;
@@ -249,5 +282,33 @@ public sealed class SamplingCheck : IContentSource
                 }
             }
         }
+    }
+
+    // Too few draws rule out a diagnostic for every variable. With one chain or a dropped parameter it still covers a part. A
+    // longer run cures only the first, so a check with several reasons names them all.
+    private void AddMissing(SamplingDiagnostic diagnostic, string? shortage, params string?[] gaps)
+    {
+        var reason = string.Join(' ', gaps.Prepend(shortage).OfType<string>());
+        if (reason.Length > 0)
+        {
+            _unavailable.Add(new(diagnostic, reason, isIncomplete: shortage is null));
+        }
+    }
+
+    // Keep and a saved file retain the list of parameters, so a parameter without draws is one that the caller dropped. A
+    // calculation does not count, because the parameters determine it. A NetMC file does not say which variables are
+    // parameters, but it also lacks records that a pass needs.
+    private static string? DescribeOmission(ParameterDraws fit)
+    {
+        var omitted = fit.Parameters.Where(parameter => fit.FindVariable(parameter.Name) is null)
+            .Select(parameter => PlanText.Show(parameter.Name)).ToArray();
+        if (omitted.Length == 0)
+        {
+            return null;
+        }
+
+        var names = string.Join(", ", omitted.Take(MostNames));
+        var more = omitted.Length > MostNames ? FormattableString.Invariant($" and {omitted.Length - MostNames} more") : "";
+        return $"The draws omit the {(omitted.Length == 1 ? "parameter" : "parameters")} {names}{more}. Check the fit before calling Keep.";
     }
 }

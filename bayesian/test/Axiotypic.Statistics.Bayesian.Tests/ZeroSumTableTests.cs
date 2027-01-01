@@ -323,8 +323,10 @@ public sealed class ZeroSumTableTests
     }
 
     // The two sets of rooms give the cells the same names, and so do the two types of year. Only the groups themselves differ.
-    [Fact]
-    public void ASavedTableKeepsTheIdentityOfItsGroups()
+    [Theory]
+    [InlineData(ZeroSumCoordinates.StandardNormal)]
+    [InlineData(ZeroSumCoordinates.EffectScale)]
+    public void ASavedTableKeepsTheIdentityOfItsGroups(ZeroSumCoordinates coordinates)
     {
         SummaryNameTests.Room[] rooms = [new("A", 1), new("B", 1)];
         var years = GroupIndex.Create(Series.Create([2024, 2025], name: "year"), [2024, 2025]);
@@ -343,10 +345,10 @@ public sealed class ZeroSumTableTests
             Assert.Contains("groups of 'table' have other keys", error.Message, StringComparison.Ordinal);
         }
 
-        static Model Declare(GroupIndex rows, GroupIndex columns)
+        Model Declare(GroupIndex rows, GroupIndex columns)
         {
             var model = new Model();
-            var table = model.ZeroSumTable("table", 2, Dimension.ForGroups(rows), Dimension.ForGroups(columns));
+            var table = model.ZeroSumTable("table", 2, Dimension.ForGroups(rows), Dimension.ForGroups(columns), coordinates);
             model.Observe("y", new Normal(table.Values, 1), [-3, 0, 3, -2]);
             model.Outcome("next", new Normal(table[0, 1], 1), 1);
             return model;

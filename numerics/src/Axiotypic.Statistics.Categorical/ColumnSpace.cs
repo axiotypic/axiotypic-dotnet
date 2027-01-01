@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
@@ -62,7 +63,7 @@ internal static class ColumnSpace
             if (weights.IsEmpty)
                 design.RowSpan(row).CopyTo(target);
             else
-                TensorPrimitives.Multiply(design.RowSpan(row), Math.Sqrt(weights[row]), target);
+                PinnedPrimitives.Multiply(design.RowSpan(row), Math.Sqrt(weights[row]), target);
         }
 
         return QrFactorization.Create(new ReadOnlyTensorSpan<double>(values, [rows, columns])).GetQ();
@@ -73,11 +74,11 @@ internal static class ColumnSpace
     {
         var inside = new double[basis.ColumnCount];
         for (var row = 0; row < vector.Length; row++)
-            TensorPrimitives.MultiplyAdd(basis.RowSpan(row), vector[row], inside, inside);
+            PinnedPrimitives.MultiplyAdd(basis.RowSpan(row), vector[row], inside, inside);
         for (var row = 0; row < vector.Length; row++)
-            vector[row] -= TensorPrimitives.Dot(basis.RowSpan(row), inside);
+            vector[row] -= PinnedPrimitives.Dot(basis.RowSpan(row), inside);
 
-        return TensorPrimitives.Norm<double>(vector);
+        return PinnedPrimitives.Norm<double>(vector);
     }
 
     /// <summary>Whether orthonormal columns contain every column of a design.</summary>
@@ -88,7 +89,7 @@ internal static class ColumnSpace
         {
             for (var row = 0; row < vector.Length; row++)
                 vector[row] = design[row, column];
-            var size = TensorPrimitives.Norm<double>(vector);
+            var size = PinnedPrimitives.Norm<double>(vector);
             if (!(PartOutside(basis, vector) <= LargestPartOutside * size))
                 return false;
         }

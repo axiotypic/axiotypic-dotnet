@@ -31,6 +31,12 @@ how each system asks. This changes what a caller can see on Linux and macOS:
 After Ctrl+C, a program that `RunInTerminalAsync` started gets the same time, on Windows too. The run used to kill it
 while it was still dealing with Ctrl+C.
 
+### Files of a program that has ended
+
+On Windows, a run whose output is captured could return a moment before Windows had closed the program's
+files. Deleting the program or its directory then failed with "Access to the path is denied". The run now waits until
+the program has ended.
+
 ### Messages while progress shows
 
 A command can write to `parsed.InvocationConfiguration.Error` while a `ProgressDisplay` runs. The text used to end up in
@@ -77,6 +83,18 @@ error after the errors. A script that compares diagnostics can see these extra l
 Scripts that compare standard error can see an extra line when an asynchronous action takes more than a second to
 stop. With the default limit it says `Canceling. Waiting up to 15 seconds for the command to stop.` The limit, the
 last message and the exit code stay the same. See [how a run ends](src/Axiotypic.CommandLine/README.md#how-a-run-ends).
+
+### Names that were null
+
+A default `ProgressStep` now has an empty `Name`, not null. It equals a step with an empty name and the same counts. A step
+made with a null name has an empty one too.
+
+`ProcessStartException` and `ProgramNotFoundException` now refuse a null or empty program with an `ArgumentException` for
+`program`. This matters only if you create them yourself, for example in a test.
+
+### Deeply nested alternatives
+
+Text output no longer overflows the stack when a `RawBlock` holds another in its alternative many thousands of times.
 
 ### Cancellation while standard error blocks
 

@@ -40,6 +40,25 @@ public class GalleryTests
     }
 
     [Fact]
+    public void EqualUnits()
+    {
+        double[] east = [0, 3, 11];
+        double[] north = [0, 4, -2];
+        var panel = Plots.Line(east, north).Add(Mark.Points(Column.Copy(east), Column.Copy(north)))
+            .WithX(Axis.Linear().WithTitle("East (km)")).WithY(Axis.Linear().WithTitle("North (km)")).WithEqualUnits();
+        var figure = Figure.Single(panel).WithTitle("Two legs of a route");
+
+        Compare("equal-units", figure, Gallery.equalUnits());
+
+        // The legs are 5 and 10 kilometers long.
+        var place = Assert.Single(figure.Layout(TestContext.Current.CancellationToken).Panels);
+        var lengths = Enumerable.Range(0, 2).Select(i => Math.Sqrt(
+            Math.Pow(place.X!.ToPosition(east[i + 1]) - place.X.ToPosition(east[i]), 2)
+            + Math.Pow(place.Y!.ToPosition(north[i + 1]) - place.Y.ToPosition(north[i]), 2))).ToArray();
+        Assert.Equal(2, lengths[1] / lengths[0], 1e-12);
+    }
+
+    [Fact]
     public void BoxPlots()
     {
         string[] routes = ["North", "South", "North", "South", "North", "South", "North", "South", "North"];
@@ -199,6 +218,28 @@ public class GalleryTests
 
         Compare("density", figure, Gallery.density());
         Assert.Contains("Model (sampled function), 9 samples, 0 nonfinite.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Contours()
+    {
+        (double X, double Y)[] observations = [(-1, -1), (0, 1), (1, 0)];
+        // The root mean squared error of a line.
+        double Error(double slope, double intercept) =>
+            Math.Sqrt(observations.Average(point => Square(point.Y - intercept - (slope * point.X))));
+        static double Square(double value) => value * value;
+
+        var errors = Mark.Contours(Error, new(-2, 3), new(-2, 2), 41, 33, [1, 1.5, 2, 2.5]).WithKey("error").WithTitle("Error");
+        var panel = Panel.Create(errors)
+            .WithX(Axis.Linear().WithTitle("Slope")).WithY(Axis.Linear().WithTitle("Intercept"));
+        var figure = Figure.Single(panel).WithTitle("Error of a line by slope and intercept");
+
+        var (layout, _) = Compare("contours", figure, Gallery.contours());
+        Assert.Empty(layout.Diagnostics);
+        Assert.Contains(
+            "Error (lines of equal value), levels 1, 1.5, 2, 2.5, 1353 grid positions, 0 missing. "
+                + "Lowest value 0.7071 at Slope 0.5 and Intercept 0.",
+            figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]

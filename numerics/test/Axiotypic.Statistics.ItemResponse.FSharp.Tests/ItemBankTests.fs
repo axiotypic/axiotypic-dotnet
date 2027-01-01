@@ -6,6 +6,7 @@ module Axiotypic.Statistics.ItemResponse.FSharp.Tests.ItemBankTests
 
 open System
 open System.Collections.Generic
+open System.IO
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.ItemResponse
 open Xunit
@@ -72,6 +73,99 @@ let ``simulated answers can be fitted`` () =
     Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", text)
 
 [<Fact>]
+let ``the items of a fit can be checked`` () =
+    let rows = bank.Simulate(people = 2_000, seed = 42UL).ToDataFrame()
+    let asked = rows.Column<string> "item"
+
+    // One child in five says yes to this word without knowing it.
+    let said =
+        rows.Column<int> "answer"
+        |> Seq.mapi (fun row answer -> if asked[row] = "think" && row / words.Length % 5 = 0 then 1 else answer)
+        |> Array.ofSeq
+
+    let guesses = ItemResponses.Create(rows.Column<string> "person", asked, Series.Create said)
+    let fit = ItemResponseModel.Fit(guesses, ItemModel.TwoParameter).GetFitOrThrow()
+
+    let doubtful =
+        [
+            for check in fit.CheckItems guesses do
+                if check.PValue < 0.05 then string check
+        ]
+
+    Assert.Equal<string>([ "think: a gap of 0.066, with a p-value of 2.5E-05" ], doubtful)
+
+[<Fact>]
+let ``the pairs of items of a fit can be checked`` () =
+    let rows = bank.Simulate(people = 1_000, seed = 42UL).ToDataFrame()
+    let asked = rows.Column<string> "item"
+    let ticks = rows.Column<int> "answer" |> Array.ofSeq
+
+    // One parent in four gives "dog" the answer to the word before it.
+    let copied =
+        ticks
+        |> Array.mapi (fun row tick ->
+            if asked[row] = "dog" && row / words.Length % 4 = 0 then ticks[row - 1] else tick)
+
+    let lists = ItemResponses.Create(rows.Column<string> "person", asked, Series.Create copied)
+    let fit = ItemResponseModel.Fit(lists, ItemModel.TwoParameter).GetFitOrThrow()
+
+    let alike =
+        [
+            for pair in fit.CheckPairs lists do
+                if pair.PValue < 0.001 then string pair
+        ]
+
+    Assert.Equal<string>(
+        [
+            "ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09"
+            "ball and milk: an extra correlation of -0.12, with a p-value of 0.00065"
+        ],
+        alike
+    )
+
+[<Fact>]
+let ``the shape of ability can be checked`` () =
+    let twoAges = AbilityPrior.Mixture([| 0.3; 0.7 |], [| 1.4; -0.6 |], [| 0.4; 0.4 |])
+
+    let getWrongCurves (answers: ItemResponses) =
+        let fit = ItemResponseModel.Fit(answers, ItemModel.TwoParameter).GetFitOrThrow()
+
+        [
+            for check in fit.CheckAbility answers do
+                if check.PValue < 0.05 then string check
+        ]
+
+    Assert.Empty(getWrongCurves (bank.Simulate(people = 1_000, seed = 42UL)))
+
+    Assert.Equal<string>(
+        [ "everyone: a gap of 0.128, with a p-value of 8.9E-06" ],
+        getWrongCurves (bank.WithPrior(twoAges).Simulate(people = 1_000, seed = 42UL))
+    )
+
+[<Fact>]
+let ``a bank can be saved to a file and loaded`` () =
+    let save (path: string) (bank: ItemBank) =
+        use file = File.Create path
+        bank.Save file
+
+    let load (path: string) =
+        use file = File.OpenRead path
+        ItemBank.Load file
+
+    let path = Path.GetTempFileName()
+
+    try
+        save path bank
+        let loaded = load path
+
+        let score (bank: ItemBank) = bank.ScorePerson([| "milk"; "jump"; "think" |], [| 1; 1; 0 |])
+
+        Assert.Equal((score bank).Value, (score loaded).Value)
+        Assert.Equal((score bank).StandardError, (score loaded).StandardError)
+    finally
+        File.Delete path
+
+[<Fact>]
 let ``a fit can give each group its own curve`` () =
     let simulate (age: string) average (range: string array) seed =
         let isAsked = words |> Array.map (fun word -> Array.contains word range)
@@ -102,6 +196,14 @@ let ``a fit can give each group its own curve`` () =
         | _ -> ""
 
     Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", text)
+
+[<Fact>]
+let ``a fit can estimate the shape of ability`` () =
+    let sample = bank.Simulate(people = 1_000, seed = 42UL)
+
+    match ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated) with
+    | :? ItemFitResult.Failure as failure -> Assert.Equal(ItemFitError.UnresolvedShape, failure.Error)
+    | _ -> Assert.Fail "Eight items do not settle the shape."
 
 [<Fact>]
 let ``answers that give no fit name the reason`` () =

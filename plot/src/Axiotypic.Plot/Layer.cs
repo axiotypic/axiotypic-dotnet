@@ -46,6 +46,10 @@ public sealed class Layer
 
     /// <summary>Returns a layer with this title and the same data.</summary>
     /// <param name="title">The text that describes the layer to a reader. It can change without changing the key.</param>
+    /// <remarks>
+    /// A layer with a title is a series. It has an entry in the legend, and its place among the series chooses its marker, dashes
+    /// and fill pattern. A layer without one is drawn with discs, solid lines and plain fills, unless the caller sets them.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Layer WithTitle(string title)
     {
@@ -55,8 +59,8 @@ public sealed class Layer
 
     /// <summary>Returns a layer with this stroke or fill color in both themes.</summary>
     /// <param name="color">
-    /// An sRGB color with straight alpha. By default the theme chooses a series color, or the color of the axes for a rule without
-    /// a title.
+    /// An sRGB color with straight alpha. By default the theme chooses a series color, or the color of the axes for text and for a
+    /// rule without a title.
     /// </param>
     public Layer WithColor(Rgba32 color) => WithStyle(Style with { Color = (color.R, color.G, color.B, color.A) });
 
@@ -73,7 +77,7 @@ public sealed class Layer
         return WithStyle(Style with { Opacity = opacity });
     }
 
-    /// <summary>Sets the stroke width of a line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule.</summary>
+    /// <summary>Sets the stroke width of a line, step line, fitted line, sampled function, contour, empirical distribution, range, box plot or rule.</summary>
     /// <param name="width">The width in logical units, greater than 0 and at most 8. The default is 2.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is outside this range or not finite.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>
@@ -93,10 +97,10 @@ public sealed class Layer
         return WithStyle(Style with { LineWidth = width });
     }
 
-    /// <summary>Sets the dashes of a line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule.</summary>
+    /// <summary>Sets the dashes of a line, step line, fitted line, sampled function, contour, empirical distribution, range, box plot or rule.</summary>
     /// <param name="dashes">
-    /// The dashes, or <see cref="LineDashes.Solid"/> for none. By default the place of the series chooses them, and a rule without a
-    /// title is solid. The caps of a range and the crossbars of a box plot are always solid.
+    /// The dashes, or <see cref="LineDashes.Solid"/> for none. By default the place of the series chooses them, and a layer without
+    /// a title is solid. The caps of a range and the crossbars of a box plot are always solid.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="dashes"/> is unknown.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>
@@ -116,7 +120,7 @@ public sealed class Layer
     }
 
     /// <summary>Sets the shape of points, residuals, the points of a Q–Q plot or the outliers of a box plot.</summary>
-    /// <param name="shape">The shape. By default the place of the series chooses it.</param>
+    /// <param name="shape">The shape. By default the place of the series chooses it, and a layer without a title has discs.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="shape"/> is unknown.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable marker.</exception>
     public Layer WithMarker(MarkerShape shape)
@@ -151,7 +155,8 @@ public sealed class Layer
 
     /// <summary>Sets the pattern over bars, counts, the bins of a histogram or rectangles.</summary>
     /// <param name="pattern">
-    /// The pattern, or <see cref="FillPattern.Plain"/> for none. By default the place of the series chooses it.
+    /// The pattern, or <see cref="FillPattern.Plain"/> for none. By default the place of the series chooses it, and a layer without
+    /// a title is plain.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pattern"/> is unknown.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable fill pattern.</exception>
@@ -168,6 +173,36 @@ public sealed class Layer
         }
 
         return WithStyle(Style with { Pattern = pattern });
+    }
+
+    /// <summary>Sets where the labels of a text layer sit around their positions.</summary>
+    /// <param name="placement">The side of the position, as seen on the page. The default is above it.</param>
+    /// <param name="distance">
+    /// The distance in logical units from the position to the nearest edge of the text, not less than 0. The default is 6. The height
+    /// of the text includes the room that its font keeps above and below the letters. A centered label ignores the distance.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="placement"/> is unknown, or <paramref name="distance"/> is negative or not finite.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The layer has no text.</exception>
+    public Layer WithTextPlacement(TextPlacement placement, double distance = FigureLayout.DefaultTextDistance)
+    {
+        if (!Enum.IsDefined(placement))
+        {
+            throw new ArgumentOutOfRangeException(nameof(placement), placement, "Choose a known placement.");
+        }
+
+        if (!double.IsFinite(distance) || distance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(distance), distance, "Use a finite distance of at least 0.");
+        }
+
+        if (!Data.IsText)
+        {
+            throw new InvalidOperationException("This layer has no text to place.");
+        }
+
+        return WithStyle(Style with { TextPlacement = placement, TextDistance = distance });
     }
 
     /// <summary>Returns a layer with this key and the same data.</summary>
@@ -238,6 +273,11 @@ internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Col
     public LineDashes? Dashes { get; init; }
 
     public FillPattern? Pattern { get; init; }
+
+    public TextPlacement? TextPlacement { get; init; }
+
+    /// <summary>Gets the distance from a position to its label, or null for the default.</summary>
+    public double? TextDistance { get; init; }
 
     /// <summary>Returns the choices that must agree in every layer of a legend entry, whatever its mark can use.</summary>
     /// <remarks>This is not a property, because the text of a record includes each of its properties and would never end.</remarks>

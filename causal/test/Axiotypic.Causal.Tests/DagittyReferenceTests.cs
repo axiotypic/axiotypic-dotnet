@@ -16,14 +16,14 @@ public sealed class DagittyReferenceTests
         {
             if (item.Line != 0)
             {
-                var fault = Assert.Throws<DagittyFormatException>(() => Dagitty.Read(item.Text));
+                var fault = DagittyParseTests.FailEveryWay(item.Text);
                 Assert.Equal((item.Line, item.Column), (fault.Line, fault.Column));
                 continue;
             }
 
-            var result = Dagitty.Read(item.Text);
+            var result = DagittyParseTests.ReadEveryWay(item.Text);
             Check(result);
-            Check(Dagitty.Read(result.Write()));
+            Check(DagittyParseTests.ReadEveryWay(result.Write()));
 
             void Check(Dagitty document)
             {
@@ -36,7 +36,7 @@ public sealed class DagittyReferenceTests
                 Assert.Equal(item.Positions.Count, document.Positions.Count);
                 foreach (var position in item.Positions)
                 {
-                    var variable = graph.Variables.Single(v => v.Id == position.Id);
+                    var variable = graph.GetVariable(position.Id);
                     Assert.Equal((position.X, position.Y), document.Positions[variable]);
                 }
 

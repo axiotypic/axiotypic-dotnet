@@ -65,7 +65,15 @@ public sealed class DagDiagram
     }
 
     /// <summary>Emphasizes one open trail with thicker arrows. Each arrow still points from cause to effect.</summary>
-    /// <exception cref="ArgumentException">A variable or edge of the trail is absent from this graph.</exception>
+    /// <remarks>
+    /// The trail replaces the path, the decision and the adjusted variables of an earlier highlight. The diagram keeps its
+    /// treatment and outcome, and any arrows that an adjustment view or intervention hides. If the trail or a route that opens
+    /// it uses a hidden arrow, the summary says that the trail belongs to the original graph. To start again without a view,
+    /// highlight the trail on a new diagram.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// A variable or edge of the trail, or of a route that opens one of its colliders, is absent from this graph.
+    /// </exception>
     public DagDiagram Highlight(OpenTrail trail)
     {
         ArgumentNullException.ThrowIfNull(trail);
@@ -86,12 +94,31 @@ public sealed class DagDiagram
             }
         }
 
-        return new(_layout, _labels, new() { Path = path });
+        // A trail from a later graph can have the same arrows here, but open through one that this graph lacks.
+        foreach (var collider in trail.Colliders)
+        {
+            var route = trail.OpeningRoute(collider);
+            for (int i = 1; i < route.Count; i++)
+            {
+                if (!_layout.Graph.Children(route[i - 1]).Contains(route[i]))
+                {
+                    throw new ArgumentException("The trail opens through an edge outside this graph.", nameof(trail));
+                }
+            }
+        }
+
+        return new(_layout, _labels, new DiagramView { Path = path, Trail = trail }.Over(_view));
     }
 
     /// <summary>Labels the endpoints, outlines the candidate set twice and highlights the first reported open trail,
     /// or the first directed path if there is no open trail.</summary>
-    /// <exception cref="ArgumentException">The report belongs to a different graph snapshot.</exception>
+    /// <remarks>
+    /// The report replaces an earlier highlight, and keeps the arrows that an adjustment view or intervention hides. An
+    /// intervention accepts a report about the same treatment. An adjustment view needs the same outcome too.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The report belongs to a different graph snapshot, or its question does not fit the view that hides arrows.
+    /// </exception>
     public DagDiagram Highlight(AdjustmentCheck report)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -99,8 +126,13 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows the adjustment decision and just the path of the selected diagnostic, if it has one.</summary>
+    /// <remarks>
+    /// Hidden arrows stay, as they do without a diagnostic. An intervention accepts a report about the same treatment. An
+    /// adjustment view needs the same outcome too.
+    /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The report belongs to a different graph snapshot, or the diagnostic to a different report.
+    /// The report belongs to a different graph snapshot, its question does not fit the view that hides arrows, or the
+    /// diagnostic belongs to a different report.
     /// </exception>
     public DagDiagram Highlight(AdjustmentCheck report, AdjustmentDiagnostic diagnostic)
     {
@@ -116,7 +148,14 @@ public sealed class DagDiagram
 
     /// <summary>Shows a model decision. For an outcome model, marks the actual adjustment predictors and highlights
     /// the first reported open trail, falling back to the first directed path.</summary>
-    /// <exception cref="ArgumentException">The report belongs to a different graph snapshot.</exception>
+    /// <remarks>
+    /// The report replaces an earlier highlight, and keeps the arrows that an adjustment view or intervention hides. An
+    /// intervention accepts a report about the same treatment. An adjustment view needs the same outcome too. The report of a
+    /// mechanism has neither, so it fits every view.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The report belongs to a different graph snapshot, or its question does not fit the view that hides arrows.
+    /// </exception>
     public DagDiagram Highlight(ModelCheck report)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -124,8 +163,13 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows the model decision and just the path of the selected diagnostic, if it has one.</summary>
+    /// <remarks>
+    /// Hidden arrows stay, as they do without a diagnostic. An intervention accepts a report about the same treatment. An
+    /// adjustment view needs the same outcome too. The report of a mechanism fits every view.
+    /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The report belongs to a different graph snapshot, or the diagnostic to a different report.
+    /// The report belongs to a different graph snapshot, its question does not fit the view that hides arrows, or the
+    /// diagnostic belongs to a different report.
     /// </exception>
     public DagDiagram Highlight(ModelCheck report, ModelDiagnostic diagnostic)
     {
@@ -146,15 +190,20 @@ public sealed class DagDiagram
             throw new ArgumentException("The report belongs to another graph.", nameof(report));
         }
 
-        if (_view.Treatment == report.Treatment && (_view.Outcome is null || _view.Outcome == report.Outcome))
+        if (_view.Caption is not null && report.Treatment is not null
+            && (_view.Treatment != report.Treatment || (_view.IsAdjustmentView && _view.Outcome != report.Outcome)))
         {
-            report = report with { Hidden = _view.Hidden, Caption = _view.Caption };
+            throw new ArgumentException("The report is about another question than the view that hides arrows. Highlight it on a diagram without that view.", nameof(report));
         }
 
-        return new(_layout, _labels, report);
+        return new(_layout, _labels, report.Over(_view));
     }
 
     /// <summary>Hides the first arrow on each directed path from the question's treatment to its outcome.</summary>
+    /// <remarks>
+    /// This replaces an intervention or another adjustment view. It keeps a highlight, unless that is the report of another
+    /// question.
+    /// </remarks>
     /// <exception cref="ArgumentException">The question belongs to a different graph snapshot.</exception>
     public DagDiagram AdjustmentView(TotalEffectQuestion question)
     {
@@ -164,9 +213,7 @@ public sealed class DagDiagram
             throw new ArgumentException("The question belongs to another graph.", nameof(question));
         }
 
-        var view = _view.Treatment == question.Treatment && _view.Outcome == question.Outcome
-            ? _view : new DiagramView { Treatment = question.Treatment, Outcome = question.Outcome };
-        return new DagDiagram(_layout, _labels, view).AdjustmentView();
+        return new DagDiagram(_layout, _labels, _view.For(question.Treatment, question.Outcome)).AdjustmentView();
     }
 
     /// <summary>Shows the adjustment view for the highlighted total effect, keeping its decision and path.</summary>
@@ -184,11 +231,16 @@ public sealed class DagDiagram
         return new(_layout, _labels, _view with
         {
             Caption = "Adjustment check hides the first arrow on each causal path.",
+            IsAdjustmentView = true,
             Hidden = [.. graph.Children(treatment).Where(reachesOutcome.Contains).Select(child => (treatment, child))],
         });
     }
 
     /// <summary>Shows a fixed treatment value and hides every arrow into the treatment, including latent causes.</summary>
+    /// <remarks>
+    /// This replaces an adjustment view or another intervention. It keeps a highlight, unless that is the report of a question
+    /// about another treatment.
+    /// </remarks>
     /// <exception cref="ArgumentException">The treatment belongs to a different graph snapshot.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
     /// <exception cref="ArgumentNullException">The treatment is null.</exception>
@@ -211,9 +263,9 @@ public sealed class DagDiagram
             throw new ArgumentOutOfRangeException(nameof(value), "The intervention value must be finite.");
         }
 
-        var view = _view.Treatment == treatment ? _view : new DiagramView { Treatment = treatment };
-        return new(_layout, _labels, view with
+        return new(_layout, _labels, _view.For(treatment, null) with
         {
+            IsAdjustmentView = false,
             Caption = FormattableString.Invariant($"Intervention at {value} hides arrows into the treatment."),
             Hidden = [.. parents.Select(parent => (parent, treatment))],
         });

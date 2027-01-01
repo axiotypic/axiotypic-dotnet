@@ -13,6 +13,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `CheckHunters.cs` and `count_mixtures.py --hunters` | No file | Check the [published hunter counts](#published-hunter-counts) in `hunters.csv` and compare two posterior means with Table 13.6. |
 | `best_fit.py` | `best_fit.json` | [Best-fit estimates](#best-fit-estimates) of two models with their standard errors, at 40 digits. [`FindBestFitTests`](../FindBestFitTests.cs) reads them. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
+| `stan_gradients.py` | `stan_gradients.json` | Log densities and [gradients from Stan](#gradients-from-stan) for the nine published posteriors at fixed points. [`PublishedGradientTests`](../PublishedGradientTests.cs) reads them. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
 | `group_average.py` | `group_average.json` | [Averages over a group effect](#averages-over-a-group-effect), by numerical integration at 25 digits. [`GroupAverageTests`](../GroupAverageTests.cs) reads them. |
@@ -24,6 +25,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `batch_studies.py` | `batch_studies.json` | [Batch studies](#batch-studies): how often a planned study claims that one process is better. [`BatchStudiesTests`](../BatchStudiesTests.cs) reads them. |
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
+| `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
@@ -179,6 +181,7 @@ uv run --locked multivariate_normal.py
 uv run --locked negative_binomial_posterior.py
 uv run --locked count_mixtures.py
 uv run --locked published_posteriors.py
+uv run --locked --group stan stan_gradients.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked --group arviz precision.py
@@ -190,6 +193,7 @@ uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 uv run --locked batch_studies.py
 uv run --locked probability_priors.py
+uv run --locked prior_scales.py
 uv run --locked best_fit.py
 ```
 
@@ -638,6 +642,46 @@ the data that the models use.
 For `kidiq`, `radon_mn`, `wells_data` and `nes_logit_data`, posteriordb cites Gelman and Hill, *Data Analysis Using
 Regression and Multilevel/Hierarchical Models*.
 
+## Gradients from Stan
+
+The script evaluates Stan's own version of each published posterior at ten fixed points. It reads the Stan programs and
+the data from the posteriordb commit above. [BridgeStan](https://roualdes.us/bridgestan/latest/) compiles each program
+into a library that Python can call. The file records the versions of BridgeStan and Stan, the compiler and its options.
+
+You need `make` and a C++ compiler, but not Microsoft's, which
+[BridgeStan does not support](https://roualdes.us/bridgestan/latest/getting-started.html). The first run downloads the
+source code of BridgeStan and Stan into `~/.bridgestan`. To use another copy, set the environment variable `BRIDGESTAN`
+to its directory.
+
+For each point, the file holds these values:
+
+- **`positions`** are unconstrained coordinates in the order of `coordinates`. The first five are near the posterior,
+  and the other five are random. Near the posterior, each parameter that the model samples and the reference summarizes
+  lies within one posterior standard deviation of its reference mean. The references do not summarize `theta_trans` and
+  `f_tilde`, which have standard normal priors, so the script draws those within 1 of zero. The parameters `theta` and
+  `f` are calculated from them, and can lie far from their own means.
+- **`logDensities`** and **`gradients`** include every constant in Stan's density and the change of variables for each
+  bounded parameter.
+- **`values`** are the parameters in the order of `parameters`. The tests use them to check that a coordinate means the
+  same in both programs.
+
+Run the check from this directory:
+
+```shell
+uv run --locked --group stan stan_gradients.py --check
+```
+
+This compares the file with new results and writes nothing. The versions of BridgeStan and Stan must match, and so must
+the posteriordb commit, the seed and the number of points near the posterior. Every number must be finite. The numbers
+can differ by 1e-9 of the largest one at the same point, or of 1 if that is larger, because another compiler or processor
+can round differently.
+
+The comparison has its own tests, which CI runs. They need neither a compiler nor a copy of Stan:
+
+```shell
+uv run --locked --group stan python -m unittest
+```
+
 ## NIST posteriors
 
 The script downloads the six [MCMC datasets](https://www.itl.nist.gov/div898/strd/mcmc/mcmc.html) of NIST, such as
@@ -1011,6 +1055,23 @@ At each index add half the current weight and (previous − next)/24 to the mass
 by bisecting a monotone four-node cubic for 50 steps. The main results must round to the published nine digits.
 Use the larger absolute shift from the two other grids for each target. Require shifts below 1e-10 for means,
 0.0000071 for probabilities and 0.000054 for endpoints. These sensitivities are empirical.
+
+### Other prior scales
+
+`prior_scales.py` fits the original study with coefficient priors of standard deviation 0.5, 1, 2 and 4, for the
+[sample with four priors](../../../samples/PriorScales/README.md). It uses NumPy and SciPy and takes about 15 seconds. It
+also gives the mean for the prior at the powers 0.99 and 1.01, which `BayesianLogitResult.Sensitivity` must predict from
+the draws. A normal density with standard deviation 1 raised to the power p is one with standard deviation 1/√p, up to a
+constant.
+
+The line of each group has an intercept a at age 10 and a slope b. The lines of B and C are that of A plus differences with
+the same priors. On a grid of a and b, convolve the likelihood of C with the prior of a difference. Multiply by the prior
+and the likelihood of A. Correlate the result with the likelihood of B to get the density of the difference (Δa, Δb), and
+multiply by its prior. Add up the mass along Δa + 2Δb. The step is 0.03 for a and half of that for b, with a within ±15.
+Invert the same corrected cumulative sum as above for the limits, with a monotone cubic.
+
+The script stops if a step of 0.06 or a range of ±18 moves any value by more than 1e-4, or if a standard deviation of 1
+does not give the values in `replication.csv` within 1e-4.
 
 ### Check sampling separately
 

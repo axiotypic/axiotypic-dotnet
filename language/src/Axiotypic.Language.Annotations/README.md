@@ -34,6 +34,9 @@ its parent by the one-based word index. Zero marks the root. Use `sentence.ToStr
 In JSON, a token can have no words. The reader ignores the token's `id`. The writer derives it from the word indexes
 and uses `1` for a token without words. CoNLL-U requires at least one word per token.
 
+The JSON converters throw `InvalidOperationException` for a tag, `TokenText` or `TokenIndex` that is `default`, because
+they could not read it back. For a missing value, use a nullable property, such as `Word.Relation`.
+
 ## Which collections can change
 
 `Sentence.Tokens`, `Token.Words` and the values of a feature or attribute are snapshots. To change the tokens, make a

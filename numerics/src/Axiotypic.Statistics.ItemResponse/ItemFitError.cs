@@ -39,4 +39,9 @@ public enum ItemFitError
     /// make a group look as if all its people had the same ability.
     /// </summary>
     UnresolvedGroup = 5,
+
+    /// <summary>
+    /// The answers do not settle the shape of ability. Use <see cref="AbilityShape.Normal"/>, or ask more items.
+    /// </summary>
+    UnresolvedShape = 6,
 }

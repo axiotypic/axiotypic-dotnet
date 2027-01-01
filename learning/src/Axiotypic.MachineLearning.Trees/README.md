@@ -7,7 +7,8 @@ can also [predict how likely a yes-or-no outcome is](#predict-a-yes-or-no-outcom
 
 The Trees API is in development. For these examples, reference
 [`Axiotypic.MachineLearning.Trees.csproj`](Axiotypic.MachineLearning.Trees.csproj) from a .NET 11 C# or F# project.
-Each example starts afresh except the first TreeSHAP example, which continues the two-tree regression example.
+Each example starts afresh except two. The first TreeSHAP example continues the two-tree regression example, and the
+example that corrects probabilities continues the one that checks the defaults.
 In a feature matrix of shape `[N, P]`, each of the `N` rows is an observation and each of the `P` columns is an
 input called a feature. The target is the value to predict. Supply one target per training row.
 
@@ -222,8 +223,10 @@ let predictions = model.Predict x // 1.25, 1.25, 8.75, 8.75
 ```
 
 The limits and penalties of `RegressionTree` apply to each tree. The defaults allow a leaf with one row, which follows
-noise closely. For real data, raise `minRowsPerLeaf` and compare settings by cross-validation. The bins come from all
-the training rows, once per fit.
+noise closely. With few rows or a weak pattern, the defaults can do worse than predicting the training mean for every
+row. For real data, raise `minRowsPerLeaf` and compare settings by cross-validation, with `Regressors.Mean()` in the
+list. A [classifier needs the same check](#check-the-defaults-on-a-small-data-set). The bins come from all the training
+rows, once per fit.
 
 ### Choose a loss
 
@@ -493,6 +496,119 @@ let predicted = model.PredictLabels x            // 0, 0, 1, 1
 The classifier also takes missing values, samples of rows and columns, and row weights, as in regression. It cannot yet
 be saved or explained with TreeSHAP.
 
+### Check the defaults on a small data set
+
+**The defaults can do worse than ignoring the features.** They allow 31 leaves per tree and a leaf with one row. With
+few rows, the trees then follow noise and give probabilities too close to 0 or 1. Log loss punishes that heavily.
+
+This table gives the mean log loss on test rows from a
+[trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1510). Lower is better. The simulated data have 5% positive
+rows. The other data are [UCI Bank Marketing](https://archive.ics.uci.edu/dataset/222/bank+marketing), with 11.7%.
+
+| Model | Simulated, 1,000 rows | Simulated, 10,000 rows | Bank, 1,000 rows | Bank, 10,000 rows |
+| --- | ---: | ---: | ---: | ---: |
+| The training share for every row | 0.200 | 0.201 | 0.357 | 0.357 |
+| `BoostedTrees()` with the defaults | 0.409 | 0.180 | 0.453 | 0.296 |
+| Settings chosen by log loss | 0.176 | 0.159 | 0.313 | 0.288 |
+
+So compare a few settings by log loss, and put `Classifiers.PositiveShare()` in the list. It ignores the features. If it
+wins, do not use any of these trees. Here most of the last 20 of 60 rows are positive, but one label in six goes against
+the pattern.
+
+```csharp
+using System.Linq;
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Trees;
+
+Tensor<double> Column(double[] values) => Tensor.Create(values, [values.Length, 1]);
+var x = Column([.. Enumerable.Range(1, 60).Select(i => (double)i)]);
+double[] labels = [.. Enumerable.Range(1, 60).Select(i => (i > 40) != (i % 6 == 0) ? 1.0 : 0.0)];
+
+var small = TreeRegressors.RegressionTree(maxLeaves: 2, minRowsPerLeaf: 5);
+IBinaryClassifier<IBinaryClassificationModel>[] plans =
+    [Classifiers.PositiveShare(), TreeClassifiers.BoostedTrees(), TreeClassifiers.BoostedTrees(trees: 20, tree: small)];
+var logLoss = new ValidationScores(ValidationScore.LogLoss);
+var folds = Splits.StratifiedKFold(5, labels);
+var options = new FitOptions { Seed = 1 };
+var search = Validation.SelectBest(logLoss, plans, x, labels, folds, options);
+var losses = search.Scores.Select(score => score.PooledScore); // 0.659, 2.551, 0.515
+var best = search.BestIndex;                                   // 2, the small trees
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Trees
+
+let column (values: double[]) =
+    Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint values.Length; 1n |]))
+
+let x = column [| 1. .. 60. |]
+let labels = [| for i in 1..60 -> if (i > 40) <> (i % 6 = 0) then 1. else 0. |]
+
+let asPlan<'Model when 'Model: not struct and 'Model :> IBinaryClassificationModel> (plan: IBinaryClassifier<'Model>) =
+    plan :?> IBinaryClassifier<IBinaryClassificationModel>
+
+let small = TreeRegressors.RegressionTree(maxLeaves = 2, minRowsPerLeaf = 5)
+let plans =
+    [ asPlan (Classifiers.PositiveShare())
+      asPlan (TreeClassifiers.BoostedTrees())
+      asPlan (TreeClassifiers.BoostedTrees(trees = 20, tree = small)) ]
+
+let logLoss = ValidationScores(ValidationScore.LogLoss)
+let folds = Splits.StratifiedKFold(5, labels)
+let options = FitOptions(Seed = 1UL)
+let search = Validation.SelectBest(logLoss, plans, x, labels, folds, options)
+let losses = [ for score in search.Scores -> score.PooledScore ] // 0.659, 2.551, 0.515
+let best = search.BestIndex                                      // 2, the small trees
+```
+
+### Fit a single tree to labels
+
+A regression tree on labels 0 and 1 is already a classification tree. Each leaf predicts its share of positive rows, and
+the cuts are those of the usual Gini criterion. A pure leaf then gives a probability of exactly 0 or 1. The log loss is
+infinite if such a leaf is wrong once.
+
+To avoid that, fit one boosted regression tree with a learning rate of 1 and set `l2Penalty` to a positive number m. A
+leaf with k positives in n rows then predicts (k + m × p) / (n + m), where p is the share of positives in the training
+rows. It is as if each leaf had m more rows with the overall share. Here p is 0.5 and m is 1, so the right leaf predicts
+(2 + 0.5) / (2 + 1).
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning.Trees;
+
+var x = Tensor.Create<double>([1, 2, 3, 4], [4, 1]);
+double[] labels = [0, 0, 1, 1];
+var shares = TreeRegressors.RegressionTree(maxLeaves: 2).Fit(x, labels).Predict(x); // 0, 0, 1, 1
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2, l2Penalty: 1);
+var plan = TreeRegressors.BoostedTrees(trees: 1, learningRate: 1, tree: tree);
+var smoothed = plan.Fit(x, labels).Predict(x); // 0.167, 0.167, 0.833, 0.833
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning.Trees
+
+let x = Tensor.Create([| 1.; 2.; 3.; 4. |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let labels = [| 0.; 0.; 1.; 1. |]
+let shares = TreeRegressors.RegressionTree(maxLeaves = 2).Fit(x, labels).Predict x // 0, 0, 1, 1
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2, l2Penalty = 1.)
+let plan = TreeRegressors.BoostedTrees(trees = 1, learningRate = 1., tree = tree)
+let smoothed = plan.Fit(x, labels).Predict x // 0.167, 0.167, 0.833, 0.833
+```
+
+- **Use labels 0 and 1.** Labels such as 1 and 2 also fit without an error, but the predictions are then not
+  probabilities.
+- **Boost once, with a rate of 1.** The same penalty on `RegressionTree` alone moves each share toward 0 and not toward
+  p.
+- **Row weights** work with the boosted plan. `RegressionTree` alone does not accept them.
+- **`TreeClassifiers.BoostedTrees` with one tree is different.** It does not predict shares. On these rows it gives
+  0.119 and 0.881, as in the [first example](#predict-a-yes-or-no-outcome).
+
 ### Limit the trees for a rare outcome
 
 For a numeric split, a leaf moves the log odds by the learning rate times `S / (C + l2Penalty)`. For each row, let `p`
@@ -638,6 +754,126 @@ Suppose one of 100 equally weighted rows is positive. The starting odds triple f
 starting probability of `3 / 102`, about 0.029. Subtracting `ln(3)` from the starting score undoes that shift. It cannot
 undo changes in the trees themselves. Check probabilities on independent rows representative of the population. Among
 rows assigned a probability near 0.1, about one in ten should be positive.
+
+### Correct the probabilities
+
+**Try without `positiveWeight` first.** In the [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1510) above,
+trees chosen by log loss had better probabilities than weighted trees with a correction. They ranked the rows about as
+well. Subtracting `ln(positiveWeight)` from every score was not enough with 1,000 rows.
+
+If weighted trees do rank your rows better, correct their probabilities. Let s be the log odds from the trees. Fit a
+logistic regression of the label on s, which replaces s with a + b × s. Learn a and b from held-out predictions, where a
+model that did not train on a row predicts it. `Validation.SelectBest` keeps these predictions, also for a list with one
+plan.
+
+This example continues the [comparison above](#check-the-defaults-on-a-small-data-set). Tripling the positive rows moves
+the mean probability to 0.552, but only 0.367 of the rows are positive. The correction brings the mean back to 0.367.
+
+```csharp
+static double LogOdds(double p)
+{
+    p = Math.Clamp(p, 1e-12, 1 - 1e-12); // The log odds of exactly 0 or 1 are infinite
+    return Math.Log(p / (1 - p));
+}
+
+var weighted = TreeClassifiers.BoostedTrees(trees: 20, positiveWeight: 3, tree: small);
+var heldOut = Validation.SelectBest(logLoss, [weighted], x, labels, folds, options);
+var correction = Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(penalty: 1e-6))
+    .Fit(Column([.. heldOut.Predictions.Select(LogOdds)]), labels);
+var slope = correction.Model.Slopes[0]; // 1.173, and it must be positive
+
+var rows = Column([5, 55]);
+var before = heldOut.Model.PredictProbabilities(rows);                                    // 0.266, 0.880
+var after = correction.PredictProbabilities(Column(heldOut.Model.PredictLogOdds(rows))); // 0.127, 0.717
+```
+
+```fsharp
+let logOdds probability =
+    let p = Math.Clamp(probability, 1e-12, 1. - 1e-12) // The log odds of exactly 0 or 1 are infinite
+    log (p / (1. - p))
+
+let weighted = TreeClassifiers.BoostedTrees(trees = 20, positiveWeight = 3., tree = small)
+let heldOut = Validation.SelectBest(logLoss, [ asPlan weighted ], x, labels, folds, options)
+
+let correction =
+    Pipeline.Start(Transforms.Standardize()).Then(Classifiers.Logistic(penalty = 1e-6))
+        .Fit(column [| for p in heldOut.Predictions -> logOdds p |], labels)
+
+let slope = correction.Model.Slopes[0] // 1.173, and it must be positive
+
+let rows = column [| 5.; 55. |]
+let before = heldOut.Model.PredictProbabilities rows                                    // 0.266, 0.880
+let after = correction.PredictProbabilities(column (heldOut.Model.PredictLogOdds rows)) // 0.127, 0.717
+```
+
+- **Never fit the correction to predictions for the training rows.** The trees have seen those labels, so the correction
+  would trust them too much.
+- **Check the slope.** A negative slope reverses the ranking. In the trial this happened only with 300 rows.
+- **Keep `Standardize`.** Without it, the small penalty changed some probabilities by up to 0.012 in the trial.
+- **Keep groups together.** If several rows belong to one person, use folds that keep them on the same side.
+- **Score the result on other rows.** The held-out predictions were used to fit the correction, so they no longer give a
+  fair score.
+
+### Predict several classes
+
+These trees know only two labels. For more classes, `Classifiers.OneVersusRest` fits them
+[once for each class][one-versus-rest] and combines the probabilities.
+
+Here the outcome is "low" for the rows 1 to 20, "middle" up to 40 and "high" up to 60. Every sixth row goes against this
+pattern and has the next class instead. A single slope cannot single out the middle, but a tree can split twice.
+
+```csharp
+using Axiotypic.MachineLearning;
+
+string[] names = ["low", "middle", "high"];
+var bands = new ClassLabels(names);
+var position = Tensor.Create(Enumerable.Range(1, 60).Select(i => (double)i).ToArray(), [60, 1]);
+string[] observed = Enumerable.Range(1, 60).Select(i => names[((i - 1) / 20 + (i % 6 == 0 ? 1 : 0)) % 3]).ToArray();
+
+var threeLeaves = TreeRegressors.RegressionTree(maxLeaves: 3, minRowsPerLeaf: 5);
+var bandPlan = Classifiers.OneVersusRest(bands, TreeClassifiers.BoostedTrees(trees: 20, tree: threeLeaves));
+var bandModel = bandPlan.Fit(position, observed);
+var places = Tensor.Create<double>([10, 30], [2, 1]);
+var bandChances = bandModel.PredictProbabilities(places); // 0.775, 0.181, 0.044 and 0.065, 0.748, 0.187
+string[] likeliest = bandModel.PredictLabels(places);     // "low" and "middle"
+
+var measures = new ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy);
+var check = Validation.CrossValidate(measures, bandPlan, position, observed, Splits.StratifiedKFold(5, observed),
+    new FitOptions { Seed = 1 });
+double heldOutLoss = check.PooledScore;                      // 0.635
+double heldOutAccuracy = check.Metrics[1].PooledScore.Value; // 0.8
+```
+
+```fsharp
+open Axiotypic.MachineLearning
+
+let names = [| "low"; "middle"; "high" |]
+let bands = ClassLabels names
+let position = Tensor.Create([| 1. .. 60. |], ReadOnlySpan<nativeint>([| 60n; 1n |]))
+let observed = [| for i in 1..60 -> names[((i - 1) / 20 + (if i % 6 = 0 then 1 else 0)) % 3] |]
+
+let threeLeaves = TreeRegressors.RegressionTree(maxLeaves = 3, minRowsPerLeaf = 5)
+let bandPlan = Classifiers.OneVersusRest(bands, TreeClassifiers.BoostedTrees(trees = 20, tree = threeLeaves))
+let bandModel = bandPlan.Fit(position, observed)
+let places = Tensor.Create([| 10.; 30. |], ReadOnlySpan<nativeint>([| 2n; 1n |]))
+let bandChances = bandModel.PredictProbabilities places // 0.775, 0.181, 0.044 and 0.065, 0.748, 0.187
+let likeliest = bandModel.PredictLabels places          // "low" and "middle"
+
+let measures = ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy)
+let check =
+    Validation.CrossValidate(
+        measures, bandPlan, position, observed, Splits.StratifiedKFold(5, observed), FitOptions(Seed = 1UL))
+let heldOutLoss = check.PooledScore                      // 0.635
+let heldOutAccuracy = check.Metrics[1].PooledScore.Value // 0.8
+```
+
+On the same folds, logistic regression for several classes has a loss of 0.844 and an accuracy of 0.75. The share of
+each class has 1.100 and 0.35. This data set was made to suit trees, so the comparison says nothing about your data.
+
+Missing features, samples of rows and columns, and row weights work as for two labels. A plan that stops early works too.
+The model of each class then chooses its own number of trees.
+
+[one-versus-rest]: ../Axiotypic.MachineLearning/README.md#use-a-classifier-for-two-labels
 
 ## Explain a prediction with TreeSHAP
 

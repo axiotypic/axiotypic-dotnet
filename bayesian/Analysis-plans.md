@@ -59,7 +59,12 @@ to 2.49. The difference is simulation error.
 **A successful method can have draws that you should not use.** If the draws fail [their check](Convergence.md), the
 outcome is still `Succeeded` and has the estimates. Its detail `samplingCheck` is then `failed`, and `samplingProblems`
 says what was wrong. Look at `Check`, or at that detail in a saved record, before you use an estimate. The plan holds
-the limits of the check, which `NutsRecipe.Checks` sets, so that nobody can choose them after seeing the draws.
+the limits of the check, which `NutsRecipe.Checks` sets, so that nobody can choose them after seeing the draws. With
+`Chains = 1` the draws [cannot pass](Convergence.md#explore-with-one-chain), whatever the limits are.
+
+**An older record can say `passed` for one chain.** Up to version 0.27, the check passed such draws. Loading a record does
+not check them again. So look at the setting `chains` of the method in the plan of the record too. If it is 1, run the
+study again with at least two chains before you report the estimate.
 
 **One prior serves every coefficient, and this includes the intercept.** That is rarely what you know. The intercept is
 the log odds at the center of each number and the reference of each category. A slope is a change for each unit of its
@@ -93,7 +98,7 @@ Each effect has these details. A number that cannot be calculated is text that s
 | `probabilityPositive` | The share of the draws above zero |
 | `posteriorStandardDeviation` | How uncertain the quantity is, given the data and the prior |
 | `estimateSimulationError`, `lowerSimulationError`, `upperSimulationError`, `probabilitySimulationError` | The Monte Carlo standard error of each reported number. More draws make it smaller. |
-| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity |
+| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity. With one chain, `rHat` compares only its two halves. |
 | `impliedPriorMean`, `impliedPriorStandardDeviation` | What the prior says about the quantity before any data |
 
 ## Compare a study with its replication
@@ -162,7 +167,7 @@ If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two est
 | `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
 | `PlanChanged` | The two plans differ in something that can change this estimate or its meaning, such as the prior. |
 | `EstimateUnavailable` | The method gave no estimate for one of the studies. Its draws are then ignored. |
-| `EstimateNotComparable` | The draws of a study did not pass their check, its recorded estimate is not the one that they give, or the numbers are too large. |
+| `EstimateNotComparable` | The draws of a study did not pass their check or have only one chain, its recorded estimate is not the one that they give, or the numbers are too large. |
 | `StreamOverlap` | The two samplers have some of the same random numbers. Run the replication again with another seed. |
 | `StreamIdentityUnknown` | A plan does not name the random numbers of its method. |
 | `DrawsUnavailable` | You passed null for the draws of a study, or draws that are not those of its record. |
@@ -196,6 +201,10 @@ let small = BayesianLogit.Run(simpler.Bind(data, request), "nuts")
 let comparison = ModelComparison.Compare(small.LogLikelihood().Loo(), full.LogLikelihood().Loo())
 printfn $"{comparison}"
 ```
+
+To record why you tried the second model, bind it with the request that
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) makes from the first
+record.
 
 `LogLikelihood` gives one term for each row, with the row keys of the study. A positive difference favors the second
 score. In this example the difference is -2.2, with a standard error of 0.6, so the smaller model predicts better. Treat
@@ -232,6 +241,30 @@ let score = again.LogLikelihood().Loo()
 The names of the study and its version are the ones that you gave to `StudyData.FromFrame`. The comparison cannot tell
 whether a name is true. To compare a study with its replication, use [the change in the effect](#compare-a-study-with-its-replication)
 instead. Two studies have no rows in common, so their scores cannot be paired.
+
+## See how much the prior matters
+
+`Sensitivity` shows whether a slightly stronger or weaker prior would move the estimates. It gives the draws of one fit
+new weights, so it is quick. It answers the same question for the likelihood, which is what the rows say.
+
+```csharp
+var sensitivity = result.Sensitivity();
+Console.WriteLine(sensitivity); // the four weight checks, then a row for each coefficient and estimand
+```
+
+```fsharp
+let sensitivity = result.Sensitivity()
+printfn $"{sensitivity}" // the four weight checks, then a row for each coefficient and estimand
+```
+
+[Priors](Priors.md#how-much-does-the-prior-matter) explains the weight checks and the two sensitivities. The four changes
+are small. With a prior standard deviation of 1, they are those of about 0.995 and 1.005. To know what a standard
+deviation of 0.5 or 2 would give, make a plan for each and fit it. Record each fit with
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again), so that a reader sees all
+that you tried.
+
+The [sample with four priors](samples/PriorScales/README.md) does both in C# and F#. It keeps one attempt that failed and
+one that nobody had planned.
 
 ## Repeat the draws of a plan
 
@@ -311,7 +344,7 @@ version or a setting that this library does not know.
 | `initialStepSize` | The first step size, left out if the sampler looks for one |
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
 
-[frequentist-comparison]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#compare-a-study-with-its-replication
+[frequentist-comparison]: ../site/guides/regression/run-an-analysis-plan.qmd#compare-a-study-with-its-replication
 [study-precision]: ../docs/statistical-replication.md#measure-monte-carlo-error-for-a-study-and-its-replication
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
 [replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication

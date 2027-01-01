@@ -4,8 +4,10 @@
 module Axiotypic.Plot.FSharp.Tests.CompositionTests
 
 open System
+open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.DataFrames
+open Axiotypic.Drawing
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
@@ -55,11 +57,27 @@ let ``Grid lines can be shown and hidden`` () =
     Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
 
 [<Fact>]
+let ``Equal units can be set and cleared`` () =
+    let panel = Plots.points [| 0; 10 |] [| 0; 2 |]
+    let equal = panel |> Panel.withEqualUnits true
+    Assert.Equal(panel.WithEqualUnits(), equal)
+    Assert.NotEqual(panel, equal)
+    Assert.Equal(panel, equal |> Panel.withEqualUnits false)
+
+[<Fact>]
 let ``A tick format can be set and cleared`` () =
     let percent = Axis.linear |> Axis.withTickFormat (TickFormat.Percent 1)
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)
     Assert.NotEqual(Axis.linear |> Axis.withTickFormat (TickFormat.Fixed 1), percent)
     Assert.Equal(Axis.linear, percent |> Axis.withTickFormat TickFormat.Automatic)
+
+[<Fact>]
+let ``A figure can sit on the page of an app and leave the legend to it`` () =
+    let figure = responsePlot () |> Figure.withBackground Colors.Transparent |> Figure.withLegend false
+    Assert.Equal(responsePlot().WithBackground(Colors.Transparent).WithLegend(false), figure)
+    Assert.NotEqual(responsePlot () |> Figure.withLegend false, figure)
+    Assert.NotEqual(responsePlot () |> Figure.withBackground Colors.Transparent, figure)
+    Assert.Equal(responsePlot () |> Figure.withBackground Colors.Transparent, figure |> Figure.withLegend true)
 
 [<Fact>]
 let ``The short call equals the explicit composition`` () =
@@ -257,6 +275,35 @@ let ``A missing selector is rejected even when there are no rows`` () =
     Assert.Throws<ArgumentNullException>("y", (fun () -> Plots.pointsBy id missing Seq.empty |> ignore)) |> ignore
 
 [<Fact>]
+let ``Contours of a tensor and of a function are the layers that C# makes`` () =
+    let x, y = [| 0.; 1.; 2. |], [| 0.; 1. |]
+    let f x y = x + 10. * y
+    let across, up = Range<float>(0., 2.), Range<float>(0., 1.)
+    let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 10.; 11.; 12. |], ReadOnlySpan [| 2n; 3n |])
+
+    Assert.Equal(Mark.Contours(x, y, &values), Mark.contours x y &values)
+    Assert.Equal(Mark.Contours(x, y, &values, [| 5.; 7. |]), Mark.contoursAt [| 5.; 7. |] x y &values)
+    Assert.Equal(Mark.Contours(x, y, &values), Mark.functionContours across up 3 2 f)
+    Assert.Equal(Mark.Contours(x, y, &values, [| 5.; 7. |]), Mark.functionContoursAt [| 5.; 7. |] across up 3 2 f)
+
+[<Fact>]
+let ``Contours reject a missing function and missing levels`` () =
+    let unit = Range<float>(0., 1.)
+    let noLevels, noFunction = Unchecked.defaultof<float array>, Unchecked.defaultof<float -> float -> float>
+
+    let check (name: string) (call: unit -> Layer) =
+        Assert.Throws<ArgumentNullException>(name, (fun () -> call () |> ignore)) |> ignore
+
+    // In C#, null levels ask Plot to choose them. In F#, that is another function.
+    check "levels" (fun () ->
+        let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 3. |], ReadOnlySpan [| 2n; 2n |])
+        Mark.contoursAt noLevels [| 0.; 1. |] [| 0.; 1. |] &values)
+
+    check "levels" (fun () -> Mark.functionContoursAt noLevels unit unit 2 2 (+))
+    check "f" (fun () -> Mark.functionContoursAt [| 1. |] unit unit 2 2 noFunction)
+    check "f" (fun () -> Mark.functionContours unit unit 2 2 noFunction)
+
+[<Fact>]
 let ``A missing argument is rejected`` () =
     let check (name: string) (call: unit -> 'T) =
         Assert.Throws<ArgumentNullException>(name, (fun () -> call () |> ignore)) |> ignore
@@ -269,3 +316,28 @@ let ``A missing argument is rejected`` () =
 
     Assert.Throws<ArgumentException>("layers", (fun () -> Panel.create [ Unchecked.defaultof<Layer> ] |> ignore))
     |> ignore
+
+[<Fact>]
+let ``Text takes arrays or columns and leaves out an absent label`` () =
+    let x, y = [| 1; 2; 3 |], [| 3.; 5.; 4. |]
+    let names = Mark.text x y [| "North"; null; "South" |]
+    let absent = Column.ofMasked [| true; false; true |] [| "North"; ""; "South" |]
+    let columns = Mark.textColumns (Column.ofArray x) (Column.ofArray y) absent
+    let table (layer: Layer) =
+        (layer |> Mark.withKey "names" |> Panel.single |> Figure.single |> Figure.prepare).GetTable "names"
+
+    for layer in [ names; columns ] do
+        Assert.Equal<string>([ "North"; "South" ], (table layer).Values<string> "label")
+        Assert.Equal<int>([ 1 ], (table layer).OmittedRows)
+
+    let placed = names |> Mark.withTextPlacement TextPlacement.Right 8.
+    Assert.Equal(names.WithTextPlacement(TextPlacement.Right, 8.), placed)
+    Assert.NotEqual(names, placed)
+
+    Assert.Throws<ArgumentOutOfRangeException>(
+        "distance",
+        (fun () -> names |> Mark.withTextPlacement TextPlacement.Left -1. |> ignore)
+    )
+    |> ignore
+
+    Assert.Throws<ArgumentException>("labels", (fun () -> Mark.text x y [| "North" |] |> ignore)) |> ignore

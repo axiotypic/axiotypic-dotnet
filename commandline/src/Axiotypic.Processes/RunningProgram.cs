@@ -19,8 +19,11 @@ internal sealed class RunningProgram : IDisposable
     private readonly UnixSession? _session;
     private readonly InterruptWatch? _interrupt;
 
-    // What was below the program on Linux when it was asked to end.
+    // What was below the program on Linux when it was asked to end, and what turned up later.
     private List<(int Id, SafeFileHandle Handle)> _below = [];
+
+    // What was about to start another process at that time.
+    private readonly UnfinishedStarts _unfinished = new();
 
     internal RunningProgram(Process process, WindowsJob? job, UnixSession? session, InterruptWatch? interrupt = null)
     {
@@ -121,6 +124,18 @@ internal sealed class RunningProgram : IDisposable
         }
     }
 
+    /// <summary>Waits for the program to end by itself, or until the limit.</summary>
+    public async Task WaitForEndAsync(CancellationToken limit)
+    {
+        await Process.WaitForExitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (OperatingSystem.IsWindows())
+        {
+            // Windows shows the exit code a little before the program has ended, and the wait above returns at once if there is
+            // a code. Until the end, Windows keeps the program's own files open, and the caller could not delete them.
+            _ = await IsSoonAsync(HasEnded, limit).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Asks the program and what it started to end, and waits for them for a while.</summary>
     /// <remarks>
     /// Windows has no signal for this, and macOS does not show what is below a program. So a program in the terminal there is
@@ -147,7 +162,14 @@ internal sealed class RunningProgram : IDisposable
         }
 
         using var limit = new CancellationTokenSource(gracePeriod, clock);
-        _ = await IsSoonAsync(() => Process.HasExited && !HasOther() && !_below.Any(LinuxProcessTree.IsRunning), limit.Token).ConfigureAwait(false);
+        _ = await IsSoonAsync(
+            () =>
+            {
+                var haveEnded = Process.HasExited && !HasOther() && !_below.Any(LinuxProcessTree.IsRunning);
+                // This comes last, because what has ended can have started something until then.
+                return !_unfinished.End(_below) && haveEnded;
+            },
+            limit.Token).ConfigureAwait(false);
         return (wasRunning, !wasRunning && hasOther);
     }
 
@@ -203,6 +225,7 @@ internal sealed class RunningProgram : IDisposable
             handle.Dispose();
         }
 
+        _unfinished.Dispose();
         _interrupt?.Dispose();
         Process.Dispose();
     }
@@ -280,7 +303,7 @@ internal sealed class RunningProgram : IDisposable
             return isAsked || _session?.Ask(Process.HasExited, isLinux: false) is true;
         }
 
-        if (LinuxProcessTree.Ask(Process, _session, isAsked, out wasRunning) is not { } below)
+        if (LinuxProcessTree.Ask(Process, _session, isAsked, out wasRunning, _unfinished) is not { } below)
         {
             return false;
         }

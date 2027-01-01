@@ -49,7 +49,13 @@ internal sealed class StudyPair
         var issues = new List<RunIssue>();
         var parent = replication.Request.Parent;
         var mismatch = parent?.FindMismatch(original);
-        if (parent is null)
+        if (replication.Request.Reanalyzed is not null)
+        {
+            issues.Add(new RunIssue(RunIssueCode.NotAReplication, original.StudyId == replication.StudyId
+                ? $"The later record analyzes the study '{replication.StudyId}' again. Both estimates come from the same data, so they are not independent."
+                : $"The record of '{replication.StudyId}' analyzes that study again, and does not say that it is independent of '{original.StudyId}'."));
+        }
+        else if (parent is null)
         {
             issues.Add(new RunIssue(RunIssueCode.NotAReplication,
                 $"The record of '{replication.StudyId}' does not say that it replicates another study, so nothing says that the two are independent. " +

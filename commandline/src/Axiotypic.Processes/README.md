@@ -166,6 +166,10 @@ output open. If the program leaves another one running that can still write to t
 one too. On Windows this can happen even when the other program writes elsewhere, because a program can pass its own
 output on to everything that it starts. .NET programs do so by default. A timeout or a cancellation ends the wait.
 
+Windows shows a program's exit code a little before it closes the program's files. The run waits for that too, so you can
+delete the program or its working directory once the run returns, unless `IsStopIncomplete` is `true`. Something that the
+program left running can still hold them.
+
 ## How a program is stopped
 
 If the runner observes cancellation before startup, it throws `OperationCanceledException` without starting a program.
@@ -199,6 +203,10 @@ that as a request to end without cleaning up. Ctrl+C counts only if the user pre
 stop. On Linux the runner pauses the program and its descendants for a moment before it asks, to find all of them. If it
 cannot find them or may not signal one, it kills them at once. It also kills a program that the request would only end,
 such as most shells, if that program is about to start another one. Otherwise it could still start it after the request.
+
+On Linux a program can also be starting another one just as the runner asks. The runner first lets that start finish, and
+then asks both programs. If the start takes longer than about 200 ms, the runner kills the new program before it runs, unless
+that program ignores SIGTERM. Otherwise the run could wait for it until `GracePeriod` is over.
 
 The runner then tries to kill what is left. It waits up to `StopTimeout` for that to end.
 `IsStopIncomplete` is `true` if the runner could not stop a process or could not confirm that it ended. Some

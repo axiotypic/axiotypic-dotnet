@@ -17,12 +17,16 @@ public static partial class Lbfgs
     /// <param name="options">Optional work limits and absolute gradient tolerance.</param>
     /// <returns>The last accepted iterate and a termination status. Inspect <see cref="LbfgsResult.Converged"/>.</returns>
     /// <remarks>
-    /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When both the predicted
-    /// and observed changes are within rounding error, the decrease test also accepts a step that
-    /// at least halves the gradient norm and satisfies the curvature test. Non-finite trial values or
-    /// derivatives cause backtracking. If a search along a quasi-Newton direction fails, the solver
-    /// drops the saved pairs and tries steepest descent once from the same point. An invalid initial
-    /// evaluation stops the search immediately. Exceptions from the objective propagate to the caller.
+    /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When the predicted
+    /// decrease is within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, rounding can hide the
+    /// decrease. The search then judges the step by its slopes instead. If the computed loss rises, it
+    /// also evaluates the midpoint of the step. After 100 such steps without progress, it stops with
+    /// <see cref="SolverStatus.Stagnation"/>. Progress is a smaller gradient norm, or a fall in the
+    /// computed loss if it has not risen since that norm was last reached.
+    /// Non-finite trial values or derivatives cause backtracking. If a search along a quasi-Newton
+    /// direction fails, the solver drops the saved pairs and tries steepest descent once from the same
+    /// point. An invalid initial evaluation stops the search immediately. Exceptions from the objective
+    /// propagate to the caller.
     /// Storage is linear in the number of parameters times the history size.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The objective is null.</exception>
@@ -42,12 +46,12 @@ public static partial class Lbfgs
         options = Check(options);
         var n = initialPoint.Length;
         var capacity = options.Capacity;
-        if (capacity > (Array.MaxLength - 4L * n) / (2L * n + 2))
+        if (capacity > (Array.MaxLength - 6L * n) / (2L * n + 2))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The requested L-BFGS workspace is too large.");
         }
 
-        using var storage = new PooledBuffer<double>(4 * n + 2 * capacity * (n + 1));
+        using var storage = new PooledBuffer<double>(6 * n + 2 * capacity * (n + 1));
         return Solve(objective, initialPoint.ToArray(), options, capacity, storage.Values);
     }
 
@@ -59,7 +63,9 @@ public static partial class Lbfgs
         var direction = storage.Slice(n, n);
         var trial = storage.Slice(2 * n, n);
         var trialGradient = storage.Slice(3 * n, n);
-        var history = new History(n, capacity, storage[(4 * n)..]);
+        var midpoint = storage.Slice(4 * n, n);
+        var midpointGradient = storage.Slice(5 * n, n);
+        var history = new History(n, capacity, storage[(6 * n)..]);
 
         var value = Evaluate(objective, point, gradient);
         var norm = Norm(gradient);
@@ -68,6 +74,7 @@ public static partial class Lbfgs
         var status = double.IsFinite(value) && double.IsFinite(norm)
             ? options.Stop(norm, iterations, evaluations)
             : SolverStatus.NonFiniteValue;
+        var stall = new StallCounter(norm);
         while (status is null)
         {
             var slope = history.Direction(point, gradient, norm, direction, out var step);
@@ -77,8 +84,8 @@ public static partial class Lbfgs
                 break;
             }
 
-            var search = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
-                ref evaluations, out var trialValue, out var trialNorm);
+            var search = Search(objective, options, point, value, direction, slope, step, trial, trialGradient,
+                midpoint, midpointGradient, ref evaluations, out var trialValue, out var trialNorm, out var hidden);
             if (search != SolverStatus.Converged)
             {
                 if (search != SolverStatus.EvaluationLimit && history.Clear())
@@ -92,7 +99,8 @@ public static partial class Lbfgs
             }
 
             iterations++;
-            status = options.Stop(trialNorm, iterations, evaluations);
+            status = options.Stop(trialNorm, iterations, evaluations) ??
+                (stall.Add(trialNorm, hidden, trialValue - value) ? SolverStatus.Stagnation : null);
             if (status is null)
             {
                 history.Add(point, gradient, trial, trialGradient);

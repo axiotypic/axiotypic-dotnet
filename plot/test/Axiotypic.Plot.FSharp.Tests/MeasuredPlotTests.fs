@@ -159,10 +159,13 @@ let ``Ticks keep their units and labels whether the limits come first or last`` 
 
 [<Theory>]
 [<Trait("Tier", "Functional")>]
-[<InlineData("SecondsAsDistanceLimit.fsx", 29)>]
-[<InlineData("DistanceAsTimeLimitDecimal.fsx", 36)>]
-[<InlineData("SecondsAsDistanceTicks.fsx", 31)>]
-let ``The compiler rejects limits and ticks in the unit of the other axis`` (file: string, column: int) : Task =
+[<InlineData("SecondsAsDistanceLimit.fsx", 29, "<m>", "<s>")>]
+[<InlineData("DistanceAsTimeLimitDecimal.fsx", 36, "<s>", "<m>")>]
+[<InlineData("SecondsAsDistanceTicks.fsx", 31, "<m>", "<s>")>]
+[<InlineData("EqualUnitsOfTimeAndDistance.fsx", 34, "<s,s>", "<s,m>")>]
+let ``The compiler rejects limits, ticks and equal units that mix the units of the two axes``
+    (file: string, column: int, expected: string, given: string)
+    : Task =
     task {
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)
         start.ArgumentList.Add "fsi"
@@ -184,9 +187,35 @@ let ``The compiler rejects limits and ticks in the unit of the other axis`` (fil
         // Check the location and units without relying on the compiler's wording.
         Assert.Contains($"{file}(9,{column})", errors)
         Assert.Contains("FS0001", errors)
-        Assert.Contains("<s>", errors)
-        Assert.Contains("<m>", errors)
+        Assert.Contains(expected, errors)
+        Assert.Contains(given, errors)
     }
+
+[<Fact>]
+let ``Equal units need one unit of measure and come in any order`` () =
+    let north = [| 0.0<m>; 3.0<m>; 4.0<m> |]
+    let route = MeasuredPlot.line distances north
+    let expected = MeasuredPlot.toPanel route |> Panel.withEqualUnits true
+
+    Assert.Equal(expected, route |> MeasuredPlot.withEqualUnits true |> MeasuredPlot.toPanel)
+
+    Assert.Equal(
+        MeasuredPlot.toPanel route,
+        route |> MeasuredPlot.withEqualUnits true |> MeasuredPlot.withEqualUnits false |> MeasuredPlot.toPanel
+    )
+
+    let titled = MeasuredPlot.withTitles "East (m)" "North (m)"
+
+    Assert.Equal(
+        route |> titled |> MeasuredPlot.withEqualUnits true |> MeasuredPlot.toPanel,
+        route |> MeasuredPlot.withEqualUnits true |> titled |> MeasuredPlot.toPanel
+    )
+
+    // Decimals keep their own functions for limits, and share this one.
+    let decimals = MeasuredPlot.pointsDecimal [| 1m<m>; 2m<m> |] [| 3m<m>; 5m<m> |]
+    let prepared =
+        decimals |> MeasuredPlot.withEqualUnits true |> MeasuredPlot.toPanel |> Figure.single |> Figure.prepare
+    Assert.Contains("One unit has the same length on both axes.", prepared.Summary)
 
 [<Fact>]
 let ``Margins reach the axes that have no fixed limits`` () =

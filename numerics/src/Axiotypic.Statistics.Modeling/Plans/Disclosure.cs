@@ -28,7 +28,7 @@ public sealed class Disclosure
         (Kind, Code, DataAccess) = (other.Kind, other.Code, other.DataAccess);
         (Registration, SignificantDigits, Remarks) = (other.Registration, other.SignificantDigits, other.Remarks);
         (ReleasesGrid, ReleasesEvidence, ReleasesPlanChangeReason) = (other.ReleasesGrid, other.ReleasesEvidence, other.ReleasesPlanChangeReason);
-        (AllowsHashes, Reasons, Details) = (other.AllowsHashes, other.Reasons, other.Details);
+        (AllowsHashes, Reasons, Details, AttemptReasons) = (other.AllowsHashes, other.Reasons, other.Details, other.AttemptReasons);
     }
 
     /// <summary>Gets whether the analysis was planned.</summary>
@@ -59,6 +59,9 @@ public sealed class Disclosure
 
     /// <summary>Gets the methods whose reason is released.</summary>
     internal ImmutableSortedSet<string> Reasons { get; private init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
+
+    /// <summary>Gets the reasons that are released, by the number of the attempt.</summary>
+    internal ImmutableSortedDictionary<int, string> AttemptReasons { get; private init; } = ImmutableSortedDictionary<int, string>.Empty;
 
     /// <summary>Gets the names of the values that are released, by method.</summary>
     internal ImmutableSortedDictionary<string, ImmutableSortedSet<string>> Details { get; private init; } =
@@ -114,6 +117,23 @@ public sealed class Disclosure
     /// <param name="methodId">The name of the method in the plan. It has no effect if the method succeeded.</param>
     /// <exception cref="ArgumentException">The name is blank or is not valid text.</exception>
     public Disclosure ReleaseReason(string methodId) => new(this) { Reasons = Reasons.Add(PlanText.Require(methodId, nameof(methodId))) };
+
+    /// <summary>Copies the disclosure and releases why there was another attempt at the study.</summary>
+    /// <remarks>
+    /// A reason can quote the study. If it does, leave it out and use <see cref="WithRemark"/>. This releases the text that the attempt
+    /// has now. A report refuses another text at the same place in the history, such as when two attempts changed places.
+    /// </remarks>
+    /// <param name="attempt">The attempt, from the history that you report.</param>
+    /// <exception cref="ArgumentException">The attempt is the first run, which has no reason.</exception>
+    public Disclosure ReleaseAttemptReason(StudyAttempt attempt)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        return attempt.Record.Request.Reanalyzed is { } link ? ReleaseAttemptReason(attempt.Number, link.Reason)
+            : throw new ArgumentException("The first run of a study has no reason.", nameof(attempt));
+    }
+
+    /// <summary>Copies the disclosure and releases one text as the reason for the attempt with this number.</summary>
+    internal Disclosure ReleaseAttemptReason(int number, string reason) => new(this) { AttemptReasons = AttemptReasons.SetItem(number, reason) };
 
     /// <summary>Copies the disclosure and releases some of the other values that a method gave, such as a standard error.</summary>
     /// <param name="methodId">The name of the method in the plan.</param>

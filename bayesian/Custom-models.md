@@ -187,10 +187,48 @@ let terms = Functions.Concat(Functions.Log p, Functions.Log(1. - p))
 do! observeLogLikelihoods "toss" terms LikelihoodKind.Probability [| 1.; 0. |]
 ```
 
-Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant.
-The model sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. To
-compare with a binomial model, also pass the trial counts to `ObserveLogLikelihoods`. You can still draw priors.
-Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
+Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant. The model
+sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. You can still draw
+priors. Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
+
+**To compare with a binomial model,** also pass the number of trials in each row. `ModelComparison.Compare` refuses two
+scores whose trial counts differ. Suppose that the first row has 6 successes in 9 trials and the second has 3 in 5.
+There are 84 ways to arrange the first row and 10 ways to arrange the second. The terms need the logarithms of these
+numbers, because the scores of a binomial model include them.
+
+```csharp
+var ways = Expr.Constant([Math.Log(84), Math.Log(10)]);
+var terms = ways + Expr.Constant([6, 3]) * Functions.Log(p) + Expr.Constant([3, 2]) * Functions.Log(1 - p);
+model.ObserveLogLikelihoods("hits", terms, LikelihoodKind.Probability, [6, 3], [9, 5]);
+```
+
+```fsharp
+let ways = Expr.Constant [| log 84.; log 10. |]
+let terms = ways + Expr.Constant [| 6.; 3. |] * Functions.Log p + Expr.Constant [| 3.; 2. |] * Functions.Log(1. - p)
+do! observeLogLikelihoodsWithTrials "hits" terms LikelihoodKind.Probability [| 6.; 3. |] [| 9; 5 |]
+```
+
+**A log probability cannot be above zero,** because a probability is at most one. If you pass `p` instead of
+`Functions.Log(p)`, the fit would multiply the density by exp(p). The model therefore checks every row of
+`LikelihoodKind.Probability`, and every row of a `CustomCountDistribution`:
+
+- **Constants.** If the terms depend on no parameter, the declaration throws an `ArgumentException`. The model stays as
+  it was, so you can declare the response again under the same name.
+- **Expressions.** A fit, an update or a score throws an `ArithmeticException` at the first position with a positive
+  term. The message gives the response, the row, the value and the limit. During a fit, the exception can arrive inside
+  an `AggregateException`. A total cannot hide the term. For example, the rows 0.5 and −2 add up to −1.5, but the first
+  row still stops the fit.
+- **Mixtures.** The terms from `LogProbabilities` of a `CustomCountDistribution` carry the same check, so you can combine
+  them with other terms. The message then gives the name of the distribution, because there is no response yet.
+- **Rounding.** The model accepts a term of at most 10⁻⁶ and does not change it. That term multiplies the likelihood by
+  no more than 1.000001. If you subtract large numbers, such as values of `Functions.LogGamma` above about 10⁹, rounding
+  can exceed this limit. Rewrite the formula, or use a built-in distribution. A group of rows adds these small excesses,
+  so `Loo`, `Waic` and refits set a score above zero to zero.
+- **Values that are not finite.** An infinite value or NaN is not a wrong formula in itself, so the fit still rejects
+  that position and goes on.
+
+A log density can be positive, so `LikelihoodKind.Density` has no such check. The model cannot tell whether a negative
+term is right. You still have to check the formula and its constants.
 
 ## Calculate with model expressions
 
@@ -667,10 +705,41 @@ again in the same way.
 
 Two kinds of model need something else from you:
 
-- **A parameter without a prior.** `FreeParameter` has none, so supply one starting point per search in
-  `initialPositions`.
+- **A parameter without a prior.** `FreeParameter` has none, so
+  [name a value for the searches to start from](#choose-where-the-searches-start).
 - **A model that uses `AddLogDensity`.** `FindBestFit` refuses it, because the library cannot tell whether a term
   describes the data. Declare the data with `Observe` or [`ObserveLogLikelihoods`](#supply-log-likelihoods-directly) instead.
+
+### Choose where the searches start
+
+If a parameter has no prior, or you know roughly where its best value lies, name a starting value for it. Write the value
+as you would read it from the estimates. Each search draws the other parameters from their priors. Here `rate` has no
+prior, and the data are those of the recall model:
+
+```csharp
+var free = new Model();
+var share = free.Parameter("start", new Uniform(0, 1)) * Exp(-free.FreeParameter("rate") * days);
+free.Observe("recalled", new Binomial(share), Response.Binomial(recalled, 60));
+
+var first = new Dictionary<string, double[]> { ["rate"] = [0.1] };
+var same = free.FindBestFit(new BestFitOptions(Seed: 1), [first]).GetFitOrThrow();
+```
+
+```fsharp
+let free = Model()
+let share = free.Parameter("start", Uniform(0., 1.)) * Exp(-free.FreeParameter("rate") * days)
+free.Observe("recalled", Binomial share, Response.Binomial(recalled, 60))
+
+let first = readOnlyDict [ "rate", [| 0.1 |] ]
+let same = free.FindBestFit(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
+```
+
+The estimates are the same as before.
+
+Searches that start close together are less able to find another peak, so their agreement says less. To give each search
+its own values, pass one set per search. If one set names every parameter, all the searches would be the same. The
+method then throws, unless `Searches` is 1. The rules for the values are
+[those for the chains of a fit](Sampling.md#choose-where-the-chains-start).
 
 ### When there is no best fit
 
@@ -788,6 +857,12 @@ by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs
 with `TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few
 units in the last place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
 
+In the density, a sum with a value for each row joins its lookups, products and inner sums into one step if nothing else
+reads them. An example is `a + (b * x) + level[group] + (slope[group] * x)`. Each term then goes straight into the result
+and needs no storage. The additions keep the order of the expression. An operation keeps its own step if the derivatives
+of a parameter would otherwise add up in another order. The [measurements][row-sum-timings] compare this with a step for
+each operation.
+
 A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
 in [blocks][row-blocks] of 1,024 rows instead. Each block runs forward and then backward while its values are still in
 the processor's cache. The model alone decides the blocks and the order in which their results are added, so the number
@@ -825,3 +900,4 @@ rejects the position with negative infinity and a NaN gradient. The one exceptio
 [compiled-model]: src/Axiotypic.Statistics.Bayesian/CompiledModel.cs
 [row-blocks]: src/Axiotypic.Statistics.Bayesian/CompiledModel.RowBlocks.cs
 [row-block-timings]: benchmarks/Row-blocks-performance.md
+[row-sum-timings]: benchmarks/GradientSteps/README.md

@@ -19,8 +19,13 @@ public static partial class LbfgsB
     /// It finds the generalized Cauchy point of the quadratic model, minimizes in its free subspace
     /// and searches along a feasible segment.
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. A step that reaches the
-    /// first bound may also be accepted with a negative slope. Within rounding error, halving the
-    /// projected gradient norm can satisfy the decrease test. Non-finite trials cause backtracking.
+    /// first bound may also be accepted with a negative slope. If the predicted decrease is
+    /// within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, the search judges the step by its
+    /// slopes instead. If the computed loss rises, it also evaluates the midpoint of the step. After
+    /// 100 such steps without progress, it stops with <see cref="SolverStatus.Stagnation"/>. Progress is
+    /// a smaller projected gradient norm, or a fall in the computed loss if it has not risen since that
+    /// norm was last reached.
+    /// Non-finite trials cause backtracking.
     /// If a search that uses saved correction pairs fails, the solver drops them and tries once more
     /// from the same point. With no finite bounds, the solver uses <see cref="Lbfgs.Minimize"/>
     /// directly. Callback exceptions propagate. Storage is linear in the dimension times the history
@@ -132,6 +137,7 @@ public static partial class LbfgsB
             var status = double.IsFinite(value) && double.IsFinite(norm)
                 ? options.Stop(norm, iterations, evaluations)
                 : SolverStatus.NonFiniteValue;
+            var stall = new StallCounter(norm);
             while (status is null)
             {
                 if (!BuildTarget(point))
@@ -146,8 +152,8 @@ public static partial class LbfgsB
                     continue;
                 }
 
-                var search = LineSearch(objective, options, point, value, norm, ref evaluations,
-                    out var nextValue, out var nextNorm);
+                var search = LineSearch(objective, options, point, value, ref evaluations,
+                    out var nextValue, out var nextNorm, out var hidden);
                 if (search != SolverStatus.Converged)
                 {
                     if (_count > 0 && search != SolverStatus.EvaluationLimit)
@@ -162,7 +168,8 @@ public static partial class LbfgsB
                 }
 
                 iterations++;
-                status = options.Stop(nextNorm, iterations, evaluations);
+                status = options.Stop(nextNorm, iterations, evaluations) ??
+                    (stall.Add(nextNorm, hidden, nextValue - value) ? SolverStatus.Stagnation : null);
                 if (status is null)
                 {
                     AddCorrection(point);

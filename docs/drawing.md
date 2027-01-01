@@ -60,14 +60,16 @@ use `ToRectD` to move each line's ink bounds to its baseline, then compare the r
 | --- | --- |
 | `PointD`, `VectorD`, `SizeD`, `RectD` | Immutable double-precision values in logical coordinates. Subtracting one point from another gives a `VectorD`. `RectD` takes x, y, width and height. `RectD.FromCorners` takes two opposite corners in any order, which suits a bar below zero or on a reversed axis. Reject non-finite inputs and negative sizes. |
 | `Affine2D` | A translation moves a point and leaves a vector unchanged. `first.Then(second)` applies `first`, then `second`. `RotationDegrees` takes degrees, so quarter turns are exact. Start from `Affine2D.Identity`. In C#, `default(Affine2D)` holds only zeros and has no inverse. |
-| `Rgba32`, `Colors`, `Pen` | `Rgba32` holds three sRGB bytes and a separate alpha byte. `Colors` gives named CSS colors. A pen holds color, width, join, cap, miter limit, an immutable array of dash lengths and a phase. An empty array gives a solid stroke. |
+| `Rgba32`, `Colors`, `Pen` | `Rgba32` holds three sRGB bytes and a separate alpha byte. `FromRgb` makes an opaque color. `ParseHex` and `ToHexString` use `#RRGGBB` for an opaque color and `#RRGGBBAA` for others. `Colors` gives named CSS colors. A pen holds color, width, join, cap, miter limit, an immutable array of dash lengths and a phase. An empty array gives a solid stroke. |
 | `PathBuilder` → `Path2D` | Start each contour with a move, then add lines, quadratic or cubic curves and an optional close. The builder's fill rule applies to all contours. `AddRectangle` starts at the top left. `AddEllipse` and `AddCircle` start at the right and use eight cubic curves. All run clockwise on the page. For a circle of radius 300, the largest error is about 0.0013 units. |
 | `PictureBuilder` → `Picture` | Ordered fills, strokes, polylines, symbol batches, clipped subpictures and text via an extension. `Build` snapshots the current state. Further edits cannot alter earlier pictures. |
 | `DrawRectangle`, `DrawEllipse`, `FillEllipse`, `DrawCircle`, `FillCircle` | The same as drawing or filling a path that holds only that shape. An ellipse is given by the rectangle around it. A shape with no area fills nothing, and its outline shows as a line or as the cap of the pen. |
 | `FillRectangles(rectangles, color)` | Fill many rectangles as one path to avoid seams. Overlaps receive the color once. Rectangles whose opposite edges round together contribute no ink or bounds. |
 | `DrawPicture(picture, transform, clip)` | Place a picture inside another. The transform must pass `TryInvert`. The clip uses the child's coordinates and moves with the child. Without a clip, the child can show beyond its own page. |
 | `DrawPart(picture, name)` | Draw the marks of another picture as if each had been drawn here, and remember their name. SVG output is the same as without the name. `MixedSvgWriter` finds the marks by it. |
+| `Picture.Replay(sink)` | Send each mark to a `PictureSink` in paint order, with its item numbers and the transforms, clips, texts and names around it. A program can then draw the picture in [another way](drawing-reader/README.md). |
 | `DrawSymbols(symbol, positions, fill, outline)` | Share one immutable `Path2D` across a batch. The builder copies the positions. Each copy gets its fill and optional outline before the next copy starts. A transparent fill leaves only the outline. |
+| `FillNumberedPath`, `DrawNumberedSymbols` and `DrawNumberedPicture` | The same as the methods without `Numbered`, but also record what each contour, copy or picture shows, such as a row of data. Give one number for each. The output of every writer is the same as without them. |
 | `SvgWriter.Write(picture, stream)` | Standalone SVG with stable ordering and IDs, glyph outlines and optional title and description. The stream stays open. |
 | `MixedSvgWriter.Write(picture, stream, parts, scale)` | The same SVG with the named parts as embedded PNG images. It is in Drawing.Raster. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Render the same `Picture` to an owned bitmap, a caller-supplied buffer or a PNG stream. |
@@ -149,6 +151,8 @@ one step of a `double` beyond an endpoint needs room there, or a clip at that en
 Drawing follows the [SVG painting rules](https://www.w3.org/TR/SVG2/painting.html) for fills, joins and dashes.
 A fill closes each open contour. A stroke leaves its ends open. Dash phase restarts at each contour and continues
 through clipping. A pen measures its immutable dash pattern once, counting two passes for an odd number of lengths.
+Dash lengths and the phase are in logical units, whatever the width of the pen. `new Pen(pen)` copies a pen so that an
+initializer can change some options.
 
 ### Text bridge
 

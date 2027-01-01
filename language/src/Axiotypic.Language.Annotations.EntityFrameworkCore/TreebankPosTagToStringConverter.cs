@@ -26,8 +26,10 @@ public sealed class TreebankPosTagToStringConverter : ValueConverter<TreebankPos
     /// Converts a <see cref="TreebankPosTag"/> to its string representation.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="value"/> is uninitialized.</exception>
     public static string ConvertTo(TreebankPosTag value)
     {
+        UninitializedValue.ThrowIfDefault(value);
         return value.ToString();
     }
 

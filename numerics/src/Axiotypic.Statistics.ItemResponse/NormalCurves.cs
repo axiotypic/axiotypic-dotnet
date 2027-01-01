@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -62,6 +62,8 @@ internal sealed class NormalCurves : AbilityCurves
         }
     }
 
+    internal override ItemFitError Unresolved => ItemFitError.UnresolvedGroup;
+
     /// <summary>Creates a curve for each group, all with a mean of 0 and a standard deviation of 1.</summary>
     internal static NormalCurves Create(FitData data)
     {
@@ -92,7 +94,7 @@ internal sealed class NormalCurves : AbilityCurves
             var weights = likelihood.GetWeights(person);
             var first = functions[curve].First.AsSpan(likelihood.GetFirstNode(person), weights.Length);
             var second = functions[curve].Second.AsSpan(likelihood.GetFirstNode(person), weights.Length);
-            var (firstMean, secondMean) = (TensorPrimitives.Dot(weights, first), TensorPrimitives.Dot(weights, second));
+            var (firstMean, secondMean) = (PinnedPrimitives.Dot(weights, first), PinnedPrimitives.Dot(weights, second));
             for (var node = 0; node < weights.Length; node++)
             {
                 var (x, y) = (first[node] - firstMean, second[node] - secondMean);

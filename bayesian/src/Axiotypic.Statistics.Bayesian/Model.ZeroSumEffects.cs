@@ -167,6 +167,11 @@ public sealed partial class Model
     /// A saved file holds the groups of the rows and of the columns, and a model that reads it must have the same ones. You
     /// cannot save the draws if the keys of a grouping have a type with no saved form, such as a type of your own.
     /// </para>
+    /// <para>
+    /// The rows and the columns cannot be the cells of another table, or the proportions of
+    /// <see cref="ProportionsBy"/>, if group keys name them. A file could hold the names of those cells but not their keys.
+    /// To use only the names, create a <see cref="Dimension"/> from them.
+    /// </para>
     /// </remarks>
     /// <example>
     /// A survey asked three age groups the same question in two years. Each cell has one average answer, with a known
@@ -207,8 +212,8 @@ public sealed partial class Model
     /// </example>
     /// <exception cref="ArgumentNullException">A dimension is null, or the scale is a null expression.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is blank or in use, a dimension has fewer than two elements or has two group keys with the same text, or the
-    /// scale has more than one value or belongs to another model.
+    /// The name is blank or in use, a dimension has fewer than two elements or has two group keys with the same text, a
+    /// dimension has cells that group keys name, or the scale has more than one value or belongs to another model.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
     public ZeroSumEffectTable ZeroSumTable(string name, DistributionInput scale, Dimension rows, Dimension columns) =>
@@ -247,8 +252,8 @@ public sealed partial class Model
     /// </remarks>
     /// <exception cref="ArgumentNullException">A dimension is null, or the scale is a null expression.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is blank or in use, a dimension has fewer than two elements or has two group keys with the same text, or the
-    /// scale has more than one value or belongs to another model.
+    /// The name is blank or in use, a dimension has fewer than two elements or has two group keys with the same text, a
+    /// dimension has cells that group keys name, or the scale has more than one value or belongs to another model.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
@@ -263,12 +268,16 @@ public sealed partial class Model
         // The names of the cells must tell them apart.
         CheckKeys(rows, nameof(rows));
         CheckKeys(columns, nameof(columns));
+        CheckNotCells(rows, nameof(rows));
+        CheckNotCells(columns, nameof(columns));
         CheckCoordinates(coordinates);
         var cells = Dimension.ForTable(rows, columns);
 
         // The first step adds the last column of the table and the second adds the last row.
         var values = DeclareZeroSum(name, spread, coordinates, (rows.Length - 1) * (columns.Length - 1),
             values => ZeroSum(ZeroSum(values, rows.Length - 1), columns.Length), cells);
+        // A calculation records only the names of the cells. The table also keeps its groups.
+        _outputs[^1] = _outputs[^1] with { Dimension = cells };
         return new ZeroSumEffectTable(values, rows, columns);
     }
 
@@ -295,6 +304,16 @@ public sealed partial class Model
         {
             throw new ArgumentException($"Two keys of '{dimension.Name}' give the same text, so it cannot name the cells of a table.",
                 parameter);
+        }
+    }
+
+    // The new table would keep the names of the cells and lose their keys, so a file could not show that the keys differ.
+    private static void CheckNotCells(Dimension dimension, string parameter)
+    {
+        if (dimension.HasCellsNamedAfterKeys)
+        {
+            throw new ArgumentException($"Group keys name the cells of '{dimension.Name}', and another table would keep only the names. " +
+                "To use only the names, create a Dimension from them.", parameter);
         }
     }
 

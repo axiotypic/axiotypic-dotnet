@@ -99,7 +99,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), the [density of several variables](#density-of-several-variables), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [intervals and rates from counts](#proportion-intervals-and-count-mixtures), [pooled estimates](#pool-estimates-from-several-studies), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), the [density of several variables](#density-of-several-variables), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
 
 ## Tensor spans
@@ -1170,6 +1170,10 @@ Use `PermutationTest.TwoSample` for independent groups. Each permutation test en
 the iteration budget and consumes no random words in that case. Otherwise it samples assignments with replacement and
 includes the observation in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
 
+A `double` cannot hold every large whole number. `PairingsBy` can count a
+[score of another type](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Statistical-resampling.md#count-a-score-in-place-of-the-statistic),
+such as `BigInteger`, and still show the usual estimate.
+
 To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
 for any number of workers if the statistic is deterministic. Calls can run concurrently, so the statistic must
 be safe to call from several threads. `BlockReplicates` and `BlockConfidenceInterval` take a seed in the same way.
@@ -1760,17 +1764,20 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
 ## Proportion intervals and count mixtures
 
 In `Axiotypic.Statistics`, `ProportionInterval` takes a count of successes, a positive trial count and a
-central confidence level between 0 and 1 (default 0.95). All three methods use the normal approximation without a
-continuity correction.
+central confidence level between 0 and 1 (default 0.95). `ClopperPearson` uses binomial probabilities. The other three
+methods use the normal approximation without a continuity correction.
 
 | Method | At zero or all successes | With both outcomes observed |
 | --- | --- | --- |
+| `ClopperPearson` | One limit is exactly 0 or 1 | Inverts two one-sided binomial tests and stays within [0, 1] |
 | `Wilson` | One limit is exactly 0 or 1 | Inverts the score test and stays within [0, 1] |
 | `Wald` | Both limits equal the observed proportion | Can extend outside [0, 1] |
 | `Logit` | Throws `ArgumentOutOfRangeException` because the log odds are undefined | Computes limits on the log odds and transforms them back |
 
 ```csharp
 var (lower, upper) = ProportionInterval.Wilson(0, 10); // 0 to about 0.278
+var exact = ProportionInterval.ClopperPearson(0, 10);  // 0 to about 0.308
+var cases = RateInterval.Exact(3, exposure: 2);        // 0.31 to 4.4 per 1,000, from 3 cases in 2,000 births
 var (mean, variance) = CountMoments.MixedPoisson(rateMean: 2, rateVariance: 2); // 2 and 4
 var (index, test) = CountMoments.PoissonDispersion([10, 20, 30]); // 5, chi-squared 10 on 2 df
 ```
@@ -1780,9 +1787,28 @@ open System
 open Axiotypic.Statistics
 
 let struct (lower, upper) = ProportionInterval.Wilson(0, 10)
+let struct (_, exactUpper) = ProportionInterval.ClopperPearson(0, 10)
+let struct (fewest, most) = RateInterval.Exact(3, exposure = 2.)
 let struct (mean, variance) = CountMoments.MixedPoisson(rateMean = 2., rateVariance = 2.)
 let struct (index, test) = CountMoments.PoissonDispersion(ReadOnlySpan [| 10; 20; 30 |])
 ```
+
+`ClopperPearson` and `RateInterval.Exact` are exact: whatever the true value is, they contain it at least as often as the
+level says. The price is an interval that is often wider than necessary. We worked out how often each 95% interval
+contains the true probability, for probabilities spread evenly from 0 to 1.
+
+| Trials | `Wilson`, on average | `Wilson`, at worst | `ClopperPearson`, on average | `ClopperPearson`, at worst |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 95.4% | 83% | 98.4% | 96.1% |
+| 50 | 95.2% | 84% | 96.9% | 95.1% |
+
+Use `Wilson` for most estimates. It is usually narrower, and on average it is right about as often as it says. Its worst
+cases are probabilities near 0 or 1. Use `ClopperPearson` when it must never fall short, such as for an upper limit on a
+rare harm.
+
+Use `RateInterval` when there is no fixed number of trials, only a count of events and the time, people or births in which
+they could happen. It assumes that the events are independent and that the rate is constant. Cases that come in clusters
+vary more than that, and the interval is then too narrow.
 
 Supply the moments of the random rate or probability to `CountMoments`. A Poisson count with random rate has
 variance equal to the rate mean plus the rate variance. Two conditionally independent counts sharing that rate
@@ -1797,6 +1823,51 @@ Use `PoissonDispersion` for independent counts with equal exposure and a common 
 The index is the sample variance divided by the sample mean. Conditional on the total, the expected counts are
 equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
 counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
+
+### Standardized rates
+
+In the United States, 17.4 women per 100,000 births died of causes linked to pregnancy in 2018, and 22.3 in 2022. The
+risk rises with age, and mothers were older in 2022. How much of the increase does that explain?
+`StandardizedRate.Direct` gives the rate that 2022 would have had with the ages of 2018. It averages the rates of the age
+groups, weighted by the births in 2018.
+
+```csharp
+using Axiotypic.Statistics;
+
+// Women under 25, from 25 to 39, and 40 or over
+var rate = StandardizedRate.Direct(
+    counts: [113, 578, 126],
+    populations: [784_299, 2_738_802, 144_657],
+    weights: [907_782, 2_756_974, 126_956]); // The births in 2018
+double deaths = 1e5 * rate.Rate;                   // 21.7 per 100,000 births
+var (lower, upper) = rate.GetConfidenceInterval(); // 20.2 to 23.3 per 100,000 births
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let rate =
+    StandardizedRate.Direct(
+        counts = ReadOnlySpan [| 113; 578; 126 |],
+        populations = ReadOnlySpan [| 784_299.; 2_738_802.; 144_657. |],
+        weights = ReadOnlySpan [| 907_782.; 2_756_974.; 126_956. |]
+    )
+let deaths = 1e5 * rate.Rate
+let struct (lower, upper) = rate.GetConfidenceInterval()
+```
+
+Age explains about 0.6 of the increase of 4.9. The counts come from the
+[National Center for Health Statistics](https://www.cdc.gov/nchs/data/hestat/maternal-mortality/2022/maternal-mortality-rates-2022.htm).
+
+- **Order.** The three lists describe the same groups in the same order. The method checks their lengths, but it cannot
+  check the order.
+- **Weights.** Use the same weights for every rate that you compare. A standardized rate is for comparison. It depends on
+  the weights, so it does not say how many people died.
+- **Interval.** This is the gamma interval of [Fay and Feuer (1997)](https://pubmed.ncbi.nlm.nih.gov/9131766/). With one
+  group it is the exact interval from `RateInterval`. With more it is approximate, and usually wider than necessary.
+- **Empty groups.** A group with a weight needs a population. Without one it has no rate, and the method throws
+  `ArgumentOutOfRangeException`. Combine it with the group next to it. A group with no events is valid.
 
 ## Growth of a running total
 
@@ -1896,8 +1967,10 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | --- | --- | --- |
 | `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
+| [`KolmogorovSmirnovTest.TwoSample(x, y)`](#compare-two-whole-distributions) | `ks_2samp` | Do two independent samples come from the same distribution? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`TukeyTest.PairwiseMeans(groups)`](#compare-every-pair-of-groups) | `tukey_hsd` | Which of several groups have different means? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
@@ -1941,6 +2014,65 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+### Compare every pair of groups
+
+A separate t-test for each pair of groups finds differences by chance too often. With five groups there are ten pairs.
+`TukeyTest.PairwiseMeans` allows for all the pairs together, so if the population means are all equal, the chance of any
+p-value of 0.05 or less is at most 5%.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [24, 27, 25, 28, 26];
+double[] second = [31, 29, 33, 30, 32];
+double[] third = [27, 25, 29, 28];
+
+var tukey = TukeyTest.PairwiseMeans([first, second, third]);
+
+foreach (var pair in tukey.Comparisons)
+{
+    var (low, high) = pair.ConfidenceInterval;
+    Console.WriteLine($"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}");
+}
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let first = [| 24.; 27.; 25.; 28.; 26. |]
+let second = [| 31.; 29.; 33.; 30.; 32. |]
+let third = [| 27.; 25.; 29.; 28. |]
+
+let tukey = TukeyTest.PairwiseMeans [| first; second; third |]
+
+for pair in tukey.Comparisons do
+    let struct (low, high) = pair.ConfidenceInterval
+    printfn $"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}"
+```
+
+```text
+0 - 1: -5.00 (-7.76 to -2.24), p = 0.0013
+0 - 2: -1.25 (-4.18 to 1.68), p = 0.5037
+1 - 2: 3.75 (0.82 to 6.68), p = 0.0136
+```
+
+`First` and `Second` are positions in the list, from zero, and the difference is the first mean less the second. The
+second group has a higher mean than the others. The first and the third could be equal, because their interval holds
+zero. All the intervals hold the true differences together with 95% confidence. Pass another `level` to change that.
+
+- **Assumptions.** The observations are independent, and each group comes from a normal population with the same variance.
+  The test pools the groups to estimate that variance, `PooledVariance`. If the variances differ, the results can be
+  misleading, most of all when the group sizes differ too. Do not use it for repeated measurements of the same subjects.
+- **Group sizes.** They can differ. The test then uses the Tukey-Kramer method, whose p-values and intervals are slightly
+  cautious. With two groups the results are those of `TTest.TwoSample` with `equalVariances: true`.
+- **No spread.** A group can have one value if another has more. If no group has any spread, different means give a
+  p-value of zero, and equal means give NaN.
+- **Input.** Pass a list of arrays or of series. An empty group, or a missing or infinite value, throws
+  `NumericsArgumentException`.
+- **Time.** With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four
+  degrees of freedom. Each pair also reads both groups again, which adds about 10 milliseconds for two groups of a million
+  values.
 
 ### Compare two samples by rank
 
@@ -2099,13 +2231,20 @@ Do not use it for repeated measurements of the same subjects, because it treats 
 ### Adjust p-values for several tests
 
 If you run 100 tests of true null hypotheses at 0.05, expect about five small p-values by chance. `PValueAdjustment`
-limits the false discovery rate instead. This is the expected share of true null hypotheses among those that you reject,
-counted as zero if you reject none. To keep it to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
+allows for the number of tests. Its methods limit one of two things:
+
+- **The chance of rejecting even one true null hypothesis.** Holm's method limits this. Use it if a single false positive
+  would be costly.
+- **The false discovery rate.** This is the expected share of true null hypotheses among those that you reject, counted
+  as zero if you reject none. The other two methods limit this. Use one of them to pick out results for further study.
+
+To keep either one to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
 
 ```csharp
 using Axiotypic.Statistics;
 
 double[] pValues = [0.01, 0.04, 0.03];
+double[] holm = PValueAdjustment.Holm(pValues);                        // 0.03, 0.06, 0.06
 double[] adjusted = PValueAdjustment.BenjaminiHochberg(pValues);       // 0.03, 0.04, 0.04
 double[] anyDependence = PValueAdjustment.BenjaminiYekutieli(pValues); // 0.055, 0.0733, 0.0733
 ```
@@ -2115,25 +2254,87 @@ open System
 open Axiotypic.Statistics
 
 let pValues = [| 0.01; 0.04; 0.03 |]
+let holm = PValueAdjustment.Holm(ReadOnlySpan pValues)                        // 0.03, 0.06, 0.06
 let adjusted = PValueAdjustment.BenjaminiHochberg(ReadOnlySpan pValues)       // 0.03, 0.04, 0.04
 let anyDependence = PValueAdjustment.BenjaminiYekutieli(ReadOnlySpan pValues) // 0.055, 0.0733, 0.0733
 ```
 
-| Method | Use it if the tests |
-| --- | --- |
-| `BenjaminiHochberg` | Are independent, or depend on each other in a suitable positive way |
-| `BenjaminiYekutieli` | May depend on each other in any way. It rejects fewer hypotheses. |
+| Method | Limits | Use it if the tests |
+| --- | --- | --- |
+| `Holm` | The chance of one or more false positives | May depend on each other in any way |
+| `BenjaminiHochberg` | The false discovery rate | Are independent, or depend on each other in a suitable positive way |
+| `BenjaminiYekutieli` | The false discovery rate | May depend on each other in any way. It rejects fewer hypotheses than `BenjaminiHochberg`. |
+
+At 0.05, Holm's method rejects only the first hypothesis above. Benjamini and Hochberg's method rejects all three, and
+accepts that some rejections may be wrong.
 
 The results are in the order of the input, and an empty input gives an empty array. A missing value or one outside 0 to
 1 throws `NumericsArgumentException`, because leaving it out would change the other results. Pass the p-values of every
 test that you ran, and not only the small ones.
 
-Holm's method answers a stricter question. It limits the chance of rejecting even one true null hypothesis. For the
-p-values above, it multiplies the smallest by 3, the next by 2 and the largest by 1, and never lets a value fall below
-the one before. That gives 0.03, 0.06 and 0.06, in the order of the input. At 0.05, Holm's method rejects only the first
-hypothesis. Benjamini and Hochberg's method rejects all three, and accepts that some rejections may be wrong. Choose
-Holm's criterion if a single false positive would be costly, and the false discovery rate to pick out results for further
-study.
+## Pool estimates from several studies
+
+Four studies measured the same difference. What is the average, and do the studies agree? `PooledEstimate` needs only the
+estimate and standard error of each study. For a ratio, pass its logarithm.
+
+```csharp
+using Axiotypic.Statistics;
+
+var pooled = PooledEstimate.DerSimonianLaird(
+    estimates: [2.0, 3.0, 7.0, 4.0], standardErrors: [1.0, 1.0, 1.0, 1.0]);
+double average = pooled.Estimate;                      // 4
+var (lower, upper) = pooled.GetHartungKnappInterval(); // 0.56 to 7.44
+var normal = pooled.GetConfidenceInterval();           // 1.88 to 6.12
+double q = pooled.Q;                                   // 14, where 3 is typical of studies that agree
+double share = pooled.ISquared;                        // 0.79
+double spread = pooled.BetweenStudyStandardDeviation;  // 1.91
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let pooled =
+    PooledEstimate.DerSimonianLaird(
+        estimates = ReadOnlySpan [| 2.; 3.; 7.; 4. |],
+        standardErrors = ReadOnlySpan [| 1.; 1.; 1.; 1. |]
+    )
+let average = pooled.Estimate
+let struct (lower, upper) = pooled.GetHartungKnappInterval()
+let struct (normalLower, normalUpper) = pooled.GetConfidenceInterval()
+let spread = pooled.BetweenStudyStandardDeviation
+```
+
+If the true effects were equal, a Q of 14 or more would occur in only 0.3% of such sets of four studies, so chance is an
+unlikely explanation for the differences. The method allows the true effect to differ between studies.
+`BetweenStudyStandardDeviation` estimates how much, in the units of the estimates. `ISquared` is the share of the
+variation that chance does not explain. It says nothing about the size of the differences, because larger studies would
+raise it.
+
+There are two intervals for the average. A 95% interval should miss the true average 5% of the time. The table shows how
+often each one missed it in [published simulations](https://doi.org/10.1186/1471-2288-14-25) with five trials that
+differed.
+
+| Method | Uses | Missed |
+| --- | --- | --- |
+| `GetConfidenceInterval` | A normal distribution, as if the estimated spread between the studies were the true one | 6% to 15% |
+| `GetHartungKnappInterval` | A t distribution, and how far the estimates lie from their average | 5% to 10% |
+
+- **With few studies that differ, use `GetHartungKnappInterval`.** It misses most often when one study is much more
+  precise than the rest. With only two or three studies, it can be too wide to be of use.
+- **Compare the two.** If the estimates happen to lie close together, the Hartung–Knapp interval can be the
+  [narrower one](https://doi.org/10.1186/s12874-015-0091-1), and it has no width if they are all equal. That does not make
+  the average more certain, so do not rely on the narrower of the two.
+
+Fit a [Bayesian hierarchical model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
+instead in any of these cases:
+
+- There are few studies. The data then say little about the spread, and a prior can add what you know about it. The result
+  allows for the spread being uncertain.
+- You need the effect to expect in a new study, or a better estimate for each study.
+- Events are rare. The estimates and their standard errors are then unreliable, and a model of the counts avoids them.
+
+No method can correct a bias that the studies share, or make up for studies that were never published.
 
 ## Power and sample size
 
@@ -2141,7 +2342,7 @@ study.
 the chance that the test is significant if the true effect is the one that you assume. A study with 80% power misses
 that effect one time in five. This section starts with t-tests, and most of its advice holds for [two
 proportions](#two-proportions) too. For a regression, or for groups of different sizes, see [planned tests of a
-term](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#plan-a-test-of-a-term).
+term](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/plan-a-test.html).
 For any other plan, use [simulated studies](#simulated-studies).
 
 Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.
@@ -2388,10 +2589,10 @@ for report in reports do
 You decide what a size means. Here it is the number of pupils who start in each group. Each report covers one size.
 
 - **Ask about any number of goals after the run.** `GetRate` reads the stored results, so it runs no study again. The
-  goal can be a narrow interval, for example. A goal with two parameters also gets the true effect of the study, which
-  the analysis never sees. Use it if `generate` draws the effect at random. The [probability of
-  success](#an-uncertain-effect) is then the share of studies that claim a gain where there is one:
-  `report.GetRate((result, gain) => result.PValue <= 0.05 && result.Statistic > 0 && gain > 0)`.
+  goal can be a narrow interval, for example.
+- **Ask about the true effect too.** The analysis never sees it, but a goal can depend on it. Use this if `generate` draws
+  the effect at random. The [probability of success](#an-uncertain-effect) is then the share of studies that [claim a gain
+  where there is one](#studies-without-a-result).
 - **Run enough studies.** The rate has a random error. `Lower` and `Upper` give a 95% interval for it. For a rate near
   80%, the interval reaches about 2.5 points to each side with 1,000 studies and 0.8 points with 10,000. The interval
   says nothing about whether your assumptions are right. [Morris and others (2019)](https://doi.org/10.1002/sim.8086)
@@ -2412,6 +2613,39 @@ You decide what a size means. Here it is the number of pupils who start in each 
   [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
   shows how, and keeps what you expect apart from the prior of the analysis.
 
+A rate can write itself. In the loop above, `Console.WriteLine(power)` would print `66.5% (65.6 to 67.5)` for the first
+size. You can also put a rate in a
+[table](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#make-a-table-from-your-own-rows) without
+a format of your own:
+
+```csharp
+using Axiotypic.Content;
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(reports,
+    new("In each group", report => report.Size),
+    new("Power", report => report.GetRate(result => result.PValue <= 0.05)));
+
+// In each group  Power
+// -------------  --------------------
+//            80  66.5% (65.6 to 67.5)
+//           100  76.1% (75.2 to 76.9)
+//           120  82.4% (81.7 to 83.2)
+```
+
+```fsharp
+open Axiotypic.Content
+
+use page = new ConsoleContentWriter(Console.Out)
+page.WriteTable(
+    reports,
+    ContentColumn("In each group", _.Size),
+    ContentColumn("Power", _.GetRate(fun result -> result.PValue <= 0.05))
+)
+```
+
+#### Studies without a result
+
 If data generation or analysis fails, `Outcomes` keeps the exception and the other studies continue.
 `OutOfMemoryException` ends the run. The simulation never retries with different random numbers. Leaving out
 difficult data sets could make a plan look better than it is. For the same reason, `Rate` is NaN if any study has
@@ -2428,8 +2662,27 @@ if (rate.Missing > 0)
 
 `LowestRate` counts every missing study as a miss, and `HighestRate` counts each one as a success. `Lower` and `Upper` then
 allow for both the missing studies and the random error. An analysis that returns a p-value of NaN has not failed. It
-only misses the goal. Throw an exception in `analyze` if such a result should count as missing, or if a Bayesian fit does
-not pass its checks.
+only misses the goal. Throw an exception in `analyze` if such a result should count as missing. For a Bayesian fit,
+`fit.CheckSampling().ThrowIfFailed()` does so if the fit does not pass its checks.
+
+In a table, a rate with missing studies shows both ends, such as `62.0-62.5% (55.1 to 68.9)`.
+
+If a goal depends on the true effect, give that part as a second function. This is the probability of success for a
+report whose studies have different gains:
+
+```csharp
+SimulatedRate success = report.GetRate(result => result.PValue <= 0.05 && result.Statistic > 0, truth: gain => gain > 0);
+```
+
+```fsharp
+let success =
+    report.GetRate((fun result -> result.PValue <= 0.05 && result.Statistic > 0.0), truth = fun gain -> gain > 0.0)
+```
+
+A study without a gain cannot claim one that is there, whatever its result would have been. `GetRate` can see this from
+the second function, so it does not count such a study as missing. A single goal can also compare the result with the true
+effect, as in `GetRate((result, gain) => Math.Abs(result.Estimate - gain) < 2)`. Every study without a result then counts
+as missing.
 
 The report does not keep the data. To look into a failure, make the data again from the same random numbers. `generate`
 is the function that you gave to `Run`:
@@ -2611,6 +2864,65 @@ for both W and its probability because the sample has no spread.
 `LinearRegression.Fit` and `ShapiroWilkTest.Normality` calculate in `double`. A missing or infinite observation gives
 NaN for the estimated quantities. `LeastSquares` and `MultipleLinearRegression` throw `NumericsArgumentException` for
 one. Remove unwanted observations before calling any of them, keeping pairs together.
+
+## Compare two whole distributions
+
+`TTest.TwoSample` compares two means. `KolmogorovSmirnovTest.TwoSample` also detects a difference in spread or shape. For
+any value, each sample has a share of its observations at or below it. The test finds where the two shares differ most.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] before = [12, 15, 11, 18, 14, 13];
+double[] after = [16, 21, 19, 14, 22, 20, 17];
+
+var gap = KolmogorovSmirnovTest.TwoSample(before, after);
+var size = gap.Statistic;  // 0.690
+var where = gap.Location;  // 15
+var sign = gap.Sign;       // 1
+var chance = gap.PValue;   // 0.0676
+var method = gap.Method;   // Exact
+
+// Is the share of the first sample larger somewhere?
+var smaller = KolmogorovSmirnovTest.TwoSample(before, after, AlternativeHypothesis.Greater).PValue; // 0.0338
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let before = [| 12.; 15.; 11.; 18.; 14.; 13. |]
+let after = [| 16.; 21.; 19.; 14.; 22.; 20.; 17. |]
+
+let gap = KolmogorovSmirnovTest.TwoSample(ReadOnlySpan before, ReadOnlySpan after)
+let size, where, sign = gap.Statistic, gap.Location, gap.Sign // 0.690, 15 and 1
+let chance = gap.PValue                                       // 0.0676
+
+let smaller =
+    KolmogorovSmirnovTest.TwoSample(ReadOnlySpan before, ReadOnlySpan after, AlternativeHypothesis.Greater).PValue // 0.0338
+```
+
+At 15, five of the six values before and one of the seven after are at or below. The sign is 1 because the first sample
+has the larger share. If several gaps are equally large, `Location` is the smallest value at which one occurs.
+
+- **One-sided tests.** `Greater` looks for some value with a larger share of the first sample at or below it, and `Less`
+  for one with a larger share of the second. SciPy and R use the same names. Moving a whole population to smaller values
+  makes its share larger, so `TTest` uses the names the other way round.
+- **What a small one-sided p-value means.** It does not show that the first sample tends to have smaller values. If one
+  sample holds 1 to 10 and 31 to 40, and the other 11 to 30, both have a mean of 20.5. Half of the first lies below all
+  of the second and half above, so `Greater` and `Less` both give 0.0061.
+- **Ties.** The exact p-value supposes that every way to share out the observed values between the samples is equally
+  likely. So it is right for rounded or discrete values too. SciPy's exact p-value ignores ties, and can be much larger.
+- **Exact or approximate.** `PValueMethod.Automatic` is exact if the product of the sample sizes is at most 100 million,
+  as for two samples of 10,000. Larger samples use Smirnov's approximation. `PValueMethod.Exact` has no limit. Its time
+  grows at most with that product. `Method` says which one you got.
+- **Error of the approximation.** It is usually too large. The figures here are the largest errors found, and not
+  limits. With at least 10,000 values in each sample, it was up to 3% too large where the exact p-value is near 0.05,
+  and up to 5% where that is near 0.001. If one sample is small, the approximation is poor however large the other is.
+  With 10 values against a million, it was up to 1.5 times an exact p-value near 0.05 and 2.5 times one near 0.001. Use
+  `Exact` then. Ties make the approximation larger still, so check `HasTies`.
+- **Input.** Values can be infinite, because only their order matters. An empty sample or a missing value throws
+  `NumericsArgumentException`.
 
 ## Tests of an even spread
 

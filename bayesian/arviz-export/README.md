@@ -203,7 +203,7 @@ interval that a .NET summary shows. The differences come from the methods:
 | Rank R-hat, odd chains | Measures distances from the median of all draws | Leaves out the middle draw of each chain first |
 | Rank R-hat, ties | The two draws nearest the median are equally far from it, and share a rank | Rounding can give them different ranks |
 | Sample size for the mean, short chains | Adds pairs up to the first one that is not positive | Also stops a few lags before the end |
-| R-hat of a single chain | Compares its two halves | NaN |
+| R-hat of a single chain | Compares its two halves. `CheckSampling()` does not pass. | NaN |
 | A quantity that never changes | The sample sizes are NaN | The sample sizes are the number of draws |
 
 [`test_diagnostics.py`](tests/test_diagnostics.py) applies the .NET rules to the same draws and gets the .NET results, to
@@ -244,7 +244,7 @@ with the hashes, names, summaries and LOO scores that .NET has for the same draw
 
 The version 5 file `limited.axiotypic` has a censored response and a prior with different bounds for each element.
 The version 5 file `table.axiotypic` has two tables of effects, with groups for both sides of one and for the columns of
-the other.
+the other. The version 5 file `categories.axiotypic` has three shares per child, and the categories have numbers for keys.
 
 Version 4 added proportions. For each group the tree keeps all K shares and their labels. The file also holds the
 K − 1 log odds that the sampler used for that group. The version 4 fixtures cover a normal prior (`normal.axiotypic`),

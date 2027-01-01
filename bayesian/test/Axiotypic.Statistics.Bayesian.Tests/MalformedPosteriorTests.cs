@@ -163,6 +163,16 @@ public sealed class MalformedPosteriorTests
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "[\"Leeds\",null]")]
     [InlineData("named", "InvalidValue", "dimensions.0", "elementNames", "\"Leeds\"")]
     [InlineData("named", "InvalidValue", "dimensions.0", "trainingRows", "false")]
+    [InlineData("categories", "InvalidValue", "dimensions.0", "elementNames", null)]
+    [InlineData("categories", "InvalidValue", "dimensions.0", "trainingRows", "true")]
+    [InlineData("categories", "InvalidValue", "dimensions.0", "columnSchema", "\"mode\"")]
+    [InlineData("categories", "DimensionMismatch", "dimensions.0", "columnSchema", "2")]
+    [InlineData("categories", "DimensionMismatch", "dimensions.0", "columnSchema", "1")]
+    [InlineData("categories", "DimensionMismatch", "schemas.0.groups.0", "keys", "[1,2,3,4]")]
+    [InlineData("hierarchical", "InvalidValue", "dimensions.2", "columnSchema", "1")]
+    [InlineData("categories", "InvalidValue", "dimensions.0", "curve",
+        "{\"center\":0,\"halfWidth\":1,\"kernel\":\"squaredExponential\",\"holdsCoefficients\":true}")]
+    [InlineData("categories", "InvalidValue", "dimensions.0", "rowSchema", "1")]
     [InlineData("table", "InvalidValue", "dimensions.2", "elementNames", null)]
     [InlineData("table", "InvalidValue", "dimensions.2", "trainingRows", "true")]
     [InlineData("table", "DimensionMismatch", "dimensions.2", "rowSchema", "1")]
@@ -295,6 +305,67 @@ public sealed class MalformedPosteriorTests
                 target[field] = JsonNode.Parse(json);
             }
         }));
+    }
+
+    // The site has two names, and so do the groups, so only the kind of the parameter is wrong.
+    [Theory]
+    [InlineData("rowSchema")]
+    [InlineData("columnSchema")]
+    public void AnOrdinaryParameterCannotHaveTheGroupsOfATable(string side)
+    {
+        var error = Assert.Throws<FormatException>(Change(Save(ExampleDraws["named"]()), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            content["schemas"] = JsonNode.Parse("""
+                [{
+                  "format": "axiotypic.design-schema", "version": 1, "intercept": false, "inputs": [], "terms": [], "columns": [],
+                  "groups": [{ "name": "site", "type": "string", "comparer": "ordinal", "keys": ["a", "b"] }]
+                }]
+                """);
+            content["dimensions"]![0]![side] = 0;
+        }));
+        Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("$.content.parameters[0].dimension", error.Message, StringComparison.Ordinal);
+    }
+
+    // The six shares have a group each, so the lengths agree and only the kind of the parameter is wrong.
+    [Fact]
+    public void TheSharesOfSeveralGroupsCannotBeGroupsThemselves()
+    {
+        var error = Assert.Throws<FormatException>(Change(Save(ExampleDraws["categories"]()), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            var dimension = content["dimensions"]![0]!.AsObject();
+            var groups = content["schemas"]![0]!["groups"]![0]!;
+            groups["name"] = (string)dimension["name"]!;
+            groups["keys"] = new JsonArray(1, 2, 3, 4, 5, 6);
+            dimension.Remove("elementNames");
+            dimension.Remove("columnSchema");
+            dimension["schema"] = 0;
+        }));
+        Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("$.content.parameters[0].dimension", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("categories", 0)]
+    [InlineData("table", 2)]
+    public void TheGroupsOfATableCannotBeTheColumnsOfADesign(string example, int dimension)
+    {
+        var error = Assert.Throws<FormatException>(Change(Save(ExampleDraws[example]()), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            var schemas = content["schemas"]!.AsArray();
+            schemas.Add(JsonNode.Parse("""
+                {
+                  "format": "axiotypic.design-schema", "version": 1, "intercept": true, "inputs": [], "terms": [],
+                  "columns": ["Intercept"]
+                }
+                """));
+            content["dimensions"]![dimension]!["columnSchema"] = schemas.Count - 1;
+        }));
+        Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"$.content.dimensions[{dimension}].columnSchema", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -195,6 +195,82 @@ let private createReplication original =
     run.Record(MethodOutcome.Blocked(bound, "nuts", "StreamOverlap"))
     run.Finish()
 
+/// The sampler failed for the first record, so this analysis has another prior. The C# half makes the same choices.
+let private reanalyze (original: RunRecord) =
+    let data, _ = List.head (studies ())
+    let age = Formula.Continuous<float>("age", Center.At 10.0)
+    let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
+
+    let plan =
+        AnalysisPlan
+            .Create("task-success-v2", Formula.Binomial("successes", "trials").On(Formula.Intercept + age * group))
+            .WithUnit("age", "year")
+            .WithSample(SampleRule.RequireComplete "cell")
+            .WithEstimand(original.Plan.Estimands[0])
+            .WithMethod(
+                MethodSpec
+                    .Create("nuts", "nuts-logit", 1, "B-A-at-12")
+                    .WithSettings(MethodValues.Empty.With("priorStandardDeviation", 2))
+                    .WithStreams(RandomStreamOperation.BayesianFit, 4)
+                    .WithCode(MethodCode.Create("https://example.org/analysis", "4f2a", "Fit.run"))
+            )
+
+    let request = RunRequest.Reanalyze(original, 4102UL, AnalysisKind.Exploratory, "A wider prior")
+    let bound = plan.Bind(data, request)
+    let run = bound.StartRun()
+    run.Record(MethodOutcome.Failed(bound, "nuts", "No start had a finite density."))
+    run.Finish()
+
+[<Fact>]
+let ``Another analysis of a study names the earlier record and says why`` () =
+    let original = createRecord (createPlan ())
+
+    match Option.ofObj (reanalyze original).Request.Reanalyzed with
+    | None -> failwith "no earlier run"
+    | Some earlier ->
+        Assert.Equal(original.ComputeFingerprint(), earlier.RunFingerprint)
+        Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason))
+
+    // A copy of the study with another name is not the same study.
+    let data =
+        StudyData.FromFrame("copy", "v1", frame "o" "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10)
+    let request = RunRequest.Reanalyze(original, 4102UL, AnalysisKind.Planned, "Another seed")
+    let grid = nonNull original.Request.ExpectedGrid
+
+    let issue = Assert.Single(createPlan().Check(data.WithUnit("age", "year"), request.WithExpectedGrid grid).Issues)
+
+    Assert.Equal((RunIssueCode.ReanalysisStudyChanged, true), (issue.Code, issue.IsBlocking))
+
+/// The sampler failed in both attempts, so only the first one has an estimate. The C# half checks the same facts.
+let private checkHistory (original: RunRecord) (again: RunRecord) =
+    let history = StudyHistory.Create(again, original)
+    Assert.Equal(original.ComputeFingerprint(), history.Primary.RunFingerprint)
+    let estimates = history.Compare("B-A-at-12").Estimates
+
+    let codes =
+        [
+            for item in estimates ->
+                item.Attempt.Number, string item.MethodId, item.Issue |> Option.ofObj |> Option.map _.Code
+        ]
+
+    let failed = Some RunIssueCode.EstimateUnavailable
+    Assert.Equal<(int * string * RunIssueCode option) list>(
+        [ 1, "wald", None; 1, "nuts", failed; 2, "nuts", failed ],
+        codes
+    )
+    Assert.Equal<float list>(
+        [ 1.239 ],
+        [ for effect in estimates |> Seq.choose (_.Effect >> Option.ofObj) -> effect.Estimate ]
+    )
+
+[<Fact>]
+let ``A history has every attempt at a study and refuses a missing one`` () =
+    let original = createRecord (createPlan ())
+    let again = reanalyze original
+    checkHistory original again
+    let error = Assert.Throws<ArgumentException>(fun () -> StudyHistory.Create again |> ignore)
+    Assert.Contains("no record here is that run", error.Message)
+
 [<Fact>]
 let ``A replay compares its numbers with those of the record`` () =
     let original = createRecord (createPlan ())
@@ -329,6 +405,18 @@ let private createReport (record: RunRecord) =
     | None -> PublicReport.Create(record, disclosure.ReleaseReason "nuts")
     | Some _ -> PublicReport.Create(record, disclosure)
 
+/// The report about the second attempt. The C# half makes the same one.
+let private createHistoryReport (original: RunRecord) (again: RunRecord) =
+    let disclosure =
+        Disclosure.Create(
+            AnalysisKind.Exploratory,
+            "https://example.org/analysis, commit 4f2a",
+            "Ask the data committee."
+        )
+
+    let history = StudyHistory.Create(original, again)
+    PublicReport.Create(history, 2, disclosure.ReleaseAttemptReason history.Attempts[1])
+
 let private saveReport (report: PublicReport) =
     use stream = new MemoryStream()
     report.Save stream
@@ -365,6 +453,34 @@ let ``A public report has only what its authors release`` () =
     Assert.Contains("The analysis is exploratory.", string (PublicReport.Create(record, exploratory)))
 
 [<Fact>]
+let ``A report of a later attempt lists every attempt`` () =
+    let original = createRecord (createPlan ())
+    let history = StudyHistory.Create(original, reanalyze original)
+    let disclosure = Disclosure.Create(AnalysisKind.Exploratory, "commit 4f2a", "Nobody can get the rows.")
+    let report = PublicReport.Create(history, 2, disclosure)
+
+    let attempts =
+        [
+            for item in report.Attempts ->
+                item.Number,
+                item.Earlier |> Option.ofObj |> Option.map _.Number,
+                Option.ofNullable item.Kind,
+                Option.ofObj item.Reason
+        ]
+
+    Assert.Equal<(int * int option * AnalysisKind option * string option) list>(
+        [ 1, None, None, None; 2, Some 1, Some AnalysisKind.Exploratory, None ],
+        attempts
+    )
+    Assert.DoesNotContain("A wider prior", string report)
+    let released = PublicReport.Create(history, 2, disclosure.ReleaseAttemptReason history.Attempts[1])
+    Assert.Equal(Some "A wider prior", released.Attempt |> Option.ofObj |> Option.bind (_.Reason >> Option.ofObj))
+
+    // Without the history, a reader could take the later analysis for the only one.
+    Assert.Throws<ArgumentException>(fun () -> PublicReport.Create(history.Attempts[1].Record, disclosure) |> ignore)
+    |> ignore
+
+[<Fact>]
 let ``A setting is found by its name and type`` () =
     let settings = createPlan().Methods[0].Settings
 
@@ -391,11 +507,17 @@ let private saveAll folder =
     File.WriteAllBytes(Path.Combine(folder, "study.bits"), bits plan)
     File.WriteAllBytes(Path.Combine(folder, "original.run"), saveRecord (createRecord plan))
     File.WriteAllBytes(Path.Combine(folder, "replication.run"), saveRecord (createReplication (createRecord plan)))
+    File.WriteAllBytes(Path.Combine(folder, "reanalysis.run"), saveRecord (reanalyze (createRecord plan)))
     File.WriteAllBytes(Path.Combine(folder, "original.report.json"), saveReport (createReport (createRecord plan)))
 
     File.WriteAllBytes(
         Path.Combine(folder, "replication.report.json"),
         saveReport (createReport (createReplication (createRecord plan)))
+    )
+
+    File.WriteAllBytes(
+        Path.Combine(folder, "reanalysis.report.json"),
+        saveReport (createHistoryReport (createRecord plan) (reanalyze (createRecord plan)))
     )
 
 [<Fact>]
@@ -423,6 +545,26 @@ let Load () =
         use stream = new MemoryStream(bytes)
         let bytes = File.ReadAllBytes(Path.Combine(folder, "replication.run"))
         Assert.Equal<byte>(bytes, saveRecord (createReplication (RunRecord.Load stream)))
+
+        // So does the other analysis of the first study. Its link names the bytes of the file.
+        let first = File.ReadAllBytes(Path.Combine(folder, "original.run"))
+        use stream = new MemoryStream(first)
+        let bytes = File.ReadAllBytes(Path.Combine(folder, "reanalysis.run"))
+        Assert.Equal<byte>(bytes, saveRecord (reanalyze (RunRecord.Load stream)))
+        use stream = new MemoryStream(bytes)
+        let earlier = nonNull (RunRecord.Load stream).Request.Reanalyzed
+        use stream = new MemoryStream(first)
+        use later = new MemoryStream(bytes)
+        let original, again = RunRecord.Load stream, RunRecord.Load later
+        checkHistory original again
+        let report = File.ReadAllBytes(Path.Combine(folder, "reanalysis.report.json"))
+        Assert.Equal<byte>(report, saveReport (createHistoryReport original again))
+        use saved = new MemoryStream(report)
+        let choices = (PublicReport.Load saved).Disclosure
+        Assert.Equal<byte>(report, saveReport (PublicReport.Create(StudyHistory.Create(original, again), 2, choices)))
+        let hash = Convert.ToHexStringLower(Security.Cryptography.SHA256.HashData first)
+        Assert.Equal($"run-v1:{hash}", earlier.RunFingerprint)
+        Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason))
 
         // Each report says what this language says about the record, and can be made again from its own file.
         for name, earlier, reason, estimates in
@@ -459,7 +601,7 @@ let ``a plan saved in one language binds in a new process of the other`` writer 
 
         try
             do! ExchangeProcess.run writer (writerClass + ".Save") FolderVariable folder.FullName
-            Assert.Equal(6, folder.GetFiles().Length)
+            Assert.Equal(8, folder.GetFiles().Length)
             do! ExchangeProcess.run reader (readerClass + ".Load") FolderVariable folder.FullName
         finally
             folder.Delete true

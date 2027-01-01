@@ -24,7 +24,8 @@ random numbers can run.
 Modeling runs no method. Run each one yourself with the settings of the plan, then record its outcome. `Finish` makes a
 `RunRecord`, which holds the plan, the request and the answers, and no rows. The example fits the first method with
 [Axiotypic.Statistics.Regression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/src/Axiotypic.Statistics.Regression),
-and does not run the second. It saves the record, loads it and then repeats the calculation.
+and does not run the second. It saves the record, loads it, repeats the calculation, tries a simpler model and lists
+both answers.
 
 ::: {.panel-tabset}
 
@@ -53,7 +54,7 @@ assumptions, this procedure aims to cover the true log odds ratio in about 95% o
 credible interval instead contains 95% of the posterior probability given the data, model and prior.
 
 `WaldLogit` in that package [does the same in one
-call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
+call](../regression/run-an-analysis-plan.qmd).
 It reads the settings from the plan, and it also records a study that has no fit. `BayesianLogit` in
 Axiotypic.Statistics.Bayesian [samples the second
 method](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md). Add that method with
@@ -122,3 +123,114 @@ The comparison has a `Result` for each estimate, for each method and for the who
   one. The number of threads is not in them.
 - **A match does not show that the plan is right.** It also does not show that a new study would find the same effect.
   Nothing checks that you ran the methods again and did not copy the numbers.
+
+## Analyze the same study again
+
+You can want another analysis of the same rows. You may have planned one with a wider prior, or a method may have failed.
+`RunRequest.Reanalyze` takes the earlier record, a seed, whether you planned the analysis, and the reason for it. The
+new record then names the earlier one. Keep both, also if the first attempt failed, so that a reader can see each
+analysis that you tried.
+
+The last part of the example fits a simpler model, in which the groups differ by the same amount at each age. Someone
+chose it after they saw the first result, so it is `Exploratory`. It gives a second answer to the same question from the
+same data. That is not new evidence.
+
+Give any grid again with `WithExpectedGrid`. The plan can differ in any part, and `PlanDifference.Find` lists what
+changed. `Bind` throws in each of these cases.
+
+| Code | What it means |
+| --- | --- |
+| `ReanalysisStudyChanged` | The study has another name, or it is another version of the data. |
+| `ReanalysisRowsChanged` | A value, a key or the order of the rows differs, or a column that an earlier plan used cannot be read. This covers every run that led to the new one. Keep all those columns in the study, even if the new plan does not use them. If the keys come from another column, they must still be the same. |
+| `ReanalysisUnchanged` | The plan and the seed are those of the earlier run. Use `RunRequest.Replay` to repeat it. |
+
+### See every attempt together
+
+`StudyHistory.Create` takes the record of the first run and those of all later analyses, in any order. It checks each
+link and throws if a record is missing, was changed after the next one was made, or is of another study. It also throws
+if two attempts used other rows, which it can tell if they have another number of rows or if their plans use the same
+columns. `Primary` stays the first run, whatever came later. Printing a history shows each attempt, the reason for it
+and what changed in the plan.
+
+`Compare` lists what each attempt answered to one question of the first plan. An attempt with no answer stays in the
+list with a reason.
+
+| Code | What it means |
+| --- | --- |
+| `EstimateUnavailable` | The method failed or did not run, or the attempt did not ask for this estimand. |
+| `EstimateNotComparable` | The attempt answered another question under the same name. Its outcome, its two profiles or the unit of an input is not that of the first plan. |
+
+- **There is no interval for the difference between two attempts.** Both use the same data, so their errors go together.
+  Nothing in two records says by how much.
+- **`Notes` says which methods share random numbers.** A small difference between two such attempts does not show that
+  either has enough draws. Use another seed for that check.
+- **Give it every attempt.** It finds a missing record only if another record follows it. It cannot know about a last
+  attempt that you leave out.
+
+### What a link can show
+
+- **`RunFingerprint` identifies the earlier record.** It is a hash of everything in that record. If
+  `ComputeFingerprint` gives another value for a record, it is a record of another run or someone changed it. The program
+  `sha256sum` gives the same digits for a file that `Save` wrote. It can give others for a file that another program
+  wrote with the same content.
+- **Nothing checks when you chose the analysis.** `Planned` is your own statement. To let others check it, register the
+  plan in public before you look at the outcomes.
+- **Another seed with the same plan is allowed.** It shows how much an estimate depends on the random numbers.
+- **A new version of the data is not the same study.** Neither is one with more rows. Start with `RunRequest.Original` for
+  those, or with `RunRequest.Replicate` for new, independent data.
+- **A reanalysis starts from the run itself.** `RunRequest.Reanalyze` refuses the record of a replay.
+- **A public report of a reanalysis needs the whole history.** Give `PublicReport.Create` the `StudyHistory` and the number
+  of the attempt. The report then [lists every attempt](share-a-report.qmd#report-one-of-several-analyses).
+
+## Name the code of your own method
+
+A library can run `wald-logit` or `nuts-logit` from the settings in the plan. It cannot do that for a method that you
+write yourself, such as a model that you build in a function. A plan holds data and no code, so use `WithCode` to say
+which code it is. `MethodCode.Create` needs three texts.
+
+| Text | What to give |
+| --- | --- |
+| `source` | Where the code is, such as the address of a repository or the name of a package |
+| `revision` | Which version it is, such as the full hash of a commit or the exact version of a package |
+| `entryPoint` | What to start, such as a command or the name of a function |
+
+The example compares two places with a formula of its own. Version 1.0.0 leaves the failures out of the standard error,
+so its interval is too narrow. Version 1.0.1 corrects that. The estimate stays the same, and the 95% interval grows from
+0.590 to 2.068 into −0.190 to 2.848, which includes zero.
+
+::: {.panel-tabset}
+
+### C# program for a method of your own
+
+```csharp
+{{< include ../../../numerics/samples/MethodCode/MethodCode.cs >}}
+```
+
+### F# script for a method of your own
+
+```fsharp
+{{< include ../../../numerics/samples/MethodCode/MethodCode.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/MethodCode/MethodCode.txt >}}
+```
+
+- **Another version of the code makes another plan.** A replay with it is refused as `ReplayPlanChanged`. A correction
+  is another analysis of the same rows, and it can keep the seed. A replication must give the reason with
+  `WithPlanChange`.
+- **Nothing checks that the run used this code.** The library does not open the source, and it does not compare the
+  version with the code that runs. To repeat the method, get that version yourself and start its entry point.
+- **Do not give the name of a branch as the version.** A branch can change later, and the plan would then name other
+  code without a sign of it.
+- **Nothing finds a method without this.** Modeling does not know which methods a library has, so it cannot warn you if
+  you leave the code out.
+- **Anyone who reads the plan can read these texts.** A public report has the whole plan. Do not name a private place,
+  and leave passwords out. `Create` refuses a web address with a user name or a password in it, and finds no other
+  secret.
+- **`WaldLogit`, `BayesianLogit` and `StudyPrecision` refuse a method with code of its own.** They would run their own
+  code, and the record would name another.

@@ -1,6 +1,8 @@
 #nullable enable
 Axiotypic.Plot.Axis.WithGridLines(bool show = true) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.CrossedLines = 4 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.Dots = 3 -> Axiotypic.Plot.FillPattern
@@ -12,6 +14,7 @@ Axiotypic.Plot.Layer.WithDashes(Axiotypic.Plot.LineDashes dashes) -> Axiotypic.P
 Axiotypic.Plot.Layer.WithFillPattern(Axiotypic.Plot.FillPattern pattern) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithMarker(Axiotypic.Plot.MarkerShape shape) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithMarkerSize(double diameter) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithTextPlacement(Axiotypic.Plot.TextPlacement placement, double distance = 6) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.LineDashes
 Axiotypic.Plot.LineDashes.DashDot = 4 -> Axiotypic.Plot.LineDashes
 Axiotypic.Plot.LineDashes.DashDotDot = 5 -> Axiotypic.Plot.LineDashes
@@ -26,6 +29,14 @@ Axiotypic.Plot.MarkerShape.Disc = 0 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
+Axiotypic.Plot.PreparedTable.EmptyLevels.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Plot.TextPlacement
+Axiotypic.Plot.TextPlacement.Above = 0 -> Axiotypic.Plot.TextPlacement
+Axiotypic.Plot.TextPlacement.Below = 1 -> Axiotypic.Plot.TextPlacement
+Axiotypic.Plot.TextPlacement.Center = 4 -> Axiotypic.Plot.TextPlacement
+Axiotypic.Plot.TextPlacement.Left = 2 -> Axiotypic.Plot.TextPlacement
+Axiotypic.Plot.TextPlacement.Right = 3 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TickFormat
 Axiotypic.Plot.ViolinOptions
 Axiotypic.Plot.ViolinOptions.<Clone>$() -> Axiotypic.Plot.ViolinOptions!
@@ -43,6 +54,10 @@ override Axiotypic.Plot.TickFormat.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.Equals(object? obj) -> bool
 override Axiotypic.Plot.ViolinOptions.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.ToString() -> string!
+static Axiotypic.Plot.Mark.Contours(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, double[]? levels = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Contours(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount, double[]? levels = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Text<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<string!>! labels) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Text<TX, TY>(TX[]! x, TY[]! y, string?[]! labels) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!

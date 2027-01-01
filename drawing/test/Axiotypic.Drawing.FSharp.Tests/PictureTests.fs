@@ -16,6 +16,28 @@ let ``A color is four bytes in order`` () =
     Assert.Equal<byte>([| 1uy .. 8uy |], MemoryMarshal.AsBytes(Span colors).ToArray())
 
 [<Fact>]
+let ``Opaque and hexadecimal colors need no conversion`` () =
+    Assert.Equal(Colors.SteelBlue, Rgba32.FromRgb(70uy, 130uy, 180uy))
+
+    let faded = Rgba32.ParseHex "#8b5cf680"
+    Assert.Equal(Rgba32(139uy, 92uy, 246uy, 128uy), faded)
+    Assert.Equal("#8B5CF680", faded.ToHexString())
+    Assert.Equal("#4682B4", Colors.SteelBlue.ToHexString())
+
+    match Rgba32.TryParseHex "#8B5CF6" with
+    | true, color -> Assert.Equal(Rgba32.FromRgb(139uy, 92uy, 246uy), color)
+    | false, _ -> Assert.Fail "Six digits give an opaque color."
+
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex "#F80")
+    Assert.Throws<FormatException>(fun () -> Rgba32.ParseHex "#F80" |> ignore) |> ignore
+
+    let colors = [ "#FF0000"; "#00000000" ] |> List.map Rgba32.ParseHex
+    Assert.Equal<Rgba32 list>([ Colors.Red; Colors.Transparent ], colors)
+    Assert.Equal(Colors.Red, Rgba32.ParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((true, Colors.Red), Rgba32.TryParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex null)
+
+[<Fact>]
 let ``A pen takes its options by name`` () =
     let pen =
         Pen(
@@ -32,6 +54,30 @@ let ``A pen takes its options by name`` () =
     Assert.Equal(LineCap.Square, pen.Cap)
     Assert.Equal<float>([ 4.; 2. ], pen.Dashes)
     Assert.Equal(1., pen.DashPhase)
+
+[<Fact>]
+let ``A pen can be copied with one option changed`` () =
+    let dashed = Pen(Colors.Navy, 2., Dashes = ImmutableArray.Create(4., 2.), MiterLimit = 10.)
+    let shifted = Pen(dashed, DashPhase = 1.)
+    let solid = Pen(source = dashed, Dashes = ImmutableArray.Empty)
+
+    Assert.Equal((Colors.Navy, 2., 10., 1.), (shifted.Color, shifted.Width, shifted.MiterLimit, shifted.DashPhase))
+    Assert.Equal<float>([ 4.; 2. ], shifted.Dashes)
+    Assert.Empty solid.Dashes
+    Assert.Equal(10., solid.MiterLimit)
+    Assert.Equal(0., dashed.DashPhase)
+    Assert.Equal<float>([ 4.; 2. ], dashed.Dashes)
+    Assert.NotEqual(dashed, Pen dashed)
+
+[<Fact>]
+let ``The constructor of a pen can be used as a function`` () =
+    // Without the type, F# would choose the constructor that copies a pen.
+    let makePen: Rgba32 * float -> Pen = Pen
+    let thin = makePen (Colors.Navy, 1.)
+    Assert.Equal((Colors.Navy, 1.), (thin.Color, thin.Width))
+
+    let pens = [ Colors.Red, 1.; Colors.Blue, 2. ] |> List.map Pen
+    Assert.Equal<float list>([ 1.; 2. ], pens |> List.map _.Width)
 
 [<Fact>]
 let ``A picture stays the same after its builder changes`` () =
@@ -55,6 +101,54 @@ let ``An array can be written inside the call`` () =
     builder.DrawSymbols(disc.Build(), [| PointD(5., 30.) |], Colors.Red, Pen(Colors.Black, 2., Join = LineJoin.Round))
 
     Assert.Equal(Nullable(RectD(3., 4., 28., 28.)), builder.Build().InkBounds)
+
+[<Fact>]
+let ``A method that fills a path can be used as a function`` () =
+    let square = PathBuilder()
+    square.AddRectangle(RectD(1., 1., 2., 2.))
+    let builder = PictureBuilder(SizeD(100., 100.))
+
+    // Another overload of the method would stop this from compiling.
+    let fill = builder.FillPath
+    fill (square.Build(), Colors.Red)
+
+    Assert.Equal(Nullable(RectD(1., 1., 2., 2.)), builder.Build().InkBounds)
+
+/// Lists the item numbers of a picture.
+type NumberSink() =
+    inherit PictureSink()
+    member val Items = ResizeArray<int>()
+    override this.FillNumberedPath(_, items, _) = this.Items.AddRange(items.ToArray())
+    override this.DrawNumberedSymbols(_, _, items, _, _) = this.Items.AddRange(items.ToArray())
+
+    override this.BeginNumberedPicture(_, _, _, item) =
+        this.Items.Add item
+        true
+
+    override _.FillPath(_, _) = ()
+    override _.DrawPath(_, _) = ()
+    override _.DrawSymbols(_, _, _, _) = ()
+    override _.BeginPicture(_, _, _) = true
+    override _.EndPicture() = ()
+
+[<Fact>]
+let ``A sink receives the item numbers`` () =
+    let square = PathBuilder()
+    square.AddRectangle(RectD(0., 0., 1., 1.))
+    let shape = square.Build()
+    let rows = [| 4; 7 |]
+    let builder = PictureBuilder(SizeD(100., 100.))
+    builder.FillNumberedPath(shape, [| 1 |], Colors.Red)
+    builder.DrawNumberedSymbols(shape, [| PointD(1., 1.); PointD(2., 2.) |], rows, Colors.Red)
+    builder.DrawNumberedSymbols(shape, [| PointD(3., 3.) |], [| 9 |], Colors.Red, Pen(Colors.Black, 1.))
+    let picture = builder.Build()
+    let page = PictureBuilder(SizeD(100., 100.))
+    page.DrawNumberedPicture(picture, Affine2D.Identity, RectD(0., 0., 50., 50.), 2)
+
+    let sink = NumberSink()
+    page.Build().Replay sink
+
+    Assert.Equal<int>([ 2; 1; 4; 7; 9 ], sink.Items)
 
 [<Fact>]
 let ``A span can be passed too`` () =

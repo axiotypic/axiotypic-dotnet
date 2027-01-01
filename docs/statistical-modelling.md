@@ -428,7 +428,7 @@ The [implementation plan](statistical-modelling-plan.md#first-class-f-support) c
 4. **Reuse.** Fit each cross-validation fold's schema on its training partition. Transform its validation rows
    with that schema. For a new outcome at an existing fixed design, reuse the matrix. For a pairs bootstrap,
    call `spec.SelectRows(indices)` to copy each sampled row, including repetitions, with its response,
-   trials and offset. [PairsBootstrap](../numerics/src/Axiotypic.Statistics.Regression/README.md#pairs-bootstrap-intervals)
+   trials and offset. [PairsBootstrap](../site/guides/regression/bootstrap-a-fit.qmd#pairs-bootstrap-intervals)
    retains the original schema for every refit, so each coefficient and contrast has a fixed interpretation.
 
 For the example, both new ages are 12. They must both encode as 2. Recentering on the prediction rows would
@@ -653,7 +653,7 @@ a term. See the [shared group contract](bayesian-fsharp-api.md#group-membership)
 
 The [implemented operations](../site/guides/modeling/compare-profiles.qmd#contrasts-and-hypotheses)
 include covariance propagation, reduction and [symbolic evaluation](../bayesian/src/Axiotypic.Statistics.Bayesian/RegressionExpressions.cs).
-Regression adds [estimates and tests](../numerics/src/Axiotypic.Statistics.Regression/README.md#test-coefficients-and-terms)
+Regression adds [estimates and tests](../site/guides/regression/predict-and-test.qmd#test-coefficients-and-terms)
 for a fitted model.
 
 A `Contrast` stores a schema and one or more labeled rows of coefficients, **L**. `Evaluate` computes **Lβ**. A
@@ -773,7 +773,7 @@ blocks. Pass that to the [mixed-effects solver](hierarchical-formulas.md#consume
 the schema, coefficient estimates and covariance, rank, residual degrees of freedom, deviance and log likelihood
 where defined. Preserve declared column order even when a factorization pivots. Report aliasing or separation
 before supplying tests that rely on finite, identifiable estimates. An aliased design needs an explicit call to
-[`FitEstimable`](../numerics/src/Axiotypic.Statistics.Regression/README.md#estimate-contrasts-of-an-aliased-design), which
+[`FitEstimable`](../site/guides/regression/estimate-aliased-contrasts.qmd), which
 refuses each contrast that the data cannot estimate.
 
 `spec.Without(term)` creates a reduced specification by projecting the encoded columns. Preserve observations,
@@ -782,9 +782,9 @@ and the same rows, outcomes and denominators before comparing likelihoods. Use t
 degrees of freedom. A coefficient count alone cannot prove nesting. Follow
 [R's analysis of deviance](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/anova.glm.html)
 for the distinction between known and estimated dispersion. `ScoreTest.Compare(reduced, fullSpec)` tests the additional
-columns at the restricted fit. [ParametricBootstrapTest.Compare](../numerics/src/Axiotypic.Statistics.Regression/README.md#bootstrap-a-nested-test)
+columns at the restricted fit. [ParametricBootstrapTest.Compare](../site/guides/regression/bootstrap-a-fit.qmd#bootstrap-a-nested-test)
 simulates under that fit and refits both specifications on every replicate.
-[RegressionPermutationTest.Compare](../numerics/src/Axiotypic.Statistics.Regression/README.md#permutation-tests-of-nested-models)
+[RegressionPermutationTest.Compare](../site/guides/regression/permutation-tests.qmd)
 tests the same restriction under exchangeability. Permute responses only within blocks with identical
 null predictors, offsets and trials. For Gaussian nuisance effects, choose the Freedman–Lane scheme
 explicitly. Exhaustive enumeration describes the computation and does not establish exchangeability.

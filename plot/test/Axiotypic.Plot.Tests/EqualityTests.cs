@@ -4,6 +4,7 @@
 using System.Collections.ObjectModel;
 using System.Numerics;
 using Axiotypic.DataFrames;
+using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics;
 
@@ -60,6 +61,10 @@ public class EqualityTests
         Figure[] others =
         [
             figure.WithTitle("Response"),
+            figure.WithTheme(PlotTheme.Dark),
+            figure.WithBackground(Colors.White),
+            figure.WithBackground(Colors.Transparent),
+            figure.WithLegend(false),
             Figure.Single(Plots.Line(_x, _y)),
             Figure.Single(Plots.Points([0, 1, 11], _y)),
             Figure.Single(Plots.Points([0.0, 1, 10], _y)),

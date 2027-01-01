@@ -503,6 +503,15 @@ class _Posterior:
         dimension = self._dimension_of(item, where, extra=sets)
         if splits and item["length"] % sets != 0:
             raise SavedDrawsError("DimensionMismatch", f"{where} needs the same number of shares in each group.")
+        # Only a calculation can be a table. The shares of several groups can have groups of columns, their categories.
+        table = self._content["dimensions"][item["dimension"]] if "dimension" in item else {}
+        if "rowSchema" in table or ("columnSchema" in table and "proportionGroups" not in item):
+            raise SavedDrawsError("InvalidValue", f"The dimension of {where} has the groups of a table.")
+        if "schema" in table and "proportionGroups" in item:
+            raise SavedDrawsError("InvalidValue", f"The dimension of {where} has groups of its own.")
+        columns = self._schemas[table["columnSchema"]]["keys"].values if "columnSchema" in table else None
+        if columns is not None and len(columns) * sets != table["length"]:
+            raise SavedDrawsError("DimensionMismatch", f"The groups of {where} do not match its shares.")
         # A model calculates the coefficients of a curve, and never samples them.
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
@@ -631,7 +640,7 @@ class _Posterior:
                 if keys is None:
                     raise SavedDrawsError("InvalidReference", f"A schema of {where} has no groups.")
                 cells *= len(keys.values)
-            if length != cells if len(sides) == 2 else length % cells:
+            if cells == 0 or (length != cells if len(sides) == 2 else length % cells):
                 raise SavedDrawsError("DimensionMismatch", f"The groups of {where} do not match its cells.")
             labels = _text_labels(names)
         else:

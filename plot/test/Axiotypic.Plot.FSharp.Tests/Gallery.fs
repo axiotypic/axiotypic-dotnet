@@ -15,6 +15,18 @@ open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
+let equalUnits () =
+    let east = Column.ofArray [| 0.; 3.; 11. |]
+    let north = Column.ofArray [| 0.; 4.; -2. |]
+
+    Plots.lineColumns east north
+    |> Panel.add (Mark.pointsColumns east north)
+    |> Panel.withX (Axis.linear |> Axis.withTitle "East (km)")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "North (km)")
+    |> Panel.withEqualUnits true
+    |> Figure.single
+    |> Figure.withTitle "Two legs of a route"
+
 let grid () =
     let height =
         Mark.rangeY false [| 1; 2 |] [| 10; 20 |] [| 15; 25 |]
@@ -154,6 +166,24 @@ let density () =
     |> Panel.withY (Axis.linear |> Axis.withTitle "Density")
     |> Figure.single
     |> Figure.withTitle "Observed and model densities"
+
+let contours () =
+    let observations = [| (-1., -1.); (0., 1.); (1., 0.) |]
+
+    let square (value: float) = value * value
+
+    // The root mean squared error of a line.
+    let error slope intercept =
+        observations |> Array.averageBy (fun (x, y) -> square (y - intercept - slope * x)) |> sqrt
+
+    Mark.functionContoursAt [| 1.; 1.5; 2.; 2.5 |] (Range<float>(-2., 3.)) (Range<float>(-2., 2.)) 41 33 error
+    |> Mark.withKey "error"
+    |> Mark.withTitle "Error"
+    |> Panel.single
+    |> Panel.withX (Axis.linear |> Axis.withTitle "Slope")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Intercept")
+    |> Figure.single
+    |> Figure.withTitle "Error of a line by slope and intercept"
 
 let boxes () =
     let routes = [| "North"; "South"; "North"; "South"; "North"; "South"; "North"; "South"; "North" |]

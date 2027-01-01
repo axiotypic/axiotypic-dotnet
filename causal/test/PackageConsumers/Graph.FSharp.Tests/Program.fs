@@ -52,12 +52,12 @@ same [ prior ] (nonNull (question.OptimalAdjustmentSet().Formula)).Variables
 
 // Only prior attainment on its own is valid. The report names the reason and the path for each other choice.
 let accepted = question.CheckAdjustment [| prior |]
-check (accepted.Report.Passed && not (isNull accepted.Formula)) "Prior attainment is a valid choice."
+check (accepted.Report.Passed && accepted.HasFormula) "Prior attainment is a valid choice."
 
 let rejected (adjustment: DagVariable array) (codes: AdjustmentCode array) (paths: DagVariable array array) =
     let result = question.CheckAdjustment adjustment
     let findings = Seq.toArray result.Report.Diagnostics
-    check (not result.Report.Passed && isNull result.Formula) (names adjustment + " must fail.")
+    check (not result.Report.Passed && not result.HasFormula) (names adjustment + " must fail.")
     check (Array.map (fun (d: AdjustmentDiagnostic) -> d.Code) findings = codes) (result.Report.ToString())
     Array.iter2 (fun (d: AdjustmentDiagnostic) path -> same path d.Path) findings paths
     Console.WriteLine(result.Report.ToString())

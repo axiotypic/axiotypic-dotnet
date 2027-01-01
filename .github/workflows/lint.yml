@@ -3,9 +3,8 @@ name: Lint
 # Checks spelling, F# formatting, Markdown, Python, R, YAML and PowerShell, and checks the examples in the README and
 # on the plotting design pages. The .NET build checks C#, including its formatting, and compiles F#.
 
+# As in ci.yml, main needs no run of its own.
 on:
-  push:
-    branches: [main]
   pull_request:
   merge_group:
   workflow_dispatch:

@@ -87,6 +87,43 @@ let ``A sequence and a variable print the same summary table`` () =
     Assert.Equal(interval.Upper, shortest[1].Upper)
 
 [<Fact>]
+let ``A sampling check names a parameter that Keep dropped`` () =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    model.Parameter("sigma", HalfNormal 1.) |> ignore
+    let fit = model.Sample(NutsOptions(682UL, Chains = 2, Warmup = 50, Draws = 20))
+    Assert.Empty(fit.CheckSampling().Unavailable)
+    let check = fit.Keep("mu").CheckSampling()
+    Assert.False(check.Passed)
+
+    Assert.Equal<SamplingDiagnostic>(
+        [
+            SamplingDiagnostic.RankNormalizedRHat
+            SamplingDiagnostic.BulkEffectiveSampleSize
+            SamplingDiagnostic.TailEffectiveSampleSize
+        ],
+        check.Unavailable |> Seq.map _.Diagnostic
+    )
+
+    Assert.All(check.Unavailable, fun missing -> Assert.Contains("'sigma'", missing.Reason))
+
+[<Theory>]
+[<InlineData(1)>]
+[<InlineData(2)>]
+let ``One chain never passes and the guide shows how to explore with it`` (chains: int) =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    let draft = model.Sample(NutsOptions(42UL, Chains = chains)).CheckSampling()
+
+    let cleanSoFar =
+        draft.Findings.Count = 0
+        && draft.Unavailable |> Seq.forall (fun missing -> missing.Diagnostic = SamplingDiagnostic.RankNormalizedRHat)
+
+    Assert.True cleanSoFar
+    Assert.Equal(chains > 1, draft.Passed)
+    Assert.Equal((if chains = 1 then 1 else 0), draft.Unavailable.Count)
+
+[<Fact>]
 let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     let model = Model()
     model.Parameter("mu", Normal(0., 1.)) |> ignore
@@ -117,6 +154,8 @@ let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     Assert.Equal(check.Findings.Count, callouts.Length)
     Assert.Contains(callouts, fun text -> text.StartsWith("mu: bulk ESS ", StringComparison.Ordinal))
     Assert.Equal(TextContentWriter.Render check, sprintf "%O" check)
+    let error = Assert.Throws<SamplingCheckException>(fun () -> check.ThrowIfFailed())
+    Assert.Contains("mu: bulk ESS ", error.Message)
 
 [<Fact>]
 let ``Trace locates the shifted prediction even without energy or termination reasons`` () =
@@ -178,3 +217,27 @@ let ``Trace pairs native expected responses and reported effects with retained d
         Assert.Equal(stats.LogDensity, row.LogDensity)
     let missing = ElementSummary("effect", 1., 1., 0., 2., Double.NaN, Double.NaN)
     Assert.False(missing.MeetsMeanTolerance 1.)
+
+/// QuantityTests.cs works out the same numbers by hand.
+[<Fact>]
+let ``Single estimates use the weights`` () =
+    let token = TestContext.Current.CancellationToken
+    let model = Model()
+    model.Parameter("x", Normal(0., 1.)) |> ignore
+    let prior = model.SamplePrior(2, 1UL, token)
+    let x = prior["x"].Draws()
+
+    let weighted =
+        prior.Reweight((fun draw -> if draw.Draw = 0 then log 3. else 0.), smooth = false, cancellationToken = token)
+
+    let batch = weighted.BeginUpdate()
+    batch.Deterministic("value", 2. + 4. * (batch.Fitted "x" - x[0]) / (x[1] - x[0])) |> ignore
+    let updated = batch.Update(cancellationToken = token)
+    let value = updated["value"]
+    Assert.True updated.HasImportanceWeights
+    Assert.Equal(3., value.Mean(), 1e-12)
+    Assert.Equal(3., value.Mean 0, 1e-12)
+    Assert.Equal(sqrt 3., value.StandardDeviation(), 1e-12)
+    Assert.Equal(2., value.Median())
+    Assert.Equal(4., Array.average (value.Draws()), 1e-12)
+    Assert.Equal<double>([ value.Mean() ], updated.Quantities |> Seq.map _.Mean())

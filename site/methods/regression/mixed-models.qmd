@@ -164,7 +164,7 @@ likelihood, so the code makes three checks. If one fails, it searches again from
   this derivative, and then makes the result triangular again.
 
 The guide has the [limits for each
-check](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits).
+check](../../guides/regression/limits-of-mixed-models.qmd#restarts-of-the-search).
 
 ## Departures
 
@@ -195,7 +195,7 @@ check](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axio
 - **Groups that cross.** If most groups of one kind share rows with most groups of another kind, the factor has few
   zeros. The time and the memory then grow as they do for a full matrix.
 - **Rounding.** The code gives no fit if rounding could dominate a standard error. The guide says [when this
-  happens](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#sparse-mixed-model-factorization).
+  happens](../../guides/regression/limits-of-mixed-models.qmd#numerical-limits).
 
 ## Validation
 

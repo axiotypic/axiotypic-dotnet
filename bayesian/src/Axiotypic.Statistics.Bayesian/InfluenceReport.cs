@@ -45,7 +45,7 @@ public sealed class InfluenceReport : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return AttemptContent.Describe(options, Rows, row => row.Attempt.Status,
+        return AttemptContent.Describe(options, Rows, row => row.Attempt.Status, row => row.Attempt.Options,
             options.Text($"Full mean of {Target.Name} ({Target.Scale}) = {Full.Mean:G8}"),
             new("Omitted row", row => row.RowKey),
             new("Status", row => AttemptContent.Status(row.Attempt.Status, row.Attempt.Failure)),

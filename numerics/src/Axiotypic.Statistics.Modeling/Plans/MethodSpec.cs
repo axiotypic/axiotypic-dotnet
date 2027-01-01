@@ -16,7 +16,7 @@ public sealed class MethodSpec
     private readonly ImmutableArray<string> _estimandIds;
 
     private MethodSpec(string id, string kind, int version, ImmutableArray<string> estimandIds, MethodValues settings,
-        bool isRandomized, PhiloxStreamRange? streams)
+        bool isRandomized, PhiloxStreamRange? streams, MethodCode? code)
     {
         Id = id;
         Kind = kind;
@@ -24,6 +24,7 @@ public sealed class MethodSpec
         Settings = settings;
         IsRandomized = isRandomized;
         Streams = streams;
+        Code = code;
         _estimandIds = estimandIds;
     }
 
@@ -42,6 +43,9 @@ public sealed class MethodSpec
     /// <summary>Gets the settings. They are the same in every study.</summary>
     public MethodValues Settings { get; }
 
+    /// <summary>Gets where the code of the method is, or null if a library runs it from <see cref="Settings"/>.</summary>
+    public MethodCode? Code { get; }
+
     /// <summary>Gets whether the method draws random numbers, so that its result can depend on a seed.</summary>
     public bool IsRandomized { get; }
 
@@ -50,7 +54,7 @@ public sealed class MethodSpec
 
     /// <summary>Declares a method that draws no random numbers.</summary>
     /// <remarks>
-    /// Nothing can check that. If the method does draw some, say so with <see cref="WithStreams"/> or
+    /// Nothing can check that. If you write the method yourself, name its code with <see cref="WithCode"/>. If it does draw some, say so with <see cref="WithStreams"/> or
     /// <see cref="WithUnknownStreams"/>. A replication could otherwise use the same ones again without a warning.
     /// </remarks>
     /// <param name="id">The name of the method, which must be the only one with that name in its plan.</param>
@@ -72,7 +76,7 @@ public sealed class MethodSpec
         }
 
         return own.Length > 0 && own.Distinct(StringComparer.Ordinal).Count() == own.Length
-            ? new MethodSpec(id, kind, version, own, MethodValues.Empty, false, null)
+            ? new MethodSpec(id, kind, version, own, MethodValues.Empty, false, null, null)
             : throw new ArgumentException("Supply one or more different estimands.", nameof(estimandIds));
     }
 
@@ -81,7 +85,24 @@ public sealed class MethodSpec
     public MethodSpec WithSettings(MethodValues settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return new MethodSpec(Id, Kind, Version, _estimandIds, settings, IsRandomized, Streams);
+        return new MethodSpec(Id, Kind, Version, _estimandIds, settings, IsRandomized, Streams, Code);
+    }
+
+    /// <summary>Copies the method and says which code runs it.</summary>
+    /// <remarks>
+    /// <para>
+    /// Use it for a method that you write yourself, such as a model that you build in a function. The kind and the settings do not
+    /// say what such code does, and nothing can check that you named it. Without this, a reader of the plan cannot repeat the method.
+    /// </para>
+    /// <para>
+    /// Another version of the code makes another plan. A replay then refuses it, and a replication has to say why it changed.
+    /// Do not use this for a method that a library runs from its settings, because the library then refuses the method.
+    /// </para>
+    /// </remarks>
+    public MethodSpec WithCode(MethodCode code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        return new MethodSpec(Id, Kind, Version, _estimandIds, Settings, IsRandomized, Streams, code);
     }
 
     /// <summary>Copies the method and states which random numbers it draws.</summary>
@@ -93,7 +114,7 @@ public sealed class MethodSpec
     /// <param name="count">The number of jobs with a stream of their own, such as the number of chains.</param>
     /// <exception cref="ArgumentOutOfRangeException">The operation is unknown, or the count is not from 1 to 2^32.</exception>
     public MethodSpec WithStreams(RandomStreamOperation operation, long count) =>
-        new(Id, Kind, Version, _estimandIds, Settings, true, new PhiloxStreamRange(0, operation, count));
+        new(Id, Kind, Version, _estimandIds, Settings, true, new PhiloxStreamRange(0, operation, count), Code);
 
     /// <summary>Copies the method and states that it draws random numbers, and that the plan cannot say which.</summary>
     /// <remarks>
@@ -101,7 +122,7 @@ public sealed class MethodSpec
     /// draw the numbers of the earlier run again, so the check blocks it with <see cref="RunIssueCode.StreamIdentityUnknown"/>.
     /// Use <see cref="WithStreams"/> if you know the streams.
     /// </remarks>
-    public MethodSpec WithUnknownStreams() => new(Id, Kind, Version, _estimandIds, Settings, true, null);
+    public MethodSpec WithUnknownStreams() => new(Id, Kind, Version, _estimandIds, Settings, true, null, Code);
 
     /// <summary>Gets the random streams that a seed gives to the method.</summary>
     /// <remarks>It is null if the method draws no random numbers or its streams are unknown. <see cref="IsRandomized"/> tells the two apart.</remarks>

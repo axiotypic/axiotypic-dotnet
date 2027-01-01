@@ -53,6 +53,10 @@ public sealed class SelectedRowsTests
         ["pairs"] = v => Functions.Max(v.Row, v.Shared) + Functions.Min(v.Shared, v.Row)
             + Functions.LogAddExp(v.Row, s_continuous * v.Shared),
         ["bounded parameter"] = v => v.Model.Parameter("bounded", new Uniform(-1, 2), new Dimension("row", Rows)),
+        ["custom log probabilities"] = v => new Expr(Operation.LogProbability, Rows, Functions.LogLogistic(v.Row * s_continuous))
+        {
+            Check = new LogProbabilityCheck("y"),
+        },
         ["correlations"] = v => new Expr(Operation.PartialCorrelation, Rows, v.Row)
             + new Expr(Operation.LogSechSquaredHalf, Rows, v.Row),
         ["lookup"] = v => v.Loadings[[2, 0, 2, 1]] * v.Row[[3, 2, 1, 0]][[1, 1, 3, 0]],
@@ -135,6 +139,10 @@ public sealed class SelectedRowsTests
             [[3, 0, 1, 0]] * v.Row,
         ["a table that adds up to zero"] = v => v.Model.ZeroSumTable("table", v.PositiveShared, new Dimension("row", 2),
             new Dimension("column", 3)).Values[[4, 0, 1, 5]] * v.Row,
+        ["effects on their own scale that add up to zero"] = v => v.Model.ZeroSumEffects("effects", v.PositiveShared,
+            new Dimension("group", 4), ZeroSumCoordinates.EffectScale)[[3, 0, 1, 0]] * v.Row,
+        ["a table on its own scale that adds up to zero"] = v => v.Model.ZeroSumTable("table", v.PositiveShared,
+            new Dimension("row", 2), new Dimension("column", 3), ZeroSumCoordinates.EffectScale).Values[[4, 0, 1, 5]] * v.Row,
         // The first input looks up two rows of a product, so its copy needs only those.
         ["custom function"] = v => Functions.Custom("scaled squares", [(v.Row * 2)[[3, 1]], v.Shared], Rows,
             (inputs, result, _) =>

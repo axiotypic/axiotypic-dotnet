@@ -1,9 +1,38 @@
 #nullable enable
+abstract Axiotypic.Drawing.PictureSink.BeginPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD? clip) -> bool
+abstract Axiotypic.Drawing.PictureSink.DrawPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Pen! pen) -> void
+abstract Axiotypic.Drawing.PictureSink.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, Axiotypic.Drawing.Rgba32? fill, Axiotypic.Drawing.Pen? outline) -> void
+abstract Axiotypic.Drawing.PictureSink.EndPicture() -> void
+abstract Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
 Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
+Axiotypic.Drawing.Pen.Pen(Axiotypic.Drawing.Pen! source) -> void
+Axiotypic.Drawing.Picture.Replay(Axiotypic.Drawing.PictureSink! sink) -> void
 Axiotypic.Drawing.PictureBuilder.DrawCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Pen! pen) -> void
 Axiotypic.Drawing.PictureBuilder.DrawEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.DrawNumberedPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD clip, int item) -> void
+Axiotypic.Drawing.PictureBuilder.DrawNumberedSymbols(Axiotypic.Drawing.Path2D! symbol, Axiotypic.Drawing.PointD[]! positions, int[]! items, Axiotypic.Drawing.Rgba32 fill) -> void
+Axiotypic.Drawing.PictureBuilder.DrawNumberedSymbols(Axiotypic.Drawing.Path2D! symbol, Axiotypic.Drawing.PointD[]! positions, int[]! items, Axiotypic.Drawing.Rgba32 fill, Axiotypic.Drawing.Pen! outline) -> void
+Axiotypic.Drawing.PictureBuilder.DrawNumberedSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 fill) -> void
+Axiotypic.Drawing.PictureBuilder.DrawNumberedSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 fill, Axiotypic.Drawing.Pen! outline) -> void
 Axiotypic.Drawing.PictureBuilder.DrawPart(Axiotypic.Drawing.Picture! picture, string! name) -> void
 Axiotypic.Drawing.PictureBuilder.DrawRectangle(Axiotypic.Drawing.RectD rectangle, Axiotypic.Drawing.Pen! pen) -> void
 Axiotypic.Drawing.PictureBuilder.FillCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PictureBuilder.FillEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillNumberedPath(Axiotypic.Drawing.Path2D! path, int[]! items, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillNumberedPath(Axiotypic.Drawing.Path2D! path, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureSink
+Axiotypic.Drawing.PictureSink.PictureSink() -> void
+Axiotypic.Drawing.Rgba32.ToHexString() -> string!
+static Axiotypic.Drawing.Rgba32.FromRgb(byte red, byte green, byte blue) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.ParseHex(System.ReadOnlySpan<char> hex) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.ParseHex(string! hex) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.TryParseHex(System.ReadOnlySpan<char> hex, out Axiotypic.Drawing.Rgba32 color) -> bool
+static Axiotypic.Drawing.Rgba32.TryParseHex(string? hex, out Axiotypic.Drawing.Rgba32 color) -> bool
+virtual Axiotypic.Drawing.PictureSink.BeginNumberedPicture(Axiotypic.Drawing.Picture! picture, Axiotypic.Drawing.Affine2D transform, Axiotypic.Drawing.RectD? clip, int item) -> bool
+virtual Axiotypic.Drawing.PictureSink.BeginPart(string! name) -> void
+virtual Axiotypic.Drawing.PictureSink.BeginText(string! text, Axiotypic.Drawing.Picture! outlines, Axiotypic.Drawing.PointD baseline) -> bool
+virtual Axiotypic.Drawing.PictureSink.DrawNumberedSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32? fill, Axiotypic.Drawing.Pen? outline) -> void
+virtual Axiotypic.Drawing.PictureSink.EndPart() -> void
+virtual Axiotypic.Drawing.PictureSink.EndText() -> void
+virtual Axiotypic.Drawing.PictureSink.FillNumberedPath(Axiotypic.Drawing.Path2D! path, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 color) -> void

@@ -20,6 +20,149 @@ labels longer than 63 characters. Parsing checks syntax only. `TryParse` trims w
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
 converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
 
+## Parse any value type
+
+Generic code can parse a value type through `IParsable<TSelf>` for strings, `ISpanParsable<TSelf>` for spans of
+characters or `IUtf8SpanParsable<TSelf>` for UTF-8. `ValueParser.Parse` and `ValueParser.TryParse` with one type
+argument do the same. Both call the type's own `TryParse`, so they accept the same text and return the same value. They
+also reach an explicit implementation, which you cannot call on the type directly.
+
+```csharp
+static TValue? ReadOrNull<TValue>(string text) where TValue : struct, IParsable<TValue>
+    => TValue.TryParse(text, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+var address = ReadOrNull<EmailAddress>(" reader@example.org "); // reader@example.org
+
+// The same value
+var same = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture);
+```
+
+```fsharp
+let address = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture)
+
+match ValueParser.TryParse<EmailAddress>("not an address", CultureInfo.InvariantCulture) with
+| true, value -> printfn "%O" value
+| false, _ -> printfn "invalid"
+```
+
+When you write a type's own `TryParse`, call `ValueParser.TryParseUnderlying`. It parses the underlying type and checks
+the result, and never calls the type's own parsers. `ValueParser.TryParse` would call your method again without end.
+
+```csharp
+public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ProductName result)
+    => ValueParser.TryParseUnderlying<ProductName, CharSequence>(s.Trim(), provider, out result);
+```
+
+### Update calls written for version 0.27.0
+
+Up to version 0.27.0, `ValueParser.TryParse` and `TryParseString` took two type arguments and ignored the type's own
+parser, so they could disagree with `Parse`. They still work that way, because assemblies built with those versions call
+them, but they are obsolete. So is the UTF-8 `Parse` with two type arguments. Choose the new call by where the old one is:
+
+| Where the call is | New call |
+| --- | --- |
+| Code that uses a value type | `TryParse<TValue>(text, provider, out result)` or `Parse<TValue>(text, provider)` |
+| The value type's own `TryParse` | `TryParseUnderlying<TValue, T>(text, provider, out result)` |
+| UTF-8 text, for a value type that does not implement `IUtf8SpanParsable<TSelf>` | `TryParseUnderlying<TValue, T>(utf8Text, provider, out result)` |
+
+The new methods always take a provider. Pass `null` where the old call had none. In the last case, code that called `Parse`
+can throw `FormatException` when the method returns `false`.
+
+`Parse<TValue>` took only UTF-8 up to version 0.27.0, and now also takes strings and characters. An argument with no type
+of its own, such as `[]` or `default` in C#, no longer compiles. Write `ReadOnlySpan<byte>.Empty`. In F#, annotate a
+parameter whose type the compiler would have to infer from this call.
+
+## Convert and add up collections
+
+Use LINQ or the F# collection functions to read the numbers or text inside a collection of wrappers, and the wrapper's
+own factories to go the other way. `CountValue` below stands for your own `[AddableValue]` wrapper around an `int` that
+rejects negative numbers.
+
+```csharp
+CountValue[] counts = [CountValue.FromValue(2), CountValue.FromValue(3)];
+
+int[] numbers = counts.Select(static v => (int)v).ToArray(); // [2, 3]
+int total = counts.Sum(static v => (int)v);                  // 5
+CountValue[] wrapped = numbers.Select(CountValue.FromValue).ToArray();
+```
+
+```fsharp
+let counts = [| CountValue.FromValue 2; CountValue.FromValue 3 |]
+
+let numbers = counts |> Array.map int // [| 2; 3 |]
+let total = counts |> Array.sumBy int // 5
+let wrapped = numbers |> Array.map CountValue.FromValue
+```
+
+In generic code, where `TValue` is an `IValue<TValue, T>`, write `values.Select(TValue.ConvertTo)` and
+`numbers.Select(TValue.FromValue)`.
+
+Choose how to create a wrapper by where the number comes from:
+
+| The number | Call | If it is invalid |
+| --- | --- | --- |
+| May be invalid, such as input from a person or a file | `CountValue.TryFromValue(number, out var count)` | Returns `false` |
+| Should be valid, so an invalid one is a mistake in the program | `CountValue.FromValue(number)` | Throws `ArgumentOutOfRangeException` |
+| Is a constant, or you have checked it | `(CountValue)5`, which does the same as `FromValue` | Throws `ArgumentOutOfRangeException` |
+
+These are the exceptions of generated wrappers. A wrapper written by hand can throw another one. If it does not define
+`FromValue`, generic code that calls it gets `InvalidCastException`.
+
+### Choose a sum
+
+`ValueCollectionExtensions` has two sums for what LINQ does not cover. `SumPrimitives` returns a number, and `Sum` with
+two type arguments returns a wrapper. Both also take a span.
+
+```csharp
+int number = ValueCollectionExtensions.SumPrimitives<CountValue, int>(counts.AsSpan(0, 1)); // 2
+CountValue all = counts.Sum<CountValue, int>();                                            // 5
+```
+
+```fsharp
+let number = ValueCollectionExtensions.SumPrimitives<CountValue, int>(ReadOnlySpan(counts, 0, 1)) // 2
+let all: CountValue = counts.Sum() // 5. F# works out the type arguments.
+```
+
+| | LINQ `Sum` with a selector | `SumPrimitives` and `Sum<TValue, T>` |
+| --- | --- | --- |
+| Types | `int`, `long`, `float`, `double` and `decimal`. C# adds smaller integers as `int` and `uint` as `long`. `ulong` does not compile. | Any number type, without widening |
+| Integer overflow | Throws `OverflowException` | Throws `OverflowException` |
+| `float` | Adds as `double`, then rounds once | Rounds to `float` at each step |
+| Empty collection | Zero | Zero. `Sum` throws if the wrapper rejects zero. |
+| Spans | No | Yes |
+
+`Sum<TValue, T>` validates only the total, so the sums on the way can be outside the wrapper's range. Adding wrappers
+with `+` validates each step.
+
+In F#, `Seq.sumBy` and `Array.sumBy` also check for overflow and add in the number's own type, without widening. Use them
+for a number, and the sums above for a span or a wrapper.
+
+A null collection throws `ArgumentNullException` when you call a sum as an extension method. From C# 14, a null array that
+you pass to `ValueCollectionExtensions.Sum` or `SumPrimitives` becomes an empty span. It then follows the row for an empty
+collection above, so `SumPrimitives` gives zero and `Sum` throws if the wrapper rejects zero.
+
+### Replace helpers removed after version 0.27.0
+
+Each of these needed two type arguments in C#. A shorter call does the same work:
+
+| Removed call | C# | F# |
+| --- | --- | --- |
+| `values.ToPrimitiveArray<CountValue, int>()` | `values.Select(static v => (int)v).ToArray()` | `values \|> Seq.map int \|> Seq.toArray` |
+| `values.ToPrimitiveList<CountValue, int>()` | `values.Select(static v => (int)v).ToList()` | `values \|> Seq.map int \|> ResizeArray` |
+| `values.Count<CountValue, int>()` | `values.Count()` | `Seq.length values` |
+| `number.CastToValue<CountValue, int>()` | `CountValue.FromValue(number)` | `CountValue.FromValue number` |
+
+`CastToValue` threw `InvalidCastException` for an invalid number. `FromValue` on a generated wrapper throws
+`ArgumentOutOfRangeException`, so change any `catch` that expects the old exception. To keep the old exception, throw it
+yourself when `TryFromValue` returns `false`. The other replacements throw the same exceptions as before.
+
+If you know that a collection is not null, you can read its `Length` or `Count` property instead of calling `Count()`.
+For a null collection, the property throws `NullReferenceException`, but `values.Count()` and `Enumerable.Count(values)`
+throw `ArgumentNullException`, as the removed method did.
+
+F# worked out the type arguments of the removed calls, so look for `values.Count()` and `values.ToPrimitiveArray()` too.
+`values.Count()` still compiles if the file opens `System.Linq`. Rebuild any assembly that used the removed members.
+
 ## JSON strings and dictionary keys
 
 The string converters for wrappers check the length **after** decoding JSON escapes. For example, a `Label` can hold
@@ -27,7 +170,32 @@ The string converters for wrappers check the length **after** decoding JSON esca
 code units. The converters reject malformed Unicode with `JsonException` on input and output. Replacing a malformed
 character could turn two dictionary keys into the same property name.
 
-A converter does not write a value that it could not read back. See [the next section](#missing-empty-and-uninitialized-values).
+A wrapper written as a JSON number can be a dictionary key too. `AgreementLevel` below stands for your own wrapper around
+an `int`. In C# use
+
+```csharp
+var counts = new Dictionary<AgreementLevel, int> { [AgreementLevel.Agree] = 1 };
+var json = JsonSerializer.Serialize(counts); // {"1":1}
+```
+
+In F# use
+
+```fsharp
+let counts = Dictionary<AgreementLevel, int>()
+counts[AgreementLevel.Agree] <- 1
+let json = JsonSerializer.Serialize counts // {"1":1}
+```
+
+The key is the number in quotes, in any culture. A key is read only if it is spelled as a JSON number that the wrapper
+accepts. So `"007"`, `"+7"` and `" 7"` throw `JsonException`, although System.Text.Json reads the first two as keys of
+type `int`. NaN and infinity cannot be keys. If you derive a converter that writes values in another form, override
+`ReadAsPropertyName` and `WriteAsPropertyName` too, or its keys stay numbers.
+
+Two names can still be the same key, such as `"1"` and `"1.0"` for a `double` or `decimal`, or `"0"` and `"-0"` for a
+signed type. The last value then replaces the earlier ones, as it does for the plain types. To refuse such input, set
+`JsonSerializerOptions.AllowDuplicateProperties` to `false`. `YearDate`, `Length`, `Mass` and `Volume` cannot be keys.
+
+A converter does not write a value or key that it could not read back. See [the next section](#missing-empty-and-uninitialized-values).
 
 ## Missing, empty and uninitialized values
 
@@ -180,5 +348,33 @@ and Celsius readings support same-unit operations only. Use `Code.Text` for exch
 double-based `Length`, `Mass` and `Volume` types have their own abbreviations. All three can be parsed and are written
 to JSON as text, such as `"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was
 given. The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
+
+Because of that default, `Volume.Units` and `IQuantity<TAmount, TUnits>.Units` can be null. `Length.Units` and
+`Mass.Units` never are. In C#, check the units before you use them.
+
+```csharp
+using System;
+using Axiotypic.Values.Units;
+
+Volume[] volumes = [default, Volume.Liter(0)];
+foreach (var volume in volumes)
+{
+    Console.WriteLine(volume.Units is { } units ? units.Abbreviation : "not set"); // not set, then L
+}
+```
+
+In F#, match the units with `null`.
+
+```fsharp
+open Axiotypic.Values.Units
+
+for volume in [ Unchecked.defaultof<Volume>; Volume.Liter 0.0 ] do
+    match volume.Units with
+    | null -> printfn "not set"
+    | units -> printfn $"{units.Abbreviation}"
+```
+
+In JSON, the decimal separator is always a point, and digits cannot be grouped. Reading `"2,5 L"` or `"1,250.5 L"` throws
+`JsonException`. Write `"2.5 L"` or `"1250.5 L"`. To read text that a person typed, call `TryParse` with their culture.
 
 F# callers can use this API directly or add `Axiotypic.Values.FSharp` for typed bindings.
