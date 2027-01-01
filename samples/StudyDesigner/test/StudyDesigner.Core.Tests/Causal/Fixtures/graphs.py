@@ -5,7 +5,9 @@ Run `uv run graphs.py` in this directory. The script uses another method than th
 - It gets the covariances from the inverse of a matrix, and not from one variable after another.
 - It knows no rules for paths. A choice of variables is valid if a regression finds the whole effect when the effects
   are random, and a pair has no link if its partial correlation is then zero.
-- The power comes from the noncentral t distribution of SciPy, and the chance of success from numerical integration.
+- The power is an average of noncentral t distributions from SciPy, over how much the cause varies in a study. The app
+  averages central ones over an angle.
+- The chance of success comes from numerical integration.
 """
 
 import json
@@ -22,31 +24,37 @@ LARGEST_PLAN = 1_000_000
 USUAL_SD = 10
 USUAL_PLANNER = {"standardDeviation": USUAL_SD, "analysis": "pValue", "claim": "gainOnly", "level": LEVEL}
 RANDOM = np.random.default_rng(20270101)
+NODES, WEIGHTS = np.polynomial.legendre.leggauss(64)
 
 DESCRIPTION = (
     "What Study Designer says about causal graphs, for apps in other languages too. CausalCasesTests checks it, and "
     "graphs.py calculates it with NumPy and SciPy. study is a file in the format of study-designer-files.json. "
     "effect, finds and spread are in standard deviations. finds is the coefficient of the cause in a regression with "
-    "the adjusted variables. The standard error is spread divided by the square root of people less the adjusted "
-    "variables and 3. power is for a one-sided t test at level 0.025 in the direction of finds, with the people of "
-    "the study. The people in a choice are the smallest size with the target power, up to 100,000. null is a result "
-    "that does not exist, and not zero. current is the choice of the study. Its noSize says why people is null: "
-    "biased, noEffect, overLimit or impossible. impossible names a variable whose causes explain more than all of it, "
-    "and then there are no numbers. choices has every choice of measured variables in order. The valid ones come "
-    "first, and of those the one that needs the fewest people. Of the others, the ones with the fewest variables come "
-    "first. Those with equally many go by the sum of 2 to the power of each variable's place, from 0, among the ones "
-    "to choose from. faults are the reasons for bias in order, and the app explains the first. fix is a variable to "
-    "add to the choice or to take out, or null if neither helps. obstacle is the reason that no choice removes. A "
-    "remedy measures a variable, or chooses the cause at random. In the second, arrows has the effects in the "
-    "standard deviations of the new study, rounded to six decimals. predictions are the pairs without a link among "
-    "people who are alike in some variables. Each of plans sends the current choice to the planner. before has the "
-    "settings that the planner had. Its standardDeviation is the points in one standard deviation of the outcome, or "
-    "null for an empty box. inputs is what the planner then has, or null if it gets nothing. It keeps the points, and "
-    "the other settings in before change to those of the graph page. Its gain is never negative, and lowersOutcome "
-    "says that a lower outcome is the gain. sizeForPower is the size with the target power, and sizeForSuccess the "
-    "one with the same chance averaged over the plausible gains, both up to 1,000,000. tolerances are the largest "
-    "absolute differences. A value without one must be equal: counts, sizes, names, order, what is valid and why "
-    "something is missing."
+    "the adjusted variables. power is for a one-sided t test at level 0.025 in the direction of finds, with the "
+    "people of the study. The variables have normal distributions. The cause varies more in some studies than in "
+    "others. So the standard error is spread divided by the square root of a number with a chi-squared distribution, "
+    "which has people less the adjusted variables and 1 degrees of freedom. power is the average over that number, "
+    "and every result that uses the power uses this average. The people in a choice are the smallest size with the "
+    "target power, up to 100,000. null is a result that does not exist, and not zero. current is the choice of the "
+    "study. Its noSize says why people is null: biased, noEffect, overLimit or impossible. impossible names a "
+    "variable whose causes explain more than all of it, and then there are no numbers. choices has every choice of "
+    "measured variables in order. The valid ones come first, and of those the one that needs the fewest people. Of "
+    "the others, the ones with the fewest variables come first. Those with equally many go by the sum of 2 to the "
+    "power of each variable's place, from 0, among the ones to choose from. faults are the reasons for bias in order, "
+    "and the app explains the first. fix is a variable to add to the choice or to take out, or null if neither helps. "
+    "obstacle is the reason that no choice removes. A remedy measures a variable, or chooses the cause at random. In "
+    "the second, arrows has the effects in the standard deviations of the new study, rounded to six decimals. "
+    "predictions are the pairs without a link among people who are alike in some variables. Each of plans sends the "
+    "current choice to the planner. before has the settings that the planner had. Its standardDeviation is the points "
+    "in one standard deviation of the outcome, or null for an empty box. inputs is what the planner then has, or null "
+    "if it gets nothing. It keeps the points, and the other settings in before change to those of the graph page. Its "
+    "gain is never negative, and lowersOutcome says that a lower outcome is the gain. In results, standardError is "
+    "spread, in points, divided by the square root of people less the adjusted variables and 3. Its square is the "
+    "average over many studies. criticalEstimate is the smallest estimate that is significant with that standard "
+    "error. smallestGain has the target power with the people of the study. sizeForPower is the size with the target "
+    "power, and sizeForSuccess the one with the same chance averaged over the plausible gains, both up to 1,000,000. "
+    "tolerances are the largest absolute differences. A value without one must be equal: counts, sizes, names, order, "
+    "what is valid and why something is missing."
 )
 
 # Set from the precision of the methods, before any comparison. Linear algebra on a few variables loses a few digits,
@@ -126,12 +134,13 @@ def regress(covariance, cause, outcome, adjusted):
 
 
 class Test:
-    """The one-sided t test of a coefficient. The other variables vary too, which costs two more people on average."""
+    """The one-sided t test of a coefficient. The cause varies more in some studies than in others."""
 
     def __init__(self, spread, adjusted):
         self.spread, self.adjusted = spread, adjusted
 
     def error(self, people):
+        """The standard error whose square is the average over many studies. The variation costs two people."""
         return self.spread / math.sqrt(people - self.adjusted - 3)
 
     def freedom(self, people):
@@ -141,7 +150,14 @@ class Test:
         return stats.t.isf(LEVEL, self.freedom(people))
 
     def power(self, people, gain):
-        return float(stats.nct.sf(self.critical(people), self.freedom(people), gain / self.error(people)))
+        # Divide what the adjusted variables leave of the cause by its standard deviation. The sum of the squares then
+        # has a chi-squared distribution. Its root has a standard deviation of about 0.7, so nothing of note is farther
+        # than six from the middle.
+        degrees = people - self.adjusted - 1
+        low, high = max(0, math.sqrt(degrees) - 6), math.sqrt(degrees) + 6
+        roots = low + (high - low) * (1 + NODES) / 2
+        found = stats.nct.sf(self.critical(people), self.freedom(people), gain * roots / self.spread)
+        return float(np.average(found, weights=WEIGHTS * stats.chi.pdf(roots, degrees)))
 
     def success(self, people, gain, deviation):
         def found(at):
