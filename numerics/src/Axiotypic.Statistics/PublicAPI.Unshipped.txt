@@ -169,6 +169,7 @@ override Axiotypic.Statistics.KruskalWallisTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.MannWhitneyTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.PooledEstimateResult.GetHashCode() -> int
 override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
+override Axiotypic.Statistics.SimulatedRate.ToString() -> string!
 static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
 static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
 static Axiotypic.Statistics.BinomialTestResult.operator ==(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool

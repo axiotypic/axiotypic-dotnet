@@ -81,4 +81,8 @@ public readonly record struct SimulatedRate : IContentSource
             : Missing == 0 ? options.Text($"{lowest:F1}% ({lower:F1} to {upper:F1})")
             : options.Text($"{lowest:F1}-{highest:F1}% ({lower:F1} to {upper:F1})")));
     }
+
+    /// <summary>Writes the text from <see cref="ToContent"/> in the invariant culture.</summary>
+    /// <returns>One line of text, such as <c>62.5% (55.6 to 68.9)</c>, without a line break at the end.</returns>
+    public override string ToString() => TextContentWriter.Render(this).TrimEnd('\n');
 }

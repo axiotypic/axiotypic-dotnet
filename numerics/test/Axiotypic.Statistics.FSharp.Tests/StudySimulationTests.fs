@@ -4,7 +4,6 @@
 module Axiotypic.Statistics.FSharp.Tests.StudySimulationTests
 
 open System
-open Axiotypic.Content
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Distributions
@@ -82,7 +81,7 @@ let ``a study without a gain cannot be missing from the claims that are right`` 
     Assert.Equal((2, 1, 6), (right.Met, right.Missing, right.Studies))
     Assert.Equal(right, report.GetRate(claims, (fun gain -> gain > 0.), 0.95))
     Assert.Equal(2, report.GetRate(fun index gain -> claims index && gain > 0.).Missing)
-    Assert.Equal("33.3-50.0% (9.7 to 81.2)\n", TextContentWriter.Render right)
+    Assert.Equal("33.3-50.0% (9.7 to 81.2)", string right)
 
 // The guide shows these calls.
 [<Fact>]

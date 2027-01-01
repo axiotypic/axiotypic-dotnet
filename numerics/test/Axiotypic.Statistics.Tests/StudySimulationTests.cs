@@ -471,6 +471,7 @@ public sealed class StudySimulationTests
     {
         var rate = new SimulatedRate(met, missing, studies, 0.95);
         Assert.Equal(expected + "\n", TextContentWriter.Render(rate));
+        Assert.Equal(expected, rate.ToString());
         Assert.Throws<ArgumentNullException>("options", () => rate.ToContent(null!));
     }
 

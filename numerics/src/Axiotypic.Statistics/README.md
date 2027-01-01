@@ -2553,7 +2553,8 @@ You decide what a size means. Here it is the number of pupils who start in each 
   [StudyPlanning sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/StudyPlanning/README.md)
   shows how, and keeps what you expect apart from the prior of the analysis.
 
-A rate can write itself, so you can put it in a
+A rate can write itself. In the loop above, `Console.WriteLine(power)` would print `66.5% (65.6 to 67.5)` for the first
+size. You can also put a rate in a
 [table](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#make-a-table-from-your-own-rows) without
 a format of your own:
 

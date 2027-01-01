@@ -157,7 +157,8 @@ public sealed class SamplingCheck : IContentSource
     /// as failed.
     /// </remarks>
     /// <exception cref="SamplingCheckException">
-    /// The check found a problem, or part of it could not run. The message has the text from <see cref="ToString"/>.
+    /// The check found a problem, or part of it could not run or was incomplete. The message has the text from
+    /// <see cref="ToString"/>.
     /// </exception>
     public void ThrowIfFailed()
     {
