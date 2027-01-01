@@ -575,9 +575,17 @@ Some numbers are rounded to 6 significant digits or to a whole number.
   difference too small to matter can still have a small p-value, so look at this number too.
 - **The two-parameter model adds the difference in discrimination.** An item can say more about ability in one group than
   in the other. The p-value then covers both differences at once, and the average chance can be near 0.
-- **The p-values work if the groups differ in ability.** @FALSE@
-- **A check can miss a problem.** @FOUND@
-- **One faulty item also moves the others a little.** @SPILL@
+- **The p-values work if the groups differ in ability.** We simulated 1,000 sets of 10 good items for two groups of
+  1,000 people, whose averages were one standard deviation apart. Of the items, 5.4% had a p-value below 0.05 in the
+  Rasch model and 5.5% in the two-parameter model. With three named links it was 4.4% and 5.1%. With 8 items and two
+  groups of 200 people it was 5.5% and 5.6%.
+- **A check can miss a problem.** We made one of 20 items harder by 0.5 for one group, in 200 sets for each model. With
+  300 people in each group, the check found it in 91% of the sets for the Rasch model and in 92% for the two-parameter
+  model. These shares use p-values below 0.05 without an adjustment. With 1,000 people in each group and the two-parameter
+  model, it found the item in all of 150 sets.
+- **One faulty item also moves the others a little.** The faulty item is one of the links when the check looks at a good
+  one. In those 150 sets, 7% of the good items had a p-value below 0.05. Start with the smallest p-value, leave that item
+  out, and fit and check again.
 - **Some items have no p-value.** The check needs at least five yes and five no answers from each group. Without the item,
   the groups must still share another one. If the answers of one group run against ability, there is a p-value but no
   difference in difficulty. A few weak links can also leave an item without a p-value, even one that is clearly faulty.
