@@ -302,7 +302,8 @@ stops if the two disagree. This checks that the script has the right formula.
 | --- | --- | --- |
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
-| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, up to 2,147,483,647 trials, and both sides of each change of formula |
+| `betaShapes` | A beta shape `k p` from the log odds of `p` and the concentration `k`, and its derivatives for both, times a weight | Log odds from -3000 to 1000, with both sides of ±700, and concentrations from 1e-300 to 1e308 |
 | `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
@@ -364,6 +365,7 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Beta shape and its derivatives | The size of the result |
 | Dirichlet-multinomial | `K (1 + \|L\| + ln(1 + n))` plus the sum of `\|ln α\|` over categories |
 | Dirichlet-multinomial, derivative for `α` | `K (gain + loss)` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
