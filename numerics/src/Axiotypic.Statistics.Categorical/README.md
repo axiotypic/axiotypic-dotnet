@@ -292,10 +292,44 @@ log offset by the same amount for every A, to within 10⁻¹⁰. A large effect 
   cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
   Tests after selection are exploratory.
 
-The series keeps structural zeros and empty profiles in place. The fitted count standard error respects conditioning.
-Leverage, Cook distance and `OneStep` describe the working Poisson model. `DeleteCell` omits the observation and
-predicts at the same position. It declines a fixed total. `CellOutlier` keeps the cell and fits an indicator for it.
-Its probability applies to a cell chosen in advance. Unit leverage prevents a deletion comparison.
+## Measure cell influence
+
+In the injury example, 46 of the 55 people in the first profile had the first severity level. The model predicts
+44. Give that cell its own coefficient to see how the other fitted counts change.
+
+```csharp
+var diagnostics = TableDiagnostics.From(injuryFit);
+var indicator = diagnostics.CellOutlier(0);
+if (indicator.OutlierTest is { } test)
+    Console.WriteLine((diagnostics.Series[0].AdjustedResidual, indicator.FittedChanges[1], test.PValue));
+else
+    Console.WriteLine(indicator.Ineligibility);
+```
+
+```fsharp
+let diagnostics = TableDiagnostics.From(injuryFit)
+let indicator = diagnostics.CellOutlier(0)
+if indicator.OutlierTest.HasValue then
+    printfn "%g %g %g" diagnostics.Series[0].AdjustedResidual indicator.FittedChanges[1] indicator.OutlierTest.Value.PValue
+else
+    printfn "%s" indicator.Ineligibility
+```
+
+The indicator raises the first fitted count by 2. The profile total stays at 55, so the next count falls by 2.
+The likelihood ratio test has one degree of freedom. Its probability applies to a cell chosen in advance.
+
+`Series` keeps every original position, including structural zeros and empty profiles. Leverage measures how much
+the fitted count responds to its own observation. The adjusted residual divides the Pearson residual by the square
+root of one minus leverage. The fitted count standard error accounts for the totals that the sampling plan fixes.
+
+Cook distance summarizes how far one step of a Poisson deletion moves the fitted counts. `OneStep` gives those
+changes even for a conditional fit. For an exact Poisson refit, `DeleteCell` omits the observation and predicts at
+its original position with the same exposure. It declines a fixed total. Neither call makes the cell impossible.
+Unit leverage or a saturated fit prevents a deletion comparison.
+
+Check `Ineligibility` before reading changes. Each change is the new value minus the old one. `ParameterChanges`
+excludes the added indicator. Use `ContrastChanges` for a combination of coefficients on the original basis.
+It throws `ArgumentException` if the data cannot determine that combination.
 
 If some zeros are forced, you can ask for a [fit on the boundary](#fit-on-the-boundary). Use
 `TableDiagnostics.FromExtended` for its residuals. Ordinary tests are unavailable.
