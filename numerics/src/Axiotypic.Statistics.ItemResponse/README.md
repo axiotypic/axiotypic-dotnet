@@ -597,19 +597,23 @@ person 7: an agreement of -1.29, with a p-value of 7.2E-11 (3.6E-08 after the ad
   follow the items this little or less. Answers that follow the items more closely than usual get a value near 1.
 - **A search of many people finds some by chance.** In the example, 23 of the 500 pupils have a p-value below 0.05, and
   22 of them answered as the model says. So adjust the p-values, as the example does.
-- **The p-values work if people answered different items.** We simulated 1,000 sets of 20 items for 500 people, and
-  1,000 sets of two forms with 1,000 people. The model was right. Of the people, 4.5% to 4.6% had a p-value below 0.05,
-  and about 0.1% had one below 0.001. The check treats the values of the items as exact.
-- **Some tests give fewer false alarms, and can also miss more.** In tests of 5 and 8 items, 3.4% to 4.6% of the people
+- **The p-values are a little cautious.** Nobody knows the exact ability of a person, so the p-value is an average over
+  the abilities that the answers allow. That makes very small values slightly rarer. We simulated 1,000 sets of 20 items
+  for 500 people, and 1,000 sets of two forms with 1,000 people. The model was right. Of the people, 4.4% to 4.6% had a
+  p-value below 0.05 and not 5%. About 0.1% had one below 0.001. The check treats the values of the items as exact.
+- **Some tests give fewer false alarms, and can also miss more.** In tests of 5 and 8 items, 3.1% to 4.5% of the people
   had a p-value below 0.05. In a test where earlier answers choose the later items it was 3.4% and 3.5%. In tests that
-  were too easy or too hard for most people it was 1.9% to 3.5%.
-- **A check can miss a problem.** We let one person toss a coin in each of 200 sets. The share of them with a p-value
-  below 0.05 depends on the number of items. The first figure is for the Rasch model and the second for the
-  two-parameter model:
+  were too easy or too hard for most people it was 1.8% to 3.5%.
+- **A short test gets an exact count.** With up to 16 different items, or a few groups of identical ones, the library
+  counts every pattern of answers that the person could give. In a longer test it uses a formula. In simulations of
+  tests where the formula takes over, a p-value below 0.1 was 0.85 to 1.09 times the exact one.
+- **A check can miss a problem.** We let one person toss a coin in each of 200 sets, or 1,000 for the test of 10 items.
+  The share of them with a p-value below 0.05 depends on the number of items. The first figure is for the Rasch model
+  and the second for the two-parameter model:
 
   | Items answered by a coin | Found |
   | --- | --- |
-  | All of 10 | 77% and 78% |
+  | All of 10 | 74% and 79% |
   | All of 20 | 90% and 94% |
   | About half of 20 | 61% and 63% |
   | About a quarter of 20 | 30% and 40% |
@@ -757,7 +761,7 @@ one. A [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numer
 gives the details.
 
 `CheckPeople` took about 33 seconds for 7,633 people with 680 answers each on one thread, and about 9 seconds on four.
-For 20,000 people with 15 answers each it took about 3 seconds on one thread.
+For 20,000 people with 15 answers each it took about 14 seconds on one thread, because it counts every pattern.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.

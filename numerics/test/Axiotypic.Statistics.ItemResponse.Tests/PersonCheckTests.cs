@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
@@ -14,6 +15,9 @@ public sealed class PersonCheckTests
 
     // A share of the p-value. It is the smaller limit for a p-value below 0.1.
     private const double RelativeTolerance = 1e-6;
+
+    // Above this number of different items, a formula takes the place of a count.
+    private const int MostCounted = 16;
 
     private static readonly JsonElement s_people = ReferenceFile.Load("people.json");
 
@@ -32,11 +36,14 @@ public sealed class PersonCheckTests
 
         Assert.All(expected, (person, i) =>
         {
-            var pValue = person.GetProperty("pValue").GetDouble();
             Assert.Equal(person.GetProperty("name").GetString(), checks[i].Name);
-            Assert.Equal(pValue, checks[i].PValue, Math.Min(SciPyTolerance, RelativeTolerance * pValue));
             Assert.Equal(person.GetProperty("agreement") is { ValueKind: JsonValueKind.Number } size ? size.GetDouble() : double.NaN,
                 checks[i].Agreement, SciPyTolerance);
+            if (checks[i].AnswerCount > MostCounted)
+            {
+                var pValue = person.GetProperty("pValue").GetDouble();
+                Assert.Equal(pValue, checks[i].PValue, Math.Min(SciPyTolerance, RelativeTolerance * pValue));
+            }
         });
     }
 
@@ -44,15 +51,168 @@ public sealed class PersonCheckTests
     [MemberData(nameof(Cases))]
     public void TheChecksAreCloseToTheExactChance(string model, string prior)
     {
-        // The exact chance comes from every pattern of answers. If all the answers are the same, those answers alone have a large
+        // The exact chance comes from every pattern of answers and 8,001 abilities. The library counts the patterns of a short test,
+        // at fewer abilities. For a long test it uses a formula. If all the answers are the same, those answers alone have a large
         // chance, and the formula counts about half of it.
         var (checks, expected) = CheckReference(model, prior);
 
+        Assert.Contains(checks, check => check.AnswerCount <= MostCounted);
+        Assert.Contains(checks, check => check.AnswerCount > MostCounted);
         Assert.All(expected, (person, i) =>
         {
             var exact = person.GetProperty("exactPValue").GetDouble();
-            Assert.InRange(checks[i].PValue / exact, double.IsNaN(checks[i].Agreement) ? 0.7 : 0.85, 1.05);
+            var (lower, upper) = checks[i].AnswerCount <= MostCounted ? (0.98, 1.02)
+                : (double.IsNaN(checks[i].Agreement) ? 0.7 : 0.85, 1.05);
+            Assert.InRange(checks[i].PValue / exact, lower, upper);
         });
+    }
+
+    [Theory]
+    [InlineData("1 1 1 1", "-0.7 -0.7 0.7 0.7")]
+    [InlineData("1 1 1 1", "-1 0 0 1")]
+    [InlineData("1.3 0.8 1.3 1.3 2.1 1.3 0.8", "0.5 -1.2 0.5 0.5 0.1 -2 -1.2")]
+    [InlineData("0.6 1.9 1.2 0.8 1.4 2.2 1 1.7", "-1.6 -1.1 -0.4 0 0.3 0.9 1.4 2")]
+    public void TheChanceAtAnAbilityComesFromEveryPattern(string discriminations, string difficulties)
+    {
+        var (slopes, places) = (ReadNumbers(discriminations), ReadNumbers(difficulties));
+
+        // Work out the definition step by step: the sum of each pattern, and the chance of those that are no larger.
+        foreach (var ability in (double[])[-1.3, 0, 0.37, 2])
+        {
+            var chances = places.Select((place, i) => 1 / (1 + Math.Exp(slopes[i] * (place - ability)))).ToArray();
+            var shares = chances.Select((chance, i) => slopes[i] * slopes[i] * chance * (1 - chance)).ToArray();
+            var center = places.Zip(shares, (place, share) => place * share).Sum() / shares.Sum();
+            var patterns = Enumerable.Range(0, 1 << places.Length).Select(pattern =>
+            {
+                var (sum, chance) = (0.0, 1.0);
+                for (var i = 0; i < places.Length; i++)
+                {
+                    var isYes = (pattern >> i & 1) == 1;
+                    sum += isYes ? slopes[i] * (center - places[i]) : 0;
+                    chance *= isYes ? chances[i] : 1 - chances[i];
+                }
+
+                return (Sum: sum, Chance: chance);
+            }).ToArray();
+
+            Assert.All(patterns, (found, pattern) =>
+            {
+                var test = MakeTest(slopes, places, [.. places.Select((_, i) => (pattern >> i & 1) == 1)]);
+                Assert.True(test.Prepare());
+                Assert.Equal(patterns.Where(other => other.Sum <= found.Sum + 1e-9).Sum(other => other.Chance),
+                    test.GetPValueAt(ability), 1e-12);
+            });
+        }
+    }
+
+    [Theory]
+    [InlineData("-0.7 -0.7 0.7 0.7")]
+    [InlineData("-1 0 0 1")]
+    [InlineData("-1.3 -0.2 -1.3 -0.2")]
+    [InlineData("0.7 0.7 -0.1 0.7")]
+    public void IdenticalItemsGiveNoExtraFalseAlarms(string difficulties)
+    {
+        var places = ReadNumbers(difficulties);
+
+        // Check every pattern, and weigh each by its chance under the model and the prior. Without an allowance for patterns with the
+        // same sum, these sets of items flag from 7% to 10% of the people.
+        var bank = MakeBank([.. places.Select(_ => 1.0)], places);
+        string[] patterns = [.. Enumerable.Range(0, 1 << places.Length).Select(pattern => pattern.ToString("B4", null))];
+        var checks = bank.CheckPeople(AnswerRows.Read(patterns).ToResponses(), cancellationToken: Token);
+
+        var (flagged, total) = (0.0, 0.0);
+        for (var ability = -8.0; ability < 8; ability += 0.01)
+        {
+            var weight = Math.Exp(-ability * ability / 2);
+            total += weight;
+            flagged += weight * patterns.Where((_, i) => checks[i].PValue < 0.05).Sum(pattern => bank.Items
+                .Select((item, i) => pattern[i] == '1' ? item.Probability(ability) : 1 - item.Probability(ability))
+                .Aggregate(1.0, (product, chance) => product * chance));
+        }
+
+        Assert.InRange(flagged / total, 0, 0.055);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(9)]
+    [InlineData(25)]
+    public void TheOrderOfTheRowsDoesNotMatter(int count)
+    {
+        // The places balance around 0, so rounding alone could decide the sign of some weights. Turn the rows round, and also move the
+        // middle ones. The answers stay with their items.
+        double[] places = [.. count == 4 ? [-1, 0, 0, 1] : Enumerable.Range(0, count).Select(i => -2 + 4.0 * i / (count - 1))];
+        var bank = MakeBank([.. places.Select(_ => 1.0)], places);
+        int[][] orders =
+        [
+            [.. Enumerable.Range(0, count)], [.. Enumerable.Range(0, count).Reverse()],
+            [.. Enumerable.Range(0, count).OrderBy(i => i * 7 % 5)], [.. Enumerable.Range(0, count).OrderBy(i => Math.Abs(i - count / 2))],
+        ];
+
+        var results = orders.Select(order =>
+        {
+            var rows = new AnswerRows();
+            foreach (var item in order)
+            {
+                rows.Add("reversed", $"item {item}", item >= count / 2 ? 1 : 0).Add("usual", $"item {item}", item <= count / 2 ? 1 : 0);
+            }
+
+            var checks = bank.CheckPeople(rows.ToResponses(), cancellationToken: Token);
+            return (checks["reversed"].PValue, checks["reversed"].Agreement, checks["usual"].PValue, checks["usual"].Agreement);
+        }).ToArray();
+
+        Assert.All(results, result => Assert.Equal(results[0], result));
+        Assert.InRange(results[0].Item1, 0, 0.05);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(25)]
+    public void RoundingOfTheAbilityDoesNotChangeTheChance(int count)
+    {
+        // At 0 the places balance, so the weight of the middle items is 0. Next to it, rounding alone would give it a sign.
+        double[] places = [.. count == 4 ? [-1, 0, 0, 1] : Enumerable.Range(0, count).Select(i => -2 + 4.0 * i / (count - 1))];
+        var test = MakeTest([.. places.Select(_ => 1.0)], places, [.. places.Select((_, i) => i >= count / 2)]);
+        test.Prepare();
+
+        var chance = test.GetPValueAt(0);
+        Assert.All((double[])[1e-16, -1e-16, 1e-15, -1e-15, 1e-13, -1e-13],
+            ability => Assert.Equal(chance, test.GetPValueAt(ability), 1e-9 * chance));
+    }
+
+    [Theory]
+    [InlineData(100, 2.5)]
+    [InlineData(100, 2)]
+    [InlineData(30, 3)]
+    [InlineData(100, 500)]
+    public void TwoSteepItemsThatAreReversedHaveAlmostNoChance(double slope, double place)
+    {
+        // At an ability θ the chance of these answers is at most e^(−a(θ + d)) · e^(−a(d − θ)), which is e^(−2ad) wherever θ is.
+        var check = Assert.Single(MakeBank([slope, slope], [-place, place])
+            .CheckPeople(AnswerRows.Read(["01"]).ToResponses(), cancellationToken: Token));
+
+        Assert.InRange(check.PValue, 0, Math.Exp(-2 * slope * place) * (1 + 1e-9));
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-7)]
+    [InlineData(-1e-7)]
+    [InlineData(-1e-3)]
+    public void TheFormulaStaysBelowItsBoundWhereOneWeightIsAlmostZero(double ability)
+    {
+        // Every answer is the opposite of what the items ask for. The weight of the middle item is about 0, and its sign depends on
+        // the side of 0. So this pattern has the smallest sum or the smallest but one, and its chance is at most that of the others.
+        // The bound of Chernoff is a little larger than that. Without it the formula gives many times too much.
+        const int Count = 25;
+        double[] places = [.. Enumerable.Range(0, Count).Select(i => -2 + 4.0 * i / (Count - 1))];
+        bool[] answers = [.. places.Select(place => place >= 0)];
+        var test = MakeTest([.. places.Select(_ => 1.0)], places, answers);
+        Assert.False(test.Prepare());
+
+        var others = places.Zip(answers).Where(item => item.First != 0)
+            .Aggregate(1.0, (product, item) => product / (1 + Math.Exp((item.Second ? 1 : -1) * (item.First - ability))));
+        Assert.InRange(test.GetPValueAt(ability), 0, 1.1 * others);
     }
 
     [Fact]
@@ -93,9 +253,9 @@ public sealed class PersonCheckTests
     public void ThePValueIsAtLeastTheChanceOfTheseAnswers()
     {
         // Under this prior most people are far above or far below the items, and give the same answer to all of them.
-        double[] places = [-2, -1, 0, 1, 2];
-        var bank = MakeBank([1.3, 1.3, 1.3, 1.3, 1.3], places).WithPrior(AbilityPrior.Normal(0, 10));
-        var check = Assert.Single(bank.CheckPeople(AnswerRows.Read(["11111"]).ToResponses(), cancellationToken: Token));
+        double[] places = [.. Enumerable.Range(0, 18).Select(i => -2 + 4.0 * i / 17)];
+        var bank = MakeBank([.. places.Select(_ => 1.3)], places).WithPrior(AbilityPrior.Normal(0, 10));
+        var check = Assert.Single(bank.CheckPeople(AnswerRows.Read([new string('1', 18)]).ToResponses(), cancellationToken: Token));
 
         // Average the chance over the posterior with small equal steps. The chance is the likelihood.
         var (total, average) = (0.0, 0.0);
@@ -116,13 +276,10 @@ public sealed class PersonCheckTests
     public void ThePValueHasNoStepWhereTheSumIsZero()
     {
         // The formula is 0 over 0 at the ability where the sum of the test is 0, so the code takes a limit there.
-        double[] places = [-2, -1.5, -1, 0, 2.5];
-        bool[] answers = [true, true, true, false, false];
-        var test = new PersonPatternTest(places.Length, AbilityPrior.StandardNormal);
-        foreach (var (item, answer) in MakeBank([1, 1, 1, 1, 1], places).Items.Zip(answers))
-        {
-            test.Likelihood.Add(item, answer);
-        }
+        double[] places = [-2, -1.9, -1.8, -1.7, -1.6, -1.5, -1.4, -1.3, -1.2, -1.1, -1, -0.9, -0.8, -0.7, -0.6, 0, 1.5, 2.5];
+        bool[] answers = [.. places.Select((place, i) => place < 0 && i % 5 != 2)];
+        var test = MakeTest([.. places.Select(_ => 1.0)], places, answers);
+        Assert.False(test.Prepare());
 
         var (lower, upper) = (-1.0, 3.0);
         Assert.True(GetSum(lower) * GetSum(upper) < 0);
@@ -258,8 +415,25 @@ public sealed class PersonCheckTests
             () => bank.CheckPeople(responses, cancellationToken: new CancellationToken(canceled: true)));
     }
 
+    private static double[] ReadNumbers(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return [.. text.Split(' ').Select(number => double.Parse(number, CultureInfo.InvariantCulture))];
+    }
+
     private static ItemBank MakeBank(double[] slopes, double[] places) =>
         ItemBank.FromDifficulty(places.Select((_, i) => $"item {i}"), slopes, places);
+
+    private static PersonPatternTest MakeTest(double[] slopes, double[] places, bool[] answers)
+    {
+        var test = new PersonPatternTest(places.Length, AbilityPrior.StandardNormal);
+        foreach (var (item, answer) in MakeBank(slopes, places).Items.Zip(answers))
+        {
+            test.Likelihood.Add(item, answer);
+        }
+
+        return test;
+    }
 
     private static (PersonChecks Checks, JsonElement[] Expected) CheckReference(string model, string prior)
     {

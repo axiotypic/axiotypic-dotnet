@@ -65,6 +65,25 @@ internal sealed class AbilityLikelihood(int capacity)
         Hardest = Math.Max(Hardest, item.Difficulty);
     }
 
+    /// <summary>
+    /// Puts the answers in order of difficulty, then of discrimination, with each no before a yes. Then nothing that uses them
+    /// depends on the order in which they came, and identical items follow each other.
+    /// </summary>
+    public void Sort()
+    {
+        var answers = new (double Difficulty, double Size, double Slope)[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            answers[i] = (_difficulties[i], Math.Abs(_slopes[i]), _slopes[i]);
+        }
+
+        Array.Sort(answers);
+        for (var i = 0; i < Count; i++)
+        {
+            (_difficulties[i], _, _slopes[i]) = answers[i];
+        }
+    }
+
     /// <summary>Gets the logarithm of the likelihood.</summary>
     public double GetLogLikelihood(double ability)
     {

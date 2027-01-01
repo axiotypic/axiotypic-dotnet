@@ -83,15 +83,17 @@ internal static class AbilityEstimator
     }
 
     /// <summary>Splits the posterior into abilities with a weight each. The weights add up to one.</summary>
-    /// <remarks>The steps are those of the default score.</remarks>
+    /// <param name="likelihood">The person's answers.</param>
+    /// <param name="prior">The prior.</param>
+    /// <param name="nodesPerError">The number of steps per typical error. The default score takes 2.</param>
+    /// <param name="cancellationToken">Stops the calculation.</param>
     internal static (double Ability, double Weight)[] GetPosterior(
-        AbilityLikelihood likelihood, AbilityPrior prior, CancellationToken cancellationToken)
+        AbilityLikelihood likelihood, AbilityPrior prior, int nodesPerError, CancellationToken cancellationToken)
     {
-        const int NodesPerError = 2;
         List<(double Ability, double Log)> nodes;
         if (prior.Bend is { } bend)
         {
-            var (start, _, steps) = GetBentNodes(likelihood, bend, prior.Means[0], prior.Deviations[0], NodesPerError,
+            var (start, _, steps) = GetBentNodes(likelihood, bend, prior.Means[0], prior.Deviations[0], nodesPerError,
                 cancellationToken);
             nodes = [.. steps.Select(node => (start + node.Offset, node.Log))];
         }
@@ -100,7 +102,7 @@ internal static class AbilityEstimator
             nodes = [];
             for (var curve = 0; curve < prior.Weights.Length; curve++)
             {
-                AddNodes(nodes, likelihood, prior.LogWeights[curve], prior.Means[curve], prior.Deviations[curve], NodesPerError,
+                AddNodes(nodes, likelihood, prior.LogWeights[curve], prior.Means[curve], prior.Deviations[curve], nodesPerError,
                     cancellationToken);
             }
         }

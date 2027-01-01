@@ -17,22 +17,29 @@ public sealed class PersonCheckSimulationTests
     [InlineData(ItemModel.Rasch, true)]
     [InlineData(ItemModel.TwoParameter, false)]
     [InlineData(ItemModel.TwoParameter, true)]
-    public void PeopleAreFlaggedAsOftenAsTheyShouldBe(ItemModel model, bool hasForms)
+    public void PeopleWhoFollowTheModelAreSeldomFlagged(ItemModel model, bool hasForms)
     {
         const int Sets = 1_000;
         var bank = MakeBank(hasForms ? 30 : 20, model);
 
         // Each form has the ten items that both share, and ten of its own.
-        var checks = Run(Sets, set =>
+        var sets = Run(Sets, set =>
         {
             var responses = bank.Simulate(hasForms ? 1_000 : 500, seed: 60_000 + (ulong)set, cancellationToken: Token);
             return Check(!hasForms ? responses : new AnswerRows()
                 .Add(responses, (person, item) => item % 3 == 0 || item % 3 == 1 + person % 2).ToResponses(), model);
-        }).SelectMany(set => set).ToArray();
-
-        // The first limit is four standard errors of 1,000 sets. A search looks at the smallest values, so limit those too.
+        });
+        var checks = sets.SelectMany(set => set).ToArray();
         Assert.DoesNotContain(checks, check => double.IsNaN(check.PValue));
-        Assert.Equal(Level, GetShare(checks, Level), 4 * Math.Sqrt(Level * (1 - Level) / Sets));
+
+        // The people of one set share a fit, so count the share of each set once. Averaging over the abilities that the answers allow
+        // makes the p-value a little cautious, so the rate is below 5% by more than chance. It must not be above, or far below.
+        // A search looks at the smallest values, so limit those too.
+        var shares = sets.Select(set => GetShare([.. set], Level)).ToArray();
+        var average = shares.Average();
+        var error = Math.Sqrt(shares.Sum(share => (share - average) * (share - average)) / (Sets - 1) / Sets);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{average:P3} of the people, with a standard error of {error:P3}");
+        Assert.InRange(average, 0.04 + 4 * error, Level + 4 * error);
         Assert.InRange(GetShare(checks, 0.01), 0.005, 0.015);
         Assert.InRange(GetShare(checks, 0.001), 0, 0.002);
         Assert.InRange(GetShare(checks, 0.0001), 0, 0.0003);

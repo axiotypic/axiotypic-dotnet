@@ -16,9 +16,10 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// (https://doi.org/10.1007/BF02294437).
 /// </para>
 /// <para>
-/// The chance of a smaller sum comes from the formula of Barndorff-Nielsen (https://doi.org/10.1093/biomet/73.2.307). It joins
-/// the likelihood ratio for u with the distance of the best u from 0. A normal curve would give far too many small values in a
-/// short test. The ability is not known, so the result is the average over the posterior.
+/// A test with few different items has few patterns of answers, and some of them have the same sum. There the chance of a sum this
+/// small comes from a count of every pattern. A longer test has too many. Its chance comes from the formula of Barndorff-Nielsen
+/// (https://doi.org/10.1093/biomet/73.2.307), which joins the likelihood ratio for u with the distance of the best u from 0. A
+/// normal curve would give far too many small values. The ability is not known, so the result is the average over the posterior.
 /// </para>
 /// </remarks>
 internal sealed class PersonPatternTest(int capacity, AbilityPrior prior)
@@ -26,7 +27,7 @@ internal sealed class PersonPatternTest(int capacity, AbilityPrior prior)
     // No p-value is above 1, so the abilities left out cannot change the average by more than this share of it.
     private const double LeastShare = 1e-10;
 
-    // Two difficulties this close, as a share of their size, differ only by rounding.
+    // Two values this close, as a share of their size, differ only by rounding or by the last steps of a fit.
     private const double LeastSpread = 1e-9;
 
     // The formula divides by the root of the likelihood ratio, so rounding spoils it near 0. Take its limit there.
@@ -37,92 +38,170 @@ internal sealed class PersonPatternTest(int capacity, AbilityPrior prior)
     private readonly double[] _logOdds = new double[capacity];
     private readonly double[] _directions = new double[capacity];
 
-    /// <summary>Gets the answers to test. The caller fills it.</summary>
+    // Identical items form a group. Each group has the place of its first item, its size and its number of yes answers.
+    private readonly int[] _starts = new int[capacity];
+    private readonly int[] _sizes = new int[capacity];
+    private readonly int[] _found = new int[capacity];
+    private readonly double[] _groupLogOdds = new double[capacity];
+    private readonly double[] _groupDirections = new double[capacity];
+    private readonly PersonPatternCounter _counter = new();
+    private int _groupCount;
+    private bool _isCounted;
+
+    /// <summary>Gets the answers to test. The caller fills it, and then calls <see cref="Prepare"/> or <see cref="Run"/>.</summary>
     internal AbilityLikelihood Likelihood { get; } = new(capacity);
 
     /// <summary>Gets the size and the p-value, each of which can be NaN.</summary>
     internal (double Agreement, double PValue) Run(CancellationToken cancellationToken)
     {
         // With one difficulty, a change of ability copies any multiple of the log odds.
-        var largest = Math.Max(1, Math.Max(Math.Abs(Likelihood.Easiest), Math.Abs(Likelihood.Hardest)));
-        if (Likelihood.Count < 2 || Likelihood.Hardest - Likelihood.Easiest <= LeastSpread * largest)
+        if (Likelihood.Count < 2 || AreEqual(Likelihood.Easiest, Likelihood.Hardest))
         {
             return (double.NaN, double.NaN);
         }
 
+        Prepare();
         return (GetAgreement(cancellationToken), GetPValue(cancellationToken));
+    }
+
+    /// <summary>Puts the answers in order and finds the identical items.</summary>
+    /// <returns>Whether the test counts every pattern.</returns>
+    internal bool Prepare()
+    {
+        Likelihood.Sort();
+        var slopes = Likelihood.Slopes;
+        var difficulties = Likelihood.Difficulties;
+        _groupCount = 0;
+        for (var i = 0; i < slopes.Length; i++)
+        {
+            if (i == 0 || !AreEqual(difficulties[i], difficulties[_starts[_groupCount - 1]])
+                || !AreEqual(Math.Abs(slopes[i]), Math.Abs(slopes[_starts[_groupCount - 1]])))
+            {
+                (_starts[_groupCount], _sizes[_groupCount], _found[_groupCount]) = (i, 0, 0);
+                _groupCount++;
+            }
+
+            _sizes[_groupCount - 1]++;
+            _found[_groupCount - 1] += slopes[i] > 0 ? 1 : 0;
+        }
+
+        _isCounted = _counter.TryPrepare(_sizes.AsSpan(0, _groupCount));
+        return _isCounted;
     }
 
     /// <summary>Gets the chance of a sum this small or smaller at one ability.</summary>
     internal double GetPValueAt(double ability)
     {
-        var count = Likelihood.Count;
-        var slopes = Likelihood.Slopes;
-        var difficulties = Likelihood.Difficulties;
-        var (information, weighted) = (0.0, 0.0);
-        for (var i = 0; i < count; i++)
-        {
-            var slope = Math.Abs(slopes[i]);
-            _logOdds[i] = slope * (ability - difficulties[i]);
-            var (yes, no) = GetChances(_logOdds[i]);
-            var part = slope * slope * yes * no;
-            information += part;
-            weighted += part * (ability - difficulties[i]);
-        }
-
-        // So far from every item, the model is certain of each answer.
-        if (!(information > 0))
-        {
-            return 1;
-        }
-
-        // The sum is largest if the answer is a yes wherever g is positive, and smallest if it is a no there.
-        var middle = weighted / information;
-        var (sum, variance, third, logChance) = (0.0, 0.0, 0.0, 0.0);
+        SetAbility(ability);
+        var logChance = 0.0;
         var (isLargest, isSmallest) = (true, true);
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < Likelihood.Count; i++)
         {
-            var isYes = slopes[i] > 0;
-            var direction = Math.Abs(slopes[i]) * (ability - difficulties[i] - middle);
-            _directions[i] = direction;
-            var (yes, no) = GetChances(_logOdds[i]);
-            var part = direction * direction * yes * no;
-            sum += direction * (isYes ? no : -yes);
-            variance += part;
-            third += part * direction * (no - yes);
-            logChance += GetLogChance(_logOdds[i], isYes);
-            if (direction != 0)
+            // The sum is largest if the answer is a yes wherever g is positive, and smallest if it is a no there. Where g is 0,
+            // either answer gives the same sum.
+            var isYes = Likelihood.Slopes[i] > 0;
+            if (_directions[i] != 0)
             {
-                isLargest &= isYes == direction > 0;
-                isSmallest &= isYes != direction > 0;
+                isLargest &= isYes == _directions[i] > 0;
+                isSmallest &= isYes != _directions[i] > 0;
+                logChance += GetLogChance(_logOdds[i], isYes);
             }
         }
 
-        if (isLargest || !(variance > 0))
+        // No other answers give a sum this small, apart from those ties.
+        return isLargest ? 1 : isSmallest ? Math.Exp(logChance) : _isCounted ? GetCountedChance() : GetFormulaChance();
+    }
+
+    /// <summary>Works out the log odds of each answer, and the part g of them that ability cannot copy.</summary>
+    private void SetAbility(double ability)
+    {
+        var slopes = Likelihood.Slopes;
+        var difficulties = Likelihood.Difficulties;
+        var (nearest, least) = (0, double.PositiveInfinity);
+        for (var i = 0; i < slopes.Length; i++)
         {
-            return 1;
+            _logOdds[i] = Math.Abs(slopes[i]) * (ability - difficulties[i]);
+            if (Math.Abs(_logOdds[i]) < least)
+            {
+                (nearest, least) = (i, Math.Abs(_logOdds[i]));
+            }
         }
 
-        // No other answers give a sum this small.
-        if (isSmallest)
+        // Far from the items the information is too small for a double, so take each as a share of the largest. An item can have
+        // almost all of it. Its g is then the difference of two nearly equal numbers, unless the places start at that item.
+        var (information, middle, spread) = (0.0, 0.0, 0.0);
+        for (var i = 0; i < slopes.Length; i++)
         {
-            return Math.Exp(logChance);
+            var odds = Math.Exp(-Math.Abs(_logOdds[i]));
+            var part = slopes[i] * slopes[i] * Math.Exp(least - Math.Abs(_logOdds[i])) / ((1 + odds) * (1 + odds));
+            var place = difficulties[i] - difficulties[nearest];
+            information += part;
+            middle += part * place;
+            spread += part * Math.Abs(place);
+        }
+
+        middle /= information;
+        spread /= information;
+        for (var i = 0; i < slopes.Length; i++)
+        {
+            // Rounding decides the sign of a g this small. Take it as 0, which is what it is if the places balance.
+            var place = difficulties[i] - difficulties[nearest];
+            var distance = middle - place;
+            _directions[i] = Math.Abs(distance) <= LeastSpread * (spread + Math.Abs(place)) ? 0 : Math.Abs(slopes[i]) * distance;
+        }
+    }
+
+    private double GetCountedChance()
+    {
+        var size = 0.0;
+        for (var group = 0; group < _groupCount; group++)
+        {
+            _groupLogOdds[group] = _logOdds[_starts[group]];
+            _groupDirections[group] = _directions[_starts[group]];
+            size += _sizes[group] * Math.Abs(_groupDirections[group]);
+        }
+
+        return _counter.GetChance(_groupDirections.AsSpan(0, _groupCount), _groupLogOdds.AsSpan(0, _groupCount),
+            _found.AsSpan(0, _groupCount), LeastSpread * size);
+    }
+
+    /// <summary>Gets the chance at the ability that was set last from the formula.</summary>
+    private double GetFormulaChance()
+    {
+        var (sum, variance, third) = (0.0, 0.0, 0.0);
+        for (var i = 0; i < Likelihood.Count; i++)
+        {
+            var (yes, no) = GetChances(_logOdds[i]);
+            var part = _directions[i] * _directions[i] * yes * no;
+            sum += _directions[i] * (Likelihood.Slopes[i] > 0 ? no : -yes);
+            variance += part;
+            third += part * _directions[i] * (no - yes);
+        }
+
+        // So far from every item, the model is certain of each answer.
+        if (!(variance > 0))
+        {
+            return sum < 0 ? 0 : 1;
         }
 
         var (best, precision) = FindBest(sum / variance, variance);
         var ratio = 0.0;
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < Likelihood.Count; i++)
         {
-            var isYes = slopes[i] > 0;
-            ratio += GetLogRise(_logOdds[i], best * _directions[i], isYes);
+            ratio += GetLogRise(_logOdds[i], best * _directions[i], Likelihood.Slopes[i] > 0);
         }
 
-        var root = Math.Sign(best) * Math.Sqrt(2 * Math.Max(ratio, 0));
+        ratio = Math.Max(ratio, 0);
+        var root = Math.Sign(best) * Math.Sqrt(2 * ratio);
         var skewness = third / (variance * Math.Sqrt(variance));
         var adjusted = Math.Abs(root) < SmallRoot
             ? root + skewness / 6
             : root + Math.Log(best * Math.Sqrt(precision) / root) / root;
-        return NormalDistribution.Standard.CumulativeProbability(adjusted);
+
+        // By the bound of Chernoff, the chance of a sum at least this far out on its side is at most e^−ratio. The formula can break
+        // this if almost no other answers give a sum that is further out.
+        var chance = NormalDistribution.Standard.CumulativeProbability(adjusted);
+        return best < 0 ? Math.Min(chance, Math.Exp(-ratio)) : Math.Max(chance, -Math.Exp(-ratio) + 1);
     }
 
     /// <summary>Finds the u that makes the answers most likely, and the information about it there.</summary>
@@ -167,7 +246,7 @@ internal sealed class PersonPatternTest(int capacity, AbilityPrior prior)
     private double GetPValue(CancellationToken cancellationToken)
     {
         // Start with the heaviest weights, and stop when the rest cannot matter.
-        var nodes = AbilityEstimator.GetPosterior(Likelihood, prior, cancellationToken);
+        var nodes = AbilityEstimator.GetPosterior(Likelihood, prior, GetNodesPerError(), cancellationToken);
         Array.Sort(nodes, (first, second) => second.Weight.CompareTo(first.Weight));
         var left = new double[nodes.Length + 1];
         for (var node = nodes.Length - 1; node >= 0; node--)
@@ -183,19 +262,31 @@ internal sealed class PersonPatternTest(int capacity, AbilityPrior prior)
             these += nodes[node].Weight * GetChanceAt(nodes[node].Ability);
         }
 
-        // These answers are among those that give a sum this small, so the chance is at least theirs. The formula does not know
-        // this. It matters far from the items, where the model expects one pattern above all others.
+        // These answers are among those that give a sum this small, so the chance is at least theirs. So are any others with as many
+        // yes answers in each group of identical items. The formula does not know this. It matters far from the items, where the
+        // model expects one pattern above all others.
         return Math.Min(Math.Max(average, these), 1);
     }
 
-    /// <summary>Gets the chance of exactly these answers at one ability.</summary>
+    /// <summary>Gets the number of steps in ability per typical error.</summary>
+    /// <remarks>
+    /// The formula is smooth, so two steps are enough. The count jumps where two patterns change places. Each jump is smaller if
+    /// there are more patterns. With these steps, a p-value below 0.1 was within 2% of its value with 200 steps, in 1,800 simulated
+    /// people for each of 11 kinds of test with 3 to 40 items.
+    /// </remarks>
+    private int GetNodesPerError() => !_isCounted ? 2 : _counter.LongestList > 32 ? 4 : 8;
+
+    /// <summary>Gets the chance of these numbers of yes answers in the groups at one ability.</summary>
     private double GetChanceAt(double ability)
     {
         var logChance = 0.0;
-        for (var i = 0; i < Likelihood.Count; i++)
+        for (var group = 0; group < _groupCount; group++)
         {
-            var slope = Likelihood.Slopes[i];
-            logChance += GetLogChance(Math.Abs(slope) * (ability - Likelihood.Difficulties[i]), slope > 0);
+            var (start, size, found) = (_starts[group], _sizes[group], _found[group]);
+            var logOdds = Math.Abs(Likelihood.Slopes[start]) * (ability - Likelihood.Difficulties[start]);
+            logChance += GetLogChoices(size, found);
+            logChance += found > 0 ? found * GetLogChance(logOdds, isYes: true) : 0;
+            logChance += found < size ? (size - found) * GetLogChance(logOdds, isYes: false) : 0;
         }
 
         return Math.Exp(logChance);
@@ -248,9 +339,17 @@ internal sealed class PersonPatternTest(int capacity, AbilityPrior prior)
             : GetLogChance(logOdds + change, isYes) - GetLogChance(logOdds, isYes);
     }
 
-    private static double GetLogChance(double logOdds, bool isYes)
+    /// <summary>Gets the logarithm of the number of ways to choose some of the items in a group.</summary>
+    internal static double GetLogChoices(int size, int chosen) => chosen == 0 || chosen == size ? 0
+        : GammaFunctions.LogGamma(size + 1) - GammaFunctions.LogGamma(chosen + 1) - GammaFunctions.LogGamma(size - chosen + 1);
+
+    internal static double GetLogChance(double logOdds, bool isYes)
     {
         var signed = isYes ? logOdds : -logOdds;
         return Math.Min(signed, 0) - Math.Log(1 + Math.Exp(-Math.Abs(signed)));
     }
+
+    /// <summary>Says whether two item values are the same, apart from rounding.</summary>
+    private static bool AreEqual(double first, double second) =>
+        Math.Abs(first - second) <= LeastSpread * Math.Max(1, Math.Max(Math.Abs(first), Math.Abs(second)));
 }
