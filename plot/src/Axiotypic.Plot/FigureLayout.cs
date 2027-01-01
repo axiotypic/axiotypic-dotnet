@@ -123,8 +123,9 @@ internal sealed partial class FigureLayout
         var valid = Check(title, null);
         valid &= Check(panel.X.Title, "x");
         valid &= Check(panel.Y.Title, "y");
-        var series = sharedLegend ? [] : LegendEntry.Group(panel.Layers);
-        var legend = style.HidesLegend ? [] : series;
+        var legend = aligned?.Layout._legend ?? (sharedLegend || style.HidesLegend ? [] : LegendEntry.Group(panel.Layers));
+        // A hidden legend has no entries, but its series still need a check of their styles.
+        var series = style.HidesLegend && !sharedLegend ? LegendEntry.Group(panel.Layers) : legend;
         foreach (var entry in legend)
         {
             valid &= Check(entry.Layer.Title, "legend");

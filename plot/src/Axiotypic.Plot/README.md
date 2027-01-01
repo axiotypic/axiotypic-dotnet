@@ -854,8 +854,10 @@ let figure =
 - **Outlines.** The outline of a marker, the line between two bins and the light parts of a violin have the color of the
   page. Plot cannot see what is behind a transparent page, so it uses the background of the theme for them. If you know
   the color behind the figure, name that color instead of `Colors.Transparent`.
-- **Titles.** Layers with the same title are still one series. The summary and the tables still use the titles. The plot
-  areas take the room of the legend, and a title that is too long for a legend no longer stops the layout.
+- **Titles.** Hiding the legend does not change which layers form a series. In a grid with a shared legend, two layers
+  with the same title but different keys are [separate series](#compare-panels-on-common-axes). The summary and the
+  tables still use the titles. The plot areas take the room of the legend, and a title that is too long for a legend no
+  longer stops the layout.
 - **Your legend.** Choose the color, dashes and marker of each layer, as here, so that your legend can show the same
   ones. The layout still reports `IndistinctSeries` for two series that look alike without color.
 

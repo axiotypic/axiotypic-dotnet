@@ -173,7 +173,7 @@ public sealed class Figure : IContentSource
     /// <remarks>
     /// <para>
     /// A figure has legends by default. Without them the plot areas take their room. The titles stay in the summary and the
-    /// tables, and they still say which layers form a series. Use this when the app draws a legend of its own.
+    /// tables, and the same layers form a series as before. Use this when the app draws a legend of its own.
     /// </para>
     /// <para>
     /// After <see cref="WithSharedLegend"/>, the layers of a series still have one style in every panel. The layout still reports

@@ -78,6 +78,11 @@ public class HiddenLegendTests
         Assert.Equal([0, 1, 0], Series(grid.WithLegend(false)));
         Assert.Equal([0, 1, 1], Series(shared));
 
+        // Different keys part two layers with the same title, as they do under a visible legend.
+        var keyed = Figure.Grid(1, 2, Panel.Create(observed.WithKey("a")), Panel.Create(observed.WithKey("b"))).WithSharedLegend();
+        Assert.Equal([0, 1], Series(keyed));
+        Assert.Equal([0, 1], Series(keyed.WithLegend(false)));
+
         // A series still needs one style.
         var conflict = shared.ReplaceLayer("panel-2", "layer-1", observed.WithColor(Colors.Red));
         Assert.False(conflict.TryPrepare(out _, out var diagnostics));
