@@ -65,6 +65,25 @@ public sealed class OneVersusRestTreesTests
         Assert.True(model.Models.Select(one => one.TreeCount).Distinct().Count() > 1);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHoldoutThatTakesEveryRowOfAClassNamesIt(bool weighted)
+    {
+        // Only the last row is "high", and early stopping holds it out.
+        string[] y = [.. Enumerable.Range(0, 10).Select(i => i == 9 ? "high" : s_names[i % 2])];
+        var x = Column([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        var classifier = TreeClassifiers.BoostedTrees(trees: 5, tree: TreeRegressors.RegressionTree(minRowsPerLeaf: 1))
+            .StopEarly(Splits.FromAssignments([-1, -1, -1, -1, -1, -1, -1, 0, 0, 0]), patience: 5);
+        var plan = Classifiers.OneVersusRest(s_bands, classifier);
+        var error = Assert.Throws<InvalidOperationException>(() => weighted
+            ? plan.FitWeighted(x, y, [1, 2, 1, 2, 1, 2, 1, 2, 1, 2], cancellationToken: Token)
+            : plan.Fit(x, y, cancellationToken: Token));
+        Assert.StartsWith("The fit for class 'high' failed: Every row to train on has the label 0", error.Message,
+            StringComparison.Ordinal);
+        Assert.Equal("targets", Assert.IsType<ArgumentException>(error.InnerException).ParamName);
+    }
+
     [Fact]
     public void RowsWithoutWeightKeepTheirPlaceInAHoldout()
     {

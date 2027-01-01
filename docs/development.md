@@ -34,6 +34,10 @@ This page covers the layout of the repository, the checks that CI runs and the t
   `samples/bin`. A separate [References.fsx](../numerics/samples/References.fsx) loads the assemblies once they
   exist. The [sample tests](../eng/samples/SampleTests.targets) put the libraries beside the scripts at build
   time, so running the tests needs no source tree.
+- **Larger samples.** An app that brings several families together goes in the root [samples](../samples/) folder, with
+  `src` and `test` folders of its own, such as [Study Designer](../samples/StudyDesigner/). Keep its logic in a project
+  that runs on every operating system, and add that project and its tests to `Axiotypic.slnx`. Leave out a project that
+  needs one operating system, because CI builds the solution on several.
 - **Versions and releases.** All families share one version and release together. See the
   [versioning policy](versioning.md).
 
@@ -60,20 +64,22 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **`main`.** The builds and lint do not run after a merge, because `main` moves to a commit that the merge queue has
   already checked. The site is built and published, and the packages that the change can affect are checked.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) run every test on every runner,
-  including the sample tests. Three slow test classes run on all five builds here, but only on Windows Arm64 for a pull
+  including the sample tests. Five slow test classes run on all five builds here, but only on Windows Arm64 for a pull
   request. They are [PublishedPosteriorTests](numerical-validation.md#what-the-posterior-check-does), and
-  `ItemCheckSimulationTests` and `ItemFitSimulationTests` for item response models. The full checks add the tests that
-  need a SQL Server, every sample in a clean checkout and the packages of every family. If a pull request breaks
-  something that its own checks left out, it shows here, up to a day later.
+  `AbilityCheckSimulationTests`, `ItemCheckSimulationTests`, `ItemFitSimulationTests` and `ItemPairCheckSimulationTests`
+  for item response models. The full checks add the tests that need a SQL Server, every sample in a clean checkout and
+  the packages of every family. If a pull request breaks something that its own checks left out, it shows here, up to a
+  day later.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs, and it also
   compiles the examples on the plotting pages. The site build runs once the pull request is ready for review. On a
   draft, only lint runs, and GitHub waits for the rest.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
-- **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models on five
-  runners when you [start it by hand](../bayesian/benchmarks/PyMCComparison/README.md#run-it-on-the-github-runners). A
-  pull request that changes the benchmark runs a short version.
+- **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models and the SciPy
+  cases on five runners when you
+  [start it by hand](../bayesian/benchmarks/PyMCComparison/README.md#run-it-on-the-github-runners). A pull request that
+  changes one of these benchmarks runs a short version.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
   includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
 
@@ -199,9 +205,13 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [reverse-mode differentiation](../numerics/benchmarks/Differentiation-performance.md),
 [Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
 [NUTS compared with PyMC](../bayesian/benchmarks/PyMCComparison/README.md),
+[numerical methods compared with SciPy](../numerics/benchmarks/SciPyComparison/README.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),
 [Gaussian conditioning and weighted level fits](../numerics/benchmarks/Conditioning-performance.md) and
 [Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).
 The [causal diagram layout](../causal/benchmarks/Layout-performance.md) has measurements of time and arrow crossings.
+
+To compare another calculation with a Python library, or with an older version of Axiotypic, add a case to the
+[shared benchmark code](../eng/benchmarks/README.md).

@@ -385,6 +385,9 @@ match.
 First run longer. A short run can fail with nothing wrong. The test below shortened the runs of 11 sound models until
 about half of the fits failed. With the default 500 warm-up steps and 1,000 draws, the same models failed 7 of 264 fits.
 
+**Use at least two chains.** A fit with [one chain](Convergence.md#explore-with-one-chain) never passes, and neither does
+a fit to simulated data with the same settings. If the failed fit had one chain, repeat it with more before you go on.
+
 If the longer fit also fails, take these steps:
 
 1. Fit the same data again with another seed. If this fit passes, chance decided at least one of the two results.

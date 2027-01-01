@@ -15,10 +15,16 @@ public sealed partial class CompiledModel
     // The active inputs are those of a function from the caller that depend on a parameter.
     // The log-sum inputs are the elements that reach a result through a log-sum, or null if none does.
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
-        bool[]? ActiveInputs, RowBlocks? Blocks, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
+        bool[]? ActiveInputs, RowBlocks? Blocks, RowSum? Sum, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
     {
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
+            if (Sum is not null)
+            {
+                Sum.Forward(0, values, default, output);
+                return;
+            }
+
             var x = values.Slice(Left, Node.Left?.Length ?? 0);
             var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
             switch (Node.Operation)
@@ -383,6 +389,12 @@ public sealed partial class CompiledModel
                 return;
             }
 
+            if (Sum is not null)
+            {
+                Sum.Reverse(0, upstream, values, default, derivatives, default, derivatives);
+                return;
+            }
+
             var dx = derivatives.Slice(Left, width);
             var dy = RightActive ? derivatives.Slice(Right, Node.Right!.Length) : default;
             ReadOnlySpan<double> x = values.Slice(Left, width);
@@ -487,7 +499,7 @@ public sealed partial class CompiledModel
 
                     return;
                 case Operation.Gather when node.Runs is { } runs:
-                    runs.Accumulate(dx, node.Indices, upstream, first);
+                    runs.Accumulate(dx, 1, node.Indices, upstream, default, first);
                     return;
                 case Operation.Gather:
                     var indices = node.Indices.AsSpan(first, upstream.Length);

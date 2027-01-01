@@ -63,9 +63,7 @@ public class BarLayoutTests
         using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         var row = bitmap.GetRowSpan((int)(area.Y + (0.5 * area.Height)));
         Assert.Equal<byte>([255, 255, 255, 255], row.Slice(4 * (int)(area.X + (0.3 * area.Width)), 4));
-        // The second series has white hatching. Look for solid blue between strokes.
-        var middle = (int)(area.X + (0.7 * area.Width));
-        Assert.Contains<byte>([0, 0, 255, 255], row.Slice(4 * (middle - 10), 80));
+        Assert.Equal<byte>([0, 0, 255, 255], row.Slice(4 * (int)(area.X + (0.7 * area.Width)), 4));
     }
 
     [Theory]

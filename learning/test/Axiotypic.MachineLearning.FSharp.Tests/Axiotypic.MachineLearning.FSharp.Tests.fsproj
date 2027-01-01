@@ -11,6 +11,7 @@
     <Compile Include="KMeansTests.fs" />
     <Compile Include="KMeansPipelineTests.fs" />
     <Compile Include="MLNetTests.fs" />
+    <Compile Include="GuideExampleTests.fs" />
     <Compile Include="MulticlassClassifierTests.fs" />
     <Compile Include="MultinomialLogisticTests.fs" />
     <Compile Include="MulticlassSelectionTests.fs" />

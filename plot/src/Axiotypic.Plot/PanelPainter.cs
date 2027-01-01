@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -114,8 +115,8 @@ internal static partial class PanelPainter
     // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
     private const byte GridAlpha = 42;
 
-    // The number of ways to draw a series that do not depend on its color.
-    private const int StyleCount = 6;
+    /// <summary>The number of ways to draw a series that do not depend on its color.</summary>
+    public const int LookCount = 6;
 
     // Okabe and Ito chose these colors so that people with any common type of color vision can tell them apart. See
     // https://doi.org/10.1038/nmeth.1618. Their yellow is left out, because it is hard to see on white.
@@ -124,6 +125,9 @@ internal static partial class PanelPainter
         new(0, 114, 178, 255), new(213, 94, 0, 255), new(0, 158, 115, 255),
         new(204, 121, 167, 255), new(230, 159, 0, 255), new(86, 180, 233, 255),
     ];
+
+    /// <summary>Gets the number of colors that series take in turn.</summary>
+    public static int ColorCount => _colors.Length;
 
     public static PictureBuilder Paint(
         PreparedPanel panel,
@@ -148,60 +152,64 @@ internal static partial class PanelPainter
         foreach (var layer in panel.Layers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var color = Color(layer, theme);
-            if (color.A == 0)
-            {
-                continue;
-            }
 
-            if (layer.Kind == MarkKind.Text)
-            {
-                drawTexts(builder, layer.Key, color);
-            }
-            else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
-            {
-                var vertical = layer.Kind == MarkKind.RuleX;
-                var scale = vertical ? x : y;
-                if (scale is not null && scale.Place(layer.Channels[0], 0, out var position) == 0)
-                {
-                    var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
-                    var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
-                    builder.DrawLine(from, to, Stroke(layer, color));
-                }
-            }
-            else if (x is not null && y is not null)
-            {
-                Paint(builder, layer, area, x, y, color, style, cancellationToken);
-            }
+            // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout. A layer can
+            // have any key, also that of a panel. A panel has no slash in its key, so the two names always differ.
+            var marks = new PictureBuilder(size);
+            PaintLayer(marks, layer, area, x, y, style, drawTexts, cancellationToken);
+            builder.DrawPart(marks.Build(), $"{panel.Key}/{layer.Key}");
         }
 
         return builder;
     }
 
-    /// <summary>Returns the number of the default dashes, marker and fill pattern of a series. All its marks share it.</summary>
-    /// <remarks>
-    /// The colors start again after six series. The style then moves on by one, so that 36 series differ in color or in style.
-    /// Only the first six differ in style alone. A layer without a series has the first style, which is solid and plain.
-    /// </remarks>
-    private static int Style(int? place) =>
-        place is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
+    private static void PaintLayer(
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale? x, PlotScale? y, FigureStyle style,
+        Action<PictureBuilder, string, Rgba32> drawTexts, CancellationToken cancellationToken)
+    {
+        var color = Color(layer, style.Theme);
+        if (color.A == 0)
+        {
+            return;
+        }
 
-    public static MarkerShape Shape(PreparedLayer layer) => Shape(layer.Style, layer.Series);
+        if (layer.Kind == MarkKind.Text)
+        {
+            drawTexts(builder, layer.Key, color);
+        }
+        else if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY)
+        {
+            var vertical = layer.Kind == MarkKind.RuleX;
+            var scale = vertical ? x : y;
+            if (scale is not null && scale.Place(layer.Channels[0], 0, out var position) == 0)
+            {
+                var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
+                var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
+                builder.DrawLine(from, to, Stroke(layer, color));
+            }
+        }
+        else if (x is not null && y is not null)
+        {
+            Paint(builder, layer, area, x, y, color, style, cancellationToken);
+        }
+    }
+
+    public static MarkerShape Shape(PreparedLayer layer) => Shape(layer.Style, layer.Look);
 
     public static double MarkerSize(PreparedLayer layer) => MarkerSize(layer.Style);
 
-    public static LineDashes Dashes(PreparedLayer layer) => Dashes(layer.Style, layer.Series);
+    public static LineDashes Dashes(PreparedLayer layer) => Dashes(layer.Style, layer.Look);
 
-    public static FillPattern Pattern(PreparedLayer layer) => Pattern(layer.Style, layer.Series);
+    public static FillPattern Pattern(PreparedLayer layer) => Pattern(layer.Style, layer.Look);
 
-    // The members of each enumeration are in the order of the six styles.
-    public static MarkerShape Shape(LayerStyle style, int? series) => style.Marker ?? (MarkerShape)Style(series);
+    // The members of each enumeration are in the order of the six looks.
+    public static MarkerShape Shape(LayerStyle style, int look) => style.Marker ?? (MarkerShape)look;
 
     public static double MarkerSize(LayerStyle style) => style.MarkerSize ?? Marker.DefaultDiameter;
 
-    public static LineDashes Dashes(LayerStyle style, int? series) => style.Dashes ?? (LineDashes)Style(series);
+    public static LineDashes Dashes(LayerStyle style, int look) => style.Dashes ?? (LineDashes)look;
 
-    public static FillPattern Pattern(LayerStyle style, int? series) => style.Pattern ?? (FillPattern)Style(series);
+    public static FillPattern Pattern(LayerStyle style, int look) => style.Pattern ?? (FillPattern)look;
 
     /// <summary>Gets the page color of a theme, for a figure without a color of its own.</summary>
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
@@ -301,7 +309,7 @@ internal static partial class PanelPainter
             builder.FillRectangle(box, color);
             if (entry.Patterned is { } patterned)
             {
-                PaintPattern(builder, patterned, box, [box], style.Theme, color, CancellationToken.None);
+                PaintPattern(builder, patterned, box, [box], [], style.Theme, color, CancellationToken.None);
             }
         }
     }
@@ -310,8 +318,10 @@ internal static partial class PanelPainter
     private static void PaintOutlined(
         PictureBuilder builder, PreparedLayer layer, ReadOnlySpan<PointD> points, Rgba32 color, FigureStyle style)
     {
-        builder.DrawSymbols(Symbol(layer).Surround, points, color, new(Edge(style) with { A = color.A }, Marker.OutlineWidth));
+        builder.DrawSymbols(Symbol(layer).Surround, points, color, Outline(color, style));
     }
+
+    private static Pen Outline(Rgba32 color, FigureStyle style) => new(Edge(style) with { A = color.A }, Marker.OutlineWidth);
 
     private static Pen Stroke(PreparedLayer layer, Rgba32 color)
     {
@@ -406,17 +416,7 @@ internal static partial class PanelPainter
         switch (layer.Kind)
         {
             case MarkKind.Points:
-                var points = FindPoints(layer, x, y, cancellationToken);
-                if (string.IsNullOrWhiteSpace(layer.Title))
-                {
-                    builder.DrawSymbols(Symbol(layer).Shape, points, color);
-                }
-                else
-                {
-                    // A series can use a point over a bar or line of its own color.
-                    PaintOutlined(builder, layer, points, color, style);
-                }
-
+                PaintPoints(builder, layer, x, y, color, style, cancellationToken);
                 break;
             case MarkKind.Line when layer.Source is StepSource step:
                 builder.DrawPath(MakeStep(layer, step.Position, x, y, cancellationToken), Stroke(layer, color));
@@ -455,6 +455,8 @@ internal static partial class PanelPainter
         CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
+        // A row without a shape leaves no trace in the path, so record which rows have one.
+        var items = new List<int>();
         // Only a pattern needs the individual clip rectangles after the fill.
         List<RectD>? boxes = Pattern(layer) == FillPattern.Plain ? null : [];
         var separators = layer.IsHistogram ? new SeparatorPath() : null;
@@ -508,23 +510,54 @@ internal static partial class PanelPainter
                 path.LineTo(new(right, top));
                 path.LineTo(new(right, bottom));
                 path.Close();
+                items.Add(layer.ItemAt(row));
                 boxes?.Add(RectD.FromCorners(new(left, top), new(right, bottom)));
             }
         }
 
-        builder.FillPath(path.Build(), color);
+        builder.FillNumberedPath(path.Build(), CollectionsMarshal.AsSpan(items), color);
         if (boxes is { Count: > 0 })
         {
-            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), style.Theme, color, cancellationToken);
+            PaintPattern(
+                builder, layer, area, CollectionsMarshal.AsSpan(boxes), CollectionsMarshal.AsSpan(items), style.Theme, color, cancellationToken);
         }
 
         separators?.Paint(builder, color, style);
     }
 
-    // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
-    private static ReadOnlySpan<PointD> FindPoints(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
+    private static void PaintPoints(
+        PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color, FigureStyle style,
+        CancellationToken cancellationToken)
     {
-        var points = new PointD[layer.Runs.Sum(static run => run.Length)];
+        // The builder copies both arrays, so borrow them.
+        var length = layer.Runs.Sum(static run => run.Length);
+        var points = ArrayPool<PointD>.Shared.Rent(length);
+        var items = ArrayPool<int>.Shared.Rent(length);
+        try
+        {
+            var count = FindPoints(layer, x, y, points, items, cancellationToken);
+            if (string.IsNullOrWhiteSpace(layer.Title))
+            {
+                builder.DrawNumberedSymbols(Symbol(layer).Shape, points.AsSpan(0, count), items.AsSpan(0, count), color);
+            }
+            else
+            {
+                // A series can use a point over a bar or line of its own color.
+                builder.DrawNumberedSymbols(
+                    Symbol(layer).Surround, points.AsSpan(0, count), items.AsSpan(0, count), color, Outline(color, style));
+            }
+        }
+        finally
+        {
+            ArrayPool<PointD>.Shared.Return(points);
+            ArrayPool<int>.Shared.Return(items);
+        }
+    }
+
+    // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
+    private static int FindPoints(
+        PreparedLayer layer, PlotScale x, PlotScale y, Span<PointD> points, Span<int> items, CancellationToken cancellationToken)
+    {
         var count = 0;
         foreach (var run in layer.Runs)
         {
@@ -534,12 +567,13 @@ internal static partial class PanelPainter
                 // Preparation puts x first and y second.
                 if (x.Place(layer.Channels[0], row, out var left) == 0 && y.Place(layer.Channels[1], row, out var top) == 0)
                 {
+                    items[count] = layer.ItemAt(row);
                     points[count++] = new(left, top);
                 }
             }
         }
 
-        return points.AsSpan(0, count);
+        return count;
     }
 
     // Each row stands alone. Cut the stem at the limits, keeping caps only at the original endpoints.
