@@ -30,6 +30,7 @@ internal static class StudySimulationFormat
         KeyValuePair<string, string>[] settings, bool includeFailureMessages, SavedFileLimits limits)
     {
         CheckText(values, settings);
+        CheckLength(reports, values.Length, limits);
         var failures = new FailureList(includeFailureMessages);
         var arrays = new List<SavedArray>();
         var parts = new List<(string Status, string TruthKnown, string Truth, string Values, string? Failure)>(reports.Length);
@@ -125,6 +126,25 @@ internal static class StudySimulationFormat
         }
     }
 
+    /// <summary>Refuses arrays that alone exceed the limit, before anything makes them. The writer checks the whole file.</summary>
+    private static void CheckLength<TResult>(StudySimulationReport<TResult>[] reports, int values, SavedFileLimits limits)
+    {
+        Int128 length = 0;
+        foreach (var report in reports)
+        {
+            var study = sizeof(byte) + sizeof(bool) + sizeof(double) + ((Int128)values * sizeof(double))
+                + (HasFailures(report) ? sizeof(int) : 0);
+            length += report.Scheduled * study;
+        }
+
+        if (length > limits.MaxFileBytes)
+        {
+            throw SavedFileError.Save(SavedFileError.LimitExceeded, "The file is too long.");
+        }
+    }
+
+    private static bool HasFailures<TResult>(StudySimulationReport<TResult> report) => report.Failed + report.Canceled > 0;
+
     private static (string, string, string, string, string?) AddArrays<TResult>(StudySimulationReport<TResult> report, int position,
         StudyValue<TResult>[] values, FailureList failures, List<SavedArray> arrays)
     {
@@ -165,7 +185,7 @@ internal static class StudySimulationFormat
             }
         }
 
-        var hasFailures = report.Failed + report.Canceled > 0;
+        var hasFailures = HasFailures(report);
         var prefix = string.Create(CultureInfo.InvariantCulture, $"report{position}.");
         arrays.Add(SavedArray.Create<byte>(prefix + "status", status, studies));
         arrays.Add(SavedArray.Create<bool>(prefix + "truthKnown", truthKnown, studies));
@@ -313,17 +333,19 @@ internal static class StudySimulationFormat
 
         public int Add(Exception failure)
         {
-            var (type, message) = failure is SavedStudyException saved
-                ? (saved.TypeName, saved.SavedMessage)
-                : (failure.GetType().Name, failure.Message);
-            var key = (type, includeMessages ? message : null);
+            var saved = failure as SavedStudyException;
+            var type = saved?.TypeName ?? failure.GetType().Name;
+
+            // Code of the caller can make the message, and it can throw. Read it only if the file needs it.
+            var message = !includeMessages ? null : saved is null ? failure.Message : saved.SavedMessage;
+            var key = (type, message);
             if (_failures.TryGetValue(key, out var position))
             {
                 return position;
             }
 
             SavedJson.CheckText(type, "The name of an exception");
-            SavedJson.CheckText(key.Item2 ?? "", "The message of an exception");
+            SavedJson.CheckText(message ?? "", "The message of an exception");
             _failures.Add(key, _failures.Count);
             return _failures.Count - 1;
         }

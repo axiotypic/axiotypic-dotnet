@@ -44,6 +44,12 @@ public sealed class SavedPowerTests
         var result = await SampleProgram.RunSampleAsync(reader, SampleProgram.DefaultLimit, path);
         Assert.NotEqual(0, result.ExitCode);
 
+        // A save that was cut short can leave an empty file. The reader must not put new studies in its place.
+        await File.WriteAllBytesAsync(path, [], Token);
+        result = await SampleProgram.RunSampleAsync(reader, SampleProgram.DefaultLimit, path);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(0, new FileInfo(path).Length);
+
         async Task<string[]> RunAsync(string program)
         {
             var output = await SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, path);

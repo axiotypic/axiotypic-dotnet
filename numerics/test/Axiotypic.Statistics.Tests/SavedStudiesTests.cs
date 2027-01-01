@@ -251,6 +251,64 @@ public sealed class SavedStudiesTests
             Assert.StartsWith(word + ". ", Assert.Throws<NotSupportedException>(save).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TwoSettingsWithOneNameAreRefusedEvenIfTheDictionaryKeepsBoth()
+    {
+        // This dictionary tells two copies of a text apart. A file does not.
+        var settings = new Dictionary<string, string>(ReferenceEqualityComparer.Instance)
+        {
+            [new string('x', 1)] = "first",
+            [new string('x', 1)] = "second",
+        };
+        Assert.Equal(2, settings.Count);
+        using var stream = new MemoryStream();
+        var message = Assert.Throws<ArgumentException>("settings",
+            () => StudySimulation.Save(stream, MakeReports(), [new("p", answer => answer.P)], settings)).Message;
+        Assert.Contains("'x'", message, StringComparison.Ordinal);
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
+    public void AMessageThatCannotBeReadDoesNotPreventASaveWithoutMessages()
+    {
+        var reports = StudySimulation.Run([1], 1, seed: 1, (_, _) => new SimulatedStudy<int>(0, 0),
+            Answer (_, _, _) => throw new UnreadableException(), cancellationToken: Token);
+        var failure = Assert.IsType<SavedStudyException>(Load(Save(reports)).Reports[0].Outcomes[0].Failure);
+        Assert.Equal(nameof(UnreadableException), failure.TypeName);
+        Assert.Throws<ObjectDisposedException>(() => Save(reports, includeFailureMessages: true));
+    }
+
+    [Fact]
+    public void AFileOverTheLimitIsRefusedBeforeAnyResultIsRead()
+    {
+        var calls = 0;
+        var reports = StudySimulation.Run([1, 2], 100, seed: 1, (_, _) => new SimulatedStudy<int>(0, 0), (_, _, _) => 0.5,
+            cancellationToken: Token);
+        StudyValue<double>[] values = [new("a", Read), new("b", Read)];
+        using var stream = new MemoryStream();
+
+        // Each of the 200 studies needs a status, a mark for its true effect, that effect and two numbers, so 26 bytes.
+        Assert.Throws<NotSupportedException>(() => StudySimulation.Save(stream, reports, values,
+            limits: new SavedFileLimits { MaxFileBytes = 5_199 }));
+        Assert.Equal((0, 0), (calls, stream.Length));
+
+        // The header and the manifest need room too, which only the finished file can show.
+        Assert.Throws<NotSupportedException>(() => StudySimulation.Save(stream, reports, values,
+            limits: new SavedFileLimits { MaxFileBytes = 5_200 }));
+        Assert.Equal((400, 0), (calls, stream.Length));
+        StudySimulation.Save(stream, reports, values);
+        var size = stream.Length;
+        using var exact = new MemoryStream();
+        StudySimulation.Save(exact, reports, values, limits: new SavedFileLimits { MaxFileBytes = size });
+        Assert.Equal(size, exact.Length);
+
+        double Read(double result)
+        {
+            calls++;
+            return result;
+        }
+    }
+
     /// <summary>Makes a report with every status, and one whose studies all have results.</summary>
     private static IReadOnlyList<StudySimulationReport<Answer>> MakeReports()
     {
@@ -331,4 +389,9 @@ public sealed class SavedStudiesTests
     private static long? Bits(double? value) => value is { } number ? BitConverter.DoubleToInt64Bits(number) : null;
 
     private readonly record struct Answer(double P, double Gain);
+
+    private sealed class UnreadableException : Exception
+    {
+        public override string Message => throw new ObjectDisposedException("model");
+    }
 }

@@ -142,8 +142,9 @@ public static class StudySimulation
     /// </param>
     /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
     /// <exception cref="ArgumentException">
-    /// There are no reports or no values, two values have the same name, a setting has a blank name, or two reports have the same
-    /// size and seed. Such reports used the same random numbers, so together they would count the same studies twice.
+    /// There are no reports or no values, two values or two settings have the same name, a setting has a blank name, or two
+    /// reports have the same size and seed. Such reports used the same random numbers, so together they would count the same
+    /// studies twice.
     /// </exception>
     /// <exception cref="NotSupportedException">The file would exceed a limit, or a text is not valid Unicode.</exception>
     /// <example>
@@ -208,6 +209,12 @@ public static class StudySimulation
         if (Array.Exists(settings, setting => string.IsNullOrWhiteSpace(setting.Key) || setting.Value is null))
         {
             throw new ArgumentException("Each setting needs a name and a text.", nameof(settings));
+        }
+
+        // The dictionary can compare its keys in another way than the file does.
+        if (settings.GroupBy(setting => setting.Key, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } setting)
+        {
+            throw new ArgumentException($"Two settings have the name '{setting.Key}'.", nameof(settings));
         }
 
         if (reports.GroupBy(report => (report.Size, report.Seed)).FirstOrDefault(group => group.Count() > 1) is { } shared)

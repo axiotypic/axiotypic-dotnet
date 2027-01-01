@@ -14,7 +14,7 @@ using Axiotypic.Statistics.Distributions;
 var path = args.Length > 0 ? args[0] : Path.GetTempFileName();
 try
 {
-    if (new FileInfo(path) is not { Exists: true, Length: > 0 })
+    if (args.Length == 0 || !File.Exists(path))
     {
         // The second run adds studies to the first. It needs another seed, or it would make the same studies again.
         using var file = File.Create(path);
