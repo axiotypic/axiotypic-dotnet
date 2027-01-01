@@ -758,6 +758,103 @@ prior variances or covariances too. These can overflow even when the final answe
 
 Several threads can predict from one model at the same time.
 
+### Predict from many locations
+
+The time for a fit grows with the cube of the number of rows. In one test, a fit took 1.5 seconds with 3,000 rows and 23
+seconds with 10,000. For locations, divide the rows into groups of neighbors with [k-means][k-means] and fit one model
+to each group. A new place gets its prediction from the model of the nearest group.
+
+```csharp
+using System.Linq;
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.Statistics.GaussianProcesses;
+
+// The height in meters at 900 places, 1 km apart.
+double[][] places = [.. from east in Enumerable.Range(0, 30)
+                        from north in Enumerable.Range(0, 30)
+                        select new double[] { east, north }];
+double[] heights = [.. places.Select(place => 50 + 20 * Math.Sin(place[0] / 4) + 10 * Math.Cos(place[1] / 3))];
+var mean = heights.Average();
+
+var groups = Clusterers.KMeans(clusters: 6).Fit(Matrix(places), new FitOptions { Seed = 1 });
+var local = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(variance: 200, lengthScale: 5), noiseVariance: 0.01);
+
+int[] numbers = groups.Assign(Matrix(places));
+var models = new ExactGaussianProcessModel[6];
+for (var group = 0; group < models.Length; group++)
+{
+    int[] rows = [.. Enumerable.Range(0, places.Length).Where(row => numbers[row] == group)];
+    models[group] = local.Fit(Matrix([.. rows.Select(row => places[row])]), [.. rows.Select(row => heights[row] - mean)]);
+}
+
+Console.WriteLine(PredictHeight([2.5, 7.5]));   // About 53.7
+Console.WriteLine(PredictHeight([20.5, 18.5])); // About 41.6
+
+double PredictHeight(double[] place)
+{
+    var query = Matrix([place]);
+    return mean + models[groups.Assign(query)[0]].Predict(query)[0];
+}
+
+static Tensor<double> Matrix(double[][] rows) => Tensor.Create(rows.SelectMany(row => row).ToArray(), [rows.Length, 2]);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.GaussianProcesses
+open Axiotypic.Statistics.GaussianProcesses
+
+let matrix (rows: float[][]) =
+    Tensor.Create(Array.concat rows, ReadOnlySpan [| nativeint rows.Length; 2n |])
+
+// The height in meters at 900 places, 1 km apart.
+let places = [| for east in 0. .. 29. do for north in 0. .. 29. -> [| east; north |] |]
+let heights = [| for place in places -> 50. + 20. * sin (place[0] / 4.) + 10. * cos (place[1] / 3.) |]
+let mean = Array.average heights
+
+let groups = Clusterers.KMeans(clusters = 6).Fit(matrix places, FitOptions(Seed = 1UL))
+let kernel = Kernels.SquaredExponential(variance = 200., lengthScale = 5.)
+let local = GaussianProcessRegressors.Exact(kernel, noiseVariance = 0.01)
+
+let numbers = groups.Assign(matrix places)
+
+let models =
+    [|
+        for group in 0 .. 5 do
+            let rows = [| for row in 0 .. places.Length - 1 do if numbers[row] = group then row |]
+            let features = matrix [| for row in rows -> places[row] |]
+            local.Fit(features, [| for row in rows -> heights[row] - mean |])
+    |]
+
+let predictHeight place =
+    let query = matrix [| place |]
+    mean + models[groups.Assign(query)[0]].Predict(query)[0]
+
+let first = predictHeight [| 2.5; 7.5 |]    // About 53.7
+let second = predictHeight [| 20.5; 18.5 |] // About 41.6
+```
+
+The true heights are 53.69 and 41.61. Nine hundred rows would also fit in one model. The example is small so that it
+runs quickly.
+
+- **Start with about 500 rows in each group,** as in the test below. Then 60 small fits replace one with 30,000 rows,
+  which would need about 13 GiB. K-means does not make groups of equal size, so check the largest one.
+- **Scale the columns first.** K-means and the kernel both use distances. [Standardize](#standardize-the-inputs) columns
+  with different units. Learn the scales, the mean and the groups from the training rows only.
+- **Expect small jumps.** Two places on either side of a border between groups use different models. Each model also
+  knows nothing about the rows of the other groups, so its variance near a border is larger than one model of all rows
+  would give.
+
+In a test with 30,000 heights along [roads in Denmark][roads], whole roads were held out. The error was 4.17 m for a
+model in each group. It was 4.98 m for the average of the nearest training rows, 5.85 m for boosted trees and 7.42 m for
+one model of 3,000 of the rows.
+
 [conditioning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#exact-conditioning
+[k-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning/README.md#divide-rows-into-clusters
 [length-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/LengthScale.md
+[roads]: https://archive.ics.uci.edu/dataset/246/3d+road+network+north+jutland+denmark
 [timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#little-noise
