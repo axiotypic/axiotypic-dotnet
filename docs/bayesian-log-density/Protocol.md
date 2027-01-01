@@ -89,9 +89,5 @@ result made us ask whether such a warning means that values are wrong.
 
 ## Run it
 
-```shell
-dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- fits 4001 100 > docs/bayesian-log-density/fits.csv
-dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- report docs/bayesian-log-density/fits.csv
-```
-
-The fits take about 35 minutes on four cores.
+The [results page](README.md#repeat-it) has the commands. They write new fits to a separate file, so that the fits that
+count stay as they are.

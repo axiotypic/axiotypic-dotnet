@@ -15,7 +15,7 @@ Only fits that pass every present check count here. If a fit fails already, one 
 | Question | The rule needs | We found | Met |
 | --- | --- | --- | --- |
 | Does it find hard fits that pass today? | A lower 95% limit of at least 5%, so a warning on 8 of 72 | 1 of 72, lower limit 0.07% | No |
-| Does it find built fits that pass today with wrong values? | At least 10 such fits, and a warning on most of them | No such fit | No |
+| Does it find built fits that pass today with wrong values? | At least 10 such fits, a warning on more than half, and [more often than on accurate fits of the same variant](Protocol.md#the-rule) | No such fit | No |
 | Does it rarely warn on sound fits? | An upper 95% limit of at most 2%, so up to 70 of 4,264 | 3 of 4,264, upper limit 0.18% | Yes |
 
 The rule needed a yes to the third question and to one of the first two. The extra check would raise few false alarms,
@@ -79,19 +79,33 @@ Of 4,300 fits of sound models, 4,264 pass today. The log density warns on three 
 
 - **We could not test a warning on wrong fits that pass.** The built models gave no such fit. A model could exist in
   which the values are wrong, every present check passes, and only the log density warns. We did not find one.
+- **Another computer can give other counts.** We ran the fits on Ubuntu 24.04 on x64, with .NET SDK 11.0.101 and runtime
+  11.0.1. Fits repeated there were identical. A reviewer ran `heavy-tail` on macOS on Arm64, and the log density warned on
+  6 of 14 passing fits, where our run has 1 of 9. The rule applies to the run in [fits.csv](fits.csv).
 - **Few hard fits passed.** The plan expected about 130, and we got 72. The upper 95% limit of the share with a warning
   is 6.4%, so the true share for these models could be above 5%. The plan says that an unclear result keeps the present
   check.
-- **Hard does not mean wrong.** We have exact answers only for the built models, so some of the 72 fits may be accurate.
+- **Hard does not mean wrong.** We have no exact answers for the hard cases, so some of the 72 passing fits may be
+  accurate.
 - **We chose the cases, and they are small.** Most have fewer than 60 parameters. The shares describe these models, and
   not the models that people fit.
 
 ## Repeat it
 
+[fits.csv](fits.csv) has a line for each fit of the run that counts. This command prints its counts for all 71 cases and
+applies the rule:
+
 ```shell
-dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- fits 4001 100 > docs/bayesian-log-density/fits.csv
 dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- report docs/bayesian-log-density/fits.csv
 ```
 
-The first command took 37 minutes on four cores. [fits.csv](fits.csv) has a line for each fit, and the second command
-prints the counts for all 71 cases. `NaN` in the last column means that we have no exact answer for that model.
+`NaN` in the last column of the file means that we have no exact answer for that model.
+
+To run the fits again, write them to another file. They took 37 minutes on four cores. On another computer, expect
+different counts:
+
+```shell
+mkdir artifacts
+dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- fits 4001 100 > artifacts/log-density-fits.csv
+dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- report artifacts/log-density-fits.csv
+```
