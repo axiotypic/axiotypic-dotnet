@@ -18,13 +18,15 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PreparedFigure
 {
-    internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels, GridShape shape, string? description, PlotTheme theme)
+    private const int MostLevelsInText = 10;
+
+    internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels, GridShape shape, string? description, FigureStyle style)
     {
         Title = title;
         Panels = panels;
         Shape = shape;
         Description = description;
-        Theme = theme;
+        Style = style;
     }
 
     /// <summary>Gets whether the figure has no data to draw.</summary>
@@ -38,7 +40,7 @@ public sealed class PreparedFigure
 
     internal string? Description { get; }
 
-    internal PlotTheme Theme { get; }
+    internal FigureStyle Style { get; }
 
     internal GridShape Shape { get; }
 
@@ -64,7 +66,7 @@ public sealed class PreparedFigure
 
             var size = string.Create(CultureInfo.InvariantCulture, $"Grid of {Shape.Rows} by {Shape.Columns}.");
             size += Sharing("X", Shape.Sharing.X) + Sharing("Y", Shape.Sharing.Y);
-            if (Shape.Sharing.Legend)
+            if (Shape.Sharing.Legend && !Style.HidesLegend)
             {
                 size += " Shared legend.";
             }
@@ -132,22 +134,94 @@ public sealed class PreparedFigure
         };
         return text + ", linear quartiles";
 
-        // Four digits are enough unless two different bandwidths then look the same. 17 digits tell any two apart.
         static string Range(double smallest, double largest)
         {
-            var digits = 4;
-            while (smallest != largest && digits < 17 && Round(smallest, digits) == Round(largest, digits))
-            {
-                digits++;
-            }
-
-            return smallest == largest ? Round(smallest, digits) : $"{Round(smallest, digits)} to {Round(largest, digits)}";
+            var (low, high) = Shorten(smallest, largest);
+            return smallest == largest ? low : $"{low} to {high}";
         }
 
-        static string Round(double value, int digits) =>
-            value.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits}"), CultureInfo.InvariantCulture);
-
         static string Write(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Writes two numbers with four digits, or with more if they differ and would look the same.</summary>
+    /// <param name="first">The first number.</param>
+    /// <param name="second">The second number.</param>
+    /// <param name="marks">Other numbers in the same text. Each shortened number stays on the same side of them, or equal to them.</param>
+    private static (string First, string Second) Shorten(double first, double second, params ReadOnlySpan<double> marks)
+    {
+        // 17 digits tell any two doubles apart.
+        var digits = 4;
+        while (digits < 17 && ((first != second && Round(first) == Round(second)) || Moves(first, marks) || Moves(second, marks)))
+        {
+            digits++;
+        }
+
+        return (Round(first), Round(second));
+
+        bool Moves(double value, ReadOnlySpan<double> marks)
+        {
+            var rounded = double.Parse(Round(value), CultureInfo.InvariantCulture);
+            foreach (var mark in marks)
+            {
+                if (rounded.CompareTo(mark) != value.CompareTo(mark))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        string Round(double value) =>
+            value.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits}"), CultureInfo.InvariantCulture);
+    }
+
+    // The levels that DescribeLevels writes.
+    private static ImmutableArray<double> ShownLevels(ImmutableArray<double> levels) =>
+        levels.Length <= MostLevelsInText ? levels : [levels[0], levels[^1]];
+
+    /// <summary>Lists levels, such as "levels 1, 1.5". Above ten it gives only their number and their range.</summary>
+    internal static string DescribeLevels(ImmutableArray<double> levels, IFormatProvider format)
+    {
+        // A culture that writes 1.5 as 1,5 puts something else between the items of a list.
+        var separator = (format as CultureInfo)?.TextInfo.ListSeparator ?? ",";
+        return levels.Length switch
+        {
+            0 => "no levels",
+            1 => string.Create(format, $"level {levels[0]:R}"),
+            <= MostLevelsInText => $"levels {string.Join($"{separator} ", levels.Select(level => level.ToString("R", format)))}",
+            _ => string.Create(format, $"{levels.Length:N0} levels from {levels[0]:R} to {levels[^1]:R}"),
+        };
+    }
+
+    private static string DescribeContours(string name, ContourSource source, PreparedTable table, PreparedPanel panel)
+    {
+        var grid = source.Grid;
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"{name} (lines of equal value), {DescribeLevels(source.Levels, CultureInfo.InvariantCulture)}, {Count(grid.Values.Values.Length, "grid position")}, {table.OmittedRows.Length} missing.");
+        if (!table.EmptyLevels.IsEmpty)
+        {
+            text += $" No line at {DescribeLevels(table.EmptyLevels, CultureInfo.InvariantCulture)}.";
+        }
+
+        if (grid.Lowest is { } lowest && grid.Highest is { } highest)
+        {
+            // A level above the highest value that the text gives would look like a mistake.
+            var (low, high) = Shorten(
+                grid.Values.Values[lowest], grid.Values.Values[highest], [.. ShownLevels(source.Levels), .. ShownLevels(table.EmptyLevels)]);
+            text += $" Lowest value {low} at {Place(lowest)}. Highest value {high} at {Place(highest)}.";
+        }
+
+        return text;
+
+        string Place(int index)
+        {
+            var (row, column) = Math.DivRem(index, grid.X.Values.Length);
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{Label(panel.X, "x")} {grid.X.Values[column]:R} and {Label(panel.Y, "y")} {grid.Y.Values[row]:R}");
+        }
+
+        static string Label(PreparedScale scale, string channel) => string.IsNullOrWhiteSpace(scale.Title) ? channel : scale.Title;
     }
 
     private static string CountViolins(ViolinSource source, PreparedTable table)
@@ -210,6 +284,12 @@ public sealed class PreparedFigure
                     $"{name} (empirical cumulative distribution), {Count(size, "observation")}, {Count(count, "jump")}.");
             }
 
+            if (layer.Source is TextSource)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (text), {Count(count, "label")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Source is StepSource step)
             {
                 var at = step.Position == StepPosition.Start ? "start" : "end";
@@ -222,6 +302,11 @@ public sealed class PreparedFigure
                 var gaps = layer.Table!.OmittedRows.Length;
                 return string.Create(CultureInfo.InvariantCulture,
                     $"{name} (sampled function), {count + gaps} samples, {gaps} nonfinite.");
+            }
+
+            if (layer.Source is ContourSource contours)
+            {
+                return DescribeContours(name, contours, layer.Table!, panel);
             }
 
             if (layer.Kind == MarkKind.BoxPlot)
@@ -258,7 +343,9 @@ public sealed class PreparedFigure
 
             return $"{name} ({layer.Kind}), {Count(count, "row")}.";
         });
-        var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
+
+        // A grid can have values and no line.
+        var empty = panel.Layers.All(layer => layer.Runs.IsEmpty && layer.Source is not ContourSource { Grid.Lowest: not null });
         return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
 
         static string Coordinate(PreparedColumn column) =>

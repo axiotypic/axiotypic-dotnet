@@ -4,7 +4,7 @@
 namespace Axiotypic.Plot;
 
 /// <summary>The shape of a point. Every shape covers the same area at the same size.</summary>
-/// <remarks>The values are in the order in which Plot gives them to the series of a panel.</remarks>
+/// <remarks>The values are in the order in which Plot gives them to the titled layers of a panel.</remarks>
 public enum MarkerShape
 {
     /// <summary>A disc.</summary>

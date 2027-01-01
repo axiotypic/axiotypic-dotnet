@@ -15,30 +15,49 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// allowance for this, one of them had a p-value below 5% in only 0.7% of 1,000 sets from a right model.
 /// </para>
 /// <para>
-/// For a person with few answers, go through every pattern of answers that they could have given. The expected product of the
-/// derivatives of the likelihood for two values then follows without any sampling. This finds a share, and the test applies it
-/// to its own variance.
+/// This needs the expected products of the derivatives of the likelihood for all the values at once. If people answered few
+/// items, go through every pattern of answers that they could have given. The number of patterns doubles with each item, so
+/// otherwise draw answers from the fit. The draws are the same each time. This finds a share, and the test applies it to its own
+/// variance.
 /// </para>
 /// <para>
-/// The number of patterns doubles with each item, and the share shrinks quickly. So people with more than
-/// <see cref="MostItems"/> answers count only toward what is known about each item on its own.
+/// Every product comes from the same answers. So the shares do not depend on which group sets the scale of ability.
 /// </para>
 /// </remarks>
 internal sealed class JointInformation
 {
+    /// <summary>If everyone has more answers than this, the other values take up next to nothing.</summary>
+    internal const int MostItems = 64;
+
     /// <summary>The most answers for which to go through every pattern.</summary>
-    internal const int MostItems = 8;
+    internal const int MostListedItems = 12;
+
+    // Go through the patterns of this many answers even if there are fewer people than patterns.
+    private const int AlwaysListedItems = 8;
+
+    // With too few draws, the values of the fit seem to take up a share even if they take up nothing. It is about their number
+    // over the number of draws. PairShares takes that out, so the pairs need only half as many.
+    private const int FewestDraws = 4_096;
+    private const int DrawsPerValue = 32;
+
+    // The values of the curve of a group matter only through the items.
+    private const int FewestDrawsPerCurve = 512;
 
     private const int Functions = ItemCurveSearch.Functions;
 
     // Less than this share of a variance is the rounding of the sums.
     private const double SmallestShare = 1e-6;
 
-    // Work on this many sets at a time, so that the sum does not depend on the number of threads.
+    // Go through the patterns of this many sets at a time. The sums then do not depend on the number of threads.
     private const int BatchSize = 256;
+
+    // The products of the derivatives for the values of the fit fill a matrix. Those with the functions of the items fill one and a
+    // half, because each item has three functions and two values.
+    private const int MatricesForItems = 3;
 
     private readonly FittedAnswers _answers;
     private readonly ValueLayout _layout;
+    private readonly bool _hasPairs;
 
     // The information about the values of the fit, in the rows of the layout.
     private readonly double[] _fitted;
@@ -49,145 +68,241 @@ internal sealed class JointInformation
     // For each item, the information about the three functions of ability.
     private readonly double[] _own;
 
-    private JointInformation(FittedAnswers answers, bool isShared)
+    private JointInformation(FittedAnswers answers, bool isShared, bool hasPairs)
     {
+        _hasPairs = hasPairs;
         _answers = answers;
         _layout = new ValueLayout(answers.Data.ItemCount, isShared, answers.Curves.FreeCount);
         _fitted = new double[checked(_layout.Count * _layout.Count)];
-        _cross = new double[checked(answers.Data.ItemCount * ExtraCount * _layout.Count)];
-        _own = new double[answers.Data.ItemCount * Functions * Functions];
+        _cross = new double[hasPairs ? 0 : checked(answers.Data.ItemCount * ExtraCount * _layout.Count)];
+        _own = new double[hasPairs ? 0 : answers.Data.ItemCount * Functions * Functions];
     }
 
     /// <summary>The values that the test adds for an item: the square, and in a Rasch fit a slope of its own before it.</summary>
     private int ExtraCount => _layout.IsShared ? 2 : 1;
 
-    /// <summary>Whether a person has so few answers that the values of other items matter.</summary>
+    /// <summary>Whether a person has so few answers that the values of other items can matter.</summary>
     internal static bool IsShort(FitData data, int person) => data.PersonStarts[person + 1] - data.PersonStarts[person] <= MostItems;
 
-    /// <summary>Adds up the information.</summary>
+    /// <summary>Finds what the other values leave for the test of each item.</summary>
     /// <param name="answers">The answers at the values of the fit.</param>
     /// <param name="isShared">Whether the items share a slope.</param>
-    /// <param name="longInformation">
-    /// For each item, the information about the three functions from the people for whom <see cref="IsShort"/> is false.
-    /// </param>
     /// <param name="workers">The most threads.</param>
     /// <param name="cancellationToken">Stops the work.</param>
-    /// <returns>The shares for each item, or null if nobody has few answers.</returns>
-    internal static Share[]? FindShares(FittedAnswers answers, bool isShared, IReadOnlyList<double[]> longInformation, int workers,
-        CancellationToken cancellationToken)
+    /// <param name="mostListed">
+    /// For a test, the most answers for which to go through every pattern, whatever the number of people.
+    /// </param>
+    /// <returns>The shares for each item, or null if everyone has many answers.</returns>
+    internal static Share[]? FindShares(FittedAnswers answers, bool isShared, int workers, CancellationToken cancellationToken,
+        int? mostListed = null)
     {
-        var sets = FindSets(answers.Data);
-        if (sets.Count == 0)
+        if (!HasShort(answers.Data))
         {
             return null;
         }
 
-        var joint = new JointInformation(answers, isShared);
-        joint.AddPatterns(sets, workers, cancellationToken);
-        joint.AddLong(longInformation);
+        var joint = new JointInformation(answers, isShared, hasPairs: false);
+        joint.AddEveryone(null, null, mostListed, workers, cancellationToken);
         return joint.Solve();
     }
 
-    /// <summary>Counts the people with few answers by their items and their curve of ability.</summary>
-    private static List<AnsweredSet> FindSets(FitData data)
+    /// <summary>Adds up the information for the pairs of items.</summary>
+    /// <param name="answers">The answers at the values of the fit.</param>
+    /// <param name="isShared">Whether the items share a slope.</param>
+    /// <param name="workers">The most threads.</param>
+    /// <param name="cancellationToken">Stops the work.</param>
+    /// <param name="mostListed">
+    /// For a test, the most answers for which to go through every pattern, whatever the number of people.
+    /// </param>
+    /// <returns>What finds the share for a pair, or null if everyone has many answers.</returns>
+    internal static PairShares? CreatePairShares(FittedAnswers answers, bool isShared, int workers, CancellationToken cancellationToken,
+        int? mostListed = null)
     {
-        var places = new Dictionary<string, int>(StringComparer.Ordinal);
-        var sets = new List<AnsweredSet>();
-        for (var person = 0; person < data.PersonCount; person++)
+        if (!HasShort(answers.Data))
         {
-            if (!IsShort(data, person))
+            return null;
+        }
+
+        var joint = new JointInformation(answers, isShared, hasPairs: true);
+        var (pairs, draws) = (new List<PairShares.SetPairs>(), new List<AnswerDraws>());
+        var simulator = joint.AddEveryone(pairs, draws, mostListed, workers, cancellationToken);
+        return new PairShares(joint._layout, joint._fitted, pairs, draws, simulator, workers, cancellationToken);
+    }
+
+    private static bool HasShort(FitData data) => Enumerable.Range(0, data.PersonCount).Any(person => IsShort(data, person));
+
+    private AnswerSimulator AddEveryone(List<PairShares.SetPairs>? pairs, List<AnswerDraws>? kept, int? mostListed, int workers,
+        CancellationToken cancellationToken)
+    {
+        var halves = _hasPairs ? 2 : 1;
+        var sets = AnsweredSet.Find(_answers.Data);
+        var shares = DrawPlan.Create(sets, _layout, _answers.Curves, FewestDraws / halves, FewestDrawsPerCurve, DrawsPerValue / halves);
+        var (listed, drawn) = (new List<AnsweredSet>(), new List<DrawPlan.Part>());
+        foreach (var (set, share) in sets.Zip(shares))
+        {
+            var most = mostListed ?? (1 << Math.Min(set.Items.Length, MostListedItems) <= share.Draws ? MostListedItems : AlwaysListedItems);
+            if (set.Items.Length <= most)
+            {
+                listed.Add(set);
+            }
+            else
+            {
+                drawn.AddRange(DrawPlan.Split(set, share.Draws));
+            }
+        }
+
+        AddPatterns(listed, workers, pairs, cancellationToken);
+        var simulator = new AnswerSimulator(_answers, _layout);
+        foreach (var range in DrawPlan.GetBatches(drawn, _answers.Likelihood.NodeCount, _hasPairs ? 1 : MatricesForItems))
+        {
+            var parts = drawn[range];
+            var batch = new AnswerDraws[parts.Count];
+            ReplicateLoop.Run(batch.Length, workers, () => simulator,
+                (i, source) => batch[i] = source.Draw(parts[i], keepsFunctions: !_hasPairs), finish: null, progress: null,
+                cancellationToken);
+            AddDraws(batch, workers, cancellationToken);
+            kept?.AddRange(batch.Where(part => part.Set.Items.Length <= MostItems));
+        }
+
+        return simulator;
+    }
+
+    /// <summary>Adds the products of the derivatives of some draws.</summary>
+    private void AddDraws(AnswerDraws[] batch, int workers, CancellationToken cancellationToken)
+    {
+        // Add the products in order, so that the sums do not depend on the number of threads.
+        var products = new (double[] Fitted, double[] Functions, double[] Own)[batch.Length];
+        ReplicateLoop.Run(batch.Length, workers, () => batch, (part, all) => products[part] = Multiply(all[part], _hasPairs),
+            finish: null, progress: null, cancellationToken);
+        for (var part = 0; part < batch.Length; part++)
+        {
+            var (items, rows) = (batch[part].Set.Items, batch[part].Rows);
+            for (var i = 0; i < rows.Length; i++)
+            {
+                AddTo(_fitted.AsSpan(rows[i] * _layout.Count, _layout.Count), rows, products[part].Fitted.AsSpan(i * rows.Length));
+            }
+
+            if (_hasPairs)
             {
                 continue;
             }
 
-            var items = data.PersonItems[data.PersonStarts[person]..data.PersonStarts[person + 1]];
-            Array.Sort(items);
-            var key = string.Join(' ', items) + "/" + data.Groups[person];
-            if (!places.TryGetValue(key, out var place))
+            for (var place = 0; place < items.Length; place++)
             {
-                place = sets.Count;
-                places.Add(key, place);
-                sets.Add(new AnsweredSet(items, data.Groups[person], 0));
-            }
+                for (var extra = 0; extra < ExtraCount; extra++)
+                {
+                    AddTo(_cross.AsSpan((items[place] * ExtraCount + extra) * _layout.Count, _layout.Count), rows,
+                        products[part].Functions.AsSpan((place * Functions + Functions - ExtraCount + extra) * rows.Length));
+                }
 
-            sets[place] = sets[place] with { People = sets[place].People + 1 };
+                const int Squares = Functions * Functions;
+                var own = _own.AsSpan(items[place] * Squares, Squares);
+                PinnedPrimitives.Add(own, products[part].Own.AsSpan(place * Squares, Squares), own);
+            }
         }
 
-        return sets;
+        static void AddTo(Span<double> target, int[] rows, ReadOnlySpan<double> values)
+        {
+            for (var i = 0; i < rows.Length; i++)
+            {
+                target[rows[i]] += values[i];
+            }
+        }
     }
 
-    private void AddPatterns(List<AnsweredSet> sets, int workers, CancellationToken cancellationToken)
+    /// <summary>Multiplies the derivatives of some draws by each other, and those for the functions of every item by them.</summary>
+    /// <returns>Those products, and for each item the products of its own three functions.</returns>
+    private static (double[] Fitted, double[] Functions, double[] Own) Multiply(AnswerDraws draws, bool hasPairs)
+    {
+        var (items, rows) = (draws.Set.Items.Length, draws.Rows.Length);
+        var fitted = new double[rows * rows];
+        Axiotypic.Numerics.LinearAlgebra.Matrix.Multiply(draws.AllDerivatives, draws.AllDerivatives,
+            new TensorSpan<double>(fitted, [rows, rows], []), draws.People, 0, transposeLeft: true);
+        if (hasPairs)
+        {
+            return (fitted, [], []);
+        }
+
+        var functions = new double[items * Functions * rows];
+        Axiotypic.Numerics.LinearAlgebra.Matrix.Multiply(draws.AllFunctions, draws.AllDerivatives,
+            new TensorSpan<double>(functions, [items * Functions, rows], []), draws.People, 0, transposeLeft: true);
+        var own = new double[items * Functions * Functions];
+        for (var draw = 0; draw < draws.Count; draw++)
+        {
+            var values = draws.GetFunctions(draw);
+            for (var i = 0; i < own.Length; i++)
+            {
+                var (place, one, other) = (i / (Functions * Functions), i / Functions % Functions, i % Functions);
+                own[i] += draws.People * values[place * Functions + one] * values[place * Functions + other];
+            }
+        }
+
+        return (fitted, functions, own);
+    }
+
+    private void AddPatterns(List<AnsweredSet> sets, int workers, List<PairShares.SetPairs>? pairs,
+        CancellationToken cancellationToken)
     {
         var results = new double[BatchSize][];
         for (var start = 0; start < sets.Count; start += BatchSize)
         {
             var count = Math.Min(BatchSize, sets.Count - start);
-            ReplicateLoop.Run(count, workers, () => new PatternWalk(_answers), (i, walk) => results[i] = walk.Add(sets[start + i]),
-                finish: null, progress: null, cancellationToken);
+            ReplicateLoop.Run(count, workers, () => new PatternWalk(_answers, _hasPairs),
+                (i, walk) => results[i] = walk.Add(sets[start + i]), finish: null, progress: null, cancellationToken);
             for (var i = 0; i < count; i++)
             {
                 AddSet(sets[start + i], results[i]);
+                pairs?.Add(KeepPairs(sets[start + i], results[i]));
             }
         }
     }
 
     private void AddSet(AnsweredSet set, double[] products)
     {
-        var rows = set.RowCount;
-        var place = _answers.Curves.GetFreePlace(set.Curve);
+        var stride = PatternWalk.CountRows(set.Items.Length, _hasPairs);
+        var rows = CountUsedRows(set);
         for (var row = 0; row < rows; row++)
         {
             for (var column = 0; column < rows; column++)
             {
-                Add(Describe(row), Describe(column), set.People * products[row * rows + column]);
+                Add(Describe(set, row), Describe(set, column), set.People * products[row * stride + column]);
             }
         }
-
-        (int Item, int Function) Describe(int row) => row < Functions * set.Items.Length
-            ? (set.Items[row / Functions], row % Functions)
-            : (-1, 2 * place + row - Functions * set.Items.Length);
     }
 
-    /// <summary>Adds the people with many answers, as if they said nothing about two values together.</summary>
-    private void AddLong(IReadOnlyList<double[]> information)
+    /// <summary>Keeps the products of the pairs with the values of the fit.</summary>
+    private PairShares.SetPairs KeepPairs(AnsweredSet set, double[] products)
     {
-        for (var item = 0; item < information.Count; item++)
+        var stride = PatternWalk.CountRows(set.Items.Length, hasPairs: true);
+        var rows = PatternWalk.CountRows(set.Items.Length, hasPairs: false);
+        var used = Enumerable.Range(0, CountUsedRows(set)).Where(row => GetRow(Describe(set, row)) >= 0).ToArray();
+        var squares = new double[stride - rows];
+        var cross = new double[squares.Length * used.Length];
+        for (var pair = 0; pair < squares.Length; pair++)
         {
-            for (var entry = 0; entry < Functions * Functions; entry++)
+            var from = products.AsSpan((rows + pair) * stride, stride);
+            squares[pair] = set.People * from[rows + pair];
+            for (var i = 0; i < used.Length; i++)
             {
-                Add((item, entry / Functions), (item, entry % Functions), information[item][entry]);
+                cross[pair * used.Length + i] = set.People * from[used[i]];
             }
         }
 
-        if (_answers.Curves.FreeCount == 0)
-        {
-            return;
-        }
-
-        var (data, likelihood) = (_answers.Data, _answers.Likelihood);
-        for (var person = 0; person < data.PersonCount; person++)
-        {
-            var place = _answers.Curves.GetFreePlace(data.Groups[person]);
-            if (place < 0 || IsShort(data, person))
-            {
-                continue;
-            }
-
-            var first = GetMean(2 * place);
-            var second = GetMean(2 * place + 1);
-            Add((-1, 2 * place), (-1, 2 * place), first * first);
-            Add((-1, 2 * place), (-1, 2 * place + 1), first * second);
-            Add((-1, 2 * place + 1), (-1, 2 * place), first * second);
-            Add((-1, 2 * place + 1), (-1, 2 * place + 1), second * second);
-
-            double GetMean(int function)
-            {
-                var weights = likelihood.GetWeights(person);
-                return PinnedPrimitives.Dot(weights,
-                    likelihood.GetCurveDerivative(function).Slice(likelihood.GetFirstNode(person), weights.Length));
-            }
-        }
+        return new PairShares.SetPairs(set.Items, [.. used.Select(row => GetRow(Describe(set, row)))], squares, cross);
     }
+
+    /// <summary>Gets the item and the function of a row of the walk. An item of −1 stands for the curves.</summary>
+    private (int Item, int Function) Describe(AnsweredSet set, int row)
+    {
+        var curve = row - Functions * set.Items.Length;
+        return curve < 0
+            ? (set.Items[row / Functions], row % Functions)
+            : (-1, 2 * _answers.Curves.GetFreePlace(set.Curve) + curve);
+    }
+
+    /// <summary>Counts the first rows of the walk that can have a product. A curve that the fit keeps has none.</summary>
+    private int CountUsedRows(AnsweredSet set) =>
+        Functions * set.Items.Length + (_answers.Curves.GetFreePlace(set.Curve) >= 0 ? 2 : 0);
 
     /// <summary>Adds the product of two derivatives. An item of −1 stands for the curves.</summary>
     private void Add((int Item, int Function) one, (int Item, int Function) other, double product)
@@ -198,7 +313,7 @@ internal sealed class JointInformation
             _fitted[row * _layout.Count + column] += product;
         }
 
-        if (one.Item < 0)
+        if (one.Item < 0 || _hasPairs)
         {
             return;
         }
@@ -275,13 +390,6 @@ internal sealed class JointInformation
         return shares;
     }
 
-    /// <summary>People who answered the same items, and whose ability has the same curve.</summary>
-    private readonly record struct AnsweredSet(int[] Items, int Curve, int People)
-    {
-        /// <summary>Three functions for each item and two for the curve.</summary>
-        internal int RowCount => Functions * Items.Length + 2;
-    }
-
     /// <summary>
     /// The variances and the covariance of the two derivatives of a test, for a slope of the item's own and for the square of
     /// ability. A two-parameter fit needs only the last one, and then the others are 0.
@@ -333,128 +441,6 @@ internal sealed class JointInformation
             var end = Math.Sqrt(before.Square - side * side);
             return new(isSingle ? 0 : Slope * before.Slope, corner * (Slope * side + Both * end),
                 Slope * side * side + 2 * Both * side * end + Square * end * end);
-        }
-    }
-
-    /// <summary>Goes through every pattern of answers to a few items. Each thread needs an object of its own.</summary>
-    private sealed class PatternWalk
-    {
-        private readonly FittedAnswers _answers;
-        private readonly int _nodeCount;
-
-        // The weights of the nodes after each answer so far, one row for each number of answers.
-        private readonly double[] _weights;
-
-        // For each item of the set, the chance of a yes and that of a no, and the chance of a yes times each function.
-        private readonly double[] _yes;
-        private readonly double[] _no;
-        private readonly double[] _parts;
-        private readonly double[] _powers;
-        private readonly double[] _curve;
-        private readonly double[] _derivatives = new double[Functions * MostItems + 2];
-        private double[] _products = [];
-
-        internal PatternWalk(FittedAnswers answers)
-        {
-            _answers = answers;
-            _nodeCount = answers.Likelihood.NodeCount;
-            _weights = new double[(MostItems + 1) * _nodeCount];
-            _yes = new double[MostItems * _nodeCount];
-            _no = new double[MostItems * _nodeCount];
-            _parts = new double[MostItems * Functions * _nodeCount];
-            _powers = new double[Functions * _nodeCount];
-            _curve = new double[2 * _nodeCount];
-            var abilities = answers.Likelihood.Abilities;
-            for (var node = 0; node < _nodeCount; node++)
-            {
-                _powers[node] = 1;
-                _powers[_nodeCount + node] = abilities[node];
-                _powers[2 * _nodeCount + node] = abilities[node] * abilities[node];
-            }
-        }
-
-        /// <summary>Gets the expected products of the derivatives for one person, in rows.</summary>
-        internal double[] Add(AnsweredSet set)
-        {
-            var abilities = _answers.Likelihood.Abilities;
-            for (var place = 0; place < set.Items.Length; place++)
-            {
-                var (slope, intercept) = (_answers.Values.Slopes[set.Items[place]], _answers.Values.Intercepts[set.Items[place]]);
-                var yes = _yes.AsSpan(place * _nodeCount, _nodeCount);
-                for (var node = 0; node < _nodeCount; node++)
-                {
-                    yes[node] = 1 / (1 + Math.Exp(-(slope * abilities[node] + intercept)));
-                    _no[place * _nodeCount + node] = 1 / (1 + Math.Exp(slope * abilities[node] + intercept));
-                }
-
-                for (var function = 0; function < Functions; function++)
-                {
-                    PinnedPrimitives.Multiply(yes, _powers.AsSpan(function * _nodeCount, _nodeCount), GetPart(place, function));
-                }
-            }
-
-            var density = _weights.AsSpan(0, _nodeCount);
-            _answers.Curves.WriteLogDensity(set.Curve, abilities, density);
-            PinnedPrimitives.Exp(density, density);
-            PinnedPrimitives.Divide(density, PinnedPrimitives.Sum((ReadOnlySpan<double>)density), density);
-            var isFree = _answers.Curves.GetFreePlace(set.Curve) >= 0;
-            if (isFree)
-            {
-                _answers.Curves.WriteDerivatives(set.Curve, abilities, _curve.AsSpan(0, _nodeCount), _curve.AsSpan(_nodeCount));
-            }
-
-            _products = new double[set.RowCount * set.RowCount];
-            Walk(set.Items.Length, 0, 0, isFree);
-            return _products;
-        }
-
-        private Span<double> GetPart(int place, int function) =>
-            _parts.AsSpan((place * Functions + function) * _nodeCount, _nodeCount);
-
-        private void Walk(int count, int place, int pattern, bool isFree)
-        {
-            var weights = _weights.AsSpan(place * _nodeCount, _nodeCount);
-            if (place == count)
-            {
-                AddPattern(count, pattern, weights, isFree);
-                return;
-            }
-
-            var next = _weights.AsSpan((place + 1) * _nodeCount, _nodeCount);
-            PinnedPrimitives.Multiply(weights, _yes.AsSpan(place * _nodeCount, _nodeCount), next);
-            Walk(count, place + 1, pattern | 1 << place, isFree);
-            PinnedPrimitives.Multiply(weights, _no.AsSpan(place * _nodeCount, _nodeCount), next);
-            Walk(count, place + 1, pattern, isFree);
-        }
-
-        private void AddPattern(int count, int pattern, ReadOnlySpan<double> weights, bool isFree)
-        {
-            var chance = PinnedPrimitives.Sum(weights);
-            if (!(chance > 0))
-            {
-                return;
-            }
-
-            // Each derivative is the mean of a function over the abilities of the people with this pattern, times the chance.
-            var rows = Functions * count + 2;
-            var derivatives = _derivatives.AsSpan(0, rows);
-            for (var function = 0; function < Functions; function++)
-            {
-                var sum = PinnedPrimitives.Dot(weights, _powers.AsSpan(function * _nodeCount, _nodeCount));
-                for (var place = 0; place < count; place++)
-                {
-                    derivatives[Functions * place + function] =
-                        ((pattern >> place & 1) == 1 ? sum : 0) - PinnedPrimitives.Dot(weights, GetPart(place, function));
-                }
-            }
-
-            derivatives[^2] = isFree ? PinnedPrimitives.Dot(weights, _curve.AsSpan(0, _nodeCount)) : 0;
-            derivatives[^1] = isFree ? PinnedPrimitives.Dot(weights, _curve.AsSpan(_nodeCount)) : 0;
-            for (var row = 0; row < rows; row++)
-            {
-                var products = _products.AsSpan(row * rows, rows);
-                PinnedPrimitives.MultiplyAdd(derivatives, derivatives[row] / chance, products, products);
-            }
         }
     }
 }

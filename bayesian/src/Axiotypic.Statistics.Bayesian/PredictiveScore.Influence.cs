@@ -13,7 +13,10 @@ public sealed partial class PredictiveScore
     /// <param name="full">The posterior that supplied this score. Its sampling check must pass.</param>
     /// <param name="target">The ordered observation keys, scalar name, reporting scale and population requirements.</param>
     /// <param name="rowKeys">Distinct observation keys in the desired report order.</param>
-    /// <param name="options">Fit settings. Seeds use the original row positions as offsets.</param>
+    /// <param name="options">
+    /// Fit settings. Seeds use the original row positions as offsets. Use at least two chains, because a fit with one chain
+    /// never passes its check.
+    /// </param>
     /// <param name="rebuild">A fresh model per split. Use Model.LeaveOut for fixed, common inputs.</param>
     /// <param name="workers">Maximum concurrent builders and fits. Each sampler runs its chains on one worker.</param>
     /// <param name="checks">Sampling checks for both the full and omitted fits, or null for defaults.</param>

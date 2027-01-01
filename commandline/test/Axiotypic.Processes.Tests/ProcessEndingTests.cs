@@ -96,6 +96,27 @@ public sealed class ProcessEndingTests
         await TestProgram.AssertEndedAsync(Directory.GetFiles(directory.FullName).Select(file => int.Parse(Path.GetFileName(file), CultureInfo.InvariantCulture)));
     }
 
+    // Windows shows the exit code before it has taken back the memory. The libraries of the program are open until then.
+    [Fact]
+    public async Task A_run_waits_until_the_program_has_ended()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows shows the exit code before the program has ended.");
+        SafeProcessHandle? program = null;
+
+        // The run cannot return before the line is dealt with, so the number still belongs to the program.
+        var result = await RunAsync(new ProcessCommand(TestProgram.FullPath, ["id", "fill:1024"])
+        {
+            OnLine = line => program = SafeProcessHandle.Open(TestProgram.Id(line.Content)),
+        });
+
+        using (program)
+        {
+            Assert.True(program!.TryWaitForExit(TimeSpan.Zero, out _));
+        }
+
+        Assert.Equal(0, result.ExitCode);
+    }
+
     // Windows takes a while to end a program that has a lot of memory, and closes its files in that time.
     [Fact]
     public async Task A_stop_waits_until_what_the_program_started_has_closed_its_files()

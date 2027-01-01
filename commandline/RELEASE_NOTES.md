@@ -45,6 +45,12 @@ F# makes the same calls. The second throws a `ProcessOutputIncompleteException`,
 `IsSuccess` and `IsOutputComplete` are the same checks without an exception. Existing code works as before. The
 [guide](src/Axiotypic.Processes/README.md#check-a-result) explains when to check `IsStopIncomplete` too.
 
+### Files of a program that has ended
+
+On Windows, a run whose output is captured could return a moment before Windows had closed the program's
+files. Deleting the program or its directory then failed with "Access to the path is denied". The run now waits until
+the program has ended.
+
 ### Messages while progress shows
 
 A command can write to `parsed.InvocationConfiguration.Error` while a `ProgressDisplay` runs. The text used to end up in
