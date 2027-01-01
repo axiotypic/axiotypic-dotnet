@@ -74,11 +74,11 @@ The top level has exactly two fields:
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.regression-predictor`,
 `axiotypic.posterior`, `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`,
-`axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`,
-`axiotypic.multiclass-classifier`, `axiotypic.clusters`, `axiotypic.boosted-trees`, `axiotypic.item-bank`,
-`axiotypic.item-response-fit`, `axiotypic.run-record`, `axiotypic.fit-record` and `axiotypic.sampling-record`. An
-`axiotypic.analysis-plan` and an `axiotypic.public-report` are [plain JSON](#the-fields-of-an-analysis-plan) and do not
-have this layout.
+`axiotypic.frame-multinomial-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
+`axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.clusters`,
+`axiotypic.boosted-trees`, `axiotypic.item-bank`, `axiotypic.item-response-fit`, `axiotypic.run-record`,
+`axiotypic.fit-record` and `axiotypic.sampling-record`. An `axiotypic.analysis-plan` and an `axiotypic.public-report`
+are [plain JSON](#the-fields-of-an-analysis-plan) and do not have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -191,10 +191,10 @@ it.
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
   format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population or a method with code of its own, [boosted trees](#the-fields-of-boosted-trees) without categories and a
-  sampling record that names no target keep an earlier version, because a newer one only adds a part that they do not
-  have. A [text pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) gets the
-  oldest version that has its steps.
+  population or a method with code of its own, [boosted trees](#the-fields-of-boosted-trees) without categories, and a
+  sampling record that names no target and no starting values for only some parameters keep an earlier version, because
+  a newer one only adds a part that they do not have. A [text pipeline](#the-fields-of-a-text-pipeline) or
+  [classifier](#the-fields-of-a-text-classifier) gets the oldest version that has its steps.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -853,10 +853,13 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge` and `axiotypic.frame-logistic`. Each format saves
-the rules for preparing named columns and a fitted model. Each reader checks the format name and the kind of the
-final step. Version 2 of both adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`, and changes nothing else.
-The library writes version 2 and reads both.
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge`, `axiotypic.frame-logistic` and
+`axiotypic.frame-multinomial-logistic`. Each format saves the rules for preparing named columns and a fitted model. Each
+reader checks the format name and the kind of the final step.
+
+Version 2 of the formats for ridge and for two labels adds `imputeMedian`, `rangeScaler` and `interquartileRangeScaler`,
+and changes nothing else. The library writes version 2 and reads both. The format for several classes has these steps from
+its version 1.
 
 | Field | Content |
 | --- | --- |
@@ -864,8 +867,9 @@ The library writes version 2 and reads both.
 | `elementType` | `float64` |
 | `pipelineVersion` | 2, the version of the [standardizer and ridge fields](#the-fields-of-a-pipeline) |
 | `schema` | An embedded [design schema](#who-owns-the-schema) with one main effect per input in input order. The model supplies the intercept. There are no groups or interactions. |
-| `labelRule` | Required for the classifier and absent for ridge. It gives both labels, the probability threshold and the decision at a tie. A classifier saved from a [threshold selection](machine-learning-api.md#choose-and-test-a-decision-threshold) holds the chosen rule. |
-| `steps` | One preparation step per input in schema order, followed by one `ridge` or `logistic` step matching the format. |
+| `labelRule` | Only in `axiotypic.frame-logistic`, which needs it. It gives both labels, the probability threshold and the decision at a tie. A classifier saved from a [threshold selection](machine-learning-api.md#choose-and-test-a-decision-threshold) holds the chosen rule. |
+| `classes` and `tieRule` | Only in `axiotypic.frame-multinomial-logistic`, which needs both. They have the meaning and the checks of a [classifier for several classes](#the-fields-of-a-classifier-for-several-classes). |
+| `steps` | One preparation step per input in schema order, followed by one `ridge`, `logistic` or `multinomialLogistic` step matching the format. |
 
 Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
 corresponding schema input. The encoded column names must be distinct and match the coding order.
@@ -902,9 +906,15 @@ The `centers` and `slopes` arrays each have one finite value per encoded column 
 The log odds and probability refer to `positiveLabel`. If the probability equals `threshold`,
 `tieIsPositive` selects `positiveLabel` when true and `negativeLabel` when false.
 
-Both files omit the frame, target name and row assignments. The classifier and a mean-only ridge fit report
+For [several classes](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#save-a-classifier-for-several-classes),
+the final `multinomialLogistic` step has the same fields as in a
+[file without named columns](#the-fields-of-a-classifier-for-several-classes). Its `centers` have one value per encoded
+column, and `slopes` has the shape `[classes, encoded columns]`. This is a format of its own, because the reader in a
+released package knows only two labels.
+
+The files omit the frame, target name and row assignments. The classifiers and a mean-only ridge fit report
 `trainingData` as `none`. Ridge reports `derived` for cross products or exact results derived from them.
-Category keys and results from small groups can identify individuals in either case.
+Category keys, class labels and results from small groups can identify individuals in either case.
 
 ## The fields of a sparse pipeline
 
@@ -1577,10 +1587,10 @@ For `stickBreaking`, each set of K proportions has K − 1 coordinates. Each coo
 fraction of the remaining total. The required `dimension` describes the shares in category order. Each share is between
 zero and one. The shares in each set must sum to one within 1e-12. This transform takes no bounds or design schema.
 
-Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns.
-With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
-Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
-G × (K − 1) coordinates. The last axis of `values` has length G × K.
+Only `stickBreaking` can have `proportionGroups`, the position of a schema with group keys and no design columns. With G
+groups, the file lists all K shares of the first group, then all K shares of the second, and so on. Without
+`proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count G × (K − 1)
+coordinates. The last axis of `values` has length G × K. With `proportionGroups`, the dimension cannot have a `schema`.
 
 If the categories have groups too, `columnSchema` in the dimension gives the position of a schema with their K keys.
 The element names only join the text of the keys, so they do not show the type of a key. No other parameter can have a
@@ -2369,7 +2379,7 @@ plan of the first:
 
 | Rule | Design schema | Regression predictor | Regression fit | Posterior draws | MachineLearning | Item response |
 | --- | --- | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` | `axiotypic.item-bank` and `axiotypic.item-response-fit` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-predictor` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.frame-logistic`, `axiotypic.frame-multinomial-logistic`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier`, `axiotypic.text-classifier`, `axiotypic.multiclass-classifier`, `axiotypic.clusters` and `axiotypic.boosted-trees` | `axiotypic.item-bank` and `axiotypic.item-response-fit` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all | Reads all |
 | In the manifest | Everything | Source, family, link, offset, names and types of columns, residual scale, label | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves, the likelihood of each response | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier, classes and tie rule of one for several classes, number of components and clusters. For trees, their number, the starting value and the categories. | Names of items and groups, the model, the shape, the prior, counts, the log likelihood, items set aside |
 | In arrays | None | Coefficients, solver weights, a covariance factor, group effects | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, axes, weights, slopes, centers, exact ridge numbers, nodes of trees | Discrimination, difficulty, their standard errors, answers and yes answers |

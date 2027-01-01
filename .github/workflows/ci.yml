@@ -1,12 +1,12 @@
 name: CI
 
-# Builds the whole repository, unless a pull request touches only prose. A pull request runs the tests that it can
-# affect, and main runs them all. The merge queue repeats the checks of a pull request on top of main and the pull
-# requests ahead of it. Pull requests from forks run without secrets and with a read-only token.
+# Builds the whole repository, unless a pull request touches only prose, and runs the tests that the change can affect.
+# The merge queue repeats the checks of a pull request on top of main and the pull requests ahead of it. Pull requests
+# from forks run without secrets and with a read-only token.
 
+# This does not run on main, because main moves to a commit that the merge queue has already checked. full.yml runs
+# every test each night.
 on:
-  push:
-    branches: [main]
   pull_request:
   merge_group:
   workflow_dispatch:
@@ -14,12 +14,10 @@ on:
 permissions:
   contents: read
 
-# A new commit cancels the run for the last one on a pull request. On main, a run finishes and one more can wait for it.
-# A newer commit takes the place of the one that waits. Nothing goes untested, because each run on main builds and tests
-# everything, but a failure can then come from any commit since the last run that passed.
+# A new commit cancels the run for the last one on a pull request. Each entry in the merge queue has its own ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   # Prose is Markdown, the Quarto pages and the bibliography of the site, and the spelling dictionary. The lint
@@ -32,6 +30,7 @@ jobs:
     outputs:
       prose-only: ${{ steps.compare.outputs.prose-only }}
       tests: ${{ steps.select.outputs.tests }}
+      sample-tests: ${{ steps.select.outputs.sample-tests }}
       samples: ${{ steps.select.outputs.samples }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,20 +55,23 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Share one solution filter across all five builds. The sample tests name the libraries their programs use.
+      # Share one solution filter across all five builds. The sample tests get a filter of their own, which is empty if
+      # the change affects none of them. The command itself writes the families to run from a clean checkout.
       - name: Select test projects and sample families
         id: select
         if: steps.compare.outputs.prose-only != 'true'
         run: |
           dotnet run --project eng/src/Axiotypic.Engineering -p:RunAnalyzers=false -- \
             select-tests artifacts/tests.slnf --since HEAD^1
-          tests=$(jq -ce . artifacts/tests.slnf)
-          samples=$(jq -ce '[.solution.projects[] | select(endswith(".Samples.Tests.csproj")) | split("/")[0]]' \
+          tests=$(jq -ce '.solution.projects |= map(select(endswith(".Samples.Tests.csproj") | not))' \
             artifacts/tests.slnf)
+          samples=$(jq -c '.solution.projects |= map(select(endswith(".Samples.Tests.csproj")))
+            | select(.solution.projects != [])' artifacts/tests.slnf)
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
-          echo "samples=$samples" >> "$GITHUB_OUTPUT"
+          echo "sample-tests=$samples" >> "$GITHUB_OUTPUT"
 
-  # The x64 build and the clean sample runs used to run in series. Keep the required check name on their joint result.
+  # The x64 build, the sample tests and the clean sample runs are separate jobs, so that none waits for another. Keep
+  # the required check name on their joint result.
   linux-x64:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' }}
@@ -78,7 +80,45 @@ jobs:
       runner: ubuntu-26.04
       analyzers: false
       tests: ${{ needs.changes.outputs.tests }}
+      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
 
+  # These publish and run every sample program, which takes too long to repeat in all five builds. A manual run skips
+  # this job, because its builds run every test. full.yml runs the sample tests on every runner and without SIMD.
+  sample-tests:
+    name: sample tests
+    needs: changes
+    if: needs.changes.outputs.sample-tests != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Keep the path relative to the solution the same as in the job that wrote the filter.
+      - name: Write the test filter
+        env:
+          TESTS: ${{ needs.changes.outputs.sample-tests }}
+        run: |
+          mkdir -p artifacts
+          printf '%s\n' "$TESTS" > artifacts/samples.slnf
+
+      # Only this job analyzes the C# programs. The Ubuntu Arm64 build analyzes the libraries and the tests.
+      - name: Build the tests and publish the programs
+        run: dotnet build artifacts/samples.slnf --configuration Release -p:RunAnalyzers=false -p:AnalyzeSamples=true
+
+      - name: Test
+        run: dotnet test --solution artifacts/samples.slnf --no-build --configuration Release
+
+  # A clean checkout shows whether a program builds the libraries that it needs. Only a change to the samples, a project
+  # file or the shared settings can break that, so other changes skip this.
   samples:
     needs: changes
     if: >-
@@ -89,22 +129,26 @@ jobs:
 
   ubuntu:
     name: build (ubuntu-26.04) / build
-    needs: [changes, linux-x64, samples]
+    needs: [changes, linux-x64, sample-tests, samples]
     if: ${{ !cancelled() && needs.changes.outputs.prose-only != 'true' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     steps:
-      - name: Check test selection, the x64 build and every selected sample
+      - name: Check test selection, the x64 build, the sample tests and every selected sample
         env:
           SELECTION: ${{ needs.changes.result }}
           BUILD: ${{ needs.linux-x64.result }}
+          SAMPLE_TESTS: ${{ needs.sample-tests.result }}
+          EXPECTED_SAMPLE_TESTS: ${{ needs.changes.outputs.sample-tests == '' && 'skipped' || 'success' }}
           SAMPLES: ${{ needs.samples.result }}
-          EXPECTED: ${{ needs.changes.outputs.samples == '[]' && 'skipped' || 'success' }}
+          EXPECTED_SAMPLES: ${{ needs.changes.outputs.samples == '[]' && 'skipped' || 'success' }}
         run: |
-          echo "Selection $SELECTION, build $BUILD, samples $SAMPLES (expected $EXPECTED)"
-          # A push and a manual run skip the selection and run every test.
-          [[ ( "$SELECTION" == success || "$SELECTION" == skipped ) &&
-             "$BUILD" == success && "$SAMPLES" == "$EXPECTED" ]]
+          echo "Selection $SELECTION, build $BUILD"
+          echo "Sample tests $SAMPLE_TESTS (expected $EXPECTED_SAMPLE_TESTS)"
+          echo "Samples $SAMPLES (expected $EXPECTED_SAMPLES)"
+          # A manual run skips the selection and runs every test.
+          [[ ( "$SELECTION" == success || "$SELECTION" == skipped ) && "$BUILD" == success &&
+             "$SAMPLE_TESTS" == "$EXPECTED_SAMPLE_TESTS" && "$SAMPLES" == "$EXPECTED_SAMPLES" ]]
 
   build:
     needs: changes
@@ -118,9 +162,9 @@ jobs:
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
-    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. Ubuntu x64 and Windows Arm64 run the
-    # published posteriors, which take seven to eight minutes of processor time. Keep the runner as the only
-    # matrix value because the rules for main name each check.
+    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64, and alone runs the published posteriors,
+    # which take seven to eight minutes of processor time. Keep the runner as the only matrix value because
+    # the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
