@@ -2,47 +2,30 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed class ChainDiagnosticsTests
 {
-    private static double[][] Example() =>
-    [
-        [0, 1, 1, 2, 3, 4, 5, 3, 4, 5, 3, 6, 6, 8, 7, 9],
-        [4, 4, 5, 2, 3, 1, 2, 3, 7, 6, 3, 4, 3, 5, 5, 8],
-    ];
+    private static double[][] Example() => ChainCase.Load("split").ReadChains();
 
-    [Fact]
-    public void SplitVariancesAndAutocovariancesMatchR()
+    public static TheoryData<string> RecordedCases => ChainCase.Names;
+
+    // For the original scale, ReferenceValues/chain_diagnostics.R uses var on each half and acf(type = "covariance") at
+    // every lag. The final pair of "split" exceeds the previous one, so Geyer's monotone rule binds.
+    // "splitAndCentered" truncates at its second pair.
+    [Theory]
+    [MemberData(nameof(RecordedCases))]
+    public void EveryRecordedCaseMatchesR(string name)
     {
-        // ReferenceValues/chain_diagnostics.R uses var on each half and acf(type = "covariance") at every lag.
-        // The final pair exceeds the previous one, so Geyer's monotone rule binds.
-        var chains = Example();
-        AssertMatchesR("split", chains, 5e-12);
-        foreach (var chain in chains)
+        var reference = ChainCase.Load(name);
+        var chains = reference.ReadChains();
+        reference.AssertMatches(chains);
+        if (reference.HasCenteredHalves)
         {
-            for (var start = 0; start < 16; start += 8)
-            {
-                var mean = chain.Skip(start).Take(8).Average();
-                for (var i = start; i < start + 8; i++)
-                {
-                    chain[i] -= mean;
-                }
-            }
+            var half = chains[0].Length / 2;
+            Assert.All(chains, chain => Assert.Equal((0.0, 0.0), (chain[..half].Sum(), chain[^half..].Sum())));
         }
-
-        // The centered example truncates at its second pair.
-        AssertMatchesR("splitAndCentered", chains, 5e-11);
-    }
-
-    private static void AssertMatchesR(string name, double[][] chains, double sizeTolerance)
-    {
-        var reference = ReferenceFile.Find(ReferenceFile.Load("chain_diagnostics.json").GetProperty("cases"), name);
-        Assert.Equal(reference.GetProperty("rHat").GetDouble(), ChainDiagnostics.SplitRHat(chains), 5e-13);
-        Assert.Equal(reference.GetProperty("effectiveSampleSize").GetDouble(),
-            ChainDiagnostics.EffectiveSampleSize(chains), sizeTolerance);
     }
 
     [Fact]
@@ -74,7 +57,7 @@ public sealed class ChainDiagnosticsTests
     public void DiagnosticsAreInvariantToScalingAndTranslation(int exponent)
     {
         var scaled = Example().Select(row => row.Select(x => Math.ScaleB(1024 + x, exponent)).ToArray()).ToArray();
-        AssertMatchesR("split", scaled, 5e-12);
+        ChainCase.Load("split").AssertMatches(scaled);
     }
 
     [Fact]
@@ -110,9 +93,7 @@ public sealed class ChainDiagnosticsTests
         // round all retained residuals to the same number.
         var chains = Example().Select(row => row[..8].Append(double.MaxValue).Concat(row[8..]).ToArray()).ToArray();
         var weights = chains.Select(row => Enumerable.Repeat(0.25, row.Length).ToArray()).ToArray();
-        var reference = ReferenceFile.Find(ReferenceFile.Load("chain_diagnostics.json").GetProperty("cases"), "split");
-        Assert.Equal(reference.GetProperty("effectiveSampleSize").GetDouble(),
-            ChainDiagnostics.EffectiveSampleSize(chains, weights), 5e-12);
+        ChainCase.Load("split").AssertMatches("effectiveSampleSize", ChainDiagnostics.EffectiveSampleSize(chains, weights));
     }
 
     [Fact]

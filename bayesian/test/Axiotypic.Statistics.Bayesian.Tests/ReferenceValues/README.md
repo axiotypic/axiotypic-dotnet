@@ -26,7 +26,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
-| `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
+| `chain_diagnostics.R` | `chain_diagnostics.json` | [Chains of draws](#chain-diagnostics-from-r) with their rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, or their diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
 ## Hunter counts
@@ -767,6 +767,52 @@ records and saved draws in new processes and reproduce the reported values bit f
   [`ChainDiagnostics`](../../../src/Axiotypic.Statistics.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses
   another rule. These values check the arithmetic, but not the choice of rule.
 
+The file holds the draws as well as the results, so a port to another language can check the same cases without R or C#.
+Each case has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `operation` | The calculation to check: `rankDiagnostics` or `originalScaleDiagnostics`. |
+| `centering` | `none` for draws as they were made. `eachHalf` if the script has already subtracted the mean of each half of each chain. |
+| `chains` | One array for each chain, with its draws in sampling order. |
+| `rHat` and the effective sample sizes | The results from R. |
+| `tolerances` | The largest absolute difference allowed for each result. |
+
+**Every case holds whole chains, and the operation splits them.** Pass `chains` to the .NET methods as they are. A
+function that expects split chains needs the two halves of each chain instead. The early half is the first ⌊n/2⌋ of the
+n draws, and the late half is the last ⌊n/2⌋. An odd chain therefore leaves out its middle draw. The 65 draws of each
+chain in `ties` test this. `splitAndCentered` also holds whole chains. They are the chains of `split` after the
+centering, so do not center them again.
+
+`rankDiagnostics` is `ChainDiagnostics.EvaluateRanks`. In `posterior`, the results are `rhat`, `ess_bulk` and `ess_tail`:
+
+- **`bulkEffectiveSampleSize`** splits the chains, and then replaces each draw with a normal score. The score is the
+  standard normal quantile of (r − 3/8) / (S + 1/4). Here S is the number of draws left after the split, and r is the
+  rank among them. Tied draws share their average rank.
+- **`rHat`** is the larger of two values. One is the R-hat of those scores. The other uses the distance of each draw
+  from the median, and then splits and scores the distances in the same way.
+- **`tailEffectiveSampleSize`** is the smaller of two sizes. One is for the indicator that a draw is at most the 5%
+  quantile, and the other for the indicator that it is at least the 95% quantile. The indicators are split but not scored.
+- **The median and the quantiles** use every draw, with the middle draw of an odd chain. The quantiles interpolate
+  linearly between ordered draws, as R does by default.
+
+`originalScaleDiagnostics` is `ChainDiagnostics.SplitRHat` for `rHat`, and `ChainDiagnostics.EffectiveSampleSize` for
+`effectiveSampleSize`. It splits the chains and uses the draws without ranks.
+
+Both operations use these formulas on the split values, which are draws, scores or indicators. Each half has m values,
+and S is the number of values in all the halves.
+
+1. W is the mean of the variances of the halves, with divisor m − 1. V is W(m − 1)/m plus the variance of the means of the
+   halves, with divisor one less than the number of halves. R-hat is √(V/W).
+2. C(t) is the mean over the halves of the autocovariance at lag t, with divisor m. The autocorrelation at lag t is
+   1 − (W − C(t))/V, or exactly 1 at lag 0.
+3. Add the autocorrelations in pairs of lags: 0 and 1, then 2 and 3, and so on. Stop at the first pair whose sum is not
+   positive. `rankDiagnostics` also stops when the even lag of a pair is at least m − 5, whatever the sum of the pair.
+4. Lower each sum before the stop to the smallest sum so far. τ is twice their total, minus 1.
+5. Add the autocorrelation at the even lag of the pair at the stop, if it is positive. `rankDiagnostics` adds a negative
+   one too if the sum of the pair is not negative. If `rankDiagnostics` stops at the first pair, τ is 2.
+6. The effective sample size is S divided by the larger of τ and 1/log₁₀(S).
+
 The [Regression guide](../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values)
 says how to install R and the locked packages. Its commands work in this directory too. To check the file, run:
 
@@ -774,8 +820,9 @@ says how to install R and the locked packages. Its commands work in this directo
 Rscript chain_diagnostics.R --check
 ```
 
-The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
-others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+The draws, labels and tolerances must match exactly. The check allows a difference of 5e-14 for R-hat, 5e-13 for a
+sample size on the original scale and 5e-12 for the others. These limits are at most a tenth of the recorded
+tolerances. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
 
 ## Priors set through probabilities
 
