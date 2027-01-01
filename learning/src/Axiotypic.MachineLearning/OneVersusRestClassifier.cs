@@ -7,9 +7,12 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Fits one classifier with two labels for each declared class, and combines their probabilities.</summary>
 /// <remarks>
-/// Create a plan with <see cref="Classifiers.OneVersusRest"/>. The classifier of a class separates the rows of that
-/// class from all the other rows. Each one gets the same rows, weights and settings, seed included. So each fitted
-/// model is the one that the classifier would give alone.
+/// <para>Create a plan with <see cref="Classifiers.OneVersusRest"/>. The classifier of a class separates the rows of
+/// that class from all the other rows. Each one gets the same rows, weights and settings, seed included. So each fitted
+/// model is the one that the classifier would give alone.</para>
+/// <para>If one of these fits fails, the call throws an <see cref="InvalidOperationException"/> that names the class.
+/// Its inner exception is the original error. Cancellation still throws an
+/// <see cref="OperationCanceledException"/>.</para>
 /// </remarks>
 /// <typeparam name="TModel">Type of the fitted classifier for one class.</typeparam>
 public sealed class OneVersusRestClassifier<TModel> : MulticlassClassifier<OneVersusRestClassificationModel<TModel>>,
@@ -59,6 +62,7 @@ public sealed class OneVersusRestClassifier<TModel> : MulticlassClassifier<OneVe
         var data = new double[checked((int)features.FlattenedLength)];
         features.FlattenTo(data);
         var copy = Tensor.Create(data, features.Lengths);
+        var featureCount = checked((int)features.Lengths[1]);
         var rule = _classifier.LabelRule;
         var models = new TModel[Classes.Count];
         for (var position = 0; position < models.Length; position++)
@@ -70,16 +74,32 @@ public sealed class OneVersusRestClassifier<TModel> : MulticlassClassifier<OneVe
                 labels[row] = targets[row] == position ? rule.PositiveLabel : rule.NegativeLabel;
             }
 
-            var model = weights is null
-                ? _classifier.Fit(copy, labels, options, cancellationToken)
-                : ((IWeightedBinaryClassifier<TModel>)_classifier).FitWeighted(copy, labels, weights, options,
-                    cancellationToken);
+            try
+            {
+                var model = weights is null
+                    ? _classifier.Fit(copy, labels, options, cancellationToken)
+                    : ((IWeightedBinaryClassifier<TModel>)_classifier).FitWeighted(copy, labels, weights, options,
+                        cancellationToken);
 
-            // Other labels could turn the log odds around without any other sign.
-            BinaryTargets.CheckRule(rule, model.LabelRule);
-            models[position] = model;
+                // Other labels could turn the log odds around without any other sign.
+                BinaryTargets.CheckRule(rule, model.LabelRule);
+                if (model.FeatureCount != featureCount)
+                {
+                    throw new InvalidOperationException("The fitted model must have one feature per training column, "
+                        + $"{featureCount} and not {model.FeatureCount}.");
+                }
+
+                models[position] = model;
+            }
+            catch (Exception error) when (error is not OperationCanceledException
+                || !cancellationToken.IsCancellationRequested)
+            {
+                // The error itself can mention only the two labels, which the caller never used.
+                throw new InvalidOperationException(
+                    $"The fit for {Classes.Describe([position])} failed: {error.Message}", error);
+            }
         }
 
-        return new OneVersusRestClassificationModel<TModel>(checked((int)features.Lengths[1]), Classes, models);
+        return new OneVersusRestClassificationModel<TModel>(featureCount, Classes, models);
     }
 }

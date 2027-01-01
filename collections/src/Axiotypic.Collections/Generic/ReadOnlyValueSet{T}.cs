@@ -13,6 +13,7 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality requires equal element comparers as well as equal contents.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
@@ -182,7 +183,7 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return obj is ReadOnlyValueSet<T> set && Equals(set);
     }
@@ -204,13 +205,13 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         return ValueSet.ContentHashCode(_set);
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ReadOnlyValueSet<T>? other)
+    public bool Equals(ReadOnlyValueSet<T>? other)
     {
         return other is not null && ValueSet.ContentEquals(_set, other._set);
     }

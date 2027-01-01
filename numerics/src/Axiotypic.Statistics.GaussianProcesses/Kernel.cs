@@ -33,7 +33,7 @@ internal enum CrossRefinement : byte
 /// Create a kernel with <see cref="Kernels"/>. Use <see cref="Symmetric"/> for one set of rows,
 /// <see cref="Cross"/> for two sets, or <see cref="Diagonal"/> for variances alone.
 /// <see cref="OnColumns(ReadOnlySpan{int})"/> applies a kernel to some of the features. For a single real
-/// input you can also use <see cref="StationaryCovariance"/>, which supports Matérn 3/2 and 5/2 kernels.
+/// input you can also use <see cref="StationaryCovariance"/>, which lets you read its parameters back.
 /// </para>
 /// <para>
 /// Supply a two-dimensional tensor with at least one feature column and finite values. Zero rows are allowed.

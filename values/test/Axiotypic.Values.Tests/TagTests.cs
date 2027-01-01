@@ -16,8 +16,9 @@ public class TagTests
         Assert.Null(error.ActualValue);
         Assert.DoesNotContain(Input, error.Message, StringComparison.Ordinal);
 
-        var castError = Assert.Throws<InvalidCastException>(() => ((AsciiString)Input).CastToValue<Tag, AsciiString>());
-        Assert.DoesNotContain(Input, castError.Message, StringComparison.Ordinal);
+        var factoryError = Assert.Throws<ArgumentOutOfRangeException>(() => Tag.FromValue((AsciiString)Input));
+        Assert.Null(factoryError.ActualValue);
+        Assert.DoesNotContain(Input, factoryError.Message, StringComparison.Ordinal);
     }
 
     [Fact]

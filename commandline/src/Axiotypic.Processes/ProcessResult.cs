@@ -27,6 +27,12 @@ public class ProcessResult
     public int ExitCode { get; }
 
     /// <summary>
+    /// Whether the exit code is 0. It does not say whether the result has all of the output, as
+    /// <see cref="IsOutputComplete"/> does, or whether the run could stop everything, as <see cref="IsStopIncomplete"/> does.
+    /// </summary>
+    public bool IsSuccess => ExitCode is 0;
+
+    /// <summary>
     /// Whether the program, or something that it had started, may still be running although the run had to stop it. It was
     /// running after <see cref="ProcessCommand.StopTimeout"/>, or the system refused to stop it. This is also
     /// <see langword="true"/> if nothing shows whether all of it has ended. That is so on Windows if the run could not use a
@@ -34,8 +40,14 @@ public class ProcessResult
     /// something could not be stopped within 10 seconds and may have started another program.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <see langword="false"/> does not show that nothing is running. A run that ends by itself stops nothing and does not look.
+    /// The program can have left another one running that writes its output elsewhere.
+    /// </para>
+    /// <para>
     /// On Linux and macOS, a run in the terminal does not see a program whose parent had already ended. Any other run sees one
     /// unless it has moved to another session and no longer holds the output open.
+    /// </para>
     /// </remarks>
     public bool IsStopIncomplete { get; init; }
 
@@ -51,15 +63,53 @@ public class ProcessResult
     /// </remarks>
     public bool IsOutputIncomplete { get; init; }
 
-    /// <summary>Throws unless the exit code is 0.</summary>
+    /// <summary>
+    /// Whether the result has all of the output that the run captured. It is the opposite of <see cref="IsOutputIncomplete"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A program that failed or was stopped may have had more to write, even if the result has all that it wrote. So the
+    /// result in a <see cref="ProcessTimeoutException"/> or a <see cref="ProcessCanceledException"/> can have complete output
+    /// that is only part of an answer. This is so even if the exit code is 0, because a program can end with 0 after the run
+    /// asks it to end.
+    /// </para>
+    /// <para>
+    /// <see cref="IProcessRunner.RunInTerminalAsync"/> captures nothing, so its result lacks nothing and this is
+    /// <see langword="true"/>. It does not say what reached the terminal.
+    /// </para>
+    /// </remarks>
+    public bool IsOutputComplete => !IsOutputIncomplete;
+
+    /// <summary>Throws unless the exit code is 0. It checks nothing else.</summary>
+    /// <remarks>
+    /// A run with a timeout or a cancellation can return the exit code 0 and only part of the output. Call
+    /// <see cref="EnsureCompleteOutput"/> too before you rely on the output. Check <see cref="IsStopIncomplete"/> to learn
+    /// whether the run could not confirm that it stopped everything.
+    /// </remarks>
     /// <exception cref="ProcessFailedException">The exit code is not 0. The message names the program, the exit code and
     /// any captured standard error. The output can repeat arguments or secrets. Only a run that reads lines can apply
     /// <see cref="ProcessCommand.Redact"/>. A byte result includes the decoded error stream in the message.</exception>
     public void EnsureSuccess()
     {
-        if (ExitCode is not 0)
+        if (!IsSuccess)
         {
             throw new ProcessFailedException(this);
+        }
+    }
+
+    /// <summary>Throws if the result may lack some of the output. It checks nothing else.</summary>
+    /// <remarks>
+    /// Call <see cref="EnsureSuccess"/> first, because a program that failed may not have written all of its answer. This never
+    /// throws for a result of <see cref="ProcessRunner.RunInTerminalAsync"/>, which captures nothing. It does not check
+    /// <see cref="IsStopIncomplete"/>.
+    /// </remarks>
+    /// <exception cref="ProcessOutputIncompleteException"><see cref="IsOutputIncomplete"/> is <see langword="true"/>. The
+    /// exception has this result, with the output so far. The message does not include any output.</exception>
+    public void EnsureCompleteOutput()
+    {
+        if (IsOutputIncomplete)
+        {
+            throw new ProcessOutputIncompleteException(this);
         }
     }
 

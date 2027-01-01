@@ -15,6 +15,7 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// </remarks>
@@ -173,13 +174,13 @@ public class ReadOnlyValueCollection<T>
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ReadOnlyValueCollection<T>? other)
+    public bool Equals(ReadOnlyValueCollection<T>? other)
     {
         return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueCollection.ContentEquals(AsSpan(), other.AsSpan()));
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return Equals(obj as ReadOnlyValueCollection<T>);
     }
@@ -201,7 +202,7 @@ public class ReadOnlyValueCollection<T>
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         return ReadOnlyValueCollection.ContentHashCode(AsSpan());
     }

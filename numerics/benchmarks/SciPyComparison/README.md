@@ -102,11 +102,12 @@ dotnet run --file Compare.cs -c Release -- run results/my-machine.jsonl
 This took six minutes on the machine above. If you stop it, run it again to continue. Name cases, or the parts
 `one-thread` and `all-threads`, to run less. Add `--no-python` to time Axiotypic alone, which needs only the .NET SDK. To
 compare machines, give `report` more than one file. The [workflow](../../../.github/workflows/benchmarks.yml) runs
-Axiotypic alone on five GitHub runners.
+Axiotypic alone on five GitHub runners, [every week](../../../eng/benchmarks/README.md#the-weekly-check) and on request.
 
 ## Check a change for slowdowns
 
-This times an older commit against your checkout, edits included, and exits with 1 when a case is slower:
+This times an older commit against your checkout, edits included. It exits with 1 when a case is slower in two
+measurements, or when it cannot compare one:
 
 ```bash
 dotnet run --file Compare.cs -c Release -- versions origin/main
