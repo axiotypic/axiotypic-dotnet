@@ -138,7 +138,7 @@ replacement by what happens to the collection next.
 | `ValueDictionary<TKey, TValue>.Empty` | `new ValueDictionary<TKey, TValue>()` | `ReadOnlyValueDictionary<TKey, TValue>.Empty` |
 
 ```csharp
-// To edit: each line creates a new collection. [] does the same as new().
+// To edit: each line creates a new collection. For these declared types, [] does the same as new().
 ListCollection<int> list = [];
 ValueCollection<int> values = [];
 ValueSet<int> set = [];
@@ -150,6 +150,14 @@ var noList = ReadOnlyListCollection<int>.Empty;
 var noValues = ReadOnlyValueCollection<int>.Empty;
 var noSet = ReadOnlyValueSet<int>.Empty;
 var noCounts = ReadOnlyValueDictionary<string, int>.Empty;
+```
+
+If the variable, parameter or property has an interface type, call the constructor. For `ICollection<T>` and `IList<T>`,
+`[]` creates a `List<T>`, which keeps duplicates and does not compare its contents.
+
+```csharp
+ICollection<int> ids = new ValueSet<int>(); // still a set
+ICollection<int> plain = [];                // a List<int>, which keeps duplicates
 ```
 
 F# has no collection expressions for these types, so call the constructor.
@@ -177,6 +185,9 @@ let noCounts = ReadOnlyValueDictionary<string, int>.Empty
   these fields. Rebuild it.
 - **`IsReadOnly`.** It is now always `false` on these four types. `ValueSet<T>` has it as a public property, as the
   others do.
+- **Subclasses of `ValueSet<T>`.** If your subclass declares its own `IsReadOnly`, the compiler warns that it hides the
+  inherited property (CS0108). Delete yours if it only forwards to `ICollection<T>.IsReadOnly`. This applies even if you
+  never used `Empty`.
 
 ### Read existing JSON for a keyed collection
 
