@@ -33,6 +33,7 @@
 *.predictor binary
 *.run binary
 *.posterior binary
+*.studies binary
 
 # Generated files collapse in pull request diffs and stay out of the language statistics.
 *.g.cs linguist-generated=true

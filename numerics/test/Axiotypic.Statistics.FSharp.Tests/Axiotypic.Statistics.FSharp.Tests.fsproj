@@ -29,6 +29,7 @@
     <Compile Include="SurvivalTests.fs" />
     <Compile Include="UniformityTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Axiotypic.Statistics.Tests/SavedFiles/*" LinkBase="SavedFiles" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

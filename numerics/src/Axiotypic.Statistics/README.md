@@ -2770,6 +2770,77 @@ see whether the data or the draws caused the failure. The study still counts as 
 If you cancel the token, `Run` returns the studies that finished and does not throw. The others count as missing. Pass a
 fresh `StudySimulationProgress` to follow a long run from another thread.
 
+#### Save the studies
+
+A long simulation is worth keeping. `StudySimulation.Save` writes the reports to a file, with the numbers that you name.
+Another program, in C# or F#, can then ask about a new goal without running a study again.
+
+```csharp
+using (var file = File.Create("lesson.studies"))
+{
+    StudySimulation.Save(file, reports,
+        [
+            new("p", result => result.PValue),
+            new("lower", result => result.GetConfidenceInterval().Lower),
+            new("upper", result => result.GetConfidenceInterval().Upper),
+        ],
+        new Dictionary<string, string> { ["analysis"] = "Welch's t-test", ["claim"] = "p <= 0.05" });
+}
+
+using var saved = File.OpenRead("lesson.studies");
+SavedStudies studies = StudySimulation.Load(saved);
+SimulatedRate narrow = studies.Reports[0].GetRate(result => result["upper"] - result["lower"] <= 8);
+```
+
+```fsharp
+open System.IO
+
+let lower (result: TTestResult) =
+    let struct (lower, _) = result.GetConfidenceInterval()
+    lower
+
+let upper (result: TTestResult) =
+    let struct (_, upper) = result.GetConfidenceInterval()
+    upper
+
+let save () =
+    use file = File.Create "lesson.studies"
+
+    let values = [|
+        StudyValue("p", fun (result: TTestResult) -> result.PValue)
+        StudyValue("lower", lower)
+        StudyValue("upper", upper)
+    |]
+
+    StudySimulation.Save(file, reports, values, readOnlyDict [ "analysis", "Welch's t-test"; "claim", "p <= 0.05" ])
+
+save ()
+let studies = using (File.OpenRead "lesson.studies") (fun file -> StudySimulation.Load file)
+let narrow = studies.Reports[0].GetRate(fun result -> result["upper"] - result["lower"] <= 8.0)
+```
+
+- **Every study is in the file**, with those that failed, were canceled or never started. A rate has the same bounds
+  after a load. `Outcomes` still has the number and the analysis seed of each study, so you can make the data of a
+  failed one again as above.
+- **Choose the numbers with care.** You can later ask only about the numbers that you saved. Save true or false as 1 or
+  0.
+- **Write down the rest in the settings.** The file has no code. Say how you made the data, which model and rule for a
+  claim you used, and which version of your program ran. Decide on these before the run, or a reader cannot tell a plan
+  from a choice that the results suggested.
+- **The reason for a failure is the name of the exception.** Its message can hold data of yours, so pass
+  `includeFailureMessages: true` only if you want to share it.
+- **Use another seed to add studies.** You can save the reports of several runs together. `Save` refuses two with the
+  same size and seed, because they used the same random numbers, and so does `Load`. For two analyses of the same data,
+  which share a seed on purpose, save two files. To compare reports from different files, `Streams.Intersect` says
+  whether they share random numbers.
+- **A second attempt does not replace the first.** If you analyze a failed study again with another seed, report that
+  separately. The failed study stays in the count.
+
+The [SavedPower sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/samples/SavedPower/README.md)
+is a whole program. The
+[format](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-simulated-studies)
+describes the file.
+
 ### Check the analysis with simulated studies
 
 Power says how often a study finds an effect. The same simulated studies can also show how good the analysis is, because
