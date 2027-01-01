@@ -8,6 +8,9 @@ public sealed class FrontDoorDiagnostic
 {
     private readonly Dag _graph;
 
+    // Built on the first read. Threads that race build equal lists, and any of them will do.
+    private IReadOnlyList<DagArrow>? _arrows;
+
     internal FrontDoorDiagnostic(Dag graph, FrontDoorCode code, string message,
         IReadOnlyList<DagVariable> variables, IReadOnlyList<DagVariable>? path = null)
     {
@@ -31,8 +34,11 @@ public sealed class FrontDoorDiagnostic
     public IReadOnlyList<DagVariable> Path { get; }
 
     /// <summary>Gets the arrows in path order. Each arrow points from parent to child, even on a backward step.</summary>
-    public IReadOnlyList<DagArrow> Arrows =>
-        [.. Path.Zip(Path.Skip(1), (a, b) => IsForward(a, b) ? new DagArrow(a, b) : new DagArrow(b, a))];
+    /// <remarks>
+    /// The first read makes an object for each arrow, and the diagnostic then keeps the read-only list. Later reads
+    /// allocate nothing.
+    /// </remarks>
+    public IReadOnlyList<DagArrow> Arrows => _arrows ??= DagArrow.Along(Path, IsForward);
 
     internal bool IsForward(DagVariable from, DagVariable to) => _graph.Parents(to).Contains(from);
 }

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Causal;
 
 /// <summary>An arrow of a graph, from a cause to a direct effect.</summary>
@@ -33,4 +35,23 @@ public sealed record DagArrow
     /// <summary>Returns text such as <c>prior -> tutoring</c>, as <see cref="Dag.ToString"/> shows the arrow.</summary>
     /// <remarks>A latent variable says so, and each control character in an ID shows as an escape.</remarks>
     public override string ToString() => $"{GraphText.Shown(From)} -> {GraphText.Shown(To)}";
+
+    /// <summary>The arrows between neighbors on a path, in path order. Each points from parent to child.</summary>
+    internal static IReadOnlyList<DagArrow> Along(IReadOnlyList<DagVariable> path, Func<DagVariable, DagVariable, bool> isForward)
+    {
+        if (path.Count < 2)
+        {
+            return [];
+        }
+
+        var arrows = new DagArrow[path.Count - 1];
+        for (var i = 0; i < arrows.Length; i++)
+        {
+            var (a, b) = (path[i], path[i + 1]);
+            arrows[i] = isForward(a, b) ? new(a, b) : new(b, a);
+        }
+
+        // Array.AsReadOnly would give a caller the array itself, through ICollection.SyncRoot.
+        return ImmutableCollectionsMarshal.AsImmutableArray(arrows);
+    }
 }

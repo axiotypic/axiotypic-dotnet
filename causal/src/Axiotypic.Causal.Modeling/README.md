@@ -301,6 +301,8 @@ Warning: Failure (EmptyStratum). Both treatment levels must occur for this combi
   incomplete. The line says so if treatment support was not checked.
 - **Each finding** has its severity, code, message and variables, and its path through the graph if it has one. An
   advisory is a note. A failure or an unverified finding is a warning.
+- **A long path shows both ends.** By default, a path of more than 20 variables gives a count in place of the middle.
+  Set `MaxRows` in the options to null to show every path in full.
 - **A source** appears if none of the variables has its name. An `UnknownInput` has no variable, so its source is the
   only name.
 - **The rest is on the finding.** The text leaves out `Term`, `Scale` and `References`.

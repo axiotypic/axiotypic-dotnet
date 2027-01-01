@@ -24,7 +24,11 @@ public sealed class AdjustmentReport : IContentSource
     /// Says whether the report passed, then explains each finding with its variables and path. An advisory is a note, and a failure
     /// is a warning.
     /// </summary>
-    /// <remarks>A question alone passes if both endpoints are observed. This does not establish that adjustment is possible.</remarks>
+    /// <remarks>
+    /// A question alone passes if both endpoints are observed. This does not establish that adjustment is possible. A path with
+    /// more variables than <see cref="ContentOptions.MaxRows"/> shows both ends and says how many variables it leaves out of the
+    /// middle. Set the limit to <see langword="null"/> to show every path in full.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {
