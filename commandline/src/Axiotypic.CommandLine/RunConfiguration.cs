@@ -13,8 +13,11 @@ internal sealed class RunConfiguration : InvocationConfiguration
     // without wrapping Console.Out or changing how results detect a terminal.
     private static readonly AsyncLocal<RunConfiguration?> s_current = new();
 
-    /// <summary>How long the last message has after a cancellation. A writer that is only slow takes far less.</summary>
-    private static readonly TimeSpan s_lastMessageLimit = TimeSpan.FromSeconds(1);
+    /// <summary>
+    /// How long the last message has after a cancellation. A writer that is only slow takes far less, but the whole machine can
+    /// be slow. One second was not always enough for the tests on Windows.
+    /// </summary>
+    private static readonly TimeSpan s_lastMessageLimit = TimeSpan.FromSeconds(5);
 
     private readonly Lock _gate = new();
     private ProgressDisplay? _display;

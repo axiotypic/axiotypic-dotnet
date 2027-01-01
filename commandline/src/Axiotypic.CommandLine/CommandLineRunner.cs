@@ -19,7 +19,7 @@ namespace Axiotypic.CommandLine;
 /// error while reporting a problem leaves the exit code unchanged.
 /// </para>
 /// <para>
-/// After a cancellation, an error writer that blocks cannot hold up the result. The last message has one second to be
+/// After a cancellation, an error writer that blocks cannot hold up the result. The last message has five seconds to be
 /// written once the command has ended or <see cref="CancellationTimeout"/> has passed. The run then returns without it and
 /// starts no other write. A write that the writer has already begun cannot be stopped, so it can still end after the run.
 /// Without a cancellation the run waits for the writer.

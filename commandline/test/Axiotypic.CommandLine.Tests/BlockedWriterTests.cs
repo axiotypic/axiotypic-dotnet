@@ -18,7 +18,7 @@ public sealed class BlockedWriterTests : IDisposable
     [InlineData("Canceling.", true)]
     [InlineData("Canceled", false)]
     [InlineData("Canceled", true)]
-    public async Task A_writer_that_blocks_a_message_holds_up_a_cancellation_for_a_second_at_most(string blocked, bool endsInTime)
+    public async Task A_writer_that_blocks_a_message_holds_up_a_cancellation_for_five_seconds_at_most(string blocked, bool endsInTime)
     {
         var token = TestContext.Current.CancellationToken;
         var clock = new StopClock();
@@ -322,7 +322,14 @@ public sealed class BlockedWriterTests : IDisposable
         FailureExitCode = 70,
         CancellationExitCode = 75,
         CancellationTimeout = timeout ?? s_limit,
-        Clock = clock ?? TimeProvider.System,
+        Clock = clock ?? new ShortClock(),
         IsExpected = exception => exception is FormatException,
     };
+
+    /// <summary>Gives the last message far less time. A writer that stays blocked would only use all of it.</summary>
+    private sealed class ShortClock : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, dueTime == StopClock.LastMessageLimit ? s_short : dueTime, period);
+    }
 }

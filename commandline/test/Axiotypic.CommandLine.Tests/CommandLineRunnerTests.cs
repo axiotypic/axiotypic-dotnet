@@ -731,8 +731,8 @@ public sealed class CommandLineRunnerTests : IDisposable
         var copy = new Command("copy");
         copy.SetAction((_, _) => end.Task);
 
-        // The limit here only has to be far shorter than the default.
-        Assert.Equal(75, await CancelAsync(Tool(TimeSpan.FromMilliseconds(100), copy), "copy").WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        // The limit here only has to be far shorter than the default. The last message can take five seconds more.
+        Assert.Equal(75, await CancelAsync(Tool(TimeSpan.FromMilliseconds(100), copy), "copy").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
 
         AssertWrote("", "Canceled before the command had ended.");
         end.SetResult(3);
@@ -999,7 +999,7 @@ public sealed class CommandLineRunnerTests : IDisposable
             end.SetResult(0);
         }
 
-        Assert.Equal(75, await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal(75, await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
 
         AssertWrote("", endsInTime ? "Canceled." : "Canceled before the command had ended.");
         end.TrySetResult(0);

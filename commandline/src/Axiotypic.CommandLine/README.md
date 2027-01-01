@@ -633,9 +633,10 @@ A write to standard error can block, for example when a user has paused the term
 pipe has stopped reading. After a cancellation this cannot hold up the exit code for long:
 
 - The command has `CancellationTimeout` to end, even if it is itself waiting to write.
-- The runner then has one second to clear the display and write the last message. If the writer still blocks, the run
-  returns the same exit code without that message. With the default limit, the run ends within about 16 seconds.
-- With `Timeout.InfiniteTimeSpan`, a command that waits to write can wait for good. Only the last second has a limit.
+- The runner then has five seconds to clear the display and write the last message. If the writer still blocks, the run
+  returns the same exit code without that message. With the default limit, the run ends within about 20 seconds.
+- With `Timeout.InfiniteTimeSpan`, a command that waits to write can wait for good. Only the last five seconds have a
+  limit.
 
 The runner writes its notice and its last message in order. It leaves out a notice that is out of date by the time the
 writer is free.

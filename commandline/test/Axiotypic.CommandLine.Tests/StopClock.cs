@@ -6,6 +6,9 @@ namespace Axiotypic.CommandLine.Tests;
 /// <summary>The test releases each timer in turn. No timer advances with real time.</summary>
 internal sealed class StopClock : TimeProvider
 {
+    /// <summary>How long the guide says that the last message has.</summary>
+    public static readonly TimeSpan LastMessageLimit = TimeSpan.FromSeconds(5);
+
     private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(15);
     private ITimer? _deadline;
 
@@ -21,10 +24,11 @@ internal sealed class StopClock : TimeProvider
         var timer = base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, period);
         if (dueTime == TimeSpan.FromSeconds(1))
         {
-            if (!Notice.TrySetResult(timer))
-            {
-                LastMessage.SetResult(timer);
-            }
+            Notice.SetResult(timer);
+        }
+        else if (dueTime == LastMessageLimit)
+        {
+            LastMessage.SetResult(timer);
         }
         else
         {
