@@ -733,9 +733,10 @@ differ from the target.
 
 If warnings persist or estimates shift, rescale predictors with very different units. For weakly informed groups,
 try noncentered effects. `parameterOnWith` and `parameterByWith` [take this choice][core-form] as
-`ParameterCoordinates.Standardized`. The [C# guide][core-target] links to the experiments. Pin the target for an
-existing analysis, for example `TargetAcceptance = 0.8` for the former default. Changing the target can change the draws
-even with the same seed. Saved fits record the setting.
+`ParameterCoordinates.Standardized`. `coefficientsWith` takes it [for slopes with an estimated scale][core-slopes]. The
+[C# guide][core-target] links to the experiments. Pin the target for an existing analysis, for example
+`TargetAcceptance = 0.8` for the former default. Changing the target can change the draws even with the same seed. Saved
+fits record the setting.
 
 ## Check the sampler
 
@@ -948,6 +949,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
 [core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
+[core-slopes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#estimate-the-scale-of-several-slopes
 [core-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md

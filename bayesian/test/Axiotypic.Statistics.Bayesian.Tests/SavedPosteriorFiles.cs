@@ -29,6 +29,7 @@ internal static class SavedPosteriorFiles
         ["table"] = () => Fit(Table()),
         ["scored"] = () => Scored(Mixed()),
         ["regression"] = () => Fit(RegressionModel()),
+        ["standardized"] = () => Fit(Standardized()),
         ["counts"] = () => Fit(Counts()),
         ["columns"] = () => Fit(Columns()),
         ["hierarchical"] = () => Fit(Hierarchical().Model),
@@ -127,6 +128,18 @@ internal static class SavedPosteriorFiles
         var beta = model.Coefficients("β", design.Schema, new Normal(0, 2));
         model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta,
             model.Parameter("sigma", new HalfNormal(1)));
+        return model;
+    }
+
+    // The sampler moves beta.z, and beta is a calculation that keeps its design.
+    internal static Model Standardized()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 2, 4]).Build();
+        var model = new Model();
+        var spread = model.Parameter("spread", new HalfNormal(1));
+        var beta = model.Coefficients("beta", design.Schema, new Normal(0, spread), ParameterCoordinates.Standardized);
+        model.Deterministic("variance", spread * spread);
+        model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta, 1);
         return model;
     }
 

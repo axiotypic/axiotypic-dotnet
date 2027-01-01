@@ -252,12 +252,14 @@ public sealed class PosteriorShapTests
         Assert.Throws<ArgumentOutOfRangeException>(() => result.SummarizeContribution(0, 2));
     }
 
-    [Fact]
-    public void NamedCoefficientsUseTheSourceWeightsAndTheSameChainAndDraw()
+    [Theory]
+    [InlineData(ParameterCoordinates.Values)]
+    [InlineData(ParameterCoordinates.Standardized)]
+    public void NamedCoefficientsUseTheSourceWeightsAndTheSameChainAndDraw(ParameterCoordinates coordinates)
     {
         var spec = Spec();
         var model = new Model();
-        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 2));
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 2), coordinates);
         model.Observe("hits", spec, beta);
         var options = new NutsOptions(42) { Chains = 2, Warmup = 40, Draws = 7 };
         var posterior = model.Sample(options, cancellationToken: Token);

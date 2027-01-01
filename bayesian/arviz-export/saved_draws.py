@@ -516,12 +516,16 @@ class _Posterior:
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
         if "schema" in item:
-            labels = _at(self._schemas, item["schema"], where)["labels"]
-            if len(labels.values) != item["length"]:
-                raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
-            dimension = _labeled(dimension.name if dimension else "coefficient", labels)
+            dimension = self._columns(item, dimension, where)
         return {"name": _text(item["name"], where), "dimension": dimension, "length": item["length"],
                 "column": None, "ranges": ranges, "calculated": False}  # fmt: skip
+
+    def _columns(self, item, dimension, where):
+        """Returns the dimension of coefficients, with the columns of their design as its labels."""
+        labels = _at(self._schemas, item["schema"], where)["labels"]
+        if len(labels.values) != item["length"]:
+            raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
+        return _labeled(dimension.name if dimension else "coefficient", labels)
 
     def _ranges(self, item, where):
         """Returns the range of each element, or one range for all of them."""
@@ -563,9 +567,13 @@ class _Posterior:
             variable = {"name": _text(item["name"], where), "dimension": self._dimension_of(item, where),
                         "length": item["length"], "column": None, "ranges": [IDENTITY],
                         "calculated": True}  # fmt: skip
-            if ("schema" in item) != ("column" in item):
+            # From version 5, a calculation without groups can have one value for each column of a design.
+            table = self._content["dimensions"][item["dimension"]] if "dimension" in item else {}
+            if self._content["version"] >= 5 and "schema" in item and "column" not in item and "schema" not in table:
+                variable["dimension"] = self._columns(item, variable["dimension"], where)
+            elif ("schema" in item) != ("column" in item):
                 raise SavedDrawsError("MissingField", f"{where} needs both a schema and a column, or neither.")
-            if "schema" in item:
+            elif "schema" in item:
                 columns = _at(self._schemas, item["schema"], where)["labels"].values
                 variable["column"] = _at(columns, item["column"], where)
         shape = (self._chains, self._draws, variable["length"])

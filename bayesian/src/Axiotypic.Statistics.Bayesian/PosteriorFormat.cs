@@ -369,6 +369,10 @@ internal static partial class PosteriorFormat
                         json.WriteNumber("schema", labels.PositionOf(variable.EffectSchema!));
                         json.WriteNumber("column", column.Index);
                     }
+                    else if (variable.Schema is { } design)
+                    {
+                        json.WriteNumber("schema", labels.PositionOf(design));
+                    }
                 }
                 else
                 {

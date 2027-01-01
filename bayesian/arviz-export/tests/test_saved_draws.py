@@ -315,6 +315,23 @@ def test_a_hierarchical_model_shows_its_keys_and_columns():
     assert np.array_equal(posterior["school.slope2.effect"].sel(school="B"), values[:, :, 2])
 
 
+def test_standardized_coefficients_share_the_columns_of_the_design():
+    posterior = read_draws(FILES / "standardized.axiotypic")["posterior"]
+    beta, z = posterior["beta"], posterior["beta.z"]
+    assert beta.dims == z.dims == ("chain", "draw", "coefficient")
+    assert posterior["coefficient"].values.tolist() == ["Intercept", "dose", "age"]
+    # The intercept has a scale of 5, and the two slopes share one that the model estimates.
+    for column, scale in (("Intercept", 5), ("dose", posterior["spread"]), ("age", posterior["spread"])):
+        np.testing.assert_allclose(beta.sel(coefficient=column), scale * z.sel(coefficient=column), rtol=1e-14)
+
+
+def test_only_version_5_has_the_design_of_a_calculation(path):
+    file = SavedFile("standardized")
+    file.content["version"] = 4
+    del file.arrays[file.content["sampler"].pop("tuning")["inverseMass"]["array"]]
+    assert "column" in assert_refused(file.write(path), "MissingField")
+
+
 def test_dimensions_share_a_name_only_with_the_same_labels():
     posterior = read_draws(FILES / "dimensions.axiotypic")["posterior"]
     dimensions = {name: variable.dims[-1] for name, variable in posterior.data_vars.items() if variable.ndim == 3}
@@ -740,7 +757,7 @@ def test_only_the_numbers_1_to_5_are_versions(path, version):
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
     newer = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5, "table": 5}
-    newer["categories"] = 5
+    newer["categories"] = newer["standardized"] = 5
     first = newer.get(name, 1)
     assert file.content["version"] == first
     for version in range(first, 6):
@@ -1071,6 +1088,11 @@ def remove_energy(content):
     content["moveCount"] = content["sampler"].pop("energy")
 
 
+def remove_column_in_version_5(content):
+    content["version"] = 5
+    del content["variables"][3]["column"]
+
+
 @pytest.mark.parametrize(
     ("name", "change", "word"),
     [
@@ -1117,6 +1139,11 @@ def remove_energy(content):
         ("categories", set_field("dimensions", 0, "columnSchema", value=1), "DimensionMismatch"),
         ("categories", set_field("schemas", 0, "groups", 0, "keys", value=[1, 2, 3, 4]), "DimensionMismatch"),
         ("categories", set_field("schemas", 0, "groups", 0, "keys", value=[]), "DimensionMismatch"),
+        ("standardized", set_field("schemas", 0, "columns", value=["one"]), "DimensionMismatch"),
+        ("standardized", set_field("variables", 2, "schema", value=1), "InvalidReference"),
+        ("standardized", set_field("variables", 2, "schema", value="0"), "InvalidReference"),
+        ("hierarchical", lambda content: content["variables"][3].pop("column"), "MissingField"),
+        ("hierarchical", remove_column_in_version_5, "MissingField"),
         ("shares", set_field("version", value=3), "UnknownType"),
         ("shares", set_field("parameters", 0, "length", value=3), "DimensionMismatch"),
         ("shares", set_field("parameters", 0, "lower", value=0), "InvalidValue"),
