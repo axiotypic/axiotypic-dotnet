@@ -390,10 +390,12 @@ page y = −s × (h w cos e + away sin e)
 
 Use exact sines and cosines at quarter turns. Choose the largest s at which the box, labels and titles fit.
 
-**Paint order.** Paint the walls and floor, then the floor lines, then the cells. Go through the columns and the rows of
-the grid from far to near. The signs of cos t and sin t give both directions. Seen from above, a line of sight is
-straight, so it never turns back in x or in y. Each cell that it meets is at or beyond the last one in both directions.
-The nearer cell is therefore always painted later, and no depth sort is needed.
+**Paint order.** Paint the floor and the two far walls with a grid line at each tick, then the floor lines, then the
+cells. Go through the columns and the rows of the grid from far to near. The signs of cos t and sin t give the
+directions along u and v. On a reversed axis the positions run the other way along u or v, so take them in the opposite
+order. Seen from above, a line of sight is straight, so it never turns back in x or in y. Each cell that it meets is at
+or beyond the last one in both directions. The nearer cell is therefore always painted later, and no depth sort is
+needed.
 
 **One cell.** Four corners seldom lie in one plane. Split the cell into four triangles that meet at the mean position of
 its corners in the box. On linear axes, its height is the mean that
@@ -405,23 +407,32 @@ a folded cell would leave part of it unpainted.
 **Gaps.** Fills that only touch let the background through at their shared edge. After each fill, draw a line one unit
 wide in the same color along the edges of the cell, then the grid line, 0.5 units wide. Draw only the far edges, and a
 near edge when no cell lies in front of it. The next cell draws the others after its own fill. This halves the strokes.
-With all four edges, a grid of 201 × 201 positions exceeds the limit of two million edges in Drawing.Raster.
+With all four edges, a grid of 201 × 201 positions exceeds the limit of two million edges in Drawing.Raster. With the far
+edges alone, a trial drew 241 × 241 positions and failed at 251 × 251. The PNG writer then throws
+`InvalidOperationException`. The trial wrote both grids as SVG.
 
-**Holes and cuts.** Leave out a cell with a missing corner. Cut the triangles at fixed limits before projecting them, so
-that no mark leaves the box.
+**Holes and cuts.** Leave out a cell with a missing corner. At fixed limits, cut the triangles, the grid lines and the
+strokes that close the gaps before projecting them. Paint a cut cell from its triangles, even if its four corners form a
+convex shape. Draw no line along the cut. The surface then stays inside the box. A stroke along its edge still reaches
+out by half of its width, which is at most 0.5 units.
 
-**Ticks, labels and titles.** Draw the x and y axes along the two near edges of the floor. Draw the z axis on the left
-side of the box or on the right, whichever meets the flatter floor edge, and on the left for a tie. A z axis that always
+**Ticks, labels and titles.** Draw the x and y axes along the two near edges of the floor. At a quarter turn, two side
+edges are equally near. Use the right one, because the z axis takes the left side. Draw the z axis on the left side of
+the box or on the right, whichever meets the flatter floor edge, and on the left for a tie. A z axis that always
 stays on the left runs into the floor labels at some turns. Point each tick straight out from its edge. Put a label
 beyond its tick, on the outer side of the line through the edge. The whole box is on the inner side, so no label can
 touch it. Write the x and y titles upright beyond the labels, and turn the z title by 90°.
 
 Start with the most ticks and keep at least four units between labels. If two touch, move the floor labels out by up to
 a line, then try fewer ticks. Report `NotEnoughSpace` with the channel if an axis still has no room. This always happens
-to an axis seen end on, such as y at a turn and an elevation of 0, and to z just below 90°.
+to an axis seen end on, such as y at a turn and an elevation of 0, and to z just below 90°. It can happen at other steep
+views too. A trial drew the example at 640 × 480 and at 480 × 640, at every whole turn. All turns had room at 30°, and
+none had room at 85°. At 60° and 75° all turns had room with the z title "Error". With "Root mean squared error", 19
+turns failed at 60° and 25 at 75°, because the title is longer than the axis.
 
 **Checks.** Compare the painted cell at sampled page positions with a direct search along the line of sight. Use a ridge
-that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn.
+that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn, at an
+elevation of 30° and at 640 × 480 and 480 × 640.
 
 ## Managed drawing
 

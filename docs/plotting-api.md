@@ -560,22 +560,34 @@ let errors = bowl.Prepare().GetTable("surface")
 
 For values that already exist, call `Plots.Surface(x, y, values)` or `Plots.surface x y &values`. The tensor has a row
 for each y and a column for each x. #1816 settles the types of these arguments, the order of the samples and the rules
-for missing values. If it changes them, the surface takes the same change.
+for missing values. If it changes them, the surface takes the same change. A surface needs at least two positions along
+each axis, because a single row has no cells. Fewer throw an argument error.
 
 ### Where a surface lives
 
 **A panel of its own.** `SurfacePanel` holds one surface and three axes. It has no `Add`, so a 2D layer cannot enter it
 and the compiler says so. With a third axis on `Panel`, every kind of mark would have to handle or refuse that axis. So
-would bar layouts, equal units, shared axes and `PanelLayout`.
+would bar layouts, equal units, shared axes and `PanelLayout`. In other ways it works as a `Panel` does. It is an
+`IContentSource`, so a report shows its picture and tables. `ToString` gives its summary, and two surfaces with equal
+data and settings are equal.
 
 **A figure of its own.** `Figure.Single(surface)` is the only way to draw one. `Figure.Grid` keeps taking `Panel`
 values. Title, description, theme, tables, SVG and PNG work as for any figure. A later change can add a common base type
-and an overload of `Grid` that takes it, which breaks no caller. That change first has to settle what a shared axis or
-legend means beside a surface.
+and an overload of `Grid` that takes it. That change first has to settle what a shared axis or legend means beside a
+surface.
+
+**What the overloads break.** In C#, `Figure.Single(null!)` no longer compiles, because both overloads accept a bare
+null. Cast it to `Panel`. One test needs this change. The later overload of `Grid` has the same effect on a call with no
+cells, such as `Figure.Grid(1, 1)`. That call always throws today.
 
 **What the lists hold.** `Figure.Surface` returns the surface, or null for a figure with 2D panels. `Figure.Panels`,
 `Figure.PanelKeys` and `PlotLayout.Panels` are empty for a surface. A `PanelLayout` turns a page position back into an x
 and a y. A position on a surface has no single answer.
+
+**Members that read the lists.** These must not take an empty list to mean an empty figure. `PreparedFigure.IsEmpty` is
+true only if no cell has all four values. Two figures are equal only if their surfaces are equal too. `Rows` and
+`Columns` are 1. `WithSharedX`, `WithSharedY` and `WithSharedLegend` return the same figure, as they do for one panel.
+`ReplaceLayer` throws `ArgumentException`, because a surface has no layers. So does `GetTable` with a panel key.
 
 ### The view
 
@@ -593,16 +605,21 @@ gives its position.
 
 * **Axes.** Use linear, logarithmic or square-root axes, in either direction. Report `AxisTypeMismatch` for the others.
   The grid sets the x and y limits with no margin. The z axis includes every value and adds the usual 5%.
+* **Grid lines.** Always draw them at each tick, on the floor and the two far walls. `Axis.WithGridLines` has no effect
+  on a surface. An axis does not record whether the caller asked for no lines or never set them.
 * **Fixed limits.** Cut the surface where it leaves the box, as a line is cut in 2D. If fixed z limits leave a value
   out, the layout succeeds with one `OutsideLimits` warning. It names the position farthest outside, taking the first in
   row order from a tie, and counts the others. `OutsideLimits` is a new code.
 * **Floor lines.** `WithFloorLines()` chooses the levels and `WithFloorLines(levels)` takes them. Both draw the lines of
-  #1816 under the surface. They have no labels, because the surface could cover one. The table `floor` gives the levels.
+  #1816 under the surface. They have no labels, because the surface could cover one. The table `floor` is the table of
+  #1816 for the same grid and levels. It has a row for each point, with its level, line number, x and y.
 * **Table.** `surface` has a row for each grid position, with columns `x`, `y` and `z`. All x positions for the first y
   come first. `OmittedRows` lists the missing positions. The row of a diagnostic is a row of this table.
 * **Summary.** State the ranges, the size of the grid, the missing positions and both angles. Give the lowest and
-  highest values to four significant digits with their positions. List up to ten equal values, then count the rest.
-* **Color.** `WithColor` sets the fill. The grid lines take a darker shade of it.
+  highest values to four significant digits, including final zeros, with their positions. The example gives 0.7071 and
+  2.630. #1817 writes the second as 2.6300, with one digit more. List up to ten equal values, then count the rest.
+* **Color.** `WithColor` sets the fill. The lines on the surface take a darker shade of it. Throw `ArgumentException`
+  for a color that is not opaque, because hidden cells would show through it.
 
 The [rendering page](plotting-rendering.md#a-surface-in-a-box) gives the projection, the paint order and the label
 rules.
