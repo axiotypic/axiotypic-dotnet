@@ -58,6 +58,27 @@ public sealed class ObservationTests
     }
 
     [Fact]
+    public void OnlyNullArgumentsAndTheOutcomeAreCheckedBeforeACanceledToken()
+    {
+        var comparison = Compare();
+        var prior = new Normal(0, 2);
+        var options = new NutsOptions(8128);
+        var invalid = options with { Draws = 0 };
+        var misfit = new Normal(Expr.Constant([0d, 0]), 2); // The design has four columns.
+        var live = TestContext.Current.CancellationToken;
+        var canceled = new CancellationToken(canceled: true);
+
+        Assert.Throws<ArgumentNullException>("prior", () => comparison.SampleLogistic(null!, options, canceled));
+        Assert.Throws<ArgumentNullException>("options", () => comparison.SampleLogistic(prior, null!, canceled));
+
+        // The same calls report the argument with a live token.
+        Assert.Throws<ArgumentOutOfRangeException>(() => comparison.SampleLogistic(prior, invalid, live));
+        Assert.Throws<OperationCanceledException>(() => comparison.SampleLogistic(prior, invalid, canceled));
+        Assert.ThrowsAny<ArgumentException>(() => comparison.SampleLogistic(misfit, options, live));
+        Assert.Throws<OperationCanceledException>(() => comparison.SampleLogistic(misfit, options, canceled));
+    }
+
+    [Fact]
     public void CancellationAfterSamplingSkipsLaterEstimatesAndAllowsARetry()
     {
         var comparison = Compare();

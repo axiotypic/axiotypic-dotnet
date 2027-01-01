@@ -43,7 +43,8 @@ public static class LogisticEstimation
     /// <exception cref="ArgumentException">The outcome is not Bernoulli, the prior does not fit the design or the settings are invalid.</exception>
     /// <exception cref="InvalidOperationException">The model cannot compile or sampling cannot start.</exception>
     /// <exception cref="OperationCanceledException">
-    /// The caller canceled sampling or the posterior summary. The call returns no partial result.
+    /// The caller canceled sampling or the posterior summary. The call returns no partial result. A token that is already
+    /// canceled gives this exception even if the settings are invalid or the prior does not fit the design.
     /// </exception>
     public static LogisticResult SampleLogistic(this OutcomeComparison comparison, RealDistribution prior,
         NutsOptions options, CancellationToken cancellationToken = default) =>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-  <!-- SampleLogistic no longer takes an additionalPredictor. Any value for it stopped sampling, so it could not affect a fit. -->
+  <!-- SampleLogistic no longer takes an additionalPredictor. Any non-null value stopped sampling, so it could not affect a fit. -->
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Axiotypic.Causal.Bayesian.LogisticEstimation.SampleLogistic(Axiotypic.Causal.Modeling.OutcomeComparison,Axiotypic.Statistics.Bayesian.RealDistribution,Axiotypic.Statistics.Bayesian.NutsOptions,Axiotypic.Statistics.Bayesian.Expr,System.Threading.CancellationToken)</Target>

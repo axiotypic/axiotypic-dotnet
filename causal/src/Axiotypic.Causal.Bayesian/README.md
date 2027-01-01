@@ -128,20 +128,29 @@ it throws `OperationCanceledException` with your token. You get no partial estim
 ## Add a predictor
 
 The fit uses only the predictors in the formula that was checked. To add one, put it in the formula, then bind, check
-and compare again. The binding accepts [only discrete inputs][inputs] beside the treatment. These lines assume that
-`students` also has a `year` column with the values 0 and 1, and that the graph has a variable `year` with arrows to
-tutoring and passing.
+and compare again. The binding accepts [only discrete inputs][inputs] beside the treatment. Each combination of their
+values needs students with tutoring and students without.
+
+Suppose that the year of study, coded 0 or 1, also affects tutoring and passing. Add these lines to the first example.
+A graph never changes once it is built, so they build a second graph and ask a new question. The `year` values are
+made up.
 
 ```csharp
+var year = builder.Observed("year");
+var widerQuestion = builder.Arrow(year, t).Arrow(year, y).Build().TotalEffect(t, y);
+students.Add(Series.Create(rows.Select((_, i) => i % 2).ToArray(), name: "year"));
 var wider = Formula.Bernoulli("passed").On(Formula.Intercept + terms + Formula.Continuous<int>("year"));
-var adjusted = question.AdjustFor(s, year).BindOutcome(wider, students).RequirePlan().Compare(treated: 1, control: 0);
+var adjusted = widerQuestion.AdjustFor(s, year).BindOutcome(wider, students).RequirePlan().Compare(treated: 1, control: 0);
 var adjustedResult = adjusted.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
 ```
 
 ```fsharp
+let year = builder.Observed "year"
+let widerQuestion = builder.Arrow(year, t).Arrow(year, y).Build().TotalEffect(t, y)
+students.Add(Series.Create(rows |> Array.mapi (fun i _ -> i % 2), name = "year"))
 let wider = Formula.Bernoulli("passed").On(Formula.Intercept + terms + Formula.Continuous<int>("year"))
 let adjusted =
-    question.AdjustFor([| s; year |]).BindOutcome(wider, students).RequirePlan()
+    widerQuestion.AdjustFor([| s; year |]).BindOutcome(wider, students).RequirePlan()
         .Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
 let adjustedResult = adjusted.SampleLogistic(normal, NutsOptions(8128UL))
 ```
@@ -153,19 +162,22 @@ code `UnverifiedInput`. It samples nothing and takes no token. The comparison ke
 
 ## Upgrade from 0.27.0 or earlier
 
-`SampleLogistic` no longer has an `additionalPredictor` parameter. Any value for it used to stop sampling and return an
-unverified report, even with a canceled token. Recompile every project that calls `SampleLogistic`. A program compiled
-against 0.27.0 throws `MissingMethodException`, even if it never passed a predictor.
+`SampleLogistic` no longer has an `additionalPredictor` parameter. Any non-null value for it used to stop sampling and
+return an unverified report, even with a canceled token. Without one, or with `null`, the call sampled. Recompile every
+project that calls `SampleLogistic`. A program compiled against 0.27.0 throws `MissingMethodException`, even if it never
+passed a predictor.
 
 | Old code | Change |
 | --- | --- |
 | `SampleLogistic(prior, options)`, with or without `cancellationToken: token` | Recompile it. |
-| `SampleLogistic(prior, options, null, token)` | Remove `null`. |
+| `SampleLogistic(prior, options, null)` or `SampleLogistic(prior, options, null, token)` | Remove `null`. The call samples as before. |
 | `SampleLogistic(prior, options, additionalPredictor: x)`, to use `x` in the fit | It never did. [Add the predictor](#add-a-predictor) to the formula. |
-| `SampleLogistic(prior, options, additionalPredictor: x).Report`, to get an unverified report | Call `comparison.Plan.Report.WithUnverifiedInput("x")`. |
+| `SampleLogistic(prior, options, additionalPredictor: x).Report`, to get an unverified report | Call `comparison.Plan.Report.WithUnverifiedInput("x")`. If `x` can be null, do this only when it is not. When it is null, call `SampleLogistic(prior, options)`. |
 | A branch for a null `Posterior` or an empty `Summary` | Remove it. A call that returns always has both. With nullness checks on, F# warns about the null case (FS3261). |
 
-With a canceled token, `SampleLogistic` now always throws `OperationCanceledException` once its arguments are valid.
+If the token is already canceled, `SampleLogistic` makes only two checks first. It throws `ArgumentNullException` if the
+comparison, prior or options are null, and `ArgumentException` if the outcome is not Bernoulli. Otherwise it throws
+`OperationCanceledException`, even if the settings are invalid or the prior does not fit the design.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [inputs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md#compare-two-treatment-levels
