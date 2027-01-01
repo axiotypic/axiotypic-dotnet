@@ -1,15 +1,20 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.Intrinsics;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// variance × exp(−t) for rows a Euclidean distance d apart, where t is ½(d/ℓ)² if squared and d/ℓ otherwise.
+// variance × P(t) exp(−t) for rows a Euclidean distance d apart.
+//   Squared exponential   t = ½(d/ℓ)²   P(t) = 1
+//   Exponential           t = d/ℓ       P(t) = 1
+//   Matérn 3/2            t = √3 d/ℓ    P(t) = 1 + t
+//   Matérn 5/2            t = √5 d/ℓ    P(t) = 1 + t + t²/3
 // Measure distance in units of lengthScale. SquaredDistance returns the sum of the squared differences in those units.
-internal sealed class DistanceKernel(double variance, double lengthScale, bool squared) : Kernel
+internal sealed class DistanceKernel(double variance, double lengthScale, GaussianProcessKernel family) : Kernel
 {
     // Bits for the smallest covariance that a double can hold, with guard bits.
     internal const int BasePrecision = 1074 + 64;
@@ -27,12 +32,25 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     // The number of squares that SquaredDistance adds without compensation.
     private const int BlockSize = 8;
 
+    private readonly bool _squared = family == GaussianProcessKernel.SquaredExponential;
+
+    // Whether P(t) is not just 1.
+    private readonly bool _hasPolynomial = family is GaussianProcessKernel.Matern32 or GaussianProcessKernel.Matern52;
+
+    // The t² / (d/ℓ)² of every family but the squared exponential. All three are exact.
+    private readonly double _rootFactor = family switch
+    {
+        GaussianProcessKernel.Matern32 => 3,
+        GaussianProcessKernel.Matern52 => 5,
+        _ => 1,
+    };
+
     internal override double Maximum => variance;
 
     internal double LengthScale => lengthScale;
 
     // The same family and variance at another length scale.
-    internal DistanceKernel WithLengthScale(double value) => new(variance, value, squared);
+    internal DistanceKernel WithLengthScale(double value) => new(variance, value, family);
 
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         Covariance(SquaredDistance(x, y));
@@ -68,28 +86,50 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     }
 
     // For s = (d/ℓ)², ds/d(log ℓ) = −2s. Then exp(−½s) has the derivative s exp(−½s), and exp(−√s) has √s exp(−√s).
-    // The first is at most 2/e and the second 1/e, times the variance. An infinite distance has the covariance zero, so
+    // For Matérn 3/2 it is t² exp(−t), and for Matérn 5/2 it is t²(1 + t) exp(−t) / 3. Divide each by P(t) to get a
+    // multiple of the covariance. All four are less than the variance. An infinite distance has the covariance zero, so
     // leave it out of the product.
     private double LogLengthScaleDerivative(double squaredDistance)
     {
         var covariance = Covariance(squaredDistance);
-        return covariance == 0 ? 0 : (squared ? squaredDistance : Math.Sqrt(squaredDistance)) * covariance;
+        if (covariance == 0)
+        {
+            return 0;
+        }
+
+        var t = Decay(squaredDistance);
+        return family switch
+        {
+            GaussianProcessKernel.SquaredExponential => squaredDistance,
+            GaussianProcessKernel.Exponential => t,
+            GaussianProcessKernel.Matern32 => t * t / (1 + t),
+            _ => t * t * (1 + t) / (3 + 3 * t + t * t),
+        } * covariance;
     }
 
-    // The same derivative for one pair of rows, for a fit that needs more precision than a double has. It is 2t or t
-    // times the covariance. Zero stands for a derivative below 2^-DerivativePrecision times the variance.
+    // The same derivative for one pair of rows, for a fit that needs more precision than a double has. Zero stands for a
+    // derivative below 2^-DerivativePrecision times the variance. The 30 further bits allow for the factor of exp(−t),
+    // which is below 2^21 at the distance where the derivative becomes zero.
     internal ExactProductSum ExactLogLengthScaleDerivative(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var argument = ExactArgument(x, y);
-        if (argument.Numerator.Sign == 0 || argument.IsNegligible(DerivativePrecision + 10))
+        if (argument.Numerator.Sign == 0 || argument.IsNegligible(DerivativePrecision + 30))
         {
             return default;
         }
 
         var bits = DerivativePrecision + Math.Max(0, 1 - argument.Power);
+        var t = argument.ToFixedPoint(bits);
+        var (factor, fractionalBits) = family switch
+        {
+            GaussianProcessKernel.SquaredExponential => (2 * t, bits),
+            GaussianProcessKernel.Exponential => (t, bits),
+            GaussianProcessKernel.Matern32 => (t * t, 2 * bits),
+            _ => (t * t * ((BigInteger.One << bits) + t) / 3, 3 * bits),
+        };
         var sum = argument.ExpNegative(DerivativePrecision);
-        sum.Multiply(ExactProductSum.FromFixedPoint(argument.ToFixedPoint(bits), bits));
-        sum.Multiply(variance, squared ? 1 : 0);
+        sum.Multiply(ExactProductSum.FromFixedPoint(factor, fractionalBits));
+        sum.Multiply(variance);
         return sum;
     }
 
@@ -117,11 +157,17 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
 
     // The t in exp(−t). The square of a small distance can round to zero, but the correlation is then 1 to more digits
     // than a double has.
-    private double Decay(double squaredDistance) => squared ? 0.5 * squaredDistance : Math.Sqrt(squaredDistance);
+    private double Decay(double squaredDistance) =>
+        _squared ? 0.5 * squaredDistance : Math.Sqrt(_rootFactor * squaredDistance);
 
     private double Covariance(double squaredDistance)
     {
         var decay = Decay(squaredDistance);
+        if (_hasPolynomial)
+        {
+            return PolynomialCovariance(decay);
+        }
+
         // Scale before the exponential loses precision. Even a variance below one can
         // change which way a subnormal result rounds.
         if (decay > 700)
@@ -133,11 +179,35 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         return variance * Math.Exp(-decay);
     }
 
+    // For close rows the rounded polynomial times the exponential can exceed 1.
+    private double PolynomialCovariance(double decay) => decay > 700 ? PolynomialTail(decay, 0)
+        : variance * Math.Min(1, StationaryCovariance.Polynomial(family, decay) * Math.Exp(-decay));
+
+    // 2^power × variance × P(t) exp(−t). The polynomial can lift a covariance back into the normal range, so the parts of
+    // the exponential must keep their digits beyond that. Its fourth root does, up to t of about 2,800.
+    private double PolynomialTail(double decay, int power)
+    {
+        // This also keeps an infinite t out of the polynomial.
+        if (IsNegligible(decay))
+        {
+            return 0;
+        }
+
+        var root = Math.Exp(-0.25 * decay);
+        return Math.ScaleB(root, power) * variance * root * StationaryCovariance.Polynomial(family, decay) * root * root;
+    }
+
     internal override double EvaluateScaled(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
+        var decay = Decay(SquaredDistance(x, y));
+        if (_hasPolynomial)
+        {
+            return PolynomialTail(decay, CompensatedSum.ScaledPower);
+        }
+
         // The square root of the correlation is still normal wherever the covariance matters. Range is
         // lost only when the result is subnormal, or below 2^(512 - 2044) × variance.
-        var half = Math.Exp(-0.5 * Decay(SquaredDistance(x, y)));
+        var half = Math.Exp(-0.5 * decay);
         return Math.ScaleB(half, CompensatedSum.ScaledPower) * variance * half;
     }
 
@@ -164,6 +234,8 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
             exponent = 2 * exponent + carry;
         }
 
+        (significand, var lift) = Normalize(significand * StationaryCovariance.Polynomial(family, decay));
+        exponent += lift;
         // Normalize accepts a variance below the normal range too.
         var (factor, power) = Normalize(variance);
         (significand, var last) = Normalize(significand * factor);
@@ -181,6 +253,8 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     internal override bool IsZero(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         IsNegligible(Decay(SquaredDistance(x, y)));
 
+    // For p bits this asks for t > 0.7p, where exp(−t) < 2^-1.0098p. Here p is at least 3,238, so the spare 0.0098p bits
+    // also cover P(t), which is below t².
     private bool IsNegligible(double decay) => decay > 0.7 * (Precision(0) + LiftPower);
 
     internal override ExactProductSum ExactCovariance(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
@@ -196,16 +270,42 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         // Two correlations can differ by a displacement far below the
         // spacing of the rounded distance. Keep that difference down to
         // the subnormal limit after variance and weight scaling, with guard bits.
-        // For tiny t also preserve a surviving cubic correction t³/6.
-        var precision = Math.Max(Precision(weightPower), 80 - 3 * argument.Power);
+        var precision = Math.Max(Precision(weightPower), CorrectionPrecision(argument));
         if (argument.IsNegligible(precision + LiftPower))
         {
             return default;
         }
 
-        var sum = argument.ExpNegative(precision);
+        var (value, exponent) = Correlation(argument, precision);
+        var sum = ExactProductSum.FromFixedPoint(value, (int)-exponent);
         sum.Multiply(variance);
         return sum;
+    }
+
+    // For tiny t also preserve a correction that survives when other terms cancel the ones before it. That is t³/6 for
+    // exp(−t). The correlation is 1 − t²/2 + t³/3 − … for Matérn 3/2 and 1 − t²/6 + t⁴/24 − t⁵/45 + … for Matérn 5/2.
+    // Other kernels can cancel the even powers, which are polynomials in the features.
+    private int CorrectionPrecision(in ExponentialArgument argument) =>
+        80 - (family == GaussianProcessKernel.Matern52 ? 5 : 3) * argument.Power;
+
+    // P(t) exp(−t) with a relative error of a few units of 2^-precision. It rounds the same t in both factors, so
+    // equal distances give equal results.
+    private (BigInteger Value, BigInteger Exponent) Correlation(in ExponentialArgument argument, int precision)
+    {
+        var t = argument.ToFixedPoint(precision);
+        var (value, exponent) = argument.ExpNegativeParts(precision, t);
+        if (!_hasPolynomial)
+        {
+            return (value, exponent);
+        }
+
+        var polynomial = (BigInteger.One << precision) + t;
+        if (family == GaussianProcessKernel.Matern52)
+        {
+            polynomial += t * t / 3 >> precision;
+        }
+
+        return (value * polynomial >> precision, exponent);
     }
 
     // For n copies of v exp(-t), a sum is (n v) exp(-t) and a product is v^n exp(-n t).
@@ -214,7 +314,8 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     internal bool TryRepeated(double x, double y, int count, bool product, out double value)
     {
         value = 0;
-        if (!double.IsPow2(variance))
+        // A power of P(t) needs the general calculation, and so does a t that is a multiple of √3 or √5.
+        if (_hasPolynomial || !double.IsPow2(variance))
         {
             return false;
         }
@@ -228,7 +329,7 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         }
 
         var t = Math.Abs(d);
-        if (squared)
+        if (_squared)
         {
             var square = d * d;
             if (!IsExactProduct(d, d, square))
@@ -256,13 +357,13 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
         // The whole graph shares one expansion of this leaf. Unlike ExactCovariance there
         // is no cutoff based on the other factors, which could themselves have any exponent.
         var argument = ExactArgument(x, y);
-        precision = Math.Max(precision, 80 - 3 * argument.Power);
+        precision = Math.Max(precision, CorrectionPrecision(argument));
         var working = Math.Min(precision, checked(bits + 64));
-        var (value, exponent) = argument.ExpNegativeParts(working);
+        var (value, exponent) = Correlation(argument, working);
 
         // Include the error of the short expansion until reaching the common precision.
         // The series loses at most one unit per term before squaring. The 64 extra bits
-        // cover the term count and rounding of the argument and the squarings.
+        // cover the term count and rounding of the argument, the squarings and the polynomial.
         var error = working == precision ? 0 : (value >> bits) + 1;
         return factor.Multiply(new KernelInterval(value - error, value + error, exponent));
     }
@@ -336,7 +437,8 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
     private ExponentialArgument ExactArgument(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         // The leading terms of exp(-t) can cancel against other kernels or
-        // projections. Even rounding t can hide the next term.
+        // projections. Even rounding t can hide the next term. A factor of
+        // √3 or √5 has no exact value, but its square can join the ratio.
         var distance = new ExactProductSum();
         for (var k = 0; k < x.Length; k++)
         {
@@ -355,8 +457,9 @@ internal sealed class DistanceKernel(double variance, double lengthScale, bool s
             return new(default, ExactProductSum.FromFixedPoint(1, 0));
         }
 
+        distance.Multiply(_rootFactor);
         var denominator = new ExactProductSum();
-        denominator.AddProduct(lengthScale, lengthScale, squared ? 1 : 0);
-        return new(distance, denominator, Root: !squared);
+        denominator.AddProduct(lengthScale, lengthScale, _squared ? 1 : 0);
+        return new(distance, denominator, Root: !_squared);
     }
 }

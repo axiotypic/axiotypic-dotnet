@@ -5,6 +5,7 @@ using System.Numerics.Tensors;
 using Axiotypic.Numerics.Optimization;
 using Axiotypic.Statistics.GaussianProcesses;
 using static Axiotypic.MachineLearning.GaussianProcesses.DenseSystem;
+using static Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
@@ -46,6 +47,8 @@ public sealed class EstimatedLengthScaleTests
     [InlineData(2, 0.059697816647842190)]
     [InlineData(3, 2268521.4569661426)]
     [InlineData(4, 22376793.863948919)]
+    [InlineData(5, 6.9540366861190267207)]
+    [InlineData(6, 4049677.1858201430429)]
     public void SlopeOfANearlySingularFitMatchesEightyDigits(int example, double expected)
     {
         var plane = Rows(2, 0, 0, 0.25, 0, 0, 0.25, 0.25, 0.25, 0.5, 0.125, 0.125, 0.5);
@@ -57,7 +60,9 @@ public sealed class EstimatedLengthScaleTests
             1 => Slope(Create(true, 1, 8), 0, null, Rows(1, s_grid[..7]), [.. s_grid[..7].Select(Math.Sin)]),
             2 => Slope(Create(false, 1, 2), 0, null, Rows(1, 0, 1e-9, 1, 2), [0.5, 0.5, -0.25, 1]),
             3 => Slope(Create(true, 1.5, 32), 0, trend, plane, heights),
-            _ => Slope(Create(false, 1.5, 1e8), 0, trend, plane, heights),
+            4 => Slope(Create(false, 1.5, 1e8), 0, trend, plane, heights),
+            5 => Slope(Create(Matern32, 1, 2), 0, null, Rows(1, 0, 1e-6, 1, 2), [0.5, 0.5, -0.25, 1]),
+            _ => Slope(Create(Matern52, 1.5, 64), 0, trend, plane, heights),
         };
         Assert.Equal(1, actual / expected, 1e-13);
     }
@@ -123,13 +128,19 @@ public sealed class EstimatedLengthScaleTests
     // 1e-4 and no jitter. The error of the difference is about the third derivative times 2e-9, and rounding adds about
     // 1e-10. The tolerance allows a third derivative of several hundred. Every slope is more than 10,000 times larger.
     [Theory]
-    [InlineData(true, 1, false)]
-    [InlineData(true, 2, false)]
-    [InlineData(true, 2, true)]
-    [InlineData(false, 1, false)]
-    [InlineData(false, 2, false)]
-    [InlineData(false, 2, true)]
-    public void SlopeMatchesCentralDifferencesOfFixedFits(bool squared, int columns, bool withTrend)
+    [InlineData(SquaredExponential, 1, false)]
+    [InlineData(SquaredExponential, 2, false)]
+    [InlineData(SquaredExponential, 2, true)]
+    [InlineData(Exponential, 1, false)]
+    [InlineData(Exponential, 2, false)]
+    [InlineData(Exponential, 2, true)]
+    [InlineData(Matern32, 1, false)]
+    [InlineData(Matern32, 2, false)]
+    [InlineData(Matern32, 2, true)]
+    [InlineData(Matern52, 1, false)]
+    [InlineData(Matern52, 2, false)]
+    [InlineData(Matern52, 2, true)]
+    public void SlopeMatchesCentralDifferencesOfFixedFits(GaussianProcessKernel family, int columns, bool withTrend)
     {
         const double step = 1e-4;
         const double tolerance = 1e-6;
@@ -137,13 +148,13 @@ public sealed class EstimatedLengthScaleTests
         var trend = withTrend ? LinearTrend.Independent([0.5, 0, -0.3], [2, 0.4, 0]) : null;
         foreach (var length in new[] { 0.5, 3 })
         {
-            var actual = Slope(Create(squared, 1.4, length), Noise, trend, x, s_y);
+            var actual = Slope(Create(family, 1.4, length), Noise, trend, x, s_y);
             var expected = (Fixed(step) - Fixed(-step)) / (2 * step);
             Assert.True(Math.Abs(expected) > 0.01, $"The slope {expected} at {length} is too small to test.");
             Assert.Equal(Math.Abs(expected), actual, tolerance);
 
             double Fixed(double offset) =>
-                Exact(Create(squared, 1.4, length * Math.Exp(offset)), Noise, trend).Fit(x, s_y, cancellationToken: Token)
+                Exact(Create(family, 1.4, length * Math.Exp(offset)), Noise, trend).Fit(x, s_y, cancellationToken: Token)
                     .LogMarginalLikelihood;
         }
     }
@@ -153,13 +164,19 @@ public sealed class EstimatedLengthScaleTests
     // about 1e-14, limits the reference to about 1e-7 in log(ℓ). The slope tolerance of 1e-6 moves our peak by less.
     // From a start of 6, the second trial is at 0.005, where rows are independent and the slope is exactly zero.
     [Theory]
-    [InlineData(true, 0.4)]
-    [InlineData(true, 1)]
-    [InlineData(true, 6)]
-    [InlineData(false, 0.4)]
-    [InlineData(false, 1)]
-    [InlineData(false, 20)]
-    public void SearchReachesTheMaximumOfADirectSearch(bool squared, double start)
+    [InlineData(SquaredExponential, 0.4)]
+    [InlineData(SquaredExponential, 1)]
+    [InlineData(SquaredExponential, 6)]
+    [InlineData(Exponential, 0.4)]
+    [InlineData(Exponential, 1)]
+    [InlineData(Exponential, 20)]
+    [InlineData(Matern32, 0.4)]
+    [InlineData(Matern32, 1)]
+    [InlineData(Matern32, 10)]
+    [InlineData(Matern52, 0.4)]
+    [InlineData(Matern52, 1)]
+    [InlineData(Matern52, 10)]
+    public void SearchReachesTheMaximumOfADirectSearch(GaussianProcessKernel family, double start)
     {
         var low = Math.Log(0.1);
         var step = Math.Log(1000) / 199;
@@ -174,7 +191,7 @@ public sealed class EstimatedLengthScaleTests
         }
 
         var peak = 0.5 * (left + right);
-        var estimate = Estimate(Create(squared, 1.4, start)).Fit(Rows(2, s_x), s_y, cancellationToken: Token)
+        var estimate = Estimate(Create(family, 1.4, start)).Fit(Rows(2, s_x), s_y, cancellationToken: Token)
             .LengthScaleEstimate!;
         Assert.True(estimate.Converged);
         Assert.Equal(SolverStatus.Converged, estimate.Status);
@@ -192,7 +209,15 @@ public sealed class EstimatedLengthScaleTests
             {
                 var distance = Math.Sqrt(Math.Pow(s_x[2 * i] - s_x[2 * j], 2) + Math.Pow(s_x[2 * i + 1] - s_x[2 * j + 1], 2));
                 var ratio = distance / length;
-                return 1.4 * Math.Exp(squared ? -0.5 * ratio * ratio : -ratio) + (i == j ? Noise : 0);
+                var (root3, root5) = (Math.Sqrt(3) * ratio, Math.Sqrt(5) * ratio);
+                var correlation = family switch
+                {
+                    SquaredExponential => Math.Exp(-0.5 * ratio * ratio),
+                    Exponential => Math.Exp(-ratio),
+                    Matern32 => (1 + root3) * Math.Exp(-root3),
+                    _ => (1 + root5 + root5 * root5 / 3) * Math.Exp(-root5),
+                };
+                return 1.4 * correlation + (i == j ? Noise : 0);
             });
             var (weights, logDeterminant) = Eliminate(matrix, s_y);
             return -0.5 * (Dot(s_y, weights) + logDeterminant + s_y.Length * Math.Log(2 * Math.PI));
@@ -201,21 +226,23 @@ public sealed class EstimatedLengthScaleTests
 
     // The last limit stops the search inside its first step, so the fit has to go back to the start.
     [Theory]
-    [InlineData(true, false, 10000)]
-    [InlineData(false, false, 10000)]
-    [InlineData(true, true, 10000)]
-    [InlineData(true, false, 2)]
-    public void FittedModelHasTheBitsOfAFixedFit(bool squared, bool withTrend, int evaluations)
+    [InlineData(SquaredExponential, false, 10000)]
+    [InlineData(Exponential, false, 10000)]
+    [InlineData(Matern32, false, 10000)]
+    [InlineData(Matern52, false, 10000)]
+    [InlineData(SquaredExponential, true, 10000)]
+    [InlineData(SquaredExponential, false, 2)]
+    public void FittedModelHasTheBitsOfAFixedFit(GaussianProcessKernel family, bool withTrend, int evaluations)
     {
         var trend = withTrend ? LinearTrend.Independent([0.5, 0, -0.3], [2, 0.4, 0]) : null;
         var x = Rows(2, s_x);
         var queries = Rows(2, s_queries);
         var options = new LbfgsOptions { MaxEvaluations = evaluations };
-        var model = GaussianProcessRegressors.EstimatedLengthScale(Create(squared, 1.4, 0.4), Noise, trend, options)
+        var model = GaussianProcessRegressors.EstimatedLengthScale(Create(family, 1.4, 0.4), Noise, trend, options)
             .Fit(x, s_y, cancellationToken: Token);
         var estimate = model.LengthScaleEstimate!;
         Assert.Equal(evaluations > 2, estimate.Converged);
-        var expected = Exact(Create(squared, 1.4, estimate.LengthScale), Noise, trend)
+        var expected = Exact(Create(family, 1.4, estimate.LengthScale), Noise, trend)
             .Fit(x, s_y, cancellationToken: Token);
 
         Assert.Null(expected.LengthScaleEstimate);
@@ -449,7 +476,8 @@ public sealed class EstimatedLengthScaleTests
         Assert.Throws<ArgumentNullException>("initialKernel", () => Estimate(null!));
         var kernel = Create(true, 1, 1);
         Kernel[] unsupported = [Kernels.Constant(1), Kernels.Linear(1), kernel + Kernels.Constant(1),
-            kernel * Create(false, 1, 1), Create(true, 0, 1), Create(false, 0, 1)];
+            kernel * Create(false, 1, 1), Create(true, 0, 1), Create(false, 0, 1), Create(Matern32, 0, 1),
+            Create(Matern52, 0, 1), Create(Matern52, 1, 1).OnColumns([0])];
         Assert.All(unsupported, other => Assert.Throws<ArgumentException>("initialKernel", () => Estimate(other)));
         foreach (var noise in new[] { -1, double.NaN, double.PositiveInfinity })
         {
@@ -492,8 +520,16 @@ public sealed class EstimatedLengthScaleTests
             Estimate(kernel).Fit(Rows(1, 0, 1), [1e200, 0], cancellationToken: Token));
     }
 
-    private static Kernel Create(bool squared, double variance, double lengthScale) => squared
-        ? Kernels.SquaredExponential(variance, lengthScale) : Kernels.Exponential(variance, lengthScale);
+    private static Kernel Create(bool squared, double variance, double lengthScale) =>
+        Create(squared ? SquaredExponential : Exponential, variance, lengthScale);
+
+    private static Kernel Create(GaussianProcessKernel family, double variance, double lengthScale) => family switch
+    {
+        SquaredExponential => Kernels.SquaredExponential(variance, lengthScale),
+        Exponential => Kernels.Exponential(variance, lengthScale),
+        Matern32 => Kernels.Matern32(variance, lengthScale),
+        _ => Kernels.Matern52(variance, lengthScale),
+    };
 
     private static EstimatedLengthScaleGaussianProcessRegressor Estimate(Kernel start) =>
         GaussianProcessRegressors.EstimatedLengthScale(start, Noise);

@@ -34,7 +34,7 @@ There are two ways to describe a kernel. They are separate types, and neither co
 | --- | --- | --- |
 | Library that accepts it | `Axiotypic.MachineLearning.GaussianProcesses` | None |
 | Input | Rows of one or more features | One number for each point |
-| Kernels | Constant, linear, squared exponential and exponential, their sums and products, and any of these on chosen columns | Squared exponential, exponential, Matérn 3/2 and Matérn 5/2 |
+| Kernels | Constant, linear, squared exponential, Matérn 5/2, Matérn 3/2 and exponential, their sums and products, and any of these on chosen columns | Squared exponential, Matérn 5/2, Matérn 3/2 and exponential |
 | Variance parameter | Finite and nonnegative | Finite and positive |
 | Parameters | Cannot be read back | `LengthScale`, `Variance` and `Kernel` |
 | Matrix output | A span in row-major order | A two-dimensional tensor span |
@@ -43,16 +43,17 @@ There are two ways to describe a kernel. They are separate types, and neither co
 `GaussianProcessKernel`. `GaussianProcess.Condition` returns a result whose `Covariance` is a `StationaryCovariance`.
 
 If you use this package alone, choose by the kernel and the inputs that you need. Use `Kernels` for several features or
-to combine kernels. Use `StationaryCovariance` for a Matérn 3/2 or 5/2 kernel, or to read the parameters later.
+to combine kernels. Use `StationaryCovariance` to read the parameters later.
 
 ## Name the variance and length scale
 
-For a squared exponential or an exponential kernel, the variance is the same at every input. Square a standard deviation
-or an amplitude before you pass it. The length scale controls how quickly covariance falls as points move apart. If time
-is in hours and temperature in degrees, the length scale is in hours and the variance is in degrees squared.
+Squared exponential, Matérn and exponential kernels depend only on the distance between two inputs. Their variance is the
+same at every input. Square a standard deviation or an amplitude before you pass it. The length scale controls how
+quickly covariance falls as points move apart. If time is in hours and temperature in degrees, the length scale is in
+hours and the variance is in degrees squared.
 
-`Kernels.SquaredExponential` and `Kernels.Exponential` take the variance first, and `StationaryCovariance` takes the
-length scale first. Name both arguments to get the same kernel for one feature.
+Each kernel in `Kernels` takes its variance first, and `StationaryCovariance` takes the length scale first. Name both
+arguments to get the same kernel for one feature.
 
 ```csharp
 using Axiotypic.Statistics.GaussianProcesses;
@@ -72,6 +73,57 @@ Both give covariance 2 at equal points and about 1.21306 at distance 3. The
 [guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#name-the-variance-and-length-scale)
 shows how to check both values. With zero variance, the methods of `Kernels` give zero for every pair.
 `StationaryCovariance` requires a positive variance.
+
+## Choose how smooth the curves are
+
+Four kernels depend on the distance between two inputs. They differ in how smooth their random curves are. With several
+features, read "slope" below as the slope in any one direction. The last column gives the correlation between two points
+that are one length scale apart.
+
+| Kernel | Choose it when | Random curves | Correlation |
+| --- | --- | --- | --- |
+| `SquaredExponential` | The quantity has no sudden changes of any kind | Have a slope, a curvature and every further derivative | 0.61 |
+| `Matern52` | The quantity is smooth, but you do not want to assume as much as that | Have a slope and a curvature, and both are continuous | 0.52 |
+| `Matern32` | The quantity has a slope, and the slope can change quickly | Have a continuous slope but no curvature | 0.48 |
+| `Exponential` | The quantity itself changes abruptly over short distances | Are continuous but have no slope | 0.37 |
+
+If you have no reason to prefer one, try Matérn 5/2 first, then compare it with the others on your data. The
+[learning library](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#compare-kernels)
+shows one way. The same length scale gives each kernel a different correlation, so choose it again when you change the
+kernel.
+
+These two settings of a machine differ by 3 in one feature and by 4 in the other, so they are 5 apart.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.GaussianProcesses;
+
+double[] settings = [0, 0, 3, 4];
+var pair = new ReadOnlyTensorSpan<double>(settings, [2, 2]);
+var steady = new double[4];
+var changeable = new double[4];
+Kernels.Matern52(variance: 2, lengthScale: 2.5).Symmetric(pair, steady);
+Kernels.Matern32(variance: 2, lengthScale: 2.5).Symmetric(pair, changeable);
+// steady[0] and changeable[0] are 2, the variance.
+// steady[1] is about 0.27732, and changeable[1] is about 0.27946.
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics.GaussianProcesses
+
+let fillPair (kernel: Kernel) =
+    let pair = ReadOnlyTensorSpan<float>([| 0.; 0.; 3.; 4. |], ReadOnlySpan [| 2n; 2n |])
+    let result = Array.zeroCreate<float> 4
+    kernel.Symmetric(&pair, result)
+    result
+
+let steady = fillPair (Kernels.Matern52(variance = 2., lengthScale = 2.5))
+let changeable = fillPair (Kernels.Matern32(variance = 2., lengthScale = 2.5))
+// steady[0] and changeable[0] are 2, the variance.
+// steady[1] is about 0.27732, and changeable[1] is about 0.27946.
+```
 
 ## Give nearby sites similar values
 
@@ -174,7 +226,9 @@ For rows x and y at Euclidean distance d, the kernels use variance parameter v a
   subtracting the column means. Here v is the variance of each slope. At a single row, the variance of the linear
   term is v times the sum of the squared features.
 - **Squared exponential** gives v exp(−d² / (2ℓ²)). To get d², sum the squared differences between matching features.
-- **Exponential** gives v exp(−d / ℓ).
+- **Matérn 5/2** gives v (1 + t + t² / 3) exp(−t), where t = √5 d / ℓ.
+- **Matérn 3/2** gives v (1 + t) exp(−t), where t = √3 d / ℓ.
+- **Exponential** gives v exp(−d / ℓ). This is Matérn 1/2.
 
 One length scale applies to every feature that a kernel uses. Put features with different units on a common scale first,
 or give each its own kernel as the next section shows. You cannot write your own `Kernel` class.
@@ -276,14 +330,9 @@ matern.Fill(inputs, TensorSpan<float>(matrix, ReadOnlySpan [| 3n; 3n |]))
 of inputs and writes a tensor with one row per input in the first set and one column per input in the second.
 `Diagonal` writes one copy of the variance per input and leaves any extra elements in the destination unchanged.
 
-For two inputs at distance d, with variance v and length scale ℓ, choose a kernel by the smoothness you expect.
-
-- **Squared exponential** gives v exp(−d² / (2ℓ²)). Its curves are very smooth.
-- **Matérn 5/2** gives v (1 + t + t² / 3) exp(−t), where t = √5 d / ℓ. Its curves are rougher.
-- **Matérn 3/2** gives v (1 + t) exp(−t), where t = √3 d / ℓ. Its curves are rougher again, but still have a slope.
-- **Exponential** gives v exp(−d / ℓ). This is Matérn 1/2. Its curves are the roughest, and have no slope.
-
-The formulas are in chapter 4 of [Gaussian Processes for Machine Learning](https://gaussianprocess.org/gpml/chapters/RW4.pdf)
+`GaussianProcessKernel` names the same four kernels that depend on distance, with [the same
+formulas](#fill-a-matrix-from-rows-of-features). Choose one by [the smoothness that you
+expect](#choose-how-smooth-the-curves-are). The formulas are in chapter 4 of [Gaussian Processes for Machine Learning](https://gaussianprocess.org/gpml/chapters/RW4.pdf)
 by Rasmussen and Williams (2006).
 
 These kernels describe the underlying function. Independent measurement errors add their variance only to the
