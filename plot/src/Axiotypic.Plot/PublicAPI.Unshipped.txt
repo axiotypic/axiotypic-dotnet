@@ -27,6 +27,7 @@ Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
+Axiotypic.Plot.PreparedTable.EmptyLevels.get -> System.Collections.Immutable.ImmutableArray<double>
 Axiotypic.Plot.TickFormat
 Axiotypic.Plot.ViolinOptions
 Axiotypic.Plot.ViolinOptions.<Clone>$() -> Axiotypic.Plot.ViolinOptions!
@@ -44,6 +45,8 @@ override Axiotypic.Plot.TickFormat.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.Equals(object? obj) -> bool
 override Axiotypic.Plot.ViolinOptions.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.ToString() -> string!
+static Axiotypic.Plot.Mark.Contours(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, double[]? levels = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Contours(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!

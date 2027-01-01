@@ -20,6 +20,10 @@ pair is complete, the panel includes a horizontal reference at zero.
 Use `Plots.functionCurve (Range<float>(0., 4.)) 9 model.Density` for a [sampled function][functions].
 The layer keeps the values and leaves a gap at each nonfinite result.
 
+Use `Mark.contours x y &values` to draw [lines of equal value][contours] from a tensor with a row for each y and a
+column for each x. `Mark.functionContours` samples a function of x and y. Plot chooses the levels. To give your own, use
+`Mark.contoursAt levels` or `Mark.functionContoursAt levels`.
+
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
 
@@ -48,9 +52,9 @@ The curve can cross the baseline. A missing observation breaks the fill.
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, ECDFs,
-ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.withDashes`. Points, residuals, Q–Q plots and box
-plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms and rectangles take
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, contours,
+ECDFs, ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.withDashes`. Points, residuals, Q–Q plots
+and box plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms and rectangles take
 `Mark.withFillPattern`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
@@ -125,6 +129,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [utc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
+[contours]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-lines-of-equal-value
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
 [stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category

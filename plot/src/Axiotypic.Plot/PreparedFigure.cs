@@ -132,22 +132,71 @@ public sealed class PreparedFigure
         };
         return text + ", linear quartiles";
 
-        // Four digits are enough unless two different bandwidths then look the same. 17 digits tell any two apart.
         static string Range(double smallest, double largest)
         {
-            var digits = 4;
-            while (smallest != largest && digits < 17 && Round(smallest, digits) == Round(largest, digits))
-            {
-                digits++;
-            }
-
-            return smallest == largest ? Round(smallest, digits) : $"{Round(smallest, digits)} to {Round(largest, digits)}";
+            var (low, high) = Shorten(smallest, largest);
+            return smallest == largest ? low : $"{low} to {high}";
         }
 
-        static string Round(double value, int digits) =>
-            value.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits}"), CultureInfo.InvariantCulture);
-
         static string Write(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Writes two numbers with four digits, or with more if they differ and would look the same.</summary>
+    private static (string First, string Second) Shorten(double first, double second)
+    {
+        // 17 digits tell any two doubles apart.
+        var digits = 4;
+        while (first != second && digits < 17 && Round(first) == Round(second))
+        {
+            digits++;
+        }
+
+        return (Round(first), Round(second));
+
+        string Round(double value) =>
+            value.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits}"), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Lists levels, such as "levels 1, 1.5". Above ten it gives only their number and their range.</summary>
+    internal static string DescribeLevels(ImmutableArray<double> levels, IFormatProvider format)
+    {
+        // A culture that writes 1.5 as 1,5 puts something else between the items of a list.
+        var separator = (format as CultureInfo)?.TextInfo.ListSeparator ?? ",";
+        return levels.Length switch
+        {
+            0 => "no levels",
+            1 => string.Create(format, $"level {levels[0]:R}"),
+            <= 10 => $"levels {string.Join($"{separator} ", levels.Select(level => level.ToString("R", format)))}",
+            _ => string.Create(format, $"{levels.Length:N0} levels from {levels[0]:R} to {levels[^1]:R}"),
+        };
+    }
+
+    private static string DescribeContours(string name, ContourSource source, PreparedTable table, PreparedPanel panel)
+    {
+        var grid = source.Grid;
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"{name} (lines of equal value), {DescribeLevels(source.Levels, CultureInfo.InvariantCulture)}, {Count(grid.Values.Values.Length, "grid position")}, {table.OmittedRows.Length} missing.");
+        if (!table.EmptyLevels.IsEmpty)
+        {
+            text += $" No line at {DescribeLevels(table.EmptyLevels, CultureInfo.InvariantCulture)}.";
+        }
+
+        if (grid.Lowest is { } lowest && grid.Highest is { } highest)
+        {
+            var (low, high) = Shorten(grid.Values.Values[lowest], grid.Values.Values[highest]);
+            text += $" Lowest value {low} at {Place(lowest)}. Highest value {high} at {Place(highest)}.";
+        }
+
+        return text;
+
+        string Place(int index)
+        {
+            var (row, column) = Math.DivRem(index, grid.X.Values.Length);
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{Label(panel.X, "x")} {grid.X.Values[column]:R} and {Label(panel.Y, "y")} {grid.Y.Values[row]:R}");
+        }
+
+        static string Label(PreparedScale scale, string channel) => string.IsNullOrWhiteSpace(scale.Title) ? channel : scale.Title;
     }
 
     private static string CountViolins(ViolinSource source, PreparedTable table)
@@ -224,6 +273,11 @@ public sealed class PreparedFigure
                     $"{name} (sampled function), {count + gaps} samples, {gaps} nonfinite.");
             }
 
+            if (layer.Source is ContourSource contours)
+            {
+                return DescribeContours(name, contours, layer.Table!, panel);
+            }
+
             if (layer.Kind == MarkKind.BoxPlot)
             {
                 var table = layer.Table!;
@@ -258,7 +312,9 @@ public sealed class PreparedFigure
 
             return $"{name} ({layer.Kind}), {Count(count, "row")}.";
         });
-        var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
+
+        // A grid can have values and no line.
+        var empty = panel.Layers.All(layer => layer.Runs.IsEmpty && layer.Source is not ContourSource { Grid.Lowest: not null });
         return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
 
         static string Coordinate(PreparedColumn column) =>

@@ -24,6 +24,9 @@ internal static class TableEmitter
     // Only the normal quantiles in the gallery depend on approximations in the inverse CDF.
     private const string QuantileFormat = "G12";
 
+    // A figure has hundreds of points on its contours. ContourTests checks their exact coordinates.
+    private const string ContourFormat = "G6";
+
     private static readonly MethodInfo _describe =
         new Func<PreparedColumn<int>, string?, string>(Describe).Method.GetGenericMethodDefinition();
 
@@ -66,6 +69,7 @@ internal static class TableEmitter
         {
             MarkKind.Points => "points",
             MarkKind.Line when layer.Source is StepSource => "step line",
+            MarkKind.Line when layer.Source is ContourSource => "lines of equal value",
             MarkKind.Line => "line",
             MarkKind.Ecdf => "empirical cumulative distribution",
             MarkKind.Bars when layer.IsStacked => "stacked bars",
@@ -104,6 +108,7 @@ internal static class TableEmitter
             {
                 FitSource when channel.Name == "y" => FitFormat,
                 QuantileSource when channel.Name == "x" => QuantileFormat,
+                ContourSource => ContourFormat,
                 _ => null,
             };
             Line(text, 2, $"{Describe(channel, format)}");
@@ -123,6 +128,7 @@ internal static class TableEmitter
                 {
                     FitSource => FitFormat,
                     QuantileSource when column.Name == "theoretical" => QuantileFormat,
+                    ContourSource when column.Name is "x" or "y" => ContourFormat,
                     _ => null,
                 };
                 Line(text, 3, $"{Describe(column, format)}");
@@ -131,6 +137,11 @@ internal static class TableEmitter
             if (layer.Source is QuantileSource or ResidualSource || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
             {
                 Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
+            }
+
+            if (layer.Source is ContourSource)
+            {
+                Line(text, 3, $"levels without a line [{string.Join(", ", table.EmptyLevels)}], missing positions [{string.Join(", ", table.OmittedRows)}]");
             }
 
             if (layer.Kind == MarkKind.Violin)
@@ -191,6 +202,8 @@ internal static class TableEmitter
             GroupSource => "groups",
             StepSource step => $"steps at interval {step.Position}",
             FunctionSource => "sampled function",
+            ContourSource { Grid: var grid, Levels: var levels } =>
+                $"a grid of {grid.Y.Values.Length} rows and {grid.X.Values.Length} columns, levels [{string.Join(", ", levels.Select(Round))}]",
             ViolinSource violins => $"{violins.Outlines.Length} violins, {violins.Options.Scale}",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",

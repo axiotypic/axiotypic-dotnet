@@ -73,7 +73,7 @@ public sealed class Layer
         return WithStyle(Style with { Opacity = opacity });
     }
 
-    /// <summary>Sets the stroke width of a line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule.</summary>
+    /// <summary>Sets the stroke width of a line, step line, fitted line, sampled function, contour, empirical distribution, range, box plot or rule.</summary>
     /// <param name="width">The width in logical units, greater than 0 and at most 8. The default is 2.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is outside this range or not finite.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>
@@ -93,7 +93,7 @@ public sealed class Layer
         return WithStyle(Style with { LineWidth = width });
     }
 
-    /// <summary>Sets the dashes of a line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule.</summary>
+    /// <summary>Sets the dashes of a line, step line, fitted line, sampled function, contour, empirical distribution, range, box plot or rule.</summary>
     /// <param name="dashes">
     /// The dashes, or <see cref="LineDashes.Solid"/> for none. By default the place of the series chooses them, and a rule without a
     /// title is solid. The caps of a range and the crossbars of a box plot are always solid.

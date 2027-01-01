@@ -3,6 +3,7 @@
 
 namespace Axiotypic.Plot.FSharp
 
+open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Statistics
@@ -35,6 +36,40 @@ module Mark =
     let functionCurve (domain: Axiotypic.Range<float>) (sampleCount: int) (f: float -> float) : Layer =
         System.ArgumentNullException.ThrowIfNull(f, nameof f)
         Mark.Function(System.Func<float, float>(f), domain, sampleCount)
+
+    let contours (x: float array) (y: float array) (values: inref<ReadOnlyTensorSpan<float>>) : Layer =
+        Mark.Contours(x, y, &values)
+
+    let contoursAt
+        (levels: float array)
+        (x: float array)
+        (y: float array)
+        (values: inref<ReadOnlyTensorSpan<float>>)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(levels, nameof levels)
+        Mark.Contours(x, y, &values, levels)
+
+    let functionContours
+        (x: Axiotypic.Range<float>)
+        (y: Axiotypic.Range<float>)
+        (xCount: int)
+        (yCount: int)
+        (f: float -> float -> float)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Contours(System.Func<float, float, float>(f), x, y, xCount, yCount)
+
+    let functionContoursAt
+        (levels: float array)
+        (x: Axiotypic.Range<float>)
+        (y: Axiotypic.Range<float>)
+        (xCount: int)
+        (yCount: int)
+        (f: float -> float -> float)
+        : Layer =
+        System.ArgumentNullException.ThrowIfNull(levels, nameof levels)
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Contours(System.Func<float, float, float>(f), x, y, xCount, yCount, levels)
 
     let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Layer = Mark.QqPlot(values, distribution)
 
