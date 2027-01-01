@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics;
@@ -24,8 +23,8 @@ public sealed class OutcomeComparison
         ControlRows = controlRows;
         var treatment = plan.Report.Question!.Treatment;
         string name = treatment.Id;
-        TreatedLabel = $"{name} = {Label(treated)}";
-        ControlLabel = $"{name} = {Label(control)}";
+        TreatedLabel = $"{name} = {TreatmentLabel.Format(treated)}";
+        ControlLabel = $"{name} = {TreatmentLabel.Format(control)}";
         MeanDifferenceContrast = meanDifferenceContrast;
         if (meanDifferenceContrast is not null)
         {
@@ -98,12 +97,13 @@ public sealed class OutcomeComparison
 
     internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
         out double[] treatedSlopes, out double[] controlSlopes) =>
-        PredictLogistic(coefficients, out treatedSlopes, out controlSlopes, [], []);
+        PredictLogistic(coefficients, default, out treatedSlopes, out controlSlopes, [], []);
 
-    internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, out Contrast gradient)
+    internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, PredictionCancellation cancellation,
+        out Contrast gradient)
     {
         var sums = new NeumaierSum<double>[TreatedRows.ColumnCount];
-        var rows = PredictLogistic(coefficients, out _, out _, sums, []);
+        var rows = PredictLogistic(coefficients, cancellation, out _, out _, sums, []);
         var weights = new double[sums.Length];
         for (int column = 0; column < weights.Length; column++)
         {
@@ -114,7 +114,7 @@ public sealed class OutcomeComparison
         {
             // A subtotal overflowed. Each contribution is at most half of the largest double, so the mean is still finite.
             var exact = new ExactDouble.FiniteSum[weights.Length];
-            _ = PredictLogistic(coefficients, out _, out _, [], exact);
+            _ = PredictLogistic(coefficients, cancellation, out _, out _, [], exact);
             for (int column = 0; column < weights.Length; column++)
             {
                 weights[column] = exact[column].Scale(1, TreatedRows.RowCount);
@@ -125,13 +125,12 @@ public sealed class OutcomeComparison
         return rows;
     }
 
-    private IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
+    private IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, PredictionCancellation cancellation,
         out double[] treatedSlopes, out double[] controlSlopes,
         NeumaierSum<double>[] gradient, ExactDouble.FiniteSum[] exactGradient)
     {
-        var specification = Plan.Specification;
-        treatedSlopes = specification.LinearPredictor(TreatedRows, coefficients);
-        controlSlopes = specification.LinearPredictor(ControlRows, coefficients);
+        treatedSlopes = LinearPredictor(TreatedRows, PredictionStep.TreatedPredictor);
+        controlSlopes = LinearPredictor(ControlRows, PredictionStep.ControlPredictor);
         double commonChange = ContrastRowCount == 1 ? LogitChange(0) : 0;
         int count = treatedSlopes.Length;
         var treated = new NeumaierSum<double>();
@@ -139,6 +138,7 @@ public sealed class OutcomeComparison
         var difference = new NeumaierSum<double>();
         for (int i = 0; i < count; i++)
         {
+            cancellation.CheckRow(PredictionStep.Difference, i);
             double a = treatedSlopes[i];
             double b = controlSlopes[i];
             var (p, q) = Tails(a);
@@ -168,6 +168,26 @@ public sealed class OutcomeComparison
             new(EffectMeasure.TreatedProbability, treated.GetSum() / count, TreatedLabel, ControlLabel, Plan.Target),
             new(EffectMeasure.ProbabilityDifference, difference.GetSum() / count, TreatedLabel, ControlLabel, Plan.Target)
         ];
+
+        double[] LinearPredictor(DesignMatrix rows, PredictionStep step)
+        {
+            Plan.Specification.ValidatePrediction(rows, coefficients, null);
+            // Check before allocating a value for every row. A stop can come at the end of the previous pass.
+            cancellation.Check(step);
+            var values = new double[rows.RowCount];
+            for (int start = 0; start < values.Length; start += PredictionCancellation.BlockSize)
+            {
+                if (start > 0)
+                {
+                    cancellation.CheckRow(step, start);
+                }
+
+                int length = Math.Min(PredictionCancellation.BlockSize, values.Length - start);
+                RegressionSpec.LinearPredictorInto(rows, coefficients, start, values.AsSpan(start, length));
+            }
+
+            return values;
+        }
 
         double LogitChange(int row)
         {
@@ -233,14 +253,4 @@ public sealed class OutcomeComparison
 
         return exact.Scale(1, values.Length);
     }
-
-    // The default date and time formats omit fractional seconds and can label both interventions alike.
-    private static string Label(SeriesValue value) => value.DataType switch
-    {
-        SeriesDataType.DateTime => value.ToDateTime().ToString("O", CultureInfo.InvariantCulture),
-        SeriesDataType.DateTimeOffset => value.ToDateTimeOffset().ToString("O", CultureInfo.InvariantCulture),
-        SeriesDataType.NaDateTime => value.ToNaDateTime().Value.ToString("O", CultureInfo.InvariantCulture),
-        SeriesDataType.NaDateTimeOffset => value.ToNaDateTimeOffset().Value.ToString("O", CultureInfo.InvariantCulture),
-        _ => value.ToString()
-    };
 }

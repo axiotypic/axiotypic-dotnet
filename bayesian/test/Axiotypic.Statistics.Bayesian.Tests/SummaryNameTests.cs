@@ -202,6 +202,9 @@ public sealed class SummaryNameTests
         var copy = new ElementSummary("rate[York]", summary.Mean, summary.StandardDeviation, summary.Lower, summary.Upper,
             summary.EffectiveSampleSize, summary.RHat)
         {
+            IntervalLevel = summary.IntervalLevel,
+            IntervalKind = summary.IntervalKind,
+            QuantileMethod = summary.QuantileMethod,
             RankNormalizedRHat = summary.RankNormalizedRHat,
             BulkEffectiveSampleSize = summary.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = summary.TailEffectiveSampleSize,

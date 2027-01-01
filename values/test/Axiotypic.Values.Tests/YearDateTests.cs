@@ -114,6 +114,126 @@ public class YearDateTests
         Assert.Equal(new DateOnly(2024, 1, 1), date);
     }
 
+    [Fact]
+    public void ToDateOnly_empty_returns_the_first_date()
+    {
+        Assert.Equal(new DateOnly(1, 1, 1), YearDate.Empty.ToDateOnly());
+        Assert.Equal(new DateTime(1, 1, 1), YearDate.Empty.ToDateTime());
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1)]
+    [InlineData(2024, 1, 1)]
+    [InlineData(2024, 2, 29)]
+    [InlineData(2000, 2, 29)]
+    [InlineData(2024, 4, 30)]
+    [InlineData(2024, 12, 31)]
+    [InlineData(9999, 12, 31)]
+    public void FullDate_is_the_date_that_was_given(int year, int month, int day)
+    {
+        var expected = new DateOnly(year, month, day);
+
+        Assert.Equal(expected, new YearDate(year, month, day).FullDate);
+        Assert.Equal(expected, new YearDate(expected).FullDate);
+        Assert.Equal(expected, new YearDate(expected.ToDateTime(new(23, 59))).FullDate);
+        Assert.Equal(expected, YearDate.Parse(expected.ToString("o", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture).FullDate);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2024)]
+    [InlineData(9999)]
+    public void FullDate_is_null_without_a_month_and_day(int year)
+    {
+        Assert.Null(new YearDate(year).FullDate);
+        Assert.Null(YearDate.Parse(year.ToString("0000", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture).FullDate);
+        Assert.Null(YearDate.Empty.FullDate);
+    }
+
+    // ToDateOnly gives 1 January of year 1 for the second, third and fourth cases.
+    [Fact]
+    public void Missing_empty_year_and_full_date_stay_distinct_in_json()
+    {
+        (YearDate? Value, string Json, DateOnly? FullDate)[] cases =
+        [
+            (null, "null", null),
+            (YearDate.Empty, "\"\"", null),
+            (new YearDate(1), "\"0001\"", null),
+            (new YearDate(1, 1, 1), "\"0001-01-01\"", new(1, 1, 1)),
+            (new YearDate(2024), "2024", null),
+            (new YearDate(2024, 1, 1), "\"2024-01-01\"", new(2024, 1, 1)),
+        ];
+
+        Assert.Equal(cases.Length, cases.Select(static c => c.Value).Distinct().Count());
+        foreach (var (value, json, fullDate) in cases)
+        {
+            Assert.Equal(json, JsonSerializer.Serialize(value));
+            var read = JsonSerializer.Deserialize<YearDate?>(json);
+            Assert.Equal(value, read);
+            Assert.Equal(fullDate, read?.FullDate);
+        }
+
+        // Older versions wrote the number 1 for an empty value.
+        Assert.Equal(YearDate.Empty, JsonSerializer.Deserialize<YearDate?>("1"));
+    }
+
+    // The examples in the README.
+    [Fact]
+    public void A_join_on_FullDate_skips_a_year_alone_and_an_empty_value()
+    {
+        (string Name, YearDate Birth)[] people =
+            [("Ada", new(2024, 1, 1)), ("Ben", new(2024)), ("Cy", YearDate.Empty)];
+        DateOnly?[] visits = [new(2024, 1, 1), new(1, 1, 1), null];
+
+        Assert.Equal(["Ada"], people.Join(visits, p => p.Birth.FullDate, v => v, (p, _) => p.Name));
+        Assert.Equal(["Ada", "Ben", "Cy"], people.Join(visits, p => p.Birth.ToDateOnly(), v => v, (p, _) => p.Name));
+    }
+
+    [Theory]
+    [InlineData("2024-01-01", "2024-03-31", 2)]
+    [InlineData("2024-01-31", "2024-02-29", 0)]
+    [InlineData("2024-01-31", "2024-03-31", 2)]
+    [InlineData("2020-02-29", "2024-02-28", 47)]
+    [InlineData("2020-02-29", "2024-02-29", 48)]
+    [InlineData("2023-12-15", "2024-01-15", 1)]
+    [InlineData("2024", "2024-03-31", null)]
+    [InlineData("", "2024-03-31", null)]
+    public void An_age_needs_a_full_birth_date(string birth, string date, int? months)
+    {
+        var born = YearDate.Parse(birth, CultureInfo.InvariantCulture);
+
+        Assert.Equal(months, AgeOn(DateOnly.Parse(date, CultureInfo.InvariantCulture), born)?.TotalMonths);
+
+        static AgeInMonths? AgeOn(DateOnly date, YearDate birth)
+        {
+            if (birth.FullDate is not { } born)
+            {
+                return null;
+            }
+
+            var age = new DateMonthOnly(date) - new DateMonthOnly(born);
+            return date.Day < born.Day ? age.AddMonths(-1) : age;
+        }
+    }
+
+    [Theory]
+    [InlineData("2024-05-17", "date 2024-05-17")]
+    [InlineData("2024-05-01", "date 2024-05-01")]
+    [InlineData("2024-05", "month 2024-05")]
+    [InlineData("2024", "year 2024")]
+    [InlineData("2023-02-29", "invalid 2023-02-29")]
+    [InlineData("2024-13", "invalid 2024-13")]
+    [InlineData("", "empty")]
+    public void An_import_keeps_the_precision_of_the_text(string text, string expected)
+    {
+        var result = YearDate.TryParse(text, CultureInfo.InvariantCulture, out var date)
+            ? date.IsEmpty ? "empty" : date.HasYearOnly ? $"year {date}" : $"date {date}"
+            : DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture, out var month) ? $"month {month}"
+            : $"invalid {text}";
+
+        Assert.Equal(expected, result);
+    }
+
     // ------------------------------------------------------------------
     //  Formatting
     // ------------------------------------------------------------------
