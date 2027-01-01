@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.Collections.ObjectModel;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -54,7 +55,12 @@ public sealed class CopiedSourceTests
     [MemberData(nameof(ListCopies))]
     public void CopiesKeepTheItemsAndTheirOrder(string name)
     {
-        string[] expected = ["b", "a", "c"];
+        CheckSources(name, []);
+        CheckSources(name, ["b", "a", "c"]);
+    }
+
+    private static void CheckSources(string name, string[] expected)
+    {
         IEnumerable<string>[] sources =
         [
             expected,
@@ -74,8 +80,20 @@ public sealed class CopiedSourceTests
             var items = Copy(name, source);
             Assert.True(expected.SequenceEqual(items), $"{name} from {source.GetType()}");
             Assert.Equal(expected.Length, items.Count);
-            Assert.Empty(Copy(name, source.Take(0)));
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(ListCopies))]
+    public void AnArrayOfADerivedTypeNeedsNoTemporaryArray(string name)
+    {
+        var strings = Enumerable.Repeat("a", 1_000).ToArray();
+        object[] objects = [.. strings];
+
+        Assert.Equal(strings, Copy<object>(name, strings));
+        Assert.Equal(Allocated(objects), Allocated(strings));
+
+        long Allocated(IEnumerable<object> items) => AllocationCounter.Allocated(() => Copy(name, items));
     }
 
     [Theory]
@@ -152,11 +170,11 @@ public sealed class CopiedSourceTests
     }
 
     // The tests can see the internal constructors that take over a List<T>. IEnumerable<T> selects the public ones.
-    private static IReadOnlyList<string> Copy(string name, IEnumerable<string> items) => name switch
+    private static IReadOnlyList<T> Copy<T>(string name, IEnumerable<T> items) => name switch
     {
-        "ReadOnlyValueCollection constructor" => new ReadOnlyValueCollection<string>(items),
+        "ReadOnlyValueCollection constructor" => new ReadOnlyValueCollection<T>(items),
         "ReadOnlyValueCollection.CreateRange" => ReadOnlyValueCollection.CreateRange(items),
-        "ReadOnlyListCollection constructor" => new ReadOnlyListCollection<string>(items),
+        "ReadOnlyListCollection constructor" => new ReadOnlyListCollection<T>(items),
         "ReadOnlyListCollection.CreateRange" => ReadOnlyListCollection.CreateRange(items),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)
     };

@@ -19,15 +19,15 @@ internal static class ListCopy
     /// </remarks>
     public static List<T> Create<T>(IEnumerable<T> items)
     {
-        return FillsSafely<T>(items.GetType()) ? new(items) : new(items.ToArray());
+        // The runtime copies every array, even one of a derived element type, such as a string[] read as objects.
+        return items is T[] || FillsSafely<T>(items.GetType()) ? new(items) : new(items.ToArray());
     }
 
     // Compare exact types, because a subclass can implement CopyTo again. Leave out types that pass the array to a
     // collection they wrap, such as ReadOnlyCollection<T>.
     private static bool FillsSafely<T>(Type type)
     {
-        return type == typeof(T[])
-            || type == typeof(List<T>)
+        return type == typeof(List<T>)
             || type == typeof(ReadOnlyValueCollection<T>)
             || type == typeof(ReadOnlyListCollection<T>)
             || type == typeof(ListCollection<T>)
