@@ -21,7 +21,7 @@ public class EqualityInheritanceTests
         Assert.Equal(
             [
                 typeof(ReadOnlyKeyedValueCollection<,>), typeof(ReadOnlySortedValueDictionary<,>), typeof(ReadOnlyValueDictionary<,>),
-                typeof(ReadOnlyValueList<>), typeof(ReadOnlyValueSet<>), typeof(ValueList<>), typeof(ValueDictionary<,>),
+                typeof(ReadOnlyValueList<>), typeof(ReadOnlyValueSet<>), typeof(ValueDictionary<,>), typeof(ValueList<>),
                 typeof(ValueSet<>)
             ],
             valueCollections.OrderBy(type => type.Name, StringComparer.Ordinal));
