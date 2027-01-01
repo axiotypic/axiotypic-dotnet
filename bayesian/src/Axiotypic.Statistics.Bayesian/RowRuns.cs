@@ -105,14 +105,14 @@ internal sealed class RowRuns
         ReadOnlySpan<double> factor, int first)
     {
         var byRow = factor.Length == upstream.Length;
-        var scale = byRow || factor.IsEmpty ? sign : sign * factor[0];
         var run = RunOf(first);
         for (var row = 0; row < upstream.Length; run++)
         {
             var end = Math.Min(_starts[run + 1] - first, upstream.Length);
-            target[indices[first + row]] += scale * (byRow
-                ? VectorKernels.SumOfProducts(upstream[row..end], factor[row..end])
-                : InterleavedSums.Sum(upstream[row..end]));
+            var rows = upstream[row..end];
+            // Multiply before the sum. A common factor can bring rows back into range, and can take them out of it.
+            target[indices[first + row]] += sign * (factor.IsEmpty ? InterleavedSums.Sum(rows)
+                : VectorKernels.SumOfProducts(rows, byRow ? factor[row..end] : factor));
             row = end;
         }
     }

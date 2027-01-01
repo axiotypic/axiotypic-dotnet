@@ -49,6 +49,33 @@ public sealed class RowRunsTests
         }
     }
 
+    // The sum of a run can overflow although every product with the common factor is finite.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(40)]
+    public void ACommonFactorCanBringARunBackIntoRange(int length)
+    {
+        int[] indices = new int[length];
+        double[] target = [0];
+        RowRuns.Find(indices)!.Accumulate(target, 1, indices, [.. Enumerable.Repeat(1e308, length)], [1.0 / length], 0);
+        Assert.Equal(1e308, target[0], 1e294);
+    }
+
+    // The derivatives cancel, but the product of each with the common factor overflows.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(40)]
+    public void ACommonFactorThatOverflowsIsSeen(int length)
+    {
+        int[] indices = new int[length];
+        double[] target = [0];
+        double[] upstream = [1e308, -1e308, 1e308, -1e308, .. new double[length - 4]];
+        RowRuns.Find(indices)!.Accumulate(target, 1, indices, upstream, [2], 0);
+        Assert.False(double.IsFinite(target[0]));
+    }
+
     [Fact]
     public void ShortRunsAreNotWorthASeparateSum()
     {

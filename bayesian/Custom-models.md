@@ -812,8 +812,9 @@ units in the last place of `Math.Exp` and `Math.Log` and can vary with the proce
 
 In the density, a sum with a value for each row joins its lookups, products and inner sums into one step if nothing else
 reads them. An example is `a + (b * x) + level[group] + (slope[group] * x)`. Each term then goes straight into the result
-and needs no storage. The additions keep the order of the expression. The
-[measurements][row-sum-timings] compare this with a step for each operation.
+and needs no storage. The additions keep the order of the expression. An operation keeps its own step if the derivatives
+of a parameter would otherwise add up in another order. The [measurements][row-sum-timings] compare this with a step for
+each operation.
 
 A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
 in [blocks][row-blocks] of 1,024 rows instead. Each block runs forward and then backward while its values are still in

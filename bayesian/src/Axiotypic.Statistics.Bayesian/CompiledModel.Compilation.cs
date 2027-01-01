@@ -176,6 +176,15 @@ public sealed partial class CompiledModel
         var positions = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
         // Only nodes that depend on a parameter need derivatives in the reverse pass.
         var active = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
+        foreach (var node in order)
+        {
+            if (node.Operation == Operation.Parameter || (node.Left is not null && active.Contains(node.Left))
+                || (node.Right is not null && active.Contains(node.Right)))
+            {
+                active.Add(node);
+            }
+        }
+
         var late = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
         var zeros = LogsOfZero(order, roots);
         // A log-sum ignores minus infinity, so an overflow in anything that it depends on could go unseen. The density
@@ -183,19 +192,12 @@ public sealed partial class CompiledModel
         var inputs = useBlocks ? [] : ElementDependencies.LogSumInputs(order, roots);
         // Nor do the sums by row keep values for the nodes that they join.
         var joined = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
-        var sums = useBlocks ? RowSum.Find(order, assigned, zeros, joined) : [];
+        var sums = useBlocks ? RowSum.Find(order, assigned, active, zeros, joined) : [];
         var steps = new List<Step>();
         size = 0;
         connected = 0;
         foreach (var node in order)
         {
-            var leftActive = node.Left is not null && active.Contains(node.Left);
-            var rightActive = node.Right is not null && active.Contains(node.Right);
-            if (leftActive || rightActive || node.Operation == Operation.Parameter)
-            {
-                active.Add(node);
-            }
-
             if (joined.Contains(node))
             {
                 continue;
@@ -231,6 +233,8 @@ public sealed partial class CompiledModel
             // Place factor scratch before the result so the root remains the last value.
             size = checked(size + (node.Process?.WorkspaceLength ?? node.Multivariate?.WorkspaceLength ??
                 node.Weights?.WorkspaceLength ?? node.Function?.WorkspaceLength ?? 0));
+            var leftActive = node.Left is not null && active.Contains(node.Left);
+            var rightActive = node.Right is not null && active.Contains(node.Right);
             var activeInputs = node.Function is { } function ? Array.ConvertAll(function.Inputs, active.Contains) : null;
             steps.Add(new Step(node, size, left, right, leftActive, rightActive, activeInputs, blocks, sum, isLate,
                 zeros.Contains(node), inputs.GetValueOrDefault(node)));

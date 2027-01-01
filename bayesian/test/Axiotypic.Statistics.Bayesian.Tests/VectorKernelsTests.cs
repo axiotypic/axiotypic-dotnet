@@ -101,6 +101,41 @@ public sealed class VectorKernelsTests
         }
     }
 
+    // Next to 1e16 a one is lost to rounding. So the first element must meet the target before the one does.
+    [Fact]
+    public void AShortSumKeepsWhatIsLeftWhenTheTargetCancels()
+    {
+        foreach (var length in new[] { 2, 3, 8, VectorKernels.MinimumLength - 1 })
+        {
+            var upstream = new double[length];
+            (upstream[0], upstream[^1]) = (-1e16, 1);
+            double[] negated = [.. upstream.Select(value => -value)];
+            Check(target => VectorKernels.Accumulate(target, upstream));
+            Check(target => VectorKernels.AccumulateNegated(target, negated));
+            Check(target => VectorKernels.AccumulateProduct(target, upstream, [1]));
+            Check(target => VectorKernels.AccumulateProduct(target, negated, [.. Enumerable.Repeat(-1.0, length)]));
+            Check(target => VectorKernels.AccumulateSumOfProducts(target, -1, negated, [.. Enumerable.Repeat(1.0, length)]));
+        }
+
+        static void Check(Action<double[]> add)
+        {
+            double[] target = [1e16];
+            add(target);
+            Assert.Equal(1, target[0]);
+        }
+    }
+
+    // The elements cancel, but the product of each with the common factor overflows.
+    [Theory]
+    [InlineData(4)]
+    [InlineData(40)]
+    public void ASingleTargetSeesACommonFactorThatOverflows(int length)
+    {
+        double[] target = [0];
+        VectorKernels.AccumulateProduct(target, [1e308, -1e308, 1e308, -1e308, .. new double[length - 4]], [2]);
+        Assert.False(double.IsFinite(target[0]));
+    }
+
     // Each half of the elements overflows when added alone, but the target cancels one of them.
     [Fact]
     public void ASingleTargetCanCancelASumThatOverflows()

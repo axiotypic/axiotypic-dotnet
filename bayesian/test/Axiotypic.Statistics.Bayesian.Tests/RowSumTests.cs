@@ -172,11 +172,12 @@ public sealed class RowSumTests
         var model = new Model();
         var x = Expr.Constant(Uniform(random, Rows));
         var a = model.FreeParameter("a");
+        var b = model.FreeParameter("b");
         var level = model.FreeParameter("level", new Dimension("group", 10));
         int[] group = [.. Enumerable.Range(0, Rows).Select(i => i % 10)];
-        model.AddLogDensity(Sum(a + (a * x) + level[group] + (level[group] * x)));
-        // A parameter, ten levels, the data, the joined sum and the total.
-        Assert.Equal(2 * (1 + 10 + Rows + Rows + 1), model.Compile().WorkspaceLength);
+        model.AddLogDensity(Sum(a + (b * x) + level[group] + (level[group] * x)));
+        // Two parameters, ten levels, the data, the joined sum and the total.
+        Assert.Equal(2 * (2 + 10 + Rows + Rows + 1), model.Compile().WorkspaceLength);
     }
 
     // At a = 1e200 a product overflows, and at b = 1e308 a partial sum does. Without the terms that cancel, the result would
@@ -207,6 +208,26 @@ public sealed class RowSumTests
             Assert.Equal(isFinite, double.IsFinite(density));
             Assert.Equal(isFinite, double.IsFinite(gradient[0]));
             Assert.False(rejection.FiniteDensity);
+        }
+    }
+
+    // The second factor leaves -1e308 in each derivative. The step that reads the value last adds 1e308, and only then does
+    // the product add -1.5e308. In the other order the derivative would overflow.
+    [Theory]
+    [InlineData(16, 1)]
+    [InlineData(5000, 1)]
+    [InlineData(20_000, 4)]
+    public void TheDerivativesOfAnOperandAddUpInTheOrderOfSeparateSteps(int rows, int workers)
+    {
+        foreach (var sum in new Func<Expr, Expr>[] { x => x - (x * 1.5), x => (x * -1.5) + (Exp(x) - 1) })
+        {
+            var model = new Model();
+            var x = model.FreeParameter("x", new Dimension("row", rows));
+            model.AddLogDensity(Sum(1e308 * sum(x)));
+            model.AddLogDensity(Sum(-1e308 * x));
+            var gradient = new double[rows];
+            Assert.Equal(0, model.Compile().Evaluate(new double[rows], gradient, workers, out _));
+            Assert.All(gradient, slope => Assert.Equal(-1.5e308, slope, 1e294));
         }
     }
 

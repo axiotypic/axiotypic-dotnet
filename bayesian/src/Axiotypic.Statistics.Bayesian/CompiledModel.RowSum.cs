@@ -10,9 +10,10 @@ public sealed partial class CompiledModel
     /// As separate steps, each lookup, product and addition writes a vector that only the next one reads, and has another
     /// vector for its derivatives. Here each term goes from its operands straight into the result. Every term has the
     /// derivative of the result, so the terms need no vectors of their own in the reverse pass either.
-    /// The terms are added in the order of the expression, and each product is rounded first, so the values have the same
-    /// bits as with separate steps. An operand is finite. If a product or a sum on the way is not, neither is the
-    /// result, so a check of the result covers them all.
+    /// The terms are added in the order of the expression, and each product is rounded first. The derivatives of each
+    /// operand add up in the order of separate steps. So the values and the derivatives have the same bits as with those.
+    /// An operand is finite. If a product or a sum on the way is not, neither is the result, so a check of the result
+    /// covers them all.
     /// </remarks>
     private sealed class RowSum
     {
@@ -27,24 +28,37 @@ public sealed partial class CompiledModel
         /// <remarks>
         /// The order lists every operand before the nodes that use it. A node joins a sum only if nothing else reads it and
         /// if it runs in the blocks of the same factor, or like the sum in none. Nodes that can be a log of zero keep
-        /// their own steps, which check for overflow.
+        /// their own steps, which check for overflow. So do nodes that would change the order in which the derivatives of
+        /// an operand add up. A derivative could then overflow before it cancels.
         /// </remarks>
         internal static Dictionary<Expr, RowTerm[]> Find(List<Expr> order, Dictionary<Expr, Expr?> assigned,
-            HashSet<Expr> zeros, HashSet<Expr> joined)
+            HashSet<Expr> active, HashSet<Expr> zeros, HashSet<Expr> joined)
         {
-            var uses = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+            var places = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+            // The places of the nodes that read each operand, from the first to the last.
+            var readers = new Dictionary<Expr, List<int>>(ReferenceEqualityComparer.Instance);
             foreach (var node in order)
             {
                 foreach (var operand in (ReadOnlySpan<Expr?>)[node.Left, node.Right])
                 {
-                    if (operand is not null)
+                    if (operand is null)
                     {
-                        uses[operand] = uses.GetValueOrDefault(operand) + 1;
+                        continue;
                     }
+
+                    if (!readers.TryGetValue(operand, out var list))
+                    {
+                        readers.Add(operand, list = []);
+                    }
+
+                    list.Add(places.Count);
                 }
+
+                places.Add(node, places.Count);
             }
 
             var sums = new Dictionary<Expr, RowTerm[]>(ReferenceEqualityComparer.Instance);
+            var separate = new HashSet<Expr>(ReferenceEqualityComparer.Instance);
             // Start from the last addition of each sum, so that it takes in all the others.
             for (var i = order.Count - 1; i >= 0; i--)
             {
@@ -55,56 +69,70 @@ public sealed partial class CompiledModel
                     continue;
                 }
 
-                var before = joined.Count;
                 var terms = new List<RowTerm>();
-                var last = node;
-                while (true)
+                var members = new List<Expr>();
+                // The operands in the order in which the sum adds their derivatives, with the nodes that read them.
+                var reads = new List<(Expr Operand, int Reader)>();
+                do
                 {
-                    var (left, right) = (last.Left!, last.Right!);
-                    var subtract = last.Operation == Operation.Subtract;
-                    // Addition commutes exactly, so the rest of the sum can be on either side.
-                    if (!subtract && !(IsSum(left) && Joins(left)) && IsSum(right) && Joins(right))
-                    {
-                        (left, right) = (right, left);
-                    }
-
-                    terms.Add(Read(right, subtract));
-                    if (!IsSum(left) || !Joins(left))
-                    {
-                        terms.Add(Read(left, subtract: false));
-                        break;
-                    }
-
-                    joined.Add(left);
-                    last = left;
+                    terms.Clear();
+                    members.Clear();
+                    reads.Clear();
+                    Collect(node);
                 }
+                while (FirstOutOfTurn(i, reads) is { } early && separate.Add(order[early]));
 
-                if (joined.Count > before)
+                if (members.Count > 0)
                 {
                     terms.Reverse();
                     sums.Add(node, [.. terms]);
+                    joined.UnionWith(members);
                 }
 
-                bool Joins(Expr operand) => operand.Length == node.Length && uses[operand] == 1 && !zeros.Contains(operand)
-                    && assigned.TryGetValue(operand, out var factor) == assigned.TryGetValue(node, out var own)
-                    && ReferenceEquals(factor, own);
+                void Collect(Expr last)
+                {
+                    while (true)
+                    {
+                        var (left, right) = (last.Left!, last.Right!);
+                        var subtract = last.Operation == Operation.Subtract;
+                        // Addition commutes exactly, so the rest of the sum can be on either side.
+                        if (!subtract && !(IsSum(left) && Joins(left)) && IsSum(right) && Joins(right))
+                        {
+                            (left, right) = (right, left);
+                        }
 
-                RowTerm Read(Expr value, bool subtract)
+                        terms.Add(Read(right, subtract, last));
+                        if (!IsSum(left) || !Joins(left))
+                        {
+                            terms.Add(Read(left, subtract: false, last));
+                            return;
+                        }
+
+                        members.Add(left);
+                        last = left;
+                    }
+                }
+
+                bool Joins(Expr operand) => operand.Length == node.Length && readers[operand].Count == 1
+                    && !zeros.Contains(operand) && !separate.Contains(operand) && InSameFactor(operand, node);
+
+                RowTerm Read(Expr value, bool subtract, Expr sum)
                 {
                     if (!Joins(value))
                     {
-                        return new RowTerm(subtract, value, null, null);
+                        return Single(value);
                     }
 
                     if (value.Operation == Operation.Gather)
                     {
-                        joined.Add(value);
+                        members.Add(value);
+                        reads.Add((value.Left!, places[value]));
                         return new RowTerm(subtract, value.Left!, null, value);
                     }
 
                     if (value.Operation != Operation.Multiply)
                     {
-                        return new RowTerm(subtract, value, null, null);
+                        return Single(value);
                     }
 
                     // Multiplication commutes exactly. Put a lookup first and a common factor last.
@@ -116,22 +144,67 @@ public sealed partial class CompiledModel
 
                     if (x.Operation == Operation.Gather && Joins(x))
                     {
-                        joined.Add(value);
-                        joined.Add(x);
+                        members.Add(value);
+                        members.Add(x);
+                        reads.Add((y, places[value]));
+                        reads.Add((x.Left!, places[x]));
                         return new RowTerm(subtract, x.Left!, y, x);
                     }
 
                     if (subtract && y.Length != 1)
                     {
-                        return new RowTerm(subtract, value, null, null);
+                        return Single(value);
                     }
 
-                    joined.Add(value);
+                    members.Add(value);
+                    reads.Add((x, places[value]));
+                    reads.Add((y, places[value]));
                     return new RowTerm(subtract, x, y, null);
+
+                    RowTerm Single(Expr operand)
+                    {
+                        reads.Add((operand, places[sum]));
+                        return new RowTerm(subtract, operand, null, null);
+                    }
                 }
             }
 
             return sums;
+
+            bool InSameFactor(Expr x, Expr y) => assigned.TryGetValue(x, out var first) == assigned.TryGetValue(y, out var second)
+                && ReferenceEquals(first, second);
+
+            // Separate steps add the derivatives of an operand from its last reader to its first. Returns a reader that the
+            // sum would put before a later one. The sum and the nodes that it joins come before all earlier steps, so only
+            // the readers up to the sum matter. Steps outside the factor run before or after the whole of it.
+            int? FirstOutOfTurn(int sum, List<(Expr Operand, int Reader)> reads)
+            {
+                var previous = new Dictionary<Expr, int>(ReferenceEqualityComparer.Instance);
+                foreach (var (operand, reader) in reads)
+                {
+                    if (!active.Contains(operand))
+                    {
+                        continue;
+                    }
+
+                    var all = readers[operand];
+                    var next = all.BinarySearch(reader);
+                    while (next < all.Count && (all[next] == reader || !InSameFactor(order[all[next]], order[sum])))
+                    {
+                        next++;
+                    }
+
+                    var before = previous.GetValueOrDefault(operand, -1);
+                    if (next < all.Count && all[next] <= sum && before != all[next] && before != reader)
+                    {
+                        return reader;
+                    }
+
+                    previous[operand] = reader;
+                }
+
+                return null;
+            }
         }
 
         // The derivative of x - x is zero. The step for a difference sees to that.
@@ -254,21 +327,24 @@ public sealed partial class CompiledModel
         {
             if (Lookup is not null)
             {
-                if (!valueTarget.IsEmpty)
-                {
-                    if (Lookup.Runs is { } runs)
-                    {
-                        runs.Accumulate(valueTarget, Sign, Lookup.Indices, upstream, factor, first);
-                    }
-                    else
-                    {
-                        LookupKernels.Accumulate(valueTarget, Sign, Lookup.Indices.AsSpan(first, upstream.Length), upstream, factor);
-                    }
-                }
-
+                // The factor comes first, as the step of the product comes before that of the lookup.
                 if (!factorTarget.IsEmpty)
                 {
                     LookupKernels.AccumulateFactor(factorTarget, Sign, Lookup.Indices.AsSpan(first, upstream.Length), upstream, value);
+                }
+
+                if (valueTarget.IsEmpty)
+                {
+                    return;
+                }
+
+                if (Lookup.Runs is { } runs)
+                {
+                    runs.Accumulate(valueTarget, Sign, Lookup.Indices, upstream, factor, first);
+                }
+                else
+                {
+                    LookupKernels.Accumulate(valueTarget, Sign, Lookup.Indices.AsSpan(first, upstream.Length), upstream, factor);
                 }
             }
             else if (!factor.IsEmpty)

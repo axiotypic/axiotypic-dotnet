@@ -10,8 +10,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>Chooses between a <see cref="TensorPrimitives"/> kernel and a scalar loop by span length.</summary>
 /// <remarks>
 /// Both paths give the same result, so the choice affects only speed. The arithmetic kernels broadcast an
-/// operand of length one. A sum into a target of length one adds the elements in the order of
-/// <see cref="InterleavedSums"/>, because in element order each addition would wait for the one before.
+/// operand of length one. A sum of <see cref="MinimumLength"/> or more elements into a target of length one adds them
+/// in the order of <see cref="InterleavedSums"/>, because in element order each addition would wait for the one before.
 /// </remarks>
 internal static class VectorKernels
 {
@@ -182,7 +182,7 @@ internal static class VectorKernels
     {
         if (target.Length == 1 && upstream.Length != 1)
         {
-            AddToSingle(target, 1, InterleavedSums.Sum(upstream), upstream, default);
+            AddToSingle(target, 1, upstream, default);
         }
         else
         {
@@ -195,7 +195,7 @@ internal static class VectorKernels
     {
         if (target.Length == 1 && upstream.Length != 1)
         {
-            AddToSingle(target, -1, InterleavedSums.Sum(upstream), upstream, default);
+            AddToSingle(target, -1, upstream, default);
         }
         else
         {
@@ -218,9 +218,14 @@ internal static class VectorKernels
     }
 
     /// <summary>Returns the sum of x × y, rounding each product, in the order of <see cref="InterleavedSums"/>.</summary>
-    public static double SumOfProducts(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    /// <param name="x">The first factor of each product.</param>
+    /// <param name="y">The second factor of each product, or one for all of them.</param>
+    public static double SumOfProducts(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
+        y.Length == 1 ? SumOfProducts(x, new CommonFactor(y[0])) : SumOfProducts(x, new FactorByElement(y[..x.Length]));
+
+    private static double SumOfProducts<TFactor>(ReadOnlySpan<double> x, TFactor y)
+        where TFactor : struct, IFactor, allows ref struct
     {
-        y = y[..x.Length];
         var i = 0;
         var total = 0.0;
         if (x.Length >= InterleavedSums.Lanes)
@@ -230,8 +235,8 @@ internal static class VectorKernels
                 Vector256<double> low = default, high = default;
                 for (; i <= x.Length - InterleavedSums.Lanes; i += InterleavedSums.Lanes)
                 {
-                    low += Vector256.Create(x.Slice(i, 4)) * Vector256.Create(y.Slice(i, 4));
-                    high += Vector256.Create(x.Slice(i + 4, 4)) * Vector256.Create(y.Slice(i + 4, 4));
+                    low += Vector256.Create(x.Slice(i, 4)) * y.Four(i);
+                    high += Vector256.Create(x.Slice(i + 4, 4)) * y.Four(i + 4);
                 }
 
                 total = InterleavedSums.Combine(low[0], low[1], low[2], low[3], high[0], high[1], high[2], high[3]);
@@ -241,10 +246,10 @@ internal static class VectorKernels
                 Vector128<double> a = default, b = default, c = default, d = default;
                 for (; i <= x.Length - InterleavedSums.Lanes; i += InterleavedSums.Lanes)
                 {
-                    a += Vector128.Create(x.Slice(i, 2)) * Vector128.Create(y.Slice(i, 2));
-                    b += Vector128.Create(x.Slice(i + 2, 2)) * Vector128.Create(y.Slice(i + 2, 2));
-                    c += Vector128.Create(x.Slice(i + 4, 2)) * Vector128.Create(y.Slice(i + 4, 2));
-                    d += Vector128.Create(x.Slice(i + 6, 2)) * Vector128.Create(y.Slice(i + 6, 2));
+                    a += Vector128.Create(x.Slice(i, 2)) * y.Two(i);
+                    b += Vector128.Create(x.Slice(i + 2, 2)) * y.Two(i + 2);
+                    c += Vector128.Create(x.Slice(i + 4, 2)) * y.Two(i + 4);
+                    d += Vector128.Create(x.Slice(i + 6, 2)) * y.Two(i + 6);
                 }
 
                 total = InterleavedSums.Combine(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]);
@@ -254,7 +259,7 @@ internal static class VectorKernels
         var tail = 0.0;
         for (; i < x.Length; i++)
         {
-            tail += x[i] * y[i];
+            tail += x[i] * y.One(i);
         }
 
         return total + tail;
@@ -262,25 +267,31 @@ internal static class VectorKernels
 
     /// <summary>Adds the sum of upstream × factor, times 1 or −1, to a single target.</summary>
     public static void AccumulateSumOfProducts(Span<double> target, double sign, ReadOnlySpan<double> upstream,
-        ReadOnlySpan<double> factor) => AddToSingle(target, sign, factor.Length == 1
-            ? InterleavedSums.Sum(upstream) * factor[0] : SumOfProducts(upstream, factor), upstream, factor);
+        ReadOnlySpan<double> factor) => AddToSingle(target, sign, upstream, factor);
 
-    // Partial sums can overflow on their own and still cancel against what the target holds. Then add the terms to it one
-    // at a time, as the sum of upstream × factor. No factor stands for one.
-    private static void AddToSingle(Span<double> target, double sign, double sum, ReadOnlySpan<double> upstream,
-        ReadOnlySpan<double> factor)
+    // Adds the sum of upstream × factor. No factor stands for one.
+    private static void AddToSingle(Span<double> target, double sign, ReadOnlySpan<double> upstream, ReadOnlySpan<double> factor)
     {
-        var total = target[0] + (sign * sum);
-        if (!double.IsFinite(total))
+        var start = target[0];
+        // A short sum gains nothing from several lanes, so it keeps the order of its elements.
+        if (upstream.Length >= MinimumLength)
         {
-            total = target[0];
-            for (var i = 0; i < upstream.Length; i++)
+            var total = start + (sign * (factor.IsEmpty ? InterleavedSums.Sum(upstream) : SumOfProducts(upstream, factor)));
+            if (double.IsFinite(total))
             {
-                total += sign * upstream[i] * (factor.IsEmpty ? 1 : factor[i * Stride(factor)]);
+                target[0] = total;
+                return;
             }
         }
 
-        target[0] = total;
+        // Partial sums can also overflow on their own and still cancel against what the target holds.
+        var stride = Stride(factor);
+        for (var i = 0; i < upstream.Length; i++)
+        {
+            start += sign * upstream[i] * (factor.IsEmpty ? 1 : factor[i * stride]);
+        }
+
+        target[0] = start;
     }
 
     /// <summary>Adds upstream × factor to the target, rounding the product before the sum.</summary>
@@ -343,4 +354,34 @@ internal static class VectorKernels
     }
 
     private static int Stride(ReadOnlySpan<double> values) => values.Length == 1 ? 0 : 1;
+
+    // The second factors of a sum of products from the given element on.
+    private interface IFactor
+    {
+        Vector256<double> Four(int first);
+
+        Vector128<double> Two(int first);
+
+        double One(int index);
+    }
+
+    private readonly ref struct FactorByElement(ReadOnlySpan<double> values) : IFactor
+    {
+        private readonly ReadOnlySpan<double> _values = values;
+
+        public Vector256<double> Four(int first) => Vector256.Create(_values.Slice(first, 4));
+
+        public Vector128<double> Two(int first) => Vector128.Create(_values.Slice(first, 2));
+
+        public double One(int index) => _values[index];
+    }
+
+    private readonly struct CommonFactor(double value) : IFactor
+    {
+        public Vector256<double> Four(int first) => Vector256.Create(value);
+
+        public Vector128<double> Two(int first) => Vector128.Create(value);
+
+        public double One(int index) => value;
+    }
 }
