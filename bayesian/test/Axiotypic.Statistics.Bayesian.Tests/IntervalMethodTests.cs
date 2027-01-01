@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Serialization;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -83,13 +85,36 @@ public sealed class IntervalMethodTests
         model.Parameter("x", new Normal(0, 1));
         var plain = model.SamplePrior(9, 4, Token);
         var weighted = plain.Reweight(d => d["x"], smooth: false, cancellationToken: Token);
-        var table = new[] { plain.Quantities[0], weighted.Quantities[0] }.Summary(0.5, Token);
+        var (x, w) = (plain.Quantities[0], weighted.Quantities[0]);
+        var table = new[] { x, w }.Summary(0.5, Token);
         Assert.Equal([QuantileMethod.Linear, QuantileMethod.InvertedCdf], table.Select(row => row.QuantileMethod!.Value));
-        var note = Block(table).Notes[^1].ToString();
-        Assert.Contains("(Linear)", note, StringComparison.Ordinal);
-        Assert.Contains("(InvertedCdf)", note, StringComparison.Ordinal);
-        var methods = (Series<string>)table.ToDataFrame()["quantileMethod"]!;
-        Assert.Equal(["Linear", "InvertedCdf"], methods.ToArray());
+
+        // Every row has the name x, so the note needs the numbers.
+        CheckNote("row 2", x, w);
+        CheckNote("row 1", w, x);
+        CheckNote("rows 1 and 2", w, w, x);
+        CheckNote("rows 2 to 4", x, w, w, w);
+        CheckNote("rows 1, 3, 4 and 6 to 8", w, x, w, w, x, w, w, w);
+        var methods = (Series<NaValue<string>>)table.ToDataFrame()["quantileMethod"]!;
+        Assert.Equal(["Linear", "InvertedCdf"], methods.Select(method => method.Value));
+
+        static void CheckNote(string rows, params ElementDraws[] quantities) =>
+            Assert.Equal($"{LinearNote} In {rows}, counting from 1, each limit is instead the first draw where the cumulative " +
+                "weight reaches the percentile (InvertedCdf).", Block(quantities.Summary(0.5, Token)).Notes[^1].ToString());
+    }
+
+    [Theory]
+    [InlineData(SummaryInterval.Central, "Linear")]
+    [InlineData(SummaryInterval.Shortest, null)]
+    public void AFrameKeepsTheMeaningOfItsIntervalsThroughJson(SummaryInterval kind, string? method)
+    {
+        var frame = Variable([3, 10, 1, 2]).Summaries(new SummaryOptions(0.5, kind), Token).ToDataFrame();
+        var options = DataFrameJsonSharedOptions.SourceGenerated;
+        var copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(JsonSerializer.Serialize(frame, options), options)!;
+        Assert.Equal(0.5, copy.Column<double>("intervalLevel")[0]);
+        Assert.Equal(kind.ToString(), copy.Column<NaValue<string>>("intervalKind")[0].Value);
+        var read = copy.Column<NaValue<string>>("quantileMethod")[0];
+        Assert.Equal(method, read.HasValue ? read.Value : null);
     }
 
     [Fact]
@@ -99,7 +124,7 @@ public sealed class IntervalMethodTests
         Assert.Equal(0.5, row.IntervalLevel);
         Assert.Equal(SummaryInterval.Central, row.IntervalKind);
         Assert.Equal(QuantileMethod.Linear, row.QuantileMethod);
-        Assert.Contains("IntervalLevel = 0.5, IntervalKind = Central, QuantileMethod = Linear", row.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"IntervalLevel = {0.5}, IntervalKind = Central, QuantileMethod = Linear", row.ToString(), StringComparison.Ordinal);
 
         // A row made by hand does not guess.
         var own = new ElementSummary("x", 0, 1, -1, 1, 100, 1);
@@ -156,8 +181,9 @@ public sealed class IntervalMethodTests
 
         var frame = table.ToDataFrame();
         Assert.Equal(table.Options.Level, ((Series<double>)frame["intervalLevel"]!)[0]);
-        Assert.Equal(kind.ToString(), ((Series<string>)frame["intervalKind"]!)[0]);
-        Assert.Equal(method?.ToString(), ((Series<string>)frame["quantileMethod"]!)[0]);
+        Assert.Equal(kind.ToString(), ((Series<NaValue<string>>)frame["intervalKind"]!)[0].Value);
+        var text = ((Series<NaValue<string>>)frame["quantileMethod"]!)[0];
+        Assert.Equal(method?.ToString(), text.HasValue ? text.Value : null);
     }
 
     private static TableBlock Block(SummaryTable table) =>

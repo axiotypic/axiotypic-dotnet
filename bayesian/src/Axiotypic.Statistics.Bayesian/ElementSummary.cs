@@ -49,9 +49,9 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     /// <summary>Gets how the limits of a central interval were estimated from the draws.</summary>
     /// <remarks>
     /// <see cref="Axiotypic.Statistics.QuantileMethod.Linear"/> for ordinary draws and
-    /// <see cref="Axiotypic.Statistics.QuantileMethod.InvertedCdf"/> for weighted draws. Null for a shortest interval. Its
-    /// limits are two of the draws, chosen for the distance between them, so neither one estimates a given percentile.
-    /// Also null if the method is unknown.
+    /// <see cref="Axiotypic.Statistics.QuantileMethod.InvertedCdf"/> for draws that carry weights, even if the weights are
+    /// equal. Null for a shortest interval. Its limits are two of the draws, chosen for the distance between them, so neither
+    /// one estimates a given percentile. Also null if the method is unknown.
     /// </remarks>
     public QuantileMethod? QuantileMethod { get; init; }
 

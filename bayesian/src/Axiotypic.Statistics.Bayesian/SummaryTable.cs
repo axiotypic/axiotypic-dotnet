@@ -38,8 +38,9 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <remarks>
     /// Column names are the property names of <see cref="ElementSummary"/> with a lowercase first letter.
     /// Unavailable statistics are NaN. The last three columns say how the limits were chosen, in every row. The level is
-    /// a number, and the kind and the quantile method are text, such as <c>Central</c> and <c>Linear</c>. The quantile
-    /// method of a shortest interval is null, because none applies. Changes to the frame do not affect the table.
+    /// a number. The kind and the quantile method are text that can be missing, such as <c>Central</c> and <c>Linear</c>,
+    /// in columns of <see cref="NaValue{T}"/>. The quantile method of a shortest interval is missing, because none applies.
+    /// Changes to the frame do not affect the table.
     /// </remarks>
     public DataFrame ToDataFrame() =>
     [
@@ -62,9 +63,9 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     private Series<double> Column(string name, Converter<ElementSummary, double> value) =>
         Series.Create(Array.ConvertAll(_rows, value), name: name);
 
-    // A null string is a missing value in a frame, although the type of a series does not say so.
-    private Series<string> Text(string name, Converter<ElementSummary, string?> value) =>
-        Series.Create(Array.ConvertAll(_rows, row => value(row)!), name: name);
+    // A frame treats a null string as a value and refuses to write one as JSON, so text that can be missing needs NaValue.
+    private Series<NaValue<string>> Text(string name, Converter<ElementSummary, NaValue<string>> value) =>
+        Series.Create(Array.ConvertAll(_rows, value), name: name);
 
     /// <summary>Describes the rows as a table, with a dash for each unavailable statistic.</summary>
     /// <param name="options">The culture for the numbers.</param>
@@ -109,19 +110,49 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     }
 
     /// <summary>
-    /// Says in one sentence how the limits were estimated from the draws, or gives null if no quantile method applies or the
-    /// rows do not name one.
+    /// Says how the limits were estimated from the draws, or gives null if no quantile method applies or the rows do not name
+    /// one. If the rows use both methods, it gives the numbers of the rows that use InvertedCdf.
     /// </summary>
-    internal string? DescribeQuantiles() =>
-        (_rows.Any(row => row.QuantileMethod == QuantileMethod.Linear),
-            _rows.Any(row => row.QuantileMethod == QuantileMethod.InvertedCdf)) switch
+    internal string? DescribeQuantiles()
+    {
+        const string Linear = "Limits interpolate between sorted draws (Linear).";
+        const string Inverted = "the first draw where the cumulative weight reaches the percentile (InvertedCdf).";
+        int[] weighted = [.. Enumerable.Range(1, Count).Where(number => _rows[number - 1].QuantileMethod == QuantileMethod.InvertedCdf)];
+        if (_rows.Any(row => row.QuantileMethod == QuantileMethod.Linear))
         {
-            (true, true) => "Limits interpolate between sorted draws (Linear). Those of weighted draws are instead the first " +
-                "draw where the cumulative weight reaches the percentile (InvertedCdf).",
-            (true, false) => "Limits interpolate between sorted draws (Linear).",
-            (false, true) => "Each limit is the first draw where the cumulative weight reaches the percentile (InvertedCdf).",
-            _ => null,
-        };
+            return weighted.Length == 0 ? Linear
+                : $"{Linear} In {RowNumbers(weighted)}, counting from 1, each limit is instead {Inverted}";
+        }
+
+        return weighted.Length == 0 ? null : $"Each limit is {Inverted}";
+    }
+
+    // Writes 2, 4, 5, 6 as "rows 2 and 4 to 6". Names can repeat, so only a number identifies a row.
+    private static string RowNumbers(int[] numbers)
+    {
+        var parts = new List<string>();
+        for (var first = 0; first < numbers.Length;)
+        {
+            var last = first;
+            while (last + 1 < numbers.Length && numbers[last + 1] == numbers[last] + 1)
+            {
+                last++;
+            }
+
+            // Two neighbors read better as separate numbers than as a range.
+            if (last == first + 1)
+            {
+                last = first;
+            }
+
+            var start = numbers[first].ToString(CultureInfo.InvariantCulture);
+            parts.Add(last == first ? start : string.Create(CultureInfo.InvariantCulture, $"{start} to {numbers[last]}"));
+            first = last + 1;
+        }
+
+        return parts.Count == 1 ? (numbers.Length == 1 ? "row " : "rows ") + parts[0]
+            : $"rows {string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}";
+    }
 
     /// <summary>Writes the table from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>

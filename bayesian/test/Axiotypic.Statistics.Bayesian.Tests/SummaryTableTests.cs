@@ -133,8 +133,8 @@ public sealed class SummaryTableTests
 
         // No one said how the limits of this row were chosen.
         Assert.True(double.IsNaN(((Series<double>)frame["intervalLevel"]!)[0]));
-        Assert.Null(((Series<string>)frame["intervalKind"]!)[0]);
-        Assert.Null(((Series<string>)frame["quantileMethod"]!)[0]);
+        Assert.True(((Series<NaValue<string>>)frame["intervalKind"]!)[0].IsNa);
+        Assert.True(((Series<NaValue<string>>)frame["quantileMethod"]!)[0].IsNa);
         ((Series<double>)frame["mean"]!)[0] = 0;
         Assert.Equal(Math.PI, table[0].Mean);
     }

@@ -132,9 +132,12 @@ public sealed class BayesPlotsTests
             Describe(plain.Quantities, options), StringComparison.Ordinal);
         Assert.EndsWith("the central 50% credible interval. Each limit is the first draw where the cumulative weight reaches " +
             "the percentile (InvertedCdf).", Describe(weighted.Quantities, options), StringComparison.Ordinal);
-        var both = Describe([plain.Quantities[0], weighted.Quantities[0]], options);
-        Assert.Contains("(Linear)", both, StringComparison.Ordinal);
-        Assert.Contains("(InvertedCdf)", both, StringComparison.Ordinal);
+
+        // The labels are 1. x and 2. x in either order, so the description says which one has weights.
+        Assert.Contains("(Linear). In row 2, counting from 1, each limit is instead the first draw",
+            Describe([plain.Quantities[0], weighted.Quantities[0]], options), StringComparison.Ordinal);
+        Assert.Contains("(Linear). In row 1, counting from 1, each limit is instead the first draw",
+            Describe([weighted.Quantities[0], plain.Quantities[0]], options), StringComparison.Ordinal);
         Assert.EndsWith("the shortest 50% credible interval.",
             Describe(weighted.Quantities, new SummaryOptions(0.5, SummaryInterval.Shortest)), StringComparison.Ordinal);
 

@@ -113,8 +113,12 @@ For example, take the four draws 1, 2, 3 and 10 with equal weights. These are th
 | Central, `InvertedCdf` | 1 | 3 |
 | Shortest | 1 | 2 |
 
-The difference is largest with few draws or long tails. With thousands of draws of a continuous quantity, it is usually
-smaller than the simulation error.
+The two central intervals estimate the same percentiles. They differ most with few draws or long tails. With thousands of
+draws of a continuous quantity, the difference is usually smaller than the simulation error.
+
+A shortest interval can cover a different part of the distribution, and more draws do not close that gap. For example, as
+the number of draws from a `Beta(4, 1)` distribution grows, the central 50% interval approaches 0.707 to 0.931 and the
+shortest approaches 0.841 to 1.
 
 Each operation has its own default level. Only the two marked as fixed have no setting for it.
 
@@ -125,9 +129,11 @@ Each operation has its own default level. Only the two marked as fixed have no s
 | `PredictiveCheck.Intervals` | 90% | Central | `Linear`, or `InvertedCdf` for counts and weighted draws |
 | `BayesianLogit.Plan` | None, so you must give one | Central | `Linear` |
 | `StudyPrecision.Plan` | 95%, from `tail: 0.025` | Central | `Linear` |
-| [`PosteriorShapResult`][shap] `SummarizeBaseValue`, `SummarizePrediction` and `SummarizeContribution` | 95% | Central | `InvertedCdf`, even for equal weights |
-| The ranking that `PosteriorShapResult` prints | 95%, fixed | Central | `InvertedCdf`, even for equal weights |
+| [`PosteriorShapResult`][shap] `SummarizeBaseValue`, `SummarizePrediction` and `SummarizeContribution` | 95% | Central | `InvertedCdf`, with or without weights |
+| The ranking that `PosteriorShapResult` prints | 95%, fixed | Central | `InvertedCdf`, with or without weights |
 | The difference in [`LogisticResult.Summary`][causal] | 95%, fixed | Central | `Linear` |
+
+Weighted draws are those that carry weights, such as the result of `Reweight`, even if all the weights are equal.
 
 `BayesPlots.Compare` and `BayesPlots.ScoreDifferences` draw no credible intervals. The lines in `Compare` extend one
 standard error each way.
@@ -169,11 +175,11 @@ Each result says how its endpoints were chosen:
 | `CredibleInterval` | `Level` | `Kind` | `QuantileMethod` |
 | `PosteriorShapSummary` | `Level` | `IntervalKind` | `QuantileMethod` |
 
-`QuantileMethod` is null for a shortest interval. All three are null in an `ElementSummary` or a `CredibleInterval`
-that you create yourself, unless you set them. Printed tables, the ranking of SHAP contributions and the description of
-a forest plot name the level, the kind and any quantile method in words. An `EffectRow` holds the kind of a causal
-interval but not its level or quantile method, so keep the printed note with it or export the summary of the draws. The
-record of a planned study holds the level of its interval only.
+`QuantileMethod` is null for a shortest interval, and missing (`NA`) in a data frame. All three are null in an
+`ElementSummary` or a `CredibleInterval` that you create yourself, unless you set them. Printed tables, the ranking of
+SHAP contributions and the description of a forest plot name the level, the kind and any quantile method in words. An
+`EffectRow` holds the kind of a causal interval but not its level or quantile method, so keep the printed note with it
+or export the summary of the draws. The record of a planned study holds the level of its interval only.
 
 ## Name the elements in a summary
 
@@ -211,6 +217,7 @@ update. It prints a dash for each unavailable statistic.
 - `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
   R-hat. See [convergence and sampling precision](Convergence.md).
 - A note below a table of central intervals names the [quantile method](#compare-intervals-from-different-operations).
+  If only some of the rows come from weighted draws, it gives their numbers.
 
 The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
 an array, call `ToArray()` in C# or `Seq.toArray` in F#.
@@ -312,8 +319,8 @@ let average = south.Draws() |> Array.average
 This table shows the shortest contiguous interval covering at least 80% of the weight. The rows follow the order of
 the selection. `ToDataFrame()` copies every unrounded statistic, including the classic `rHat` and the effective sample
 size for the mean, into a new data frame. Unavailable values are `NaN`. The last three columns repeat the level, the
-kind and the quantile method in each row, so the limits keep their meaning in a file of their own. The quantile method
-is null here, because none applies to a shortest interval.
+kind and the quantile method in each row, so the limits keep their meaning in a file of their own. The kind and the
+method are columns of `NaValue<string>`. The method is missing here, because none applies to a shortest interval.
 
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.

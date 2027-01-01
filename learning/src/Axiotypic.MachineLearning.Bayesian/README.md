@@ -436,9 +436,10 @@ allows one step to the next larger floating-point number for rounding. If the up
 the upper endpoint is the largest value with positive weight.
 
 Each summary records its `Level`, `IntervalKind` and `QuantileMethod`. The default level is 95%, while a summary of the
-draws in `Axiotypic.Statistics.Bayesian` has a default of 90% and interpolates between draws of equal weight. To compare
-the two, pass the same level to both and expect small differences between the endpoints. For weighted draws both use the
-same rule. The ranking printed from the whole result always uses 95%. See [how the intervals compare][intervals].
+draws in `Axiotypic.Statistics.Bayesian` has a default of 90%. To compare the two, pass the same level to both. If the
+draws carry weights, even equal ones, both then use the same rule. If they carry none, the other summary interpolates
+between draws, and its endpoints can be far from these with few draws or long tails. The ranking printed from the whole
+result always uses 95%. See [how the intervals compare][intervals].
 
 Rounding matters at a boundary. At the default level of 0.95, `(1 − level) / 2` is slightly above 0.025 in
 double precision. With 1,000 equally weighted draws the lower endpoint is the 26th sorted value.

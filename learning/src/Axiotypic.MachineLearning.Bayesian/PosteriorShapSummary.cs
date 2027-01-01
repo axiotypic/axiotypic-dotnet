@@ -66,8 +66,8 @@ public sealed class PosteriorShapSummary
     /// (CDF) gives the fraction of weight at or below a value. Inverting it finds the first value that
     /// reaches a given fraction.</summary>
     /// <remarks>
-    /// A summary from <see cref="VariableDraws.Summary(int, double)"/> interpolates between draws of equal weight, so its
-    /// endpoints can differ at the same level. For weighted draws it uses the same rule as here.
+    /// A summary from <see cref="VariableDraws.Summary(int, double)"/> interpolates between draws that carry no weights, so its
+    /// endpoints can differ at the same level. For draws that carry weights, even equal ones, it uses the same rule as here.
     /// </remarks>
     public QuantileMethod QuantileMethod { get; } = QuantileMethod.InvertedCdf;
 
