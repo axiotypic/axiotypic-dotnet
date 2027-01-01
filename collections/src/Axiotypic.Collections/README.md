@@ -31,8 +31,9 @@ Console.WriteLine(view.Contains(42)); // True
 For the value collections in the table, `Equals` compares contents. In C#, `==` does the same when both operands have
 the declared collection type. If both operands are declared as `object`, `==` compares references.
 
-A `ValueSet<T>` never equals a `ReadOnlyValueSet<T>`. Two subclasses that inherit the same equality method can
-compare equal. For example, `ReadOnlyKeyedValueCollection<TKey, TValue>` compares values in order and ignores the keys.
+A `ValueSet<T>` never equals a `ReadOnlyValueSet<T>`. A subclass compares as its base class does, so an instance of
+either can equal one of the other. Two subclasses of `ReadOnlyKeyedValueCollection<TKey, TValue>` can be equal even if
+they give the same values different keys.
 
 Use `DictionaryEqualityComparer<TKey, TValue>.Default` to compare dictionaries of different types.
 
@@ -55,12 +56,124 @@ let same =
     DictionaryEqualityComparer<string, int>.Default.Equals(counts :> IReadOnlyDictionary<_, _>, saved) // true
 ```
 
-Dictionary equality uses the default equality of keys and values. For example, `"a"` and `"A"` are distinct even if
-lookups ignore case. Keep the contents of a value collection fixed while you use it as a dictionary key or a set item.
-Changing its contents can change its hash code.
+Three rules decide whether contents match:
+
+- **Lookup.** `ContainsKey`, `TryGetValue` and the `Contains` method of a set use the comparer of the collection.
+- **Equality.** `Equals`, `==` and `GetHashCode` of a dictionary use the default equality of keys and values. For
+  example, `"a"` and `"A"` are distinct even if lookups ignore case. Two sets must have equal comparers, and then their
+  items match by that comparer.
+- **`SetEquals`.** It uses the comparer of the set that you call it on and ignores the other one. `x.SetEquals(y)` and
+  `y.SetEquals(x)` can therefore differ.
+
+Keep the contents of a value collection fixed while you use it as a dictionary key or a set item. Changing its contents
+can change its hash code, and lookups then miss it. This also applies to an item inside a read-only collection, and to a
+list or set that a subclass passes with `noCopy: true` and still edits. The `==` of the mutable types `ValueCollection<T>`,
+`ValueSet<T>` and `ValueDictionary<TKey, TValue>` compares contents too. Use `ReferenceEquals` to ask whether two
+variables hold the same object.
 
 If collections are nested too deeply for the stack, or one contains itself, comparing, hashing or writing them can
 throw `InsufficientExecutionStackException`.
+
+### Compare by another rule
+
+You can derive from every value collection except `ValueCollection<T>` and `ValueDictionary<TKey, TValue>`, which are
+sealed. A subclass can add members, but it cannot override `Equals` or `GetHashCode`. Otherwise `x.Equals(y)` and
+`y.Equals(x)` could differ, or equal objects could have different hash codes. Do not implement `IEquatable<T>` again or
+declare another `==` in a subclass, because the compiler cannot stop that from causing the same faults.
+
+To compare by another rule, write an `IEqualityComparer<T>` and pass it to the dictionary, set or query that needs it.
+This one ignores the case of keys:
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+ReadOnlyValueDictionary<string, int> lower = new([new("a", 1)]);
+ReadOnlyValueDictionary<string, int> upper = new([new("A", 1)]);
+var comparer = new IgnoreKeyCase();
+Console.WriteLine(lower == upper);                // False
+Console.WriteLine(comparer.Equals(lower, upper)); // True
+var seen = new HashSet<ReadOnlyValueDictionary<string, int>>(comparer) { lower };
+Console.WriteLine(seen.Contains(upper));          // True
+
+sealed class IgnoreKeyCase : IEqualityComparer<ReadOnlyValueDictionary<string, int>>
+{
+    public bool Equals(ReadOnlyValueDictionary<string, int>? x, ReadOnlyValueDictionary<string, int>? y)
+        => ReferenceEquals(x, y) || (x is not null && y is not null && Entries(x).SequenceEqual(Entries(y)));
+
+    public int GetHashCode(ReadOnlyValueDictionary<string, int> obj)
+    {
+        var hash = new HashCode();
+        foreach (var entry in Entries(obj))
+        {
+            hash.Add(entry);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    // Sort the entries, because equal dictionaries can list them in different orders.
+    private static IEnumerable<(string Key, int Value)> Entries(ReadOnlyValueDictionary<string, int> source)
+        => source.Select(entry => (Key: entry.Key.ToUpperInvariant(), entry.Value))
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Value);
+}
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// Sort the entries, because equal dictionaries can list them in different orders.
+let entries (source: ReadOnlyValueDictionary<string, int>) =
+    source
+    |> Seq.map (fun entry -> struct (entry.Key.ToUpperInvariant(), entry.Value))
+    |> Seq.toArray
+    |> Array.sortWith (fun (struct (key1, value1)) (struct (key2, value2)) ->
+        match String.CompareOrdinal(key1, key2) with
+        | 0 -> compare value1 value2
+        | order -> order)
+
+let ignoreKeyCase =
+    { new IEqualityComparer<ReadOnlyValueDictionary<string, int>> with
+        member _.Equals(x, y) =
+            match x, y with
+            | NonNull x, NonNull y -> entries x = entries y
+            | Null, Null -> true
+            | _ -> false
+
+        member _.GetHashCode source =
+            let mutable hash = HashCode()
+
+            for entry in entries source do
+                hash.Add entry
+
+            hash.ToHashCode() }
+
+let lower = ReadOnlyValueDictionary<string, int>([ KeyValuePair("a", 1) ])
+let upper = ReadOnlyValueDictionary<string, int>([ KeyValuePair("A", 1) ])
+let same = ignoreKeyCase.Equals(lower, upper) // true
+let seen = HashSet([ lower ], ignoreKeyCase)
+let found = seen.Contains upper // true
+```
+
+### Migrate a subclass that overrides equality
+
+Earlier versions let a subclass override `Equals` and `GetHashCode`. Such a class no longer compiles, and one that was
+compiled against an earlier version fails to load.
+
+1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
+   base class needs no comparer.
+2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
+3. Replace each comparison that needs the old rule. The compiler does not find them. They still compile, and compare by
+   the rule of the base class.
+
+| Language | Old code | New code |
+| --- | --- | --- |
+| C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
+| C# | `x != y` | `!comparer.Equals(x, y)` |
+| F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
+| F# | `x <> y` | `not (comparer.Equals(x, y))` |
 
 ## Views and copies
 
