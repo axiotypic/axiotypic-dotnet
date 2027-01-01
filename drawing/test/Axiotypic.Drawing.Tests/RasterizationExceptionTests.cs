@@ -299,7 +299,7 @@ public class RasterizationExceptionTests
     private static Picture Flattened()
     {
         var inner = Page(page => page.FillRectangle(new(0, 0, 1, 1), Colors.Black));
-        var middle = Page(page => page.DrawPicture(inner, Affine2D.Scaling(1e-100), new(0, 0, 1, 1)));
-        return Page(page => page.DrawPicture(middle, Affine2D.Scaling(1e-100)));
+        var middle = Page(page => page.DrawPicture(inner, Affine2D.CreateScale(1e-100), new(0, 0, 1, 1)));
+        return Page(page => page.DrawPicture(middle, Affine2D.CreateScale(1e-100)));
     }
 }
