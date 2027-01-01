@@ -274,6 +274,16 @@ def test_the_groups_of_a_table_cannot_be_the_columns_of_a_design(path, name, ind
     assert_refused(file.write(path), "InvalidReference")
 
 
+def test_the_shares_of_several_groups_cannot_be_groups_themselves(path):
+    file = SavedFile("categories")
+    dimension = file.content["dimensions"][0]
+    groups = file.content["schemas"][0]["groups"][0]
+    groups["name"], groups["keys"] = dimension["name"], [1, 2, 3, 4, 5, 6]
+    del dimension["elementNames"], dimension["columnSchema"]
+    dimension["schema"] = 0
+    assert "has groups of its own" in assert_refused(file.write(path), "InvalidValue")
+
+
 @pytest.mark.parametrize("side", ["rowSchema", "columnSchema"])
 def test_an_ordinary_parameter_cannot_have_the_groups_of_a_table(path, side):
     file = SavedFile("limited")

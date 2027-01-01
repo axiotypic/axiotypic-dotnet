@@ -27,6 +27,7 @@ IProcessRunner runner = new ProcessRunner();
 
 var version = await runner.RunAsync(new ProcessCommand("git", ["--version"]));
 version.EnsureSuccess();
+version.EnsureCompleteOutput();
 Require(version.StandardOutput.StartsWith("git version ", StringComparison.Ordinal), "the version that git wrote");
 
 // Git removes the spaces at the end of each line, and the empty lines at the end of the text.

@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
+  - filename: 'bayesian/benchmarks/{FirstMass,TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -79,6 +79,7 @@ words:
   - arandiga
   - arctan
   - arev
+  - Argb
   - Aràndiga
   - ascontiguousarray
   - asymptotics
@@ -132,6 +133,7 @@ words:
   - Bowker's
   - brentq
   - Breslow
+  - bridgestan
   - brms
   - Brodlie
   - broyden
@@ -169,6 +171,7 @@ words:
   - configfile
   - congruential
   - conlim
+  - Consolas
   - corrcoef
   - Correia
   - Correll
@@ -186,6 +189,7 @@ words:
   - cutoff
   - cval
   - CVODE
+  - cxxflags
   - DACFX
   - DACPAC
   - DACPACs
@@ -301,6 +305,7 @@ words:
   - Garbow
   - gdef
   - gelman
+  - gelsd
   - gelss
   - gelsy
   - gemv
@@ -323,6 +328,7 @@ words:
   - gonnet
   - Gosset
   - gough
+  - gpgsign
   - gpos
   - größe
   - gsub
@@ -495,6 +501,8 @@ words:
   - LXXVI
   - Maathuis
   - Machado
+  - machdep
+  - mapfile
   - mackinnon
   - majumdar
   - Makransky
@@ -513,6 +521,7 @@ words:
   - Mathtext
   - matérn
   - mavro
+  - maxcor
   - maxfev
   - Mayol
   - maxclust
@@ -531,6 +540,8 @@ words:
   - mgcv
   - Michaelis
   - michelso
+  - microliter
+  - microliters
   - Milnes
   - minibatch
   - minibatches
@@ -571,6 +582,7 @@ words:
   - Nesterov
   - netcore
   - netmc
+  - netsdk
   - netstandard
   - neumaier
   - newbyteorder
@@ -635,6 +647,7 @@ words:
   - Olsson
   - Olver
   - oneill
+  - OPENBLAS
   - opset
   - opsets
   - optout
@@ -690,6 +703,7 @@ words:
   - printfn
   - proba
   - probit
+  - propto
   - protan
   - Pryce
   - pscustomobject
@@ -741,6 +755,7 @@ words:
   - rescored
   - restext
   - resumable
+  - retstep
   - resvg
   - reweight
   - reweighted
@@ -777,6 +792,7 @@ words:
   - rvalue
   - Schipf
   - Schucany
+  - segoeui
   - Silvapulle
   - sivula
   - Skaug
@@ -888,6 +904,7 @@ words:
   - tukey
   - uharfbuzz
   - uncentered
+  - unconstrain
   - underflowed
   - underflows
   - undrawn
@@ -915,6 +932,7 @@ words:
   - Vankelecom
   - vanzee
   - varepsilon
+  - VECLIB
   - vectorizer
   - vehtari
   - Verbeek

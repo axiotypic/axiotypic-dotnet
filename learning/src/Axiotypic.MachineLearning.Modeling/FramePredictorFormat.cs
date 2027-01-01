@@ -1,13 +1,14 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>One preparation step per schema input, then a ridge or logistic model on the encoded columns.</summary>
+/// <summary>One preparation step per schema input, then a model of the encoded columns.</summary>
 internal static class FramePredictorFormat
 {
     private const string MeanFill = "imputeMean";
@@ -18,10 +19,14 @@ internal static class FramePredictorFormat
     private const int BranchVersion = 1;
     private const int PipelineVersion = 2;
 
-    // Version 2 of both formats added median filling and scaling by the range and the interquartile range.
+    // Version 2 of these two formats added median filling and scaling by the range and the interquartile range.
     private static readonly SavedFormat s_ridge = new("axiotypic.frame-ridge", 2,
         SavedElementType.Float64, SavedElementType.Int64, SavedElementType.Int32, SavedElementType.UInt8);
     private static readonly SavedFormat s_logistic = new("axiotypic.frame-logistic", 2, SavedElementType.Float64);
+
+    // Version 1 of this format has them from the start.
+    private static readonly SavedFormat s_multinomial = new("axiotypic.frame-multinomial-logistic", 1,
+        SavedElementType.Float64);
 
     public static void Save(Stream destination, FittedFrameRidge fitted, SavedFileLimits limits) =>
         Save(destination, limits, s_ridge, fitted.Encoder, fitted.TrainingData, null, writer =>
@@ -32,11 +37,16 @@ internal static class FramePredictorFormat
 
     // A threshold search can replace the rule of the fitted model.
     public static void Save(Stream destination, FittedFrameLogistic fitted, SavedFileLimits limits, LabelRule rule) =>
-        Save(destination, limits, s_logistic, fitted.Encoder, fitted.TrainingData, rule,
-            writer => BinaryClassifierFormat.Write(writer, fitted.Model));
+        Save(destination, limits, s_logistic, fitted.Encoder, fitted.TrainingData,
+            json => BinaryClassifierFormat.Write(json, rule), writer => BinaryClassifierFormat.Write(writer, fitted.Model));
+
+    public static void Save(Stream destination, FittedFrameMultinomialLogistic fitted, SavedFileLimits limits) =>
+        Save(destination, limits, s_multinomial, fitted.Encoder, fitted.TrainingData,
+            json => MulticlassClassifierFormat.Write(json, fitted.Classes),
+            writer => MulticlassClassifierFormat.Write(writer, fitted.Model));
 
     private static void Save(Stream destination, SavedFileLimits limits, SavedFormat format, FittedFeaturePlan encoder,
-        SavedTrainingData trainingData, LabelRule? rule, Action<StepWriter> writeModel)
+        SavedTrainingData trainingData, Action<Utf8JsonWriter>? writeLabels, Action<StepWriter> writeModel)
     {
         ArgumentNullException.ThrowIfNull(destination);
         var schema = new ModelSchema(encoder.Schema);
@@ -59,10 +69,7 @@ internal static class FramePredictorFormat
             json.WriteNumber("pipelineVersion", PipelineVersion);
             json.WritePropertyName("schema");
             SchemaFormat.Write(json, schema);
-            if (rule is not null)
-            {
-                BinaryClassifierFormat.Write(json, rule);
-            }
+            writeLabels?.Invoke(json);
         }, steps);
     }
 
@@ -130,20 +137,29 @@ internal static class FramePredictorFormat
     {
         var file = SavedFile.Read(source, s_logistic, limits);
         PipelineFormat.CheckTrainingData(file, SavedTrainingData.None);
-        var (encoder, step) = ReadEncoder(file, s_logistic, limits, BinaryClassifierFormat.LogisticKind);
+        var (encoder, step) = ReadEncoder(file, s_logistic, limits, BinaryClassifierFormat.LogisticKind, "labelRule");
         var rule = BinaryClassifierFormat.ReadLabelRule(file.Content.Required("labelRule"));
         var model = BinaryClassifierFormat.ReadLogistic(file, step, encoder.Schema.ColumnCount, rule);
         return new FittedFrameLogistic(encoder, model);
     }
 
-    private static (FittedFeaturePlan Encoder, SavedField Model) ReadEncoder(SavedFile file, SavedFormat format,
-        SavedFileLimits limits, string modelKind)
+    public static FittedFrameMultinomialLogistic LoadMultinomialLogistic(Stream source, SavedFileLimits limits)
     {
-        var version = format.Check(file.Content);
+        var file = SavedFile.Read(source, s_multinomial, limits);
+        PipelineFormat.CheckTrainingData(file, SavedTrainingData.None);
+        var (encoder, step) = ReadEncoder(file, s_multinomial, limits,
+            MulticlassClassifierFormat.MultinomialLogisticKind, "classes", "tieRule");
+        var classes = MulticlassClassifierFormat.ReadClasses(file.Content);
+        var model = MulticlassClassifierFormat.ReadMultinomialLogistic(file, step, encoder.Schema.ColumnCount, classes);
+        return new FittedFrameMultinomialLogistic(encoder, model);
+    }
+
+    private static (FittedFeaturePlan Encoder, SavedField Model) ReadEncoder(SavedFile file, SavedFormat format,
+        SavedFileLimits limits, string modelKind, params ReadOnlySpan<string> labelFields)
+    {
+        var hasEveryRule = format == s_multinomial || format.Check(file.Content) >= 2;
         CheckVersion(file.Content.Required("pipelineVersion"), PipelineVersion);
-        var (width, steps) = modelKind == BinaryClassifierFormat.LogisticKind
-            ? PipelineFormat.ReadStart(file.Content, "pipelineVersion", "schema", "labelRule")
-            : PipelineFormat.ReadStart(file.Content, "pipelineVersion", "schema");
+        var (width, steps) = PipelineFormat.ReadStart(file.Content, ["pipelineVersion", "schema", .. labelFields]);
         if (width > limits.MaxColumns)
         {
             throw SavedFileError.Load(SavedFileError.LimitExceeded, "The predictor has too many columns.");
@@ -180,7 +196,7 @@ internal static class FramePredictorFormat
                 throw step.Invalid("the matching input and term in schema order");
             }
 
-            features[i] = ReadFeature(file, step, input, version);
+            features[i] = ReadFeature(file, step, input, hasEveryRule);
             // Only doubles and text keys reach here. Their labels are independent of culture. Check the
             // length first so a file with many short labels cannot repeat one long input name in memory.
             for (var j = 0; j < term.ColumnIndices.Count; j++)
@@ -199,14 +215,15 @@ internal static class FramePredictorFormat
         return (new FittedFeaturePlan(design, features), model);
     }
 
-    private static FittedFeature ReadFeature(SavedFile file, SavedField step, DesignInput input, int version)
+    private static FittedFeature ReadFeature(SavedFile file, SavedField step, DesignInput input,
+        bool hasEveryRule)
     {
         var kind = PipelineFormat.KindOf(step);
         switch (kind)
         {
             case MeanFill:
-            case MedianFill when version >= 2:
-                return ReadNumericFeature(file, step, input, kind == MedianFill, version);
+            case MedianFill when hasEveryRule:
+                return ReadNumericFeature(file, step, input, kind == MedianFill, hasEveryRule);
             case Treatment:
                 step.CheckObject("input", "version", "kind", "unknownLast");
                 if (input is not CategoricalInput<string> { Kind: CodingKind.Treatment } category
@@ -229,7 +246,7 @@ internal static class FramePredictorFormat
     }
 
     private static FittedNumericFeature ReadNumericFeature(SavedFile file, SavedField step, DesignInput input,
-        bool fillsWithMedian, int version)
+        bool fillsWithMedian, bool hasEveryRule)
     {
         step.CheckObject("input", "version", "kind", "fill", "scaler");
         if (input is not ContinuousInput<double> { Center: 0, Divisor: 1 })
@@ -272,11 +289,11 @@ internal static class FramePredictorFormat
                 case PipelineFormat.StandardizerKind:
                     return new FittedNumericFeature(source, fillsWithMedian, replacement, NumericScaling.Standardize,
                         PipelineFormat.ReadStandardizer(file, saved, 1));
-                case RangeScaler when version >= 2:
+                case RangeScaler when hasEveryRule:
                     saved.CheckObject("kind", "center", "scale");
                     return new FittedNumericFeature(source, fillsWithMedian, replacement, NumericScaling.Range,
                         new FittedStandardizer([Number("center")], [Positive("scale")], null, null));
-                case InterquartileRangeScaler when version >= 2:
+                case InterquartileRangeScaler when hasEveryRule:
                     saved.CheckObject("kind", "center", "scale", "centerRemainder", "multiplier");
                     return new FittedNumericFeature(source, fillsWithMedian, replacement, NumericScaling.InterquartileRange,
                         new FittedStandardizer([Number("center")], [Positive("scale")],

@@ -2,6 +2,8 @@
   <PropertyGroup>
     <!-- xUnit limits concurrency through the synchronization context, so keep it in the sample tests. -->
     <NoWarn>$(NoWarn);CA2007</NoWarn>
+    <!-- Only publishing a C# program analyzes its code. CI turns this on when another build analyzes the libraries. -->
+    <AnalyzeSamples Condition=" '$(AnalyzeSamples)' == '' ">$(RunAnalyzers)</AnalyzeSamples>
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Axiotypic.Testing" />
@@ -28,7 +30,8 @@
              Properties="$(FromRelease);RunAnalyzers=false" />
     <MSBuild Projects="@(SampleLibrary)" Targets="Publish"
              Properties="$(FromRelease);NoBuild=true;PublishDir=$(TargetDir)programs/samples/bin/" />
-    <!-- The CLI reads file-based apps. Publish for the same runtime as dotnet run. -->
-    <Exec Command='dotnet publish "%(Sample.RelativeDir)%(Sample.Filename).cs" -c Release -p:PublishAot=false -p:RunAnalyzers=$(RunAnalyzers) -o "$(TargetDir)programs/samples/%(Sample.Filename)"' />
+    <!-- The CLI reads file-based apps. Publish for the same runtime as dotnet run. The libraries are already built, so do
+         not build them again. The sample tests of other families can run at the same time and use the same files. -->
+    <Exec Command='dotnet publish "%(Sample.RelativeDir)%(Sample.Filename).cs" -c Release -p:PublishAot=false -p:BuildProjectReferences=false -p:RunAnalyzers=$(AnalyzeSamples) -o "$(TargetDir)programs/samples/%(Sample.Filename)"' />
   </Target>
 </Project>

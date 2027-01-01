@@ -27,6 +27,7 @@ public sealed class ProcessLinesTests
         Assert.Equal(["two", "three"], lines.Where(line => line.StandardError).Select(line => line.Content));
         Assert.Equal(5, result.ExitCode);
         Assert.False(result.IsOutputIncomplete);
+        result.EnsureCompleteOutput();
         // It has nowhere to keep output, and so none to report.
         Assert.IsType<ProcessResult>(result);
         Assert.Equal($"{TestProgram.FullPath} failed with exit code 5.", Assert.Throws<ProcessFailedException>(result.EnsureSuccess).Message);
@@ -443,6 +444,7 @@ public sealed class ProcessLinesTests
 
         Assert.Equal(0, exception.Result.ExitCode);
         Assert.True(exception.Result.IsOutputIncomplete);
+        Assert.Throws<ProcessOutputIncompleteException>(exception.Result.EnsureCompleteOutput);
         Assert.False(exception.Result.IsStopIncomplete);
     }
 

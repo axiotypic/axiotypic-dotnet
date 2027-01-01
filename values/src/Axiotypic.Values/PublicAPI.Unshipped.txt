@@ -54,3 +54,24 @@ static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Unit
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
+Axiotypic.Values.Units.Length.GetValueIn(Axiotypic.Values.Units.UnitOfLength! unit) -> double
+Axiotypic.Values.Units.Mass.GetValueIn(Axiotypic.Values.Units.UnitOfMass! unit) -> double
+Axiotypic.Values.Units.Volume.GetValueIn(Axiotypic.Values.Units.UnitOfVolume! unit) -> double
+static Axiotypic.Values.Units.Length.From(double amount, Axiotypic.Values.Units.UnitOfLength! unit) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.FromKilometers(double km) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Mass.From(double amount, Axiotypic.Values.Units.UnitOfMass! unit) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.FromMilligrams(double mg) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.FromOunces(double oz) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.FromPounds(double lb) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Volume.From(double amount, Axiotypic.Values.Units.UnitOfVolume! unit) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromCubicCentimeters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromCubicMeters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromCubicMillimeters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromLiters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromMicroliters(double amount) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.FromMilliliters(double amount) -> Axiotypic.Values.Units.Volume
+*REMOVED*Axiotypic.Values.ValueExtensions
+*REMOVED*static Axiotypic.Values.ValueCollectionExtensions.Count<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> int
+*REMOVED*static Axiotypic.Values.ValueCollectionExtensions.ToPrimitiveArray<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> T[]!
+*REMOVED*static Axiotypic.Values.ValueCollectionExtensions.ToPrimitiveList<TValue, T>(this System.Collections.Generic.IEnumerable<TValue>! collection) -> System.Collections.Generic.List<T>!
+*REMOVED*static Axiotypic.Values.ValueExtensions.CastToValue<TValue, T>(this T value) -> TValue

@@ -81,7 +81,7 @@ public sealed class ProcessRunner : IProcessRunner
         var isRead = reading.IsCompletedSuccessfully;
         if (isRead)
         {
-            await program.Process.WaitForExitAsync(limit.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await program.WaitForEndAsync(limit.Token).ConfigureAwait(false);
         }
 
         var isEnded = isRead && program.Process.HasExited;

@@ -20,6 +20,12 @@ internal sealed record TextTable
 
     public StyledText[] Notes { get; init; } = [];
 
+    /// <summary>
+    /// Makes the note about rounding for a table that keeps so many columns from the start and so many from the end. It gives
+    /// <see langword="null"/> if none of those lost digits.
+    /// </summary>
+    public Func<int, int, StyledText?>? RoundedNote { get; init; }
+
     /// <summary>What to show in place of the columns when there are no rows.</summary>
     public StyledText? EmptyMessage { get; init; }
 

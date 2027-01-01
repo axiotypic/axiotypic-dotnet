@@ -17,13 +17,17 @@ public interface IProcessRunner
     string? Find(string program);
 
     /// <summary>Runs a program and keeps what it writes as lines.</summary>
-    /// <remarks>
-    /// The result holds every line, even if <see cref="ProcessCommand.OnLine"/> has dealt with it. If the output may not fit
-    /// in memory, use <see cref="RunForEachLineAsync"/>.
-    /// </remarks>
     /// <param name="command">What to run, and how.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
-    /// <returns>The exit code and the lines. A nonzero exit code is a result, not an exception.</returns>
+    /// <returns>The exit code and the lines. A nonzero exit code is a result, not an exception. The result holds every line,
+    /// even if <see cref="ProcessCommand.OnLine"/> has dealt with it. If the output may not fit in memory, use
+    /// <see cref="RunForEachLineAsync"/>.</returns>
+    /// <remarks>
+    /// If the program had already ended with the exit code 0 when a timeout or a cancellation stopped the run, the run returns
+    /// a result that may lack some of the output. <see cref="ProcessResult.EnsureSuccess"/> checks only the exit code. Call
+    /// <see cref="ProcessResult.EnsureCompleteOutput"/> too before you rely on the output. Neither checks
+    /// <see cref="ProcessResult.IsStopIncomplete"/>.
+    /// </remarks>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
     /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
     /// <exception cref="ProcessTimeoutException">The run took longer than <see cref="ProcessCommand.Timeout"/>. The exception
@@ -74,7 +78,7 @@ public interface IProcessRunner
     /// <param name="onLine">Gets each line, and a token that says when to give up. See the remarks.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code, once <paramref name="onLine"/> has dealt with every line. A nonzero exit code is a result, not an
-    /// exception. The result has none of the output.</returns>
+    /// exception. The result has none of the output, and <see cref="ProcessResult.EnsureCompleteOutput"/> never throws for it.</returns>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
     /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
     /// <exception cref="ProcessTimeoutException">The run took longer than <see cref="ProcessCommand.Timeout"/>. If lines are
@@ -95,7 +99,8 @@ public interface IProcessRunner
     /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a
     /// <see cref="ProcessCommand.Redact"/>, which work on lines.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
-    /// <returns>The exit code and the bytes.</returns>
+    /// <returns>The exit code and the bytes. A nonzero exit code is a result, not an exception.</returns>
+    /// <inheritdoc cref="RunAsync" path="/remarks"/>
     /// <inheritdoc cref="RunAsync" path="/exception"/>
     /// <exception cref="ArgumentException"><paramref name="command"/> has a function that works on lines.</exception>
     Task<ProcessBytesResult> RunForBytesAsync(ProcessCommand command, CancellationToken cancellationToken = default);
@@ -105,7 +110,8 @@ public interface IProcessRunner
     /// <see cref="ProcessCommand.Redact"/>, because nothing reads the output.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. On Linux and macOS, it cannot reach a program
     /// whose parent has ended.</param>
-    /// <returns>The exit code.</returns>
+    /// <returns>The exit code. The result has no output, so <see cref="ProcessResult.EnsureCompleteOutput"/> never throws for
+    /// it.</returns>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
     /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
     /// <exception cref="ProcessTimeoutException">The program ran for longer than

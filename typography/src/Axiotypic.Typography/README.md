@@ -75,12 +75,12 @@ To show the font's box in place of such text, set `UnsupportedText` to `Unsuppor
 each range that it replaced in `Diagnostics`. A line break, an unusable size, an unsupported language, feature or
 layout rule, a damaged font or a work limit still stops layout.
 
-Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tries a whole cluster at a time.
-For example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a
-format 14 character map wins over a face with just the base. Layout checks the original pair before normalizing
-the base. It chooses a face before shaping. If a subsequent font rule produces a missing glyph, layout reports it
-without trying more faces. A renderer must skip slots with `IsHidden` set.
-Pass a cancellation token to `TextLayout.SingleLine` to cancel before layout or between clusters.
+Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tries a whole cluster at a time. For
+example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a format 14
+character map wins over a face with just the base. Layout checks the original pair before normalizing the base. It
+chooses a face before shaping. If a subsequent font rule produces a missing glyph, layout reports it without trying more
+faces. A renderer must skip slots with `IsHidden` set. Pass a cancellation token to `TextLayout.SingleLine` or
+`TextLayout.TrySingleLine` to cancel before layout or between clusters. Both then throw an `OperationCanceledException`.
 
 ### Language and font features
 
@@ -97,36 +97,53 @@ standard ligatures. Layout reports `UnsupportedFeature` if a face lacks a featur
 Load the font once and keep it. Any number of threads can use it at the same time.
 
 ```csharp
+using System.Text;
 using Axiotypic.Typography;
 
 using var stream = File.OpenRead("NotoSans-Regular.ttf");
 var face = FontFace.Load(stream); // It copies the font, so you can close the stream.
 
-// Print the outline of glyph 36, an A, at a size of 12.
-var scale = 12.0 / face.UnitsPerEm;
-foreach (var segment in face.GetOutline(36).Segments)
+// Print the outline of an A at a size of 12.
+if (face.TryGetGlyphId(new Rune('A'), out var glyphId))
 {
-    Console.WriteLine($"{segment.Kind} {segment.X * scale} {segment.Y * scale}");
+    var scale = 12.0 / face.UnitsPerEm;
+    foreach (var segment in face.GetOutline(glyphId).Segments)
+    {
+        Console.WriteLine($"{segment.Kind} {segment.X * scale} {segment.Y * scale}");
+    }
 }
 ```
 
 ```fsharp
 open Axiotypic.Typography
 open System.IO
+open System.Text
 
 let face =
     use stream = File.OpenRead "NotoSans-Regular.ttf"
     FontFace.Load stream // It copies the font, so you can close the stream.
 
-// Print the outline of glyph 36, an A, at a size of 12.
-let scale = 12. / float face.UnitsPerEm
+// Print the outline of an A at a size of 12.
+match face.TryGetGlyphId(Rune 'A') with
+| true, glyphId ->
+    let scale = 12. / float face.UnitsPerEm
 
-for segment in face.GetOutline(36).Segments do
-    printfn $"{segment.Kind} {segment.X * scale} {segment.Y * scale}"
+    for segment in face.GetOutline(glyphId).Segments do
+        printfn $"{segment.Kind} {segment.X * scale} {segment.Y * scale}"
+| _ -> printfn "The font has no A."
 ```
 
-A glyph ID is the position of a glyph in one font. An outline is in font units, with y pointing up. Fill it with the
+A glyph ID is the position of a glyph in one font, from zero to `GlyphCount - 1`. `GetOutline` throws an
+`ArgumentOutOfRangeException` for any other number. An outline is in font units, with y pointing up. Fill it with the
 nonzero rule.
+
+`TryGetGlyphId` looks up one Unicode scalar value in the character map of one face. It takes a `Rune`, so a symbol above
+U+FFFF, such as `𝒩`, works like a letter. If the map has no glyph for the character, it returns `false` and sets the
+ID to zero. Glyph zero is a real glyph, the one that the font shows for a missing character.
+
+Use it to inspect a font, not to set text. It does not shape text, form ligatures, apply variation sequences, check that
+layout supports the script or try a fallback face. `TextLayout` does those. To draw a line, use the glyph IDs and the
+`Face` of each run.
 
 ## Which fonts it reads
 
@@ -137,6 +154,9 @@ refuses collections, web fonts (WOFF and WOFF2), variable fonts, color fonts and
 test and a message describing the problem. `Load` checks the directory, metrics and main character map.
 Layout reads the shaping tables on first use. Individual variation mappings, lookup rules and glyph outlines
 are checked as needed, so a damaged font can load and then fail during layout or `GetOutline`.
+
+`Load` throws an `ArgumentException` for a stream whose `CanRead` is false, such as a closed or write-only one. An error
+from reading the stream, such as an `IOException`, reaches you unchanged.
 
 When a composite aligns components by point number, an outline or phantom point of the new component must meet
 an outline point of an earlier component.

@@ -71,8 +71,7 @@ internal static class ItemCurveCheck
 
         // The items share the derivative for the common discrimination, which the fit brought to 0.
         var shared = fit.Model == ItemModel.Rasch ? results.Sum(result => result.Information[4]) : double.NaN;
-        var shares = JointInformation.FindShares(answers, fit.Model == ItemModel.Rasch,
-            [.. results.Select(result => result.LongInformation)], workers, cancellationToken);
+        var shares = JointInformation.FindShares(answers, fit.Model == ItemModel.Rasch, workers, cancellationToken);
         var checks = new ItemCheck[results.Length];
         for (var item = 0; item < checks.Length; item++)
         {
@@ -100,7 +99,7 @@ internal static class ItemCurveCheck
             Array.Fill(information, double.NaN);
         }
 
-        return new Result(model.Derivatives[1], model.Derivatives[2], information, slopeBefore, model.LongInformation, gap, levels,
+        return new Result(model.Derivatives[1], model.Derivatives[2], information, slopeBefore, gap, levels,
             isTooSteep);
     }
 
@@ -176,10 +175,9 @@ internal static class ItemCurveCheck
     /// The variances and covariances of the derivatives, after the part that the intercept explains.
     /// </param>
     /// <param name="SlopeBefore">The variance of <paramref name="First"/> before that.</param>
-    /// <param name="LongInformation">The part of the variances from people with many answers, with nothing taken out.</param>
     /// <param name="Gap">The typical distance between the curve of the model and the best one.</param>
     /// <param name="Levels">The shares by range of ability.</param>
     /// <param name="IsTooSteep">Whether the best curve needs nodes closer together, so that the gap and the shares are NaN.</param>
-    private sealed record Result(double First, double Second, double[] Information, double SlopeBefore, double[] LongInformation,
-        double Gap, ImmutableArray<ItemCheckLevel> Levels, bool IsTooSteep);
+    private sealed record Result(double First, double Second, double[] Information, double SlopeBefore, double Gap,
+        ImmutableArray<ItemCheckLevel> Levels, bool IsTooSteep);
 }

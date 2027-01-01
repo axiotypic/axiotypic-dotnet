@@ -21,7 +21,8 @@ namespace Axiotypic.CommandLine;
 /// <para>
 /// After a cancellation, an error writer that blocks cannot hold up the result. The last message has one second to be
 /// written once the command has ended or <see cref="CancellationTimeout"/> has passed. The run then returns without it and
-/// starts no other write. A write that the writer has already begun cannot be stopped, so it can still end after the run.
+/// starts no other write. The second begins when the runner's thread for its messages runs, so a busy computer does not
+/// lose the message. A write that the writer has already begun cannot be stopped, so it can still end after the run.
 /// Without a cancellation the run waits for the writer.
 /// </para>
 /// <para>
@@ -120,6 +121,9 @@ public sealed class CommandLineRunner
 
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    /// <summary>Starts the thread that writes the runner's own messages after a cancellation.</summary>
+    internal Action<Thread> StartThread { get; init; } = static thread => thread.UnsafeStart();
+
     /// <summary>
     /// Whether an argument such as <c>@file</c> stands for the arguments in that file. The default is
     /// <see langword="false"/>, so an argument that starts with <c>@</c> stays as it is.
@@ -158,7 +162,47 @@ public sealed class CommandLineRunner
     /// action. If it is canceled before the run, the arguments are not read either.
     /// </param>
     /// <returns>The exit code.</returns>
-    public async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
+    public Task<int> RunAsync(IReadOnlyList<string> args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default) =>
+        RunCoreAsync(args, null, output, error, cancellationToken);
+
+    /// <summary>Runs a command line with a reader that answers its questions, and writes to the writers that it is given.</summary>
+    /// <remarks>
+    /// <para>
+    /// The reader tells <see cref="Confirmation"/> that someone can answer. It then asks, whatever the writers are and even
+    /// if the console is redirected. Each question takes one line, and the end of the input means no. A test can pass a
+    /// <see cref="StringReader"/>. <see cref="Console.In"/> is the exception: the command asks only if standard input and
+    /// standard error are both a terminal, as without a reader. Set <see cref="Console.InputEncoding"/> before you get that
+    /// reader, because setting it makes .NET replace <see cref="Console.In"/>.
+    /// </para>
+    /// <para>
+    /// The runner does not dispose the reader. After a cancellation a read can still be in progress when the run returns. Do
+    /// not use the reader again then.
+    /// </para>
+    /// </remarks>
+    /// <param name="args">The arguments, as <c>Main</c> gets them.</param>
+    /// <param name="input">Gives the user's answers. A command that reads <see cref="Console.In"/> itself does not get it.</param>
+    /// <param name="output">Gets what the command writes as its output.</param>
+    /// <param name="error">Gets the errors and the questions.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the command, as Ctrl+C does. It also cancels an asynchronous action of an option that runs before the command.
+    /// The command does not start if the token is canceled before the run, while the arguments are read or during such an
+    /// action. If it is canceled before the run, the arguments are not read either.
+    /// </param>
+    /// <returns>The exit code.</returns>
+#pragma warning disable RS0026 // The required reader comes before the writers, so no call without it can select this one.
+    public async Task<int> RunAsync(IReadOnlyList<string> args, TextReader input, TextWriter output, TextWriter error,
+        CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        // A host that passes on Console.In has not said that anyone is there, so a pipe must not give consent. Decide before
+        // any code of the command runs, because Console.In is another reader once the command sets Console.InputEncoding.
+        var answers = ReferenceEquals(input, Console.In) ? null : input;
+        return await RunCoreAsync(args, answers, output, error, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int> RunCoreAsync(IReadOnlyList<string> args, TextReader? input, TextWriter output, TextWriter error,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -169,11 +213,13 @@ public sealed class CommandLineRunner
         {
             Output = ReferenceEquals(output, error) ? errors : output,
             RawError = errors,
+            Input = input,
             EnableDefaultExceptionHandler = false,
             // It then handles signals. The time limit is the one below, so that System.CommandLine never gives a code of its own.
             ProcessTerminationTimeout = Timeout.InfiniteTimeSpan,
             CancellationTimeout = CancellationTimeout,
             Clock = Clock,
+            StartThread = StartThread,
             CallerToken = cancellationToken,
         };
         ParseResult? parsed = null;
