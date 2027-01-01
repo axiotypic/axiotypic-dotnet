@@ -148,6 +148,33 @@ public sealed class PopulationEstimateTests
         static PopulationCell Cell(double t, int count) => new(Profile.Empty.With("t", t).With("z", 1d), count);
     }
 
+    [Theory]
+    [InlineData(PopulationPrediction.ExpectedSuccesses, 2)]
+    [InlineData(PopulationPrediction.ExpectedSuccesses, 1, 1)]
+    [InlineData(PopulationPrediction.ProbabilityPerTrial, 2)]
+    [InlineData(PopulationPrediction.ProbabilityPerTrial, 1, 1)]
+    public void TermsTooSmallForADoubleStillCancel(PopulationPrediction prediction, params int[] split)
+    {
+        // The slope of t is zero and the log odds are log(4) per unit of z, so at z = -160 the probability is 4^-160. The terms
+        // for t are then a few times the smallest double. They cancel, but rounding each one can leave a difference that the
+        // large error of the slope, near 1e300, would magnify. The derivatives for z remain.
+        DataFrame frame =
+        [
+            Series.Create(["a", "b"], name: "cell"),
+            Series.Create([1e-300, 0d], name: "t"),
+            Series.Create([0d, 1d], name: "z"),
+            Series.Create([5, 8], name: "successes"),
+            Series.Create([10, 10], name: "trials"),
+        ];
+        var result = Estimate(Formula.Continuous<double>("t") + Formula.Continuous<double>("z"), frame, ["t", "z"],
+            [Cell(1.5e-227, 2), .. split.Select(count => Cell(-1.5e-227, count))], prediction);
+        var successes = (prediction == PopulationPrediction.ExpectedSuccesses ? 4 : 1) * Math.ScaleB(1, -320);
+        Assert.Equal(1, result.Estimate / successes, 1e-7);
+        Assert.Equal(1, result.StandardError / (successes * 160 * Math.Sqrt(1 / 1.6)), 1e-7);
+
+        static PopulationCell Cell(double t, int count) => new(Profile.Empty.With("t", t).With("z", -160d), count);
+    }
+
     [Fact]
     public void TheRoundingErrorsOfManyDistantCellsDoNotAddUp()
     {

@@ -33,7 +33,7 @@ namespace Axiotypic.Statistics.Regression;
 public sealed class BinomialFit : CountFit
 {
     // If the terms of the gradient could give more than 2^20 times the standard error, add them exactly. Otherwise each
-    // rounded factor of a term changes the error by at most 2^-33 of its size.
+    // rounded factor of a term changes the error by at most 2^-33 of its size, unless a product is subnormal.
     private const int CancellationExponent = 20;
 
     private readonly double[]? _predictors;
@@ -129,6 +129,7 @@ public sealed class BinomialFit : CountFit
         double[]? smallMagnitudes = null;
         var estimate = 0.0;
         var smallEstimate = 0.0;
+        var isSubnormal = false;
         for (var i = 0; i < logOdds.Length; i++)
         {
             var eta = logOdds[i];
@@ -154,19 +155,23 @@ public sealed class BinomialFit : CountFit
             var row = population.Design.RowSpan(i);
             for (var j = 0; j < gradient.Length; j++)
             {
-                var term = weightedRoot * (root * row[j]);
+                var product = root * row[j];
+                var term = weightedRoot * product;
+                // A subnormal product can lose all its digits, even if the other factor makes the term larger again.
+                isSubnormal |= Math.Min(Math.Abs(product), Math.Abs(term)) < DoubleConstants.SmallestNormal &&
+                    row[j] != 0 && weightedRoot != 0;
                 sum[j].Add(term);
                 magnitude[j] += Math.Abs(term);
             }
         }
 
         var error = GradientError(Round(gradient), smallGradient is null ? [] : Round(smallGradient));
-        if (!double.IsFinite(error) ||
+        if (!double.IsFinite(error) || isSubnormal ||
             GetLargestGradientError(magnitudes, smallMagnitudes).Restore(-CancellationExponent) > error)
         {
             // A large predictor can overflow the gradient although its coefficient has a small error. The terms of distant
-            // cells can also cancel, which leaves their rounding errors. The exact gradient uses the trial counts, because
-            // the proportions are already rounded.
+            // cells can also cancel, which leaves their rounding errors. For a subnormal product, that error has no limit
+            // relative to the term. The exact gradient uses the trial counts, because the proportions are already rounded.
             var total = target.Prediction == PopulationPrediction.ExpectedSuccesses ? 1.0 : target.TotalTrials;
             error = GradientError(GetExactGradient(population, logOdds), total);
             if (!double.IsFinite(error))
