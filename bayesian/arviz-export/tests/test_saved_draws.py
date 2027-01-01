@@ -832,6 +832,16 @@ def test_what_warm_up_learned_starts_in_version_5_and_stays_out_of_the_tree(path
     assert_same_bits(read_draws(FILES / "limited.axiotypic"), read_draws(file.write(path)))
 
 
+def test_the_marks_of_units_without_trials_start_in_version_5_and_stay_out_of_the_tree(path):
+    file = SavedFile("pooled")
+    file.content["version"] = 5
+    file.content["logLikelihoods"][1]["withoutTrials"] = {"array": "logLikelihoods.withoutTrials.1"}
+    file.arrays["logLikelihoods.withoutTrials.1"] = ["U8", [2], bytes([0, 1])]
+    assert_same_bits(read_draws(FILES / "pooled.axiotypic"), read_draws(file.write(path)))
+    file.content["version"] = 4
+    assert "withoutTrials" in assert_refused(file.write(path), "UnknownField")
+
+
 def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
     file = SavedFile("bounded")
     file.content["version"] = 1

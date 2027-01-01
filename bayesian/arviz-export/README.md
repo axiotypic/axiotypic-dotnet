@@ -214,6 +214,10 @@ for rows and for group totals. In the regression fit, two rows have a tie betwee
 of eight. ArviZ 1.4.0 skips the Pareto fit when the first quartile equals the minimum, reports `NaN` for k and uses the
 unsmoothed weights. .NET fits the tail. The test checks the unsmoothed result separately.
 
+A file marks each row or group [without trials](../Model-comparison.md#compare-predictive-accuracy). .NET leaves these
+units out of the standard error of a score. The tree does not hold the marks, and ArviZ counts every unit, so the two
+standard errors then differ.
+
 Both libraries round the tail size down. The sizes can still differ because .NET estimates relative efficiency from
 each unit's likelihood and ArviZ 1.4.0 uses a common efficiency from the posterior variables.
 

@@ -289,7 +289,7 @@ outcome gets these details.
 | --- | --- |
 | `elpd` | The sum of the log probability of each unit, as if the fit had not seen it. A higher value is better. |
 | `elpdStandardError` | How much that sum would vary with other units like these |
-| `heldOutUnits` | The number of rows or groups |
+| `heldOutUnits` | The number of rows or groups that have trials |
 | `heldOutWarnings` | The number of units whose estimate is not reliable |
 
 These are the totals for the two models above, with two seeds. Another processor [can give other
@@ -314,8 +314,9 @@ random numbers.
   `ModelComparison.Compare` refuses the scores of two results that leave out different rows.
 - **You cannot compare two saved records.** A record has the total and not the score of each unit, so nothing gives the
   standard error of a difference. Bind each record to its rows again, and compare the two values of `Score`.
-- **A row is the smallest unit.** A row with 3 successes in 10 trials is left out as a whole. A row with no trials is a
-  unit too. Its score is always 0, so it leaves `elpd` as it is, but it makes `elpdStandardError` larger.
+- **A row is the smallest unit.** A row with 3 successes in 10 trials is left out as a whole. A row with no trials
+  predicts nothing. Its score is always 0, so it leaves `elpd` as it is. It changes neither `elpdStandardError` nor
+  `heldOutUnits`. The same holds for a group if none of its rows has trials.
 - **If you change the unit later, the history shows it.** It is a setting of the plan, so
   [`StudyHistory`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) lists the change with its
   reason. An older version of this library refuses a plan that asks for a score.

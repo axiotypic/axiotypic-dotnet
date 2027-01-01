@@ -44,22 +44,25 @@ public sealed partial class PointwiseLogLikelihood
         var logMeans = criterion == PredictiveCriterion.PsisLoo ? new double[Units.Count] : null;
         var column = new double[size];
         var likelihood = new double[size];
+        var withoutTrials = FindUnitsWithoutTrials();
         for (var i = 0; i < Units.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // A unit without trials has nothing to estimate. Supplied or rounded terms can still vary between draws.
+            var canWarn = withoutTrials is null || !withoutTrials[i];
             var largest = PrepareColumn(i, column, likelihood);
             var lppd = Bound(largest + Math.Log(PinnedPrimitives.Sum(likelihood) / size));
             if (logMeans is null)
             {
                 var penalty = Stats.Variance<double>(column);
-                scores[i] = new(Units[i], lppd - penalty, penalty, null, penalty > 0.4);
+                scores[i] = new(Units[i], lppd - penalty, penalty, null, canWarn && penalty > 0.4);
             }
             else
             {
                 logMeans[i] = lppd;
                 var (elpd, k) = ParetoLeaveOneOut.Estimate(column, RelativeEfficiency(likelihood));
                 elpd = Bound(elpd);
-                scores[i] = new(Units[i], elpd, lppd - elpd, k, k >= threshold);
+                scores[i] = new(Units[i], elpd, lppd - elpd, k, canWarn && k >= threshold);
             }
         }
 
