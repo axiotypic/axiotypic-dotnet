@@ -16,6 +16,28 @@ let ``A color is four bytes in order`` () =
     Assert.Equal<byte>([| 1uy .. 8uy |], MemoryMarshal.AsBytes(Span colors).ToArray())
 
 [<Fact>]
+let ``Opaque and hexadecimal colors need no conversion`` () =
+    Assert.Equal(Colors.SteelBlue, Rgba32.FromRgb(70uy, 130uy, 180uy))
+
+    let faded = Rgba32.ParseHex "#8b5cf680"
+    Assert.Equal(Rgba32(139uy, 92uy, 246uy, 128uy), faded)
+    Assert.Equal("#8B5CF680", faded.ToHexString())
+    Assert.Equal("#4682B4", Colors.SteelBlue.ToHexString())
+
+    match Rgba32.TryParseHex "#8B5CF6" with
+    | true, color -> Assert.Equal(Rgba32.FromRgb(139uy, 92uy, 246uy), color)
+    | false, _ -> Assert.Fail "Six digits give an opaque color."
+
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex "#F80")
+    Assert.Throws<FormatException>(fun () -> Rgba32.ParseHex "#F80" |> ignore) |> ignore
+
+    let colors = [ "#FF0000"; "#00000000" ] |> List.map Rgba32.ParseHex
+    Assert.Equal<Rgba32 list>([ Colors.Red; Colors.Transparent ], colors)
+    Assert.Equal(Colors.Red, Rgba32.ParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((true, Colors.Red), Rgba32.TryParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex null)
+
+[<Fact>]
 let ``A pen takes its options by name`` () =
     let pen =
         Pen(
@@ -32,6 +54,30 @@ let ``A pen takes its options by name`` () =
     Assert.Equal(LineCap.Square, pen.Cap)
     Assert.Equal<float>([ 4.; 2. ], pen.Dashes)
     Assert.Equal(1., pen.DashPhase)
+
+[<Fact>]
+let ``A pen can be copied with one option changed`` () =
+    let dashed = Pen(Colors.Navy, 2., Dashes = ImmutableArray.Create(4., 2.), MiterLimit = 10.)
+    let shifted = Pen(dashed, DashPhase = 1.)
+    let solid = Pen(source = dashed, Dashes = ImmutableArray.Empty)
+
+    Assert.Equal((Colors.Navy, 2., 10., 1.), (shifted.Color, shifted.Width, shifted.MiterLimit, shifted.DashPhase))
+    Assert.Equal<float>([ 4.; 2. ], shifted.Dashes)
+    Assert.Empty solid.Dashes
+    Assert.Equal(10., solid.MiterLimit)
+    Assert.Equal(0., dashed.DashPhase)
+    Assert.Equal<float>([ 4.; 2. ], dashed.Dashes)
+    Assert.NotEqual(dashed, Pen dashed)
+
+[<Fact>]
+let ``The constructor of a pen can be used as a function`` () =
+    // Without the type, F# would choose the constructor that copies a pen.
+    let makePen: Rgba32 * float -> Pen = Pen
+    let thin = makePen (Colors.Navy, 1.)
+    Assert.Equal((Colors.Navy, 1.), (thin.Color, thin.Width))
+
+    let pens = [ Colors.Red, 1.; Colors.Blue, 2. ] |> List.map Pen
+    Assert.Equal<float list>([ 1.; 2. ], pens |> List.map _.Width)
 
 [<Fact>]
 let ``A picture stays the same after its builder changes`` () =
@@ -63,6 +109,31 @@ let ``A span can be passed too`` () =
     builder.DrawPolyline(ReadOnlySpan(points, 1, 2), Pen(Colors.Black, 2.))
 
     Assert.Equal(Nullable(RectD(9., 9., 22., 2.)), builder.Build().InkBounds)
+
+[<Fact>]
+let ``Simple shapes need no path`` () =
+    let thin = Pen(Colors.Black, 2., Join = LineJoin.Round)
+    let ink draw =
+        let builder = PictureBuilder(SizeD(100., 100.))
+        draw builder
+        Option.ofNullable (builder.Build().InkBounds)
+
+    let box = RectD(10., 20., 30., 40.)
+    let center = PointD(50., 50.)
+    let around = Some(RectD(9., 19., 32., 42.))
+    Assert.Equal(around, ink (fun page -> page.DrawRectangle(box, thin)))
+    Assert.Equal(around, ink (fun page -> page.DrawEllipse(box, thin)))
+    Assert.Equal(Some box, ink (fun page -> page.FillEllipse(box, Colors.Red)))
+    Assert.Equal(Some(RectD(39., 39., 22., 22.)), ink (fun page -> page.DrawCircle(center, 10., thin)))
+    Assert.Equal(Some(RectD(40., 40., 20., 20.)), ink (fun page -> page.FillCircle(center, 10., Colors.Red)))
+
+    let plate = PathBuilder FillRule.EvenOdd
+    plate.AddRectangle(RectD(0., 0., 20., 20.))
+    plate.AddCircle(PointD(10., 10.), 5.)
+    let path = plate.Build()
+    Assert.Equal(Nullable(RectD(0., 0., 20., 20.)), path.Bounds)
+    Assert.Equal(PointD(0., 0.), path.Points[0])
+    Assert.Equal(PointD(15., 10.), path.Points[4])
 
 [<Fact>]
 let ``A transform with no inverse is rejected`` () =

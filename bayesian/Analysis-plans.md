@@ -197,6 +197,10 @@ let comparison = ModelComparison.Compare(small.LogLikelihood().Loo(), full.LogLi
 printfn $"{comparison}"
 ```
 
+To record why you tried the second model, bind it with the request that
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) makes from the first
+record.
+
 `LogLikelihood` gives one term for each row, with the row keys of the study. A positive difference favors the second
 score. In this example the difference is -2.2, with a standard error of 0.6, so the smaller model predicts better. Treat
 that as rough. The score of the full model has a warning for two of the nine rows, and for five of them with another seed.
@@ -232,6 +236,30 @@ let score = again.LogLikelihood().Loo()
 The names of the study and its version are the ones that you gave to `StudyData.FromFrame`. The comparison cannot tell
 whether a name is true. To compare a study with its replication, use [the change in the effect](#compare-a-study-with-its-replication)
 instead. Two studies have no rows in common, so their scores cannot be paired.
+
+## See how much the prior matters
+
+`Sensitivity` shows whether a slightly stronger or weaker prior would move the estimates. It gives the draws of one fit
+new weights, so it is quick. It answers the same question for the likelihood, which is what the rows say.
+
+```csharp
+var sensitivity = result.Sensitivity();
+Console.WriteLine(sensitivity); // the four weight checks, then a row for each coefficient and estimand
+```
+
+```fsharp
+let sensitivity = result.Sensitivity()
+printfn $"{sensitivity}" // the four weight checks, then a row for each coefficient and estimand
+```
+
+[Priors](Priors.md#how-much-does-the-prior-matter) explains the weight checks and the two sensitivities. The four changes
+are small. With a prior standard deviation of 1, they are those of about 0.995 and 1.005. To know what a standard
+deviation of 0.5 or 2 would give, make a plan for each and fit it. Record each fit with
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again), so that a reader sees all
+that you tried.
+
+The [sample with four priors](samples/PriorScales/README.md) does both in C# and F#. It keeps one attempt that failed and
+one that nobody had planned.
 
 ## Repeat the draws of a plan
 
@@ -311,7 +339,7 @@ version or a setting that this library does not know.
 | `initialStepSize` | The first step size, left out if the sampler looks for one |
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
 
-[frequentist-comparison]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#compare-a-study-with-its-replication
+[frequentist-comparison]: ../site/guides/regression/run-an-analysis-plan.qmd#compare-a-study-with-its-replication
 [study-precision]: ../docs/statistical-replication.md#measure-monte-carlo-error-for-a-study-and-its-replication
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
 [replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication

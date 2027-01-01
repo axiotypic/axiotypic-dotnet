@@ -48,7 +48,7 @@ public sealed partial class PointwiseLogLikelihood
         {
             cancellationToken.ThrowIfCancellationRequested();
             var largest = PrepareColumn(i, column, likelihood);
-            var lppd = largest + Math.Log(PinnedPrimitives.Sum(likelihood) / size);
+            var lppd = Bound(largest + Math.Log(PinnedPrimitives.Sum(likelihood) / size));
             if (logMeans is null)
             {
                 var penalty = Stats.Variance<double>(column);
@@ -58,11 +58,16 @@ public sealed partial class PointwiseLogLikelihood
             {
                 logMeans[i] = lppd;
                 var (elpd, k) = ParetoLeaveOneOut.Estimate(column, RelativeEfficiency(likelihood));
+                elpd = Bound(elpd);
                 scores[i] = new(Units[i], elpd, lppd - elpd, k, k >= threshold);
             }
         }
 
         return new PredictiveScore(_target with { FitId = Source.FitId }, criterion, scores, logMeans);
+
+        // Rounding can put a probability of one just above one, and a group adds the excess of its rows. The score of a
+        // refit has the same bound.
+        double Bound(double value) => Kind == LikelihoodKind.Probability ? Math.Min(value, 0) : value;
     }
 
     private int ScoringSize(CancellationToken cancellationToken)

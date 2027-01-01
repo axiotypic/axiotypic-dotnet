@@ -2,12 +2,23 @@
 Axiotypic.Statistics.Modeling.Plans.AnalysisKind
 Axiotypic.Statistics.Modeling.Plans.AnalysisKind.Exploratory = 1 -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
 Axiotypic.Statistics.Modeling.Plans.AnalysisKind.Planned = 0 -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
+Axiotypic.Statistics.Modeling.Plans.AttemptComparison
+Axiotypic.Statistics.Modeling.Plans.AttemptComparison.Estimand.get -> Axiotypic.Statistics.Modeling.Plans.Estimand!
+Axiotypic.Statistics.Modeling.Plans.AttemptComparison.Estimates.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.AttemptedEstimate!>!
+Axiotypic.Statistics.Modeling.Plans.AttemptComparison.Notes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.RunIssue!>!
+Axiotypic.Statistics.Modeling.Plans.AttemptComparison.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Modeling.Plans.AttemptedEstimate
+Axiotypic.Statistics.Modeling.Plans.AttemptedEstimate.Attempt.get -> Axiotypic.Statistics.Modeling.Plans.StudyAttempt!
+Axiotypic.Statistics.Modeling.Plans.AttemptedEstimate.Effect.get -> Axiotypic.Statistics.Modeling.Plans.ReportedEffect?
+Axiotypic.Statistics.Modeling.Plans.AttemptedEstimate.Issue.get -> Axiotypic.Statistics.Modeling.Plans.RunIssue?
+Axiotypic.Statistics.Modeling.Plans.AttemptedEstimate.MethodId.get -> string?
 Axiotypic.Statistics.Modeling.Plans.Disclosure
 Axiotypic.Statistics.Modeling.Plans.Disclosure.AllowHashes() -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.Code.get -> string!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.DataAccess.get -> string!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.Kind.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
 Axiotypic.Statistics.Modeling.Plans.Disclosure.Registration.get -> string?
+Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseAttemptReason(Axiotypic.Statistics.Modeling.Plans.StudyAttempt! attempt) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseDetails(string! methodId, params string![]! names) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseEvidence() -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.ReleaseExpectedGrid() -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
@@ -18,6 +29,17 @@ Axiotypic.Statistics.Modeling.Plans.Disclosure.SignificantDigits.get -> int
 Axiotypic.Statistics.Modeling.Plans.Disclosure.WithRegistration(string! registration) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.WithRemark(string! remark) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.Disclosure.WithSignificantDigits(int digits) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Earlier.get -> Axiotypic.Statistics.Modeling.Plans.PublicAttempt?
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Kind.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind?
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Number.get -> int
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Plan.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisPlan!
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Reason.get -> string?
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.ReplicatedStudyId.get -> string?
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.ReuseIssue.get -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode?
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Seed.get -> ulong
+Axiotypic.Statistics.Modeling.Plans.PublicAttempt.Status.get -> Axiotypic.Statistics.Modeling.Plans.RunStatus
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun.Evidence.get -> string?
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun.Plan.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisPlan!
@@ -28,6 +50,8 @@ Axiotypic.Statistics.Modeling.Plans.PublicParentRun.Seed.get -> ulong
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun.StartedMethodIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Statistics.Modeling.Plans.PublicParentRun.StudyId.get -> string!
 Axiotypic.Statistics.Modeling.Plans.PublicReport
+Axiotypic.Statistics.Modeling.Plans.PublicReport.Attempt.get -> Axiotypic.Statistics.Modeling.Plans.PublicAttempt?
+Axiotypic.Statistics.Modeling.Plans.PublicReport.Attempts.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PublicAttempt!>!
 Axiotypic.Statistics.Modeling.Plans.PublicReport.Disclosure.get -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 Axiotypic.Statistics.Modeling.Plans.PublicReport.Environment.get -> Axiotypic.Statistics.Modeling.Plans.RunEnvironment!
 Axiotypic.Statistics.Modeling.Plans.PublicReport.ExpectedGrid.get -> Axiotypic.Statistics.Modeling.Plans.BinomialGrid?
@@ -44,17 +68,44 @@ Axiotypic.Statistics.Modeling.Plans.PublicReport.Status.get -> Axiotypic.Statist
 Axiotypic.Statistics.Modeling.Plans.PublicReport.StudyId.get -> string!
 Axiotypic.Statistics.Modeling.Plans.PublicReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.PublicReport.Withheld.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.WithheldItem!>!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Kind.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Plan.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisPlan!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Reason.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Revision.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.RowFingerprint.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.RunFingerprint.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Seed.get -> ulong
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.StudyId.get -> string!
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.ReanalysisRowsChanged = 34 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.ReanalysisStudyChanged = 33 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.ReanalysisUnchanged = 35 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.RunRecord.ComputeFingerprint() -> string!
+Axiotypic.Statistics.Modeling.Plans.RunRequest.Reanalyzed.get -> Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun?
+Axiotypic.Statistics.Modeling.Plans.StudyAttempt
+Axiotypic.Statistics.Modeling.Plans.StudyAttempt.Earlier.get -> Axiotypic.Statistics.Modeling.Plans.StudyAttempt?
+Axiotypic.Statistics.Modeling.Plans.StudyAttempt.Number.get -> int
+Axiotypic.Statistics.Modeling.Plans.StudyAttempt.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.PlanDifference!>!
+Axiotypic.Statistics.Modeling.Plans.StudyAttempt.Record.get -> Axiotypic.Statistics.Modeling.Plans.RunRecord!
+Axiotypic.Statistics.Modeling.Plans.StudyAttempt.RunFingerprint.get -> string!
+Axiotypic.Statistics.Modeling.Plans.StudyHistory
+Axiotypic.Statistics.Modeling.Plans.StudyHistory.Attempts.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.StudyAttempt!>!
+Axiotypic.Statistics.Modeling.Plans.StudyHistory.Compare(string! estimandId) -> Axiotypic.Statistics.Modeling.Plans.AttemptComparison!
+Axiotypic.Statistics.Modeling.Plans.StudyHistory.Primary.get -> Axiotypic.Statistics.Modeling.Plans.StudyAttempt!
+Axiotypic.Statistics.Modeling.Plans.StudyHistory.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.WithheldItem
 Axiotypic.Statistics.Modeling.Plans.WithheldItem.Message.get -> string!
 Axiotypic.Statistics.Modeling.Plans.WithheldItem.MethodId.get -> string?
 Axiotypic.Statistics.Modeling.Plans.WithheldItem.Part.get -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart
+Axiotypic.Statistics.Modeling.Plans.WithheldPart.AttemptReason = 10 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Details = 8 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Digits = 2 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Evidence = 5 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.ExpectedGrid = 3 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Fingerprints = 1 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.NoteMessages = 4 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
+Axiotypic.Statistics.Modeling.Plans.WithheldPart.OtherAttempts = 9 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.PlanChangeReason = 6 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Reason = 7 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
 Axiotypic.Statistics.Modeling.Plans.WithheldPart.Rows = 0 -> Axiotypic.Statistics.Modeling.Plans.WithheldPart
@@ -85,10 +136,15 @@ Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Classes.get -> Axio
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Design.get -> Axiotypic.Statistics.Modeling.DesignMatrix!
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.ProfileAxes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Tables.TableAxis!>!
 Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Response.get -> Axiotypic.Statistics.Modeling.MultinomialResponse!
+override Axiotypic.Statistics.Modeling.Plans.AttemptComparison.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.PublicReport.ToString() -> string!
+override Axiotypic.Statistics.Modeling.Plans.StudyHistory.ToString() -> string!
 override Axiotypic.Statistics.Modeling.Plans.WithheldItem.ToString() -> string!
 static Axiotypic.Statistics.Modeling.Plans.Disclosure.Create(Axiotypic.Statistics.Modeling.Plans.AnalysisKind kind, string! code, string! dataAccess) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 static Axiotypic.Statistics.Modeling.Plans.PublicReport.Create(Axiotypic.Statistics.Modeling.Plans.RunRecord! record, Axiotypic.Statistics.Modeling.Plans.Disclosure! disclosure) -> Axiotypic.Statistics.Modeling.Plans.PublicReport!
+static Axiotypic.Statistics.Modeling.Plans.PublicReport.Create(Axiotypic.Statistics.Modeling.Plans.StudyHistory! history, int number, Axiotypic.Statistics.Modeling.Plans.Disclosure! disclosure) -> Axiotypic.Statistics.Modeling.Plans.PublicReport!
 static Axiotypic.Statistics.Modeling.Plans.PublicReport.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Modeling.Plans.PublicReport!
+static Axiotypic.Statistics.Modeling.Plans.RunRequest.Reanalyze(Axiotypic.Statistics.Modeling.Plans.RunRecord! earlier, ulong seed, Axiotypic.Statistics.Modeling.Plans.AnalysisKind kind, string! reason) -> Axiotypic.Statistics.Modeling.Plans.RunRequest!
+static Axiotypic.Statistics.Modeling.Plans.StudyHistory.Create(params Axiotypic.Statistics.Modeling.Plans.RunRecord![]! records) -> Axiotypic.Statistics.Modeling.Plans.StudyHistory!
 static Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Create(Axiotypic.Statistics.Modeling.Tables.TableAxis! classes, Axiotypic.Statistics.Modeling.MultinomialResponse! response, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec!
 static Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.FromTable(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Modeling.Tables.TableAxis! classes, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec!

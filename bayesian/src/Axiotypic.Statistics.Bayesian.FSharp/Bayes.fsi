@@ -540,6 +540,10 @@ module ModelProgram =
     /// measurements. A log probability is at most zero, while a log density can be positive.
     /// </para>
     /// <para>
+    /// If a log probability is above zero by more than 1e-6, a fit, an update or a score throws
+    /// <c>ArithmeticException</c> with the response and the row. Terms without a parameter fail when you build the model.
+    /// </para>
+    /// <para>
     /// Prior sampling remains available with suitable priors. The terms alone give no rule for generating observations
     /// or their means. Calling <c>Simulate</c> or <c>PredictExpectedResponse</c> on this model throws
     /// <c>InvalidOperationException</c>. For continuous measurements, <c>CustomDistribution</c> lets you supply a draw
@@ -565,8 +569,8 @@ module ModelProgram =
     /// </code>
     /// </example>
     /// <exception cref="T:System.ArgumentException">
-    /// The observations are empty or nonfinite, the kind is invalid, or the expression does not supply one term per row
-    /// from this model.
+    /// The observations are empty or nonfinite, the kind is invalid, the expression does not supply one term per row
+    /// from this model, or terms without a parameter include a log probability above zero.
     /// </exception>
     val observeLogLikelihoods:
         name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>
@@ -955,7 +959,8 @@ module ModelProgram =
     /// <para>
     /// The model samples K − 1 independent standard normal values, saved under the name plus <c>.z</c>, and calculates the
     /// effects from them. If a calculation gives a scale that is not positive, the density rejects the position and a prior
-    /// draw raises <c>ArithmeticException</c>.
+    /// draw raises <c>ArithmeticException</c>. With many rows per group and an estimated scale, these values can be slow to
+    /// sample. Then use <c>zeroSumEffectsWith</c>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -985,6 +990,26 @@ module ModelProgram =
     val inline zeroSumEffects:
         name: string -> dimension: Dimension -> scale: ^Scale -> Step<Expr>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares effects that add up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>zeroSumEffects</c> and return its effects.
+    /// <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumEffects</c>. It usually samples better with few
+    /// rows per group. <c>ZeroSumCoordinates.EffectScale</c> samples K − 1 values from a normal distribution whose standard
+    /// deviation is the scale. It usually samples better with many rows in nearly every group and an estimated scale.
+    /// <para>
+    /// The sampled values are saved under the name plus <c>.z</c> for the first form and <c>.contrast</c> for the second.
+    /// A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The dimension has fewer than two elements, or the scale has more than one value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    val inline zeroSumEffectsWith:
+        name: string -> dimension: Dimension -> scale: ^Scale -> coordinates: ZeroSumCoordinates -> Step<Expr>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Declares one effect for each cell of a table. Every row and every column of the table adds up to zero.</summary>
     /// <remarks>
     /// Use a table to let the difference between the columns vary by row, where the data hold every row and every column that
@@ -1000,7 +1025,8 @@ module ModelProgram =
     /// <para>
     /// The model samples (R − 1)(C − 1) independent standard normal values, saved under the name plus <c>.z</c>, and
     /// calculates the effects from them. If a calculation gives a scale that is not positive, the density rejects the position
-    /// and a prior draw raises <c>ArithmeticException</c>.
+    /// and a prior draw raises <c>ArithmeticException</c>. With many rows of data per cell and an estimated scale, these
+    /// values can be slow to sample. Then use <c>zeroSumTableWith</c>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -1035,6 +1061,33 @@ module ModelProgram =
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
     val inline zeroSumTable:
         name: string -> rows: Dimension -> columns: Dimension -> scale: ^Scale -> Step<ZeroSumEffectTable>
+            when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
+    /// <summary>Declares a table whose rows and columns add up to zero, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>zeroSumTable</c> and return its effects.
+    /// <c>ZeroSumCoordinates.StandardNormal</c> is the form of <c>zeroSumTable</c>. It usually samples better with few
+    /// observations per cell. <c>ZeroSumCoordinates.EffectScale</c> samples (R − 1)(C − 1) values from a normal
+    /// distribution whose standard deviation is the scale. It usually samples better with many observations in nearly every
+    /// cell and an estimated scale.
+    /// <para>
+    /// The sampled values are saved under the name plus <c>.z</c> for the first form and <c>.contrast</c> for the second.
+    /// A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A dimension has fewer than two elements or has two group keys with the same text, or the scale has more than one
+    /// value or belongs to another model.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.
+    /// </exception>
+    val inline zeroSumTableWith:
+        name: string ->
+        rows: Dimension ->
+        columns: Dimension ->
+        scale: ^Scale ->
+        coordinates: ZeroSumCoordinates ->
+            Step<ZeroSumEffectTable>
             when (^Scale or DistributionInput): (static member op_Implicit: ^Scale -> DistributionInput)
     /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
     /// <remarks>

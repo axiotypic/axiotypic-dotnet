@@ -35,3 +35,16 @@ let ``one parameter used twice has a single accumulated derivative`` () =
     let pass = plan.Forward(ReadOnlySpan<single>.Empty, ReadOnlySpan<single>([| 2.f; -3.f |]), workspace.AsSpan())
     Assert.Equal(13.f, pass.Output[0])
     Assert.Equal<single>([| 4.f; -6.f |], pass.Backward().Parameters.ToArray())
+
+[<Fact>]
+let ``a default evaluation has no output and asks for a forward pass`` () =
+    Assert.Equal(0, Evaluation<double>().Output.Length)
+    Assert.Equal(0, Evaluation<single>().Output.Length)
+
+    let asksForForward (backward: unit -> unit) =
+        let error = Assert.Throws<InvalidOperationException>(backward)
+        Assert.Contains("DifferentiationPlan<T>.Forward", error.Message)
+
+    asksForForward (fun () -> Evaluation<double>().Backward().Parameters.Length |> ignore)
+    asksForForward (fun () ->
+        Evaluation<single>().Backward(ReadOnlySpan<single>([| 1.f |])).Parameters.Length |> ignore)

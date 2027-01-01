@@ -1,0 +1,84 @@
+---
+title: Save and load a mixed-effects fit
+description: Predict and test from a file, and know what the file reveals.
+---
+
+The file of a [mixed-effects fit](fit-a-mixed-model.qmd) holds the estimates, the group covariances and modes, the
+schemas and the group keys.
+
+{{< include _examples.qmd >}}
+
+## Save the model of four schools
+
+The example saves the fit with its Kenward-Roger adjustment, and predicts for two schools from the file.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/SavedMixedFit/SavedMixedFit.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/SavedMixedFit/SavedMixedFit.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SavedMixedFit/SavedMixedFit.txt >}}
+```
+
+The cast to `GroupIndex<int>` uses the type of the school keys in training. Each design has only an intercept, so
+`Transform` takes a row count. For a design with predictors, pass a frame containing those predictors instead.
+
+Use `effects.Schema` and `effects.Groups` in place of `effects.Block`, which holds training rows. A key that the model
+did not see is an error. For a new group, use `PredictPopulationMean`.
+
+The loaded fit calculates its results from exactly the same numbers as the original. The last digits can still depend
+on the processor, the operating system and the version of .NET, as they do without a file.
+
+## What works after a reload
+
+| After a reload | Members |
+| --- | --- |
+| Works | `PredictMean`, `PredictPopulationMean`, `ForRows`, `Save` and every property that is not listed below |
+| Null for Laplace fits | `IsVariationOverestimated` |
+| Works for Gaussian fits | `Estimate`, `GetCoefficientTest`, `TTest` and `WaldTest`, which use Satterthwaite's method |
+| Works if the file was saved with `includeKenwardRoger` | `KenwardRoger` |
+| Works if the model was fitted after version 0.26.0 | `ModeErrors`. Check `HasModeErrors` first. |
+| Needs the training rows | `Specification`, `FittedValues`, `Residuals`, `Block`, `ParametricBootstrapTest` and, for a binomial fit, `IsSeparated` |
+
+A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
+Check `fit.HasTrainingRows` first if your code accepts both kinds of fit. `fit.TrainingData` describes the file, so it
+is `Derived` for every Gaussian fit, with or without its rows. If a fit has no small-sample tests of a kind, a loaded
+copy gives the same error. Version 0.24.0 had no Kenward-Roger adjustment for a singular fit, so a file from that
+version cannot give one. Fit the model again.
+
+## Before you share a file
+
+- **Older files.** A fit of counts from version 0.25.0 or earlier keeps the standard errors that it was saved with. Its
+  `CovarianceMethod` is `KnownVariances`. Fit the model again for the [present
+  ones](mixed-models-of-counts.qmd#standard-errors-for-counts). A mixed fit from version 0.26.0 or earlier has no
+  `ModeErrors`, even after you save it again.
+- **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
+  Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it. In
+  a test with 1,500 rows and 300 groups of two effects, it allocated 6.3 MB and the Satterthwaite tests 0.9 MB. The file
+  had 8.8 KB with the adjustment and 8.1 KB without it.
+- **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
+  key can name a person. For a Poisson model with one varying intercept, the file alone gives the total of the responses
+  in each group. It also does for a binomial or Gaussian model with one varying intercept and no predictors. If a group
+  has only one row, the total is its response. In other count models with one group for each row, someone with the file
+  and the other inputs (predictors, offsets and trial counts) may recover every response. `fit.TrainingData` is `None`
+  for counts all the same. For a Gaussian fit it is `Derived`, because the matrices for the tests are sums over the
+  rows. See [the fields of a mixed
+  fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).
+- **Errors and limits** are those of [other fits](save-a-fit.qmd). Also, `Save` throws `NotSupportedException` with a
+  message that starts with `InvalidValue` if the squares of a predictor overflow, for values above about 1e154. It
+  writes nothing. Divide the predictor by a constant and fit again. With `includeKenwardRoger`, the message starts with
+  `LimitExceeded` if the fit has more than 46,340 group effects, such as an intercept for each of that many groups.

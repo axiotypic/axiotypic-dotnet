@@ -139,31 +139,40 @@ public sealed class SavedPosteriorTests
                   "depth": { "array": "sampler.depth" },
                   "leapfrogSteps": { "array": "sampler.leapfrogSteps" },
                   "termination": { "array": "sampler.termination" },
-                  "terminations": ["turning", "divergence", "maximumDepth"]
+                  "terminations": ["turning", "divergence", "maximumDepth"],
+                  "tuning": { "parameters": 4, "chains": "two", "inverseMass": { "array": "sampler.inverseMass" } }
                 }
               }
             }
             """;
+
+        // Rounding on another processor can change these numbers, so check only their names.
+        var tuning = manifest["content"]!["sampler"]!["tuning"]!;
+        Assert.Equal(2, tuning["chains"]!.AsArray().Count);
+        Assert.All(tuning["chains"]!.AsArray(), chain => Assert.Equal(["initialStepSize", "stepSize", "massUpdates",
+            "meanAcceptance", "divergences", "maximumDepthHits", "leapfrogSteps"], chain!.AsObject().Select(field => field.Key)));
+        tuning["chains"] = "two";
         Assert.Equal(JsonNode.Parse(expected)!.ToJsonString(), manifest.ToJsonString());
         Assert.Equal([2, 3, 2], arrays["values.0"].Shape);
         Assert.Equal("F64", arrays["values.0"].Type);
         Assert.Equal([2, 3], arrays["sampler.termination"].Shape);
         Assert.Equal("U8", arrays["sampler.termination"].Type);
+        Assert.Equal([2, 7], arrays["sampler.inverseMass"].Shape);
         // The last index changes fastest.
         Assert.Equal(fit["beta"].ChainValues(1)[0, 1],
             BinaryPrimitives.ReadDoubleLittleEndian(arrays["values.0"].Bytes.AsSpan(((1 * 3 + 0) * 2 + 1) * 8)));
     }
 
-    // Version 3 only adds the likelihood of each response. Version 2 only adds bounds, blocks with several transforms and
-    // curves, so any other file has the same fields in both.
+    // Version 5 adds the results of warm-up, and version 3 the likelihood of each response. Version 2 only adds bounds,
+    // blocks with several transforms and curves, so any other file has the same fields in versions 1 and 2.
     [Theory]
     [MemberData(nameof(Examples))]
     public void AnOlderFileLoadsAndIsSavedAsTheNewestVersion(string name)
     {
         var newest = Save(ExampleDraws[name]());
-        if (name == "table")
+        if (name is "table" or "categories")
         {
-            // Only version 5 can keep the groups of the rows and the columns.
+            // Only version 5 can keep the groups of the rows and the columns, or those of the categories.
             Assert.All([1, 2, 3, 4], version => Assert.Throws<FormatException>(AsVersion(version, newest)));
             return;
         }
@@ -171,6 +180,8 @@ public sealed class SavedPosteriorTests
         var expected = Save(AsVersion(3, newest)());
         var (first, second) = (Parts(newest), Parts(expected));
         first.Manifest["content"]!.AsObject().Remove("responses");
+        RemoveTuning(first.Manifest["content"]!.AsObject(), first.Arrays);
+        Assert.Equal(first.Arrays.Keys, second.Arrays.Keys);
         Assert.True(JsonNode.DeepEquals(first.Manifest, second.Manifest));
         Assert.Equal(expected, Save(AsVersion(2, newest)()));
         if (name is "bounded" or "columns" or "curve")

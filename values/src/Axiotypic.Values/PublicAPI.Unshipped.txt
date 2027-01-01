@@ -1,10 +1,53 @@
 #nullable enable
+*REMOVED*Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume!
+static Axiotypic.Values.ValueParser.Parse<TValue>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> TValue
+static Axiotypic.Values.ValueParser.Parse<TValue>(string! s, System.IFormatProvider? provider) -> TValue
+static Axiotypic.Values.ValueParser.TryParse<TValue>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParse<TValue>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParse<TValue>(string? s, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParseUnderlying<TValue, T>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParseUnderlying<TValue, T>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out TValue result) -> bool
+static Axiotypic.Values.ValueParser.TryParseUnderlying<TValue, T>(string? s, System.IFormatProvider? provider, out TValue result) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator !=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator ==(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
 *REMOVED*static Axiotypic.Values.Units.UnitOfMeasure<T>.operator >=(Axiotypic.Values.Units.UnitOfMeasure<T>! left, Axiotypic.Values.Units.UnitOfMeasure<T>! right) -> bool
+Axiotypic.Values.AlphaCode.IsInitialized.get -> bool
+Axiotypic.Values.AlphaNumericCode.IsInitialized.get -> bool
+Axiotypic.Values.Code.IsEmpty.get -> bool
+Axiotypic.Values.ContainsPattern.IsInitialized.get -> bool
+Axiotypic.Values.EmailAddress.IsEmpty.get -> bool
+Axiotypic.Values.Etag.IsInitialized.get -> bool
+Axiotypic.Values.Identifier.IsInitialized.get -> bool
+Axiotypic.Values.Label.IsInitialized.get -> bool
+Axiotypic.Values.LikePattern.IsEmpty.get -> bool
+Axiotypic.Values.Tag.IsInitialized.get -> bool
+Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume?
+override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonDoubleValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonDoubleValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonInt16ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonInt16ValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonInt32ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonInt32ValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonInt64ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonInt64ValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonSByteValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonSingleValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonStringIdentifierConverter.TryFormat(Axiotypic.Values.Identifier value, System.Span<char> data, out int charsWritten) -> bool
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLabelConverter.TryFormat(Axiotypic.Values.Label value, System.Span<char> data, out int charsWritten) -> bool
+override Axiotypic.Values.Text.Json.Serialization.JsonStringTagConverter.TryFormat(Axiotypic.Values.Tag value, System.Span<char> data, out int charsWritten) -> bool
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt16ValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt32ValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
+override Axiotypic.Values.Text.Json.Serialization.JsonUInt32ValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator !=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool
 static Axiotypic.Values.Units.UnitOfMeasure<T>.operator <=(Axiotypic.Values.Units.UnitOfMeasure<T>? left, Axiotypic.Values.Units.UnitOfMeasure<T>? right) -> bool

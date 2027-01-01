@@ -2,10 +2,11 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>Tests how well a ridge or binary logistic plan predicts rows left out of training.</summary>
+/// <summary>Tests how well a ridge or logistic plan predicts rows left out of training.</summary>
 /// <remarks>
 /// <para>
 /// Each fold uses one set of rows for training and another for scoring. Some splits omit rows.
@@ -216,35 +217,52 @@ public static partial class FrameValidation
         // Bind once. Each fold copies only the predictors and the runner selects the matching targets.
         var columns = new ReadOnlySeries[plan.Features.Inputs.Fields.Count];
         plan.Features.Bind(data, target, splitKey, nameof(data), out var response, columns);
-        var predictors = ReadOnlyDataFrame.Create(columns);
-        return (response.ToArray(), Fit);
+        var targets = response.ToArray();
+        return (targets, FoldFitOf<double, FittedFrameRidge>(ReadOnlyDataFrame.Create(columns),
+            (trainTargets, _) => trainTargets,
+            (training, observed, options, rows, out matrix) =>
+                plan.Fit(training, observed, options, rows, cancellationToken, out matrix),
+            (fitted, rows, sourceRows) => fitted.Predict(rows, sourceRows),
+            (fitted, matrix, sourceRows) => fitted.Predict(matrix, new double[sourceRows.Length], sourceRows),
+            repetition: null, cancellationToken));
+    }
 
-        (FittedFrameRidge, double[]) Fit(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions options, Validation.FoldMeasurements? measurements)
+    private delegate TModel FitRows<TTarget, TModel>(FrameColumnIndex training, TTarget[] targets, FitOptions options,
+        int[] sourceRows, out DesignMatrix matrix);
+
+    // Every kind of plan learns from the training rows of a fold and predicts its test rows in the same steps. The runner
+    // passes the training targets of the fold. A classifier selects its own, because the runner encodes labels for the
+    // scores.
+    private static Validation.FoldFit<TModel> FoldFitOf<TTarget, TModel>(ReadOnlyDataFrame predictors,
+        Func<double[], int[], TTarget[]> targetsOf, FitRows<TTarget, TModel> fit,
+        Func<TModel, ReadOnlyDataFrame, int[], double[]> predict,
+        Func<TModel, DesignMatrix, int[], double[]> predictTraining, int? repetition, CancellationToken cancellationToken) =>
+        (fold, trainRows, trainTargets, testRows, options, measurements) =>
         {
             var step = "training";
             try
             {
                 var training = new FrameColumnIndex(predictors.TakeRows(trainRows));
+                var observed = targetsOf(trainTargets, trainRows);
                 measurements?.StartFit();
-                var fitted = plan.Fit(training, trainTargets, options, trainRows, cancellationToken, out var matrix);
+                var fitted = fit(training, observed, options, trainRows, out var matrix);
                 measurements?.StartPrediction();
                 cancellationToken.ThrowIfCancellationRequested();
                 step = "predicting";
-                var predictions = fitted.Predict(predictors.TakeRows(testRows), testRows);
+                var predictions = predict(fitted, predictors.TakeRows(testRows), testRows);
                 measurements?.EndPrediction();
                 if (measurements is { IncludeTraining: true })
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    measurements.TrainingPredictions = fitted.Predict(matrix, new double[trainRows.Length], trainRows);
+                    measurements.TrainingPredictions = predictTraining(fitted, matrix, trainRows);
                 }
 
                 return (fitted, predictions);
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException)
             {
-                throw new InvalidOperationException($"Fold {fold} failed while {step}. {error.Message}", error);
+                var where = repetition is null ? $"Fold {fold}" : $"Repetition {repetition}, split {fold}";
+                throw new InvalidOperationException($"{where} failed while {step}. {error.Message}", error);
             }
-        }
-    }
+        };
 }

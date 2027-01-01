@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>() -> T

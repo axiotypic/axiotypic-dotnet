@@ -14,7 +14,7 @@ internal sealed class RangeProgress
 {
     // Null for a single LSN.
     private readonly long? _version;
-    private readonly long _lsn;
+    private long _lsn;
     private readonly SortedDictionary<uint, long> _regions;
 
     private RangeProgress(long? version, long lsn, SortedDictionary<uint, long> regions)
@@ -75,33 +75,42 @@ internal sealed class RangeProgress
             && uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out id);
     }
 
-    public bool TryMerge(RangeProgress other, [NotNullWhen(true)] out RangeProgress? merged)
+    /// <summary>
+    /// Compares the versions of two entries. A single LSN has none, and comes before any version.
+    /// </summary>
+    public int CompareVersion(RangeProgress other)
     {
-        merged = null;
+        return Nullable.Compare(_version, other._version);
+    }
 
-        if (_version.HasValue != other._version.HasValue)
-        {
-            return false;
-        }
+    /// <summary>
+    /// Gets whether the entries have the same format and, if they have the same version, the same regions.
+    /// </summary>
+    public bool IsComparableTo(RangeProgress other)
+    {
+        return _version == other._version
+            ? _regions.Keys.SequenceEqual(other._regions.Keys)
+            : _version.HasValue && other._version.HasValue;
+    }
 
-        var sameVersion = _version == other._version;
-
-        if (sameVersion && !_regions.Keys.SequenceEqual(other._regions.Keys))
-        {
-            return false;
-        }
-
-        var (newer, older) = sameVersion || _version > other._version ? (this, other) : (other, this);
-        var regions = new SortedDictionary<uint, long>();
-
-        foreach (var (region, lsn) in newer._regions)
-        {
-            regions[region] = older._regions.TryGetValue(region, out var olderLsn) ? Math.Max(lsn, olderLsn) : lsn;
-        }
-
+    /// <summary>
+    /// Adds the progress of an entry for the same range that is comparable to this one and not newer.
+    /// </summary>
+    public void Add(RangeProgress other)
+    {
         // The LSN can start again at a lower number with a new version, so an older version's is no guide.
-        merged = new RangeProgress(newer._version, sameVersion ? Math.Max(_lsn, other._lsn) : newer._lsn, regions);
-        return true;
+        if (_version == other._version)
+        {
+            _lsn = Math.Max(_lsn, other._lsn);
+        }
+
+        foreach (var (region, lsn) in other._regions)
+        {
+            if (_regions.TryGetValue(region, out var current) && lsn > current)
+            {
+                _regions[region] = lsn;
+            }
+        }
     }
 
     public override string ToString()

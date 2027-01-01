@@ -225,6 +225,7 @@ more.
 
 - **Joint draws.** They need new types and a new file format, set out in the [earlier
   proposal](../bayesian-laplace.md#keeping-approximate-draws-distinct). They also carry the errors of the approximation.
+  [Weights](reweight.md) can remove some of those errors.
 - **Tail probabilities.** No set of predictions met both limits, and quiet checks did not mean accurate tails.
 - **Grouped models.** The one tested here failed every limit.
 

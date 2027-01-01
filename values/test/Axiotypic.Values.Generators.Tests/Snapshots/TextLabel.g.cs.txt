@@ -216,7 +216,7 @@ public readonly partial struct TextLabel
         global::System.ReadOnlySpan<char> s,
         global::System.IFormatProvider? provider,
         out TextLabel result)
-        => global::Axiotypic.Values.ValueParser.TryParse<TextLabel, global::Axiotypic.CharSequence>(s, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParseUnderlying<TextLabel, global::Axiotypic.CharSequence>(s, provider, out result);
 
     /// <summary>
     /// Attempts to parse a span of characters into a <see cref="TextLabel"/> using the default format provider.
@@ -264,7 +264,7 @@ public readonly partial struct TextLabel
             return false;
         }
     
-        return global::Axiotypic.Values.ValueParser.TryParseString<TextLabel, global::Axiotypic.CharSequence>(s, provider, out result);
+        return global::Axiotypic.Values.ValueParser.TryParseUnderlying<TextLabel, global::Axiotypic.CharSequence>(s, provider, out result);
     }
 
     /// <summary>
