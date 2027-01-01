@@ -1079,6 +1079,21 @@ Use `result.GetValues(i)` to inspect the signs for query row `i` in `result.Inpu
 `result` instead ranks the inputs by their mean absolute contribution across all the queries. Opposite
 signs count toward the ranking without canceling each other.
 
+To read a number from the ranking before it is rounded, call `GetMeanAbsoluteContribution` with the position of the
+input in `InputNames`. `Scale` says what it measures. Here it is a probability, so multiply by 100 for percentage
+points. With one query, the value is the size of that query's contribution.
+
+```csharp
+var ageSize = result.GetMeanAbsoluteContribution(result.InputNames.IndexOf("age"));
+Console.WriteLine($"age {ageSize:F4} on the {result.Scale} scale"); // 0.1828, or 18.28 percentage points
+```
+
+```fsharp
+let agePosition = result.InputNames.ToArray() |> Array.findIndex ((=) "age")
+let ageSize = result.GetMeanAbsoluteContribution agePosition
+printfn "age %.4f on the %O scale" ageSize result.Scale // 0.1828, or 18.28 percentage points
+```
+
 The comparison can combine inputs rarely seen together in real data. If you use only the three rows in group B as the
 reference, the starting probability is 50%. The group never changes in that comparison, so its contribution is zero. The
 contributions describe the model relative to the chosen reference and do not establish cause and effect.

@@ -2927,6 +2927,27 @@ ridge. The file then also holds the number of rows and exact sums made from the 
 exact results made from those sums. With few rows, these can reveal the rows. The one exception is a ridge fit in which
 every feature is constant and the intercept is not penalized. It keeps only the mean, so it gives `None`.
 
+**Check first.** `TrainingData` throws `NotSupportedException` if the pipeline's file format does not support the last
+model. If you are unsure whether it does, call `TryGetSavedTrainingData`. Some models, such as boosted trees, can be
+saved alone but not in a pipeline. The pipelines for classifiers, sparse features and documents have this method too.
+
+```csharp
+string kept = model.TryGetSavedTrainingData(out var trainingData)
+    ? $"The file would keep this from the training rows: {trainingData}." // Derived for ridge
+    : "This pipeline cannot be saved.";
+```
+
+```fsharp
+let describe (model: FittedPipeline<'Model>) =
+    match model.TryGetSavedTrainingData() with
+    | true, trainingData -> $"The file would keep this from the training rows: {trainingData}."
+    | false, _ -> "This pipeline cannot be saved."
+```
+
+Look at the returned `bool` first. If it is false, the value is `None`, which then says nothing. The method checks only
+the last model and writes nothing, so `true` does not promise that `Save` will succeed. A file can exceed a limit, or the
+steps can have different numbers of features. `None` still does not mean that a file is anonymous.
+
 **Ridge.** The file keeps the state that the model has at the time. If a later query could still need another solve, it
 holds the sums, and the loaded model solves when a query needs it. Otherwise it holds the exact results. A wide model
 can hold both. Two saves of one model can therefore differ, but they give the same predictions. Other threads can

@@ -1169,6 +1169,55 @@ and without an injury. The second compares minor and severe injuries among the i
 - The other axes stay the same objects. A sampling plan that fixes their totals works for both tables.
 - `Partition` also accepts a boundary fit. A forced zero adds nothing to either part, and the result has no p-value.
 
+## Fit paired comparisons
+
+In the Bradley-Terry model, the odds that the first item wins equal its strength divided by its opponent's strength.
+Each item's score is the natural log of its strength, so the score difference gives the log odds. In this example,
+C beat A four times and lost once. All three pairs agree with strengths of 1, 2 and 4 for A, B and C. The fitted
+odds for C against A are 4 to 1, so its win probability is 4/5.
+
+Give each pair once, with zero-based item positions followed by their respective win counts. The first row below
+puts C first, so its four wins come first too.
+
+```csharp
+var items = TableAxis.Create<string>("winner", ["A", "B", "C"]);
+PairedComparison[] pairs = [new(2, 0, 4, 1), new(1, 2, 2, 4), new(0, 1, 1, 2)];
+var binary = PairedComparison.BradleyTerry(items, pairs, Coding.Sum()).GetFitOrThrow();
+Console.WriteLine($"{binary.FittedValues[0]:F1}"); // 0.8
+
+var contests = SplitCategories.PairWinner(items, pairs);
+if (LogLinear.Fit(contests) is TableFitResult.Regular result)
+    Console.WriteLine($"{result.Fit.ConditionalProbabilities(items, "C")[0]:F1}"); // 0.8
+```
+
+```fsharp
+let items = TableAxis.Create("winner", [| "A"; "B"; "C" |])
+let pairs = [| PairedComparison(2, 0, 4, 1); PairedComparison(1, 2, 2, 4); PairedComparison(0, 1, 1, 2) |]
+let binary = PairedComparison.BradleyTerry(items, ReadOnlySpan pairs, Coding.Sum()).GetFitOrThrow()
+printfn "%.1f" binary.FittedValues[0] // 0.8
+
+let contests = SplitCategories.PairWinner(items, ReadOnlySpan pairs)
+
+match LogLinear.Fit(contests) with
+| :? TableFitResult.Regular as result -> printfn "%.1f" (result.Fit.ConditionalProbabilities(items, "C")[0])
+| _ -> failwith "Expected a regular fit"
+```
+
+Adding the same number to all scores leaves the odds unchanged. By default A has score zero. Use
+`Coding.Treatment("B")` to fix B at zero. With `Coding.Sum()` the scores sum to zero. The coefficients here are
+−ln 2 and 0 for A and B. C has score ln 2, the negative of their sum.
+
+`PairWinner` fixes the number of contests for each pair. Only the two opponents can win. A possible winner stays
+in the table even with no wins. A pair with no contests stays in the table but contributes to neither fit. Both
+methods reject a positive `Ties` count with `NotSupportedException`.
+
+If the items fall into groups with no contests between them, the binary fit returns `RankDeficient`. No comparison
+tells us the relative scores of the groups. Otherwise, draw an arrow from each winner to each opponent it beat.
+If one item cannot reach another along the arrows, some group never lost to anyone outside it. Raising all its
+scores together always improves the likelihood. There is no finite best score, so the fit returns `Separated`.
+See [Hunter (2004), assumption 1](https://doi.org/10.1214/aos/1079120141). To examine the forced zeros, fit the table
+with [`BoundaryPolicy.Extend`](#fit-on-the-boundary).
+
 ## Test with every possible table
 
 Most tests of a model compare a statistic with a chi-squared distribution. That is an approximation, and it can be poor

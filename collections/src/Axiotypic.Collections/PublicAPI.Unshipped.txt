@@ -28,6 +28,16 @@
 *REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? other) -> bool
 *REMOVED*virtual Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? other) -> bool
 *REMOVED*virtual Axiotypic.Collections.Generic.ValueSet<T>.Equals(Axiotypic.Collections.Generic.ValueSet<T>? other) -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.EscapeText.get -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.EscapeText.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.FormatProvider.get -> System.IFormatProvider?
+Axiotypic.Collections.Generic.CollectionOutputOptions.FormatProvider.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.NullText.get -> string?
+Axiotypic.Collections.Generic.CollectionOutputOptions.NullText.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.RecognizeAllNumericTypes.get -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.RecognizeAllNumericTypes.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.ShowTruncation.get -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.ShowTruncation.set -> void
 Axiotypic.Collections.Generic.CollectionOwnership
 Axiotypic.Collections.Generic.CollectionOwnership.Copy = 0 -> Axiotypic.Collections.Generic.CollectionOwnership
 Axiotypic.Collections.Generic.CollectionOwnership.Transfer = 1 -> Axiotypic.Collections.Generic.CollectionOwnership
