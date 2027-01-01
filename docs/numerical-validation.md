@@ -195,9 +195,9 @@ the combined standard error of both runs.
 
 [PublishedPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs) fits the six
 posteriors above and the three of [part 8](#8-more-published-posteriors). On four processors they take about 2 minutes
-20 seconds, and 7 to 8 minutes of processor time. So CI runs them on two of its five builds, Ubuntu x64 and Windows
-Arm64. The [full checks](../.github/workflows/full.yml) run them on all five, one of which has no SIMD instructions,
-each night and before a release.
+20 seconds, and 7 to 8 minutes of processor time. So CI runs them on one of its five builds, Windows Arm64. The
+[full checks](../.github/workflows/full.yml) run them on all five, one of which has no SIMD instructions, each night and
+before a release.
 
 - **Comparisons.** The nine posteriors have 47 parameters. Each has a mean and a mean square, which makes 94 comparisons.
 - **Threshold.** The nominal chance that a correct sampler fails any of them is 0.001. An equal share for each, in two
@@ -290,7 +290,7 @@ than another `lme4` fixture. Choose the data by the rules in [Where real data co
 
 Cover nested and crossed groups, unbalanced data, a variance of zero and binary responses with few rows per group.
 For the last case also record an accurate integral, to show the size of the Laplace error that the
-[Regression README](../numerics/src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits) warns about.
+[guide to mixed models](../site/guides/regression/limits-of-mixed-models.qmd#estimation) warns about.
 
 **Done when** the six regression fits agree with `glm`, and each mixed-model response family has at least two real
 datasets whose fits agree with two engines.
@@ -579,7 +579,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | MixedModelsSmallSample.jl | MIT | Run it to make reference values. Do not copy its data files |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
 | Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |
-| `lme4`, `nlme`, `MASS`, `glmmTMB` and `catR` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
+| `lme4`, `nlme`, `MASS`, `glmmTMB`, `catR`, `ltm` and `mirt` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |
 
 ### Where real data comes from
 

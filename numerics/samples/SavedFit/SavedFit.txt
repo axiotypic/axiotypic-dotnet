@@ -1,0 +1,4 @@
+Mean score at x = 2: 6.00
+Test of the slope: t = 1.732
+Training rows: True, then False
+Visits per hour: 0.50 at site a, 3.00 at site b

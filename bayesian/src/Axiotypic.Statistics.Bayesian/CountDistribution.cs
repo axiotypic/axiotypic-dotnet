@@ -47,16 +47,19 @@ public abstract class CountDistribution
     /// <remarks>
     /// An impossible count gives minus infinity. Use <see cref="Functions.LogAddExp"/> or
     /// <see cref="Functions.LogSumExp"/> to combine alternatives before calling <see cref="Model.AddLogDensity"/>.
+    /// If a <see cref="CustomCountDistribution"/> gives a log probability above zero, any calculation that reads it throws
+    /// <see cref="ArithmeticException"/> and names the distribution.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The counts are null.</exception>
     /// <exception cref="ArgumentException">
     /// A count is missing, the inputs do not fit the rows or each other, or the formula of a
-    /// <see cref="CustomCountDistribution"/> does not give one term per count or uses a parameter that no input depends on.
+    /// <see cref="CustomCountDistribution"/> does not give one term per count, uses a parameter that no input depends on or
+    /// gives a constant log probability above zero.
     /// </exception>
     public Expr LogProbabilities(PoissonResponse counts)
     {
         ValidateCounts(counts, null, nameof(counts));
-        return LogTerms(counts, null, nameof(counts));
+        return CheckedTerms(Name, counts, null, nameof(counts));
     }
 
     /// <summary>Copies the ranges and returns one log probability per inclusive range without adding evidence.</summary>
@@ -69,7 +72,7 @@ public abstract class CountDistribution
     public Expr LogProbabilities(ReadOnlySpan<CountRange> counts)
     {
         var (lower, upper) = Limits(counts, null, nameof(counts));
-        return LogTerms(lower, upper, nameof(counts));
+        return CheckedTerms(Name, lower, upper, nameof(counts));
     }
 
     internal void ValidateCounts(PoissonResponse counts, object? owner, string parameter)
@@ -121,6 +124,14 @@ public abstract class CountDistribution
     /// <param name="upper">Inclusive upper limits, or null if all counts are exact.</param>
     /// <param name="parameter">The caller's argument that an error about the distribution names.</param>
     internal abstract Expr LogTerms(PoissonResponse counts, int[]? upper = null, string? parameter = null);
+
+    /// <summary>Returns the same terms, with a check of each row if the caller supplied the formula.</summary>
+    /// <param name="name">What an error calls the terms, which is the response or, without one, the distribution.</param>
+    /// <param name="counts">Exact counts or lower limits, with no missing value.</param>
+    /// <param name="upper">Inclusive upper limits, or null if all counts are exact.</param>
+    /// <param name="parameter">The caller's argument that an error about the distribution names.</param>
+    internal virtual Expr CheckedTerms(string name, PoissonResponse counts, int[]? upper, string? parameter) =>
+        LogTerms(counts, upper, parameter);
 
     /// <summary>Returns whether these finite inputs describe a distribution.</summary>
     internal abstract bool Accepts(ReadOnlySpan<double> inputs);

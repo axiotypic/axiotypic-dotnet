@@ -1,0 +1,5 @@
+Power with 45 pupils: 0.489
+Copies for a power of 0.8: 11
+Power with 99 pupils: 0.827
+Share that the lesson explains: 0.080
+Power from the coefficients: 0.827

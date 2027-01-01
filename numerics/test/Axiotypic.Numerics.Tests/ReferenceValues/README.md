@@ -1,8 +1,8 @@
 # Reference values
 
 The Numerics, DataFrames and Statistics tests compare their results with the JSON files in this directory. Python
-scripts write all of them except `nist.json` and the three [from R](#values-from-r), `intervals.json`, `spread.json` and
-`growth_rate.json`. The .NET build and tests only read the files, so they do not need Python or R.
+scripts write all of them except `nist.json` and the seven [from R](#values-from-r). The .NET build and tests only read
+the files, so they do not need Python or R.
 
 The [finite count checks](FiniteCounts.md) use analytic references and small enumerations in the tests themselves.
 
@@ -32,10 +32,13 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `association.py` | `association.json` | Kendall's correlation from SciPy, distance correlations that NumPy works out from their definitions, and correlation ratios from SciPy, checked against NumPy. |
 | `columns.py` | `columns.json` | Covariance and correlation matrices from pandas, and partial correlations from the correlation of regression residuals with SciPy. |
 | `agreement.py` | `agreement.json` | Lin's concordance correlation from NumPy's covariances, and intraclass correlations from the mean squares of NumPy least-squares fits, checked against SciPy's analysis of variance and Cronbach's alpha. |
+| `bins.py` | `bins.json` | pandas intervals between given edges and between quantiles, closed on either side. NumPy checks the positions, and exact fractions give the quantiles. |
+| `kolmogorov_smirnov.py` | `kolmogorov_smirnov.json` | The [Kolmogorov-Smirnov test](../../../src/Axiotypic.Statistics/README.md#compare-two-whole-distributions) of two invented samples, with exact p-values from whole-number counts and the large-sample approximation from mpmath with 50 digits. It stops if a list of every way to share out the values disagrees, or if SciPy does. |
 | `uniformity.py` | `uniformity.json` | The [POT-C test](https://arxiv.org/abs/2603.02928) of an even spread, which mpmath calculates from the definitions in the paper, and the p-values and contributions of ArviZ Stats 1.4.0. It stops if SciPy disagrees, or if the contributions of a short sample differ from their definition. |
 | `contingency_tables.py` | `contingency_tables.json` | Cramér's V from SciPy, and mutual information, polychoric correlations and probabilities of two correlated normal variables from mpmath with 90 digits. It stops if two integrals for a probability disagree. |
 | `exact_tests.py` | `exact_tests.json` | P-values of [Fisher's and McNemar's exact tests](../../../src/Axiotypic.Statistics/README.md#exact-tests-for-small-tables), from every table with the same totals and whole-number fractions, and of the [exact binomial test](../../../src/Axiotypic.Statistics/README.md#exact-test-of-one-proportion), from every count. It stops if SciPy disagrees. |
 | `false_discovery.py` | `false_discovery.json` | [P-values adjusted](../../../src/Axiotypic.Statistics/README.md#adjust-p-values-for-several-tests) with the methods of Benjamini and Hochberg and of Benjamini and Yekutieli, which fractions calculate from the definitions. It stops if SciPy disagrees. |
+| `kruskal_wallis.py` | `kruskal_wallis.json` | The [Kruskal-Wallis test](../../../src/Axiotypic.Statistics/README.md#compare-several-samples-by-rank), with the statistic from fractions and the p-value from mpmath with 50 digits. It stops if SciPy disagrees. |
 | `rank_tests.py` | `rank_tests.json` | P-values of the [Mann-Whitney U test](../../../src/Axiotypic.Statistics/README.md#compare-two-samples-by-rank), from whole-number counts of the label assignments, and normal approximations that mpmath calculates with 50 digits. It lists every assignment for small samples, and stops if a second way of counting or SciPy disagrees. |
 | `time_series.py` | `time_series.json` | pandas lags, changes, and rolling variances and correlations. NumPy checks each rolling window. |
 | `distributions.py` | `distributions.json` | Distribution values and log densities that mpmath calculates to at least 50 digits, and the gamma and beta parameters that suit a range with a known probability. It stops if SciPy disagrees. |
@@ -62,7 +65,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `least_squares.py` | `least_squares.json`, `nist_least_squares.json` | NumPy and SciPy [regression fits](../../../Least-squares.md), and NIST's certified results for its 11 linear datasets. |
 | `nist_univariate.py` | `nist_univariate.json` | The observations of NIST's nine univariate datasets, with the certified mean, standard deviation and lag-1 autocorrelation, and the [digits to require](#digits-to-require) of each. |
 | `nist_anova.py` | `nist_anova.json` | The observations of NIST's 11 analysis of variance datasets, with every certified result and the [digits to require](#digits-to-require) of each. The Regression tests read it. |
-| `cosine_errors.py` | `cosine_errors.json` | [Equal-weighted cosine errors](../../../src/Axiotypic.Statistics.Regression/README.md#nearby-periods) of five regressions, with NumPy solutions and SciPy's discrete cosine transform. mpmath gives the number of terms for each length of series. The Regression tests read it. |
+| `cosine_errors.py` | `cosine_errors.json` | [Equal-weighted cosine errors](../../../../site/guides/regression/choose-standard-errors.qmd#nearby-periods) of five regressions, with NumPy solutions and SciPy's discrete cosine transform. mpmath gives the number of terms for each length of series. The Regression tests read it. |
 | `interpolation.py` | `interpolation.json` | [Linear, cubic, PCHIP, Akima and Hermite interpolation, with derivatives, integrals and solutions, and moving averages](../../../Interpolation.md) from NumPy and SciPy. |
 | `savitzky_golay.py` | `savitzky_golay.json` | SciPy's [Savitzky–Golay](../../../Interpolation.md) coefficients and filtered signals, checked against NumPy polynomial fits. |
 | `integration.py` | `integration.json` | [Sampled and adaptive integrals](../../../Integration.md) and Gauss–Legendre rules from SciPy, checked against NumPy and exact results, and Gauss–Hermite rules to 40 digits from mpmath. With `--print-rule` it writes no file and derives the Gauss–Kronrod constants. |
@@ -101,6 +104,17 @@ Libraries in other languages can copy the file to check that they give the same 
   states the result of that case.
 - **`rejected`** gives the reason why a case has no result. The .NET method throws an exception.
 
+Four more scripts write values for [counts, rates, several tests at once and pooled
+estimates](../../../src/Axiotypic.Statistics/README.md#proportion-intervals-and-count-mixtures). They use the
+[published data](#published-counts-and-correlations) below and a few made-up cases, such as a count of zero.
+
+| Script | Writes | Contents |
+| --- | --- | --- |
+| `exact_intervals.R` | `exact_intervals.json` | Exact intervals for a proportion from `binom.test` and for a rate from `poisson.test`. It stops if a limit does not leave the right probability in its tail. |
+| `standardized_rates.R` | `standardized_rates.json` | Standardized rates and gamma intervals from `ageadjust.direct` in [epitools](https://cran.r-project.org/package=epitools). It stops if the interval for 2018, weighted by its own births, differs from `poisson.test`. |
+| `holm.R` | `holm.json` | Adjusted p-values from `p.adjust`. The p-values come from `poisson.test`, which compares the death rates of nine groups of mothers in 2018 and 2022. |
+| `pooled_estimates.R` | `pooled_estimates.json` | Pooled estimates by the method of DerSimonian and Laird from [metafor](https://www.metafor-project.org/), with its intervals from a normal distribution and by the method of Hartung and Knapp. |
+
 The [Regression guide](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how
 to install R and the locked packages. Its commands work in this directory too. To check the files, run:
 
@@ -108,13 +122,44 @@ to install R and the locked packages. Its commands work in this directory too. T
 Rscript intervals.R --check
 Rscript spread.R --check
 Rscript growth_rate.R --check
+Rscript exact_intervals.R --check
+Rscript standardized_rates.R --check
+Rscript holm.R --check
+Rscript pooled_estimates.R --check
 ```
 
-The check allows a difference of 5e-14, or 5e-13 for `growth_rate.json`. To lock newer packages, name `jsonlite` and
-`renv` in `renv::snapshot`.
+The first two checks allow a difference of 5e-14, and `growth_rate.R` allows 5e-13. The next two allow a relative 1e-13,
+`holm.R` allows 1e-13, and `pooled_estimates.R` allows 1e-12, or 1e-10 for Q. The .NET tests allow ten times as much as
+the last four checks. We set those limits before we compared our results with R's.
+
+To lock newer packages, name `epitools`, `jsonlite`, `metafor` and `renv` in `renv::snapshot`, and set
+`options(renv.lockfile.version = 1L)` first to keep the format of the file. CRAN archived epitools on 30 November 2026.
+renv still installs it from the archive. epitools and metafor use the GPL. The scripts run them, and this directory holds
+none of their code or data.
 
 `reference_file.R` holds the functions that every R script here and in the Regression and Bayesian tests uses to load
 its packages, write its file and check it.
+
+### Published counts and correlations
+
+We retrieved all the sources on 30 December 2026.
+
+- **Maternal deaths.** `maternal_deaths.csv` holds births and maternal deaths in the United States in 2018 and 2022 by age
+  and by race and Hispanic origin. They come from Hoyert's *Maternal mortality rates in the United States*, by the
+  National Center for Health Statistics, in the editions for
+  [2020](https://www.cdc.gov/nchs/data/hestat/maternal-mortality/2020/maternal-mortality-rates-2020.htm),
+  [2021](https://www.cdc.gov/nchs/data/hestat/maternal-mortality/2021/maternal-mortality-rates-2021.htm) and
+  [2022](https://www.cdc.gov/nchs/data/hestat/maternal-mortality/2022/maternal-mortality-rates-2022.htm). The edition for
+  2022 leaves out the 12 deaths of Hispanic women of 40 or over in 2018. The two earlier editions print them.
+  `maternal_deaths.R` stops unless the three ages add up to the printed total of each group. The reports are works of the
+  United States government and [in the public domain](https://www.cdc.gov/other/agencymaterials.html).
+- **Seeds of peas.** `exact_intervals.R` holds counts from Mendel (1866), in the translation on pages 52 and 53 of
+  Bateson's [*Mendel's Principles of Heredity*](https://archive.org/details/mendelsprinciple1902bate) (1902).
+  They give the ratios that the book prints, 2.96 and 3.01 to 1.
+- **Inoculation against typhoid fever.** `pooled_estimates.R` holds correlations and probable errors from the table on page
+  1244 of [Pearson (1904)](https://doi.org/10.1136/bmj.2.2288.1243), read from a
+  [scan](https://archive.org/details/sim_british-medical-journal_july-2-december-31-1904_2270-2296) at the Internet
+  Archive. The script stops unless they give the two means that Pearson prints.
 
 ## NIST data
 

@@ -1,0 +1,69 @@
+---
+title: Plan a test of a term
+description: Choose the number of rows before you collect data.
+---
+
+`PlannedTermTest` helps you to choose the number of rows before you collect data. **Power** is the chance that the test
+of a term is significant if its effect is the one that you assume. The plan is a specification whose response holds the
+mean that you expect in each row. For two equal groups and nothing else,
+[`PlannedTTest`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#power-and-sample-size)
+gives the same power with less code. That page also covers the choice of an effect, which matters just as much here.
+
+{{< include _examples.qmd >}}
+
+## Plan a lesson for some pupils
+
+Suppose that one pupil in three will get a new lesson. Each pupil has an earlier score, and 10 more points in it go with
+6 more points now. A gain of 5 points from the lesson would matter. Among pupils with the same earlier score and lesson,
+scores have a standard deviation of 8.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/PlannedTerm/PlannedTerm.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/PlannedTerm/PlannedTerm.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/PlannedTerm/PlannedTerm.txt >}}
+```
+
+A size is a number of copies of the planned rows, so the groups keep their ratio and the scores keep their mix. When the
+real scores arrive, analyze them with `CompareNested`, or with `WaldTest` for all the coefficients of the term. Both are
+the test that the plan describes.
+
+## Choose the numbers in a plan
+
+- **The standard deviation is the one around the mean of a row.** It is smaller than that of all the outcomes together,
+  because the predictors explain some of the differences between pupils. The answer depends on it a lot. With 99 pupils,
+  the power is 91% if it is 7, and 64% if it is 10.
+- **Overlap between predictors costs rows.** In the example, pupils with and without the lesson have the same mix of
+  earlier scores. Suppose instead that each copy gives the lesson to one pupil with 50 points and two with 60, out of
+  the same nine. The test then has to separate the lesson from the earlier score. It needs 144 pupils for the same gain.
+
+- **Expected means can come from coefficients.** Create the specification with any numbers as its response, then replace
+  them, as the end of the example does. The coefficients are in the order of the columns.
+- **The model must be able to give the means.** `Create` throws an `ArgumentException` if it cannot, for example if the
+  gain depends on the earlier score but the model has no interaction. The test would count the difference as noise.
+- **A term with one coefficient has two more results.** `WrongSignRate` and `Exaggeration` describe [what a small study
+  can get
+  wrong](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#what-a-small-study-can-get-wrong).
+
+`ExplainedShare` is the share of the variation that the term explains, out of what the other terms leave. Other names
+are partial η² and partial R². Cohen's f² is the share divided by one minus the share. `Create` does not take f² as an
+input, because it hides the rows, the standard deviation and the effect that it was calculated from.
+
+The power is exact for independent normal errors with one standard deviation, and for the values of the predictors that
+you plan. If you cannot choose those values, the real ones will differ and so will the power. Try several plausible
+sets.

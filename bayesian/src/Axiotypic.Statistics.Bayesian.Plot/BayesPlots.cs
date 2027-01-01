@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
@@ -176,7 +177,7 @@ public static partial class BayesPlots
             .WithTitle("Chain ranks")
             .WithDescription(string.Create(CultureInfo.InvariantCulture,
                 $"The curves show {names} across {first.Chains} chains of {Count(first.Draws, "draw")}. " +
-                $"{outside} of {chains.Count} curves leave the {band.Level:0.##%} band at one or more ranks."));
+                $"{outside} of {chains.Count} curves leave the {Percent(band.Level)} band at one or more ranks."));
     }
 
     /// <summary>Plots the mean and a credible interval for each selected quantity.</summary>
@@ -257,7 +258,7 @@ public static partial class BayesPlots
             .WithTitle("Means and credible intervals")
             .WithDescription(string.Create(CultureInfo.InvariantCulture,
                 $"The forest has {Count(table.Count, "row")}. Each point shows the mean. " +
-                $"Each line spans the {kind} {table.Options.Level:0.##%} credible interval."));
+                $"Each line spans the {kind} {Percent(table.Options.Level)} credible interval."));
     }
 
     /// <summary>Plots each model's estimated predictive performance relative to the highest scoring model.</summary>
@@ -340,6 +341,9 @@ public static partial class BayesPlots
         var unit = Axis.Linear(new Range<double>(0, 1));
         return Figure.Single(panel.WithX(unit.WithTitle(x)).WithY(unit.WithTitle(y)));
     }
+
+    // The table's own format keeps a level just inside 0 or 1 from reading as 0% or 100%.
+    private static string Percent(double level) => SummaryTable.Percent(level, ContentOptions.Default).ToString();
 
     private static string Count(int number, string noun) =>
         FormattableString.Invariant($"{number} {noun}{(number == 1 ? "" : "s")}");

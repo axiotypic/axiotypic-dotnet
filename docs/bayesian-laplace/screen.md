@@ -53,7 +53,8 @@ The two thresholds for conditioning and weight concentration are exploratory cho
 
 Use the median of eight batches of 256 draws, with Philox seeds 3003–3010. With a single batch the reweighting rule
 missed 6 of 336 checks on inaccurate fits and warned on 24 of 120 checks on accurate fits. Each fit contributes eight
-batches with the same reference label. The repeated checks on a fit are not separate validation cases.
+batches with the same reference label. The repeated checks on a fit are not separate validation cases. A [later
+comparison](reweight.md) tests the weighted predictions as answers.
 
 **Cost and repeatability.** The shift used 13 extra gradient evaluations for each six-coefficient regression.
 Reweighting required 256 target evaluations per batch and eight batches for the reported median. Across two warmed

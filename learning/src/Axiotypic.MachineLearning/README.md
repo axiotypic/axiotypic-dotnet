@@ -698,8 +698,10 @@ counts. Where only the ten most common words mattered, it was 0.085 higher. So c
 did not test regression, pairs of words or languages other than English.
 
 **Limits.** The step takes counts only, so `Fit` and `Transform` throw `ArgumentException` for a value such as 0.5. A
-pipeline cannot use it together with `ScaleSparse`, which would undo the length of 1. A pipeline with weights cannot be
-saved yet. `Save` throws `NotSupportedException` and writes nothing.
+pipeline cannot use it together with `ScaleSparse`, which would undo the length of 1.
+
+**Saved files.** `Save`, `Load` and `LoadClassifier` work as [for any model of documents](#save-a-model-for-documents),
+with words or pairs. Version 0.27.0 and older cannot read a file with weights.
 
 ## Fit and predict with other number types
 
@@ -892,7 +894,7 @@ on a very large scale beside a small penalty, for example values that spread ove
 standardize the features.
 
 For standard errors and tests of a fit without a penalty, use
-[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression).
+[Regression](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-logistic-regression.html).
 
 ### Classify features that are mostly zero
 
@@ -2722,7 +2724,7 @@ let loadText path =
 documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
 that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
 leaves out more of the rare words, but a name can occur in many documents. If the pipeline counts pairs, the list can
-also hold a first name and a surname together.
+also hold a first name and a surname together. Word weights show how common each word was in the training documents.
 
 **Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
 those that Unicode has just added. A document with one of them can then split into other words, and its prediction can

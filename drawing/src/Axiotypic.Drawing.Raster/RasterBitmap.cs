@@ -9,10 +9,10 @@ namespace Axiotypic.Drawing.Raster;
 /// <remarks>Do not dispose the bitmap while a reader is using it or a span returned by it.</remarks>
 public sealed class RasterBitmap : IDisposable
 {
-    private readonly ImageSize _size;
+    private readonly RasterSize _size;
     private IMemoryOwner<byte>? _owner;
 
-    internal RasterBitmap(ImageSize size)
+    internal RasterBitmap(RasterSize size)
     {
         _size = size;
         _owner = MemoryPool<byte>.Shared.Rent(checked(size.RowBytes * size.Height));
@@ -24,12 +24,15 @@ public sealed class RasterBitmap : IDisposable
     /// <summary>Gets the number of rows.</summary>
     public int Height => _size.Height;
 
+    /// <summary>Gets the bytes in one row, which is four times the width.</summary>
+    public int RowBytes => _size.RowBytes;
+
     internal Span<byte> Pixels
     {
         get
         {
             ObjectDisposedException.ThrowIf(_owner is null, this);
-            return _owner.Memory.Span[..(_size.RowBytes * Height)];
+            return _owner.Memory.Span[..(RowBytes * Height)];
         }
     }
 
@@ -40,12 +43,12 @@ public sealed class RasterBitmap : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Height);
-        return Pixels.Slice(row * _size.RowBytes, _size.RowBytes);
+        return Pixels.Slice(row * RowBytes, RowBytes);
     }
 
     /// <summary>Copies the rows, leaving any padding untouched. The last row needs no padding.</summary>
     /// <param name="destination">The caller's buffer.</param>
-    /// <param name="stride">Bytes between row starts, at least four times the pixel width.</param>
+    /// <param name="stride">Bytes between row starts, at least <see cref="RowBytes"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">The stride is too small.</exception>
     /// <exception cref="ArgumentException">The destination is too short.</exception>
     /// <exception cref="ObjectDisposedException">The bitmap has been disposed.</exception>
@@ -55,7 +58,7 @@ public sealed class RasterBitmap : IDisposable
         var pixels = Pixels;
         for (var y = 0; y < Height; y++)
         {
-            pixels.Slice(y * _size.RowBytes, _size.RowBytes).CopyTo(destination[(y * stride)..]);
+            pixels.Slice(y * RowBytes, RowBytes).CopyTo(destination[(y * stride)..]);
         }
     }
 

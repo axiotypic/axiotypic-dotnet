@@ -31,6 +31,9 @@ internal sealed partial class MixedModelSolver
     // With fewer degrees of freedom left for the residuals, their variance within the groups is too uncertain to judge a fit by.
     private const int FewDegrees = 10;
 
+    // With many rows, the variance of the residuals often exceeds the one within the groups by chance, but rarely by this factor.
+    private const double ClearExcess = 1.05;
+
     // Group effects of this size, in units of the residuals, are practically free to take any value. With a much larger size, the
     // system of the group effects can be too close to singular to factor.
     private const double FreeEffects = 1e6;
@@ -244,14 +247,17 @@ internal sealed partial class MixedModelSolver
         }
 
         var best = Climb(origin);
-        if (useSeveralStarts || (best.Found && !_counts && MayBeLower(best.Dispersion)))
+        var excess = useSeveralStarts ? double.PositiveInfinity : best.Found && !_counts ? Excess(best.Dispersion) : 0;
+        if (excess > 1)
         {
             // A peak that is only a little higher does not replace the first one, but a failed climb must still be compared with it.
             var (peak, failed) = best.Found ? (best, (Peak?)null) : (null, best);
             var highest = peak;
-            // The points of a ladder have no correlations. The likelihood along it may not show a peak that has a strong one.
+            // The points of a ladder have no correlations. The likelihood along it may not show a peak that has a strong one. The climbs
+            // from correlated points take long with many rows, so make them only if the variance of the residuals is clearly too large.
+            var correlated = excess > ClearExcess ? _design.Correlated() : [];
             var climbs = _counts ? _design.Extremes().Select(start => Climb(start))
-                : ClimbLadders().Concat(_design.Correlated().Select(start => Climb(start)));
+                : ClimbLadders().Concat(correlated.Select(start => Climb(start)));
             foreach (var next in climbs)
             {
                 if (!next.Found)
@@ -362,19 +368,19 @@ internal sealed partial class MixedModelSolver
         }
 
         // At a lower peak, the residuals hold variation that belongs to the groups. Their variance is then larger than within the
-        // groups.
-        bool MayBeLower(double dispersion)
+        // groups. Return the ratio of the two, or infinity if the variance within the groups cannot tell.
+        double Excess(double dispersion)
         {
             var degrees = _n - _p - _d;
             if (degrees < FewDegrees)
             {
-                return true;
+                return double.PositiveInfinity;
             }
 
             units.CopyTo(scales, 0);
             var value = Objective(_design.Uncorrelated(FreeEffects), gradient);
             var squares = _dispersion * (_method == MixedModelMethod.RestrictedMaximumLikelihood ? _n - _p : _n);
-            return !double.IsFinite(value) || dispersion > squares / degrees;
+            return double.IsFinite(value) ? dispersion / (squares / degrees) : double.PositiveInfinity;
         }
 
         best.Point.CopyTo(point, 0);

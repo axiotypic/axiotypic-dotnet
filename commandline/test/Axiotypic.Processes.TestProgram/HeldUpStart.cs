@@ -1,0 +1,74 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+/// <summary>Holds up the start of a program on Linux, so that the thread that starts it is blocked.</summary>
+internal sealed partial class HeldUpStart : IDisposable
+{
+    // More than the C library needs for a list of what to do with files.
+    private const int ActionsLength = 512;
+
+    // Read and write for the user only.
+    private const int UserOnly = 0x180;
+
+    private readonly string _pipe = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+    /// <summary>Starts it. The thread is blocked once this returns.</summary>
+    public HeldUpStart()
+    {
+        // Before it runs, the new process opens a named pipe that nothing writes to, and waits there. The thread that starts it
+        // waits for that in the kernel, and no signal but one that ends it gets through.
+        Check(MakePipe(_pipe, UserOnly) is 0 ? 0 : Marshal.GetLastPInvokeError());
+        var actions = new byte[ActionsLength];
+        Check(InitializeActions(actions));
+        Check(AddOpen(actions, 0, _pipe, 0, 0));
+        new Thread(() => Start(out _, "true", actions, 0, ["true", null], 0)) { IsBackground = true }.Start();
+        var watch = Stopwatch.StartNew();
+        while (!IsAnyThread(Environment.ProcessId, 'D'))
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(20))
+            {
+                throw new TimeoutException("The thread that starts the program is not blocked.");
+            }
+
+            Thread.Sleep(1);
+        }
+    }
+
+    /// <summary>Lets the start go on.</summary>
+    public void Dispose()
+    {
+        File.OpenWrite(_pipe).Dispose();
+        File.Delete(_pipe);
+    }
+
+    /// <summary>Whether a thread of a process is in a state, given as Linux shows it.</summary>
+    public static bool IsAnyThread(int id, char state) =>
+        Directory.GetDirectories($"/proc/{id}/task").Any(thread => File.ReadAllText($"{thread}/stat").Contains($") {state} ", StringComparison.Ordinal));
+
+    private static void Check(int error)
+    {
+        if (error is not 0)
+        {
+            throw new InvalidOperationException($"Could not start a program that is held up: error {error}.");
+        }
+    }
+
+    [LibraryImport("libc", EntryPoint = "mkfifo", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static safe partial int MakePipe(string path, int mode);
+
+    [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_init")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static safe partial int InitializeActions([In, Out] byte[] actions);
+
+    [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_addopen", StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static safe partial int AddOpen([In, Out] byte[] actions, int file, string path, int flags, int mode);
+
+    [LibraryImport("libc", EntryPoint = "posix_spawnp", StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static safe partial int Start(out int id, string program, [In] byte[] actions, nint attributes, string?[] arguments, nint environment);
+}

@@ -58,11 +58,16 @@ public sealed partial class Posterior : ParameterDraws
             }
         }
 
-        var sampler = new SamplerDiagnostics(options, sample.Chains.Select(c => c.RetainedDiagnostics).ToArray())
+        var sampler = new SamplerDiagnostics(options, [.. sample.Chains.Select(c => c.RetainedDiagnostics)],
+            [.. sample.Chains.Select(c => c.Warmup)])
         {
             Record = sample.Record,
         };
-        return new Posterior(sampler, variables, model.Parameters, model.DensityId) { Responses = model.RecordResponses() };
+        return new Posterior(sampler, variables, model.Parameters, model.DensityId)
+        {
+            KnownParameterCount = model.Parameters.Count,
+            Responses = model.RecordResponses(),
+        };
     }
 
     // Null after a reload. A file cannot show that a new model has the same priors and data.
@@ -77,6 +82,8 @@ public sealed partial class Posterior : ParameterDraws
     public SamplingRecord? Record => Sampler!.Record;
     /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
     public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => Sampler!.Statistics(chain);
+    /// <inheritdoc cref="SamplerDiagnostics.Warmup"/>
+    public WarmupRecord? Warmup(int chain) => Sampler!.Warmup(chain);
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
     /// <remarks>
     /// A divergence signals trouble following the path through parameter space. It can mean that draws miss
@@ -90,6 +97,11 @@ public sealed partial class Posterior : ParameterDraws
     public double Ebfmi(int chain) => Sampler!.Ebfmi(chain);
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
+    /// <remarks>
+    /// Call <see cref="ParameterDraws.CheckSampling"/> first. It cannot pass after this drops a parameter, because one that
+    /// did not converge can make the draws of the others wrong. You can drop a calculation from
+    /// <see cref="Model.Deterministic(string, Expr, Dimension?)"/> without this effect.
+    /// </remarks>
     public Posterior Keep(params string[] names)
         => new(Sampler!, Select(names), Parameters, DensityId)
         {
