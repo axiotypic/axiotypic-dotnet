@@ -140,6 +140,23 @@ public class QuantityGroupingTests
     }
 
     [Fact]
+    public void Mass_reads_an_exponent_that_could_be_a_separator_for_currency()
+    {
+        // With a currency symbol in the style, .NET reads 1E2 as the digits 1 and 2.
+        var format = new NumberFormatInfo { CurrencyGroupSeparator = "E" };
+        Assert.Equal(12, double.Parse("1E2", NumberStyles.Any, format));
+
+        Assert.True(Mass.TryParse("1E2 kg", NumberStyles.Any, format, out var mass));
+        Assert.Equal(Mass.FromKilograms(100), mass);
+        Assert.True(Mass.TryParse("1,250E2 kg", NumberStyles.Any, format, out mass));
+        Assert.Equal(Mass.FromKilograms(125000), mass);
+
+        // These are finite only if the E is a separator.
+        Assert.False(Mass.TryParse("1E400 kg", NumberStyles.Any, format, out _));
+        Assert.False(Mass.TryParse("1,250E400 kg", NumberStyles.Any, format, out _));
+    }
+
+    [Fact]
     public void Mass_checks_a_separator_that_is_also_the_decimal_separator()
     {
         var format = new NumberFormatInfo { NumberDecimalSeparator = ",", NumberGroupSeparator = "," };

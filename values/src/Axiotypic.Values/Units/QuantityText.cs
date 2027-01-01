@@ -68,15 +68,16 @@ internal static class QuantityText
 
         if ((style & NumberStyles.AllowCurrencySymbol) != 0)
         {
-            if (double.TryParse(number, style & ~NumberStyles.AllowThousands, format, out _))
+            // .NET also accepted the group separators for currency. Read the number again without them, and keep that value,
+            // because such a separator can also be part of an exponent.
+            if (double.TryParse(number, style & ~NumberStyles.AllowThousands, format, out amount))
             {
-                return true;
+                return double.IsFinite(amount);
             }
 
-            // The number has group separators, and .NET also accepted those for currency. Allow only those for numbers.
             style &= ~NumberStyles.AllowCurrencySymbol;
 
-            if (!double.TryParse(number, style, format, out amount))
+            if (!double.TryParse(number, style, format, out amount) || !double.IsFinite(amount))
             {
                 return false;
             }
