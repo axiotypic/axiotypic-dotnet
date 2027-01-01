@@ -87,6 +87,12 @@ public sealed class ShapPlotTests
             Assert.Equal(2, blocks.Length);
             Assert.Equal("Caption\n", blocks[0].ToString());
             Assert.Equal(Svg(chart), Svg(Image(blocks[1..])));
+
+            // A formatter that replaces the content comes before the image of the chart.
+            var text = new ParagraphBlock("Alternative");
+            var replaced = ContentFormatters.Empty.With<Figure>((_, _) => RichContent.Create(text))
+                .With<Figure>((figure, inner) => inner.GetContent(figure));
+            Assert.Same(text, Assert.Single(chart.ToContent(new() { Formatters = replaced }).Blocks));
         }
     }
 
@@ -117,6 +123,10 @@ public sealed class ShapPlotTests
         Assert.Equal(2, table.Rows.Length);
         Assert.Equal(3, table.Omitted!.Count);
         Assert.Equal(Svg(chart), Svg(limited));
+
+        // The HTML writer shows a table only if the caller writes the data of the image.
+        Assert.DoesNotContain("<table", HtmlContentWriter.Render(chart), StringComparison.Ordinal);
+        Assert.Contains("<table", HtmlContentWriter.Render(limited.Data), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -199,9 +199,24 @@ let html = Axiotypic.Content.HtmlContentWriter.Render(distribution)
 
 Plain text gives the title and description without drawing the figure. The HTML writer embeds the SVG produced
 by `Layout()`. The chart measures its labels in the default Plot fonts and sizes the page for them. The SVG
-contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style. In a report, a
-waterfall also has a table of its increases and a table of its decreases, if it has any. `ContentOptions.MaxRows`
-limits each table, and the chart still includes every step. A distribution has no tables.
+contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style.
+
+The image of a waterfall also holds a table of its increases and a table of its decreases, if it has any, in
+`ImageBlock.Data`. `ContentOptions.MaxRows` limits each of these tables, and the chart still includes every step. A
+distribution has no tables. The HTML writer does not show the tables. The page that `ConsoleContentWriter` saves for
+a figure does. To put them in an HTML report, write `Data` yourself:
+
+```csharp
+var content = waterfall.ToContent(Axiotypic.Content.ContentOptions.Default);
+var image = (Axiotypic.Content.ImageBlock)content.Blocks[0];
+var tables = Axiotypic.Content.HtmlContentWriter.Render(image.Data);
+```
+
+```fsharp
+let content = waterfall.ToContent Axiotypic.Content.ContentOptions.Default
+let image = content.Blocks[0] :?> Axiotypic.Content.ImageBlock
+let tables = Axiotypic.Content.HtmlContentWriter.Render image.Data
+```
 
 #### Change how a report shows these charts
 
@@ -229,9 +244,10 @@ let notes =
 let page = HtmlContentWriter.Render(distribution, ContentOptions(Formatters = notes))
 ```
 
-`inner.GetContent(figure)` gives the usual image, on a page that fits the chart's labels. Use it in place of
-`figure.ToContent(inner)` or `figure.Layout()`. Those draw the default page of 640 by 480, which can be too small for long
-names.
+`inner.GetContent(figure)` asks the other formatters that apply to the figure, such as an earlier one for `Figure`. If
+none of them replaces the content, it gives the usual image, on a page that fits the chart's labels. Do not assume that
+the result is an `ImageBlock`. Use this call in place of `figure.ToContent(inner)` or `figure.Layout()`. Those draw the
+default page of 640 by 480, which can be too small for long names.
 
 To treat these charts differently from other figures, add a formatter for `ShapChart`. It comes before one for `Figure`,
 whatever the order you add them in. This one keeps the original content of the chart:

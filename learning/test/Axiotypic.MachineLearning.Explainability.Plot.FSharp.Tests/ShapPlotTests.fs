@@ -58,6 +58,10 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     Assert.Contains("group   +5.05", steps)
     Assert.Contains("percentage points", svg distribution)
 
+    let content = waterfall.ToContent ContentOptions.Default
+    let image = content.Blocks[0] :?> ImageBlock
+    Assert.Contains("<table", HtmlContentWriter.Render image.Data)
+
     let notes =
         ContentFormatters.Empty.With<Figure>(fun figure inner ->
             let note = ParagraphBlock "Made from the training rows."
