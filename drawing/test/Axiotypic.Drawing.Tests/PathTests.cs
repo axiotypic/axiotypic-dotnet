@@ -452,6 +452,24 @@ public class PathTests
     }
 
     [Theory]
+    [InlineData(2, -1, 5, 1)]
+    [InlineData(0, -99, 165, -27)]
+    public void AClipKeepsAQuadraticWhoseTurnIsAnInteger(double start, double control, double end, double minimum)
+    {
+        // The heights are (3t - 1)² + 1 and 3(11t - 3)² - 27. The heights at the turns are exact,
+        // but the positions 1/3 and 3/11 are not.
+        var curve = Quadratic(new(0, start), new(1, control), new(2, end));
+        var clip = new RectD(0, minimum, 2, Math.BitIncrement(minimum) - minimum);
+        var child = new PictureBuilder(new(2, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(2, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, clip);
+
+        Assert.Equal(minimum, curve.Bounds!.Value.Y);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Theory]
     [InlineData(54)]
     [InlineData(1000)]
     [InlineData(-1000)]
@@ -542,6 +560,32 @@ public class PathTests
 
         Assert.Equal(-double.Epsilon, curve.Bounds!.Value.Y);
         Assert.Equal(curve.Bounds, reversed.Bounds);
+    }
+
+    [Theory]
+    [InlineData(PathCommand.Quadratic, -6)]
+    [InlineData(PathCommand.Cubic, -2)]
+    public void AClipKeepsASubnormalTurnFromZero(PathCommand command, int minimum)
+    {
+        // With u² = double.Epsilon, the quadratic reaches -4u² / (0.75 + 4u), about -5⅓ steps.
+        // The cubic with h = 0.625 turns at u / (2h + 3u), at about -3u² / (4h) or -1.2 steps.
+        var u = Math.ScaleB(1, -537);
+        var curve = command == PathCommand.Quadratic
+            ? Quadratic(default, new(1, -2 * u), new(2, 0.75))
+            : Cubic(default, new(1, -u), new(2, 0.625), new(3, 0.625));
+        var reversed = command == PathCommand.Quadratic
+            ? Quadratic(new(2, 0.75), new(1, -2 * u), default)
+            : Cubic(new(3, 0.625), new(2, 0.625), new(1, -u), default);
+
+        var clip = new RectD(0, minimum * double.Epsilon, 3, double.Epsilon);
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, clip);
+
+        Assert.Equal(clip.Y, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+        Assert.NotNull(page.Build().InkBounds);
     }
 
     [Fact]

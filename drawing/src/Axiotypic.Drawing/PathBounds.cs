@@ -83,25 +83,24 @@ internal static class PathBounds
             var before = (start * scale) - scaledControl;
             var after = (end * scale) - scaledControl;
 
-            // Measure from the nearer end. A position close to 1 loses digits, and a large coordinate at the far end
-            // would multiply that error.
+            // From the nearer end the turn is at t = part / (before + after), at height near - part × t.
+            // Divide last so that rounding t cannot move an exact height across a clip. Divide first only
+            // where squaring part would overflow or lose digits to underflow.
             var (near, far, part) = Math.Abs(after) < Math.Abs(before) ? (end, start, after) : (start, end, before);
-            var t = part / (before + after);
-            if (t > 0)
+            if (part != 0)
             {
+                var denominator = before + after;
+                var square = part * part;
+                var offset = double.IsNormal(square) ? -square / denominator : -part * (part / denominator);
                 var scaledNear = near * scale;
-                var origin = Origin(scaledNear, scaledControl);
-                var offset = Mix(scaledNear - origin, scaledControl - origin, t);
-                // Compare in the original units. Quartering a subnormal endpoint can round it to zero.
-                if (origin == 0 && Math.Abs(offset) * (4 / scale) < Math.Abs(near))
+                var height = scaledNear + offset;
+                if (NeedsOriginalHeights(height, scale, near, 4))
                 {
-                    // Opposite signs canceled at least two leading bits. Rounding t can put a turn on the
-                    // wrong side of a clip, so evaluate the height directly.
                     Include(QuadraticTurnNearZero(near, control, far));
                 }
                 else
                 {
-                    IncludeTurn(origin, offset, scale);
+                    IncludeTurn(scaledNear, offset, scale);
                 }
             }
 
@@ -113,8 +112,9 @@ internal static class PathBounds
             // Substituting the exact t gives (near × far - control²) / (near + far - 2 × control).
             // Scale the end heights near one, even when one is subnormal. Round the average exponent
             // down and give the remaining power of two to the near end so both products scale alike.
+            // If the near end is zero, only the square needs scaling.
             var farExponent = Math.ILogB(far);
-            var controlExponent = (Math.ILogB(near) + farExponent) >> 1;
+            var controlExponent = near == 0 ? Math.ILogB(control) : (Math.ILogB(near) + farExponent) >> 1;
             var nearExponent = (2 * controlExponent) - farExponent;
             var a = Math.ScaleB(near, -nearExponent);
             var b = Math.ScaleB(control, -controlExponent);
@@ -128,10 +128,10 @@ internal static class PathBounds
             var scaled = numerator / denominator;
             var result = Math.ScaleB(scaled, nearExponent);
 
-            // Scaling back can round a subnormal turn inward, even to zero. A negative control gives a minimum.
+            // Scaling back can round a subnormal turn inward, even to zero.
             var restored = Math.ScaleB(result, -nearExponent);
-            return control < 0 && restored > scaled ? Math.BitDecrement(result)
-                : control > 0 && restored < scaled ? Math.BitIncrement(result)
+            return control < near && restored > scaled ? Math.BitDecrement(result)
+                : control > near && restored < scaled ? Math.BitIncrement(result)
                 : result;
         }
 
@@ -231,10 +231,8 @@ internal static class PathBounds
             var left = Mix(Mix(y0, y1, t), middle, t);
             var right = Mix(middle, Mix(y2, y3, t), t);
             var offset = Mix(left, right, t);
-            if (origin == 0 && Math.Abs(offset) * (1e14 / scale) < Math.Abs(start))
+            if (origin == 0 && NeedsOriginalHeights(offset, scale, start, 1e14))
             {
-                // When almost all the digits cancel, even evaluating at a rounded root can miss the turn.
-                // Use the original heights because scaling for the slopes can erase a subnormal endpoint.
                 var slope = y2 - y1;
                 var curvature = Mix(slope - (y1 - y0), y3 - y2 - slope, t);
                 if (CubicTurnNearZero(start, control1, control2, end, curvature) is { } turn)
@@ -282,6 +280,14 @@ internal static class PathBounds
             return n.Sign * Math.ScaleB((double)quotient, shift - 1074);
         }
 
+        private static bool NeedsOriginalHeights(double height, double scale, double start, double factor)
+        {
+            // Use the scaled quadratic formula after losing two bits to cancellation. Reserve the costlier
+            // integer cubic formula for near-total cancellation. Compare in the original units because
+            // quartering can erase a tiny endpoint. It can also round the turn inward even if the start is zero.
+            return Math.Abs(height) * (factor / scale) < Math.Abs(start) || (scale < 1 && !double.IsNormal(height));
+        }
+
         private void IncludeTurn(double origin, double offset, double scale)
         {
             // A turn smaller than a step of a double must still leave room for ink after clipping.
@@ -309,7 +315,7 @@ internal static class PathBounds
             return double.IsNormal(secondPair / Enlarge) ? 0.25 : Enlarge;
         }
 
-        private static double Origin(double start, double first, double second = 0, double end = 0)
+        private static double Origin(double start, double first, double second, double end)
         {
             // Measure from the start so that a small turn far from zero survives interpolation. Where coordinates
             // have opposite signs, subtracting the start could instead lose a small result near zero.
