@@ -57,13 +57,7 @@ public sealed partial class CompiledModel
             var weight = weights?[index] ?? 1.0 / joint.Length;
             if (factor == 0)
             {
-                var logLikelihood = PredictiveScore.Total(values);
-                if (heldOut.Kind == LikelihoodKind.Probability && logLikelihood > 0)
-                {
-                    throw new ArithmeticException("Invalid forecast log probability.");
-                }
-
-                joint[index] = logLikelihood + Math.Log(weight);
+                joint[index] = PredictiveScore.Total(values) + Math.Log(weight);
                 return;
             }
 

@@ -501,7 +501,7 @@ hold them. One entry of each array belongs to each column:
 | `standardErrors` and `statistics` | The standard error and the t statistic of each coefficient |
 
 A Gaussian fit refuses its tests [if rounding could change
-them](../numerics/src/Axiotypic.Statistics.Regression/README.md#when-rounding-could-change-a-test). It decides that from
+them](../site/guides/regression/rounding-in-tests.qmd). It decides that from
 `weights`, `smallWeights`, `covarianceFactor` and the residual norm, so a loaded fit makes the same decision.
 
 With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `covarianceFactor`, `standardErrors` and
@@ -1473,7 +1473,7 @@ Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Versi
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
 Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds, separate
 transforms for elements without a design schema, the log likelihood kind `censored`, the groups of the rows and columns
-of a table, and the `tuning` of the sampler.
+of a table or of the categories of proportions, and the `tuning` of the sampler.
 
 The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
 Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
@@ -1581,6 +1581,14 @@ Only `stickBreaking` can have `proportionGroups`, the position of a schema with 
 With G groups, the file lists all K shares of the first group, then all K shares of the second, and so on.
 Without `proportionGroups`, use G = 1. The parameter's `length` and the last axis of `coordinates` both count
 G × (K − 1) coordinates. The last axis of `values` has length G × K.
+
+If the categories have groups too, `columnSchema` in the dimension gives the position of a schema with their K keys.
+The element names only join the text of the keys, so they do not show the type of a key. No other parameter can have a
+dimension with `columnSchema`, and none can have one with `rowSchema`.
+
+A file without `columnSchema` has only the names of the categories. Version 4 has no such field, and early builds of
+version 5 did not write it, even if the categories had keys. No stable release wrote either. These files still load. A
+model whose categories have keys refuses them, because the file cannot show that the keys are the same.
 
 Three transforms require explicit finite bounds. A value can round to a bound. A model that uses the draws for
 prediction must have the same bounds.

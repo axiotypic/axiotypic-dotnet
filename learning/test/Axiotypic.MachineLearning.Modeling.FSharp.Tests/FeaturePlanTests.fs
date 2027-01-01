@@ -131,3 +131,9 @@ let ConstantColumnsHaveScaleOneAndEqualQuartilesFail () =
     Assert.Contains("hours", error.Message, StringComparison.Ordinal)
     Assert.Throws<ArgumentException>(fun () -> fit [| nan; nan |]) |> ignore
     Assert.Throws<InvalidOperationException>(fun () -> branch.ScaleByRange() |> ignore) |> ignore
+
+[<Fact>]
+let CombineNamesTheFeaturesIfThereAreNone () =
+    Assert.Throws<ArgumentOutOfRangeException>("features", fun () -> Features.Combine [||] |> ignore) |> ignore
+
+    Assert.Throws<ArgumentOutOfRangeException>("features", fun () -> Features.Combine() |> ignore) |> ignore

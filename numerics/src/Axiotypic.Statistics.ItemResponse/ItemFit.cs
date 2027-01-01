@@ -131,6 +131,42 @@ public sealed class ItemFit : IContentSource
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         ItemFitFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
+    /// <summary>Checks whether the curve of each item describes the answers to it.</summary>
+    /// <remarks>
+    /// <para>
+    /// The model says that the chance of a yes rises with ability along an S-shaped curve. An item that some people guess does
+    /// not follow it, because even people with little ability have a fair chance of a yes. In a Rasch fit the check also finds
+    /// an item that is steeper or flatter than the others.
+    /// </para>
+    /// <para>
+    /// The test asks whether the curve would follow the answers better if the log odds of a yes also depended on the square of
+    /// ability. In a Rasch fit it adds a discrimination of the item's own. It works if people answered different items.
+    /// </para>
+    /// <para>
+    /// Pass the same answers and groups as to the fit. This method compares the number of answers to each item, the number of yes
+    /// answers and the likelihood with those of the fit. They cannot show every change. In a Rasch fit where everyone answered the
+    /// same items, the likelihood depends only on the total score of each person and the yes answers to each item. Answers that
+    /// moved between people without a change in those totals pass, and can change the result.
+    /// </para>
+    /// <para>The result does not depend on the number of threads.</para>
+    /// </remarks>
+    /// <param name="responses">The answers that were fitted. A fit does not keep them.</param>
+    /// <param name="groups">
+    /// The group of each person, by the name of the person. It is needed if the fit has more than one group.
+    /// </param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <returns>The checks, with one for each of <see cref="Items"/>.</returns>
+    /// <exception cref="ArgumentException">
+    /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public ItemChecks CheckItems(ItemResponses responses, IReadOnlyDictionary<string, string>? groups = null,
+        int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default) =>
+        ItemCurveCheck.Run(this, FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken),
+            maxDegreeOfParallelism, cancellationToken);
+
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>
     /// <returns>
     /// A frame with the columns <c>item</c>, <c>discrimination</c>, <c>discriminationError</c>, <c>difficulty</c>,

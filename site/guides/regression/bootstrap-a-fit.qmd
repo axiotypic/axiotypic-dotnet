@@ -1,0 +1,119 @@
+---
+title: Bootstrap a fit
+description: Test a term or find an interval by fitting the model again to simulated or resampled rows.
+---
+
+A bootstrap refits the model many times. Use it if you do not want to rely on the usual formulas for large samples.
+
+{{< include _examples.qmd >}}
+
+## Compare two groups
+
+The example has two groups with 12 independent counts each and equal exposure. It tests the group and then finds an
+interval for it. The group coefficient estimates the log rate ratio.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/BootstrapIntervals/BootstrapIntervals.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/BootstrapIntervals/BootstrapIntervals.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/BootstrapIntervals/BootstrapIntervals.txt >}}
+```
+
+## Bootstrap a nested test
+
+`ParametricBootstrapTest.Compare` takes a smaller and a larger fit. The example gives it two Poisson fits. It also
+accepts two Gaussian fits or two binomial fits. Construct the smaller specification with `Without`.
+
+Under the null, draw one response vector from the reduced fit and refit both models to it with the default solver
+controls. `RegressionSpec.WithResponse` retains the design, original column indices and offsets of a complete
+specification. Each group's trial count stays fixed. Poisson fitted counts already include exposure. Gaussian draws use
+the reduced residual standard deviation. If the Gaussian means are [very
+large](rounding-in-tests.qmd#resampling-tests-with-large-means), the draws are the noise alone and `NoiseOnly` is true.
+
+The statistic is the nested F for Gaussian responses and the likelihood-ratio deviance difference for counts. For B
+replicates the upper-tail estimate is (1 + extreme) / (B + 1). Statistics within 1e-8 × max(1, observed) of the observed
+one [count as ties](permutation-tests.qmd#ties-between-statistics). The null model uses estimated parameters, so this is
+a bootstrap approximation. See Davison and Hinkley, *Bootstrap Methods and their Application* (1997), chapter 4.
+
+Inspect `Replicates[i]` for the statistic and both refit statuses. A null status indicates that no fit was returned. Any
+failed simulation, refit or comparison makes `PValue` NaN. The bounds classify all failures as non-extreme or extreme
+and describe sensitivity to missing results. They are not confidence intervals. In particular, separation can be
+frequent with small binomial groups.
+
+Replicate i uses Philox child i with the user seed in the low 64 bits and 0x42535450 in the high 32 bits. Set
+`maxDegreeOfParallelism: 1` for serial replay. Cancellation aborts the test.
+
+## Pairs bootstrap intervals
+
+Use this when the independent sampling units are entire rows. A resampled binomial row carries both successes and
+trials. A Poisson row carries its exposure. All rows keep their predictors, offsets and response together. For repeated
+measurements on a participant, resampling individual visits would break the dependence within participants. For one row
+in each month, use [blocks](#block-bootstrap-intervals).
+
+Omit `contrast` to obtain one interval per coefficient. Supply a stacked contrast to evaluate several linear
+combinations on each refit. Limits are marginal and on the coefficient scale. For the Poisson example, exponentiate the
+group estimate and both limits to report a rate ratio. Each replicate draws n rows with replacement and refits once
+using the default solver controls. The original centers, scales, category levels and coding stay fixed, so the contrast
+keeps the same meaning. See Efron and Tibshirani, *An Introduction to the Bootstrap* (1993), chapters 9 and 14.
+
+If a refit fails, the intervals have no limits. A sample can leave out the only rows in which a predictor differs, or
+differs enough for its size. The refit is then `RankDeficient`, although the fit to all the rows is not.
+
+The default is a two-sided 95% percentile interval. Use `level`, `alternative` and `method` as in
+[Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#bootstrap-jackknife-and-permutation-tests).
+The basic interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may have undefined
+limits if the acceleration cannot be estimated.
+
+The [eight-row Poisson example](fit-poisson-regression.qmd) illustrates a limitation. With the same seed and 1,999
+replicates, some samples lose a group or exhibit separation. Inspect `Replicates[i].Status` and `Succeeded`. A failed
+replicate stays in its slot and makes the standard error and limits NaN. A failed `Jackknife[i]` invalidates only the
+BCa limits. Check `Failed` and `FailedJackknife` before reporting results.
+
+Frequent failures make pairs intervals unreliable. Dropping failed samples would condition on estimability. Reconsider
+the design and sample size. If a large-sample approximation is justified, `fit.Estimate(Contrast.ForTerm(group))[0]`
+gives a Wald interval on the original fit.
+
+Philox child i uses the seed in the low 64 bits and 0x50414952 in the high 32 bits. Use `maxDegreeOfParallelism: 1` for
+serial replay. Cancellation aborts the calculation.
+
+## Block bootstrap intervals
+
+If each row is a month, a sample of single rows breaks the link between neighbors, and the intervals are too short. The
+block bootstrap draws runs of neighboring rows and refits the model to them. Like the [cosine
+method](choose-standard-errors.qmd#nearby-periods), it takes a Gaussian, logistic or Poisson fit.
+
+The [example for nearby periods](choose-standard-errors.qmd#nearby-periods) draws blocks of three months.
+
+- **Blocks.** Each block starts at a random row. After the last row it continues with the first, so every row is equally
+  likely to be drawn. This is called a circular block bootstrap. The last block is cut to give n rows.
+- **Length.** You choose it, and there is no default. A block must be long enough that rows a block apart hardly depend
+  on each other, and short enough to leave many blocks. For a correlation of 0.8 between neighbors, rows 10 apart still
+  have a correlation of 0.11. Try a few lengths, and distrust a result that changes with them. At least two blocks must
+  fit.
+- **Intervals.** Percentile is the default, and basic is the other choice. Both are marginal, and use the quantiles of
+  the refits. BCa is refused, because it leaves out single rows.
+- **Result.** In the simulation of [120 dependent months](choose-standard-errors.qmd), blocks of ten held the true slope
+  in 87% of 1,000 cases, and the usual errors in 65%. That is still less than 95%. Prefer the cosine method for a
+  coefficient. It is faster, needs no length and did at least as well.
+- **Rounding.** The [checks of the pairs bootstrap](rounding-in-tests.qmd) apply here too. A refit gets a more accurate
+  calculation if it needs one, and an interval that rounding could still change is refused.
+- **Order.** `months` is a `PeriodSequence`, so rows that are out of order, or skip or repeat a period, are refused.
+- **Replay.** Philox child i uses the seed in the low 64 bits and 0x424C4F4B in the high 32 bits. In code that is
+  `PhiloxStreams.Create(seed, RandomStreamOperation.RegressionBlockBootstrap, job: i)`. The draws do not depend on the
+  number of threads. Cancellation aborts the calculation. `Failed`, `Replicates` and failed refits work as for the pairs
+  bootstrap.

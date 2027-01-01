@@ -1,0 +1,221 @@
+---
+title: Mixed models of counts
+description: Fit yes/no answers and other counts when each group has few of them.
+---
+
+Counts and yes/no answers need more care than measurements. With few in each group, the default method can make the
+groups look too similar.
+
+{{< include _examples.qmd >}}
+
+## Fit answers from 25 people
+
+In the first part of the example, 25 people each answer two questions. Eight get none right, nine get one right and
+eight get both right.
+
+In the second part, the same 25 people each answer a hard question and then an easy one.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/PeopleAndQuestions/PeopleAndQuestions.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/PeopleAndQuestions/PeopleAndQuestions.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/PeopleAndQuestions/PeopleAndQuestions.txt >}}
+```
+
+## Counts with few observations per group
+
+The likelihood of a count model averages over the unknown deviation of each group. The Laplace approximation evaluates
+that average at one point per group, the most likely deviation. With few observations per group, this can make the
+groups look more alike than they are. Adaptive quadrature evaluates it at several points around the most likely one.
+
+With a standard deviation of 1.44, the model expects 36% of people to get one right, and 9 of 25 did. With 1.05, it
+expects 41%.
+
+- **When it applies.** The model needs one varying block with one column, such as an intercept for each person. For
+  other blocks, `Fit` throws `ArgumentException`. Use Laplace for those.
+- **How much it changes.** We simulated 1,000 data sets for each row below, with 200 groups, yes/no answers and a true
+  standard deviation of 2. The table gives the average estimates.
+
+  | Answers per group | Laplace | 25 nodes |
+  | ---: | ---: | ---: |
+  | 2 | 1.57 | 2.01 |
+  | 5 | 1.90 | 2.00 |
+  | 10 | 1.96 | 2.00 |
+  | 30 | 1.99 | 2.00 |
+
+- **How many nodes.** `quadratureOrder` sets the number, from 1 through 256. The default is 25, and one node is the
+  Laplace approximation. Two or three nodes can be less accurate than one. Groups that differ widely need more nodes.
+  For each standard deviation below we simulated 60 data sets of 200 groups with five yes/no answers. The table gives
+  the largest error of the log likelihood, compared with 256 nodes.
+
+  | Standard deviation | Laplace | 25 nodes | 50 nodes |
+  | ---: | ---: | ---: | ---: |
+  | 2 | 7 | 0.00001 | 0.000000005 |
+  | 3 | 10 | 0.002 | 0.000009 |
+  | 4 | 13 | 0.03 | 0.0002 |
+  | 6 | 21 | 0.5 | 0.01 |
+  | 8 | 24 | 0.9 | 0.1 |
+
+  To check a fit, repeat it with twice as many nodes and compare `LogLikelihood`.
+- **Time.** With 500 people and five yes/no answers from each, a fit took 25 ms with Laplace and 51 ms with 25 nodes.
+  With counts it took 36 ms and 56 ms. A
+  [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/Axiotypic.Numerics.Benchmarks/MixedQuadratureBenchmarks.cs)
+  measures this.
+- **What stays the same.** Group modes are still the most likely deviations.
+- **Questions and people.** The [Rasch model
+  sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/RaschModel) uses quadrature to
+  estimate how hard each question is and how able each person is.
+- **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
+  of nodes. `fit.QuadratureOrder` gives that number.
+
+## Standard errors for counts
+
+The variances between groups are estimates too. A formula that takes them as known gives standard errors that are too
+small if each group has few yes/no answers. For counts, the fit therefore takes the standard errors from the second
+derivatives of the log likelihood for all parameters together. `CovarianceMethod` names the formula of a fit.
+
+- **How much it matters.** We simulated 1,000 data sets of 200 people with a standard deviation of 2 between them, and
+  fitted each with 25 nodes. With two answers each, a 95% interval from `KnownVariances` held the true difference
+  between the questions in 90.8% of the sets. One from `Curvature` held it in 96.0%. The [method
+  page](../../methods/regression/logistic-poisson-mixed-models.qmd#standard-errors) has more designs. For Poisson counts
+  the two formulas differ less.
+- **Time.** The derivatives need two evaluations of the gradient for each coefficient and each variance parameter. They
+  took a fifth to a quarter of the time of the [fits above](#counts-with-few-observations-per-group). The estimates do
+  not depend on the formula, so choose `KnownVariances` if you only compare likelihoods. A bootstrap leaves the
+  derivatives out of its refits.
+- **Singular fits.** A direction in which the groups do not vary stays without variance, so the standard errors take
+  that zero as known. They can be too small if the true variance is not zero. In 1,000 simulated sets with four answers
+  each and a slope for each person, 647 fits were singular. Their intervals for the slope held the true value in 91.8%
+  of cases, and those from `KnownVariances` in 84.4%.
+- **When there is no usable result.** The second derivatives can fail to give a covariance matrix, for example if each
+  person gives only one answer. The data then say nothing about the variance between people. The fit has the errors of
+  `KnownVariances`, and `CovarianceMethod` and the printed table say so.
+- **Gaussian fits** always have `KnownVariances`. Use the [small-sample tests](test-a-mixed-model.qmd) for them. A
+  request for `Curvature` throws `ArgumentException`.
+
+## Search from several starting points
+
+**This needs a version later than 0.27.0.**
+
+A likelihood can have several maxima. One search can stop at a lower one, and the estimates can then be far from those
+at the highest. With `UseSeveralStarts`, the solver also searches from other starting points. It keeps the usual result
+unless the log likelihood of another is more than 0.01 higher.
+
+Here each of four schools has two groups of students. Each group answered 20 questions after some hours of practice.
+
+::: {.panel-tabset}
+
+### C# program for several starts
+
+```csharp
+{{< include ../../../numerics/samples/SeveralStarts/SeveralStarts.cs >}}
+```
+
+### F# script for several starts
+
+```fsharp
+{{< include ../../../numerics/samples/SeveralStarts/SeveralStarts.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SeveralStarts/SeveralStarts.txt >}}
+```
+
+In the usual fit, practice explains all differences between the schools, and the variance between them is zero. In the
+other fit, the schools differ, with a standard deviation of 1.96, and practice has almost no effect. The log likelihoods
+differ by only 1.1, so these few data do not rule out either explanation.
+
+- **When to use it.** Lower maxima are most common if a slope varies between a few groups, or if a predictor differs more
+  between the groups than within them. In 4,427 simulated sets of counts with varying slopes or two groupings, the usual
+  fit was at a lower maximum in 71. With this setting, 6 were. The largest error in the log likelihood fell from 6.8 to
+  1.6. We compared each fit with searches from 31 other points, and many of the sets were difficult on purpose.
+- **Time.** These fits took about six times as long.
+- **Groups with only zeros or only successes.** The likelihoods of counts are approximations. For such groups, they can
+  be too high at very large variances, and a higher value is then no proof of a better fit. This is common with yes/no
+  answers. Do not trust a result with a very large variance. Check if the [groups separate the
+  answers](#groups-that-separate-the-answers). If the model has one deviation for each group, use [adaptive
+  quadrature](#counts-with-few-observations-per-group) and repeat the fit with more nodes.
+- **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
+  Increase `MaxIterations`.
+- **Gaussian fits** already search again if the residuals, or a few other points, suggest a higher maximum. With this
+  setting, they always do.
+- **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
+  `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
+- **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.
+
+## Groups that separate the answers
+
+**This needs a version later than 0.27.0.**
+
+With yes/no data, every group can give the same answer in all its rows. A larger standard deviation between the groups
+then fits those rows even better, and the data may set no upper limit on it. `IsSeparated` is true if this can happen.
+The printed fit then has a warning.
+
+Here ten people each answer four questions. Four people get all of them right, and six get none right.
+
+::: {.panel-tabset}
+
+### C# program for separated groups
+
+```csharp
+{{< include ../../../numerics/samples/SameAnswers/SameAnswers.cs >}}
+```
+
+### F# script for separated groups
+
+```fsharp
+{{< include ../../../numerics/samples/SameAnswers/SameAnswers.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SameAnswers/SameAnswers.txt >}}
+```
+
+The number 59 comes from the approximation, not from the data. With 7, 25 and 51 quadrature nodes, the standard
+deviation is 156, 712 and 27. Without an approximation, the log likelihood rises toward −6.73 as the standard deviation
+grows, and never reaches it. So no standard deviation is the best one.
+
+- **What it checks.** Each row must have only successes or only failures. Its fitted probability, without the offset,
+  must be above one half for successes and below it for failures. If you then multiply all coefficients and deviations by
+  the same number above one, every probability moves closer to its answer. So the likelihood stays above a positive value
+  however large the deviations become.
+- **What it means.** Do not rely on the size of the standard deviations or of the coefficients, which grow with them. We
+  simulated data with one varying intercept and integrated the likelihoods numerically. Of 1,194 Laplace fits, 80 were
+  separated. In 73 of these, no standard deviation was the best. In the other 7, one was, but a 95% likelihood interval
+  for it had no upper end. In 130 separated fits with varying slopes or two groupings, we made all effects larger
+  together. The interval for that scale had no upper end in 128.
+- **What to do.** Collect more answers from each group, if they can differ. A
+  [Bayesian model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
+  can limit the standard deviation with a prior. For an average effect over all groups, fit a logistic regression without
+  varying terms and allow for the groups in its [standard errors](choose-standard-errors.qmd#groups-of-rows).
+- **What it can miss.** If `IsSeparated` is false, the data can still leave the standard deviation without a limit. This
+  is common with one yes/no answer from each group.
+- **Large values without a warning.** The Laplace approximation often gives a standard deviation that is too large if the
+  groups differ a lot. In 220 simulated fits that were not separated, it was between 8 and 30. Half of these values were
+  more than 1.7 times those with 25 nodes. For example, add two people to the ten above, with two answers right and one
+  right. The fit is then not separated. The standard deviation is 15.7 with Laplace and 8.1 with 51 nodes.
+- **Fits from a file.** The check needs the training rows, so `IsSeparated` throws `InvalidOperationException` for a
+  loaded binomial fit. It is false for every Gaussian and Poisson fit.

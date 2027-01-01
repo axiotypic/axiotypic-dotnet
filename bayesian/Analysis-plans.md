@@ -315,7 +315,7 @@ version or a setting that this library does not know.
 | `initialStepSize` | The first step size, left out if the sampler looks for one |
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
 
-[frequentist-comparison]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#compare-a-study-with-its-replication
+[frequentist-comparison]: ../site/guides/regression/run-an-analysis-plan.qmd#compare-a-study-with-its-replication
 [study-precision]: ../docs/statistical-replication.md#measure-monte-carlo-error-for-a-study-and-its-replication
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
 [replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication

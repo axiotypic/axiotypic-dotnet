@@ -1,0 +1,15 @@
+figure "Two legs of a route"
+panel panel-1
+  x: linear from -0.55 to 11.55, "East (km)"
+  y: linear from -2.3 to 4.3, "North (km)"
+  equal units
+  layer layer-1: line
+    source: the caller's rows
+    rows 0 to 2
+    x (Double): 0, 3, 11
+    y (Double): 0, 4, -2
+  layer layer-2: points
+    source: the caller's rows
+    rows 0 to 2
+    x (Double): 0, 3, 11
+    y (Double): 0, 4, -2

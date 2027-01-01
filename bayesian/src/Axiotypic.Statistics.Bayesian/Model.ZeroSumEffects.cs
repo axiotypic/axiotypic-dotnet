@@ -269,6 +269,8 @@ public sealed partial class Model
         // The first step adds the last column of the table and the second adds the last row.
         var values = DeclareZeroSum(name, spread, coordinates, (rows.Length - 1) * (columns.Length - 1),
             values => ZeroSum(ZeroSum(values, rows.Length - 1), columns.Length), cells);
+        // A calculation records only the names of the cells. The table also keeps its groups.
+        _outputs[^1] = _outputs[^1] with { Dimension = cells };
         return new ZeroSumEffectTable(values, rows, columns);
     }
 
