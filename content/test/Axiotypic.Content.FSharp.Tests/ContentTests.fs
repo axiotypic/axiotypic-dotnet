@@ -131,6 +131,27 @@ let ``A table takes functions, and a copy adds a title and notes`` () =
     )
 
 [<Fact>]
+let ``A table speaks of rounding only for a column that it shows`` () =
+    let render (most: int) rounded =
+        let options = ContentOptions(MaxColumns = Nullable most)
+
+        let columns =
+            [|
+                for column in 0..2 ->
+                    ContentColumn<int>($"c{column}", (fun row -> if column = rounded then box 1.23456789 else box row))
+            |]
+
+        let table = TableBlock(TableBlock.Create(options, [ 1 ], columns), CanDropColumns = true)
+        Assert.Equal(Nullable 6, table.RoundedDigits)
+        TextContentWriter.Render(table, options)
+
+    let note = "Some numbers are rounded"
+    Assert.DoesNotContain(note, render 2 1)
+    Assert.Contains("1 of 3 columns is not shown.", render 2 1)
+    Assert.Contains(note, render 2 0)
+    Assert.Contains(note, render 3 1)
+
+[<Fact>]
 let ``A formatter can add to the usual content of its value`` () =
     let formatters =
         ContentFormatters.Empty.With<DoseSummary>(fun summary options ->

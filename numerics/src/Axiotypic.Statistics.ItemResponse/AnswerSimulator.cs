@@ -78,21 +78,20 @@ internal sealed class AnswerSimulator
     internal ReadOnlySpan<double> GetYes(int item) => _yes.AsSpan(item * _nodeCount, _nodeCount);
 
     /// <summary>Draws a part of the answers for a set of people.</summary>
-    /// <param name="set">The people.</param>
-    /// <param name="draws">The number of draws in all the parts.</param>
-    /// <param name="part">The place of this part.</param>
-    /// <param name="mostDraws">The number of draws in each part but the last.</param>
+    /// <param name="part">The people and the draws.</param>
     /// <param name="keepsFunctions">Whether to keep the derivatives for all three functions of ability.</param>
-    internal AnswerDraws Draw(AnsweredSet set, int draws, int part, int mostDraws, bool keepsFunctions)
+    internal AnswerDraws Draw(DrawPlan.Part part, bool keepsFunctions)
     {
+        var (set, draws, place) = part;
+
         // Go through the items by name, and take the seed from the names. The order of the data then changes nothing.
         var names = _answers.Names;
         int[] order = [.. Enumerable.Range(0, set.Items.Length)];
         Array.Sort(order, (one, other) => string.CompareOrdinal(names[set.Items[one]], names[set.Items[other]]));
-        var random = new Philox(GetSeed(order.Select(place => names[set.Items[place]])), (uint)part);
+        var random = new Philox(GetSeed(order.Select(item => names[set.Items[item]])), (uint)place);
 
-        var from = part * mostDraws;
-        var count = Math.Min(mostDraws, draws - from);
+        var from = place * DrawPlan.DrawsPerPart;
+        var count = part.Count;
         var result = new AnswerDraws(set, GetRows(set), count, (double)set.People / draws, _nodeCount, keepsFunctions);
         var abilities = _answers.Likelihood.Abilities;
         for (var draw = 0; draw < count; draw++)
@@ -100,9 +99,9 @@ internal sealed class AnswerSimulator
             // Spread the abilities evenly over the people.
             var ability = FindAbility(set.Curve, (from + draw + random.NextDouble()) / draws, abilities);
             var answers = result.GetAnswers(draw);
-            foreach (var place in order)
+            foreach (var item in order)
             {
-                answers[place] = random.NextDouble() < 1 / (1 + Math.Exp(-GetLogOdds(set.Items[place], ability)));
+                answers[item] = random.NextDouble() < 1 / (1 + Math.Exp(-GetLogOdds(set.Items[item], ability)));
             }
 
             Weigh(set, answers, result.GetWeights(draw));
