@@ -86,7 +86,6 @@ public sealed class SpecialFunctionsTests
 
     [Theory]
     [InlineData(0.0)]
-    [InlineData(-0.0)]
     [InlineData(-double.Epsilon)]
     [InlineData(-0.5)]
     [InlineData(-1.0)]
@@ -98,6 +97,14 @@ public sealed class SpecialFunctionsTests
     {
         Assert.True(double.IsNaN(SpecialFunctions.LogGamma(z)));
         Assert.True(double.IsNaN(SpecialFunctions.Digamma(z)));
+    }
+
+    // The analyzers treat this as a duplicate of zero in the theory above.
+    [Fact]
+    public void NegativeZeroGivesNaN()
+    {
+        Assert.True(double.IsNaN(SpecialFunctions.LogGamma(double.NegativeZero)));
+        Assert.True(double.IsNaN(SpecialFunctions.Digamma(double.NegativeZero)));
     }
 
     [Fact]
