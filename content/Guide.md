@@ -1148,8 +1148,9 @@ With a format: 1.234,50 and NaN.
 The writer uses the first of these that applies to the value:
 
 1. **The format that you give for this one value,** in `{value:N2}` or as the `Format` of a column. This step needs a value
-   that is an `IFormattable`, such as a number, a date or an `enum`. Any other value ignores the format and goes to the
-   next step. An empty format counts as none, and so does a width alone, as in `{value,8}`.
+   that is an `IFormattable`, such as a number, a date or an `enum`, or [a format of your own](#add-a-format-of-your-own).
+   Any other value ignores the format and goes to the next step. An empty format counts as none, and so does a width
+   alone, as in `{value,8}`.
 2. **A formatter for its type,** the last one added first. `Write(object?)`, `GetContent` and a column without a `Format`
    start here, because they have no format.
 3. **The content that the value gives itself.**
@@ -1172,12 +1173,72 @@ The rules in more detail:
   those of a column with a `Format`.
 - **A provider can have only part of a culture.** A `NumberFormatInfo` has no dates, so dates then use the invariant form,
   such as `2026-12-08`. The culture of the machine is never used.
-- **Content does not use an `ICustomFormatter`.** `string.Format` and `string.Create` ask the provider for one and let it
-  replace the text of any value. Content does not ask. Use `With<T>` to change what a type shows without a format. An
-  `ICustomFormatter` can also act on a format such as `F2`, and a formatter never gets a number that has one. To keep
-  that, make the string first and write it: `page.WriteLine(string.Create(provider, $"{value:F2}"))`. Some types ask for
-  an `ICustomFormatter` in their own `ToString`, such as `Complex` and `Vector2`, and Content passes the provider to them.
-  Their parts can then have its text.
+- **A provider can also change the text of a value,** with a custom formatter. The next section shows one.
+
+### Add a format of your own
+
+.NET lets a provider have an `ICustomFormatter`, which replaces the text of a value. Content uses it too. This one adds
+a format `p` for p-values, and keeps the numbers of a culture:
+
+```csharp
+using System.Globalization;
+
+internal sealed class PValues(CultureInfo culture) : IFormatProvider, ICustomFormatter
+{
+    public object? GetFormat(Type? formatType) =>
+        formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+    public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
+        format is "p" && arg is double p ? (p < 0.001 ? "< 0.001" : p.ToString("F3", culture)) : null!;
+}
+```
+
+```fsharp
+open System.Globalization
+
+type PValues(culture: CultureInfo) =
+    interface IFormatProvider with
+        member this.GetFormat formatType =
+            if formatType = typeof<ICustomFormatter> then box this else culture.GetFormat formatType
+
+    interface ICustomFormatter with
+        member _.Format(format, arg, _) =
+            match format, arg with
+            | "p", (:? float as p) -> if p < 0.001 then "< 0.001" else p.ToString("F3", culture)
+            | _ -> Unchecked.defaultof<string>
+```
+
+Give it to a writer as the `FormatProvider`:
+
+```csharp
+var options = new ContentOptions { FormatProvider = new PValues(CultureInfo.InvariantCulture) };
+using var page = new ConsoleContentWriter(Console.Out, options);
+page.WriteLine($"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}.");
+```
+
+```fsharp
+do
+    let options = ContentOptions(FormatProvider = PValues CultureInfo.InvariantCulture)
+    use page = new ConsoleContentWriter(Console.Out, options)
+    page.WriteLineFormat $"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}."
+```
+
+```text
+Dose: p < 0.001. Age: p 0.042. Mean: 24.8.
+```
+
+- **Return `null` for anything else.** The value then has its usual text. If you return a string for every value, as some
+  examples for .NET do, a table no longer rounds its numbers, and dates lose the form `2026-12-08`.
+- **A value with a format goes to it first,** before any formatter. So a format such as `{name:upper}` can work for a
+  string too. If it returns `null`, steps 1 to 4 go on as above.
+- **A value without a format goes to it in step 4,** if no formatter fits it and it does not describe itself. Use a
+  formatter to change what one type shows by default, because a formatter can return any content.
+- **Some things never go to it.** These are a `null`, a string that you pass to `Write` or `WriteLine`, and a value that
+  describes itself, unless it is also an `IFormattable` with a format.
+- **The writer escapes what it returns,** as any other string. An invisible direction mark in it shows as `\u200E`.
+- **A table does not know whether it rounded a number.** So the note about rounding does not count its cells. Say in the
+  heading or in a note of your own what the format leaves out.
+- **Give your numbers a culture,** as `p.ToString("F3", culture)` does. Without one, .NET uses the culture of the machine.
 
 ## Show content in F# Interactive
 
