@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -162,9 +163,18 @@ progress.SetAction(async (parsed, cancellationToken) =>
 });
 
 var yes = new Option<bool>("--yes");
-var ask = new Command("ask", "Asks before it goes on.") { yes };
+var policy = new Option<NonInteractiveConfirmation>("--policy");
+var changeEncoding = new Option<bool>("--change-encoding") { Description = "Make .NET replace Console.In, which the runner got, before asking." };
+var ask = new Command("ask", "Asks before it goes on.") { yes, policy, changeEncoding };
 ask.SetAction(async (parsed, cancellationToken) =>
-    await Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: cancellationToken).ConfigureAwait(false) ? 3 : 1);
+{
+    if (parsed.GetValue(changeEncoding))
+    {
+        Console.InputEncoding = Encoding.UTF8;
+    }
+
+    return await Confirmation.AskAsync(parsed, "Proceed?", yes, parsed.GetValue(policy), cancellationToken).ConfigureAwait(false) ? 3 : 1;
+});
 
 var root = new RootCommand("Ends in many ways.")
 {
@@ -185,13 +195,16 @@ if (args is ["cycle"])
     root.Add(cycle);
 }
 
-var exitCode = await new CommandLineRunner(root)
+var runner = new CommandLineRunner(root)
 {
     ParseErrorExitCode = 64,
     FailureExitCode = 70,
     CancellationExitCode = 75,
     CancellationTimeout = args is ["hang" or "stall" or "callback" or "flood", ..] ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(20),
-}.RunAsync(args, Console.Out, Console.Error, caller.Token).ConfigureAwait(false);
+};
+var exitCode = await (args is ["ask", "--change-encoding", ..]
+    ? runner.RunAsync(args, Console.In, Console.Out, Console.Error, caller.Token)
+    : runner.RunAsync(args, Console.Out, Console.Error, caller.Token)).ConfigureAwait(false);
 
 // One more signal, between the end of the run and the end of the process.
 if (args is ["finish" or "hang" or "stall" or "callback" or "wait", var last])

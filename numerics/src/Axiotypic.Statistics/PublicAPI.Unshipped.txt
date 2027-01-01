@@ -76,6 +76,7 @@ Axiotypic.Statistics.KruskalWallisTestResult.SmallestSampleSize.get -> int
 Axiotypic.Statistics.KruskalWallisTestResult.SmallestSampleSize.init -> void
 Axiotypic.Statistics.KruskalWallisTestResult.Statistic.get -> double
 Axiotypic.Statistics.KruskalWallisTestResult.Statistic.init -> void
+Axiotypic.Statistics.LogRankTest
 Axiotypic.Statistics.MannWhitneyTest
 Axiotypic.Statistics.MannWhitneyTestResult
 Axiotypic.Statistics.MannWhitneyTestResult.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
@@ -160,6 +161,16 @@ Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func
 Axiotypic.Statistics.StudyValue<TResult>
 Axiotypic.Statistics.StudyValue<TResult>.Name.get -> string!
 Axiotypic.Statistics.StudyValue<TResult>.StudyValue(string! name, System.Func<TResult, double>! read) -> void
+Axiotypic.Statistics.SurvivalCurve
+Axiotypic.Statistics.SurvivalCurve.AtRisk.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.SurvivalCurve.Count.get -> int
+Axiotypic.Statistics.SurvivalCurve.Events.get -> System.ReadOnlySpan<int>
+Axiotypic.Statistics.SurvivalCurve.LastTime.get -> double
+Axiotypic.Statistics.SurvivalCurve.Median.get -> double
+Axiotypic.Statistics.SurvivalCurve.Probabilities.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.SurvivalCurve.StandardErrors.get -> System.ReadOnlySpan<double>
+Axiotypic.Statistics.SurvivalCurve.SurvivalProbability(double time) -> double
+Axiotypic.Statistics.SurvivalCurve.Times.get -> System.ReadOnlySpan<double>
 Axiotypic.Statistics.TukeyComparison
 Axiotypic.Statistics.TukeyComparison.ConfidenceInterval.get -> (double Lower, double Upper)
 Axiotypic.Statistics.TukeyComparison.ConfidenceInterval.init -> void
@@ -222,6 +233,7 @@ static Axiotypic.Statistics.KruskalWallisTest.IndependentSamples<T>(System.Colle
 static Axiotypic.Statistics.KruskalWallisTest.IndependentSamples<T>(System.Collections.Generic.IReadOnlyList<T[]!>! samples) -> Axiotypic.Statistics.KruskalWallisTestResult
 static Axiotypic.Statistics.KruskalWallisTestResult.operator !=(Axiotypic.Statistics.KruskalWallisTestResult left, Axiotypic.Statistics.KruskalWallisTestResult right) -> bool
 static Axiotypic.Statistics.KruskalWallisTestResult.operator ==(Axiotypic.Statistics.KruskalWallisTestResult left, Axiotypic.Statistics.KruskalWallisTestResult right) -> bool
+static Axiotypic.Statistics.LogRankTest.IndependentSamples<T, TGroup>(System.ReadOnlySpan<T> times, System.ReadOnlySpan<bool> hadEvent, System.ReadOnlySpan<TGroup> groups) -> Axiotypic.Statistics.TableTestResult
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
 static Axiotypic.Statistics.MannWhitneyTest.TwoSample<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.MannWhitneyTestResult
@@ -256,6 +268,7 @@ static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.Simul
 static Axiotypic.Statistics.StandardizedRate.Direct(System.ReadOnlySpan<int> counts, System.ReadOnlySpan<double> populations, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.StandardizedRateResult!
 static Axiotypic.Statistics.StudySimulation.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.SavedStudies!
 static Axiotypic.Statistics.StudySimulation.Save<TResult>(System.IO.Stream! destination, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.StudySimulationReport<TResult>!>! reports, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.StudyValue<TResult>!>! values, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? settings = null, bool includeFailureMessages = false, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+static Axiotypic.Statistics.SurvivalCurve.KaplanMeier<T>(System.ReadOnlySpan<T> times, System.ReadOnlySpan<bool> hadEvent) -> Axiotypic.Statistics.SurvivalCurve!
 static Axiotypic.Statistics.TukeyComparison.operator !=(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
 static Axiotypic.Statistics.TukeyComparison.operator ==(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
 static Axiotypic.Statistics.TukeyTest.PairwiseMeans<T>(System.Collections.Generic.IReadOnlyList<Axiotypic.DataFrames.IReadOnlySeries<T>!>! groups, double level = 0.95) -> Axiotypic.Statistics.TukeyTestResult!

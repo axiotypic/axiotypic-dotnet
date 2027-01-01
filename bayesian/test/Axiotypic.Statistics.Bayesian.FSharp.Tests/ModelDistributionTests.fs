@@ -149,6 +149,24 @@ let ``A bad input raises the error of the constructor`` () =
     refuses "beta" (fun () -> betaBinomial 1. 0.)
     Assert.Throws<ArgumentNullException>("rate", fun () -> poisson (Unchecked.defaultof<Expr>) |> ignore) |> ignore
 
+[<Fact>]
+let ``A gamma scale can be a float, an expression or a calculation`` () =
+    // At the observation 1/2, shape 2 and scale 1/4 give the density 8 exp(-2). As a rate, 1/4 gives exp(-1/8) / 32.
+    let density (law: Expr -> Gamma) =
+        let model = Model()
+        let x = model.FreeParameter "x"
+        // The model needs a density that uses x. At 1/4 this one adds nothing.
+        model.AddLogDensity(-(x - 0.25) * (x - 0.25))
+        model.Observe("wait", law x, [| 0.5 |])
+        fst (evaluate model [| 0.25 |])
+    let expected = log 8. - 2.
+    Assert.Equal(expected, density (fun _ -> Gamma(shape = 2., rate = 4.)), 12)
+    Assert.Equal(expected, density (fun _ -> Gamma.FromShapeAndScale(shape = 2., scale = 0.25)), 12)
+    Assert.Equal(expected, density (fun x -> Gamma.FromShapeAndScale(shape = 2., scale = x)), 12)
+    Assert.Equal(expected, density (fun x -> Gamma.FromShapeAndScale(2., DistributionInput.FromExpr(4. * x * x))), 12)
+    Assert.Equal(-log 32. - 0.125, density (fun _ -> Gamma(shape = 2., rate = 0.25)), 12)
+    Assert.Throws<ArgumentOutOfRangeException>("scale", fun () -> Gamma.FromShapeAndScale(2., 0.) |> ignore) |> ignore
+
 // An inline helper keeps both kinds of input.
 let inline private spread scale = halfNormal scale
 

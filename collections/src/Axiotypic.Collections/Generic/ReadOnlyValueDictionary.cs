@@ -13,6 +13,7 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the lookup comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
@@ -111,13 +112,13 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return obj is ReadOnlyValueDictionary<TKey, TValue> other && Equals(other);
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ReadOnlyValueDictionary<TKey, TValue>? other)
+    public bool Equals(ReadOnlyValueDictionary<TKey, TValue>? other)
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.Equals(this, other);
     }
@@ -145,7 +146,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.GetHashCode(this);
     }

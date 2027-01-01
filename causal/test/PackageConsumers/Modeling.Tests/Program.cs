@@ -70,6 +70,11 @@ Refused(question.AdjustFor(prior).BindOutcome(recipe, sparse), ModelCode.EmptySt
 // A declared set that differs from the predictors is an error, even when the predictors are a valid set.
 Refused(question.AdjustFor().BindOutcome(recipe, students), ModelCode.SetMismatch);
 
+// A formula from the graph check binds without a repeat of the set, and the same checks apply.
+var adjustment = question.FindAdjustmentSet().Formula ?? throw new InvalidOperationException("Prior attainment is enough.");
+Check(adjustment.BindOutcome(recipe, students).TryGetPlan(out _), "The checked set supports the comparison.");
+Refused(adjustment.BindOutcome(recipe, sparse), ModelCode.EmptyStratum);
+
 void Regression(string predictors, TermSet terms, ModelCode[] effect, ModelCode[] local)
 {
     var spec = Formula.Bernoulli("passed").On(terms).Bind(students);

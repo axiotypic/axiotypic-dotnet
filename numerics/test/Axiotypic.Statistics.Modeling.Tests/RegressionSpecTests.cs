@@ -326,4 +326,18 @@ public sealed class RegressionSpecTests
             .Continuous("age", GroupExample.Ages, Center.Mean)
             .Categorical("group", GroupExample.Groups.ToArray().Select(c => c.ToString()).ToArray(), ["A", "B", "C"])
             .Interaction("age", "group").Build();
+
+    [Fact]
+    public void ABlockOfPredictorsUsesItsOwnRowsAndReportsTheirPosition()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [1d, 2, 3, 4, 1e10]).Build();
+        var coefficients = design.Schema.BindCoefficients([10d, 2]);
+        var block = new double[2];
+        RegressionSpec.LinearPredictorInto(design, coefficients, 2, block);
+        Assert.Equal([16d, 18], block);
+
+        var steep = design.Schema.BindCoefficients([0d, 1e300]);
+        var error = Assert.Throws<OverflowException>(() => RegressionSpec.LinearPredictorInto(design, steep, 3, block));
+        Assert.Equal("The predictor overflowed at row 4.", error.Message);
+    }
 }

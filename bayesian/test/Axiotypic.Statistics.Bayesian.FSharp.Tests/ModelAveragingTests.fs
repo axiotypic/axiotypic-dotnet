@@ -17,9 +17,9 @@ let ``Growth paths and model probabilities agree with quadrature`` batches lower
     let probability = (nonNull result.Probabilities)["capped"]
     Assert.Equal(reference, probability, 0.01)
     let paths = nonNull result.Predictions
-    let height = paths["height"].Draws()
+    let height = paths["height"].Draws(0)
     let later = paths["height"].Draws(1)
-    let potential = paths["potential"].Draws()
+    let potential = paths["potential"].Draws(0)
     let future = paths["potential"].Draws(1)
     let count = paths.Models |> Seq.filter ((=) "capped") |> Seq.length
     Assert.Equal(probability, float count / float paths.Draws, 1. / float paths.Draws)

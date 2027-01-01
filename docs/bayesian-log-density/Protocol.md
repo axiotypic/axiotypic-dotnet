@@ -5,7 +5,8 @@
 [issue 2136](https://github.com/axiotypic/axiotypic-dotnet/issues/2136) decides whether it should. It fixes the models,
 the counts and the rule before the fits that count.
 
-**Status: proposed.** The maintainer has not agreed to the rule yet, and no fit that counts has run.
+**Status: agreed.** The maintainer agreed to the rule on January 1, 2027, before any fit that counts ran.
+The [results](README.md) are on their own page.
 
 ## The question
 
@@ -93,9 +94,5 @@ result made us ask whether such a warning means that values are wrong.
 
 ## Run it
 
-```shell
-dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- fits 4001 100 > docs/bayesian-log-density/fits.csv
-dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- report docs/bayesian-log-density/fits.csv
-```
-
-The fits take about 35 minutes on four cores.
+The [results page](README.md#repeat-it) has the commands. They write new fits to a separate file, so that the fits that
+count stay as they are.

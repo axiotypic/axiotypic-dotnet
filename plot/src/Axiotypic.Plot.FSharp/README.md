@@ -22,7 +22,7 @@ The layer keeps the values and leaves a gap at each nonfinite result.
 
 Use `Mark.contours x y &values` to draw [lines of equal value][contours] from a tensor with a row for each y and a
 column for each x. `Mark.functionContours` samples a function of x and y. Plot chooses the levels. To give your own, use
-`Mark.contoursAt levels` or `Mark.functionContoursAt levels`.
+`Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Each line has its level as a label.
 
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.

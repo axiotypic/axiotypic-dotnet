@@ -8,7 +8,8 @@ namespace Axiotypic.Numerics;
 /// <summary>Prepares a value from the caller's data for an exception message.</summary>
 internal static class MessageText
 {
-    private const int MaxLength = 64;
+    /// <summary>The number of characters to show of a longer text, before its dots.</summary>
+    public const int MaxLength = 64;
 
     /// <summary>Gets the text of a value, shortened, with control and format characters escaped.</summary>
     public static string Describe<T>(T value)

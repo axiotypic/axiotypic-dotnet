@@ -129,6 +129,7 @@ public sealed class PosteriorShapTests
                 var summary = result.SummarizeContribution(query, input, 0.5);
                 Assert.Equal(Contribution(average, input), summary.Mean, 1e-14);
                 Assert.Equal(0.5, summary.Level);
+                Assert.Equal(SummaryInterval.Central, summary.IntervalKind);
                 Assert.Equal(QuantileMethod.InvertedCdf, summary.QuantileMethod);
 
                 // Integer frequencies give an independent quantile check. Ranks 5 and 15 of 20 bound the middle half.
@@ -188,6 +189,45 @@ public sealed class PosteriorShapTests
         var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
         Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
         Assert.Equal(table.Rows[0][0].ToString(), Assert.Single(limited.Rows)[0].ToString());
+    }
+
+    [Fact]
+    public void EqualWeightsGiveOtherLimitsThanACoreSummaryOfTheSameValues()
+    {
+        // The reference inputs average 1 and the query is 3, so the contribution is twice the slope.
+        ReadOnlyDataFrame reference = [ReadOnlySeries.Create([0d, 2], name: "x"), ReadOnlySeries.Create([1d, 5], name: "y")];
+        ReadOnlyDataFrame query = [ReadOnlySeries.Create([3d], name: "x")];
+        var spec = Formula.Gaussian("y").On(Formula.Intercept + Formula.Continuous<double>("x")).Bind(reference);
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+        model.Deterministic("change", 2 * beta.Values[1]);
+        var plain = model.SamplePrior(4, 8, Token);
+        var changes = plain["change"].Draws().Order().ToArray();
+
+        // Interpolation reads positions 1.75 and 3.25 of the four. The inverted CDF gives the first and the third.
+        var (core, shap) = Summarize(plain);
+        Assert.Equal(QuantileMethod.Linear, core.QuantileMethod);
+        Assert.Equal(changes[0] + (0.75 * (changes[1] - changes[0])), core.Lower, 1e-12);
+        Assert.Equal(changes[2] + (0.25 * (changes[3] - changes[2])), core.Upper, 1e-12);
+        Assert.Equal(changes[0], shap.Lower, 1e-12);
+        Assert.Equal(changes[2], shap.Upper, 1e-12);
+        Assert.True(core.Lower - shap.Lower > 1e-3 && core.Upper - shap.Upper > 1e-3);
+
+        // With weights, one of them zero, both packages use the same rule.
+        (core, shap) = Summarize(plain.Reweight(draw => Math.Log(draw.Draw), smooth: false, cancellationToken: Token));
+        Assert.Equal(shap.QuantileMethod, core.QuantileMethod);
+        Assert.Equal(core.Lower, shap.Lower, 1e-12);
+        Assert.Equal(core.Upper, shap.Upper, 1e-12);
+
+        (ElementSummary, PosteriorShapSummary) Summarize(ParameterDraws source)
+        {
+            var result = PosteriorShap.Exact(spec, source, "beta", reference, query, PredictionScale.Mean, cancellationToken: Token);
+            var (core, shap) = (source["change"].Summary(0, 0.5, Token), result.SummarizeContribution(0, 0, 0.5));
+            Assert.Equal(core.IntervalLevel, shap.Level);
+            Assert.Equal(core.IntervalKind, shap.IntervalKind);
+            Assert.Contains("(InvertedCdf)", result.ToString(), StringComparison.Ordinal);
+            return (core, shap);
+        }
     }
 
     [Fact]
