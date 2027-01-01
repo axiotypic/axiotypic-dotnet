@@ -107,14 +107,17 @@ public static partial class ChainDiagnostics
         return new ReadOnlyTensorSpan<double>(flat, [chains.Count, draws]);
     }
 
-    private static (int Chains, int Draws) Shape(ReadOnlyTensorSpan<double> chains)
+    private static (int Chains, int Draws, int Total) Shape(ReadOnlyTensorSpan<double> chains)
     {
         if (chains.Rank != 2 || chains.Lengths[0] == 0)
         {
             throw new ArgumentException("Supply a [chain, draw] matrix with at least one chain.", nameof(chains));
         }
 
-        return (checked((int)chains.Lengths[0]), checked((int)chains.Lengths[1]));
+        // A view can repeat a short chain. Check the total before returning early or scanning the weights.
+        var count = checked((int)chains.Lengths[0]);
+        var draws = checked((int)chains.Lengths[1]);
+        return (count, draws, checked(count * draws));
     }
 
     private enum Truncation { Classic, Posterior, ArviZ }
@@ -123,14 +126,14 @@ public static partial class ChainDiagnostics
     private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize,
         Truncation truncation = Truncation.Classic, double[]? centered = null)
     {
-        var (count, draws) = Shape(chains);
+        var (count, draws, total) = Shape(chains);
         var n = draws / 2;
         if (n < 2)
         {
             return (double.NaN, double.NaN);
         }
 
-        var values = Flatten(chains, checked(count * draws));
+        var values = Flatten(chains, total);
         if (!Numerics.VectorKernels.AllFinite(values))
         {
             return (double.NaN, double.NaN);
@@ -302,7 +305,7 @@ public static partial class ChainDiagnostics
     internal static double WeightedSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights,
         double[]? workspace)
     {
-        var (count, draws) = Shape(chains);
+        var (count, draws, total) = Shape(chains);
         if (!chains.Lengths.SequenceEqual(weights.Lengths))
         {
             throw new ArgumentException("Supply one weight per draw.", nameof(weights));
@@ -351,7 +354,7 @@ public static partial class ChainDiagnostics
         var shift = magnitude == 0 ? 0 : -Math.ILogB(magnitude);
         var scale = Math.ScaleB(1, shift);
         anchor = Math.ScaleB(anchor, shift);
-        var centered = workspace ?? new double[checked(count * draws)];
+        var centered = workspace ?? new double[total];
         var mass = 0.0;
         var sum = 0.0;
         for (var c = 0; c < count; c++)
