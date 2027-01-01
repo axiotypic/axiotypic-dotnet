@@ -283,14 +283,18 @@ public sealed class ProcessLinesTests
     public async Task The_caller_gets_no_line_after_the_grace_period()
     {
         using var cancellation = new CancellationTokenSource();
+        using var directory = new TestDirectory();
+        // The second line has to be there before the program is killed, or the caller misses nothing.
+        bool HasWrittenBoth() => Directory.GetFiles(directory.FullName).Length > 0;
         var calls = 0;
-        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "out:second", "wait"]) { GracePeriod = TimeSpan.Zero, StopTimeout = s_never };
+        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "out:second", $"id-in:{directory.FullName}", "wait"]) { GracePeriod = TimeSpan.Zero, StopTimeout = s_never };
 
         var result = await StoppedAsync(isTimeout: false, () => s_runner.RunForEachLineAsync(
             command,
             async (_, token) =>
             {
                 calls++;
+                Assert.True(SpinWait.SpinUntil(HasWrittenBoth, TimeSpan.FromSeconds(20)));
                 await cancellation.CancelAsync();
                 await Task.Delay(Timeout.Infinite, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             },
@@ -363,6 +367,26 @@ public sealed class ProcessLinesTests
                 await Task.Delay(Timeout.Infinite, both.Token);
             },
             TestContext.Current.CancellationToken).InTime());
+    }
+
+    // The documentation says so. The run cannot tell which of the two tokens was canceled.
+    [Fact]
+    public async Task A_token_that_includes_the_one_of_the_run_gives_the_exception_of_the_caller()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"]) { GracePeriod = TimeSpan.FromMinutes(1) };
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => s_runner.RunForEachLineAsync(
+            command,
+            async (_, token) =>
+            {
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(token, cancellation.Token);
+                await cancellation.CancelAsync();
+                await Task.Delay(Timeout.Infinite, both.Token);
+            },
+            cancellation.Token).InTime());
+
+        Assert.IsNotType<ProcessCanceledException>(exception);
     }
 
     // The caller may have closed what it writes the lines to.
@@ -488,16 +512,80 @@ public sealed class ProcessLinesTests
     [Fact]
     public async Task A_callback_of_the_token_that_throws_does_not_change_the_result()
     {
-        var result = await s_runner.RunForEachLineAsync(
-            TestProgram.Command("out:first"),
+        using var cancellation = new CancellationTokenSource();
+        var called = new TaskCompletionSource();
+        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"]) { GracePeriod = TimeSpan.Zero, StopTimeout = s_never };
+
+        await StoppedAsync(isTimeout: false, () => s_runner.RunForEachLineAsync(
+            command,
+            async (_, token) =>
+            {
+                token.Register(() =>
+                {
+                    called.SetResult();
+                    throw new InvalidOperationException("From the callback.");
+                });
+                await cancellation.CancelAsync();
+                await Task.Delay(Timeout.Infinite, token);
+            },
+            cancellation.Token));
+
+        await called.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+    }
+
+    // The function can start work with the token and leave it to the caller to wait for, so that lines overlap.
+    [Fact]
+    public async Task The_token_is_not_canceled_when_the_run_succeeds()
+    {
+        List<CancellationToken> tokens = [];
+
+        await s_runner.RunForEachLineAsync(
+            TestProgram.Command("out:first", "error:second"),
             (_, token) =>
             {
-                token.Register(() => throw new InvalidOperationException("From the callback."));
+                tokens.Add(token);
                 return ValueTask.CompletedTask;
             },
             TestContext.Current.CancellationToken).InTime();
 
-        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(2, tokens.Count);
+        Assert.DoesNotContain(tokens, token => token.IsCancellationRequested);
+    }
+
+    // The caller may close what the function uses as soon as the run is over. The program ends at once here, so the time for
+    // the function to end is over before the grace period is, or at the same time.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(600)]
+    public async Task A_run_waits_for_a_caller_that_was_told_late_to_give_up(int gracePeriodInSeconds)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var hasEnded = false;
+        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"])
+        {
+            GracePeriod = TimeSpan.FromSeconds(gracePeriodInSeconds),
+            StopTimeout = TimeSpan.FromSeconds(2),
+        };
+
+        var result = await StoppedAsync(isTimeout: false, () => s_runner.RunForEachLineAsync(
+            command,
+            async (_, token) =>
+            {
+                await cancellation.CancelAsync();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                finally
+                {
+                    await Task.Delay(300, CancellationToken.None);
+                    hasEnded = true;
+                }
+            },
+            cancellation.Token));
+
+        Assert.True(hasEnded);
+        Assert.True(result.IsOutputIncomplete);
     }
 
     [Fact]

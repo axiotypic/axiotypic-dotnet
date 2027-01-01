@@ -184,9 +184,13 @@ In C#, the same function is `async (line, token) => await file.WriteLineAsync(li
   made it miss some, the run throws, even if the program had ended with code 0. `IsOutputIncomplete` in the exception's
   `Result` says whether lines may be missing.
 - **A timeout or a cancellation.** Your function still gets lines until `GracePeriod` is over, such as those that the
-  program writes while it cleans up. Its token is then canceled, and it gets no more lines. Pass that token on to what
-  your function awaits, alone or combined with another. If you use the token of the run there instead, the function
-  stops as soon as the run is canceled and misses the last lines.
+  program writes while it cleans up. If the program ends before that, the function gets lines for at most `StopTimeout`
+  more. Its token is then canceled, and it gets no more lines. It has `StopTimeout` to end, and can outlive the run if it
+  takes longer. A run that ends by itself does not cancel the token.
+- **Which token to use.** Pass the token that your function gets on to what it awaits, alone or combined with a time
+  limit of your own. If you use the token of the run there instead, the function stops as soon as the run is canceled
+  and misses the last lines. Do not combine the two. The run cannot tell why a combined token was canceled, so after a
+  cancellation it would throw the exception of your function and not a `ProcessCanceledException`.
 - **Ending early.** To stop once you have what you need, cancel the token that you passed to the run and catch the
   `ProcessCanceledException`. Your function can still get a few more lines. To report a failure, throw your own
   exception. The run then stops the program and what it started, and throws your exception.

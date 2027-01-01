@@ -32,10 +32,20 @@ internal sealed class LineStream(
 
     private volatile OperationCanceledException? _givenUp;
 
+    // When the function was told to give up, or zero.
+    private long _toldAt;
+
     public override bool MustBeComplete => true;
 
     /// <summary>Gives the caller's function until the end of the grace period to deal with what is left.</summary>
     public override void BeginStop(TimeSpan gracePeriod) => _ = GiveUpAfterAsync(gracePeriod);
+
+    public override TimeSpan? EndStop()
+    {
+        // This comes first, so that no call starts after the look.
+        GiveUp();
+        return _turn.CurrentCount is 0 ? Stopwatch.GetElapsedTime(Interlocked.Read(ref _toldAt)) : null;
+    }
 
     public override bool IsGivenUp(Exception exception) => ReferenceEquals(exception, _givenUp);
 
@@ -131,8 +141,12 @@ internal sealed class LineStream(
         GiveUp();
     }
 
-    // Nothing waits for what the caller registered with the token. It could block or throw.
-    private void GiveUp() => _ = _giveUp.CancelAsync();
+    private void GiveUp()
+    {
+        _ = Interlocked.CompareExchange(ref _toldAt, Stopwatch.GetTimestamp(), 0);
+        // Nothing waits for what the caller registered with the token. It could block or throw.
+        _ = _giveUp.CancelAsync();
+    }
 
     private InvalidDataException TooLong(bool isError) => new(string.Create(
         CultureInfo.InvariantCulture,

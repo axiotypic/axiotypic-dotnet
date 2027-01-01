@@ -49,14 +49,20 @@ public interface IProcessRunner
     /// a line has no end, that happens after at most about 64 MiB.
     /// </para>
     /// <para>
-    /// After a timeout or a cancellation, the function still gets lines until <see cref="ProcessCommand.GracePeriod"/> is over.
-    /// The token that it got is then canceled, and it gets no more. If it then throws an
-    /// <see cref="OperationCanceledException"/>, or throws one with <paramref name="cancellationToken"/> before that, the run
-    /// throws its usual exception for the timeout or the cancellation. If the other stream cannot be read, the token is canceled at once.
+    /// After a timeout or a cancellation, the function still gets lines until <see cref="ProcessCommand.GracePeriod"/> is over,
+    /// or until <see cref="ProcessCommand.StopTimeout"/> after the program was stopped if that is sooner. The token that it
+    /// got is then canceled, and it gets no more. If it then throws an <see cref="OperationCanceledException"/>, or throws one
+    /// with <paramref name="cancellationToken"/> before that, the run throws its usual exception for the timeout or the
+    /// cancellation. If the other stream cannot be read, the token is canceled at once. A run that ends by itself does not cancel it.
     /// </para>
     /// <para>
     /// If the function throws anything else, the run stops the program and what it started, and then throws that exception.
-    /// A function that is still busy after <see cref="ProcessCommand.StopTimeout"/> can outlive the run. It gets no other line.
+    /// This includes an <see cref="OperationCanceledException"/> with a token that combines <paramref name="cancellationToken"/>
+    /// with another, because the run cannot tell why that one was canceled.
+    /// </para>
+    /// <para>
+    /// A function that is still busy <see cref="ProcessCommand.StopTimeout"/> after its token was canceled can outlive the run.
+    /// It gets no other line.
     /// </para>
     /// <para>
     /// An implementation that does not have this method throws a <see cref="NotSupportedException"/>. <see cref="ProcessRunner"/>

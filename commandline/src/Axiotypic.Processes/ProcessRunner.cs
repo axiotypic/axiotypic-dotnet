@@ -96,6 +96,12 @@ public sealed class ProcessRunner : IProcessRunner
 
         var (isStopped, hadLeftOther, wasAsked) = !mustStop ? (true, false, false)
             : await StopAsync(program, reading, readingEnd, command.GracePeriod, command.StopTimeout, TimeProvider.System).ConfigureAwait(false);
+        // If the program ended early, the function may hear only now that it must give up, or have heard it a moment ago. The
+        // caller can close what the function uses once the run is over, so the function gets the same time to end.
+        if (mustStop && !readingEnd.IsCompleted && capture.EndStop() is { } sinceTold && sinceTold < command.StopTimeout)
+        {
+            await readingEnd.WaitAsync(command.StopTimeout - sinceTold, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
 
         // The reading is canceled only below, so an exception is from a stream, the encoding or the caller's function.
         var isFailed = reading.IsFaulted || reading.IsCanceled;
@@ -103,7 +109,12 @@ public sealed class ProcessRunner : IProcessRunner
         // What a successful program left behind could have written more. For any other exit code, an exception says that the
         // run was stopped.
         var isOutputIncomplete = !reading.IsCompletedSuccessfully || (exitCode is 0 && !isRead && hadLeftOther);
-        capture.Close();
+        // Without a stop, everything has been read, and what the caller started with the token of its function can go on.
+        if (mustStop)
+        {
+            capture.Close();
+        }
+
         // Nothing waits for the writing. Windows may not be able to cancel it, and something that the program left running
         // can hold the input open without reading it.
         await finished.CancelAsync().ConfigureAwait(false);

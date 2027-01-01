@@ -46,6 +46,10 @@ internal abstract class OutputCapture<TResult>
     {
     }
 
+    /// <summary>Tells a function of the caller's that is still busy to give up, if it has not been told yet.</summary>
+    /// <returns>How long ago it was told, or <see langword="null"/> if none is busy or none can be told.</returns>
+    public virtual TimeSpan? EndStop() => null;
+
     /// <summary>Whether an exception ended the reading only because the run was being stopped.</summary>
     public virtual bool IsGivenUp(Exception exception) => false;
 
