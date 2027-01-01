@@ -31,6 +31,15 @@ internal sealed class Study(string directory, string dataFile, string part, bool
         };
     }
 
+    /// <summary>For each part that samples: warmup, draws and target acceptance, once if every engine has the same.</summary>
+    internal static string DescribeSettings() => string.Join("; ", Parts[2..].Select(part =>
+    {
+        var settings = Engines.Select(engine => SettingsFor(part, engine)).ToArray();
+        var text = settings.Select(s => FormattableString.Invariant($"{s.Warmup}/{s.Draws}/{s.Target}")).ToArray();
+        return $"{part} " + (settings.Distinct().Count() == 1 ? text[0]
+            : string.Join(", ", Engines.Zip(text, (engine, t) => $"{engine} {t}")));
+    }));
+
     private readonly JsonElement _data = JsonElement.Parse(File.ReadAllText(dataFile));
 
     /// <summary>Runs the part. Returns false when the two declarations of the model disagree.</summary>
@@ -145,7 +154,7 @@ internal sealed class Study(string directory, string dataFile, string part, bool
         using var nutpie = python ? Python(model, "nutpie", ours) : null;
         using var pymc = python ? Python(model, "pymc", ours) : null;
         IEngine[] engines = [ours, .. Others(nutpie, pymc)];
-        var timer = new GradientTimer(engines, points);
+        var timer = GradientTimer.Of(engines, points);
         timer.WarmUp();
         for (var repeat = 0; repeat < 3; repeat++)
         {

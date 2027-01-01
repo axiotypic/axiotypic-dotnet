@@ -62,7 +62,7 @@ public readonly partial struct UriAsciiPath
     /// </exception>
     public UriAsciiPath(AsciiString path)
     {
-        this = ValueExtensions.Create<UriAsciiPath, AsciiString>(path, nameof(path));
+        this = ValueFactory.Create<UriAsciiPath, AsciiString>(path, nameof(path));
     }
 
     /// <summary>
@@ -505,7 +505,7 @@ public readonly partial struct UriAsciiPath
 
         return remainingLength == 0
             ? Empty
-            : ValueExtensions.Create<UriAsciiPath, AsciiString>(_value.Slice(startIndex, remainingLength), nameof(startIndex));
+            : ValueFactory.Create<UriAsciiPath, AsciiString>(_value.Slice(startIndex, remainingLength), nameof(startIndex));
     }
 
     /// <summary>

@@ -33,6 +33,19 @@ public sealed class PlotLayout : IContentSource
     }
 
     /// <summary>Gets the drawing. It includes the labels as outlines.</summary>
+    /// <remarks>
+    /// <para>
+    /// The drawing has named parts, which a <see cref="PictureSink"/> or a writer can find. The name of a panel is its key, such
+    /// as <c>panel-1</c>. The name of a layer is the key of its panel, a slash and its own key, such as <c>panel-1/fit</c>. Each
+    /// layer has a part inside that of its panel, even if it shows nothing.
+    /// </para>
+    /// <para>
+    /// Points, bars, bins and rectangles have item numbers. The number is the zero-based row in the caller's data. A category
+    /// that Plot counted, or a bin, has its place in the layer's table instead. A row that shows nothing, such as a bar of no
+    /// height, has no shape, and the other rows keep their numbers. The pattern on a bar has the number of the bar.
+    /// Other marks have no numbers.
+    /// </para>
+    /// </remarks>
     public Picture Picture { get; }
 
     /// <summary>Gets where each panel of the figure is on the page, in the order of <see cref="Figure.Panels"/>.</summary>

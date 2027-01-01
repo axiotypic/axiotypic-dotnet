@@ -39,6 +39,30 @@ let ``DAGitty keeps the graph roles and positions and locates an unsupported arr
     Assert.Equal(4, fault.Column)
 
 [<Fact>]
+let ``F# can omit the out arguments of both ways to try DAGitty text`` () =
+    let valid = "dag { X -> Y }"
+    let invalid = "dag {\n X <-> Y }"
+    Assert.Equal(2, (Dagitty.Parse valid).Graph.Variables.Count)
+
+    match Dagitty.TryParse valid with
+    | true, NonNull document -> Assert.Equal(2, document.Graph.Variables.Count)
+    | _ -> Assert.Fail "The text must be valid."
+
+    match Dagitty.TryParse null with
+    | false, null -> ()
+    | _ -> Assert.Fail "Null must be invalid."
+
+    match Dagitty.TryParseWithFault valid with
+    | true, NonNull document, null -> Assert.Equal(2, document.Graph.Variables.Count)
+    | _ -> Assert.Fail "The text must be valid."
+
+    match Dagitty.TryParseWithFault invalid with
+    | false, null, NonNull fault ->
+        Assert.Equal((2, 4), (fault.Line, fault.Column))
+        Assert.Equal("Only directed arrows are supported.", fault.Reason)
+    | _ -> Assert.Fail "The text must have a fault."
+
+[<Fact>]
 let ``An ID finds the handle that queries accept`` () =
     let graph = Dagitty.Read("dag { X -> Y }").Graph
     let x = graph.GetVariable "X"

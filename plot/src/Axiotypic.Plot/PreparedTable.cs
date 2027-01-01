@@ -19,6 +19,8 @@ namespace Axiotypic.Plot;
 /// An area has x, y and the baseline for each complete row.
 /// Text has x, y and the label for each complete row, including positions outside the axis limits.
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
+/// A contour layer has one row per point of a line, with its level, the number of its line, x and y. Lines are numbered from one
+/// across all levels, which follow each other in increasing order. A line that returns to its start repeats its first point.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
 /// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
@@ -73,7 +75,11 @@ public sealed class PreparedTable
     // A box and the index within its outliers give the original typed value for a content writer.
     internal Func<int, int, object>? DisplayOutlier { get; init; }
 
-    /// <summary>Gets indices of omitted observations or grid positions where the sampled function was nonfinite.</summary>
+    /// <summary>Gets indices of omitted observations or grid positions without a finite value.</summary>
+    /// <remarks>
+    /// A contour layer counts its positions along the first y, then the second and so on. With n positions in x, the index i is
+    /// at column i % n and row i / n of the grid.
+    /// </remarks>
     public ImmutableArray<int> OmittedRows { get; internal init; } = [];
 
     /// <summary>Gets the indices of observations below the first edge.</summary>
@@ -81,6 +87,10 @@ public sealed class PreparedTable
 
     /// <summary>Gets the indices of observations above the last edge.</summary>
     public ImmutableArray<int> OverflowRows { get; internal init; } = [];
+
+    /// <summary>Gets the levels of a contour layer at which there is no line, in increasing order.</summary>
+    /// <remarks>It is empty for every other table, and when each level has a line.</remarks>
+    public ImmutableArray<double> EmptyLevels { get; internal init; } = [];
 
     /// <summary>Gets a column by name. Read density, probability, box positions and stack bounds as double or use ExactValues.</summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>

@@ -4,8 +4,10 @@
 module Axiotypic.Plot.FSharp.Tests.CompositionTests
 
 open System
+open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.DataFrames
+open Axiotypic.Drawing
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
@@ -68,6 +70,14 @@ let ``A tick format can be set and cleared`` () =
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)
     Assert.NotEqual(Axis.linear |> Axis.withTickFormat (TickFormat.Fixed 1), percent)
     Assert.Equal(Axis.linear, percent |> Axis.withTickFormat TickFormat.Automatic)
+
+[<Fact>]
+let ``A figure can sit on the page of an app and leave the legend to it`` () =
+    let figure = responsePlot () |> Figure.withBackground Colors.Transparent |> Figure.withLegend false
+    Assert.Equal(responsePlot().WithBackground(Colors.Transparent).WithLegend(false), figure)
+    Assert.NotEqual(responsePlot () |> Figure.withLegend false, figure)
+    Assert.NotEqual(responsePlot () |> Figure.withBackground Colors.Transparent, figure)
+    Assert.Equal(responsePlot () |> Figure.withBackground Colors.Transparent, figure |> Figure.withLegend true)
 
 [<Fact>]
 let ``The short call equals the explicit composition`` () =
@@ -263,6 +273,35 @@ let ``A missing selector is rejected even when there are no rows`` () =
     let missing = Unchecked.defaultof<int -> int>
     Assert.Throws<ArgumentNullException>("x", (fun () -> Plots.pointsBy missing id Seq.empty |> ignore)) |> ignore
     Assert.Throws<ArgumentNullException>("y", (fun () -> Plots.pointsBy id missing Seq.empty |> ignore)) |> ignore
+
+[<Fact>]
+let ``Contours of a tensor and of a function are the layers that C# makes`` () =
+    let x, y = [| 0.; 1.; 2. |], [| 0.; 1. |]
+    let f x y = x + 10. * y
+    let across, up = Range<float>(0., 2.), Range<float>(0., 1.)
+    let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 10.; 11.; 12. |], ReadOnlySpan [| 2n; 3n |])
+
+    Assert.Equal(Mark.Contours(x, y, &values), Mark.contours x y &values)
+    Assert.Equal(Mark.Contours(x, y, &values, [| 5.; 7. |]), Mark.contoursAt [| 5.; 7. |] x y &values)
+    Assert.Equal(Mark.Contours(x, y, &values), Mark.functionContours across up 3 2 f)
+    Assert.Equal(Mark.Contours(x, y, &values, [| 5.; 7. |]), Mark.functionContoursAt [| 5.; 7. |] across up 3 2 f)
+
+[<Fact>]
+let ``Contours reject a missing function and missing levels`` () =
+    let unit = Range<float>(0., 1.)
+    let noLevels, noFunction = Unchecked.defaultof<float array>, Unchecked.defaultof<float -> float -> float>
+
+    let check (name: string) (call: unit -> Layer) =
+        Assert.Throws<ArgumentNullException>(name, (fun () -> call () |> ignore)) |> ignore
+
+    // In C#, null levels ask Plot to choose them. In F#, that is another function.
+    check "levels" (fun () ->
+        let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 3. |], ReadOnlySpan [| 2n; 2n |])
+        Mark.contoursAt noLevels [| 0.; 1. |] [| 0.; 1. |] &values)
+
+    check "levels" (fun () -> Mark.functionContoursAt noLevels unit unit 2 2 (+))
+    check "f" (fun () -> Mark.functionContoursAt [| 1. |] unit unit 2 2 noFunction)
+    check "f" (fun () -> Mark.functionContours unit unit 2 2 noFunction)
 
 [<Fact>]
 let ``A missing argument is rejected`` () =

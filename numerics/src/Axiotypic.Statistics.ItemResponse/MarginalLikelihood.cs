@@ -36,6 +36,9 @@ internal sealed class MarginalLikelihood
     private const double Negligible = 40;
     private const int BlockSize = 64;
 
+    // For pairs a node counts only from e^−30, or 1e−13. Those sums are not repeated, so their errors do not add up.
+    private const double NegligibleInPairs = 30;
+
     // With nodes 0.75 standard errors apart, the sum over the nodes of a normal curve is wrong by about 1 in 1e15. The chance
     // of a yes has a pole at a distance of π / slope from the real line, which makes the error about e^(−2π² / 0.8), or 2e−11.
     private const double MostErrorsApart = 0.75;
@@ -231,6 +234,73 @@ internal sealed class MarginalLikelihood
         PinnedPrimitives.Subtract(weights, TensorPrimitives.Max<double>(weights), weights);
         PinnedPrimitives.Exp(weights, weights);
         PinnedPrimitives.Divide(weights, PinnedPrimitives.Sum<double>(weights), weights);
+    }
+
+    /// <summary>
+    /// Writes the logarithm of the weight of every node for a person, up to a constant, and returns the range of nodes that
+    /// matter without any two of their answers.
+    /// </summary>
+    /// <remarks>
+    /// Without two answers, the weight of a node rises by at most the two smallest chances of an answer there. The largest weight
+    /// does not fall.
+    /// </remarks>
+    /// <param name="person">The person.</param>
+    /// <param name="logs">Receives the logarithms, of which the largest is 0.</param>
+    /// <param name="lowest">Room for a number for each node.</param>
+    /// <param name="second">Room for a number for each node.</param>
+    internal (int From, int To) WriteLogsWithoutPairs(int person, double[] logs, double[] lowest, double[] second)
+    {
+        _logDensity.AsSpan(_data.Groups[person] * NodeCount, NodeCount).CopyTo(logs);
+        Array.Clear(lowest);
+        Array.Clear(second);
+        for (var i = _data.PersonStarts[person]; i < _data.PersonStarts[person + 1]; i++)
+        {
+            var part = GetLogChances(_data.PersonItems[i], _data.PersonAnswers[i]);
+            for (var node = 0; node < part.Length; node++)
+            {
+                logs[node] += part[node];
+                second[node] = Math.Min(second[node], Math.Max(lowest[node], part[node]));
+                lowest[node] = Math.Min(lowest[node], part[node]);
+            }
+        }
+
+        PinnedPrimitives.Subtract(logs, TensorPrimitives.Max<double>(logs), logs);
+        var (from, to) = (0, NodeCount);
+        while (logs[from] - lowest[from] - second[from] < -NegligibleInPairs)
+        {
+            from++;
+        }
+
+        while (logs[to - 1] - lowest[to - 1] - second[to - 1] < -NegligibleInPairs)
+        {
+            to--;
+        }
+
+        return (from, to);
+    }
+
+    /// <summary>Gets the logarithm of the chance of an answer at each node, for the values of the last <see cref="Evaluate"/>.</summary>
+    internal ReadOnlySpan<double> GetLogChances(int item, bool answer) =>
+        (answer ? _logYes : _logNo).AsSpan(item * NodeCount, NodeCount);
+
+    /// <summary>
+    /// Writes the weight of every node for a person without their answers to two items, after <see cref="Evaluate"/>. The weights
+    /// add up to 1.
+    /// </summary>
+    internal void WriteWeightsWithout(int person, int first, int second, Span<double> weights)
+    {
+        _logDensity.AsSpan(_data.Groups[person] * NodeCount, NodeCount).CopyTo(weights);
+        for (var i = _data.PersonStarts[person]; i < _data.PersonStarts[person + 1]; i++)
+        {
+            if (_data.PersonItems[i] != first && _data.PersonItems[i] != second)
+            {
+                PinnedPrimitives.Add(weights, GetLogChances(_data.PersonItems[i], _data.PersonAnswers[i]), weights);
+            }
+        }
+
+        PinnedPrimitives.Subtract(weights, TensorPrimitives.Max((ReadOnlySpan<double>)weights), weights);
+        PinnedPrimitives.Exp(weights, weights);
+        PinnedPrimitives.Divide(weights, PinnedPrimitives.Sum((ReadOnlySpan<double>)weights), weights);
     }
 
     /// <summary>Gets the expected number of people of a curve at each node, after <see cref="CountAnswers"/>.</summary>
