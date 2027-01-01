@@ -1,2 +1,12 @@
 #nullable enable
+Axiotypic.Collections.Generic.CollectionOutputOptions.EscapeText.get -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.EscapeText.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.FormatProvider.get -> System.IFormatProvider?
+Axiotypic.Collections.Generic.CollectionOutputOptions.FormatProvider.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.NullText.get -> string?
+Axiotypic.Collections.Generic.CollectionOutputOptions.NullText.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.RecognizeAllNumericTypes.get -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.RecognizeAllNumericTypes.set -> void
+Axiotypic.Collections.Generic.CollectionOutputOptions.ShowTruncation.get -> bool
+Axiotypic.Collections.Generic.CollectionOutputOptions.ShowTruncation.set -> void
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! items, System.Func<TValue, TKey>! keySelector) -> void

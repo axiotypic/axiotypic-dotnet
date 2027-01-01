@@ -1,17 +1,24 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// Formats items or key/value pairs for display using the current culture. Nulls produce empty text.
-/// Quotes and control characters pass through unchanged. Escape untrusted text before logging it.
+/// Formats items or key/value pairs for display. By default, it uses the current culture, nulls produce empty text, and
+/// quotes and control characters pass through unchanged. <see cref="CollectionOutputOptions"/> can change each of these.
 /// </summary>
 /// <remarks>
+/// Use a serializer to exchange data. Escape untrusted text before logging it, for example with
+/// <see cref="CollectionOutputOptions.EscapeText"/>.
+/// <para>
 /// Formatting throws <see cref="InsufficientExecutionStackException"/> if nested calls exhaust the available
 /// stack space. This can happen when a collection includes itself.
+/// </para>
 /// </remarks>
 public static class CollectionWriter
 {
@@ -32,7 +39,7 @@ public static class CollectionWriter
     {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(options);
-        return Write(collection, options.MaximumCount, options.InitialOutputCapacity, new ValueWriter<T>(options));
+        return Write(collection, options, new ValueWriter<T>(options));
     }
 
     /// <summary>
@@ -52,24 +59,26 @@ public static class CollectionWriter
     {
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentNullException.ThrowIfNull(options);
-        return Write(collection, options.MaximumCount, options.InitialOutputCapacity, new EntryWriter<TKey, TValue>(options));
+        return Write(collection, options, new EntryWriter<TKey, TValue>(options));
     }
 
     // The item writers are structs so that the JIT compiles a separate copy of this method for each and can inline them.
-    private static string Write<T, TItemWriter>(IEnumerable<T> collection, int maximumCount, int initialCapacity, TItemWriter itemWriter)
+    private static string Write<T, TItemWriter>(IEnumerable<T> collection, CollectionOutputOptions options, TItemWriter itemWriter)
         where TItemWriter : struct, IItemWriter<T>
     {
+        var maximumCount = options.MaximumCount;
         if (maximumCount == 0)
         {
-            return "[]";
+            return options.ShowTruncation ? $"[{TruncationMarker(collection, 0)}]" : "[]";
         }
 
         // Each nested collection takes another buffer from the stack, and an overflow would end the process.
         RuntimeHelpers.EnsureSufficientExecutionStack();
 
+        var initialCapacity = options.InitialOutputCapacity;
         var output = initialCapacity > StackBufferLength
-            ? new DefaultInterpolatedStringHandler(initialCapacity, 0)
-            : new DefaultInterpolatedStringHandler(0, 0, null, stackalloc char[StackBufferLength]);
+            ? new DefaultInterpolatedStringHandler(initialCapacity, 0, options.FormatProvider)
+            : new DefaultInterpolatedStringHandler(0, 0, options.FormatProvider, stackalloc char[StackBufferLength]);
 
         try
         {
@@ -89,6 +98,12 @@ public static class CollectionWriter
 
                 if (count >= maximumCount)
                 {
+                    if (options.ShowTruncation && TruncationMarker(collection, count) is { Length: > 0 } marker)
+                    {
+                        output.AppendLiteral(",");
+                        output.AppendLiteral(marker);
+                    }
+
                     break;
                 }
             }
@@ -104,6 +119,63 @@ public static class CollectionWriter
         }
     }
 
+    // Never enumerates the collection, because reading one more item could block, throw or have an effect.
+    private static string TruncationMarker<T>(IEnumerable<T> collection, int written)
+    {
+        int count;
+        if (collection is IReadOnlyCollection<T> counted)
+        {
+            count = counted.Count;
+        }
+        else if (!collection.TryGetNonEnumeratedCount(out count))
+        {
+            return "... (limit reached)";
+        }
+
+        return count > written ? string.Create(CultureInfo.InvariantCulture, $"... ({count - written} more)") : "";
+    }
+
+    private static void AppendEscaped(ref DefaultInterpolatedStringHandler output, string text)
+    {
+        var start = 0;
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (char.IsSurrogatePair(text, index))
+            {
+                index++;
+                continue;
+            }
+
+            if (!NeedsEscape(character))
+            {
+                continue;
+            }
+
+            output.AppendFormatted(text.AsSpan(start, index - start));
+            output.AppendLiteral(character switch
+            {
+                '"' => "\\\"",
+                '\\' => @"\\",
+                '\n' => @"\n",
+                '\r' => @"\r",
+                '\t' => @"\t",
+                _ => string.Create(CultureInfo.InvariantCulture, $@"\u{(int)character:X4}"),
+            });
+            start = index + 1;
+        }
+
+        output.AppendFormatted(text.AsSpan(start));
+    }
+
+    // The direction characters can show text in another order than it has. The caller has skipped surrogate pairs.
+    private static bool NeedsEscape(char character)
+    {
+        return character is '"' or '\\' or '\u2028' or '\u2029' or '\u061C' or '\u200E' or '\u200F'
+            or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')
+            || char.IsControl(character) || char.IsSurrogate(character);
+    }
+
     private interface IItemWriter<T>
     {
         void Write(ref DefaultInterpolatedStringHandler output, T item);
@@ -111,16 +183,32 @@ public static class CollectionWriter
 
     private readonly struct ValueWriter<T>(CollectionOutputOptions options) : IItemWriter<T>
     {
-        private readonly bool _quote = options.QuoteNonNumericValues && !IsNumericType(typeof(T));
+        private readonly bool _quote = options.QuoteNonNumericValues && !IsNumericType(typeof(T), options.RecognizeAllNumericTypes);
+        private readonly bool _escape = options.EscapeText && !IsNumericType(typeof(T), options.RecognizeAllNumericTypes);
+        private readonly string? _nullText = options.NullText;
+        private readonly IFormatProvider? _provider = options.FormatProvider;
 
         public void Write(ref DefaultInterpolatedStringHandler output, T item)
         {
+            if (_nullText is not null && item is null)
+            {
+                output.AppendLiteral(_nullText);
+                return;
+            }
+
             if (_quote)
             {
                 output.AppendLiteral("\"");
             }
 
-            output.AppendFormatted(item);
+            if (_escape)
+            {
+                AppendEscaped(ref output, string.Create(_provider, $"{item}"));
+            }
+            else
+            {
+                output.AppendFormatted(item);
+            }
 
             if (_quote)
             {
@@ -142,9 +230,14 @@ public static class CollectionWriter
         }
     }
 
-    // The numeric primitives and decimal.
-    private static bool IsNumericType(Type type)
+    // The numeric primitives and decimal, or every number type in .NET and its nullable form.
+    private static bool IsNumericType(Type type, bool recognizeAll)
     {
+        if (recognizeAll)
+        {
+            type = Nullable.GetUnderlyingType(type) ?? type;
+        }
+
         if (type.IsEnum)
         {
             return false;
@@ -157,7 +250,17 @@ public static class CollectionWriter
                 or TypeCode.UInt32 or TypeCode.Int32
                 or TypeCode.UInt64 or TypeCode.Int64
                 or TypeCode.Single or TypeCode.Double or TypeCode.Decimal => true,
-            _ => false,
+            _ => recognizeAll && IsOtherNumericType(type),
         };
+    }
+
+    // A list, because char also implements INumber<T> and a search for the interface would need reflection.
+    private static bool IsOtherNumericType(Type type)
+    {
+        return type == typeof(nint) || type == typeof(nuint)
+            || type == typeof(Int128) || type == typeof(UInt128) || type == typeof(BigInteger)
+            || type == typeof(Half) || type == typeof(BFloat16) || type == typeof(NFloat)
+            || type == typeof(Decimal32) || type == typeof(Decimal64) || type == typeof(Decimal128)
+            || type == typeof(Complex) || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Complex<>));
     }
 }

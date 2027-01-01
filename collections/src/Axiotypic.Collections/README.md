@@ -311,9 +311,62 @@ Pass `StringComparer.Ordinal` for the same order and lookups across cultures.
 
 ## Display
 
-`CollectionWriter.WriteToString` uses the current culture and leaves quotes and control characters unescaped.
-`MaximumCount` limits the number of items. Each item can still be any length. Use a serializer to exchange data.
-Escape untrusted text before you display it in a terminal or log.
+`CollectionWriter.WriteToString` writes a collection as text to read. Use a serializer to exchange data.
+
+By default, it uses the current culture, writes null in the same way as an empty string, and leaves quotes and control
+characters unescaped. For a notebook, set options that show what is missing and what was left out:
+
+```csharp
+using System.Globalization;
+using Axiotypic.Collections.Generic;
+
+var display = new CollectionOutputOptions
+{
+    FormatProvider = CultureInfo.InvariantCulture,
+    NullText = "null",
+    EscapeText = true,
+    RecognizeAllNumericTypes = true,
+    MaximumCount = 3,
+    ShowTruncation = true,
+};
+
+double?[] scores = [1.5, null, 2, 4, 5];
+string?[] notes = [null, "", "say \"hi\""];
+Console.WriteLine(CollectionWriter.WriteToString(scores, display)); // [1.5,null,2,... (2 more)]
+Console.WriteLine(CollectionWriter.WriteToString(notes, display));  // [null,"","say \"hi\""]
+```
+
+```fsharp
+open System
+open System.Globalization
+open Axiotypic.Collections.Generic
+
+let display =
+    CollectionOutputOptions(
+        FormatProvider = CultureInfo.InvariantCulture,
+        NullText = "null",
+        EscapeText = true,
+        RecognizeAllNumericTypes = true,
+        MaximumCount = 3,
+        ShowTruncation = true
+    )
+
+let scores = [| Nullable 1.5; Nullable(); Nullable 2.0; Nullable 4.0; Nullable 5.0 |]
+printfn "%s" (CollectionWriter.WriteToString(scores, display)) // [1.5,null,2,... (2 more)]
+```
+
+- **Limits.** `MaximumCount` limits the number of items. Each item can still be any length. The writer never reads an
+  item past the limit. If a sequence cannot give its count without being enumerated, the marker is
+  `... (limit reached)`, and there may be no more items.
+- **Numbers.** By default, only the primitive number types and `decimal` go without quotes. `RecognizeAllNumericTypes`
+  adds nullable numbers and the other .NET number types, such as `Half`, `Int128` and `Decimal64`. Numbers in a
+  collection of `object` keep their quotes.
+- **Decimal commas.** A comma always separates the items. In a culture with a decimal comma, 1.5 and 2.5 become
+  `[1,5,2,5]`. Set `FormatProvider` to the invariant culture to avoid this.
+- **Nested collections.** The options do not apply inside an item that is itself a collection. Write each inner
+  collection with the options first, then write the results with `QuoteNonNumericValues` set to `false`.
+- **Untrusted text.** Set `EscapeText` to `true`, or escape the text yourself, before you display it in a terminal or
+  log. `EscapeText` leaves `NullText` and the numeric types as they are.
 
 ## Array builder
 
