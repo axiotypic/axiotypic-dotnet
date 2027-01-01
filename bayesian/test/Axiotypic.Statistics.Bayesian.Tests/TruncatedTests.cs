@@ -33,6 +33,49 @@ public sealed class TruncatedTests
     }
 
     [Fact]
+    public void AShortElapsedTimeInAPriorSurvivesRoundingAtTheEntryLimit()
+    {
+        const double Entry = 1e16;
+        var model = new Model();
+        var rate = model.FreeParameter("rate");
+        var law = new Exponential(rate);
+        model.Parameter("open", new Truncated(law, Entry));
+        model.Parameter("mixed", Truncated.ByRow(law, [Entry, Entry], [double.PositiveInfinity, Entry + 2]),
+            new Dimension("row", 2));
+
+        // At zero all three elapsed times are one, even though Entry + 1 rounds to Entry. The final
+        // time is restricted to [0, 2], with Jacobian 1/2 at the midpoint.
+        var actual = Density.Evaluate(model, 2, 0, 0, 0);
+        Assert.Equal((3 * (Math.Log(2) - 2)) - Math.Log(2) - Math.Log(1 - Math.Exp(-4)), actual[0], 1e-12);
+        Assert.Equal(-1.5 - (2 / (Math.Exp(4) - 1)), actual[1], 1e-12);
+        Assert.All(actual[2..], slope => Assert.Equal(-1, slope, 1e-12));
+    }
+
+    [Fact]
+    public void MovingTheEntryTimeKeepsTheSameElapsedTimeDraws()
+    {
+        // Both intervals have width two. At the later entry time the absolute value rounds to
+        // one of the two limits, but the log odds of the elapsed fraction still distinguish draws.
+        var early = Draw(0);
+        var late = Draw(1e16);
+        var expected = new double[1];
+        var actual = new double[1];
+        for (var draw = 0; draw < early.DrawsPerChain; draw++)
+        {
+            early.RestorePosition(0, draw, expected);
+            late.RestorePosition(0, draw, actual);
+            Assert.Equal(expected, actual);
+        }
+
+        static VariableDraws Draw(double entry)
+        {
+            var model = new Model();
+            model.Parameter("time", new Truncated(new Exponential(2), entry, entry + 2));
+            return model.SamplePrior(16, 51, Token)["time"];
+        }
+    }
+
+    [Fact]
     public void AShortWaitAfterLateEntryKeepsItsLogDensity()
     {
         const double Entry = 1e16;

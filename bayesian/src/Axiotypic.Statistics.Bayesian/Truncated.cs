@@ -196,14 +196,27 @@ public sealed class Truncated : RealDistribution
     {
         if (!_unchanged && Original is Exponential)
         {
-            // The elapsed time can itself be a parameter. Differentiate the density with respect to
-            // that time on its original scale as well as with respect to the rate.
-            var elapsed = observed - Expr.Constant(Array.ConvertAll(_limits, row => row.Lower));
-            var rate = Inputs[0];
-            return Normalize(Functions.Log(rate) - (rate * elapsed));
+            return ExponentialTerms(observed - Expr.Constant(Array.ConvertAll(_limits, row => row.Lower)));
         }
 
         return Normalize(Original.ObservedTerms(observed));
+    }
+
+    private Expr ExponentialTerms(Expr elapsed)
+    {
+        var rate = Inputs[0];
+        return Normalize(Functions.Log(rate) - (rate * elapsed));
+    }
+
+    // Translation leaves the Jacobian unchanged. Transform the coordinates directly to elapsed times,
+    // since adding a short wait to a large entry time can round away the whole wait.
+    private Expr Elapsed(Expr coordinates)
+    {
+        return ElementSupports is null ? ElapsedSupport(_limits[0]).Values(coordinates)
+            : Model.FittedColumns(coordinates, Array.ConvertAll(_limits, ElapsedSupport));
+
+        static Support ElapsedSupport(Interval row) => double.IsPositiveInfinity(row.Upper)
+            ? Support.Positive : new Interval(0, row.Upper - row.Lower).Support;
     }
 
     internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
@@ -213,7 +226,7 @@ public sealed class Truncated : RealDistribution
             return Original.PriorTerms(coordinates, values);
         }
 
-        var density = Functions.Sum(ObservedTerms(values));
+        var density = Functions.Sum(Original is Exponential ? ExponentialTerms(Elapsed(coordinates)) : ObservedTerms(values));
         if (ElementSupports is null)
         {
             var change = _supports[0].LogJacobian(coordinates);
@@ -246,14 +259,18 @@ public sealed class Truncated : RealDistribution
             return Math.Log(p / (1 - p));
         }
 
+        if (Original is Exponential)
+        {
+            // As in the prior density, keep the elapsed time until the coordinate is known.
+            var width = b - a;
+            var elapsed = Interior(ExponentialDraw(inputs[0], width, rng), 0, width);
+            return double.IsPositiveInfinity(width) ? Math.Log(elapsed) : new Interval(0, width).LogDifference(elapsed);
+        }
+
         double value;
         if (Original is Weibull)
         {
             value = Weibull.ConditionalDraw(limits, inputs[0], inputs[1], rng);
-        }
-        else if (Original is Exponential)
-        {
-            value = a + ExponentialDraw(inputs[0], b - a, rng);
         }
         else
         {
@@ -269,15 +286,20 @@ public sealed class Truncated : RealDistribution
             }
         }
 
-        // A continuous draw can round to a bound. Keep the coordinate finite even then.
-        var first = Math.BitIncrement(a);
-        var last = Math.BitDecrement(b);
+        return _supports[_supports.Length == 1 ? 0 : row].Coordinate(Interior(value, a, b));
+    }
+
+    // A continuous draw can round to a bound. Keep the coordinate finite even then.
+    private double Interior(double value, double lower, double upper)
+    {
+        var first = Math.BitIncrement(lower);
+        var last = Math.BitDecrement(upper);
         if (first > last || !double.IsFinite(value))
         {
             throw new ArithmeticException($"No representable interior draw from {Name}.");
         }
 
-        return _supports[_supports.Length == 1 ? 0 : row].Coordinate(Math.Clamp(value, first, last));
+        return Math.Clamp(value, first, last);
     }
 
     private static double ExponentialDraw(double rate, double width, IRandomSource rng)
