@@ -260,6 +260,11 @@ public static class LinearRegression
     private static double GetOrigin<T>(SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
+        if (center.IsBelowResult)
+        {
+            return center.GetSmallDistance(center.Origin, T.Zero);
+        }
+
         var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
         return double.IsFinite(origin) ? Math.ScaleB(origin, -center.Exponent) : double.NaN;
     }
@@ -269,7 +274,8 @@ public static class LinearRegression
     private static double GetOriginRemainder<T>(SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
-        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || T.IsZero(center.Origin))
+        // GetOrigin keeps as many digits of a small decimal origin as the slope has.
+        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || T.IsZero(center.Origin) || center.IsBelowResult)
         {
             return 0;
         }

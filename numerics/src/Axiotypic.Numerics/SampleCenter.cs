@@ -35,6 +35,19 @@ internal readonly struct SampleCenter<T, TResult>
         var (smallest, largest) = GetRange(span);
         var magnitude = TResult.Max(TResult.Abs(smallest), TResult.Abs(largest));
 
+        // A double this small has too few digits to show how close together the values are. Two neighbors can even
+        // become zero and the smallest double.
+        if (typeof(TResult) == typeof(double)
+            && NumericsNumberHelper.HasValuesBelowDouble<T>()
+            && magnitude < TResult.CreateChecked(DoubleConstants.SmallestNormal)
+            && TryGetSmallScale(span, _origin, out var scaleFromZero, out _decimalExponent, out var exponentFromZero))
+        {
+            _scale = TResult.CreateChecked(scaleFromZero);
+            Exponent = exponentFromZero;
+            (smallest, largest) = GetRange(span);
+            magnitude = TResult.Max(TResult.Abs(smallest), TResult.Abs(largest));
+        }
+
         // Converting large integers to the result type can merge values that differ. When the values are close
         // together for their size, measure them from the one nearest zero. They have the same sign and lie within a
         // factor of two, so the subtraction is exact and cannot overflow, even for an unsigned type.
@@ -62,6 +75,10 @@ internal readonly struct SampleCenter<T, TResult>
                 }
 
                 ExceedsResult = !TResult.IsFinite(magnitude);
+
+                // The distances from this origin need a scale of their own.
+                _decimalExponent = 0;
+                Exponent = 0;
                 (smallest, largest) = GetRange(span);
             }
 
@@ -71,6 +88,7 @@ internal readonly struct SampleCenter<T, TResult>
         // Converting first would round such small distances, or make them zero.
         if (typeof(TResult) == typeof(double)
             && NumericsNumberHelper.HasValuesBelowDouble<T>()
+            && !IsBelowResult
             && magnitude < TResult.CreateChecked(DoubleConstants.SmallestPreciseScale)
             && TryGetSmallScale(span, _origin, out var scale, out _decimalExponent, out var exponent))
         {

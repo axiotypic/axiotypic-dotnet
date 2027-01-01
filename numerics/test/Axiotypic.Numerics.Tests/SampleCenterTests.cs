@@ -234,6 +234,35 @@ public sealed class SampleCenterTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void CloseDecimals_ThatRoundToZeroOrTheSmallestDouble_KeepTheirDistances(int sign)
+    {
+        // Half of the smallest double lies between these values, so some round down to zero and the others up.
+        int[] offsets = [-3, 1, 4, -2, 7];
+        int[] y = [1, 3, 2, 1, 8];
+        Check<Decimal64>(2_470_328_229_206_233, -339);
+        Check<Decimal128>(
+            BigInteger.Parse("2470328229206232720882843964341107", System.Globalization.CultureInfo.InvariantCulture), -357);
+
+        void Check<T>(BigInteger middle, int exponent)
+            where T : struct, INumber<T>
+        {
+            var x = Array.ConvertAll(offsets, v => DecimalNumbers.ParseDecimal<T>(sign * (middle + v), exponent));
+            var whole = Array.ConvertAll(offsets, v => sign * v);
+
+            Assert.False(new SampleCenter<T, double>(x).IsConstant);
+            Assert.Equal(
+                Stats.PearsonCorrelation<int, int, double>(whole, y), Stats.PearsonCorrelation<T, int, double>(x, y), 1e-14);
+            Assert.Equal(Stats.Skewness<int, double>(whole), Stats.Skewness<T, double>(x), 1e-14);
+            Assert.Equal(LinearRegression.Fit(whole, y).Statistic, LinearRegression.Fit(x, y).Statistic, 1e-14);
+
+            // About zero there is no distance to keep apart from that of each value from zero.
+            Assert.Equal(1.0, Math.Abs(new SampleCenter<T, double>(x, aboutZero: true).GetValue(x[4])), 0.5);
+        }
+    }
+
     [Fact]
     public void StandardDeviation_OfDecimalsBelowTheRangeOfADouble_IsTheNearestDouble()
     {

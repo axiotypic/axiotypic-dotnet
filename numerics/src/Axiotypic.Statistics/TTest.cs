@@ -170,9 +170,15 @@ public static class TTest
 
         if (TryGetDifferences(x, y, 1.0, differences))
         {
+            var first = differences[0];
+
             if (TryScaleSmallDifferences(x, y, differences, out var exponent))
             {
-                var scaled = OneSample<double>(differences, double.ScaleB(difference, -exponent), alternative);
+                // The value tested is a double, so compare one difference that every pair has with it in that type, as
+                // OneSample does. Scaling keeps digits that a double this small does not have.
+                var isTested = first == difference && first != 0.0 && !differences.ContainsAnyExcept(differences[0]);
+                var tested = isTested ? differences[0] : double.ScaleB(difference, -exponent);
+                var scaled = OneSample<double>(differences, tested, alternative);
                 return scaled with
                 {
                     Estimate = double.ScaleB(scaled.Estimate, exponent),
@@ -363,6 +369,16 @@ public static class TTest
                 || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
             && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
             && TryGetMeanDifference(x, y, difference, out var close))
+        {
+            return close;
+        }
+
+        // Exact arithmetic can read the decimal sample but not the other one. Without any spread the means above are
+        // enough, because they compare as doubles.
+        if (standardError > 0.0
+            && IsTooSmall()
+            && ExactUnits<TX>.IsExact != ExactUnits<TY>.IsExact
+            && TryGetMeanDifferenceInDouble(x, y, difference, out close))
         {
             return close;
         }
@@ -680,6 +696,45 @@ public static class TTest
             }
 
             return rest.GetSum() / values.Length;
+        }
+    }
+
+    /// <summary>
+    /// Does the same as <see cref="TryGetMeanDifference"/> if exact arithmetic can read only one of the types. It
+    /// converts the other sample to <see cref="double"/> first.
+    /// </summary>
+    /// <returns><see langword="false"/> if a value is too large for that, or if <see cref="TryGetMeanDifference"/>
+    /// returns it.</returns>
+    private static bool TryGetMeanDifferenceInDouble<TX, TY>(
+        ReadOnlySpan<TX> x,
+        ReadOnlySpan<TY> y,
+        double difference,
+        out (double Estimate, double Distance, int Exponent) result)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        using var buffer = new PooledBuffer<double>(ExactUnits<TX>.IsExact ? y.Length : x.Length);
+        var values = buffer.Values;
+        result = default;
+
+        return ExactUnits<TX>.IsExact
+            ? TryConvert(y, values) && TryGetMeanDifference<TX, double>(x, values, difference, out result)
+            : TryConvert(x, values) && TryGetMeanDifference<double, TY>(values, y, difference, out result);
+
+        static bool TryConvert<T>(ReadOnlySpan<T> source, Span<double> destination)
+            where T : struct, INumberBase<T>
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                destination[i] = NumericsNumberHelper.ConvertInputChecked<T, double>(source[i]);
+
+                if (!double.IsFinite(destination[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 

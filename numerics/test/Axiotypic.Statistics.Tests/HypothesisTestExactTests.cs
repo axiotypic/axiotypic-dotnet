@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using static Axiotypic.Numerics.DecimalNumbers;
@@ -1192,6 +1193,61 @@ public sealed class HypothesisTestExactTests
         }
 
         static (double Statistic, double PValue) GetResult(TTestResult result) => (result.Statistic, result.PValue);
+    }
+
+    [Theory]
+    [InlineData(-300)]
+    [InlineData(-322)]
+    [InlineData(-330)]
+    [InlineData(-390)]
+    public void TwoSample_OfSmallDecimalsAndNativeNumbers_KeepsTheirDistance(int exponent)
+    {
+        int[] whole = [6, 9, 7, 12];
+        var expected = TTest.TwoSample(whole, new int[4]);
+
+        Check<Decimal64>();
+        Check<Decimal128>();
+
+        void Check<T>()
+            where T : struct, INumber<T>
+        {
+            var small = Array.ConvertAll(whole, v => ParseDecimal<T>(v, exponent));
+            var zeros = new NFloat[4];
+
+            var test = TTest.TwoSample(small, zeros);
+            Assert.Equal(expected.Statistic, test.Statistic, 1e-13);
+            Assert.Equal(expected.PValue, test.PValue, 1e-14);
+
+            test = TTest.TwoSample(zeros, small);
+            Assert.Equal(-expected.Statistic, test.Statistic, 1e-13);
+            Assert.Equal(expected.PValue, test.PValue, 1e-14);
+        }
+    }
+
+    [Theory]
+    [InlineData("0.3")]
+    [InlineData("3e-300")]
+    [InlineData("3e-310")]
+    [InlineData("3e-320")]
+    [InlineData("3e-323")]
+    public void Paired_OfDecimalsThatAllDifferByTheValueTested_FindsNoDistance(string difference)
+    {
+        Check<Decimal64>();
+        Check<Decimal128>();
+
+        void Check<T>()
+            where T : struct, INumber<T>
+        {
+            var step = T.Parse(difference, System.Globalization.CultureInfo.InvariantCulture);
+            T[] x = [step, step + step, step + step + step];
+            T[] y = [T.Zero, step, step + step];
+            var tested = double.Parse(difference, System.Globalization.CultureInfo.InvariantCulture);
+
+            Assert.Equal(double.NaN, TTest.Paired(x, y, tested).Statistic);
+            Assert.Equal(double.NaN, TTest.Paired(y, x, -tested).PValue);
+            Assert.Equal(double.PositiveInfinity, TTest.Paired(x, y, double.BitDecrement(tested)).Statistic);
+            Assert.Equal(double.NegativeInfinity, TTest.Paired(x, y, double.BitIncrement(tested)).Statistic);
+        }
     }
 
     [Theory]

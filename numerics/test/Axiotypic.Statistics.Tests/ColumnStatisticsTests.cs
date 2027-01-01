@@ -99,6 +99,23 @@ public sealed class ColumnStatisticsTests
         Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(CreateTable(x, y))[0, 1], 1e-9 * expected);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-290)]
+    [InlineData(-300)]
+    [InlineData(-330)]
+    public void Covariance_OfSmallDecimals_KeepsAnOffsetLostBesideTheMean(int exponent)
+    {
+        // The small offset is 17 digits below the others, too few for a double to keep both. The products of the others
+        // cancel, which leaves the small one to divide by three.
+        var large = Decimal128.ScaleB(1, exponent);
+        Decimal128[] x = [0, Decimal128.ScaleB(3, exponent - 17), large, large];
+        var y = Array.ConvertAll([-1, 1, -1, 1], v => Decimal128.ScaleB(v, 200));
+        var expected = double.Parse($"1e{exponent + 183}", System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(expected, ColumnStatistics.CovarianceMatrix(CreateTable(x, y))[0, 1], 1e-14 * expected);
+    }
+
     [Fact]
     public void Matrices_MatchTheStatisticsOfEachPair()
     {
