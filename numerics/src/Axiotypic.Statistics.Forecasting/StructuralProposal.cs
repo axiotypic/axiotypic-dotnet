@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Forecasting;
@@ -77,7 +77,7 @@ internal sealed class StructuralProposal
         var largest = logWeights.Max();
         var weights = Array.ConvertAll(logWeights, weight => Math.Exp(weight - largest));
         var total = weights.Sum();
-        _effective = total * total / TensorPrimitives.SumOfSquares<double>(weights);
+        _effective = total * total / PinnedPrimitives.SumOfSquares<double>(weights);
         var smallest = Math.Max(SmallestDeviation, DeviationForOne / _effective);
         var width = Math.Max(0.25, Math.Pow(_effective, -1.0 / (_dimensions + 4)));
         for (var axis = 0; axis < _dimensions; axis++)
@@ -138,7 +138,7 @@ internal sealed class StructuralProposal
         }
 
         // Every point can come from every part of the mixture. The shares now hold the density of each bump at the point.
-        return (point, Math.Log(UniformShare + TensorPrimitives.Sum<double>(shares)));
+        return (point, Math.Log(UniformShare + PinnedPrimitives.Sum<double>(shares)));
     }
 
     private double GetDeviation(int center, int axis) =>
@@ -147,7 +147,7 @@ internal sealed class StructuralProposal
     /// <summary>Finds the coordinate below which this share of the mixture lies, given the shares of its parts.</summary>
     private double Invert(int axis, ReadOnlySpan<double> shares, double probability)
     {
-        var total = UniformShare + TensorPrimitives.Sum(shares);
+        var total = UniformShare + PinnedPrimitives.Sum(shares);
         var lower = 0.0;
         var upper = 1.0;
         var value = probability;

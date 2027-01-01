@@ -18,6 +18,8 @@
     <Compile Include="../Axiotypic.Numerics.Tests/OneWayNumber.cs" Link="OneWayNumber.cs" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="Serialization/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../docs/data-frame-json.md" Link="Serialization/data-frame-json.md"
+             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/categories.json"
              Link="ReferenceValues/categories.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/resampling.json"

@@ -27,6 +27,11 @@ internal sealed class FakeGateway : HttpMessageHandler
     /// </summary>
     public long Lsn { get; set; } = 100;
 
+    /// <summary>
+    /// The number of batches that arrived. Each one is refused.
+    /// </summary>
+    public int Batches { get; private set; }
+
     public static CosmosClientOptions CreateOptions(FakeGateway gateway)
     {
         return new CosmosClientOptions
@@ -97,6 +102,10 @@ internal sealed class FakeGateway : HttpMessageHandler
 
                 _ = ranges.Headers.TryAddWithoutValidation("etag", "\"1\"");
                 return ranges;
+
+            case "/dbs/shop/colls/orders/docs" when request.Headers.Contains("x-ms-cosmos-is-batch-request"):
+                Batches++;
+                return Respond("""{ "code": "BadRequest" }""", HttpStatusCode.BadRequest);
 
             case "/dbs/shop/colls/orders/docs/missing":
                 // A live account sends a token here, but not the container's ID or path.

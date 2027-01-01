@@ -37,9 +37,10 @@ public sealed class ExistingCallTests
         for (var i = 0; i < fits.Length; i += 2)
         {
             Assert.Equal(fits[i].Coefficients.AsReadOnlySpan(), fits[i + 1].Coefficients.AsReadOnlySpan());
+            Assert.Equal(fits[i].FittedValues, fits[i + 1].FittedValues);
         }
 
-        Assert.Equal(fits[4].FittedValues, fits[4].PredictMean(rows: design, offset: exposure));
+        Assert.Equal(poisson.PredictMean(fits[4].Coefficients), fits[4].PredictMean(rows: design, offset: exposure));
         Assert.Equal(2, GeneralizedLinearModel.FitEstimable(spec: binomial, rankTolerance: 1e-13).GetFitOrThrow().DesignRank.Rank);
     }
 

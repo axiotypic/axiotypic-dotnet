@@ -4,8 +4,12 @@
     <RootNamespace>Axiotypic.Statistics.ItemResponse</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Compile Include="../Axiotypic.Statistics.Regression.Tests/SavedFitFile.cs" Link="SavedFitFile.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="SavedFiles/*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ReferenceValues/Mirt/mirt.json" Link="ReferenceValues/mirt.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.ItemResponse/Axiotypic.Statistics.ItemResponse.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />

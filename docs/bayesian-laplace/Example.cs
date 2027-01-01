@@ -2,6 +2,7 @@
 #:property IsPackable=false
 #:project ../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include LaplaceFit.cs
+#:include LaplaceWeights.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 

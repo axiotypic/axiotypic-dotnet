@@ -44,6 +44,20 @@ Axiotypic.Statistics.Modeling.Plans.PublicReport.Status.get -> Axiotypic.Statist
 Axiotypic.Statistics.Modeling.Plans.PublicReport.StudyId.get -> string!
 Axiotypic.Statistics.Modeling.Plans.PublicReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.Modeling.Plans.PublicReport.Withheld.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.Plans.WithheldItem!>!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Kind.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisKind
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Plan.get -> Axiotypic.Statistics.Modeling.Plans.AnalysisPlan!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Reason.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Revision.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.RowFingerprint.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.RunFingerprint.get -> string!
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.Seed.get -> ulong
+Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun.StudyId.get -> string!
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.ReanalysisRowsChanged = 34 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.ReanalysisStudyChanged = 33 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.ReanalysisUnchanged = 35 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
+Axiotypic.Statistics.Modeling.Plans.RunRecord.ComputeFingerprint() -> string!
+Axiotypic.Statistics.Modeling.Plans.RunRequest.Reanalyzed.get -> Axiotypic.Statistics.Modeling.Plans.ReanalyzedRun?
 Axiotypic.Statistics.Modeling.Plans.WithheldItem
 Axiotypic.Statistics.Modeling.Plans.WithheldItem.Message.get -> string!
 Axiotypic.Statistics.Modeling.Plans.WithheldItem.MethodId.get -> string?
@@ -90,5 +104,6 @@ override Axiotypic.Statistics.Modeling.Plans.WithheldItem.ToString() -> string!
 static Axiotypic.Statistics.Modeling.Plans.Disclosure.Create(Axiotypic.Statistics.Modeling.Plans.AnalysisKind kind, string! code, string! dataAccess) -> Axiotypic.Statistics.Modeling.Plans.Disclosure!
 static Axiotypic.Statistics.Modeling.Plans.PublicReport.Create(Axiotypic.Statistics.Modeling.Plans.RunRecord! record, Axiotypic.Statistics.Modeling.Plans.Disclosure! disclosure) -> Axiotypic.Statistics.Modeling.Plans.PublicReport!
 static Axiotypic.Statistics.Modeling.Plans.PublicReport.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Modeling.Plans.PublicReport!
+static Axiotypic.Statistics.Modeling.Plans.RunRequest.Reanalyze(Axiotypic.Statistics.Modeling.Plans.RunRecord! earlier, ulong seed, Axiotypic.Statistics.Modeling.Plans.AnalysisKind kind, string! reason) -> Axiotypic.Statistics.Modeling.Plans.RunRequest!
 static Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.Create(Axiotypic.Statistics.Modeling.Tables.TableAxis! classes, Axiotypic.Statistics.Modeling.MultinomialResponse! response, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec!
 static Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec.FromTable(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Modeling.Tables.TableAxis! classes, Axiotypic.Statistics.Modeling.DesignMatrix! design) -> Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec!

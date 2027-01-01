@@ -46,6 +46,11 @@ internal static class TableEmitter
             Line(text, 0, $"panel {panel.Key}");
             Line(text, 1, $"x: {Describe(panel.X)}");
             Line(text, 1, $"y: {Describe(panel.Y)}");
+            if (panel.EqualUnits)
+            {
+                Line(text, 1, $"equal units");
+            }
+
             foreach (var layer in panel.Layers)
             {
                 Write(text, layer);

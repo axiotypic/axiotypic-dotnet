@@ -503,6 +503,13 @@ class _Posterior:
         dimension = self._dimension_of(item, where, extra=sets)
         if splits and item["length"] % sets != 0:
             raise SavedDrawsError("DimensionMismatch", f"{where} needs the same number of shares in each group.")
+        # Only a calculation can be a table. The shares of several groups can have groups of columns, their categories.
+        table = self._content["dimensions"][item["dimension"]] if "dimension" in item else {}
+        if "rowSchema" in table or ("columnSchema" in table and "proportionGroups" not in item):
+            raise SavedDrawsError("InvalidValue", f"The dimension of {where} has the groups of a table.")
+        columns = self._schemas[table["columnSchema"]]["keys"].values if "columnSchema" in table else None
+        if columns is not None and len(columns) * sets != table["length"]:
+            raise SavedDrawsError("DimensionMismatch", f"The groups of {where} do not match its shares.")
         # A model calculates the coefficients of a curve, and never samples them.
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
@@ -594,6 +601,8 @@ class _Posterior:
         where = f"dimensions[{index}]"
         # Version 1 has no approximate curves.
         added = {"curve"} if self._content["version"] >= 2 else set()
+        if self._content["version"] >= 5:
+            added |= {"rowSchema", "columnSchema"}
         _fields(item, where, {"name", "length"}, {"schema", "elementNames", "trainingRows"} | added)
         name = _text(item["name"], where)
         length = _integer(item["length"], where, 1)
@@ -604,6 +613,9 @@ class _Posterior:
             raise SavedDrawsError("InvalidValue", f"{where} has groups and something else that describes its elements.")
         if "curve" in item and {"schema", "trainingRows"} & item.keys():
             raise SavedDrawsError("InvalidValue", f"{where} has a curve, and groups or training rows.")
+        sides = [item[side] for side in ("rowSchema", "columnSchema") if side in item]
+        if sides and ("elementNames" not in item or {"curve", "trainingRows"} & item.keys()):
+            raise SavedDrawsError("InvalidValue", f"{where} has groups for a table that it does not allow.")
         curve = _curve(item["curve"], where) if "curve" in item else None
         if "schema" in item:
             labels = _at(self._schemas, item["schema"], where)["keys"]
@@ -619,6 +631,15 @@ class _Posterior:
                 _text(text, where)
             if len(set(names)) != len(names):
                 raise SavedDrawsError("RepeatedKey", f"{where} repeats an element name.")
+            # The names already join the keys of the two sets of groups, so the groups only need a check.
+            cells = 1
+            for side in sides:
+                keys = _at(self._schemas, side, where)["keys"]
+                if keys is None:
+                    raise SavedDrawsError("InvalidReference", f"A schema of {where} has no groups.")
+                cells *= len(keys.values)
+            if cells == 0 or (length != cells if len(sides) == 2 else length % cells):
+                raise SavedDrawsError("DimensionMismatch", f"The groups of {where} do not match its cells.")
             labels = _text_labels(names)
         else:
             # Nothing shows that the elements of two unlabeled dimensions match, so keep them apart.
@@ -653,7 +674,9 @@ class _Posterior:
         records = {
             "logDensity", "energy", "meanAcceptance", "maximumEnergyIncrease", "depth", "leapfrogSteps", "termination",
         }  # fmt: skip
-        _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize"})
+        # The tree leaves out what warm-up learned, as it leaves out the moves of resampled draws.
+        added = {"tuning"} if self._content["version"] >= 5 else set()
+        _fields(sampler, "sampler", SAMPLER_SETTINGS | records | {"terminations"}, {"initialStepSize"} | added)
         if sampler["method"] != "nuts":
             raise SavedDrawsError("UnknownType", "The sampling method is unknown.")
         _check_settings(sampler)

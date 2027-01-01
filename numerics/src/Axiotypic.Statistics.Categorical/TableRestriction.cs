@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 
@@ -23,7 +24,7 @@ internal sealed class TableRestriction
         (Hypothesis, _directions, Targets, _exponents) = (hypothesis, directions, targets, exponents);
         _freeLengths = new double[directions.RowCount];
         for (var j = 0; j < directions.RowCount; j++)
-            _freeLengths[j] = TensorPrimitives.Norm<double>(directions.RowSpan(j)[Count..]);
+            _freeLengths[j] = PinnedPrimitives.Norm<double>(directions.RowSpan(j)[Count..]);
     }
 
     internal LinearHypothesis? Hypothesis { get; }
@@ -59,9 +60,8 @@ internal sealed class TableRestriction
         {
             // Only the ratio of a row to its target matters.
             var row = rows.AsSpan(i * rank, rank);
-            if (exponents.Length > 0)
-                ScaleEquation(row, ref targets[i], exponents);
-            var length = TensorPrimitives.Norm<double>(row);
+            ScaleEquation(row, ref targets[i], exponents);
+            var length = PinnedPrimitives.Norm<double>(row);
             if (length == 0)
                 continue;
 
@@ -131,15 +131,17 @@ internal sealed class TableRestriction
         for (var j = 0; j < row.Length; j++)
         {
             if (row[j] != 0)
-                largest = Math.Max(largest, Math.ILogB(row[j]) - exponents[j]);
+                largest = Math.Max(largest, Math.ILogB(row[j]) - Exponent(j));
         }
 
         if (largest == int.MinValue)
             return;
 
         for (var j = 0; j < row.Length; j++)
-            row[j] = Math.ScaleB(row[j], -exponents[j] - largest);
+            row[j] = Math.ScaleB(row[j], -Exponent(j) - largest);
         target = Math.ScaleB(target, -largest);
+
+        int Exponent(int column) => exponents.Length == 0 ? 0 : exponents[column];
     }
 
     /// <summary>Gets one row for each restricted direction, with one weight for each independent column.</summary>
@@ -163,28 +165,21 @@ internal sealed class TableRestriction
     /// <param name="free">Receives one weight for each direction that the hypothesis leaves free.</param>
     internal double Reduce(ReadOnlySpan<double> weights, Span<double> free)
     {
-        if (_exponents.Length > 0)
-        {
-            var scaled = new double[weights.Length];
-            for (var j = 0; j < scaled.Length; j++)
-                scaled[j] = Math.ScaleB(weights[j], -_exponents[j]);
-            weights = scaled;
-        }
-
         var products = new double[_directions.ColumnCount];
         var size = 0.0;
         for (var j = 0; j < weights.Length; j++)
         {
-            TensorPrimitives.MultiplyAdd(_directions.RowSpan(j), weights[j], products, products);
-            size = double.Hypot(size, weights[j] * _freeLengths[j]);
+            var weight = _exponents.Length == 0 ? weights[j] : Math.ScaleB(weights[j], -_exponents[j]);
+            PinnedPrimitives.MultiplyAdd(_directions.RowSpan(j), weight, products, products);
+            size = double.Hypot(size, weight * _freeLengths[j]);
         }
 
         // Compare the resulting vector with the lengths of the vectors that formed it.
         // A fixed score contributes nothing, however large its products are.
         products.AsSpan(Count).CopyTo(free);
-        if (TensorPrimitives.Norm<double>(free) <= Rounding * size)
+        if (PinnedPrimitives.Norm<double>(free) <= Rounding * size)
             free.Clear();
 
-        return TensorPrimitives.Dot(products.AsSpan(0, Count), Targets);
+        return PinnedPrimitives.Dot(products.AsSpan(0, Count), Targets);
     }
 }

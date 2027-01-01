@@ -211,7 +211,7 @@ public readonly partial struct ByteBinary
         global::System.ReadOnlySpan<char> s,
         global::System.IFormatProvider? provider,
         out ByteBinary result)
-        => global::Axiotypic.Values.ValueParser.TryParse<ByteBinary, byte>(s, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParseUnderlying<ByteBinary, byte>(s, provider, out result);
 
     /// <summary>
     /// Attempts to parse a span of characters into a <see cref="ByteBinary"/> using the default format provider.
@@ -301,7 +301,7 @@ public readonly partial struct ByteBinary
         global::System.ReadOnlySpan<byte> utf8Source,
         global::System.IFormatProvider? provider,
         out ByteBinary result)
-        => global::Axiotypic.Values.ValueParser.TryParse<ByteBinary, byte>(utf8Source, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParseUnderlying<ByteBinary, byte>(utf8Source, provider, out result);
 
 }
 

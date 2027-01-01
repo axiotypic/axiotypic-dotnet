@@ -45,6 +45,38 @@ let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
+## Choose a color
+
+Use a name from `Colors` or three numbers for an opaque color. To share a color with CSS, Matplotlib or R, use
+hexadecimal text.
+
+```csharp
+var blue = Rgba32.FromRgb(70, 130, 180);
+var purple = Rgba32.ParseHex("#8B5CF6");
+var faded = Rgba32.ParseHex("#8B5CF680"); // alpha 128
+if (Rgba32.TryParseHex("#8b5cf6", out var color))
+    Console.WriteLine(color.ToHexString()); // #8B5CF6
+```
+
+```fsharp
+let blue = Rgba32.FromRgb(70uy, 130uy, 180uy)
+let purple = Rgba32.ParseHex "#8B5CF6"
+let faded = Rgba32.ParseHex "#8B5CF680" // alpha 128
+
+match Rgba32.TryParseHex "#8b5cf6" with
+| true, color -> printfn "%s" (color.ToHexString()) // #8B5CF6
+| false, _ -> ()
+```
+
+- **Forms.** Write `#RRGGBB` for an opaque color or `#RRGGBBAA` with the alpha last, in upper or lower case. The text
+  needs the `#`. Short forms such as `#F80`, color names and spaces around the text are not accepted.
+- **Invalid text.** `ParseHex` throws `FormatException`, or `ArgumentNullException` for a null string. `TryParseHex`
+  returns `false` and gives `Colors.Transparent`. Both take a string or a span of characters.
+- **Output.** `ToHexString` uses upper case. It leaves out the alpha of an opaque color and writes any other alpha, so
+  reading the text back gives the same four numbers.
+- **Alpha first.** Some .NET libraries, such as WPF, write `#AARRGGBB`. Move the alpha to the end before you parse such
+  text, because both orders have eight digits.
+
 ## Record a picture
 
 Draw three bars with a marker on each. Then place the picture twice, once whole and once enlarged with only its left
@@ -94,9 +126,49 @@ page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)
 let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 ```
 
+### Outline and fill simple shapes
+
+Rectangles, ellipses and circles need no path of their own. Give the geometry first and the pen or color last.
+
+```csharp
+var shapes = new PictureBuilder(new SizeD(120, 50));
+shapes.DrawRectangle(new RectD(5, 5, 30, 40), new Pen(Colors.Black, 1) { Dashes = [4, 2] });
+shapes.FillEllipse(new RectD(45, 10, 30, 30), Colors.SteelBlue);
+shapes.DrawEllipse(new RectD(45, 10, 30, 30), new Pen(Colors.Black, 1));
+shapes.FillCircle(new PointD(100, 25), 15, Colors.Silver);
+shapes.DrawCircle(new PointD(100, 25), 15, new Pen(Colors.Black, 1));
+
+// A square with a round hole.
+var plate = new PathBuilder(FillRule.EvenOdd);
+plate.AddRectangle(new RectD(0, 0, 20, 20));
+plate.AddCircle(new PointD(10, 10), 5);
+```
+
+```fsharp
+open System.Collections.Immutable
+
+let shapes = PictureBuilder(SizeD(120., 50.))
+shapes.DrawRectangle(RectD(5., 5., 30., 40.), Pen(Colors.Black, 1., Dashes = ImmutableArray.Create(4., 2.)))
+shapes.FillEllipse(RectD(45., 10., 30., 30.), Colors.SteelBlue)
+shapes.DrawEllipse(RectD(45., 10., 30., 30.), Pen(Colors.Black, 1.))
+shapes.FillCircle(PointD(100., 25.), 15., Colors.Silver)
+shapes.DrawCircle(PointD(100., 25.), 15., Pen(Colors.Black, 1.))
+
+// A square with a round hole.
+let plate = PathBuilder FillRule.EvenOdd
+plate.AddRectangle(RectD(0., 0., 20., 20.))
+plate.AddCircle(PointD(10., 10.), 5.)
+```
+
+- **Start and direction.** A rectangle starts at its top left, and an ellipse or circle at its right. Dashes start there
+  too. All run clockwise on the page, as in SVG. Under the nonzero rule, nested shapes add to each other. Under the
+  even-odd rule, the inner one is a hole.
+- **Shapes with no area.** They fill nothing. An outline with no width or no height shows as a line. One with neither
+  shows only as the cap of the pen, so the default pen leaves it out.
+
 ## Write it as SVG
 
-Save the page from the last example. The title and description are for people who cannot see the picture.
+Save the page with the three bars. The title and description are for people who cannot see the picture.
 
 ```csharp
 var options = new SvgOptions
@@ -134,7 +206,8 @@ let save () =
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.
 - **Bounds.** `Path2D.Bounds` measures the curves themselves and excludes the stroke. It has no value for an empty path.
 - **Colors.** `Rgba32` is sRGB, and its alpha does not change the other three numbers. `Colors` has the CSS values, so
-  `Colors.Green` is dark.
+  `Colors.Green` is dark. `new Rgba32 { R = 255 }` leaves the alpha at zero, so nothing shows. Use `Rgba32.FromRgb` for
+  an opaque color.
 - **Pens.** The defaults are those of SVG: pointed corners up to a limit of 4, ends that stop at the last point, and
   solid lines. A transform that enlarges a picture widens its strokes too.
 - **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later

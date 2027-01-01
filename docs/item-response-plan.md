@@ -210,9 +210,11 @@ do worse. Each person had one ability. The times are single runs on four cores.
   one does not, the fit fails and names it, and there is no bank. A mean of 0 and a standard deviation of 1 over
   everyone do not say where one group sits beside the other. The check for flatness also covers a link that is too weak.
 - **The shape of ability is a choice.** A normal curve is the default. `AbilityShape.Estimated` bends it with two
-  numbers. If the answers cannot settle them, the fit fails and says to use the normal curve or more items. At first, a
-  fit accepts groups or an estimated shape, but not both. The guide should tell callers to run both shapes and to look
-  closer if the items move.
+  numbers, which multiply tanh(*z*) and log cosh(*z*) in the logarithm of the curve. The trial above used a smooth
+  function with four fixed points. That function has kinks in its third derivative, which a sum over equal steps does
+  not handle as well. If the answers cannot settle the two numbers, the fit fails and says to use the normal curve or
+  more items. At first, a fit accepts groups or an estimated shape, but not both. The guide should tell callers to run
+  both shapes and to look closer if the items move.
 - **The nodes must suit the length of the test.** With the 680 items of the trial, the standard error of an average
   person is about 0.045. Nodes 0.2 apart are then more than four standard errors apart, and the fit went wrong without a
   warning. The fit should compare the spacing with the smallest standard error, add nodes if they are too far apart and
@@ -427,9 +429,16 @@ eigenvalue below 10⁻⁴ flat. A larger trial showed that this does not separat
 of 3 to 150 items with a normal curve, and changed how many people linked one item to the others. An item that 100
 people answered alone gave values up to 0.15, because at a difficulty of 0 the second derivative of its discrimination
 is itself zero. Ordinary sets gave values down to 1.8 × 10⁻⁶. The share of the complete information was at most 3.6 ×
-10⁻⁸ for the items answered alone, and at least 2.4 × 10⁻⁵ for every other set. The limit is 10⁻⁶. Fits with groups or
-an estimated shape need their own trial. In the first trial, two groups with one shared item gave 0.0016 on the old
-measure.
+10⁻⁸ for the items answered alone, and at least 2.4 × 10⁻⁵ for every other set. The limit is 10⁻⁶.
+
+The same limit works for groups. In 40 sets of two groups that shared one item, the share was at least 0.0028. If they
+shared no item it was at most about 10⁻⁷.
+
+It does not work for an estimated shape. The four-item table gave a share of 2.8 × 10⁻⁵, which passes. In other sets, the
+fit bent the curve and gave the steepest item a discrimination of 88 instead of 2.3. So the fit also asks how many people
+of known ability would say as much about the shape as the answers do. The four-item table gives 0.06 people, and the set
+with the discrimination of 88 gives 2. The limit is 5 people. We chose it from one trial and checked it with 308 fits to
+new sets. Their largest error in a discrimination was 2.2, and 13 for the normal curve.
 
 Take standard errors from the second derivatives of the likelihood, without the unresolved items. In 1,000 sets of 500
 people and 10 items, their 95% intervals held the true values of a 2PL in 95.2% of cases for discrimination and 95.6%

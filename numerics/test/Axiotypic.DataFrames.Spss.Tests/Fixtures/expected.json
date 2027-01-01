@@ -1222,6 +1222,476 @@
     }
    ]
   },
+  "written.sav": {
+   "label": "Clinic survey, größe",
+   "rows": 6,
+   "columns": [
+    {
+     "name": "satisfaction",
+     "label": "How satisfied were you with your visit?",
+     "level": "ordinal",
+     "format": "F3.0",
+     "values": [
+      1.0,
+      5.0,
+      null,
+      null,
+      -0.0,
+      151.5
+     ],
+     "kept": [
+      1.0,
+      5.0,
+      98.0,
+      null,
+      -0.0,
+      151.5
+     ],
+     "labels": [
+      [
+       1.0,
+       "Very poor"
+      ],
+      [
+       5.0,
+       "Very good"
+      ],
+      [
+       98.0,
+       "Don't know"
+      ],
+      [
+       99.0,
+       "Refused"
+      ]
+     ],
+     "missing": [
+      [
+       98.0,
+       98.0
+      ],
+      [
+       99.0,
+       99.0
+      ]
+     ]
+    },
+    {
+     "name": "waiting_time_first",
+     "label": "Minutes until someone came. éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+     "level": "scale",
+     "format": "F8.2",
+     "values": [
+      null,
+      12.25,
+      null,
+      null,
+      null,
+      -1e+300
+     ],
+     "kept": [
+      950.0,
+      12.25,
+      999.0,
+      -1.0,
+      null,
+      -1e+300
+     ],
+     "labels": [
+      [
+       999.0,
+       "Not recorded"
+      ]
+     ],
+     "missing": [
+      [
+       900.0,
+       "inf"
+      ],
+      [
+       -1.0,
+       -1.0
+      ]
+     ]
+    },
+    {
+     "name": "waiting_time_second",
+     "label": null,
+     "level": "unknown",
+     "format": "F11.0",
+     "values": [
+      0.0,
+      -99.0,
+      -100.0,
+      151.0,
+      null,
+      -2147483648.0
+     ],
+     "kept": [
+      0.0,
+      -99.0,
+      -100.0,
+      151.0,
+      null,
+      -2147483648.0
+     ],
+     "labels": [
+      [
+       0.0,
+       "None"
+      ],
+      [
+       151.0,
+       "Very long"
+      ]
+     ],
+     "missing": []
+    },
+    {
+     "name": "id",
+     "label": null,
+     "level": "unknown",
+     "format": "F20.0",
+     "values": [
+      9007199254740992.0,
+      -9.223372036854776e+18,
+      0.0,
+      1.0,
+      2.0,
+      3.0
+     ],
+     "kept": [
+      9007199254740992.0,
+      -9.223372036854776e+18,
+      0.0,
+      1.0,
+      2.0,
+      3.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "fee",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      0.1,
+      12.5,
+      -3.0,
+      123456789.012345,
+      0.0,
+      1.0
+     ],
+     "kept": [
+      0.1,
+      12.5,
+      -3.0,
+      123456789.012345,
+      0.0,
+      1.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "consent",
+     "label": null,
+     "level": "unknown",
+     "format": "F1.0",
+     "values": [
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "kept": [
+      1.0,
+      0.0,
+      1.0,
+      1.0,
+      0.0,
+      0.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "visit",
+     "label": null,
+     "level": "unknown",
+     "format": "ADATE10",
+     "values": [
+      "1582-10-15",
+      "2024-02-29",
+      null,
+      null,
+      "9999-12-31",
+      "1970-01-01"
+     ],
+     "kept": [
+      "1582-10-15",
+      "2024-02-29",
+      "2000-01-01",
+      null,
+      "9999-12-31",
+      "1970-01-01"
+     ],
+     "labels": [],
+     "missing": [
+      [
+       "2000-01-01",
+       "2000-01-01"
+      ]
+     ]
+    },
+    {
+     "name": "moment",
+     "label": null,
+     "level": "unknown",
+     "format": "DATETIME20",
+     "values": [
+      "1582-10-15T00:00:01",
+      "2024-02-29T23:59:59",
+      "2024-02-29T12:00:00",
+      "9999-12-31T00:00:00",
+      "1970-01-01T00:00:00",
+      "2000-01-01T00:00:00"
+     ],
+     "kept": [
+      "1582-10-15T00:00:01",
+      "2024-02-29T23:59:59",
+      "2024-02-29T12:00:00",
+      "9999-12-31T00:00:00",
+      "1970-01-01T00:00:00",
+      "2000-01-01T00:00:00"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "duration",
+     "label": null,
+     "level": "unknown",
+     "format": "TIME8",
+     "values": [
+      0.0,
+      86399.0,
+      3600.0,
+      null,
+      60.0,
+      1.0
+     ],
+     "kept": [
+      0.0,
+      86399.0,
+      3600.0,
+      null,
+      60.0,
+      1.0
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "größe",
+     "label": "Größe",
+     "level": "unknown",
+     "format": "A3",
+     "values": [
+      "A",
+      "",
+      "ß",
+      "B",
+      "A",
+      "漢"
+     ],
+     "kept": [
+      "A",
+      "",
+      "ß",
+      "B",
+      "A",
+      "漢"
+     ],
+     "labels": [
+      [
+       "A",
+       "Klein"
+      ],
+      [
+       "漢",
+       "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+      ]
+     ],
+     "missing": []
+    },
+    {
+     "name": "band",
+     "label": null,
+     "level": "ordinal",
+     "format": "A4",
+     "values": [
+      "low",
+      "high",
+      "low",
+      "low",
+      "high",
+      "low"
+     ],
+     "kept": [
+      "low",
+      "high",
+      "low",
+      "low",
+      "high",
+      "low"
+     ],
+     "labels": [],
+     "missing": []
+    },
+    {
+     "name": "short",
+     "label": null,
+     "level": "nominal",
+     "format": "A3",
+     "values": [
+      "yes",
+      null,
+      " no",
+      null,
+      "",
+      "yes"
+     ],
+     "kept": [
+      "yes",
+      "ref",
+      " no",
+      "dk",
+      "",
+      "yes"
+     ],
+     "labels": [
+      [
+       "yes",
+       "Yes"
+      ],
+      [
+       "ref",
+       "Refused"
+      ]
+     ],
+     "missing": [
+      [
+       "ref",
+       "ref"
+      ],
+      [
+       "dk",
+       "dk"
+      ]
+     ]
+    },
+    {
+     "name": "nine",
+     "label": null,
+     "level": "unknown",
+     "format": "A21",
+     "values": [
+      "a longer answer",
+      null,
+      "",
+      "other",
+      "123456789",
+      "é"
+     ],
+     "kept": [
+      "a longer answer",
+      "refused",
+      "",
+      "other",
+      "123456789",
+      "é"
+     ],
+     "labels": [
+      [
+       "refused",
+       "Would not say"
+      ],
+      [
+       "a longer answer",
+       "Something else"
+      ],
+      [
+       "a code of 21 letters!",
+       "Unused"
+      ]
+     ],
+     "missing": [
+      [
+       "refused",
+       "refused"
+      ]
+     ]
+    },
+    {
+     "name": "story",
+     "label": null,
+     "level": "unknown",
+     "format": "A2000",
+     "values": [
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz😀",
+      "ab😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "",
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "end"
+     ],
+     "kept": [
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz😀",
+      "ab😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "",
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "end"
+     ],
+     "labels": [
+      [
+       "end",
+       "The end"
+      ]
+     ],
+     "missing": []
+    },
+    {
+     "name": "weight",
+     "label": null,
+     "level": "unknown",
+     "format": "F8.2",
+     "values": [
+      0.5,
+      1.5,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "kept": [
+      0.5,
+      1.5,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "labels": [],
+     "missing": []
+    }
+   ]
+  },
   "haven/labelled-num-na.sav": {
    "label": null,
    "rows": 2,

@@ -117,6 +117,9 @@ module MeasuredPlot =
 
         { panel with Margins = ValueSome(struct (x, y)) }
 
+    let withEqualUnits (equal: bool) (panel: MeasuredPanel<'U, 'U>) : MeasuredPanel<'U, 'U> =
+        { panel with Panel = Panel.withEqualUnits equal panel.Panel }
+
     let toPanel (panel: MeasuredPanel<'X, 'Y>) : Panel =
         // An axis that nobody set stays unset, as it does with the ordinary functions.
         let set axis title margin withAxis (target: Panel) =

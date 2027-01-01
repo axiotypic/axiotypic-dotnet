@@ -63,6 +63,33 @@ public static partial class Validation
         return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions, history.Counts);
     }
 
+    // The frame package checks the outcomes, and gives the position of each row's class. Every class occurs.
+    internal static MulticlassValidationResult<TModel> RunFrameClasses<TModel>(ValidationScores scores,
+        ClassLabels classes, int[] observed, ValidationSplit split, FitOptions? options, FoldFit<TModel> fit,
+        CancellationToken cancellationToken)
+    {
+        var scoring = new Scoring(scores, classifier: true, severalClasses: true) { Classes = classes };
+        scoring.CheckRows(observed.Length);
+        RejectFrameFitWeights(scoring);
+        return RunClasses(classes, observed, scores, scoring, split, options, fit, cancellationToken);
+    }
+
+    // Check the plans before binding their columns. The search copies the list, so both use the same plans.
+    internal static MulticlassPlanSelection<TModel> SelectFrameClasses<TPlan, TModel>(ValidationScores scores,
+        IReadOnlyList<TPlan> plans, Func<TPlan, ClassLabels> classesOf, int rows, ValidationSplit split,
+        FitOptions? options, Func<TPlan[], (int[] Observed, FramePlanFit<TModel>[] Fits)> bind,
+        CancellationToken cancellationToken)
+        where TPlan : class
+    {
+        var scoring = new Scoring(scores, classifier: true, severalClasses: true);
+        var candidates = CheckSelection(plans, scoring, rows, _ => RejectFrameFitWeights(scoring), cancellationToken);
+        var classes = SharedClasses(candidates, classesOf, scoring);
+        var (observed, fits) = bind(candidates);
+        return new PlanSearch<TModel>(scoring with { Classes = classes },
+            Array.ConvertAll(observed, position => (double)position), null, Array.ConvertAll(fits, fit => fit.Fold),
+            (i, run) => fits[i].AllRows(run), cancellationToken).SelectClasses(split, options);
+    }
+
     // The fits of one plan in a search: on the rows of a fold, then on every row if the plan wins.
     internal readonly record struct FramePlanFit<TModel>(FoldFit<TModel> Fold, Func<FitOptions, TModel> AllRows);
 

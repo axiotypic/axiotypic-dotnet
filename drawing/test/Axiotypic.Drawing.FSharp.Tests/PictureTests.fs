@@ -16,6 +16,28 @@ let ``A color is four bytes in order`` () =
     Assert.Equal<byte>([| 1uy .. 8uy |], MemoryMarshal.AsBytes(Span colors).ToArray())
 
 [<Fact>]
+let ``Opaque and hexadecimal colors need no conversion`` () =
+    Assert.Equal(Colors.SteelBlue, Rgba32.FromRgb(70uy, 130uy, 180uy))
+
+    let faded = Rgba32.ParseHex "#8b5cf680"
+    Assert.Equal(Rgba32(139uy, 92uy, 246uy, 128uy), faded)
+    Assert.Equal("#8B5CF680", faded.ToHexString())
+    Assert.Equal("#4682B4", Colors.SteelBlue.ToHexString())
+
+    match Rgba32.TryParseHex "#8B5CF6" with
+    | true, color -> Assert.Equal(Rgba32.FromRgb(139uy, 92uy, 246uy), color)
+    | false, _ -> Assert.Fail "Six digits give an opaque color."
+
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex "#F80")
+    Assert.Throws<FormatException>(fun () -> Rgba32.ParseHex "#F80" |> ignore) |> ignore
+
+    let colors = [ "#FF0000"; "#00000000" ] |> List.map Rgba32.ParseHex
+    Assert.Equal<Rgba32 list>([ Colors.Red; Colors.Transparent ], colors)
+    Assert.Equal(Colors.Red, Rgba32.ParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((true, Colors.Red), Rgba32.TryParseHex("fill: #FF0000".AsSpan 6))
+    Assert.Equal((false, Colors.Transparent), Rgba32.TryParseHex null)
+
+[<Fact>]
 let ``A pen takes its options by name`` () =
     let pen =
         Pen(
@@ -63,6 +85,31 @@ let ``A span can be passed too`` () =
     builder.DrawPolyline(ReadOnlySpan(points, 1, 2), Pen(Colors.Black, 2.))
 
     Assert.Equal(Nullable(RectD(9., 9., 22., 2.)), builder.Build().InkBounds)
+
+[<Fact>]
+let ``Simple shapes need no path`` () =
+    let thin = Pen(Colors.Black, 2., Join = LineJoin.Round)
+    let ink draw =
+        let builder = PictureBuilder(SizeD(100., 100.))
+        draw builder
+        Option.ofNullable (builder.Build().InkBounds)
+
+    let box = RectD(10., 20., 30., 40.)
+    let center = PointD(50., 50.)
+    let around = Some(RectD(9., 19., 32., 42.))
+    Assert.Equal(around, ink (fun page -> page.DrawRectangle(box, thin)))
+    Assert.Equal(around, ink (fun page -> page.DrawEllipse(box, thin)))
+    Assert.Equal(Some box, ink (fun page -> page.FillEllipse(box, Colors.Red)))
+    Assert.Equal(Some(RectD(39., 39., 22., 22.)), ink (fun page -> page.DrawCircle(center, 10., thin)))
+    Assert.Equal(Some(RectD(40., 40., 20., 20.)), ink (fun page -> page.FillCircle(center, 10., Colors.Red)))
+
+    let plate = PathBuilder FillRule.EvenOdd
+    plate.AddRectangle(RectD(0., 0., 20., 20.))
+    plate.AddCircle(PointD(10., 10.), 5.)
+    let path = plate.Build()
+    Assert.Equal(Nullable(RectD(0., 0., 20., 20.)), path.Bounds)
+    Assert.Equal(PointD(0., 0.), path.Points[0])
+    Assert.Equal(PointD(15., 10.), path.Points[4])
 
 [<Fact>]
 let ``A transform with no inverse is rejected`` () =

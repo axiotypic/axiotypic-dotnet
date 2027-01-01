@@ -55,23 +55,8 @@ public sealed partial class Model
         }
 
         var groupDimension = Dimension.ForGroups(groups);
-        var names = new string[checked(groups.Count * prior.Count)];
-        for (var i = 0; i < names.Length; i++)
-        {
-            var (group, category) = Math.DivRem(i, prior.Count);
-            var key = groupDimension.ElementLabel(group) ?? $"{group}";
-            var label = dimension.ElementLabel(category) ?? $"{category}";
-            names[i] = $"{Component(key)}, {Component(label)}";
-        }
-
-        var cells = new Dimension($"{groups.Name}, {dimension.Name}", names);
-        var values = DeclareProportions(name, prior, cells, groupDimension);
+        var values = DeclareProportions(name, prior, Dimension.ForShares(groupDimension, dimension), groupDimension);
         return new GroupedProportions(values, groups, dimension);
-
-        // Quote a component that could be mistaken for part of its neighbor. Double any quotes inside it.
-        static string Component(string text) => text.AsSpan().ContainsAny(',', '"')
-            ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
-            : text;
     }
 
     private Expr DeclareProportions(string name, Dirichlet prior, Dimension dimension, Dimension? groups)

@@ -168,6 +168,20 @@ public sealed class ContentWriterTests
     }
 
     [Fact]
+    public void ACancellationStopsTheSearchForTheNextAlternative()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var empty = new RawBlock("text/html", "<hr>", RichContent.Empty);
+        using var blocks = new RawBlock("text/html", "<hr>", RichContent.Create(s_table, empty)).Alternatives(cancellationToken: cancellation.Token).GetEnumerator();
+        Assert.True(blocks.MoveNext());
+        Assert.Same(s_table, blocks.Current);
+
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => blocks.MoveNext());
+    }
+
+    [Fact]
     public void AHeadingHasALevelFrom1To6()
     {
         Assert.Throws<ArgumentOutOfRangeException>("level", () => Record(page => page.WriteHeading(0, "a")));

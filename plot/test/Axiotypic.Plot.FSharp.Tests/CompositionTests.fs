@@ -55,6 +55,14 @@ let ``Grid lines can be shown and hidden`` () =
     Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
 
 [<Fact>]
+let ``Equal units can be set and cleared`` () =
+    let panel = Plots.points [| 0; 10 |] [| 0; 2 |]
+    let equal = panel |> Panel.withEqualUnits true
+    Assert.Equal(panel.WithEqualUnits(), equal)
+    Assert.NotEqual(panel, equal)
+    Assert.Equal(panel, equal |> Panel.withEqualUnits false)
+
+[<Fact>]
 let ``A tick format can be set and cleared`` () =
     let percent = Axis.linear |> Axis.withTickFormat (TickFormat.Percent 1)
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)

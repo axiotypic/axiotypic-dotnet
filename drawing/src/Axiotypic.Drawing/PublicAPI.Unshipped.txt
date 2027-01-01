@@ -1,2 +1,15 @@
 #nullable enable
+Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
+Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
+Axiotypic.Drawing.PictureBuilder.DrawCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.DrawEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Pen! pen) -> void
 Axiotypic.Drawing.PictureBuilder.DrawPart(Axiotypic.Drawing.Picture! picture, string! name) -> void
+Axiotypic.Drawing.PictureBuilder.DrawRectangle(Axiotypic.Drawing.RectD rectangle, Axiotypic.Drawing.Pen! pen) -> void
+Axiotypic.Drawing.PictureBuilder.FillCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.PictureBuilder.FillEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.Rgba32.ToHexString() -> string!
+static Axiotypic.Drawing.Rgba32.FromRgb(byte red, byte green, byte blue) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.ParseHex(System.ReadOnlySpan<char> hex) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.ParseHex(string! hex) -> Axiotypic.Drawing.Rgba32
+static Axiotypic.Drawing.Rgba32.TryParseHex(System.ReadOnlySpan<char> hex, out Axiotypic.Drawing.Rgba32 color) -> bool
+static Axiotypic.Drawing.Rgba32.TryParseHex(string? hex, out Axiotypic.Drawing.Rgba32 color) -> bool

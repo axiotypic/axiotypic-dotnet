@@ -1,1 +1,5 @@
 #nullable enable
+Axiotypic.Causal.AdjustmentCheck.HasFormula.get -> bool
+Axiotypic.Causal.Dag.GetVariable(string! id) -> Axiotypic.Causal.DagVariable!
+Axiotypic.Causal.Dag.TryGetVariable(string! id, out Axiotypic.Causal.DagVariable? variable) -> bool
+Axiotypic.Causal.FrontDoorCheck.HasFormula.get -> bool

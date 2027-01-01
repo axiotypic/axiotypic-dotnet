@@ -363,6 +363,15 @@ horizontal group. Equal axis lengths and common limits give matching ticks. A sh
 once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
 noncolor cues.
 
+**Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
+the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
+again for the new length. Their labels can change the room for the other axis, so repeat until the lengths settle, and
+never raise a limit in a later pass. If the labels do not fit, start again with the ticks that allow the longest unit
+before reporting `NotEnoughSpace`. Choose those separately for each axis, or for each group of panels that shares it.
+Panels that share an axis need one length for it. Tie together all axes that shared scales or equal units connect, and
+let the axis with the least room set the length of a unit. Every other axis then only gets shorter, so the two requests
+never conflict. Check the kinds of the axes after sharing, because a panel can take an axis from another one.
+
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.
 

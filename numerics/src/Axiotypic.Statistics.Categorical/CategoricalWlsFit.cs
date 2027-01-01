@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
@@ -31,7 +31,7 @@ public class CategoricalWlsFit
     internal CategoricalWlsFit(DesignRank columnRank, WlsRows rows, WeightedLeastSquares solution)
     {
         (ColumnRank, Rows, _solution) = (columnRank, rows, solution);
-        SumOfSquares = TensorPrimitives.SumOfSquares<double>(solution.Residuals);
+        SumOfSquares = PinnedPrimitives.SumOfSquares<double>(solution.Residuals);
         PValue = DegreesOfFreedom == 0 || !double.IsFinite(SumOfSquares) ? double.NaN
             : new ChiSquaredDistribution(DegreesOfFreedom).UpperProbability(SumOfSquares);
     }
@@ -53,7 +53,7 @@ public class CategoricalWlsFit
 
     /// <summary>Gets the response less its fitted value, times the root of its weight. The unit is one standard error of the
     /// response.</summary>
-    /// <remarks>The variance of a residual is below one, because the fit follows each response to some extent.</remarks>
+    /// <remarks>The variance of a weighted residual is at most one. It falls as the row's leverage increases.</remarks>
     public ReadOnlySpan<double> Residuals => _solution.Residuals;
 
     /// <summary>Gets the sum of the squared residuals. In large samples it has a chi-squared distribution if the model is true.

@@ -16,7 +16,11 @@ namespace Axiotypic.Plot;
 /// <param name="X">The horizontal scale.</param>
 /// <param name="Y">The vertical scale.</param>
 /// <param name="Layers">The layers in paint order.</param>
-internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale Y, ImmutableArray<PreparedLayer> Layers);
+internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale Y, ImmutableArray<PreparedLayer> Layers)
+{
+    /// <summary>Gets whether one unit has the same length on both axes, which are then linear.</summary>
+    public bool EqualUnits { get; init; }
+}
 
 /// <summary>How a scale turns a value into a position.</summary>
 internal enum ScaleKind

@@ -41,6 +41,9 @@ public sealed partial class CompiledModel
                 case Operation.LogProportions:
                     StickBreaking.LogProportions(x, output);
                     break;
+                case Operation.ZeroSum:
+                    ZeroSumKernels.Effects(x, output);
+                    break;
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.LogTerms(Node, x, output);
                     break;
@@ -101,8 +104,8 @@ public sealed partial class CompiledModel
             ReadOnlySpan<bool> elements, int first, int count)
         {
             var isLogBinomial = node.Operation == Operation.BinomialOfLog;
-            // A lookup only copies its operand.
-            if ((GivesLogOfZero(node) && !isLogBinomial) || node.Operation == Operation.Gather
+            // A lookup and the check of a log probability only copy their operand.
+            if ((GivesLogOfZero(node) && !isLogBinomial) || node.Operation is Operation.Gather or Operation.LogProbability
                 || Numerics.VectorKernels.AllFinite(output.Slice(first, count)))
             {
                 return;
@@ -163,6 +166,10 @@ public sealed partial class CompiledModel
                         output[i] = x[indices[i]];
                     }
 
+                    return;
+                case Operation.LogProbability:
+                    x.CopyTo(output);
+                    node.Check!.Verify(output, first);
                     return;
                 case Operation.Add:
                     VectorKernels.Add(x, y, output);
@@ -399,6 +406,9 @@ public sealed partial class CompiledModel
                 case Operation.LogProportions:
                     StickBreaking.AccumulateDerivatives(x, upstream, dx);
                     return;
+                case Operation.ZeroSum:
+                    ZeroSumKernels.AccumulateDerivatives(upstream, dx);
+                    return;
                 case Operation.Multinomial or Operation.MultinomialOfLog:
                     Multinomial.AccumulateDerivatives(Node, x, upstream, dx);
                     return;
@@ -609,6 +619,9 @@ public sealed partial class CompiledModel
             // The remaining operations are unary, so only the left operand is active.
             switch (node.Operation)
             {
+                case Operation.LogProbability:
+                    VectorKernels.Accumulate(dx, upstream);
+                    return;
                 case Operation.Negate:
                     VectorKernels.AccumulateNegated(dx, upstream);
                     return;

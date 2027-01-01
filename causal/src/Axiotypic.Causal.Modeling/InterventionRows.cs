@@ -36,11 +36,6 @@ internal static class InterventionRows
             return null;
         }
 
-        if (!report.Passed)
-        {
-            return null;
-        }
-
         // Repeat the actual typed treatment value, retaining its categories.
         var treatmentFrame = ReadOnlyDataFrame.Create(column);
         var indices = new int[column.Length];
@@ -78,7 +73,8 @@ internal static class InterventionRows
             reverse = Contrast.Linear(schema, weights);
         }
 
-        return new(report, Key(column.GetValue(0)), Key(column.GetValue(second)),
+        // A failed graph check rules out a plan, but the data checks above must still run and report.
+        return !report.Passed ? null : new(report, Key(column.GetValue(0)), Key(column.GetValue(second)),
             (firstRows, forward), (secondRows, reverse), aliases);
 
         DesignMatrix Transform()
