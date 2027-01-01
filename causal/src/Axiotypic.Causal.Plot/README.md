@@ -155,14 +155,17 @@ var started = adjusted.InterveneAt(tutoring, new DateOnly(2026, 9, 1));
 
 ```fsharp
 let offered = adjusted.InterveneAt(tutoring, "yes")
-let started = adjusted.InterveneAt(tutoring, DateOnly(2026, 9, 1))
+let started = adjusted.InterveneAt(tutoring, System.DateOnly(2026, 9, 1))
 ```
 
 The caption writes the value as the labels of an [`OutcomeComparison`][modeling] do, so the diagram and the estimates
 agree. Times keep fractions of a second, and the text does not depend on the culture. Special characters are escaped as
-in the summary. The diagram has no data, so it accepts a value that nobody observed. If a category has several spellings,
-pass `comparison.Treated` or `comparison.Control` to show the one that the comparison uses. `InterveneAt` rejects a
-missing value, a null string and a number that is not finite.
+in the summary. To show an instant, pass a UTC `DateTime` or a `DateTimeOffset`. A local `DateTime` keeps its clock time
+but is labeled as UTC.
+
+The diagram has no data, so it accepts a value that nobody observed. If a category has several spellings, pass
+`comparison.Treated` or `comparison.Control` to show the one that the comparison uses. `InterveneAt` rejects a missing
+value, a null string and a number that is not finite.
 
 Pass the whole adjustment check to `Highlight` so it has the endpoints and candidate set, even when the check fails. You
 can also pass the result of [`CheckOutcome`][modeling]. The second outlines then mark the mapped adjustment predictors

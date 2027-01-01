@@ -259,6 +259,11 @@ public sealed class DagDiagram
     /// pass <see cref="OutcomeComparison.Treated"/> or <see cref="OutcomeComparison.Control"/> to show the spelling that the
     /// comparison uses.
     /// <para>
+    /// To show an instant, pass a UTC <see cref="DateTime"/> or a <see cref="DateTimeOffset"/>. The conversion to
+    /// <see cref="SeriesValue"/> drops <see cref="DateTime.Kind"/>, so a local time keeps its clock time but is labeled as UTC.
+    /// Convert it with <see cref="DateTime.ToUniversalTime"/> first.
+    /// </para>
+    /// <para>
     /// This replaces an adjustment view or another intervention. It keeps a highlight, unless that is the report of a question
     /// about another treatment.
     /// </para>
