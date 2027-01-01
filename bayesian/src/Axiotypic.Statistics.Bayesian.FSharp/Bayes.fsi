@@ -549,6 +549,10 @@ module ModelProgram =
     /// <c>InvalidOperationException</c>. For continuous measurements, <c>CustomDistribution</c> lets you supply a draw
     /// function for simulation and a mean for expected responses.
     /// </para>
+    /// <para>
+    /// For counts of successes in known numbers of trials, use <c>observeLogLikelihoodsWithTrials</c>. It also keeps the
+    /// trial counts, which a comparison with a binomial model needs.
+    /// </para>
     /// </remarks>
     /// <example>
     /// For independent trials with success probability p, one success followed by one failure has log likelihood ln(p)
@@ -574,6 +578,55 @@ module ModelProgram =
     /// </exception>
     val observeLogLikelihoods:
         name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>
+
+    /// <summary>
+    /// Adds one natural log probability per count of successes and keeps the number of trials in each row.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This works like <c>observeLogLikelihoods</c>, and also copies <c>trials</c>, with one total per row.
+    /// <c>ModelComparison.Compare</c> refuses two scores whose trial counts differ. With the totals, you can compare this
+    /// model with one that passes the same counts to <c>observeSuccesses</c>.
+    /// </para>
+    /// <para>
+    /// The kind must be <c>LikelihoodKind.Probability</c>. Each value in <c>observed</c> must be a whole number from zero
+    /// to the total for its row. The trial counts do not enter the formula automatically, so <c>terms</c> must already
+    /// use them.
+    /// </para>
+    /// <para>
+    /// Supply the full log probability of each count. If you write out the binomial formula as in the example below,
+    /// include the log of the binomial coefficient once. The coefficient counts the ways to arrange the successes among
+    /// the trials. Without it the posterior stays the same, but the scores are wrong. The terms from
+    /// <c>Binomial(p).LogProbabilities(counts)</c> already include it.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// The first row has 6 successes in 9 trials and the second has 3 in 5. There are 84 ways to arrange the first row
+    /// and 10 ways to arrange the second.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open type Axiotypic.Statistics.Bayesian.Functions
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! p = parameter "p" (Beta(2., 2.))
+    ///         let ways = Expr.Constant [| log 84.; log 10. |]
+    ///         let hits = Expr.Constant [| 6.; 3. |]
+    ///         let misses = Expr.Constant [| 3.; 2. |]
+    ///         let terms = ways + hits * Log p + misses * Log(1. - p)
+    ///         do! observeLogLikelihoodsWithTrials "hits" terms LikelihoodKind.Probability [| 6.; 3. |] [| 9; 5 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// The observations or trial counts are empty or differ in length, a count of successes is not a whole number from
+    /// zero to its trial count, the kind is not a probability, the expression does not supply one term per row from this
+    /// model, or terms without a parameter include a log probability above zero by more than 1e-6.
+    /// </exception>
+    val observeLogLikelihoodsWithTrials:
+        name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> trials: int array -> Step<unit>
 
     /// <summary>Copies a matrix of measurements and adds one joint normal log density per row.</summary>
     /// <remarks>
@@ -676,7 +729,15 @@ module ModelProgram =
     /// Declares proportions in category order. Use Functions.Log for their logarithms.
     val proportions: name: string -> dimension: Dimension -> prior: Dirichlet -> Step<Expr>
 
-    /// Declares one vector of category proportions per group.
+    /// <summary>Declares one vector of category proportions per group.</summary>
+    /// <remarks>
+    /// The categories cannot be the cells of another set of grouped proportions, or of a <c>zeroSumTable</c>, if group keys
+    /// name them. A file could hold the names of those cells but not their keys. To use only the names, pass
+    /// <c>Dimension(cells.Name, nonNull cells.ElementNames)</c>.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The shapes do not match the model or groups, the category dimension does not fit, or group keys name its cells.
+    /// </exception>
     val proportionsBy:
         name: string -> groups: GroupIndex -> dimension: Dimension -> prior: Dirichlet -> Step<GroupedProportions>
 
@@ -1028,6 +1089,11 @@ module ModelProgram =
     /// and a prior draw raises <c>ArithmeticException</c>. With many rows of data per cell and an estimated scale, these
     /// values can be slow to sample. Then use <c>zeroSumTableWith</c>.
     /// </para>
+    /// <para>
+    /// The rows and the columns cannot be the cells of another table, or the proportions of <c>proportionsBy</c>, if group
+    /// keys name them. A file could hold the names of those cells but not their keys. To use only the names, pass
+    /// <c>Dimension(cells.Name, nonNull cells.ElementNames)</c>.
+    /// </para>
     /// </remarks>
     /// <example>
     /// A survey asked three age groups the same question in two years. Each cell has one average answer, with a known
@@ -1055,8 +1121,8 @@ module ModelProgram =
     /// </code>
     /// </example>
     /// <exception cref="T:System.ArgumentException">
-    /// A dimension has fewer than two elements or has two group keys with the same text, or the scale has more than one
-    /// value or belongs to another model.
+    /// A dimension has fewer than two elements, has two group keys with the same text or has cells that group keys name, or
+    /// the scale has more than one value or belongs to another model.
     /// </exception>
     /// <exception cref="T:System.ArgumentOutOfRangeException">A constant scale is not finite or not positive.</exception>
     val inline zeroSumTable:
@@ -1073,10 +1139,14 @@ module ModelProgram =
     /// The sampled values are saved under the name plus <c>.z</c> for the first form and <c>.contrast</c> for the second.
     /// A saved posterior needs a model in the form of its fit.
     /// </para>
+    /// <para>
+    /// As for <c>zeroSumTable</c>, the rows and the columns cannot be cells that group keys name. To use only the names, pass
+    /// <c>Dimension(cells.Name, nonNull cells.ElementNames)</c>.
+    /// </para>
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
-    /// A dimension has fewer than two elements or has two group keys with the same text, or the scale has more than one
-    /// value or belongs to another model.
+    /// A dimension has fewer than two elements, has two group keys with the same text or has cells that group keys name, or
+    /// the scale has more than one value or belongs to another model.
     /// </exception>
     /// <exception cref="T:System.ArgumentOutOfRangeException">
     /// A constant scale is not finite or not positive, or the coordinates are not one of the defined values.

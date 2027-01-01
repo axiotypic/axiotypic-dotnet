@@ -45,6 +45,10 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     /// <summary>
     /// Wraps the first <c>rows*columns</c> elements of a flat row-major <paramref name="data"/> array as a matrix.
     /// </summary>
+    /// <remarks>
+    /// The matrix ignores any later elements. To reject an array that is too long, call
+    /// <see cref="Matrix.Wrap{T}(T[], int, int)"/>.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A dimension is negative.</exception>
     /// <exception cref="ArgumentException"><paramref name="data"/> has too few elements.</exception>

@@ -96,8 +96,9 @@ public sealed class TextPipeline
     /// <see cref="WordCounter.CurrentUnicodeVersion"/>, some characters can have other rules. The load fails if a saved
     /// word is not a word by the current rules. Otherwise it succeeds, and a document with such a character can have
     /// another prediction, so compare the two versions if it matters.</para>
-    /// <para>The new pipeline cannot continue training. Use <see cref="SparsePipeline.LoadClassifier{TModel}"/> for a
-    /// classifier that takes counts.</para>
+    /// <para>The new pipeline cannot continue training. Use <see cref="LoadMulticlassClassifier{TModel}"/> for a
+    /// classifier with several classes, and <see cref="SparsePipeline.LoadClassifier{TModel}"/> for one that takes
+    /// counts.</para>
     /// </remarks>
     /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseBinaryClassificationModel"/> to accept any
     /// of them.</typeparam>
@@ -109,6 +110,31 @@ public sealed class TextPipeline
     public static FittedTextClassificationPipeline<TModel> LoadClassifier<TModel>(Stream source,
         SavedFileLimits? limits = null) where TModel : ISparseBinaryClassificationModel =>
         BinaryClassifierFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Reads one saved pipeline that ends in a classifier for several declared classes, and leaves the stream
+    /// open.</summary>
+    /// <remarks>
+    /// It reads to the end of the stream. The new pipeline has the same classes in the same order, and predicts from exactly
+    /// the same words and numbers as the original. The last digits of a probability can still depend on the processor, the
+    /// version of .NET and the other documents in the call, as they do without a file. The label can then change if two
+    /// classes are equally likely, or almost.
+    /// <para>If <see cref="FittedWordCounter.UnicodeVersion"/> differs from
+    /// <see cref="WordCounter.CurrentUnicodeVersion"/>, some characters can have other rules. The load fails if a saved
+    /// word is not a word by the current rules. Otherwise it succeeds, and a document with such a character can have
+    /// another prediction, so compare the two versions if it matters.</para>
+    /// <para>The new pipeline cannot continue training. Use <see cref="LoadClassifier{TModel}"/> for a classifier with two
+    /// labels.</para>
+    /// </remarks>
+    /// <typeparam name="TModel">The type of the final model, or <see cref="ISparseMulticlassClassificationModel"/> to accept
+    /// any of them.</typeparam>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="ArgumentNullException">The source is null.</exception>
+    /// <exception cref="FormatException">The file is damaged, has an unknown version or step, exceeds a limit, or holds
+    /// a model of another type or a pipeline that does not sort documents into several classes.</exception>
+    public static FittedTextMulticlassClassificationPipeline<TModel> LoadMulticlassClassifier<TModel>(Stream source,
+        SavedFileLimits? limits = null) where TModel : ISparseMulticlassClassificationModel =>
+        MulticlassClassifierFormat.LoadTextPipeline<TModel>(source, limits ?? SavedFileLimits.Default);
 
     internal TextPipeline WithWeights(WordWeighter weighter)
     {
@@ -135,17 +161,21 @@ public sealed class TextPipeline
 
     internal static void CheckTraining(int documents, ReadOnlySpan<double> targets)
     {
+        CheckCounts(documents, targets.Length);
+        DenseData.CheckTargets(targets);
+    }
+
+    internal static void CheckCounts(int documents, int targets)
+    {
         if (documents == 0)
         {
             throw new ArgumentException("Training requires at least one document.", nameof(documents));
         }
 
-        if (documents != targets.Length)
+        if (documents != targets)
         {
             throw new ArgumentException("Supply one target per document.", nameof(targets));
         }
-
-        DenseData.CheckTargets(targets);
     }
 
     private void CheckCountsAreUnchanged()

@@ -22,8 +22,9 @@ public sealed class SamplingRecord
 {
     private static readonly SavedFormat s_format = new("axiotypic.sampling-record", 1);
 
-    // Version 2 adds the target. A record without one still gives a file of version 1, which older code can read.
-    private static readonly SavedFormat s_targetFormat = new("axiotypic.sampling-record", 2);
+    // Version 2 adds the target, and starts that the caller set only in part. A record with neither still gives a file of
+    // version 1, which older code can read.
+    private static readonly SavedFormat s_newestFormat = new("axiotypic.sampling-record", 2);
 
     internal SamplingRecord(SamplingData data) => Data = data;
 
@@ -68,16 +69,18 @@ public sealed class SamplingRecord
         }
 
         var options = maxDegreeOfParallelism is int workers ? Options with { MaxDegreeOfParallelism = workers } : Options;
-        var starts = Initialization == SamplingData.Supplied
-            ? Data.SuppliedPositions.Select(position => position.ToArray()).ToArray() : null;
-        return NutsSampler.SampleRecorded(target, options, starts, cancellationToken);
+        var starts = Initialization == SamplingData.Generated
+            ? null : Data.SuppliedPositions.Select(position => position.ToArray()).ToArray();
+        return NutsSampler.SampleRecordedCore(target, options, starts, MassAdaptationMode.Position, cancellationToken,
+            drawMissing: Initialization == SamplingData.PartlySupplied);
     }
 
     /// <summary>Writes a private record including all supplied and attempted starts, leaving the stream open.</summary>
     public void Save(Stream destination, SavedFileLimits? limits = null)
     {
         // The name of the target is a hash of the rows.
-        var (format, trainingData) = Target is null ? (s_format, SavedTrainingData.None) : (s_targetFormat, SavedTrainingData.Derived);
+        var format = Data.NeedsNewest ? s_newestFormat : s_format;
+        var trainingData = Target is null ? SavedTrainingData.None : SavedTrainingData.Derived;
         SavedFile.Write(destination, format, trainingData, writer =>
         {
             writer.WriteStartObject();
@@ -94,18 +97,18 @@ public sealed class SamplingRecord
     /// <exception cref="FormatException">The file is damaged, unsupported or exceeds a limit.</exception>
     public static SamplingRecord Load(Stream source, SavedFileLimits? limits = null)
     {
-        var file = SavedFile.Read(source, s_targetFormat, limits ?? SavedFileLimits.Default);
+        var file = SavedFile.Read(source, s_newestFormat, limits ?? SavedFileLimits.Default);
         var content = file.Content;
-        var hasTarget = s_targetFormat.Check(content) == s_targetFormat.Version;
+        var isNewest = s_newestFormat.Check(content) == s_newestFormat.Version;
         content.CheckObject("format", "version", "sampling");
         try
         {
             var json = content.Required("sampling").Value;
             var data = json.Deserialize(SamplingJson.Default.SamplingData);
             // A missing option must not acquire a new default on reload.
-            if (data is null || !data.IsValid() || json.TryGetProperty(nameof(SamplingData.Target), out _) != hasTarget
-                || (data.Target is not null) != hasTarget
-                || file.TrainingData != (hasTarget ? SavedTrainingData.Derived : SavedTrainingData.None)
+            if (data is null || !data.IsValid() || data.NeedsNewest != isNewest
+                || json.TryGetProperty(nameof(SamplingData.Target), out _) != data.Target is not null
+                || file.TrainingData != (data.Target is null ? SavedTrainingData.None : SavedTrainingData.Derived)
                 || json.GetProperty(nameof(Options)).GetPropertyCount() != SamplingJson.Default.NutsOptions.Properties.Count)
             {
                 throw new FormatException("Inconsistent sampling record.");
@@ -120,6 +123,7 @@ public sealed class SamplingRecord
     }
 }
 
+// A supplied position holds NaN for each coordinate that the sampler drew. IsValid refuses NaN in every other number.
 internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int Coordinates, string Scheme,
     RandomStreamOperation Operation, long Run, long First, int Count, string Initialization,
     ImmutableArray<ImmutableArray<double>> SuppliedPositions, ImmutableArray<SamplingChainRecord> Chains, bool Succeeded,
@@ -127,6 +131,9 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
 {
     internal const string Generated = "uniform-minus2-plus2-v1";
     internal const string Supplied = "supplied-v1";
+    internal const string PartlySupplied = "partly-supplied-uniform-minus2-plus2-v1";
+
+    internal bool NeedsNewest => Target is not null || Initialization == PartlySupplied;
 
     internal bool IsValid()
     {
@@ -134,8 +141,10 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
             || First != 0 || Count != Options.Chains || Chains.IsDefault || Chains.Length != Count
             || WorkerBudget <= 0 || (Options.MaxDegreeOfParallelism != -1 && WorkerBudget != Options.MaxDegreeOfParallelism)
             || Coordinates <= 0 || (long)Coordinates * Options.Draws > Array.MaxLength
-            || Initialization is not (Generated or Supplied) || SuppliedPositions.IsDefault
-            || SuppliedPositions.Length != (Initialization == Supplied ? Count : 0)
+            || Initialization is not (Generated or Supplied or PartlySupplied) || SuppliedPositions.IsDefault
+            || SuppliedPositions.Length != (Initialization == Generated ? 0 : Count)
+            || SuppliedPositions.Any(position => position.IsDefault || position.Length != Coordinates || position.Any(double.IsInfinity))
+            || SuppliedPositions.Any(NutsSampler.HasMissing) != (Initialization == PartlySupplied)
             || (Target is not null && !LogitTarget.IsValid(Target)))
         {
             return false;
@@ -146,23 +155,23 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
         for (var i = 0; i < Chains.Length; i++)
         {
             var chain = Chains[i];
-            if (chain is null || chain.Attempts.IsDefault
-                || chain.Attempts.Length > (Initialization == Supplied ? 1 : NutsSampler.StartTries)
-                || (!allStarted && !chain.Attempts.IsEmpty)
-                || (Initialization == Supplied && !ValidPosition(SuppliedPositions[i])))
+            ImmutableArray<double> supplied = Initialization == Generated ? [] : SuppliedPositions[i];
+            var draws = supplied.IsEmpty || NutsSampler.HasMissing(supplied);
+            if (chain is null || chain.Attempts.IsDefault || chain.Attempts.Length > (draws ? NutsSampler.StartTries : 1)
+                || (!allStarted && !chain.Attempts.IsEmpty))
             {
                 return false;
             }
 
             // Each chain consumes the prefix of its own stream, including every rejected attempt.
-            var stream = Initialization == Generated && !chain.Attempts.IsEmpty
+            var stream = draws && !chain.Attempts.IsEmpty
                 ? InferenceStreams.Create(Options.Seed, Operation, Run, i) : null;
             var accepted = false;
             foreach (var attempt in chain.Attempts)
             {
                 if (accepted || attempt is null || !Enum.IsDefined(attempt.Status) || !ValidPosition(attempt.Position)
-                    || (stream is null ? !attempt.Position.SequenceEqual(SuppliedPositions[i])
-                        : !MatchesStream(attempt.Position, stream)))
+                    || (stream is null ? !attempt.Position.SequenceEqual(supplied)
+                        : !MatchesStream(attempt.Position, stream, supplied)))
                 {
                     return false;
                 }
@@ -194,11 +203,11 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
         bool ValidPosition(ImmutableArray<double> values) =>
             !values.IsDefault && values.Length == Coordinates && values.All(double.IsFinite);
 
-        static bool MatchesStream(ImmutableArray<double> position, Philox stream)
+        static bool MatchesStream(ImmutableArray<double> position, Philox stream, ImmutableArray<double> supplied)
         {
-            foreach (var value in position)
+            for (var j = 0; j < position.Length; j++)
             {
-                if (value != NutsSampler.DrawStartCoordinate(stream))
+                if (position[j] != NutsSampler.StartCoordinate(stream, supplied, j))
                 {
                     return false;
                 }
@@ -210,6 +219,7 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
 }
 
 [JsonSourceGenerationOptions(UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false)]
 [JsonSerializable(typeof(SamplingData))]
 internal sealed partial class SamplingJson : JsonSerializerContext;

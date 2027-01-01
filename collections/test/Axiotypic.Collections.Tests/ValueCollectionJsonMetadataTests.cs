@@ -235,8 +235,13 @@ public sealed class ValueCollectionJsonMetadataTests
     [Fact]
     public void ATypeThatHoldsASortedDictionaryKeepsItsGeneratedWriter()
     {
+        // The serializer makes this choice when it configures a contract, and only read-only options return a configured one.
+        // Reading or writing JSON makes the shared options read-only, so new ones keep the result independent of the other tests.
+        var options = new JsonSerializerOptions(s_generated);
+        options.MakeReadOnly();
+
         // The serializer reports this choice only inside. It depends on the resolver that each contract names, keys included.
-        var info = s_generated.GetTypeInfo<Order>();
+        var info = options.GetTypeInfo<Order>();
         var usesWriter = typeof(JsonTypeInfo).GetProperty("CanUseSerializeHandler", BindingFlags.Instance | BindingFlags.NonPublic);
 
         Assert.NotNull(usesWriter);
