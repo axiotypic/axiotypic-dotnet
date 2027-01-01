@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Causal.Plot;
+using Axiotypic.Plot;
 using static StudyDesigner.Core.Causal.CausalExamples;
 
 namespace StudyDesigner.Core.Causal;
@@ -145,6 +147,26 @@ public class CausalGraphTests
         Assert.Equal((0.5, 0.5), (only.X, only.Y));
         Assert.Same(one, one.Arrange());
         Assert.All(two.Arrange().Variables, variable => Assert.InRange(variable.Y, 0, 1));
+    }
+
+    [Fact]
+    public void Arrange_KeepsTheUsualPage_WhenTheGraphFits()
+    {
+        GraphVariable[] variables = [new(0, "A", true, 0.5, 0.5), new(1, "B", true, 0.5, 0.5), new(2, "Longer name", true, 0.5, 0.5)];
+        var graph = CausalGraph.Create(variables, []);
+        var diagram = CausalPlot.Diagram(graph.ToDag());
+        var style = Figure.DefaultTextStyle(14);
+
+        // A page that only just fits has no space to spread the names out, so B has another place there.
+        var usual = GetMiddle(diagram.Layout(new(800, 800), style));
+        Assert.NotEqual(usual, GetMiddle(diagram.Layout(style)), 0.01);
+        Assert.Equal(usual, graph.Arrange()[1].X, 1e-9);
+
+        static double GetMiddle(DiagramLayout layout)
+        {
+            var (first, last) = (layout.Positions["A"].X, layout.Positions["Longer name"].X);
+            return (layout.Positions["B"].X - first) / (last - first);
+        }
     }
 
     // W is a wide letter. Accents pile up on an a, which makes a high name. The font of the diagram has no Chinese letters.
