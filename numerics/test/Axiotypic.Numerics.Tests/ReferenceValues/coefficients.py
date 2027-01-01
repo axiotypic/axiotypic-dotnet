@@ -6,7 +6,7 @@ what they leave out is below a quarter of the rounding of a double, and writes t
 
 from pathlib import Path
 
-from mpmath import cos, erfc, erfinv, exp, log, mp, mpf, nstr, pi, sqrt
+from mpmath import atanh, cos, erfc, erfinv, exp, log, mp, mpf, nstr, pi, sqrt
 
 mp.dps = 50
 TARGET = Path(__file__).parents[3] / "src" / "Axiotypic.Numerics" / "DistributionCoefficients.cs"
@@ -47,6 +47,19 @@ def gamma_correction(function):
     polynomial, error = mp.chebyfit(
         lambda t: function(1 / (t + mpf("0.54")) - mpf("0.5")), [-width, width], 24, error=True
     )
+    assert error < NEGLIGIBLE * abs(polynomial[-1])
+    return polynomial[::-1]
+
+
+def atanh_tail():
+    """(atanh(s) / s - 1) / s^2 as a polynomial in s^2, for s from -1/3 to 1/3, in ascending order."""
+
+    def tail(square):
+        # The interpolation never asks for zero itself, where the limit is 1/3.
+        s = sqrt(square)
+        return (atanh(s) / s - 1) / square
+
+    polynomial, error = mp.chebyfit(tail, [0, mpf(1) / 9], 11, error=True)
     assert error < NEGLIGIBLE * abs(polynomial[-1])
     return polynomial[::-1]
 
@@ -158,6 +171,11 @@ if __name__ == "__main__":
             "ScaledDigammaError",
             "z (ln(z) - ψ(z)) - 1/2, in powers of 1 / (z + 1/2) - 0.54.",
             gamma_correction(scaled_digamma_error),
+        ),
+        table(
+            "AtanhTail",
+            "(atanh(s) / s - 1) / s², in powers of s², for |s| ≤ 1/3.",
+            atanh_tail(),
         ),
     ]
     text = f"""// Licensed to Indelvi under one or more agreements.
