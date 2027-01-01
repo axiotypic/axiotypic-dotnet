@@ -27,7 +27,8 @@ jobs:
   # time, and the build of the solution runs them on the same code.
   samples:
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 15
+    # A part with 76 programs takes about 10 minutes on a fast runner and 20 on a slow one.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
