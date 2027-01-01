@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.MachineLearning;
 
 /// <summary>Counts of each combination of an actual and a predicted class.</summary>
@@ -9,7 +11,8 @@ namespace Axiotypic.MachineLearning;
 /// <see cref="Classes"/>. A class that does not occur has a row of zeros, but the model can still predict it. Counts
 /// include every row of data. Weights default to one per row, so a row of weight zero affects only the counts. A sum of
 /// weights too large for a double gives positive infinity, but the accuracy uses the unrounded sums. The table keeps no
-/// input arrays.
+/// input arrays. When the number of possible class pairs is large compared with the number of observations, the table
+/// stores only the pairs that occur.
 /// </remarks>
 /// <example>
 /// <code>
@@ -35,8 +38,8 @@ namespace Axiotypic.MachineLearning;
 /// </example>
 public sealed class MulticlassConfusionMatrix
 {
-    // One row of the matrix after another.
-    private readonly int[] _counts;
+    private readonly Dictionary<(int Actual, int Predicted), ConfusionMatrix.Cell>? _sparse;
+    private readonly int[] _counts = [];
     private readonly double[]? _weights;
 
     // The caller has checked the positions and the weights, if any.
@@ -45,18 +48,33 @@ public sealed class MulticlassConfusionMatrix
     {
         Classes = classes;
         RowCount = actual.Length;
-        _counts = new int[checked(classes.Count * classes.Count)];
-        var cells = weights.IsEmpty ? null : new ConfusionMatrix.Cell[_counts.Length];
-        for (var row = 0; row < actual.Length; row++)
+        var size = (long)classes.Count * classes.Count;
+        // A dictionary entry costs several times as much as a count. Keep small tables dense and bound
+        // the number of empty cells even when a caller declares many more classes than occur in the data.
+        if (size > Array.MaxLength || size > Math.Max(64, 8L * RowCount))
         {
-            var position = (actual[row] * classes.Count) + predicted[row];
-            _counts[position]++;
-            cells?[position].Add(weights[row]);
+            _sparse = [];
+            for (var row = 0; row < actual.Length; row++)
+            {
+                var pair = (actual[row], predicted[row]);
+                CollectionsMarshal.GetValueRefOrAddDefault(_sparse, pair, out _).Add(weights.IsEmpty ? 1 : weights[row]);
+            }
         }
-
-        if (cells is not null)
+        else
         {
-            _weights = Array.ConvertAll(cells, cell => cell.Weight.GetSum());
+            _counts = new int[(int)size];
+            var cells = weights.IsEmpty ? null : new ConfusionMatrix.Cell[_counts.Length];
+            for (var row = 0; row < actual.Length; row++)
+            {
+                var position = (actual[row] * classes.Count) + predicted[row];
+                _counts[position]++;
+                cells?[position].Add(weights[row]);
+            }
+
+            if (cells is not null)
+            {
+                _weights = Array.ConvertAll(cells, cell => cell.Weight.GetSum());
+            }
         }
 
         var (correct, total) = Metrics.CorrectWeight(actual, predicted, weights);
@@ -81,7 +99,12 @@ public sealed class MulticlassConfusionMatrix
     /// <param name="actual">The label of the class that occurred.</param>
     /// <param name="predicted">The label of the class that was predicted.</param>
     /// <exception cref="ArgumentException">A label is not one of the declared classes.</exception>
-    public int GetCount(string actual, string predicted) => _counts[Position(actual, predicted)];
+    public int GetCount(string actual, string predicted)
+    {
+        var pair = Position(actual, predicted);
+        return _sparse is null ? _counts[(pair.Actual * Classes.Count) + pair.Predicted]
+            : _sparse.GetValueOrDefault(pair).Count;
+    }
 
     /// <summary>Returns the sum of the weights of the rows of data with this combination of classes.</summary>
     /// <param name="actual">The label of the class that occurred.</param>
@@ -89,10 +112,16 @@ public sealed class MulticlassConfusionMatrix
     /// <exception cref="ArgumentException">A label is not one of the declared classes.</exception>
     public double GetWeight(string actual, string predicted)
     {
-        var position = Position(actual, predicted);
+        var pair = Position(actual, predicted);
+        if (_sparse is not null)
+        {
+            return _sparse.GetValueOrDefault(pair).Weight.GetSum();
+        }
+
+        var position = (pair.Actual * Classes.Count) + pair.Predicted;
         return _weights is null ? _counts[position] : _weights[position];
     }
 
-    private int Position(string actual, string predicted) =>
-        (Classes.Find(actual, nameof(actual)) * Classes.Count) + Classes.Find(predicted, nameof(predicted));
+    private (int Actual, int Predicted) Position(string actual, string predicted) =>
+        (Classes.Find(actual, nameof(actual)), Classes.Find(predicted, nameof(predicted)));
 }
