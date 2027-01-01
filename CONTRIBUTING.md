@@ -75,7 +75,8 @@ Push your branch and open a draft pull request against `main`. The "Rules for ev
 starts from a template. Fill in every section.
 
 CI then runs [the checks for a draft](docs/development.md#what-ci-checks), which are lint and the Ubuntu x64 build. If
-your pull request comes from a fork, a maintainer may have to approve the run first. Fix each check that fails.
+you changed only prose, such as Markdown, it runs only lint. If your pull request comes from a fork, a maintainer may
+have to approve the run first. Fix each check that fails.
 
 ## 8. Ask for review
 
