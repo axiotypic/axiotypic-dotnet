@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axiotypic.Benchmarking;
 using Axiotypic.Benchmarking.Suite;
+using Axiotypic.Engineering.Tests;
 using Axiotypic.Numerics.SciPyComparison;
 using Axiotypic.Statistics.Bayesian.PyMCComparison;
 
@@ -220,30 +221,26 @@ public sealed class BenchmarkComparisonTests
     }
 
     [Fact]
+    [Trait("Tier", "Functional")]
     public void AComparisonDoesNotWriteOverAnEarlierFile()
     {
-        var directory = Directory.CreateTempSubdirectory();
-        try
-        {
-            var file = Path.Combine(directory.FullName, "results.jsonl");
-            File.WriteAllText(file + ".tmp", "other");
+        using var directory = new TemporaryDirectory();
+        var repository = new GitRepository(directory.Path);
+        repository.Git("commit", "--quiet", "--allow-empty", "--message", "Baseline");
+        var file = Path.Combine(directory.Path, "results.jsonl");
+        File.WriteAllText(file + ".tmp", "other");
 
-            // Another program creates the file after this one started.
-            var code = OldVersion.Compare(".", "HEAD", "case", file, () =>
-            {
-                File.WriteAllText(file, "earlier");
-                return s_machine;
-            }, 1.1, (_, _) => throw new InvalidOperationException(), TextWriter.Null);
-
-            Assert.Equal(2, code);
-            Assert.Equal("earlier", File.ReadAllText(file));
-            Assert.Equal("other", File.ReadAllText(file + ".tmp"));
-            Assert.Equal(2, directory.GetFiles().Length);
-        }
-        finally
+        // Another program creates the file after this one started.
+        var code = OldVersion.Compare(directory.Path, "HEAD", "case", file, () =>
         {
-            directory.Delete(recursive: true);
-        }
+            File.WriteAllText(file, "earlier");
+            return s_machine;
+        }, 1.1, (_, _) => throw new InvalidOperationException(), TextWriter.Null);
+
+        Assert.Equal(2, code);
+        Assert.Equal("earlier", File.ReadAllText(file));
+        Assert.Equal("other", File.ReadAllText(file + ".tmp"));
+        Assert.Equal(2, Directory.GetFiles(directory.Path).Length);
     }
 
     [Fact]
