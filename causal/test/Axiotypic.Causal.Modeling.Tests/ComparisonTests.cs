@@ -303,6 +303,94 @@ public sealed class ComparisonTests
         Assert.Equal(-rows[2].Value, plan.Compare(0, 1).Predict(beta)[2].Value);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OpposingBaselineTermsLeaveTheTreatmentContributionInEachPrediction(bool gaussian)
+    {
+        DataFrame frame = [
+            Series.Create([1, 2], name: "t"),
+            Series.Create([1, 1], name: "s"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var terms = Formula.Intercept + Formula.Continuous<int>("t") + Formula.Continuous<int>("s");
+        var recipe = gaussian ? Formula.Gaussian<int>("y").On(terms) : Formula.Bernoulli("y").On(terms);
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        // The intercept cancels the last term. Adding 1 to the intercept first rounds it away.
+        var beta = plan.Specification.Design.Schema.BindCoefficients([1e16, 1, -1e16]);
+        var rows = plan.Compare(2, 1).Predict(beta);
+        double control = gaussian ? 1 : 1 / (1 + Math.Exp(-1));
+        double treated = gaussian ? 2 : 1 / (1 + Math.Exp(-2));
+        Assert.Equal(control, rows[0].Value, 1e-15);
+        Assert.Equal(treated, rows[1].Value, 1e-15);
+        Assert.Equal(treated - control, rows[2].Value, 1e-15);
+    }
+
+    [Fact]
+    public void OpposingTreatmentTermsKeepTheInteractionInTheGaussianContrast()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var u = builder.Observed("u");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Arrow(s, y).Arrow(u, y).Build().TotalEffect(t, y);
+        DataFrame frame = [
+            Series.Create([0, 1], name: "t"),
+            Series.Create([1, 1], name: "s"),
+            Series.Create([1, 1], name: "u"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var treatment = Formula.Continuous<int>("t");
+        var terms = treatment * Formula.Continuous<int>("s") + treatment * Formula.Continuous<int>("u");
+        var plan = question.BindOutcome(Formula.Gaussian<int>("y").On(terms), frame).RequirePlan();
+        // The main effect cancels the interaction with u. Only the interaction with s remains.
+        var beta = plan.Specification.Design.Schema.BindCoefficients([1e16, 0, 1, 0, -1e16]);
+        var rows = plan.Compare(1, 0).Predict(beta);
+        Assert.Equal(1, rows[2].Value);
+        Assert.Equal([0d, 1d], rows.Take(2).Select(row => row.Value));
+    }
+
+    [Fact]
+    public void ALinearPredictorCanOverflowOnlyBeforeTheLastTerm()
+    {
+        DataFrame frame = [
+            Series.Create([0, 1], name: "t"),
+            Series.Create([1, 1], name: "s"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var terms = Formula.Intercept + Formula.Continuous<int>("t") + Formula.Continuous<int>("s");
+        var plan = Question().BindOutcome(Formula.Gaussian<int>("y").On(terms), frame).RequirePlan();
+        var schema = plan.Specification.Design.Schema;
+        var comparison = plan.Compare(1, 0);
+        var beta = schema.BindCoefficients([double.MaxValue, double.MaxValue, -double.MaxValue]);
+        var rows = comparison.Predict(beta);
+        Assert.Equal([0d, double.MaxValue, double.MaxValue], rows.Select(row => row.Value));
+
+        var overflow = schema.BindCoefficients([double.MaxValue, double.MaxValue, 0]);
+        Assert.Throws<OverflowException>(() => comparison.Predict(overflow));
+    }
+
+    [Fact]
+    public void AnOverflowingTreatmentDifferenceKeepsTheChangeBetweenRoundedLogits()
+    {
+        DataFrame frame = [
+            Series.Create([-double.MaxValue, double.MaxValue], name: "t"),
+            Series.Create([0, 0], name: "s"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var terms = Formula.Continuous<double>("t") + Formula.Continuous<int>("s");
+        var plan = Question().BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + terms), frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([40, double.Epsilon, 0]);
+        // Each logit rounds to 40. Its logistic slope differs from exp(-40) by less than one part
+        // in 10^16, and the logit change is twice the treatment term.
+        double expected = 2 * (double.Epsilon * double.MaxValue) * Math.Exp(-40);
+        var forward = plan.Compare(double.MaxValue, -double.MaxValue).Predict(beta);
+        var reverse = plan.Compare(-double.MaxValue, double.MaxValue).Predict(beta);
+        Assert.InRange(Math.Abs(forward[2].Value / expected - 1), 0, 1e-13);
+        Assert.Equal(-forward[2].Value, reverse[2].Value);
+    }
+
     [Fact]
     public void OpposingGaussianInteractionsPreserveTheMiddleStratum()
     {

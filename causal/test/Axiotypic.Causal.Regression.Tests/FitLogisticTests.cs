@@ -97,10 +97,9 @@ public sealed class FitLogisticTests
     {
         var comparison = Strata(high);
         var original = comparison.FitLogistic(Token);
-        PredictionStep[] steps = [PredictionStep.TreatedPredictor, PredictionStep.ControlPredictor, PredictionStep.Difference];
         int[] starts = [0, 256, 512];
         List<(PredictionStep Step, int Row)> expected = [
-            .. Enumerable.Repeat(steps, passes).SelectMany(pass => pass).SelectMany(step => starts.Select(row => (step, row))),
+            .. Enumerable.Range(0, passes).SelectMany(_ => starts.Select(row => (PredictionStep.Difference, row))),
             (PredictionStep.StandardError, 0),
             (PredictionStep.Interval, 0)
         ];
@@ -130,29 +129,18 @@ public sealed class FitLogisticTests
     }
 
     [Fact]
-    public void EachPassChecksTheTokenBeforeItAllocatesAValueForEveryRow()
+    public void PredictionsAndGradientsNeedNoBufferProportionalToTheRowCount()
     {
-        const int Copies = 100;
-        var comparison = Strata(1e308, Copies);
+        var comparison = Strata(1, copies: 100);
         var coefficients = comparison.TreatedRows.Schema.BindCoefficients([0d, 0, 0, 0]);
-        List<long> allocated = [];
-        long last = AllocationCounter.Start();
-        _ = comparison.PredictLogistic(coefficients, new(Token, Observe), out _);
+        var cancellation = new PredictionCancellation(Token);
+        _ = comparison.PredictLogistic(coefficients, cancellation, out _);
+        long start = AllocationCounter.Start();
+        _ = comparison.PredictLogistic(coefficients, cancellation, out _);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
 
-        // Both predictors start twice, because the sum of the gradient overflows. The array for one takes 480,000 bytes.
-        Assert.Equal(4, allocated.Count);
-        Assert.All(allocated, bytes => Assert.InRange(bytes, 0, 600 * Copies * sizeof(double) / 4));
-
-        void Observe(PredictionStep step, int row)
-        {
-            long now = GC.GetAllocatedBytesForCurrentThread();
-            if (row == 0 && step != PredictionStep.Difference)
-            {
-                allocated.Add(now - last);
-            }
-
-            last = GC.GetAllocatedBytesForCurrentThread();
-        }
+        // Allow room for the estimates and the four-column contrast. Even one byte per row would take 60,000 bytes.
+        Assert.InRange(allocated, 0, 16_384);
     }
 
     private static TermSet Terms => Formula.Intercept + Formula.Continuous<int>("t") + Formula.Continuous<int>("s");
