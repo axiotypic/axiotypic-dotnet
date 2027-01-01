@@ -53,6 +53,42 @@ public sealed class InfluenceTests
         Assert.Equal(2e-7, indicator.OutlierTest!.Value.Statistic, 1e-12);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(149_999)]
+    [Trait("Tier", "Slow")]
+    public void C25TheIndicatorTestAgreesWithTheLargestCountFirstOrLast(int cell)
+    {
+        var a = TableAxis.Create<int>("A", [.. Enumerable.Range(0, 300)]);
+        var b = TableAxis.Create<int>("B", [.. Enumerable.Range(0, 500)]);
+        var counts = new long[150_000];
+        Array.Fill(counts, 60L);
+        counts[1] = 26;
+        counts[cell] = 94;
+        var table = CountTable.Create([a, b], counts);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var fit = LogLinearTests.Regular(LogLinear.Fit(spec, new(), Token));
+        var indicator = TableDiagnostics.From(fit, Token).CellOutlier(cell, Token);
+        Assert.Null(indicator.Ineligibility);
+        // The indicator splits the total N = 9,000,000 into 94 and N - 94.
+        // Twice the log likelihood gain is 2[94 log(94/60) + (N - 94) log((N - 94)/(N - 60))].
+        Assert.Equal(16.4027698144683, indicator.OutlierTest!.Value.Statistic, 1e-11);
+    }
+
+    [Fact]
+    public void C25TheIndicatorTestAllowsForTheStoppingTolerance()
+    {
+        var table = CountTable.Create([TableAxis.Create<int>("A", [0, 1, 2])], [1, 1, 2]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
+        var options = new LogLinearOptions { Counts = new() { Tolerance = 1e-5 } };
+        var fit = LogLinearTests.Regular(LogLinear.Fit(spec, options, Token));
+        var indicator = TableDiagnostics.From(fit, Token).CellOutlier(0, Token);
+        Assert.Null(indicator.Ineligibility);
+        // The common mean is 4/3. The indicator gives means 1, 3/2 and 3/2.
+        var expected = 2 * (Math.Log(3.0 / 4) + 3 * Math.Log(9.0 / 8));
+        Assert.Equal(expected, indicator.OutlierTest!.Value.Statistic, 1e-13);
+    }
+
     [Fact]
     public void C25AnIndicatorCanFitTwoLargeCountsExactly()
     {
