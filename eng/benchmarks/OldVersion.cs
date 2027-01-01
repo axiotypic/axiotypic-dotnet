@@ -43,51 +43,47 @@ internal sealed partial class OldVersion : IDisposable
     internal static int Compare(string directory, string commit, string row, string? results, Func<Machine> machine, double limit,
         Func<OldVersion, Action<JsonObject>?, int> compare, TextWriter output)
     {
-        // Each comparison is whole, so there is nothing to add to an earlier one.
-        if (results is not null && Path.Exists(results))
-        {
-            Console.Error.WriteLine($"{results} exists. Choose another file.");
-            return 2;
-        }
-
-        try
-        {
-            using var old = Build(directory, commit);
-            if (old is null)
-            {
-                return 2;
-            }
-
-            if (results is null)
-            {
-                return compare(old, null);
-            }
-
-            var header = machine().ToRow();
-            header["baseline"] = old.Commit;
-            header["limit"] = limit;
-            var file = ResultFile.Create(results, header);
-            return compare(old, added => file.Add([added.ToJsonString()]));
-        }
-        catch (InvalidDataException error)
-        {
-            // The table handles the errors of its own rows, so this one comes from the build.
-            return VersionTable.WriteIncomparable(commit, row, error.Message, output);
-        }
-    }
-
-    // Returns null, and says so, when there is no such commit.
-    private static OldVersion? Build(string directory, string commit)
-    {
         var root = Run("git", "-C", directory, "rev-parse", "--show-toplevel");
         if (Machine.Output("git", "-C", root, "rev-parse", "--quiet", "--verify", "--end-of-options", commit + "^{commit}")
             is not { Length: > 12 } hash)
         {
             Console.Error.WriteLine($"Git has no commit '{commit}' here. Fetch it, or check the name.");
-            return null;
+            return 2;
         }
 
-        var old = new OldVersion(hash[..12]);
+        Action<JsonObject>? record = null;
+        if (results is not null)
+        {
+            var header = machine().ToRow();
+            header["baseline"] = hash[..12];
+            header["limit"] = limit;
+            // Each comparison is whole, so there is nothing to add to an earlier one. This comes before the build, so that
+            // the file also says when the build cannot work.
+            if (ResultFile.Create(results, header) is not { } file)
+            {
+                Console.Error.WriteLine($"{results} exists. Choose another file.");
+                return 2;
+            }
+
+            record = added => file.Add([added.ToJsonString()]);
+        }
+
+        try
+        {
+            using var old = Build(root, directory, hash[..12]);
+            return compare(old, record);
+        }
+        catch (InvalidDataException error)
+        {
+            // The table handles the errors of its own rows, so this one comes from the build.
+            record?.Invoke(VersionTable.Incomparable(null, error.Message));
+            return VersionTable.WriteIncomparable(commit, row, error.Message, output);
+        }
+    }
+
+    private static OldVersion Build(string root, string directory, string commit)
+    {
+        var old = new OldVersion(commit);
         try
         {
             Console.Error.WriteLine($"Building {old.Commit}.");

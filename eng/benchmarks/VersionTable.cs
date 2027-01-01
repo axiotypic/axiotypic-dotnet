@@ -64,7 +64,7 @@ internal static class VersionTable
         List<string> slower = [], incomparable = [];
         foreach (var name in names)
         {
-            Ratios[]? ratios;
+            Ratios[]? ratios, again = null;
             Judgment?[] first, second;
             try
             {
@@ -77,24 +77,26 @@ internal static class VersionTable
                 }
 
                 first = Judge(ratios);
-                Record(name, ratios, 1);
                 string[] slow = [.. ratios.Zip(first).Where(p => p.First.CanFail && p.Second?.Verdict == Verdict.Slower)
                     .Select(p => p.First.Part).Distinct()];
                 second = new Judgment?[first.Length];
                 if (slow is not [])
                 {
-                    var again = measure(name, slow, pairs)!;
+                    again = measure(name, slow, pairs)!;
                     second = Judge(again);
-                    Record(name, again, 2);
                 }
             }
             catch (InvalidDataException error)
             {
                 incomparable.Add($"{name} ({error.Message})");
                 output.WriteLine($"| {name} | failed |{Empty()}");
-                record?.Invoke(new() { ["kind"] = "incomparable", ["name"] = name, ["reason"] = error.Message });
+                record?.Invoke(Incomparable(name, error.Message));
                 continue;
             }
+
+            // Only now, because the second round can show that the versions do not compare. Then the first says nothing.
+            Record(name, ratios, 1);
+            Record(name, again ?? [], 2);
 
             var cells = new string[ratios.Length];
             for (var i = 0; i < cells.Length; i++)
@@ -152,6 +154,10 @@ internal static class VersionTable
 
         Judgment?[] Judge(Ratios[] ratios) => [.. ratios.Select(r => r.Values.Count == 0 ? null : Judgment.Of(r.Values, limit))];
     }
+
+    /// <summary>The row of data for a case that could not be compared, or for all of them when the name is null.</summary>
+    internal static JsonObject Incomparable(string? name, string reason) =>
+        new() { ["kind"] = "incomparable", ["name"] = name, ["reason"] = reason };
 
     /// <summary>
     /// Says that nothing could be compared, because the timing code of this checkout does not build with the older library.

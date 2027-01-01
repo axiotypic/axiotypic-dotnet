@@ -13,6 +13,8 @@ namespace Axiotypic.Engineering;
 /// <summary>Checks the parts of the benchmark comparisons that decide whether an answer is right and a version slower.</summary>
 public sealed class BenchmarkComparisonTests
 {
+    private static readonly Machine s_machine = new("", 1, 128, "", "", "", "", "", "", "", "", "", "", 9);
+
     private static readonly double[] s_steady = [0.98, 1.01, 1.00, 0.99, 1.02, 1.00, 1.01, 0.99, 1.00];
 
     [Theory]
@@ -204,22 +206,75 @@ public sealed class BenchmarkComparisonTests
     }
 
     [Fact]
-    public void AComparisonDoesNotAddToAnEarlierFile()
+    public void ACaseThatFailsWhenMeasuredAgainHasNoRatios()
     {
-        var file = Path.GetTempFileName();
+        var rows = new List<JsonObject>();
+
+        var code = Compare(TextWriter.Null, (_, _, firstPair) => firstPair == 0
+            ? [new("one-thread", "time", Times(2)), new("all-threads", "time", [])]
+            : throw new InvalidDataException("different answers"), rows.Add);
+
+        Assert.Equal(1, code);
+        Assert.All(rows, row => Assert.Equal("incomparable", (string?)row["kind"]));
+        Assert.NotEmpty(rows);
+    }
+
+    [Fact]
+    public void AComparisonDoesNotWriteOverAnEarlierFile()
+    {
+        var directory = Directory.CreateTempSubdirectory();
         try
         {
-            File.WriteAllText(file, "earlier");
+            var file = Path.Combine(directory.FullName, "results.jsonl");
+            File.WriteAllText(file + ".tmp", "other");
 
-            var code = OldVersion.Compare(".", "HEAD", "case", file, () => throw new InvalidOperationException(), 1.1,
-                (_, _) => throw new InvalidOperationException(), TextWriter.Null);
+            // Another program creates the file after this one started.
+            var code = OldVersion.Compare(".", "HEAD", "case", file, () =>
+            {
+                File.WriteAllText(file, "earlier");
+                return s_machine;
+            }, 1.1, (_, _) => throw new InvalidOperationException(), TextWriter.Null);
 
             Assert.Equal(2, code);
             Assert.Equal("earlier", File.ReadAllText(file));
+            Assert.Equal("other", File.ReadAllText(file + ".tmp"));
+            Assert.Equal(2, directory.GetFiles().Length);
         }
         finally
         {
-            File.Delete(file);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void TheDataSayThatTheOlderLibraryDoesNotCompile()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var root = directory.FullName;
+            File.WriteAllText(Path.Combine(root, "Compare.cs"), "#:property PublishAot=false\nMissing.Member();\n");
+            WeeklyBenchmarkTests.Git(root, null, "init", "--quiet", "--initial-branch=main");
+            var commit = WeeklyBenchmarkTests.Commit(root, "note.txt", 0);
+            var file = Path.Combine(root, "results.jsonl");
+            using var table = new StringWriter();
+
+            var code = OldVersion.Compare(root, "main", "case", file, () => s_machine, 1.1,
+                (_, _) => throw new InvalidOperationException(), table);
+
+            Assert.Equal(1, code);
+            Assert.Contains("Could not compare: any case", table.ToString(), StringComparison.Ordinal);
+            var rows = File.ReadAllLines(file).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
+            Assert.Equal(2, rows.Length);
+            Assert.Equal(commit[..12], (string?)rows[0]["baseline"]);
+            Assert.Equal(1.1, (double?)rows[0]["limit"]);
+            Assert.Equal($$"""{"kind":"incomparable","name":null,"reason":"the timing code does not compile with the library of {{commit[..12]}}"}""",
+                rows[1].ToJsonString());
+        }
+        finally
+        {
+            WeeklyBenchmarkTests.DeleteRepository(directory);
         }
     }
 

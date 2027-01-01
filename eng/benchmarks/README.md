@@ -48,7 +48,8 @@ Each run has one directory, `runs/<run id>`, and no run changes the directory of
   baseline and the limit, and its `repeats` is the number of pairs. Each other line has one of these kinds:
   - `ratio`: new divided by old, once for each pair. `round` is 2 when a slow result was measured again.
   - `new`: the older version does not have this case.
-  - `incomparable`: the two versions do not compare, and `reason` says why.
+  - `incomparable`: the two versions do not compare, and `reason` says why. Such a case has no `ratio` lines. `name` is
+    null when no case compares, because the timing code does not compile with the older library.
 - `<suite>/<runner>.versions.md`, the same comparison as a table. Without its last lines, the job broke before the end.
 
 **Use the ratios, not the times, to follow speed over the weeks.** The same runner label can give another processor from

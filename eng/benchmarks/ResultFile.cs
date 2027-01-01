@@ -30,9 +30,10 @@ internal sealed class ResultFile
     /// </summary>
     internal static ResultFile? Open(string path, JsonObject machine, TextWriter error)
     {
-        if (!File.Exists(path))
+        // Another program can create the file first. Then read what it wrote.
+        if (!File.Exists(path) && Create(path, machine) is { } created)
         {
-            return Create(path, machine);
+            return created;
         }
 
         List<string> lines = [.. File.ReadAllLines(path)];
@@ -52,25 +53,41 @@ internal sealed class ResultFile
         return null;
     }
 
-    /// <summary>Creates the file, or writes over it.</summary>
-    internal static ResultFile Create(string path, JsonObject machine)
+    /// <summary>Creates the file. Returns null when the path exists, even if another program created it just before.</summary>
+    internal static ResultFile? Create(string path, JsonObject machine)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var created = new ResultFile(path, [machine.ToJsonString()], []);
-        created.Save();
-        return created;
+        try
+        {
+            created.Save(overwrite: false);
+            return created;
+        }
+        catch (IOException) when (Path.Exists(path))
+        {
+            return null;
+        }
     }
 
     internal void Add(IEnumerable<string> rows)
     {
         _lines.AddRange(rows);
-        Save();
+        Save(overwrite: true);
     }
 
     // Replaces the file in one step, so that a stop at any moment leaves only whole parts in it.
-    private void Save()
+    private void Save(bool overwrite)
     {
-        File.WriteAllLines(_path + ".tmp", _lines);
-        File.Move(_path + ".tmp", _path, overwrite: true);
+        // The name is new each time, so this cannot take the file of another program.
+        var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllLines(temporary, _lines);
+            File.Move(temporary, _path, overwrite);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 }
