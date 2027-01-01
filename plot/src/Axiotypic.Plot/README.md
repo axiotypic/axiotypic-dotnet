@@ -61,9 +61,9 @@ let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
-Both languages use the same types. Figure equality compares the title, description, theme, grid, sharing settings,
-axes and layers in paint order. For each layer it includes the data, style, title, key and whether the caller chose
-the key. For Q–Q plots the comparison includes the distribution.
+Both languages use the same types. Figure equality compares the title, description, theme, background, choice of legend,
+grid, sharing settings, axes and layers in paint order. For each layer it includes the data, style, title, key and
+whether the caller chose the key. For Q–Q plots the comparison includes the distribution.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -236,7 +236,7 @@ explicit key. The first occurrence sets the order, color and noncolor cues. A se
 sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
 agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
 layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
-restore local legends.
+restore local legends. Add `WithLegend(false)` to match the series and [draw no legend](#fit-a-figure-into-an-app).
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -803,6 +803,65 @@ Start a prefix with an ASCII letter, and use only ASCII letters, digits, hyphens
 elements need no prefix. Such an element hides the title and description in the file, so describe the figure in its
 `alt` attribute.
 
+## Fit a figure into an app
+
+An app has a background of its own, and often a legend of its own too. `WithBackground` changes the color of the page, and
+`WithLegend(false)` hides the legends but keeps the titles of the layers. SVG, PNG and bitmaps all follow both choices.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+
+var week = Column.Copy([1, 2, 3]);
+var planned = Mark.Line(week, Column.Copy([10, 12, 14])).WithTitle("Planned")
+    .WithColor(Colors.SteelBlue).WithDashes(LineDashes.Dashed);
+var measured = Mark.Line(week, Column.Copy([11, 15, 14])).WithTitle("Measured")
+    .WithColor(Colors.Maroon).WithDashes(LineDashes.Solid);
+var figure = Figure.Single(Panel.Create(planned, measured))
+    .WithBackground(Colors.Transparent)
+    .WithLegend(false);
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let week = Column.ofArray [| 1; 2; 3 |]
+
+let planned =
+    Mark.lineColumns week (Column.ofArray [| 10; 12; 14 |])
+    |> Mark.withTitle "Planned"
+    |> Mark.withColor Colors.SteelBlue
+    |> Mark.withDashes LineDashes.Dashed
+
+let measured =
+    Mark.lineColumns week (Column.ofArray [| 11; 15; 14 |])
+    |> Mark.withTitle "Measured"
+    |> Mark.withColor Colors.Maroon
+    |> Mark.withDashes LineDashes.Solid
+
+let figure =
+    Panel.create [ planned; measured ]
+    |> Figure.single
+    |> Figure.withBackground Colors.Transparent
+    |> Figure.withLegend false
+```
+
+- **Page.** `Colors.Transparent` leaves the page unpainted, so whatever is behind the figure shows through. A PNG or
+  bitmap has clear pixels there. Any other color covers the whole page, including the space between the panels of a grid.
+- **Ink.** The [theme](#style-a-layer) still chooses the color of the text, the axes and each series. On a dark
+  background use `PlotTheme.Dark`.
+- **Outlines.** The outline of a marker, the line between two bins and the light parts of a violin have the color of the
+  page. Plot cannot see what is behind a transparent page, so it uses the background of the theme for them. If you know
+  the color behind the figure, name that color instead of `Colors.Transparent`.
+- **Titles.** Hiding the legend does not change which layers form a series. In a grid with a shared legend, two layers
+  with the same title but different keys are [separate series](#compare-panels-on-common-axes). The summary and the
+  tables still use the titles. The plot areas take the room of the legend, and a title that is too long for a legend no
+  longer stops the layout.
+- **Your legend.** Choose the color, dashes and marker of each layer, as here, so that your legend can show the same
+  ones. The layout still reports `IndistinctSeries` for two series that look alike without color.
+
 ## Export a PNG
 
 Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
@@ -830,7 +889,8 @@ let writePng (layout: PlotLayout) =
     layout.WritePng(png, scale = 2.)
 ```
 
-`WritePng` leaves the stream open. For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
+`WritePng` leaves the stream open. The page is opaque unless you [choose a transparent
+background](#fit-a-figure-into-an-app). For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
 reading its rows. For one output at the default page size, call `figure.WritePng(stream)` or `figure.ToBitmap()`.
 [Drawing.Raster][raster] also accepts a caller-owned buffer. For interactive figures in the browser, use SVG to
 avoid rendering a dense bitmap on the UI thread.
@@ -1435,7 +1495,8 @@ without color. There are six such styles by default. If two titled series with t
 one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once. Line widths and marker sizes do
 not count as a difference. Untitled layers other than rules count toward the six but are not checked.
 
-Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
+Use `WithTheme(PlotTheme.Dark)` for a dark page, and `WithBackground` for a page of [another
+color](#fit-a-figure-into-an-app). `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses
 the layer key when there is no title. In the SVG title and generated summary, characters that XML cannot represent
 become U+FFFD. An explicit description must already be valid XML text.

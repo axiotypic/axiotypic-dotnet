@@ -76,6 +76,12 @@ let private multiclassOutputs (model: IMulticlassClassificationModel) =
     let positions = model.PredictLabels newRows |> Array.map (fun label -> double (classes.IndexOf label))
     Array.append (Array.ofSeq (model.PredictProbabilities newRows)) positions
 
+let private textMulticlassOutputs
+    (model: FittedTextMulticlassClassificationPipeline<MultinomialLogisticClassificationModel>)
+    =
+    let positions = model.PredictLabels newDocuments |> Array.map (fun label -> double (classes.IndexOf label))
+    Array.append (Array.ofSeq (model.PredictProbabilities newDocuments)) positions
+
 let private outputs (model: IBinaryClassificationModel) =
     Array.concat [ model.PredictLogOdds newRows; model.PredictProbabilities newRows; model.PredictLabels newRows ]
 
@@ -217,6 +223,19 @@ let private saveAll folder =
     let tied = start.Then(Classifiers.ClassShares classes).Fit(uneven, levels)
     saveOutputs "tie" tied.Save (multiclassOutputs tied)
 
+    for name, features in
+        [
+            "textMulticlass", words
+            "scaledTextMulticlass", words.Then(Transforms.ScaleSparse())
+            "weightTextMulticlass", pairs.Then(Transforms.WeightWords())
+        ] do
+        let text = features.Then(multinomial).Fit(documents, levels)
+        saveOutputs name text.Save (textMulticlassOutputs text)
+
+    let repeated = List.replicate classes.Count "red apple"
+    let textTied = words.Then(multinomial).Fit(repeated, Array.ofSeq classes.Labels)
+    saveOutputs "textMulticlassTie" textTied.Save (textMulticlassOutputs textTied)
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -323,11 +342,30 @@ let private checkMulticlass folder =
     Assert.All(tied.PredictProbabilities newRows, fun p -> Assert.Equal(0.25, p))
     Assert.All(tied.PredictLabels newRows, fun label -> Assert.Equal("b", label))
 
+    let checkText name (includesPairs: bool) (scaled: bool) (weighted: bool) =
+        use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
+        let model = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> file
+        Assert.Equal(classes, model.Classes)
+        Assert.Equal(includesPairs, model.WordCounter.IncludesPairs)
+        Assert.Equal(scaled, not (isNull model.Scaler))
+        Assert.Equal(weighted, not (isNull model.Weighter))
+        Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (textMulticlassOutputs model))
+        model
+
+    checkText "textMulticlass" false false false |> ignore
+    checkText "scaledTextMulticlass" false true false |> ignore
+    checkText "weightTextMulticlass" true false true |> ignore
+
+    // Each document has every class, so the words say nothing about the class.
+    let textTied = checkText "textMulticlassTie" false false false
+    Assert.All(textTied.PredictProbabilities newDocuments, fun p -> Assert.Equal(0.25, p))
+    Assert.All(textTied.PredictLabels newDocuments, fun label -> Assert.Equal("b", label))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(50, Directory.GetFiles(folder).Length))
+        Assert.Equal(58, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =

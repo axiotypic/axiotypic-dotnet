@@ -83,6 +83,61 @@ expects 41%.
 - **Comparing models.** Compare the likelihoods of two models only if both fits use the same method and the same number
   of nodes. `fit.QuadratureOrder` gives that number.
 
+## Standard deviations that Laplace overestimates
+
+**This needs a version later than 0.27.0.**
+
+If groups differ a lot, many of them have only yes answers, only no answers, or only zero counts. The Laplace
+approximation can then give a standard deviation that is much too large. `IsVariationOverestimated` is true if this
+happened. The printed fit then has a warning.
+
+Here twelve people each answer four questions. Four people get all of them right and six get none right. One gets two
+right, and one gets one right.
+
+::: {.panel-tabset}
+
+### C# program for large deviations
+
+```csharp
+{{< include ../../../numerics/samples/LargeDeviations/LargeDeviations.cs >}}
+```
+
+### F# script for large deviations
+
+```fsharp
+{{< include ../../../numerics/samples/LargeDeviations/LargeDeviations.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/LargeDeviations/LargeDeviations.txt >}}
+```
+
+- **What it checks.** It calculates the likelihood without the approximation, for the estimated standard deviation and
+  for a value 1.25 times smaller. Each value gets the coefficients that are best for it. The property is true if the
+  smaller standard deviation is more likely.
+- **How well it works.** We simulated 822 fits without separation, and calculated the best standard deviation of each
+  with another method. In 293 fits, the Laplace value was more than 1.25 times too large. The check found all of them.
+  It also flagged 55 others, whose values were about 1.1 to 1.25 times too large.
+- **When it happens.** For binomial data it was rare if the Laplace value was below 6, and usual between 10 and 22. For
+  Poisson counts it happened in 9% of fits with a value below 3, in about half between 4 and 5, and in nearly all above
+  6.
+- **What to do.** Fit the model again with [adaptive quadrature](#counts-with-few-observations-per-group). Large
+  standard deviations need many nodes, so check that twice as many give a similar result. Compare the coefficients too.
+  They can be wrong in either direction.
+- **Several deviations in a row.** The check needs one varying block with one column. It is null for other models, such
+  as those with slopes or two groupings, and there is no warning. The approximation can overestimate there too. In 42
+  simulated yes/no fits with varying intercepts and slopes, the deviations had a standard deviation above 10. In 37 of
+  them, a better likelihood came from deviations at most 0.8 times as large.
+- **Time.** The first use takes about as long as the fit. Printing the fit uses the check. If the integrals need too
+  much work, the property is null and there is no warning. This can happen if a deviation changes the log odds of some
+  rows by thousands.
+- **Fits from a file.** The check needs the training rows, so it is null for a loaded Laplace fit. A note in the printed
+  text says so.
+
 ## Standard errors for counts
 
 The variances between groups are estimates too. A formula that takes them as known gives standard errors that are too
@@ -213,9 +268,7 @@ grows, and never reaches it. So no standard deviation is the best one.
   varying terms and allow for the groups in its [standard errors](choose-standard-errors.qmd#groups-of-rows).
 - **What it can miss.** If `IsSeparated` is false, the data can still leave the standard deviation without a limit. This
   is common with one yes/no answer from each group.
-- **Large values without a warning.** The Laplace approximation often gives a standard deviation that is too large if the
-  groups differ a lot. In 220 simulated fits that were not separated, it was between 8 and 30. Half of these values were
-  more than 1.7 times those with 25 nodes. For example, add two people to the ten above, with two answers right and one
-  right. The fit is then not separated. The standard deviation is 15.7 with Laplace and 8.1 with 51 nodes.
+- **Large values without separation.** A fit that is not separated can also have a standard deviation that is much too
+  large. See [Standard deviations that Laplace overestimates](#standard-deviations-that-laplace-overestimates).
 - **Fits from a file.** The check needs the training rows, so `IsSeparated` throws `InvalidOperationException` for a
   loaded binomial fit. It is false for every Gaussian and Poisson fit.

@@ -10,8 +10,8 @@ namespace Axiotypic.MachineLearning;
 public static class MulticlassPipelineExtensions
 {
     /// <summary>Uses the transformed features to fit the final classifier for several declared classes.</summary>
-    /// <remarks>If an F# function passes on a classifier, give the parameter its interface type. Without a type, F# infers a
-    /// regressor or a classifier for two labels.</remarks>
+    /// <remarks>In an F# helper, use <c>start.Then(multiclassClassifier = c)</c> or give <c>c</c> the type
+    /// <c>IMulticlassClassifier&lt;_&gt;</c>. With an untyped parameter, <c>start.Then c</c> infers a regressor.</remarks>
     /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
     /// <param name="pipeline">The plan for transforming the training and prediction rows.</param>
     /// <param name="multiclassClassifier">The classifier to fit after transforming the features. The pipeline has its
@@ -23,5 +23,22 @@ public static class MulticlassPipelineExtensions
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(multiclassClassifier);
         return new MulticlassClassificationPipeline<TModel>(pipeline.Standardizer, multiclassClassifier);
+    }
+
+    /// <summary>Fits a classifier for several declared classes to word counts after any weights or scales.</summary>
+    /// <remarks>In an F# helper, use <c>start.Then(multiclassClassifier = c)</c> or give <c>c</c> the type
+    /// <c>ISparseMulticlassClassifier&lt;_&gt;</c>. With an untyped parameter, <c>start.Then c</c> infers a
+    /// <see cref="SparseScaler"/>.</remarks>
+    /// <typeparam name="TModel">Type of the fitted sparse classifier.</typeparam>
+    /// <param name="pipeline">The word counter and optional weights or scales to fit on each training set.</param>
+    /// <param name="multiclassClassifier">The classifier to fit on the counts. The pipeline has its classes, in the same
+    /// order.</param>
+    /// <exception cref="ArgumentNullException">The pipeline or classifier is null.</exception>
+    public static TextMulticlassClassificationPipeline<TModel> Then<TModel>(this TextPipeline pipeline,
+        ISparseMulticlassClassifier<TModel> multiclassClassifier) where TModel : ISparseMulticlassClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        ArgumentNullException.ThrowIfNull(multiclassClassifier);
+        return new TextMulticlassClassificationPipeline<TModel>(pipeline, multiclassClassifier);
     }
 }

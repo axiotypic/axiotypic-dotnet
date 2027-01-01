@@ -303,6 +303,16 @@ public interface IMulticlassClassificationModel
   kinds of features. With options, such a function must name the type of its features in F# 11.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Documents.** A `TextPipeline` also ends in an `ISparseMulticlassClassifier<TModel>`. `CrossValidate` and
+  `SelectBest` take the resulting `TextMulticlassClassificationPipeline<TModel>` with a list of strings. Each fit learns
+  its words, and any weights or scales, from its own training documents. The word counter rejects weights for the fits.
+* **Types in F# 11.** `Then` for several classes is in `MulticlassPipelineExtensions`, for a `Pipeline` and for
+  documents, and its parameter is `multiclassClassifier`. An F# function that passes on a classifier without a type
+  therefore still gets the one for two labels. The calls of `CrossValidate` and `SelectBest` for a text regressor, and
+  those of `SelectBest` for a tensor and several classes, also have overloads without options. With them, F# 11 still
+  infers the documents' regression or the tensor. A function must name a type if it passes on options or a cancellation
+  token. So must one that passes on its plan, features and targets to `CrossValidate`, for example `(y: string[])`. F#
+  preview infers the types in both cases.
 * **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
   text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
   not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
@@ -313,7 +323,8 @@ public interface IMulticlassClassificationModel
   [a format of its own](saved-files.md#the-fields-of-a-frame-predictor).
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
-  for ties. The format for two labels did not change.
+  for ties. A pipeline for documents has [another format](saved-files.md#the-fields-of-a-text-classifier-for-several-classes)
+  with the same classes and rule. The formats for two labels did not change.
 
 ### Numerical choices that change the answer
 
