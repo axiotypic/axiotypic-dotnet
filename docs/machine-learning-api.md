@@ -1151,7 +1151,8 @@ periods or prediction interval coverage.
 can score the output of any program. `BrierScore`, `LogLoss`, `AreaUnderRocCurve`, `AveragePrecision` and `Rank` expect
 1 where the event happened and 0 where it did not. Each has a form for the original labels, such as
 `Metrics.BrierScoreFromLabels(targets, probabilities, model.LabelRule)`. Give `CrossValidate` and
-[decision tables](#score-a-fixed-decision-rule) the original labels too.
+[decision tables](#score-a-fixed-decision-rule) the original labels too. `CrossValidate` encodes them, so a metric that
+you pass to it gets 1 and 0 and must not encode them again.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |

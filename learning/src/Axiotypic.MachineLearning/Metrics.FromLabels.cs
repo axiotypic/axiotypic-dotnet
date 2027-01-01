@@ -10,8 +10,9 @@ public static partial class Metrics
     /// <summary>Returns the Brier score from the original labels: the mean squared difference between each probability
     /// and 1 for the positive label or 0 for the negative label.</summary>
     /// <remarks>The result is that of <see cref="BrierScore(ReadOnlySpan{double}, ReadOnlySpan{double})"/> on the
-    /// labels from <see cref="LabelRule.EncodeTargets(ReadOnlySpan{double})"/>. The threshold of the rule has no effect.
-    /// </remarks>
+    /// labels from <see cref="LabelRule.EncodeTargets(ReadOnlySpan{double})"/>. The threshold of the rule has no
+    /// effect. In a metric for <see cref="Validation"/>, call <c>BrierScore</c> instead, because validation has already
+    /// encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="probabilities">The probability, from 0 to 1, of the positive label in each row.</param>
     /// <param name="rule">The two labels, and which of them the probabilities are about.</param>
@@ -41,7 +42,8 @@ public static partial class Metrics
 
     /// <summary>Returns the weighted Brier score from the original labels.</summary>
     /// <remarks>Even rows of weight zero must have valid labels and probabilities. The threshold of the rule has no
-    /// effect.</remarks>
+    /// effect. In a metric for <see cref="Validation"/>, call <c>BrierScore</c> instead, because validation has already
+    /// encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="probabilities">The probability, from 0 to 1, of the positive label in each row.</param>
     /// <param name="rule">The two labels, and which of them the probabilities are about.</param>
@@ -55,8 +57,9 @@ public static partial class Metrics
     /// <summary>Returns the log loss from the original labels: the mean of −ln(p), where p is the probability that the
     /// model gave to the label that occurred.</summary>
     /// <remarks>The result is that of <see cref="LogLoss(ReadOnlySpan{double}, ReadOnlySpan{double})"/> on the labels
-    /// from <see cref="LabelRule.EncodeTargets(ReadOnlySpan{double})"/>. The threshold of the rule has no effect.
-    /// </remarks>
+    /// from <see cref="LabelRule.EncodeTargets(ReadOnlySpan{double})"/>. The threshold of the rule has no effect. In a
+    /// metric for <see cref="Validation"/>, call <c>LogLoss</c> instead, because validation has already encoded the
+    /// labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="probabilities">The probability, from 0 to 1, of the positive label in each row.</param>
     /// <param name="rule">The two labels, and which of them the probabilities are about.</param>
@@ -69,7 +72,8 @@ public static partial class Metrics
 
     /// <summary>Returns the weighted log loss from the original labels.</summary>
     /// <remarks>Even rows of weight zero must have valid labels and probabilities. The threshold of the rule has no
-    /// effect.</remarks>
+    /// effect. In a metric for <see cref="Validation"/>, call <c>LogLoss</c> instead, because validation has already
+    /// encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="probabilities">The probability, from 0 to 1, of the positive label in each row.</param>
     /// <param name="rule">The two labels, and which of them the probabilities are about.</param>
@@ -84,7 +88,8 @@ public static partial class Metrics
     /// <summary>Returns the area under the ROC curve from the original labels: the chance that a row with the positive
     /// label has a higher score than one with the negative label, where an equal score counts as half.</summary>
     /// <remarks>Use <see cref="RankFromLabels(ReadOnlySpan{double}, ReadOnlySpan{double}, LabelRule)"/> to get several
-    /// measures with one sort. The threshold of the rule has no effect.</remarks>
+    /// measures with one sort. The threshold of the rule has no effect. In a metric for <see cref="Validation"/>, call
+    /// <c>AreaUnderRocCurve</c> instead, because validation has already encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to have the positive label have higher ones.</param>
     /// <param name="rule">The two labels, and which of them the scores are about.</param>
@@ -96,8 +101,9 @@ public static partial class Metrics
 
     /// <summary>Returns the weighted area under the ROC curve from the original labels. Each pair of a positive and a
     /// negative row counts as much as the product of their weights.</summary>
-    /// <remarks>Even rows of weight zero must have valid labels and scores. The threshold of the rule has no
-    /// effect.</remarks>
+    /// <remarks>Even rows of weight zero must have valid labels and scores. The threshold of the rule has no effect. In
+    /// a metric for <see cref="Validation"/>, call <c>AreaUnderRocCurve</c> instead, because validation has already
+    /// encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to have the positive label have higher ones.</param>
     /// <param name="rule">The two labels, and which of them the scores are about.</param>
@@ -111,7 +117,8 @@ public static partial class Metrics
     /// <summary>Returns the average precision from the original labels: the mean, over the rows with the positive label,
     /// of the precision among the rows that score at least as high.</summary>
     /// <remarks>Use <see cref="RankFromLabels(ReadOnlySpan{double}, ReadOnlySpan{double}, LabelRule)"/> to get several
-    /// measures with one sort. The threshold of the rule has no effect.</remarks>
+    /// measures with one sort. The threshold of the rule has no effect. In a metric for <see cref="Validation"/>, call
+    /// <c>AveragePrecision</c> instead, because validation has already encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to have the positive label have higher ones.</param>
     /// <param name="rule">The two labels, and which of them the scores are about.</param>
@@ -123,9 +130,10 @@ public static partial class Metrics
 
     /// <summary>Returns the weighted average precision from the original labels: the weighted mean of the precision at the
     /// score of each row with the positive label, using the weight of that row.</summary>
-    /// <remarks>Precision divides the positive weight selected by all the weight selected. Recall divides it by the weight
-    /// of all the positive rows. Even rows of weight zero must have valid labels and scores. The threshold of the rule has
-    /// no effect.</remarks>
+    /// <remarks>Precision divides the positive weight selected by all the weight selected. Recall divides it by the
+    /// weight of all the positive rows. Even rows of weight zero must have valid labels and scores. The threshold of
+    /// the rule has no effect. In a metric for <see cref="Validation"/>, call <c>AveragePrecision</c> instead, because
+    /// validation has already encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to have the positive label have higher ones.</param>
     /// <param name="rule">The two labels, and which of them the scores are about.</param>
@@ -138,8 +146,9 @@ public static partial class Metrics
 
     /// <summary>Sorts rows with the original labels by score once, for the areas, curves, top rows and groups of one set
     /// of scores.</summary>
-    /// <remarks>In the ranking, a positive row is one with the positive label of the rule. The threshold of the rule has
-    /// no effect.</remarks>
+    /// <remarks>In the ranking, a positive row is one with the positive label of the rule. The threshold of the rule
+    /// has no effect. In a metric for <see cref="Validation"/>, call <c>Rank</c> instead, because validation has
+    /// already encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="scores">Finite scores, such as probabilities. Rows that are more likely to have the positive label
     /// have higher ones.</param>
@@ -151,10 +160,11 @@ public static partial class Metrics
 
     /// <summary>Sorts rows with the original labels by score once, for results in which some rows count for more or less
     /// than others.</summary>
-    /// <remarks>The ranking leaves out rows with weight 0, but even these must have valid labels and scores. Weights of 1
-    /// can still split a row, as in
+    /// <remarks>The ranking leaves out rows with weight 0, but even these must have valid labels and scores. Weights of
+    /// 1 can still split a row, as in
     /// <see cref="Rank(ReadOnlySpan{double}, ReadOnlySpan{double}, ReadOnlySpan{double})"/>. The threshold of the rule
-    /// has no effect.</remarks>
+    /// has no effect. In a metric for <see cref="Validation"/>, call <c>Rank</c> instead, because validation has
+    /// already encoded the labels.</remarks>
     /// <param name="labels">Observed labels in the original coding of the rule.</param>
     /// <param name="scores">Finite scores, such as probabilities. Rows that are more likely to have the positive label
     /// have higher ones.</param>

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+
 namespace Axiotypic.MachineLearning;
 
 public sealed class LabelMetricsTests
@@ -77,6 +79,23 @@ public sealed class LabelMetricsTests
             Assert.NotEqual(direct, weighted);
             Assert.NotEqual(direct, metric.Direct(labels, probabilities, reversed));
         }
+    }
+
+    [Fact]
+    public void AMetricInValidationNeedsTheMethodForEncodedLabels()
+    {
+        var failure = new LabelRule(positiveLabel: 0, negativeLabel: 1);
+        double[] labels = [0, 0, 1, 0, 0, 1, 0, 0];
+        var features = Tensor.Create(new double[8], [8, 1]);
+
+        // Each fold trains on three rows with the event and one without, so every probability is 0.75.
+        var report = Validation.CrossValidate(Classifiers.PositiveShare(failure), features, labels,
+            Splits.KFold(2, shuffle: false), Metrics.BrierScore, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.All(report.Predictions, probability => Assert.Equal(0.75, probability));
+
+        // (6 × 0.25² + 2 × 0.75²) / 8
+        Assert.Equal(0.1875, report.PooledScore);
+        Assert.Equal(report.PooledScore, Metrics.BrierScoreFromLabels(labels, [.. report.Predictions], failure));
     }
 
     [Fact]

@@ -1743,6 +1743,10 @@ the negative label, whatever the two labels are. Without a metric, the score is 
 A constant probability of 0.5 scores 0.5, and a perfect classifier scores 0. The square of this score is known as the
 Brier score.
 
+In a metric, call `Metrics.BrierScore` and not `Metrics.BrierScoreFromLabels`, which would encode the labels a second
+time. If the original labels are 0 and 1 and 0 is the positive label, that swaps them and gives a wrong score without
+an error. The same holds for every metric that has a form for the original labels.
+
 **Every training set needs both labels.** If the training rows of a fold have one label only, the call throws
 `ArgumentException` before it fits anything, and the message gives the number of the fold. This can happen if one
 label is rare. Use `Splits.StratifiedKFold(folds, outcomes)` to spread the rows of each label over the folds.
@@ -2152,7 +2156,8 @@ fold, the error names that fold and the chosen plan.
 
 For a custom measure, give `ValidationScore` a unique name, a `RegressionMetric`, a direction and a comparison rule.
 Use `ScoreInput.Probabilities` if the metric needs probabilities. A classifier supplies 1 for the positive label and
-0 for the other. Use `ValidationScore.FromRanking` to compute a custom measure from the shared `ScoreRanking`.
+0 for the other, so [do not encode the labels again](#validate-a-classifier). Use `ValidationScore.FromRanking` to
+compute a custom measure from the shared `ScoreRanking`.
 
 ### Follow validation progress
 
