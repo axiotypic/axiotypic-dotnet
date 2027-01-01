@@ -18,9 +18,13 @@ public sealed class ShapPlotTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // The R comparisons allow 5e-13 for a mean and 1e-12 for a change. After multiplying by
-    // 100, allow 2e-10 percentage points for a level formed by adding a change to the mean.
-    private const double Tolerance = 2e-10;
+    // The R comparisons allow 5e-13 for a mean and 1e-12 for a change. Allow 2e-12 for a level
+    // formed by adding a change to the mean. The drawing shows 100 times these values.
+    private const double Tolerance = 2e-12;
+    private const double DrawnTolerance = 100 * Tolerance;
+
+    // The log odds of a probability of 0.55. Those of 0.45 are the same with a minus sign.
+    private static readonly double _logOdds = Math.Log(0.55 / 0.45);
 
     [Fact]
     public void BothChartsDescribeTheFigureAndWriteThePictureAtTheSizeThatFitsItsLabels()
@@ -70,7 +74,7 @@ public sealed class ShapPlotTests
     }
 
     [Fact]
-    public void WaterfallUsesUnroundedRMeansAndLabelsPercentagePoints()
+    public void WaterfallKeepsUnroundedRMeansAndLabelsPercentagePoints()
     {
         var cases = ReferenceFile.Load("linear_models.json").GetProperty("cases");
         var p = ReferenceFile.Doubles(ReferenceFile.Find(cases, "binomial").GetProperty("fittedValues"));
@@ -78,25 +82,25 @@ public sealed class ShapPlotTests
         var age = (p[2] + p[5] + p[8]) / 3;
         var group = (p[3] + p[4] + p[5]) / 3;
         var both = p[5];
-        var first = 100 * ((age - empty) + (both - group)) / 2;
-        var second = 100 * ((group - empty) + (both - age)) / 2;
+        var first = ((age - empty) + (both - group)) / 2;
+        var second = ((group - empty) + (both - age)) / 2;
         var queries = Rows([12, 8], ["B", "A"]);
         var result = FormulaShap.Exact(Fit(), Training(), queries, PredictionScale.Probability, cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
         var waterfall = plots.Waterfall(0);
 
-        Assert.Equal(100 * empty, waterfall.BaseValue, Tolerance);
+        Assert.Equal(empty, waterfall.BaseValue, Tolerance);
         Assert.Equal(first, waterfall.Steps[0].Change, Tolerance);
         Assert.Equal(second, waterfall.Steps[1].Change, Tolerance);
-        Assert.Equal(100 * both, waterfall.Prediction, Tolerance);
+        Assert.Equal(both, waterfall.Prediction, Tolerance);
         var prepared = waterfall.Figure.Prepare();
         var bars = prepared.GetTable("increases");
         Assert.Equal(["1. age   +18.28", "2. group   +5.05"], bars.Values<string>("position"));
-        Assert.Equal(100 * empty, bars.Values<double>("lower")[0], Tolerance);
-        Assert.Equal(100 * empty + first, bars.Values<double>("upper")[0], Tolerance);
-        Assert.Equal(100 * empty + first, bars.Values<double>("lower")[1], Tolerance);
-        Assert.Equal(100 * both, bars.Values<double>("upper")[1], Tolerance);
-        CheckPoints(waterfall, [100 * empty, 100 * empty + first, 100 * both, 100 * both]);
+        Assert.Equal(100 * empty, bars.Values<double>("lower")[0], DrawnTolerance);
+        Assert.Equal(100 * (empty + first), bars.Values<double>("upper")[0], DrawnTolerance);
+        Assert.Equal(100 * (empty + first), bars.Values<double>("lower")[1], DrawnTolerance);
+        Assert.Equal(100 * both, bars.Values<double>("upper")[1], DrawnTolerance);
+        CheckPoints(waterfall, [100 * empty, 100 * (empty + first), 100 * both, 100 * both]);
 
         var svg = Svg(waterfall);
         Assert.Contains("Probability of success", svg, StringComparison.Ordinal);
@@ -107,8 +111,99 @@ public sealed class ShapPlotTests
         var distribution = plots.Distribution();
         Assert.Equal("age", distribution.Inputs[0].Name);
         Assert.Equal(first, distribution.Inputs[0].Values[0], Tolerance);
-        Assert.Equal(100 * result.GetValues(1)[0], distribution.Inputs[0].Values[1]);
+        Assert.Equal(result.GetValues(1)[0], distribution.Inputs[0].Values[1]);
         Assert.Contains("percentage points", Svg(distribution), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, "+5.00", "55.00%", "increases", 50, 55)]
+    [InlineData(-1, "-5.00", "45.00%", "decreases", 45, 50)]
+    public void AProbabilityChartKeepsProbabilitiesAndDrawsPercentages(
+        int sign, string change, string prediction, string layer, double lower, double upper)
+    {
+        // A reference of 0 has a probability of 0.50, so the one input changes it by 0.05.
+        var result = Explain(ShapOutput.Probability, sign);
+        var plots = ShapPlot.FromDense(result, ["dose"], "Untreated rows");
+        var waterfall = plots.Waterfall(0);
+        var step = Assert.Single(waterfall.Steps);
+        Assert.Equal(0.5, waterfall.BaseValue, 1e-15);
+        Assert.Equal(0.5 + sign * 0.05, waterfall.Prediction, 1e-15);
+        Assert.Equal(0.5, step.Start, 1e-15);
+        Assert.Equal(sign * 0.05, step.Change, 1e-15);
+        Assert.Equal(0.5 + sign * 0.05, step.End, 1e-15);
+
+        // Each number is the one in the explanation, not a rounded or converted copy.
+        Assert.Equal(result.BaseValue, waterfall.BaseValue);
+        Assert.Equal(result.Predictions[0], waterfall.Prediction);
+        Assert.Equal(result.GetValues(0)[0], Assert.Single(step.Members).Value);
+
+        var labels = Labels(waterfall);
+        Assert.Contains("Reference mean   50.00%", labels);
+        Assert.Contains($"1. dose   {change}", labels);
+        Assert.Contains($"Prediction   {prediction}", labels);
+        Assert.Contains("Probability (%)   ·   Changes in percentage points", labels);
+        var bars = waterfall.Figure.Prepare().GetTable(layer);
+        Assert.Equal(lower, Assert.Single(bars.Values<double>("lower")), 1e-13);
+        Assert.Equal(upper, Assert.Single(bars.Values<double>("upper")), 1e-13);
+
+        var distribution = plots.Distribution();
+        var series = Assert.Single(distribution.Inputs);
+        Assert.Equal(result.GetValues(0)[0], Assert.Single(series.Values));
+        Assert.Equal(0.05, series.MeanAbsoluteContribution, 1e-15);
+        labels = Labels(distribution);
+        Assert.Contains("dose   5.00", labels);
+        Assert.Contains("Signed contribution (percentage points)   ·   Labels show mean magnitude", labels);
+        Assert.DoesNotContain(labels, label => label.Contains('%', StringComparison.Ordinal));
+        CheckPoints(distribution, [sign * 5]);
+    }
+
+    [Theory]
+    [InlineData(1, "+0.20", "0.20")]
+    [InlineData(-1, "-0.20", "-0.20")]
+    public void LogOddsAreNotConvertedToPercentages(int sign, string change, string prediction)
+    {
+        // The probabilities are the same as above, and ln(0.55 / 0.45) is about 0.2007.
+        var plots = ShapPlot.FromDense(Explain(ShapOutput.LogOdds, sign), ["dose"], "Untreated rows");
+        CheckUnconverted(plots, 0, sign * _logOdds, "0.00", change, prediction);
+    }
+
+    [Theory]
+    [InlineData(1, "+0.05", "0.55")]
+    [InlineData(-1, "-0.05", "0.45")]
+    public void RegressionOutputsBetweenZeroAndOneAreNotConvertedToPercentages(int sign, string change, string prediction)
+    {
+        var result = Shap.Exact(new TestRegressor(1, values => 0.5 + values[0]), Tensor.Create<double>([0], [1, 1]),
+            Tensor.Create<double>([sign * 0.05], [1, 1]), cancellationToken: Token);
+        CheckUnconverted(ShapPlot.FromDense(result, ["dose"], "Controls", "kg"), 0.5, sign * 0.05, "0.50", change, prediction);
+    }
+
+    [Theory]
+    [InlineData(PredictionScale.Probability, 100)]
+    [InlineData(PredictionScale.LinearPredictor, 1)]
+    [InlineData(PredictionScale.ExpectedSuccesses, 1)]
+    public void OnlyTheProbabilitiesOfAFormulaAreDrawnAsPercentages(PredictionScale scale, double drawn)
+    {
+        var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 8], ["B", "A"]), scale,
+            trials: scale == PredictionScale.ExpectedSuccesses ? [1, 1] : null, cancellationToken: Token);
+        var plots = ShapPlot.FromFormula(result, "Training rows");
+        for (var row = 0; row < 2; row++)
+        {
+            var waterfall = plots.Waterfall(row);
+            Assert.Equal(result.BaseValues[row], waterfall.BaseValue);
+            Assert.Equal(result.Predictions[row], waterfall.Prediction);
+            foreach (var member in waterfall.Steps.SelectMany(step => step.Members))
+            {
+                Assert.Equal(result.GetValues(row)[member.Input], member.Value);
+            }
+
+            CheckPoints(waterfall, [drawn * waterfall.BaseValue, .. waterfall.Steps.Select(step => drawn * step.End),
+                drawn * waterfall.Prediction]);
+            Assert.Equal(drawn == 100, Labels(waterfall).Any(label => label.Contains('%', StringComparison.Ordinal)));
+        }
+
+        var inputs = plots.Distribution().Inputs;
+        Assert.All(inputs, input => Assert.Equal([result.GetValues(0)[input.Input], result.GetValues(1)[input.Input]], input.Values));
+        CheckPoints(plots.Distribution(), [.. inputs.SelectMany(input => input.Values).Select(value => drawn * value)]);
     }
 
     [Fact]
@@ -261,7 +356,7 @@ public sealed class ShapPlotTests
     }
 
     [Theory]
-    [InlineData(ShapOutput.Probability, "Probability of class 7", 50)]
+    [InlineData(ShapOutput.Probability, "Probability of class 7", 0.5)]
     [InlineData(ShapOutput.LogOdds, "Log odds of class 7", 0)]
     public void BinaryOutputNamesThePositiveClass(ShapOutput scale, string label, double start)
     {
@@ -270,7 +365,7 @@ public sealed class ShapPlotTests
         var plots = ShapPlot.FromDense(result, ["dose"], "Untreated rows");
         var waterfall = plots.Waterfall(0);
         Assert.Equal(start, waterfall.BaseValue);
-        Assert.Equal(scale == ShapOutput.Probability ? 100 * result.Predictions[0] : 1, waterfall.Prediction);
+        Assert.Equal(result.Predictions[0], waterfall.Prediction);
         Assert.Contains(label, Svg(waterfall), StringComparison.Ordinal);
         Assert.Contains(label, Svg(plots.Distribution()), StringComparison.Ordinal);
     }
@@ -310,6 +405,38 @@ public sealed class ShapPlotTests
         var plots = ShapPlot.FromDense(result, ["a", "b"], "Controls");
         Assert.Throws<ArgumentOutOfRangeException>(() => plots.Waterfall(1));
         Assert.Throws<ArgumentOutOfRangeException>(() => plots.Waterfall(0, maxInputs: 0));
+    }
+
+    private static void CheckUnconverted(
+        ShapPlot plots, double start, double change, string startLabel, string changeLabel, string predictionLabel)
+    {
+        var waterfall = plots.Waterfall(0);
+        var step = Assert.Single(waterfall.Steps);
+        Assert.Equal(start, waterfall.BaseValue, 1e-15);
+        Assert.Equal(change, step.Change, 1e-15);
+        Assert.Equal(start + change, waterfall.Prediction, 1e-15);
+        CheckPoints(waterfall, [start, start + change, start + change]);
+        var distribution = plots.Distribution();
+        Assert.Equal(change, Assert.Single(Assert.Single(distribution.Inputs).Values), 1e-15);
+        CheckPoints(distribution, [change]);
+
+        var labels = Labels(waterfall);
+        Assert.Contains($"Reference mean   {startLabel}", labels);
+        Assert.Contains($"1. dose   {changeLabel}", labels);
+        Assert.Contains($"Prediction   {predictionLabel}", labels);
+        Assert.DoesNotContain([.. labels, .. Labels(distribution)], label =>
+            label.Contains('%', StringComparison.Ordinal) || label.Contains("percent", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static ShapResult Explain(ShapOutput output, int sign) =>
+        Shap.ExactBinary(new Classifier(), Tensor.Create<double>([0], [1, 1]),
+            Tensor.Create<double>([sign * _logOdds], [1, 1]), output, cancellationToken: Token);
+
+    // Each drawn label has a title with its text. Leave out those of the whole picture, which repeat the labels.
+    private static string[] Labels(ShapChart chart)
+    {
+        var root = XElement.Parse(Svg(chart));
+        return [.. root.Elements().Descendants(root.Name.Namespace + "title").Select(title => title.Value)];
     }
 
     private static void CheckPoints(ShapChart chart, double[] expected)
