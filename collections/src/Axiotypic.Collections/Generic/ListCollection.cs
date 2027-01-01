@@ -375,15 +375,15 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 #pragma warning restore AXIOTYPIC001
         if (tail.Length < added.Length)
         {
-            buffer.AddSpan(tail);
+            buffer.AddRange(tail);
             added.CopyTo(items);
-            buffer.Buffer.CopyTo(items[added.Length..]);
+            buffer.WrittenSpan.CopyTo(items[added.Length..]);
         }
         else
         {
-            buffer.AddSpan(added);
+            buffer.AddRange(added);
             tail.CopyTo(items[added.Length..]);
-            buffer.Buffer.CopyTo(items);
+            buffer.WrittenSpan.CopyTo(items);
         }
     }
 
@@ -394,7 +394,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
         using var builder = new ArrayBuilder<T>(capacity: 0, rentFromPool: true);
 #pragma warning restore AXIOTYPIC001
         builder.AddRange(collection);
-        _items.InsertRange(index, builder.Buffer);
+        _items.InsertRange(index, builder.WrittenSpan);
     }
 
     /// <summary>

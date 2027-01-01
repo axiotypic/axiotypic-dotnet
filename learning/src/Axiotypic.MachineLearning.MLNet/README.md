@@ -25,6 +25,8 @@ total count in advance.
 | Get predictions as doubles | `model.Predict(view)` | A batch of features and the full set of predictions |
 | Read batches yourself | `DataViewBatchReader` | Reusable buffers for one batch |
 | Add predictions to the view | `new ScoredDataView(view, model)` | The input view and model, scoring one row on demand |
+| Round a label for an ML.NET evaluator | `view.WithSingleLabel()` | The input view, converting one label on demand |
+| Check the slot names before scoring | `model.WithFeatureNames(train)` | The model and its feature names |
 
 The adapter expects a fixed-length vector of `Single` or `Double` values in the feature column. Each position in the
 vector is a **slot**. For a row such as `[3, 12]`, slot 0 could hold distance and slot 1 could hold the number of
@@ -33,8 +35,9 @@ are `Features` and `Label`. You can pass other names with `features` and `label`
 
 `Single` uses 32 bits (`float` in C# and `float32` in F#). `Double` uses 64 bits (`double` in either language).
 
-Keep the same slot order and units for prediction. The adapter checks the vector length. It cannot detect two
-slots that have changed places, even when the vector has slot names.
+Keep the same slot order and units for prediction. The adapter checks the vector length, but two slots that have
+changed places keep that length. If your views name their slots,
+[bind the model to the names](#check-the-order-of-named-features).
 
 ## Fit a line and check its predictions
 
@@ -59,8 +62,8 @@ var model = Regressors.OrdinaryLeastSquares().Fit(train);
 var predictions = model.Predict(test); // About 4 and 6, in minutes
 
 var ml = new MLContext(seed: 1);
-var scored = new ScoredDataView(test, model);
-var metrics = ml.Regression.Evaluate(scored);
+var scored = new ScoredDataView(test, model).WithSingleLabel();
+var metrics = ml.Regression.Evaluate(scored, labelColumnName: "SingleLabel");
 var mae = metrics.MeanAbsoluteError;     // 1.5
 var rmse = metrics.RootMeanSquaredError; // About 1.581
 
@@ -85,8 +88,8 @@ let model = Regressors.OrdinaryLeastSquares().Fit(train)
 let predictions = model.Predict(test) // About 4 and 6, in minutes
 
 let ml = MLContext(seed = 1)
-let scored = ScoredDataView(test, model)
-let metrics = ml.Regression.Evaluate(scored)
+let scored = ScoredDataView(test, model).WithSingleLabel()
+let metrics = ml.Regression.Evaluate(scored, labelColumnName = "SingleLabel")
 let mae = metrics.MeanAbsoluteError     // 1.5
 let rmse = metrics.RootMeanSquaredError // About 1.581
 
@@ -106,19 +109,97 @@ the training points exactly, it misses both new delivery times.
 
 ### Where precision changes
 
-- **Training.** The adapter can fit to a `Single` or `Double` label column. `FromMatrix` copies features as doubles
-  and converts targets to `Single`. For example, 16,777,217 rounds to 16,777,216. To preserve the original training
-  targets, fit on the matrix and double array directly or supply a view with `Double` labels.
+- **Training.** `FromMatrix` copies features and targets as doubles. A fit to that view uses the same numbers as a
+  fit to the matrix and the array. The adapter can also fit to a `Single` label column from another view.
 - **Scoring.** `Predict` needs only the features and returns doubles. `ScoredDataView` adds a `Single` column named
   `Score` and preserves the original columns, including the label type. Reading a score twice runs the model twice.
 - **ML.NET evaluation.** `ml.Regression.Evaluate` and `ml.Regression.CrossValidate` require `Single` labels and
-  scores. A `Double` label column causes `ArgumentOutOfRangeException` during evaluation.
+  scores. A `Double` label column causes `ArgumentOutOfRangeException` during evaluation. `WithSingleLabel` adds a
+  rounded copy of the label in a column named `SingleLabel`. Give that name to ML.NET as `labelColumnName`. The
+  original column stays, so a `RegressionStage` in cross-validation still trains on the doubles.
+- **The size of the rounding.** `Single` holds about seven significant decimal digits. It has no value between
+  16,777,216 and 16,777,218, so a target of 16,777,217 rounds to 16,777,216. If a model predicts 16,777,216 for that
+  target, ML.NET reports an error of 0. The error is 1.
 - **Double-precision evaluation.** The last two lines in each example use Axiotypic's `Metrics` with the original
   test targets and the predictions from `model.Predict(test)`. Keep them in the same row order. On these small
   numbers the two evaluations agree up to rounding.
 
 If converting a finite label or score to `Single` would give infinity, the adapter throws `OverflowException`.
-It converts a label when building the view and a score when reading it.
+It converts both when a cursor reads them.
+
+### Check the order of named features
+
+A linear model multiplies each slot by the coefficient for its position. If a later view swaps distance and parcels,
+the vector keeps its length and the predictions are wrong without an error. `WithFeatureNames` binds a model to the slot
+names of its training view, and the adapter then compares the names before it reads a row.
+
+Here a delivery takes one minute, plus two per kilometer and three per parcel.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.MLNet;
+
+var train = DataViews.FromMatrix(
+    Tensor.Create<double>([0, 0, 1, 0, 0, 1], [3, 2]), [1, 3, 4], ["km", "parcels"]);
+var model = Regressors.OrdinaryLeastSquares().Fit(train);
+var named = model.WithFeatureNames(train);
+
+var query = DataViews.FromMatrix(Tensor.Create<double>([5, 2], [1, 2]), featureNames: ["km", "parcels"]);
+var minutes = named.Predict(query)[0]; // About 17
+
+var swapped = DataViews.FromMatrix(Tensor.Create<double>([2, 5], [1, 2]), featureNames: ["parcels", "km"]);
+var wrong = model.Predict(swapped)[0]; // About 20, because this model uses positions alone
+try
+{
+    named.Predict(swapped);
+}
+catch (System.ArgumentException error)
+{
+    System.Console.WriteLine(error.Message); // Slot 0 of column 'Features' is named 'parcels', but ...
+}
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.MLNet
+
+let matrix (rows: int) (values: double[]) =
+    Tensor.Create(values, ReadOnlySpan<nativeint>([| nativeint rows; 2n |]))
+
+let train =
+    DataViews.FromMatrix(matrix 3 [| 0.; 0.; 1.; 0.; 0.; 1. |], [| 1.; 3.; 4. |], [| "km"; "parcels" |])
+let model = Regressors.OrdinaryLeastSquares().Fit(train)
+let named = model.WithFeatureNames(train)
+
+let query = DataViews.FromMatrix(matrix 1 [| 5.; 2. |], featureNames = [| "km"; "parcels" |])
+let minutes = named.Predict(query)[0] // About 17
+
+let swapped = DataViews.FromMatrix(matrix 1 [| 2.; 5. |], featureNames = [| "parcels"; "km" |])
+let wrong = model.Predict(swapped)[0] // About 20, because this model uses positions alone
+try
+    named.Predict(swapped) |> ignore
+with :? ArgumentException as error ->
+    printfn "%s" error.Message // Slot 0 of column 'Features' is named 'parcels', but ...
+```
+
+| Names | A model bound to names | Any other model |
+| --- | --- | --- |
+| The same, in the same order | Scores the view | Uses the slots by position |
+| Swapped or different | `ArgumentException` | Uses the slots by position |
+| Missing from the view to score | `ArgumentException` | Uses the slots by position |
+| Missing, empty or repeated in training | `WithFeatureNames` throws `ArgumentException` | Uses the slots by position |
+
+The comparison is case-sensitive, and the adapter never reorders slots. If a view has no names, use the original model,
+which `named.Model` also returns. A matrix has no names either, so `named.Predict(matrix)` uses positions. If you bind a
+model again, the names must be the same and in the same order. Otherwise the call throws `ArgumentException`.
+
+`Concatenate` in ML.NET names a slot after its scalar input column. Slots from a vector without names get an empty name,
+so you cannot bind a model to them. To bind inside an ML.NET pipeline, pass `bindFeatureNames: true` to
+`RegressionStage`. An Axiotypic pipeline file does not hold the names. Keep them with the file, and after a load
+use `new NamedRegressionModel(model, names)`.
 
 ### Batches and missing values
 

@@ -192,7 +192,7 @@ public sealed class DirichletTests
         var model = new Model();
         var p = model.Proportions("p", new Dirichlet(2, 3, 4));
         model.Observe("words", new Multinomial(p), Response.Multinomial([[10, 20, 30]]));
-        var fit = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        var fit = model.FitMaximumLikelihood(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
         Assert.Equal(3, fit.Estimates.Count);
         Assert.Equal(2, fit.ParameterCount);
         Assert.Equal(12.31, 2 * fit.ParameterCount - 2 * fit.LogLikelihood, 0.005);
@@ -215,7 +215,7 @@ public sealed class DirichletTests
         var p = model.Proportions("p", new Dirichlet(1, 1, 1));
         int[] counts = [a, b, c];
         model.Observe("y", new Multinomial(p), Response.Multinomial([counts]));
-        var fit = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        var fit = model.FitMaximumLikelihood(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
         Assert.Equal(0, fit.LogLikelihood, 1e-10);
         for (var i = 0; i < counts.Length; i++)
         {
@@ -242,7 +242,7 @@ public sealed class DirichletTests
             model.Observe("y", new Binomial(p[0]), Response.Binomial([1], trials));
         }
 
-        Assert.IsType<FlatLikelihood>(model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).Value);
+        Assert.IsType<FlatLikelihood>(model.FitMaximumLikelihood(new BestFitOptions(1690), cancellationToken: Token).Value);
     }
 
     [Theory]
@@ -253,7 +253,7 @@ public sealed class DirichletTests
         var model = new Model();
         var p = model.Proportions("p", new Dirichlet(1, 1));
         model.Observe("y", new Normal(Functions.Log(p[category]), 1), [-40.0]);
-        var fit = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        var fit = model.FitMaximumLikelihood(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
         var small = Math.Exp(-40);
         Assert.Equal(small, fit.Estimates[category].Value, small * 1e-6);
         foreach (var estimate in fit.Estimates)

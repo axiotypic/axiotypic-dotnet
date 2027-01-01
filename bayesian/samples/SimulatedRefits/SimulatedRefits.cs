@@ -47,11 +47,12 @@ void Refit(string heading, Func<double[], Model> build, double[] readings, ulong
         var chain = Enumerable.Range(0, original.Chains).MaxBy(c => original.Statistics(c).ToArray().Average(d => d.LogDensity));
         for (var i = 1; i <= Datasets; i++)
         {
-            var draw = (i * original.Draws / Datasets) - 1;
+            var draw = (i * original.DrawsPerChain / Datasets) - 1;
             var dataSeed = seed + 100 + (ulong)i;
             var fitSeed = seed + 200 + (ulong)i;
-            var simulated = model.Simulate(original, dataSeed)["y"];
-            double[] y = [.. Enumerable.Range(0, simulated.Length).Select(e => simulated.Draws(e)[(chain * original.Draws) + draw])];
+            var simulated = model.Simulate(original, dataSeed);
+            var row = simulated.GetDraw(chain, draw);
+            double[] y = [.. Enumerable.Range(0, simulated["y"].ElementCount).Select(e => row["y", e])];
             attempts.Add(new($"Simulated {i}", chain, draw, dataSeed, fitSeed, build(y).Sample(original.Options with { Seed = fitSeed })));
         }
     }

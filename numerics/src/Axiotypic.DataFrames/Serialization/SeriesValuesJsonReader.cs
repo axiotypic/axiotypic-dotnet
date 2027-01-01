@@ -226,7 +226,7 @@ public static class SeriesValuesJsonReader
                     throw new JsonException("Declared length does not match the number of values");
                 }
 
-                return Series.Create(builder.ToMemory());
+                return Series.Create(builder.DrainToMemory());
             }
 
             if (reader.TokenType == JsonTokenType.Comment)

@@ -38,7 +38,7 @@ public sealed partial class Model
     /// </para>
     /// <para>
     /// A calculation can give a scale that is not positive or a location that is not finite. In both forms, the density then
-    /// rejects the position, <see cref="FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> does not
+    /// rejects the position, <see cref="FitMaximumLikelihood(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> does not
     /// return it, and a prior draw throws <see cref="ArithmeticException"/>. A best fit does not check these inputs for
     /// <see cref="Parameter(string, RealDistribution, Dimension?)"/>.
     /// </para>

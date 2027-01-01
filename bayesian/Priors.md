@@ -453,7 +453,7 @@ static double ExtremeFraction(RealDistribution prior)
     var deviation = model.Parameter("newGroup", new Normal(0, 1));
     var p = Functions.Logistic(average + (spread * deviation));
     model.Outcome("successes", new Binomial(p), [10]);
-    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].Draws();
+    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].ToArray();
     return counts.Count(k => k is 0 or 10) / (double)counts.Length;
 }
 
@@ -472,7 +472,7 @@ let extremeFraction (prior: RealDistribution) =
             do! outcomeSuccesses "successes" (Binomial p) [| 10 |]
         }
         |> build
-    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].Draws()
+    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].ToArray()
     counts |> Array.averageBy (fun k -> if k = 0. || k = 10. then 1. else 0.)
 
 let halfNormal = extremeFraction (HalfNormal 1.)

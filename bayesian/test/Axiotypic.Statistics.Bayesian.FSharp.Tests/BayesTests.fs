@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.BayesTests
 
 open System
+open System.Collections.Generic
 open System.IO
 open System.Numerics.Tensors
 open Xunit
@@ -187,6 +188,25 @@ let ``An uninitialized joint draw has no scalar or vector values`` () =
     let draw = Unchecked.defaultof<JointDraw>
     Assert.Throws<InvalidOperationException>(fun () -> draw["sigma"] |> ignore) |> ignore
     Assert.Throws<InvalidOperationException>(fun () -> draw["z", 0] |> ignore) |> ignore
+
+[<Fact>]
+let ``An index outside a joint draw or a summary table names its argument`` () =
+    let model = Model()
+    model.Parameter("m", Normal(0., 1.)) |> ignore
+    model.Parameter("pair", Normal(0., 1.), Dimension("item", 2)) |> ignore
+    let prior = model.SamplePrior(3, 1UL, TestContext.Current.CancellationToken)
+    let draw = prior.GetDraw(0, 1)
+    let table = prior.Summary()
+
+    for name, element in [ "m", -1; "m", 1; "pair", -1; "pair", 2 ] do
+        Assert.Throws<ArgumentOutOfRangeException>("element", fun () -> draw[name, element] |> ignore) |> ignore
+
+    for index in [ -1; 3 ] do
+        Assert.Throws<ArgumentOutOfRangeException>("index", fun () -> table[index] |> ignore) |> ignore
+
+    Assert.Throws<KeyNotFoundException>(fun () -> draw["missing", 2] |> ignore) |> ignore
+    Assert.Equal(draw["m"], draw["m", 0])
+    Assert.Equal("pair[1]", table[2].Name)
 
 [<Fact>]
 let ``Normal rows keep missing measurements and scoped predictions in column order`` () =

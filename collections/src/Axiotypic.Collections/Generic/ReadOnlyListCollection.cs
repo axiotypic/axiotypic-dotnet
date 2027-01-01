@@ -53,7 +53,7 @@ public static class ReadOnlyListCollection
             return CreateUnsafe(source._items);
         }
 
-        return CreateUnsafe(items.ToList());
+        return CreateUnsafe(ListCopy.Create(items));
     }
 
     /// <summary>
