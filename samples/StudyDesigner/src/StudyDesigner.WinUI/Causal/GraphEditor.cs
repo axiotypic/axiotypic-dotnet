@@ -38,14 +38,18 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
         var focusNext = UseRef(false);
 
         // The keyboard goes on with what the pointer did last. The button of a new arrow exists only after it is on the screen.
+        // An undo can also take away the button that has the keyboard, and WinUI would go on with the next one on the page. The graph
+        // has the keyboard after that, until something is selected.
+        var focused = GetFocused();
         UseEffect(() =>
         {
-            if (focusNext.Current)
+            if (focusNext.Current || (focused is not null
+                && (ReferenceEquals(focused, Props.Graph.Current) || !ReferenceEquals(GetFocused(), focused))))
             {
                 focusNext.Current = false;
-                Focus(selection);
+                Focus(selection, FocusState.Programmatic);
             }
-        }, shown, selection);
+        }, shown, selection, Props.Inputs);
 
         var placed = GraphDrawing.Create(Props.Inputs, Props.Analysis, Props.Width);
         var inputs = shown?.Preview(placed, Props.Inputs) ?? Props.Inputs;
@@ -71,11 +75,15 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
 
         // Without its manipulation mode, a finger on the graph would scroll the page.
         var canvas = Canvas([.. parts]).Width(drawing.Width).Height(drawing.Height).Background(Brush(palette.Canvas))
-            .Set(static canvas => canvas.ManipulationMode = ManipulationModes.None)
+            .Set(static canvas =>
+            {
+                canvas.ManipulationMode = ManipulationModes.None;
+                (canvas.IsTabStop, canvas.UseSystemFocusVisuals) = (true, true);
+            })
             .OnPointerPressed(Press).OnPointerMoved(Drag).OnPointerReleased(Release)
             .OnPointerExited((_, _) => setHovered(null))
             .OnPointerCanceled((_, _) => Drop()).OnPointerCaptureLost((_, _) => Drop())
-            .AutomationName("The graph");
+            .AutomationName("The graph").Ref(Props.Graph);
         var framed = Border(canvas).CornerRadius(6).WithBorder(Theme.CardStroke);
         return VStack(8,
             FlexRow([.. drawing.Legend.Select(entry => HStack(6,
@@ -114,9 +122,10 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
             var grip = placed.GetGrip(point.Position.X, point.Position.Y, selection);
             var pressed = GraphGesture.Select(grip);
             Props.Select(pressed);
-            Focus(pressed);
+            Focus(pressed, FocusState.Pointer);
             if (grip is not null && grip.Kind != GripKind.Arrow && surface.CapturePointer(e.Pointer))
             {
+                setHovered(null);
                 held.Current = new(grip, point.Position.X, point.Position.Y);
                 show(held.Current);
             }
@@ -159,12 +168,35 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
             show(null);
         }
 
-        void Focus(GraphSelection selected)
+        // A new arrow has no button, so the keyboard stays at its cause. With nothing selected, it stays at the graph.
+        void Focus(GraphSelection selected, FocusState state)
         {
-            if (selected.From is { } from && buttons.Current.TryGetValue((from, selected.To), out var button))
+            var to = selected.Part == GraphPart.Arrow ? selected.To : null;
+            if (selected.From is not { } from || !buttons.Current.TryGetValue((from, to), out var button)
+                || button.Current?.Focus(state) != true)
             {
-                button.Current?.Focus(FocusState.Pointer);
+                Props.Graph.Current?.Focus(state);
             }
+        }
+
+        // What has the keyboard, if it is in the card.
+        DependencyObject? GetFocused()
+        {
+            if (Props.Card.Current is not { XamlRoot: { } root } card)
+            {
+                return null;
+            }
+
+            var element = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
+            for (var part = element; part is not null; part = VisualTreeHelper.GetParent(part))
+            {
+                if (ReferenceEquals(part, card))
+                {
+                    return element;
+                }
+            }
+
+            return null;
         }
 
         ElementRef GetButton(int from, int? to)
@@ -263,7 +295,7 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
                     }
                     else if (e.Key == VirtualKey.Delete)
                     {
-                        Props.Edit(old => old.WithGraph(old.Graph.Remove(arrow.From, arrow.To)));
+                        Remove(GraphSelection.Arrow(arrow.From, arrow.To), graph => graph.Remove(arrow.From, arrow.To));
                         e.Handled = true;
                     }
                 }).WithKey($"effect {arrow.From} {arrow.To}");
@@ -285,6 +317,14 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
                     new(drawn.X, drawn.Y + (GraphDrawing.BoxHeight / 2)), new(drawn.X - (GraphDrawing.BoxWidth / 2), drawn.Y),
                 }),
             ];
+        }
+
+        // The Tab key does not select. If something else stayed selected, it would get the keyboard, and a second Delete would remove it.
+        void Remove(GraphSelection part, Func<CausalGraph, CausalGraph> remove)
+        {
+            Focus(GraphSelection.None, FocusState.Programmatic);
+            Props.Select(part);
+            Props.Edit(old => old.WithGraph(remove(old.Graph)));
         }
 
         bool PressKey(int id, VirtualKey key)
@@ -318,7 +358,7 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
 
             if (key == VirtualKey.Delete)
             {
-                Props.Edit(old => old.WithGraph(old.Graph.Remove(id)));
+                Remove(GraphSelection.Variable(id), graph => graph.Remove(id));
                 return true;
             }
 

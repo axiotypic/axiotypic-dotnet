@@ -11,5 +11,7 @@ namespace StudyDesigner.WinUI.Causal;
 /// <param name="Select">Selects something else.</param>
 /// <param name="Edit">Changes the inputs.</param>
 /// <param name="Finish">Ends an action with many small edits.</param>
+/// <param name="Leave">Gives the keyboard to the graph, before the button that has it goes away.</param>
 internal sealed record GraphDetailsPanelProps(
-    CausalGraph Graph, GraphSelection Selection, Action<GraphSelection> Select, EditInputs Edit, Action Finish);
+    CausalGraph Graph, GraphSelection Selection, Action<GraphSelection> Select, EditInputs Edit, Action Finish,
+    Action Leave);

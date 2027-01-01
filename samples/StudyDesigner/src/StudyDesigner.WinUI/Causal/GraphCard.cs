@@ -4,6 +4,7 @@
 using System.Text;
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
+using Microsoft.UI.Reactor.Input;
 using Microsoft.UI.Reactor.Layout;
 using Microsoft.UI.Xaml;
 using StudyDesigner.Core.Causal;
@@ -32,22 +33,18 @@ internal sealed class GraphCard : Component<GraphCardProps>
             ? GraphSelection.Arrow(cause, outcome)
             : GraphSelection.None);
         var (message, setMessage) = UseState<CausalNotice?>(null);
+        var card = UseRef(new ElementRef());
+        var graph = UseRef(new ElementRef());
         var selection = chosen.In(inputs.Graph);
 
-        var commands = new[]
-        {
-            Command("Undo", history.CanUndo, () => Props.Update(old => old.Undo()), VirtualKey.Z),
-            Command("Redo", history.CanRedo, () => Props.Update(old => old.Redo()), VirtualKey.Y),
-            Command("Open", true, Open, VirtualKey.O),
-            Command("Save", true, Save, VirtualKey.S),
-        };
         var isWide = Props.Width >= 760;
         var graphWidth = Props.Width - (2 * Parts.Gap) - (isWide ? DetailsWidth + Parts.Gap : 0);
         var editor = Component<GraphEditor, GraphEditorProps>(
-            new(inputs, Props.Analysis, Props.Palette, graphWidth, selection, select, edit));
+            new(inputs, Props.Analysis, Props.Palette, graphWidth, selection, select, edit, card.Current, graph.Current));
         var details = Component<GraphDetailsPanel, GraphDetailsPanelProps>(
-            new(inputs.Graph, selection, select, edit, () => Props.Update(old => old.Finish())));
-        return CommandHost(commands, Card(VStack(12,
+            new(inputs.Graph, selection, select, edit, () => Props.Update(old => old.Finish()),
+                () => graph.Current.Current?.Focus(FocusState.Programmatic)));
+        return Card(VStack(12,
             FlexRow(
                 BodyStrong("What affects what").HeadingLevel(Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2)
                     .VAlign(VerticalAlignment.Center).Flex(grow: 1),
@@ -55,29 +52,31 @@ internal sealed class GraphCard : Component<GraphCardProps>
                 Button("Add arrow", () => select(GraphSelection.NewArrow(
                         selection.Part == GraphPart.Variable ? selection.From : null, null)))
                     .SubtleButton().IsEnabled(inputs.Graph.Variables.Length > 1),
-                Button(commands[0]).SubtleButton(),
-                Button(commands[1]).SubtleButton(),
+                Command("Undo", history.CanUndo, () => Props.Update(old => old.Undo()), VirtualKey.Z),
+                Command("Redo", history.CanRedo, () => Props.Update(old => old.Redo()), VirtualKey.Y),
                 Button("Arrange", () => edit(old => old.WithGraph(old.Graph.Arrange()))).SubtleButton(),
-                Button(commands[2]).SubtleButton(),
-                Button(commands[3]).SubtleButton()) with
+                Command("Open", true, Open, VirtualKey.O),
+                Command("Save", true, Save, VirtualKey.S)) with
             {
                 Wrap = FlexWrap.Wrap,
             },
             message is null ? Empty() : Message(message, () => setMessage(null)),
-            Parts.Split(isWide, [GridSize.Star(), GridSize.Px(DetailsWidth)], editor, details))).Padding(Parts.Gap));
+            Parts.Split(isWide, [GridSize.Star(), GridSize.Px(DetailsWidth)], editor, details))).Padding(Parts.Gap).Ref(card.Current);
 
-        Command Command(string label, bool canExecute, Action execute, VirtualKey key) => new()
+        // The shortcut of a button works on the whole page. A command host would take it only from inside the card, but a person can
+        // also undo what they chose in the form.
+        ButtonElement Command(string label, bool canExecute, Action execute, VirtualKey key) => Button(new Command
         {
             Label = label,
             Execute = execute,
             CanExecute = canExecute && Props.IsActive,
             Accelerator = Accelerator(key, VirtualKeyModifiers.Control),
-        };
+        }).SubtleButton();
 
         void AddVariable()
         {
-            var (graph, added) = inputs.Graph.AddVariable();
-            edit(old => old.WithGraph(graph));
+            var (changed, added) = inputs.Graph.AddVariable();
+            edit(old => old.WithGraph(changed));
             select(GraphSelection.Variable(added.Id));
         }
 

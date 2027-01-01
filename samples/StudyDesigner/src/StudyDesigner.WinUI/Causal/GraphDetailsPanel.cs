@@ -33,7 +33,7 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
             When(!variable.IsMeasured, () => Parts.Note("It can still cause bias, but you cannot adjust for it.")),
             Listed("Affected by", GraphDetails.GetCauses(graph, variable.Id)),
             Listed("Affects", GraphDetails.GetEffects(graph, variable.Id)),
-            Button("Delete", () => edit(old => old.WithGraph(old.Graph.Remove(variable.Id))))).WithKey($"variable {variable.Id}");
+            Button("Delete", () => Remove(old => old.Remove(variable.Id)))).WithKey($"variable {variable.Id}");
 
         Element Arrow(GraphArrow arrow) => VStack(12,
         [
@@ -51,8 +51,8 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
             When(refused is { } last && last.Arrow == arrow, () => Problem(refused!.Value.Problem)),
             HStack(8,
                 Button("Reverse", () => Reverse(arrow)),
-                Button("Delete", () => edit(old => old.WithGraph(old.Graph.Remove(arrow.From, arrow.To))))),
-        ]).WithKey($"arrow {arrow.From} {arrow.To}");
+                Button("Delete", () => Remove(old => old.Remove(arrow.From, arrow.To)))),
+        ]).WithKey($"arrow {int.Min(arrow.From, arrow.To)} {int.Max(arrow.From, arrow.To)}"); // Reverse keeps the keyboard.
 
         Element NewArrow()
         {
@@ -65,7 +65,7 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
                 HStack(8,
                     Button("Add arrow", Add).AccentButton()
                         .IsEnabled(selection is { From: not null, To: not null } && problem is null),
-                    Button("Cancel", () => select(selection.From is { } id ? GraphSelection.Variable(id) : GraphSelection.None))))
+                    Button("Cancel", Cancel)))
                 .WithKey("new arrow");
         }
 
@@ -81,8 +81,21 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
                     })
                 .Header(label).PlaceholderText("Choose a variable").HAlign(HorizontalAlignment.Stretch);
 
+        void Remove(Func<CausalGraph, CausalGraph> remove)
+        {
+            Props.Leave();
+            edit(old => old.WithGraph(remove(old.Graph)));
+        }
+
+        void Cancel()
+        {
+            Props.Leave();
+            select(selection.From is { } id ? GraphSelection.Variable(id) : GraphSelection.None);
+        }
+
         void Add()
         {
+            Props.Leave();
             var (from, to) = (selection.From!.Value, selection.To!.Value);
             edit(old => old.WithGraph(old.Graph.Add(from, to, GraphGesture.NewEffect)));
             select(GraphSelection.Arrow(from, to));

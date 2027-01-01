@@ -65,7 +65,7 @@ have no link. Test them in your data before you trust the graph.
 - **Edit the graph.** Drag a variable to move it. Drag from its edge to another variable to add an arrow. Select an arrow
   and drag one of its ends to join it to another variable. An arrow cannot make a loop, and the page says why.
 - **Use the keyboard.** The Tab key goes through the variables and the effects. The arrow keys move a variable, and Delete
-  removes what you selected. Ctrl+Z and Ctrl+Y undo and redo.
+  removes what you selected. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+O and Ctrl+S open and save.
 - **Open and save.** The app saves a graph with its question as JSON. It also opens a text file with a [DAGitty][dagitty]
   graph. Such a file has no effects, so each arrow gets the same one.
 - **Go on with the plan.** _Plan this study in Power and assurance_ takes a valid analysis to the other page.
