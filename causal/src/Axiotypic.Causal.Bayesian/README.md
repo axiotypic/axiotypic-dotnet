@@ -55,11 +55,9 @@ var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
 var comparison = plan.Compare(treated: 1, control: 0);
 var result = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
 Console.WriteLine(result);
-if (result.Posterior is { } posterior)
-{
-    Console.WriteLine($"Divergences  {posterior.Divergences}  Depth limit hits  {posterior.MaximumDepthHits}");
-    Console.WriteLine(posterior.CheckSampling());
-}
+var posterior = result.Posterior;
+Console.WriteLine($"Divergences  {posterior.Divergences}  Depth limit hits  {posterior.MaximumDepthHits}");
+Console.WriteLine(posterior.CheckSampling());
 ```
 
 ## F\#
@@ -92,11 +90,9 @@ let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = Serie
 let normal = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 let result = comparison.SampleLogistic(prior = normal, options = NutsOptions(8128UL))
 printfn "%O" result
-match result.Posterior with
-| null -> ()
-| posterior ->
-    printfn "Divergences  %d  Depth limit hits  %d" posterior.Divergences posterior.MaximumDepthHits
-    printfn "%O" (posterior.CheckSampling())
+let posterior = result.Posterior
+printfn "Divergences  %d  Depth limit hits  %d" posterior.Divergences posterior.MaximumDepthHits
+printfn "%O" (posterior.CheckSampling())
 ```
 
 ## Read the draws
@@ -129,14 +125,50 @@ the call checks the token before and during the summary of the paired difference
 and before returning the result. A sort or a mean already in progress can finish. If the call observes cancellation,
 it throws `OperationCanceledException` with your token. You get no partial estimates or posterior draws.
 
-## Check the observation
+## Add a predictor
 
-The observation uses the plan's exact specification. Supplying an `additionalPredictor` puts its sources outside
-that check. `Report.Result` is `Unverified` with diagnostic code `UnverifiedInput`, an empty summary and no posterior or
-sampler diagnostics. The original graph check remains available through `Comparison.Plan.Report`. Include the
-predictor's sources in the formula and bind it again to check them.
+The fit uses only the predictors in the formula that was checked. To add one, put it in the formula, then bind, check
+and compare again. The binding accepts [only discrete inputs][inputs] beside the treatment. These lines assume that
+`students` also has a `year` column with the values 0 and 1, and that the graph has a variable `year` with arrows to
+tutoring and passing.
+
+```csharp
+var wider = Formula.Bernoulli("passed").On(Formula.Intercept + terms + Formula.Continuous<int>("year"));
+var adjusted = question.AdjustFor(s, year).BindOutcome(wider, students).RequirePlan().Compare(treated: 1, control: 0);
+var adjustedResult = adjusted.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
+```
+
+```fsharp
+let wider = Formula.Bernoulli("passed").On(Formula.Intercept + terms + Formula.Continuous<int>("year"))
+let adjusted =
+    question.AdjustFor([| s; year |]).BindOutcome(wider, students).RequirePlan()
+        .Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
+let adjustedResult = adjusted.SampleLogistic(normal, NutsOptions(8128UL))
+```
+
+A model of your own can use a predictor whose sources the check cannot read. Record it with
+`comparison.Plan.Report.WithUnverifiedInput("extra")`. This returns a new report with the result `Unverified` and the
+code `UnverifiedInput`. It samples nothing and takes no token. The comparison keeps its original check, and
+`SampleLogistic` still fits the checked formula without the predictor.
+
+## Upgrade from 0.27.0 or earlier
+
+`SampleLogistic` no longer has an `additionalPredictor` parameter. Any value for it used to stop sampling and return an
+unverified report, even with a canceled token. Recompile every project that calls `SampleLogistic`. A program compiled
+against 0.27.0 throws `MissingMethodException`, even if it never passed a predictor.
+
+| Old code | Change |
+| --- | --- |
+| `SampleLogistic(prior, options)`, with or without `cancellationToken: token` | Recompile it. |
+| `SampleLogistic(prior, options, null, token)` | Remove `null`. |
+| `SampleLogistic(prior, options, additionalPredictor: x)`, to use `x` in the fit | It never did. [Add the predictor](#add-a-predictor) to the formula. |
+| `SampleLogistic(prior, options, additionalPredictor: x).Report`, to get an unverified report | Call `comparison.Plan.Report.WithUnverifiedInput("x")`. |
+| A branch for a null `Posterior` or an empty `Summary` | Remove it. A call that returns always has both. With nullness checks on, F# warns about the null case (FS3261). |
+
+With a canceled token, `SampleLogistic` now always throws `OperationCanceledException` once its arguments are valid.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[inputs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md#compare-two-treatment-levels
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
 [reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/BayesianTutoring/README.md

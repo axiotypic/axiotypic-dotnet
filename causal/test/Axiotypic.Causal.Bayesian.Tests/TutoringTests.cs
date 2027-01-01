@@ -29,7 +29,7 @@ public sealed class TutoringTests
         Assert.Same(comparison, result.Comparison);
         Assert.Same(comparison.Plan.Report, result.Report);
         Assert.Equal(ModelResult.Pass, result.Report.Result);
-        var posterior = Assert.IsType<Posterior>(result.Posterior);
+        var posterior = result.Posterior;
         Assert.Same(comparison.Plan.Specification.Design.Schema, posterior["beta"].Schema);
         Assert.Same(posterior.Sampler, result.SamplerDiagnostics);
         Assert.Equal(options, posterior.Options);

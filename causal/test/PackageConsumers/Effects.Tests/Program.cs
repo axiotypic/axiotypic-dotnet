@@ -15,8 +15,8 @@ using Axiotypic.Statistics.Bayesian;
 var comparison = TutoringStudy.Compare();
 var fit = comparison.FitGlm();
 var draws = comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
-var posterior = draws.Posterior ?? throw new InvalidOperationException("The comparison must have draws.");
-Check(posterior.CheckSampling().Passed, posterior.CheckSampling().ToString());
+var sampling = draws.Posterior.CheckSampling();
+Check(sampling.Passed, sampling.ToString());
 var effects = CausalPlot.Effects(fit.Summary, draws.Summary);
 Check(effects.Rows.SequenceEqual(fit.Summary.Concat(draws.Summary)), "The figure must keep the rows of each estimate.");
 

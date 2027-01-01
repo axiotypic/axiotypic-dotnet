@@ -19,8 +19,7 @@ var comparison = TutoringStudy.Compare();
 var fit = comparison.FitGlm();
 fit.Fit.GetFitOrThrow();
 var draws = comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
-var posterior = draws.Posterior ?? throw new InvalidOperationException(draws.Report.ToString());
-if (!posterior.CheckSampling().Passed)
+if (!draws.Posterior.CheckSampling().Passed)
 {
     throw new InvalidOperationException("Check the Bayesian sampling diagnostics before plotting the estimates.");
 }

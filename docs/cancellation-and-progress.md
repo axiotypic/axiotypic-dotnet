@@ -280,8 +280,8 @@ their 2.5th and 97.5th percentiles for the central 95% credible interval. It the
 mean probabilities in turn and checks before returning the [posterior estimates][cancel-logistic].
 
 A copy and its mean, or a sort already in progress, can finish. If a check observes cancellation, the method throws
-`OperationCanceledException` with the caller's token and returns no partial estimates or draws. An extra predictor
-outside the checked model still gives an unverified report without sampling.
+`OperationCanceledException` with the caller's token and returns no partial estimates or draws. A token that is
+already canceled stops the call before it samples.
 
 ### Hierarchical clustering
 
