@@ -86,7 +86,11 @@ jobs:
       # On a draft, no other build runs them.
       analyzers: ${{ github.event.pull_request.draft == true }}
       tests: ${{ needs.changes.outputs.tests }}
-      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+      test-filter: >-
+        --filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
 
   # These publish and run every sample program, which takes too long to repeat in all five builds. A manual run skips
   # this job, because its builds run every test. full.yml runs the sample tests on every runner and without SIMD.
@@ -171,22 +175,26 @@ jobs:
           - windows-2025-vs2026
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
-    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64, and alone runs the published posteriors,
-    # which take seven to eight minutes of processor time. Keep the runner as the only matrix value because
-    # the rules for main name each check.
+    # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. It alone runs the published posteriors,
+    # which take about eight minutes of processor time, and ItemCheckSimulationTests and ItemFitSimulationTests, which
+    # take about nine together. Keep the runner as the only matrix value because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
       tests: ${{ needs.changes.outputs.tests }}
       test-filter: >-
         ${{ matrix.runner != 'windows-11-vs2026-arm'
-        && '--filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests' || '' }}
+        && '--filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests' || '' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
 
   # The vector kernels fall back to scalar code on hardware without SIMD. The Arm64 runners cover the
-  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors, which take several minutes
-  # without SIMD. full.yml runs them on every runner and without SIMD, each night and before a release.
+  # 128-bit paths; this job covers the scalar ones. It leaves out the published posteriors,
+  # ItemCheckSimulationTests and ItemFitSimulationTests, as the other builds do, except Windows Arm64. full.yml runs
+  # them on every runner and without SIMD, each night and before a release.
   scalar:
     needs: changes
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
@@ -196,5 +204,9 @@ jobs:
       hardware-intrinsics: false
       analyzers: false
       tests: ${{ needs.changes.outputs.tests }}
-      test-filter: --filter-not-class Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+      test-filter: >-
+        --filter-not-class
+        Axiotypic.Statistics.Bayesian.PublishedPosteriorTests
+        Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
