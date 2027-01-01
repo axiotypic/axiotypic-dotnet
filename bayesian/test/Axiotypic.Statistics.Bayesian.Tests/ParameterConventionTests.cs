@@ -268,6 +268,31 @@ public sealed class ParameterConventionTests
     }
 
     [Theory]
+    [InlineData(1e-300, true)]
+    [InlineData(1e-310, false)]
+    public void AFitRejectsAScaleExpressionWhoseSlopeDoesNotFit(double unit, bool fits)
+    {
+        // At shape 2 and x = s, the log density is -log(s) - 1 and its slope for s is -1 / s. For t, the slope is -1.
+        var model = new Model();
+        model.Observe("wait", Gamma.FromShapeAndScale(2, model.FreeParameter("t") * unit), [unit]);
+        var gradient = new double[1];
+        var actual = model.Compile().Evaluate([1], gradient);
+        if (fits)
+        {
+            Assert.Equal(-Math.Log(unit) - 1, actual, 1e-11);
+            Assert.Equal(-1, gradient[0], 1e-13);
+        }
+        else
+        {
+            Assert.Equal(double.NegativeInfinity, actual);
+        }
+
+        // A constant scale needs no slope, so both work.
+        var law = Gamma.FromShapeAndScale(2, unit);
+        Assert.Equal(-Math.Log(unit) - 1, LogDensity(other => other.Observe("wait", law, [unit])), 1e-11);
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(0)]
     public void ADrawNeedsAPositiveScale(double factor)

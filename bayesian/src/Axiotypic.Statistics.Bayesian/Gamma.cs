@@ -40,8 +40,9 @@ public sealed class Gamma : RealDistribution
     /// <remarks>
     /// For example, <c>Gamma.FromShapeAndScale(shape: 2, scale: 0.25)</c> is the same distribution as
     /// <c>new Gamma(shape: 2, rate: 4)</c>. Both have mean 0.5 and variance 0.125. For shape a and scale s, the mean is a s
-    /// and the variance is a s². The calculations use the scale itself, so they work even where 1 / s is too large for a
-    /// double.
+    /// and the variance is a s². The calculations use the scale itself, so a constant scale works even where 1 / s is too
+    /// large for a double. If the scale is an expression, a fit also needs the slope of the log density for it, which
+    /// divides by s. A fit rejects a position where that slope is too large for a double.
     /// </remarks>
     /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A number is not finite or a constant is not positive.</exception>

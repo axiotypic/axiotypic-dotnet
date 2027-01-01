@@ -57,8 +57,9 @@ from another library, and check the mean.
 | `Gamma.FromShapeAndScale(shape: a, scale: s)` | a s | a s² | `Gamma(alpha=a, beta=1/s)` | `dgamma(x, shape = a, scale = s)` | `gamma(a=a, scale=s)` |
 | `NegativeBinomial(mean: m, precision: r)` | m | m + m²/r | `NegativeBinomial(mu=m, alpha=r)` | `dnbinom(x, mu = m, size = r)` | `nbinom(n=r, p=r/(r + m))` |
 
-- **A normal distribution takes a standard deviation.** PyMC also accepts `tau`, which is 1/s². Pass
-  `1 / Math.Sqrt(tau)` here.
+- **A normal distribution takes a standard deviation.** PyMC also accepts `tau`, which is 1/s².
+  Calculate s first and pass it here. Use `1.0 / Math.Sqrt(tau)` if `tau` is a number. If it is a parameter or another
+  expression, use `1.0 / Functions.Sqrt(tau)`.
 - **The precision of a negative binomial is not 1/variance.** A larger precision brings the variance closer to the mean.
   Some programs report a dispersion d with variance m + d m². Pass `1 / d` here.
 - **The third argument differs too.** In R, `dgamma(x, 2, 4)` sets the rate to 4. In SciPy, `gamma.pdf(x, 2, 4)` moves the
