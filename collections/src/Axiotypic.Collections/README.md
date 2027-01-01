@@ -163,8 +163,10 @@ These types, and the nullable form of each value type, need no entry:
 - **Dates and times:** `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and `TimeSpan`.
 - **Others:** `string`, `char`, `bool`, `Guid`, `Uri`, `Version`, `byte[]` and `JsonElement`.
 
-If a collection holds `object`, add an entry for `object` to read it, and one for the type of each value to write it. A
-value that the serializer read is a `JsonElement`. The analyzer below does not report these entries.
+If a collection holds `object`, add an entry for `object` to read it, and one for the type of each value to write it. The
+value types above need no entry for writing if you call
+[`WithValueCollections()`](#describe-the-contents-to-systemtextjson). By default, non-null values read as `object` become
+`JsonElement`. The analyzer below does not report these entries.
 
 If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
 when you build a C# project:

@@ -4,6 +4,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Axiotypic.Collections.Analyzers;
 using Axiotypic.Collections.Generic;
@@ -186,12 +187,13 @@ public class HiddenJsonTypeAnalyzerTests
     ];
 
     // The described types come from System.Text.Json, not from the library or the analyzer. A type that both leave out
-    // then fails, and so does one that a later .NET adds.
+    // then fails, and so does one that a later .NET adds. Another test covers object.
     public static TheoryData<Type, bool> ItemTypes()
     {
         var described = typeof(JsonMetadataServices).GetProperties(BindingFlags.Public | BindingFlags.Static)
             .Where(static property => property.Name.EndsWith("Converter", StringComparison.Ordinal))
-            .Select(static property => property.PropertyType.GenericTypeArguments[0]).Except(s_undescribed).ToArray();
+            .Select(static property => property.PropertyType.GenericTypeArguments[0])
+            .Except([.. s_undescribed, typeof(object)]).ToArray();
         var nullable = described.Where(static type => type.IsValueType)
             .Select(static type => typeof(Nullable<>).MakeGenericType(type));
         Type[] undescribed = [.. s_undescribed, typeof(nint), typeof(char[]), typeof(DayOfWeek), typeof(int[])];
@@ -212,6 +214,29 @@ public class HiddenJsonTypeAnalyzerTests
 
         Assert.Equal(described, needsNoEntry());
         Assert.Equal(described, warnings.Count == 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadingAnObjectNeedsAnEntryThatNoWarningNames(bool describe)
+    {
+        var missing = CreateOptions(ObjectItemJsonContext.Default);
+        var listed = CreateOptions(ListedObjectItemJsonContext.Default);
+
+        var error = Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize<ReadOnlyValueCollection<object>>("[1]", missing));
+        Assert.Contains("'System.Object'", error.Message, StringComparison.Ordinal);
+        var item = Assert.Single(JsonSerializer.Deserialize<ReadOnlyValueCollection<object>>("[1]", listed)!);
+        Assert.Equal(1, Assert.IsType<JsonElement>(item).GetInt32());
+        Assert.Empty(await HiddenTypesAsync("""
+            [JsonSerializable(typeof(ReadOnlyValueCollection<object>))]
+            internal sealed partial class ObjectContext : JsonSerializerContext;
+            """));
+
+        JsonSerializerOptions CreateOptions(IJsonTypeInfoResolver resolver)
+        {
+            return new() { TypeInfoResolver = describe ? resolver.WithValueCollections() : resolver };
+        }
     }
 
     // Writes and reads a collection with options that describe only the collection, as a context without an entry for its item does.
@@ -266,3 +291,10 @@ public class HiddenJsonTypeAnalyzerTests
         }
     }
 }
+
+[JsonSerializable(typeof(ReadOnlyValueCollection<object>))]
+internal sealed partial class ObjectItemJsonContext : JsonSerializerContext;
+
+[JsonSerializable(typeof(ReadOnlyValueCollection<object>))]
+[JsonSerializable(typeof(object))]
+internal sealed partial class ListedObjectItemJsonContext : JsonSerializerContext;
