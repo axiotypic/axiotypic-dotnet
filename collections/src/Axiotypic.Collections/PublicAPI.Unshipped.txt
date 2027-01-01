@@ -6,3 +6,4 @@
 [AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange(T[]! items) -> void
 [AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.DrainToMemory() -> System.Memory<T>
 [AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.WrittenSpan.get -> System.ReadOnlySpan<T>
+Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! items, System.Func<TValue, TKey>! keySelector) -> void
