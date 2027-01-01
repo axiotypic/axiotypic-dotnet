@@ -419,6 +419,29 @@ void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
 var numerical = LevenbergMarquardt.Minimize(Residuals, [6, 0.5], observed.Length);
 ```
 
+To let a caller stop a long fit, pass options (or `null` for the defaults) and a `CancellationToken` as the last two
+arguments. Both forms of `Minimize` accept them. The example asks the fit to stop after ten seconds.
+
+```csharp
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+var limited = LevenbergMarquardt.Minimize(Decay, [6, 0.5], observed.Length, null, timeout.Token);
+```
+
+```fsharp
+open System
+open System.Threading
+open Axiotypic.Numerics.Optimization
+
+let fitWithin (limit: TimeSpan) (model: ResidualFunction) (start: float array) count =
+    use timeout = new CancellationTokenSource(limit)
+    LevenbergMarquardt.Minimize(model, ReadOnlySpan<float>(start), count, null, timeout.Token)
+```
+
+The solver checks the token before and after each callback, including difference probes, and between trial steps. It
+cannot interrupt a callback that is running, but a slow callback can check the same token. A canceled fit throws
+`OperationCanceledException` with the caller's token and returns no partial result. It never reports cancellation as a
+`SolverStatus`. To keep the last accepted point after a limit, set `MaxEvaluations` or `MaxIterations` instead.
+
 The trust region uses Jacobian column norms to scale each parameter. A parameter counts toward the step tolerance
 only once a residual has depended on it. If its derivatives stay zero, it keeps its starting value. Each linearization
 uses column-pivoted Householder QR. Givens rotations update the triangular system as the damping changes. This dense

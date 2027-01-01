@@ -106,7 +106,7 @@ public sealed class BoundedLeastSquaresTests
     public void InfiniteSidesPreserveTheUnconstrainedFit()
     {
         static void Model(ReadOnlySpan<double> x, Span<double> r) => r[0] = x[0] * x[0] - 2;
-        var free = LevenbergMarquardt.Minimize(Model, [1], 1);
+        var free = LevenbergMarquardt.Minimize(Model, [1], 1, null, TestContext.Current.CancellationToken);
         var fit = LevenbergMarquardt.MinimizeBounded(Model, [1], 1, [double.NegativeInfinity], [double.PositiveInfinity]);
         Assert.True(fit.Converged);
         Assert.Equal(free.Point.Span[0], fit.Point.Span[0]);
