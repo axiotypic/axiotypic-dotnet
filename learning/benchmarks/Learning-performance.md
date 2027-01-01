@@ -273,9 +273,10 @@ variance 0.01, one joint prediction at 100 queries took about 4 s and allocated 
 
 [NearZeroMeanBenchmarks](Axiotypic.MachineLearning.Benchmarks/NearZeroMeanBenchmarks.cs) fits a sine curve on both sides
 of zero with noise variance 0.01, which is ordinary noise. It predicts at one point. At 0.25 the mean is almost 1 and
-needs no refinement. At 10⁻⁹ the mean is about 6 × 10⁻⁹, far below the bound on its rounding error, so the model
-calculates it again at high precision. The first such prediction evaluates each pair of training rows. The model keeps
-the results for later ones. FitAndPredictNearZero includes the fit.
+needs no refinement. At 10⁻⁹ the mean is about 6 × 10⁻⁹, below the threshold for refinement, so the model calculates it
+again at high precision. The first such prediction evaluates each pair of training rows. The model keeps the results for
+later ones. A distant query can have a much smaller mean and need none of this work. At 3, with 100 rows, the mean is
+about 3 × 10⁻²² and took less than 1 ms. FitAndPredictNearZero includes the fit.
 
 These figures are indicative only. They come from a shared virtual machine (four cores of an Intel Xeon at 2.8 GHz, .NET
 11.0.1) on 1 January 2027, with one launch, one warmup iteration and three measurement iterations.

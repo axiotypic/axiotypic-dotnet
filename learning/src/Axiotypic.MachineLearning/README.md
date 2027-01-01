@@ -135,10 +135,14 @@ try such penalties.
 **With thousands of columns, try `Regressors.ElasticNet(penalty, l1Ratio: 0)`.** Ridge is slow with many more columns
 than rows. In one test with 160 rows and 2,000 columns, a fit and prediction took about 9 seconds and allocated 246 MiB.
 That was seven times as long as with 1,000 columns. Fits with penalties from 0.01 to 100 took about as long as each
-other. The elastic net with a ratio of 0 has the [same solution](#set-some-slopes-to-zero). It took less than 0.2
-seconds, and its predictions were within 10⁻⁶ of those from ridge, for targets with a standard deviation of about 1.7.
-It stops at a tolerance instead of solving exactly. It does not support row weights, saving or a penalty on the
+other. The elastic net with a ratio of 0 has the [same solution](#set-some-slopes-to-zero), but it stops at a tolerance
+instead of solving exactly. It took less than 0.2 seconds. It does not support row weights, saving or a penalty on the
 intercept.
+
+**Check the difference on new rows.** In that test the targets had a standard deviation of about 1.7. The predictions of
+the two models for the training rows differed by less than 10⁻⁶. For 320 new rows they differed by up to 4 × 10⁻⁶ with a
+penalty of 100, and up to 2 × 10⁻⁴ with 0.01. `ErrorBound` limits the root mean square difference from the exact fit on
+the training rows only.
 
 Ordinary least squares needs linearly independent columns, including the intercept. If you supply the same feature
 twice, only the sum of its two slopes is determined. Ridge can handle such a pair because the penalty favors splitting

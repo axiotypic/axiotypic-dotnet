@@ -747,11 +747,12 @@ then require extra work at higher precision. Every trial of a search for the len
 can reuse high-precision training covariances across calls with a cache budget of 64 MiB. The [guide][conditioning]
 explains the checks, and the [benchmarks][timings] show how much the first and later predictions can cost.
 
-**A prediction very close to zero can take seconds, even with ordinary noise.** The model then calculates the mean again
-at higher precision, so that even a tiny mean has accurate digits. In one test with 500 rows, such a prediction took 9.5
-seconds, and an ordinary one took 0.04 milliseconds. The next slow one took 0.3 seconds, because the model keeps the
-training covariances. It keeps all of them up to about 750 rows with one squared exponential kernel. With more rows,
-every such prediction is slow.
+**A mean close to zero can take seconds, even with ordinary noise.** This happens when large terms nearly cancel, so
+that rounding could change the leading digits of the mean. If the mean is below a threshold that depends on the query,
+the model calculates it again at higher precision. In one test with 500 rows, such a prediction took 9.5 seconds, and an
+ordinary one took 0.04 milliseconds. The next slow one took 0.3 seconds, because the model had kept the training
+covariances. A query far from every training row also has a mean near zero. Its terms are tiny themselves, so it usually
+needs no extra work.
 
 This is rare with ordinary noise and more common with little noise. For a model with 500 rows and a kernel variance of
 1, we drew random queries and counted those that took more than 0.1 seconds:
@@ -763,8 +764,10 @@ This is rare with ordinary noise and more common with little noise. For a model 
 | 0.0001 | 104 | 40,041 |
 
 You cannot turn this off. To limit the wait, [pass a cancellation token](#cancel-a-prediction) to the fitted model. The
-prediction methods of a pipeline do not take one. To pay for the first slow prediction only once, keep the fitted model
-and reuse it. The [benchmark][near-zero] has more timings.
+prediction methods of a pipeline do not take one. Reuse the fitted model, so that later predictions can reuse the
+training covariances that fit in its cache. The cache holds every pair of about 750 rows with one squared exponential
+kernel. The model evaluates the other pairs again for each slow prediction. A query that needs still higher precision
+replaces the whole cache, which can cost as much as the first. The [benchmark][near-zero] has more timings.
 
 `Fit` adds only the supplied noise variance to the diagonal. It throws `InvalidOperationException` if the
 matrix is singular to working precision, for example with a repeated row and no noise. It also rejects
