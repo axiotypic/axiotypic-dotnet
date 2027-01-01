@@ -312,6 +312,53 @@ public sealed class LikelihoodPeaksTests
     public void ThePeakFromSeveralStartsDoesNotDependOnTheOrderOfTheRows(string name)
         => AssertTheSamePeakForEachSwap(s_manyStarts[name], useSeveralStarts: true);
 
+    [Theory]
+    [MemberData(nameof(ManyStarts))]
+    public void ThePeakFromSeveralStartsDoesNotDependOnTheSignsOfThePredictors(string name)
+    {
+        // The opposite of a predictor only changes the signs of its coefficient and covariances. Try each set of predictors.
+        var example = s_manyStarts[name];
+        var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = true };
+        var expected = example.Evaluate().LogLikelihood;
+        for (var set = 1; set < 1 << example.Columns.Length; set++)
+        {
+            double[][] columns = [.. example.Columns.Select((column, j) => (set >> j & 1) == 0 ? column : [.. column.Select(x => -x)])];
+            var fit = GeneralizedLinearMixedModel.Fit((example with { Columns = columns }).Specify(), options,
+                TestContext.Current.CancellationToken).GetFitOrThrow();
+            Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+        }
+    }
+
+    [Fact]
+    public void TheBetterSignsOfAPointDoNotDependOnTheSignsOfTheColumns()
+    {
+        // Four columns of one term and two of another have correlations. The entries of their factors follow each other by rows.
+        int[] groups = [.. Enumerable.Range(0, 24).Select(i => i / 6)];
+        int[] others = [.. Enumerable.Range(0, 24).Select(i => i % 5)];
+        double[][] columns = [.. Enumerable.Range(1, 3).Select(j => groups.Select((_, i) => Math.Cos(j * i * i)).ToArray())];
+        var design = new MixedDesign(new Example(Maximum, columns[0], columns, new Term(groups, [1, 1, 2, 1, 1, 3, 1, 1, 1, 4]),
+            new Term(others, [1, 1, 2])).Specify());
+        (int Row, int Column)[] entries = [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2), (3, 3), (4, 4), (5, 4), (5, 5)];
+        Assert.Equal(entries.Length, design.ParameterCount);
+
+        // An arbitrary function of the signs. If the columns change their signs, it has the same value at the point that also changes.
+        double Evaluate(double[] point) => point.Select((entry, j) => Math.Sin(5 * j + 1) * entry).Sum();
+        foreach (var start in design.Spread().Take(10))
+        {
+            var (point, value) = design.ChooseSigns(start, Evaluate);
+            Assert.Equal(start.Select(Math.Abs), point.Select(Math.Abs));
+            Assert.Equal(Evaluate(point), value);
+            for (var signs = 0; signs < 1 << 6; signs++)
+            {
+                double[] Change(double[] original) =>
+                    [.. original.Select((entry, j) => ((signs >> entries[j].Row ^ signs >> entries[j].Column) & 1) == 0 ? entry : -entry)];
+                var changed = design.ChooseSigns(start, next => Evaluate(Change(next)));
+                Assert.Equal(point, Change(changed.Point));
+                Assert.Equal(value, changed.Value);
+            }
+        }
+    }
+
     private static void AssertTheSamePeakForEachSwap(Example example, bool useSeveralStarts)
     {
         var options = new MixedFitOptions { Method = example.Method, UseSeveralStarts = useSeveralStarts };
@@ -355,7 +402,7 @@ public sealed class LikelihoodPeaksTests
     // a column. If all covariances are zero, the intercept and the slopes are independent.
     private sealed record Term(int[] Keys, double[] Covariance)
     {
-        public int Order => Covariance.Length switch { 1 => 1, 3 => 2, _ => 3 };
+        public int Order => Covariance.Length switch { 1 => 1, 3 => 2, 6 => 3, _ => 4 };
     }
 
     private sealed record Example(MixedModelMethod Method, double[] Y, double[][] Columns, params Term[] Terms)

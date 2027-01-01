@@ -67,3 +67,36 @@ let ``Another number is not a choice for unsupported text`` (number: int) =
         )
 
     Assert.Equal(box choice, error.ActualValue)
+
+[<Fact>]
+let ``Another size keeps the other settings`` () =
+    let style =
+        TextStyle(
+            load (),
+            size = 16.,
+            FallbackFaces = ImmutableArray.Create(load ()),
+            Language = "sr",
+            Features = ImmutableArray.Create(FontFeature "tnum"),
+            UnsupportedText = UnsupportedText.Replace
+        )
+
+    let caption = style.WithSize(style.Size * 0.5)
+
+    Assert.Equal(16., style.Size)
+    Assert.Equal(8., caption.Size)
+    Assert.Same(style.Face, caption.Face)
+    Assert.Equal<FontFace>(style.FallbackFaces, caption.FallbackFaces)
+    Assert.Equal(style.Language, caption.Language)
+    Assert.Equal<FontFeature>(style.Features, caption.Features)
+    Assert.Equal(style.UnsupportedText, caption.UnsupportedText)
+    Assert.Same(style, style.WithSize 16.)
+
+[<Theory>]
+[<InlineData(0.)>]
+[<InlineData(-1.)>]
+[<InlineData(Double.NaN)>]
+[<InlineData(Double.PositiveInfinity)>]
+let ``Another size is positive and finite`` (size: float) =
+    let style = TextStyle(load (), size = 16.)
+
+    Assert.Throws<ArgumentOutOfRangeException>("size", (fun () -> style.WithSize size |> ignore)) |> ignore

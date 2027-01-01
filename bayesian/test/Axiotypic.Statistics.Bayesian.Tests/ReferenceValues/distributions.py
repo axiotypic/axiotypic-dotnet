@@ -7,6 +7,7 @@ value of its double, and stops if SciPy disagrees on a case where SciPy is accur
 
 import json
 from importlib.metadata import version
+from math import inf, nextafter
 from pathlib import Path
 
 from mpmath import exp, fabs, log, log1p, loggamma, mp, mpf, pi, psi
@@ -18,6 +19,15 @@ ROUNDINGS = 16
 LARGEST_COUNT = 2**31 - 1
 
 GAMMA = [1e-300, 1e-10, 0.001, 0.3, 0.5, 1.0, 1.4616321449683622, 2.0, 2.5, 7.25, 11.999, 12.0, 40.5, 1e5, 1e15, 1e300]
+
+
+def below(x):
+    return nextafter(x, -inf)
+
+
+def above(x):
+    return nextafter(x, inf)
+
 
 # Shapes, then the log odds.
 BETA = [
@@ -44,6 +54,28 @@ BETA_BINOMIAL = [
     (LARGEST_COUNT, LARGEST_COUNT, 1e15, 1e-3), (3, 10, 1e100, 2e100), (3, 10, 3e299, 7e299),
     (0, 1, 1e-200, 1e-200), (1, 1, 1e-200, 1e-200), (3, 10, 1e-200, 1e-200), (1, 1, 1e-20, 1e-40),
     (0, 1, 1e-20, 1e-40), (4, 9, 1e-20, 1e-40), (0, LARGEST_COUNT, 1e-300, 1e-305), (3, 10, 2.0, 1e305),
+    # A shape, the sum of the shapes, a shape plus its count, and the total, on both sides of 1/2 and of 12.
+    (3, 10, below(0.5), 2.0), (3, 10, 0.5, 2.0), (3, 10, above(0.5), 2.0), (0, 10, 2.0, below(0.5)), (0, 10, 2.0, 0.5),
+    (3, 10, 0.25, below(0.25)), (3, 10, 0.25, 0.25), (3, 10, 0.25, above(0.25)),
+    (3, 10, below(12.0), 2.0), (3, 10, 12.0, 2.0), (3, 10, above(12.0), 2.0), (3, 10, 2.0, below(12.0)),
+    (3, 10, 5.0, below(7.0)), (3, 10, 5.0, 7.0), (9, 10, 3 - 2**-50, 2.0), (9, 10, 3.0, 2.0), (1, 10, 2.0, 3 - 2**-50),
+    (1, 10, 2.0, 3.0), (3, 7, 2.0, 3 - 2**-49), (3, 7, 2.0, 3.0),
+    # Cells whose expected values are 1/2 and 3/2 times the observed ones, first for the shapes and then for the counts.
+    (2, 2, below(1.0), 1.0), (2, 2, 1.0, 1.0), (2, 2, above(1.0), 1.0),
+    (1, 2, below(8.0), 2.0), (1, 2, 8.0, 2.0), (1, 2, above(8.0), 2.0),
+    # Both sides of the limits for the vector kernels.
+    (3, 10, below(1e-100), 2.0), (3, 10, 1e-100, 2.0), (0, 10, 1e-100, 1e-100), (3, 10, 1e-100, 1e100),
+    (4, 9, 1e100, 1e-100), (3, 10, 2.0, 1e100), (3, 10, 2.0, above(1e100)),
+    (240, 800, 6.3, 15.2), (0, 800, 0.05, 9.0), (800, 800, 20.0, 0.3), (799, 800, 0.2, 24.0), (5, 800, 0.4999, 13.0),
+]  # fmt: skip
+
+# The log odds, the concentration and the derivative of the density for the shape. Below -700 the probability alone is
+# too small for a double with all its digits.
+BETA_SHAPES = [
+    (0.0, 2.5, 1.0), (1e-10, 3.0, -2.0), (-1e-10, 3.0, 0.7), (0.4, 1e-300, 1e10), (-2.0, 1e300, 1e-5),
+    (37.0, 25.0, 0.3), (-37.0, 25.0, 0.3), (-699.0, 1e5, 1e10), (-700.0, 1e5, 1e10), (below(-700.0), 1e5, 1e10),
+    (-745.0, 1e50, 1e40), (-1000.0, 1e300, 1e200), (-1400.0, 1e308, 1e305), (-3000.0, 1e308, 1e308),
+    (700.0, 25.0, 1e20), (above(700.0), 25.0, 1e20), (1000.0, 1e300, 1e-5),
 ]  # fmt: skip
 
 # Category counts and their shapes.
@@ -244,6 +276,14 @@ def beta_binomial_case(successes, trials, alpha, beta):
             for r, (o, e) in zip(reciprocals, cells[:2], strict=True)
         ],
     )
+
+
+def beta_shape_case(logit, concentration, weight):
+    """A shape k p for the log odds of p, and its derivatives for the log odds and k, both times the weight."""
+    k, w, p = mpf(concentration), mpf(weight), 1 / (1 + exp(-mpf(logit)))
+    derivatives = [w * k * p * (1 - p), w * p]
+    name = f"logit={logit!r} concentration={concentration!r} weight={weight!r}"
+    return case(name, [logit, concentration, weight], k * p, k * p, derivatives, map(fabs, derivatives))
 
 
 def dirichlet_multinomial_case(counts, shapes):
@@ -587,6 +627,7 @@ def main():
         "logGamma": [gamma_case(z) for z in GAMMA],
         "beta": [beta_case(*c) for c in BETA],
         "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
+        "betaShapes": [beta_shape_case(*c) for c in BETA_SHAPES],
         "dirichletMultinomial": [dirichlet_multinomial_case(*c) for c in DIRICHLET_MULTINOMIAL],
         "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],

@@ -26,6 +26,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `probability_priors.py` | `probability_priors.json` | [Priors set through probabilities](#priors-set-through-probabilities): beta shapes for stated quantiles, and the priors and posteriors of coefficients. [`BetaElicitationTests`](../BetaElicitationTests.cs) and [`ProbabilityPriorTests`](../ProbabilityPriorTests.cs) read them. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
+| `held_out_logit.py` | `held_out_logit.json` | [Scores of rows that a fit did not see](#scores-of-rows-that-a-fit-did-not-see) for the first of these studies, on a grid. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
@@ -194,6 +195,7 @@ uv run --locked batch_comparison.py
 uv run --locked batch_studies.py
 uv run --locked probability_priors.py
 uv run --locked prior_scales.py
+uv run --locked held_out_logit.py
 uv run --locked best_fit.py
 ```
 
@@ -300,7 +302,8 @@ stops if the two disagree. This checks that the script has the right formula.
 | --- | --- | --- |
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
-| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, up to 2,147,483,647 trials, and both sides of each change of formula |
+| `betaShapes` | A beta shape `k p` from the log odds of `p` and the concentration `k`, and its derivatives for both, times a weight | Log odds from -3000 to 1000, with both sides of ±700, and concentrations from 1e-300 to 1e308 |
 | `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
@@ -362,6 +365,7 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Beta shape and its derivatives | The size of the result |
 | Dirichlet-multinomial | `K (1 + \|L\| + ln(1 + n))` plus the sum of `\|ln α\|` over categories |
 | Dirichlet-multinomial, derivative for `α` | `K (gain + loss)` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
@@ -1072,6 +1076,21 @@ Invert the same corrected cumulative sum as above for the limits, with a monoton
 
 The script stops if a step of 0.06 or a range of ±18 moves any value by more than 1e-4, or if a standard deviation of 1
 does not give the values in `replication.csv` within 1e-4.
+
+### Scores of rows that a fit did not see
+
+`held_out_logit.py` gives the log probability of some rows of the original study, given all the other rows. It does this
+for each row and for each group, and for a model with and without the product of age and group. Each coefficient has a
+normal prior with a mean of 0 and a standard deviation of 1. It uses NumPy and SciPy and takes about 30 seconds.
+
+The score of some rows is log p(all rows) − log p(the other rows). Given the line of A, the lines of B and C are
+independent, so each of the two sums is one over the line of A. It multiplies the likelihood of A by that of B and of C,
+each averaged over the prior of its difference from A. The step is 0.04, with the intercept and the slope of A within ±8
+and those of B and C within ±16. The script stops if a step of 0.08 or a range of ±10 moves any score by more than 1e-6.
+
+The totals are −15.155 for the rows and −17.365 for the groups without the product, and −17.401 and −20.238 with it. The
+tests compare `BayesianLogitResult.Score` with these values. An estimate for a row that has no warning must be within
+0.3. The estimates for whole groups have warnings, and a refit without the group must be within 0.15.
 
 ### Check sampling separately
 
