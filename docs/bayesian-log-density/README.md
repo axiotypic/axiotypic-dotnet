@@ -3,7 +3,8 @@
 **The agreed rule says to keep the present check.** `CheckSampling()` compares R-hat and two effective sample sizes
 (ESS) with a limit for each parameter and each `Deterministic` output, but not for the log density of the draws. We
 ran 7,100 fits to see what it misses. Among the fits that pass today, a check of the log density would warn on 1 of 72
-from models that are hard to sample. The rule needed at least 8.
+from models that are hard to sample. The rule needed at least 8. Later fits show that [1 was a low
+count](#how-firm-is-1-of-72), and that the warning does not mark the less accurate fits.
 
 [The plan](Protocol.md) fixed the models, the counts and the rule before the run.
 [Issue 2136](https://github.com/axiotypic/axiotypic-dotnet/issues/2136) holds the decision.
@@ -19,7 +20,7 @@ Only fits that pass every present check count here. If a fit fails already, one 
 | Does it rarely warn on sound fits? | An upper 95% limit of at most 2%, so up to 70 of 4,264 | 3 of 4,264, upper limit 0.18% | Yes |
 
 The rule needed a yes to the third question and to one of the first two. The extra check would raise few false alarms,
-but it would also find almost nothing new.
+but it did not find enough of the hard fits that pass today.
 
 ## Hard models
 
@@ -40,6 +41,32 @@ is the weaker of the two checks here. These are the cases with a fit that passes
 The first two models have two peaks. We repeated their 31 passing fits, and in each one all four chains had settled at
 the same peak. The chains then agree with each other about the parameters and about the log density, so neither check can
 show the other peak.
+
+## How firm is 1 of 72?
+
+**It was a low count.** After the run, we fitted the eight variants in the table above to new datasets. These fits do not
+enter the rule.
+
+| Case | Datasets for each variant | Pass today | Of those, the log density warns |
+| --- | ---: | ---: | ---: |
+| heavy-tail, original | 1,000 | 155 | 52 |
+| The other seven variants | 100 | 66 | 0 |
+
+So the log density alone warns on about a third of the `heavy-tail` fits that pass, and we have not seen it do so for the
+other hard models. At these rates, a run of the planned size would give about 5 warnings among 80 passing hard fits. That
+share of 6% is above the 5% that the rule looks for, but a run of this size would usually give too few warnings to show
+it. A much larger run might have met the first part of the rule.
+
+**The warning does not mark the less accurate fits.** `heavy-tail` has six unknown values, and we calculated their exact
+distributions. We then checked the 155 passing fits with the tolerances of the plan:
+
+| Log density | Fits | Have a wrong value | Share of values that are wrong |
+| --- | ---: | ---: | ---: |
+| Warns | 52 | 50 | 33% |
+| Does not warn | 103 | 96 | 33% |
+
+Almost every passing fit of this model has a wrong value, with or without the warning. The extra check would stop 50 of
+those fits and still pass the other 96.
 
 ## Models built to favor the log density
 
@@ -82,11 +109,10 @@ Of 4,300 fits of sound models, 4,264 pass today. The log density warns on three 
 - **Another computer can give other counts.** We ran the fits on Ubuntu 24.04 on x64, with .NET SDK 11.0.101 and runtime
   11.0.1. Fits repeated there were identical. A reviewer ran `heavy-tail` on macOS on Arm64, and the log density warned
   on 6 of 14 passing fits, where our run has 1 of 9. The rule applies to the run in [fits.csv](fits.csv).
-- **Few hard fits passed.** The plan expected about 130, and we got 72. The upper 95% limit of the share with a warning
-  is 6.4%, so the true share for these models could be above 5%. The plan says that an unclear result keeps the present
-  check.
-- **Hard does not mean wrong.** We have no exact answers for the hard cases, so some of the 72 passing fits may be
-  accurate.
+- **Few hard fits passed.** The plan expected about 130, and we got 72. So the run could not tell a share of 6% from one
+  below 5%. The plan says that an unclear result keeps the present check.
+- **Hard does not mean wrong.** We have exact answers for only one of the hard cases, `heavy-tail`. Some of the other
+  passing fits may be accurate.
 - **We chose the cases, and they are small.** Most have fewer than 60 parameters. The shares describe these models, and
   not the models that people fit.
 
@@ -108,4 +134,12 @@ different counts:
 mkdir artifacts
 dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- fits 4001 100 > artifacts/log-density-fits.csv
 dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- report artifacts/log-density-fits.csv
+```
+
+These commands repeat the later fits. The first one compares `heavy-tail` with its exact answers:
+
+```shell
+dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- heavy-tail 200001 1000
+dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- fits 300001 100 two-answers two-modes exponentials-close sign-flip weak-rates > artifacts/log-density-later.csv
+dotnet run --file docs/bayesian-log-density/Study.cs -c Release -- report artifacts/log-density-later.csv
 ```

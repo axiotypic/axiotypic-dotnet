@@ -339,10 +339,11 @@ Compare the R-hat and both sample sizes with the limits for a quantity in the
 [first table](#check-convergence-and-sampling-precision).
 
 **If you need a quantity that depends on many values together, name it as a `Deterministic` output.** Examples are a
-total or a sum of squares. The default check then covers it. In [a study of 7,100 fits][log-density-study], the log
-density rarely warned when the default check passed: on 1 of 72 fits of models that are hard to sample, and on 3 of
-4,264 fits of sound models. It warned often in a model where 50 values shared a scale that had no name. With the sum of
-squares as an output, the default check gave that warning itself.
+total or a sum of squares. The default check then covers it. In [a study of the log density][log-density-study], it
+warned on 3 of 4,264 fits of sound models that passed the default check. It warned often in a model where 50 values
+shared a scale that had no name. With the sum of squares as an output, the default check gave that warning itself. It
+also warned on a third of the passing fits of a model with very long tails, but those were no less accurate than the
+others.
 
 ## Check that the chains reach the edges
 

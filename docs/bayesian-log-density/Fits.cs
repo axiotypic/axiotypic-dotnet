@@ -35,13 +35,18 @@ internal static class Fits
         return [Header, .. lines];
     }
 
+    internal static Posterior Sample(StudyCase c, int dataset) =>
+        c.Variant.Build(dataset).Sample(c.Variant.Options(new NutsOptions((ulong)(1000 + dataset)) { MaxDegreeOfParallelism = 1 }));
+
+    internal static RankDiagnostics LogDensity(Posterior fit) => ChainDiagnostics.EvaluateRanks([.. Enumerable.Range(0, fit.Chains)
+        .Select(chain => Array.ConvertAll(fit.Statistics(chain).ToArray(), draw => draw.LogDensity))]);
+
     private static string Measure(StudyCase c, int dataset)
     {
-        var fit = c.Variant.Build(dataset).Sample(c.Variant.Options(new NutsOptions((ulong)(1000 + dataset)) { MaxDegreeOfParallelism = 1 }));
+        var fit = Sample(c, dataset);
         var check = fit.CheckSampling();
         var ranks = fit.Quantities.Select(q => ChainDiagnostics.EvaluateRanks([.. q.Draws().ToArray().Chunk(fit.Draws)])).ToArray();
-        var logDensity = ChainDiagnostics.EvaluateRanks([.. Enumerable.Range(0, fit.Chains)
-            .Select(chain => Array.ConvertAll(fit.Statistics(chain).ToArray(), draw => draw.LogDensity))]);
+        var logDensity = LogDensity(fit);
         var findings = string.Join('+', check.Findings.Select(f => f.Diagnostic).Distinct().Order());
         var wrong = c.Exact is { } exact ? fit.Quantities.Where(q => q.Variable.Name == "x").Average(q => IsWrong(q.Draws().ToArray(), exact) ? 1.0 : 0) : double.NaN;
         return FormattableString.Invariant($"{c.Group},{c.Case},{c.Variant.Name},{dataset},{(check.Passed ? 1 : 0)},{findings},{Warnings(logDensity, fit.Chains)},")
@@ -51,7 +56,7 @@ internal static class Fits
     }
 
     // Like CheckSampling, this tests for success, so an undefined value warns.
-    private static string Warnings(RankDiagnostics ranks, int chains)
+    internal static string Warnings(RankDiagnostics ranks, int chains)
     {
         var limits = new SamplingCheckOptions();
         var minimum = (double)limits.MinEssPerChain * chains;
@@ -74,7 +79,7 @@ internal static class Fits
         return string.Join('+', found);
     }
 
-    private static bool IsWrong(double[] draws, Marginal exact)
+    internal static bool IsWrong(double[] draws, Marginal exact)
     {
         Array.Sort(draws);
         var place = 0.95 * (draws.Length - 1);
