@@ -41,15 +41,13 @@ public readonly struct AsciiString
     /// Initializes a new <see cref="AsciiString"/> containing a copy of the specified sequence of ASCII characters.
     /// </summary>
     /// <param name="value">The sequence of ASCII characters.</param>
-    public AsciiString(ReadOnlyMemory<AsciiChar> value)
+    public AsciiString(ReadOnlyMemory<AsciiChar> value) : this(value, StorageMode.Copy)
     {
-        _value = value.IsEmpty ? ReadOnlyMemory<AsciiChar>.Empty : value.ToArray();
     }
 
-    private AsciiString(ReadOnlyMemory<AsciiChar> value, bool noCopy)
+    private AsciiString(ReadOnlyMemory<AsciiChar> value, StorageMode mode)
     {
-        Debug.Assert(noCopy);
-        _value = value;
+        _value = mode == StorageMode.Share ? value : value.ToArray();
     }
 
     /// <summary>
@@ -62,7 +60,7 @@ public readonly struct AsciiString
     /// </summary>
     public AsciiString Slice(int start, int length)
     {
-        return new(_value.Slice(start, length), noCopy: true);
+        return new(_value.Slice(start, length), StorageMode.Share);
     }
 
     /// <summary>
@@ -212,7 +210,7 @@ public readonly struct AsciiString
 
         _ = Ascii.FromUtf16(s, ValuesMarshal.AsBytes((Span<AsciiChar>)buffer), out _);
 
-        result = new(buffer, noCopy: true);
+        result = new(buffer, StorageMode.Share);
         return true;
     }
 
@@ -274,7 +272,7 @@ public readonly struct AsciiString
 
         utf8Text.CopyTo(ValuesMarshal.AsBytes((Span<AsciiChar>)buffer));
 
-        result = new(buffer, noCopy: true);
+        result = new(buffer, StorageMode.Share);
         return true;
     }
 
@@ -382,7 +380,7 @@ public readonly struct AsciiString
     {
         var result = new AsciiChar[_value.Length];
         _ = TryFormat(ValuesMarshal.AsBytes((Span<AsciiChar>)result), out _, "L", default);
-        return new(result, noCopy: true);
+        return new(result, StorageMode.Share);
     }
 
     /// <summary>Returns a new <see cref="AsciiString"/> with all letters uppercased.</summary>
@@ -390,7 +388,7 @@ public readonly struct AsciiString
     {
         var result = new AsciiChar[_value.Length];
         _ = TryFormat(ValuesMarshal.AsBytes((Span<AsciiChar>)result), out _, "U", default);
-        return new(result, noCopy: true);
+        return new(result, StorageMode.Share);
     }
 
     /// <inheritdoc/>

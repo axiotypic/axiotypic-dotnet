@@ -533,4 +533,13 @@ public class AsciiStringTests
 
         Assert.Equal("ab", str.ToString());
     }
+
+    [Fact]
+    public void AsciiString_Slice_SharesTheMemoryOfTheString()
+    {
+        var text = AsciiString.Parse("abcdef", CultureInfo.InvariantCulture);
+
+        Assert.True(text.AsSpan().Overlaps(text.Slice(2, 3).AsSpan(), out var offset));
+        Assert.Equal(2, offset);
+    }
 }
