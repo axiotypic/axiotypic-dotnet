@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Net;
+using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Cosmos.Fluent;
 
@@ -47,6 +48,40 @@ public sealed class SdkPipelineTests
         Assert.Equal(expectedSent, gateway.SentToken);
         Assert.Equal(expectedReturned, second.Headers.Session);
         Assert.Equal(FakeGateway.OwnerId, second.Headers.GetSessionTokenOwner());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProgressThatAnotherProcessSavedIsAMinimumForTheNextRead(bool hasSeenContainer)
+    {
+        using var firstGateway = new FakeGateway { Lsn = 120 };
+        using var firstClient = FakeGateway.CreateClient(
+            FakeGateway.CreateOptions(firstGateway).AddSessionTokenMerging());
+        using var written = await ReadAsync(firstClient.GetContainer("shop", "orders"), options: null);
+        var saved = JsonSerializer.Serialize(CosmosSessionProgress.FromHeaders(written.Headers));
+
+        using var gateway = new FakeGateway { Lsn = 100 };
+        var (sent, next) = await CarryAsync(
+            gateway, JsonSerializer.Deserialize<CosmosSessionProgress>(saved), hasSeenContainer);
+
+        Assert.Equal("0:-1#120", sent);
+        Assert.Equal(new CosmosSessionProgress("0:-1#120", FakeGateway.OwnerId), next);
+    }
+
+    [Theory]
+    [InlineData("0:-1#999", ResourceIds.Old)]
+    [InlineData("0:-1#999", null)]
+    [InlineData(null, FakeGateway.OwnerId)]
+    [InlineData(null, null)]
+    public async Task ProgressThatDoesNotApplyLeavesTheRequestToTheSdksSession(string? token, string? owner)
+    {
+        using var gateway = new FakeGateway { Lsn = 100 };
+
+        var (sent, next) = await CarryAsync(gateway, new CosmosSessionProgress(token, owner), hasSeenContainer: true);
+
+        Assert.Equal("0:-1#100", sent);
+        Assert.Equal(new CosmosSessionProgress("0:-1#100", FakeGateway.OwnerId), next);
     }
 
     // The SDK copies the properties to the request, and the copy compares names exactly.
@@ -231,6 +266,24 @@ public sealed class SdkPipelineTests
                 () => ReadAsync(client.GetContainer("shop", "orders"), options));
             Assert.Equal(0, gateway.Batches);
         }
+    }
+
+    private static async Task<(string? Sent, CosmosSessionProgress Next)> CarryAsync(
+        FakeGateway gateway, CosmosSessionProgress progress, bool hasSeenContainer)
+    {
+        using var client = FakeGateway.CreateClient(FakeGateway.CreateOptions(gateway).AddSessionTokenMerging());
+        var container = client.GetContainer("shop", "orders");
+
+        if (hasSeenContainer)
+        {
+            using var first = await ReadAsync(container, options: null).ConfigureAwait(false);
+        }
+
+        var options = new ItemRequestOptions();
+        options.SetSessionProgress(progress);
+        using var response = await ReadAsync(container, options).ConfigureAwait(false);
+
+        return (gateway.SentToken, progress.Advance(response.Headers));
     }
 
     private static async Task<ResponseMessage> ReadAsync(Container container, ItemRequestOptions? options)
