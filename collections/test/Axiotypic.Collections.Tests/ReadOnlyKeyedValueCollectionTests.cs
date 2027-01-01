@@ -142,8 +142,15 @@ public class ReadOnlyKeyedValueCollectionTests
         var copiedKeys = new string[keys.Length];
         ((ICollection<string>)collection.Keys).CopyTo(copiedKeys, 0);
 
+        // Cast<int>() would return the collection itself and so use the generic enumerator.
+        var nonGeneric = new List<int>();
+        foreach (int item in (System.Collections.IEnumerable)collection)
+        {
+            nonGeneric.Add(item);
+        }
+
         Assert.Equal(s_unordered, collection.AsEnumerable());
-        Assert.Equal(s_unordered, ((System.Collections.IEnumerable)collection).Cast<int>());
+        Assert.Equal(s_unordered, nonGeneric);
         Assert.Equal([0, .. s_unordered, 0], copiedValues);
         Assert.Equal(keys, collection.Keys);
         Assert.Equal(keys, copiedKeys);
