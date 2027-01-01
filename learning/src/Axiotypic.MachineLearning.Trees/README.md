@@ -814,6 +814,67 @@ let after = correction.PredictProbabilities(column (heldOut.Model.PredictLogOdds
 - **Score the result on other rows.** The held-out predictions were used to fit the correction, so they no longer give a
   fair score.
 
+### Predict several classes
+
+These trees know only two labels. For more classes, `Classifiers.OneVersusRest` fits them
+[once for each class][one-versus-rest] and combines the probabilities.
+
+Here the outcome is "low" for the rows 1 to 20, "middle" up to 40 and "high" up to 60. Every sixth row goes against this
+pattern and has the next class instead. A single slope cannot single out the middle, but a tree can split twice.
+
+```csharp
+using Axiotypic.MachineLearning;
+
+string[] names = ["low", "middle", "high"];
+var bands = new ClassLabels(names);
+var position = Tensor.Create(Enumerable.Range(1, 60).Select(i => (double)i).ToArray(), [60, 1]);
+string[] observed = Enumerable.Range(1, 60).Select(i => names[((i - 1) / 20 + (i % 6 == 0 ? 1 : 0)) % 3]).ToArray();
+
+var threeLeaves = TreeRegressors.RegressionTree(maxLeaves: 3, minRowsPerLeaf: 5);
+var bandPlan = Classifiers.OneVersusRest(bands, TreeClassifiers.BoostedTrees(trees: 20, tree: threeLeaves));
+var bandModel = bandPlan.Fit(position, observed);
+var places = Tensor.Create<double>([10, 30], [2, 1]);
+var bandChances = bandModel.PredictProbabilities(places); // 0.775, 0.181, 0.044 and 0.065, 0.748, 0.187
+string[] likeliest = bandModel.PredictLabels(places);     // "low" and "middle"
+
+var measures = new ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy);
+var check = Validation.CrossValidate(measures, bandPlan, position, observed, Splits.StratifiedKFold(5, observed),
+    new FitOptions { Seed = 1 });
+double heldOutLoss = check.PooledScore;                      // 0.635
+double heldOutAccuracy = check.Metrics[1].PooledScore.Value; // 0.8
+```
+
+```fsharp
+open Axiotypic.MachineLearning
+
+let names = [| "low"; "middle"; "high" |]
+let bands = ClassLabels names
+let position = Tensor.Create([| 1. .. 60. |], ReadOnlySpan<nativeint>([| 60n; 1n |]))
+let observed = [| for i in 1..60 -> names[((i - 1) / 20 + (if i % 6 = 0 then 1 else 0)) % 3] |]
+
+let threeLeaves = TreeRegressors.RegressionTree(maxLeaves = 3, minRowsPerLeaf = 5)
+let bandPlan = Classifiers.OneVersusRest(bands, TreeClassifiers.BoostedTrees(trees = 20, tree = threeLeaves))
+let bandModel = bandPlan.Fit(position, observed)
+let places = Tensor.Create([| 10.; 30. |], ReadOnlySpan<nativeint>([| 2n; 1n |]))
+let bandChances = bandModel.PredictProbabilities places // 0.775, 0.181, 0.044 and 0.065, 0.748, 0.187
+let likeliest = bandModel.PredictLabels places          // "low" and "middle"
+
+let measures = ValidationScores(ValidationScore.LogLoss, ValidationScore.MulticlassAccuracy)
+let check =
+    Validation.CrossValidate(
+        measures, bandPlan, position, observed, Splits.StratifiedKFold(5, observed), FitOptions(Seed = 1UL))
+let heldOutLoss = check.PooledScore                      // 0.635
+let heldOutAccuracy = check.Metrics[1].PooledScore.Value // 0.8
+```
+
+On the same folds, logistic regression for several classes has a loss of 0.844 and an accuracy of 0.75. The share of
+each class has 1.100 and 0.35. This data set was made to suit trees, so the comparison says nothing about your data.
+
+Missing features, samples of rows and columns, and row weights work as for two labels. A plan that stops early works too.
+The model of each class then chooses its own number of trees.
+
+[one-versus-rest]: ../Axiotypic.MachineLearning/README.md#use-a-classifier-for-two-labels
+
 ## Explain a prediction with TreeSHAP
 
 [Run the TreeShap sample](../../samples/TreeShap/README.md) to check both contributions against the reference mean.

@@ -74,7 +74,7 @@ public readonly partial struct AlphaNumericCode
     /// </exception>
     public AlphaNumericCode(AsciiString code)
     {
-        this = ValueExtensions.Create<AlphaNumericCode, AsciiString>(code, nameof(code));
+        this = ValueFactory.Create<AlphaNumericCode, AsciiString>(code, nameof(code));
     }
 
     /// <summary>

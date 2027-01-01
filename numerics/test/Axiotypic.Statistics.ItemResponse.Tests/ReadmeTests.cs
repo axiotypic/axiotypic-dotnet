@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.DataFrames;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -112,6 +113,62 @@ public sealed class ReadmeTests
         Assert.Equal("milk: a gap of 0.026, with a p-value of 0.13", checks["milk"].ToString());
         Assert.Contains("about 0.4 fall below 0.05 by chance.", checks.ToString(), StringComparison.Ordinal);
         Assert.Equal("below -1.5: 134 people, 0.22 said yes, and the model expects 0.10", checks["think"].Levels[0].ToString());
+    }
+
+    [Fact]
+    public void TheCheckOfThePairsMatches()
+    {
+        var rows = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token).ToDataFrame();
+        var asked = rows.Column<string>("item");
+        var ticks = rows.Column<int>("answer").ToArray();
+        var copied = ticks.Select((tick, row) => asked[row] == "dog" && row / s_words.Length % 4 == 0 ? ticks[row - 1] : tick);
+        var lists = ItemResponses.Create(rows.Column<string>("person"), asked, Series.Create([.. copied]));
+
+        var listFit = ItemResponseModel.Fit(lists, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var pairs = listFit.CheckPairs(lists, cancellationToken: Token);
+        var tested = pairs.Where(pair => !double.IsNaN(pair.PValue)).ToArray();
+        var adjusted = PValueAdjustment.BenjaminiHochberg([.. tested.Select(pair => pair.PValue)]);
+
+        Assert.Equal(
+        [
+            "ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09 (2.9E-08 after the adjustment)",
+            "ball and milk: an extra correlation of -0.12, with a p-value of 0.00065 (0.009 after the adjustment)",
+        ], tested.Zip(adjusted).Where(pair => pair.Second < 0.05)
+            .Select(pair => string.Create(CultureInfo.InvariantCulture, $"{pair.First} ({pair.Second:G2} after the adjustment)")));
+        Assert.Equal(28, pairs.TestedCount);
+
+        // Without one of the two words that are alike, the other pair no longer stands out.
+        var fewer = new AnswerRows().Add(lists, (_, item) => lists.Items[item] != "dog").ToResponses();
+        var again = ItemResponseModel.Fit(fewer, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow()
+            .CheckPairs(fewer, cancellationToken: Token);
+        Assert.Equal("ball and milk: an extra correlation of -0.07, with a p-value of 0.044", again.MinBy(pair => pair.PValue)!.ToString());
+        Assert.Equal(21, again.TestedCount);
+    }
+
+    [Fact]
+    public void TheCheckOfAbilityMatches()
+    {
+        var twoAges = AbilityPrior.Mixture(weights: [0.3, 0.7], means: [1.4, -0.6], standardDeviations: [0.4, 0.4]);
+        var mixed = s_bank.WithPrior(twoAges).Simulate(people: 2_000, seed: 42, cancellationToken: Token);
+
+        var normalFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var bentFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter, AbilityShape.Estimated, cancellationToken: Token)
+            .GetFitOrThrow();
+
+        Assert.Equal("""
+            Ability       Assumed share  Estimated share
+            ------------  -------------  ---------------
+            below -1.5            0.067             0.01
+            -1.5 to -0.5          0.242            0.411
+            -0.5 to 0.5           0.383            0.273
+            0.5 to 1.5            0.242            0.192
+            above 1.5             0.067            0.115
+
+            2000 people. The gap is 0.152. The p-value is 9.9E-15.
+            """.ReplaceLineEndings(),
+            normalFit.CheckAbility(mixed, cancellationToken: Token).ToString().ReplaceLineEndings().TrimEnd());
+        Assert.Equal(5, normalFit.CheckItems(mixed, cancellationToken: Token).Count(check => check.PValue < 0.05));
+        Assert.Equal(1, bentFit.CheckItems(mixed, cancellationToken: Token).Count(check => check.PValue < 0.05));
     }
 
     [Fact]

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics;
 
 /// <summary>The share of simulated studies that met a goal, with an interval for its random error.</summary>
@@ -8,7 +10,7 @@ namespace Axiotypic.Statistics;
 /// A simulation runs a limited number of studies, so its rate differs a little from the rate of the plan itself. The interval
 /// from <see cref="Lower"/> to <see cref="Upper"/> says by how much it could differ.
 /// </remarks>
-public readonly record struct SimulatedRate
+public readonly record struct SimulatedRate : IContentSource
 {
     internal SimulatedRate(int met, int missing, int studies, double level)
     {
@@ -22,7 +24,9 @@ public readonly record struct SimulatedRate
     /// <summary>Gets the number of studies that met the goal.</summary>
     public int Met { get; }
 
-    /// <summary>Gets the number of studies without a result, because they failed or the run was canceled.</summary>
+    /// <summary>
+    /// Gets the number of studies that could have met the goal but have no result, because they failed or the run was canceled.
+    /// </summary>
     public int Missing { get; }
 
     /// <summary>Gets the number of studies that the rate is about, with the missing ones.</summary>
@@ -55,4 +59,30 @@ public readonly record struct SimulatedRate
     /// <summary>Gets the upper end of the interval.</summary>
     /// <remarks><inheritdoc cref="Lower" path="/remarks"/></remarks>
     public double Upper { get; }
+
+    /// <summary>Describes the rate and its interval in percent, such as <c>62.5% (55.6 to 68.9)</c>.</summary>
+    /// <param name="options">The culture of the numbers.</param>
+    /// <returns>One line of text, which fits in the cell of a table.</returns>
+    /// <remarks>
+    /// <para>
+    /// If studies are missing, the text gives <see cref="LowestRate"/> and <see cref="HighestRate"/> instead of one rate, such as
+    /// <c>62.0-62.5% (55.1 to 68.9)</c>. If there are no studies, it is a hyphen.
+    /// </para>
+    /// <para>
+    /// Every number has one decimal. The text does not give <see cref="Level"/>, <see cref="Studies"/> or <see cref="Missing"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var (lowest, highest, lower, upper) = (100 * LowestRate, 100 * HighestRate, 100 * Lower, 100 * Upper);
+        return RichContent.Create(new ParagraphBlock(Studies == 0 ? "-"
+            : Missing == 0 ? options.Text($"{lowest:F1}% ({lower:F1} to {upper:F1})")
+            : options.Text($"{lowest:F1}-{highest:F1}% ({lower:F1} to {upper:F1})")));
+    }
+
+    /// <summary>Writes the text from <see cref="ToContent"/> in the invariant culture.</summary>
+    /// <returns>One line of text, such as <c>62.5% (55.6 to 68.9)</c>, without a line break at the end.</returns>
+    public override string ToString() => TextContentWriter.Render(this).TrimEnd('\n');
 }

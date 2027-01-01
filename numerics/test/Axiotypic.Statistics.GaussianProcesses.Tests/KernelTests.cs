@@ -901,17 +901,27 @@ public sealed class KernelTests
     }
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(1, false)]
-    [InlineData(3, true)]
-    [InlineData(3, false)]
-    [InlineData(8, true)]
-    [InlineData(8, false)]
-    [InlineData(9, true)]
-    [InlineData(9, false)]
-    [InlineData(20, true)]
-    [InlineData(20, false)]
-    public void ADistanceKernelGivesAPairTheSameBitsAloneAndInAMatrix(int width, bool squared)
+    [InlineData(1, GaussianProcessKernel.SquaredExponential)]
+    [InlineData(1, GaussianProcessKernel.Exponential)]
+    [InlineData(1, GaussianProcessKernel.Matern32)]
+    [InlineData(1, GaussianProcessKernel.Matern52)]
+    [InlineData(3, GaussianProcessKernel.SquaredExponential)]
+    [InlineData(3, GaussianProcessKernel.Exponential)]
+    [InlineData(3, GaussianProcessKernel.Matern32)]
+    [InlineData(3, GaussianProcessKernel.Matern52)]
+    [InlineData(8, GaussianProcessKernel.SquaredExponential)]
+    [InlineData(8, GaussianProcessKernel.Exponential)]
+    [InlineData(8, GaussianProcessKernel.Matern32)]
+    [InlineData(8, GaussianProcessKernel.Matern52)]
+    [InlineData(9, GaussianProcessKernel.SquaredExponential)]
+    [InlineData(9, GaussianProcessKernel.Exponential)]
+    [InlineData(9, GaussianProcessKernel.Matern32)]
+    [InlineData(9, GaussianProcessKernel.Matern52)]
+    [InlineData(20, GaussianProcessKernel.SquaredExponential)]
+    [InlineData(20, GaussianProcessKernel.Exponential)]
+    [InlineData(20, GaussianProcessKernel.Matern32)]
+    [InlineData(20, GaussianProcessKernel.Matern52)]
+    public void ADistanceKernelGivesAPairTheSameBitsAloneAndInAMatrix(int width, GaussianProcessKernel family)
     {
         // No vector holds eleven rows exactly, so each matrix has rows of both kinds.
         const int rows = 11;
@@ -924,7 +934,7 @@ public sealed class KernelTests
 
         var x = new ReadOnlyTensorSpan<double>(values, [rows, width]);
         var columns = new ReadOnlyTensorSpan<double>(transposed, [rows, width], width == 1 ? [1, 0] : [1, rows]);
-        var kernel = squared ? Kernels.SquaredExponential(1.3, 0.7) : Kernels.Exponential(1.3, 0.7);
+        var kernel = new DistanceKernel(1.3, 0.7, family);
         var symmetric = new double[rows * rows];
         var cross = new double[rows * rows];
         var copied = new double[rows * rows];
@@ -952,7 +962,7 @@ public sealed class KernelTests
     {
         const int rows = 19;
         var values = RandomRows(rows, width);
-        var kernel = new DistanceKernel(1, 0.7, squared: true);
+        var kernel = new DistanceKernel(1, 0.7, GaussianProcessKernel.SquaredExponential);
         Check<Vector128<double>, Lanes128>(18);
         Check<Vector256<double>, Lanes256>(16);
         Check<Vector512<double>, Lanes512>(16);

@@ -20,34 +20,19 @@ public sealed class ItemCheckTests
 
     private static readonly JsonElement s_checks = ReferenceFile.Load("checks.json").GetProperty("cases");
     private static readonly JsonElement s_gaps = ReferenceFile.Load("gaps.json").GetProperty("cases");
-    private static readonly JsonElement s_sets = ReferenceFile.Load("fits.json").GetProperty("sets");
-    private static readonly JsonElement s_groups = ReferenceFile.Load("groups.json");
-    private static readonly JsonElement s_shape = ReferenceFile.Load("shape.json");
 
-    private static readonly string[] s_names = ["four items", "answers missing", "groups", "shape", "two lengths"];
     private static readonly ItemBank s_bank = ItemFitTests.MakeBank(12);
     private static readonly ItemResponses s_responses = s_bank.Simulate(600, seed: 20);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    public static TheoryData<string, ItemModel> Cases =>
-    [
-        .. from name in s_names
-           from model in Enum.GetValues<ItemModel>()
-           select new TheoryDataRow<string, ItemModel>(name, model),
-    ];
-
     [Theory]
-    [MemberData(nameof(Cases))]
+    [MemberData(nameof(CheckCases.All), MemberType = typeof(CheckCases))]
     public void TheChecksMatchSciPy(string name, ItemModel model)
     {
-        var expected = s_checks.EnumerateArray().Single(check => check.GetProperty("name").GetString() == name &&
-            check.GetProperty("model").GetString() == (model == ItemModel.Rasch ? "rasch" : "twoParameter"));
-        var (responses, groups) = Read(name);
-        var fit = groups is not null
-            ? ItemResponseModel.Fit(responses, model, groups, cancellationToken: Token).GetFitOrThrow()
-            : ItemResponseModel.Fit(responses, model, name is "shape" or "two lengths" ? AbilityShape.Estimated : AbilityShape.Normal,
-                cancellationToken: Token).GetFitOrThrow();
+        var expected = CheckCases.Find(s_checks, name, model);
+        var (responses, groups) = CheckCases.Read(name);
+        var fit = CheckCases.Fit(name, model);
 
         var checks = fit.CheckItems(responses, groups, cancellationToken: Token);
 
@@ -73,7 +58,7 @@ public sealed class ItemCheckTests
     [InlineData(ItemModel.TwoParameter, "twoParameter")]
     public void TheGapsMatchMirt(ItemModel model, string name)
     {
-        var (responses, _) = Read("shape");
+        var (responses, _) = CheckCases.Read("shape");
         var fit = Fit(responses, model);
 
         var checks = fit.CheckItems(responses, cancellationToken: Token);
@@ -347,7 +332,7 @@ public sealed class ItemCheckTests
     [Fact]
     public void TheGroupsMustBeTheOnesThatWereFitted()
     {
-        var (responses, groups) = Read("groups");
+        var (responses, groups) = CheckCases.Read("groups");
         var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, groups!, cancellationToken: Token).GetFitOrThrow();
         var moved = new Dictionary<string, string>(groups!);
         var older = moved.First(entry => entry.Value == "older").Key;
@@ -382,7 +367,7 @@ public sealed class ItemCheckTests
         double[] slopes = [40, 2, 2, 2, 2, 2, 2];
         double[] difficulties = [-2, 0, 0, 0, 0, 0, 0];
         string[] rows = ["0111111", "1010101"];
-        var answers = Weigh(rows, slopes, difficulties);
+        var answers = CheckCases.Weigh(rows, slopes, difficulties);
 
         var pass = new ItemCurveSearch(answers).Start(0);
         var withoutFarNodes = new ItemCurveSearch(answers, largestEnd: 1).Start(0);
@@ -458,7 +443,7 @@ public sealed class ItemCheckTests
     [Fact]
     public void AnItemThatTooFewPeopleAnsweredHasNoGap()
     {
-        var search = new ItemCurveSearch(Weigh(["011", "101"], [1, 1, 1], [0, 0, 0]));
+        var search = new ItemCurveSearch(CheckCases.Weigh(["011", "101"], [1, 1, 1], [0, 0, 0]));
 
         Assert.False(search.Improve(search.Start(0)));
     }
@@ -524,49 +509,9 @@ public sealed class ItemCheckTests
         }
     }
 
-    /// <summary>Weighs the abilities of a few people for items with known values.</summary>
-    private static FittedAnswers Weigh(string[] rows, double[] slopes, double[] difficulties)
-    {
-        var responses = AnswerRows.Read(rows).ToResponses();
-        var items = responses.Items.Select((name, item) => new FittedItem(name, slopes[item], difficulties[item], 0, 0,
-            rows.Length, rows.Count(row => row[item] == '1')));
-
-        // The check compares the likelihood with that of the fit, so work it out first.
-        var data = FitData.Create(responses, [.. Enumerable.Range(0, slopes.Length)], Token);
-        var likelihood = new MarginalLikelihood(data, 480, MarginalLikelihood.Range, workers: 1);
-        var logLikelihood = likelihood.Evaluate(new ItemValues(slopes, [.. slopes.Zip(difficulties, (slope, place) => -slope * place)]),
-            NormalCurves.Create(data), Token);
-        var fit = new ItemFit(ItemModel.TwoParameter, AbilityShape.Normal, [.. items], [], [], AbilityPrior.StandardNormal, logLikelihood,
-            rows.Length, likelihood.NodeCount, 1);
-        return FittedAnswers.Create(fit, responses, groups: null, workers: 1, Token);
-    }
-
     private static ItemFit Fit(ItemResponses responses, ItemModel model) =>
         ItemResponseModel.Fit(responses, model, cancellationToken: Token).GetFitOrThrow();
 
     private static (string, double, double, string) Describe(ItemCheck check) =>
         (check.Name, check.Gap, check.PValue, string.Join("; ", check.Levels));
-
-    private static (ItemResponses Responses, Dictionary<string, string>? Groups) Read(string name)
-    {
-        if (name == "two lengths")
-        {
-            // Every second person did not answer three of the ten items.
-            var all = Read("shape").Responses;
-            return (new AnswerRows().Add(all, (person, item) => person % 2 == 0 || item % 3 != 1).ToResponses(), null);
-        }
-
-        if (name is "groups" or "shape")
-        {
-            var source = name == "groups" ? s_groups : s_shape;
-            var responses = AnswerRows.Read(source.GetProperty("answers").EnumerateArray().Select(row => row.GetString()!)).ToResponses();
-            return (responses, name == "shape" ? null : s_groups.GetProperty("groups").EnumerateArray().Index()
-                .ToDictionary(row => $"person {row.Index}", row => row.Item.GetInt32() == 0 ? "younger" : "older"));
-        }
-
-        var set = ReferenceFile.Find(s_sets, name);
-        var people = set.GetProperty("people").EnumerateArray().Select(count => count.GetInt32());
-        var answers = set.GetProperty("answers").EnumerateArray().Select(row => row.GetString()!);
-        return (AnswerRows.Read(people.Zip(answers).SelectMany(row => Enumerable.Repeat(row.Second, row.First))).ToResponses(), null);
-    }
 }

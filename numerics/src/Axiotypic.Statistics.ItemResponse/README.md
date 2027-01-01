@@ -387,11 +387,166 @@ below -1.5: 134 people, 0.22 said yes, and the model expects 0.10
   shared items, with both models. In tests of 3 and 4 items it was 4.4% to 5.5%.
 - **A check can miss a problem.** If one person in five guessed one of 20 items, the check found it in 42% of the sets of
   500 people, and in 95% of the sets of 2,000.
-- **If many items fail, look at ability first.** A normal curve for abilities that are far from normal makes good items
-  look bad. We simulated 1,500 people with exponential ability and 20 good items. The check flagged 85% of the items
-  after a normal fit, and 15% after a fit with an [estimated shape](#check-the-result-with-another-shape-of-ability).
+- **If many items fail, [look at ability](#look-at-the-shape-of-ability) first.** A normal curve for abilities that are
+  far from normal makes good items look bad. We simulated 1,500 people with exponential ability and 20 good items. The
+  check flagged 85% of the items after a normal fit, and 15% after a fit with an [estimated
+  shape](#check-the-result-with-another-shape-of-ability).
 
 The library removes no items. Before you drop one, read the question and look at who answered it.
+
+### Look for items that are alike
+
+The model says that two answers of a person have nothing in common except the ability of that person. Two questions about
+one picture break that rule, and so do two words that mean almost the same. The score then counts the same evidence
+twice, and its error is too small. `CheckPairs` checks every pair of items.
+
+In this example, one parent in four gives "dog" the answer to the word before it, which is "ball":
+
+```csharp
+using Axiotypic.Statistics;
+
+var table = bank.Simulate(people: 1_000, seed: 42).ToDataFrame();
+var listed = table.Column<string>("item");
+int[] ticks = [.. table.Column<int>("answer")];
+var copied = ticks.Select((tick, row) => listed[row] == "dog" && row / words.Length % 4 == 0 ? ticks[row - 1] : tick);
+var lists = ItemResponses.Create(table.Column<string>("person"), listed, Series.Create([.. copied]));
+
+var listFit = ItemResponseModel.Fit(lists, ItemModel.TwoParameter).GetFitOrThrow();
+var pairs = listFit.CheckPairs(lists);
+Console.WriteLine(pairs.TestedCount);  // 28
+
+// Allow for the number of pairs. A pair without a p-value was not tested, so leave it out.
+ItemPairCheck[] tested = [.. pairs.Where(pair => !double.IsNaN(pair.PValue))];
+var adjusted = PValueAdjustment.BenjaminiHochberg([.. tested.Select(pair => pair.PValue)]);
+foreach (var (pair, value) in tested.Zip(adjusted).Where(pair => pair.Second < 0.05))
+{
+    Console.WriteLine($"{pair} ({value:G2} after the adjustment)");
+}
+```
+
+```fsharp
+let showAlike (fit: ItemFit) (answers: ItemResponses) =
+    for pair in fit.CheckPairs answers do
+        if pair.PValue < 0.001 then
+            printfn "%O" pair
+```
+
+```text
+28
+ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09 (2.9E-08 after the adjustment)
+ball and milk: an extra correlation of -0.12, with a p-value of 0.00065 (0.009 after the adjustment)
+```
+
+- **The extra correlation says how alike the answers are among people of equal ability.** The model expects 0. If one
+  answer repeats the other for three people in ten, it is about 0.3. A negative value means that a yes to one item goes
+  with a no to the other.
+- **A search of many pairs finds some by chance.** A test of 20 items has 190 pairs, and about 10 of them have a p-value
+  below 0.05 if the model is right. A test of 680 items has 230,860 pairs, and about 11,500 do. So adjust the p-values,
+  as the example does, or look only at the pairs with a large correlation.
+- **One pair that is alike makes other pairs look less alike.** The copied answers make the curves of "ball" and "dog"
+  too steep, so "ball" and "milk" seem to go together too little. After a fit without "dog", their correlation is −0.07
+  with a p-value of 0.044. That is the smallest of 21 p-values, so it can be chance. Start with the pair that has the
+  smallest p-value, leave out one of its items, and fit and check again.
+- **The p-values work if people answered different items.** We simulated 1,000 sets of 20 items for 500 people, and
+  1,000 sets of two forms with 1,000 people. The model was right. Of the pairs, 5.0% had a p-value below 0.05, and 0.1%
+  had one below 0.001. The share below 0.05 of a single pair went from 2.8% to 7.4%.
+- **They are less exact if earlier answers choose the later items.** The check does not know that rule. In two simulated
+  tests of this kind, 4% and 5% of the pairs had a p-value below 0.05, but the share of a single pair went from 0% to
+  14%. Trust the average, and look twice at a pair with an item that helped to choose the others. The correlation stays
+  near 0 for a right model. If everyone with both items gave the same answer to one of them, the pair has no p-value and
+  no correlation. This happens if only the people who said yes to the first item got the second.
+- **A pair can have no p-value.** Two answers have four combinations. If the model expects fewer than two people with
+  one of them, the p-value and the correlation are NaN. This is common for two very easy items, and for items of forms
+  that few people both answered. It also happens if people gave more than 64 answers that together say little about their
+  ability.
+- **A short test can have p-values without correlations.** In a two-parameter fit to a few items, steeper curves can
+  explain the likeness away. The correlation would then be too small, so it is NaN. In simulations of the two-parameter
+  model this happened to 66% of the pairs with 4 items, to 31% with 5 items and to none with 8. It also happens in a long
+  test if each person answers only a few of the items. We simulated 12 items with 4 answers from each person, where one
+  item repeated another for three people in ten. For two such pairs, 7 and 39 of 40 sets had no correlation. The average
+  of the others was 8% and 14% too small.
+- **A check can miss a problem.** In a test of 20 items and 500 people, the check found a pair where one answer repeated
+  the other for two people in ten in 97% of 200 sets. For one person in ten it was 57%. These shares use p-values
+  below 0.05 for one pair, without an adjustment.
+- **A large correlation is rough.** If one of 12 items repeated another for six people in ten, the average estimate was
+  0.69 and the truth 0.63.
+
+If two items are alike, keep one of them, or join them into one item with your own rule. The library does neither.
+
+### Look at the shape of ability
+
+The fit assumes that ability follows a normal curve. Two populations that are far apart break that rule, such as children
+who have and have not started school. A wrong curve changes how often each total score comes up. It also makes good items
+look bad. `CheckAbility` asks whether the normal curve is right. Like the other checks, it needs the answers that you
+fitted, and the groups if the fit has them.
+
+In this example, three children in ten come from a population with a higher ability:
+
+```csharp
+var twoAges = AbilityPrior.Mixture(weights: [0.3, 0.7], means: [1.4, -0.6], standardDeviations: [0.4, 0.4]);
+var mixed = bank.WithPrior(twoAges).Simulate(people: 2_000, seed: 42);
+
+var normalFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter).GetFitOrThrow();
+Console.WriteLine(normalFit.CheckAbility(mixed));
+Console.WriteLine(normalFit.CheckItems(mixed).Count(check => check.PValue < 0.05));  // 5
+
+var bentFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter, AbilityShape.Estimated).GetFitOrThrow();
+Console.WriteLine(bentFit.CheckItems(mixed).Count(check => check.PValue < 0.05));    // 1
+```
+
+```fsharp
+let showWrongCurves (fit: ItemFit) (answers: ItemResponses) =
+    for check in fit.CheckAbility answers do
+        if check.PValue < 0.05 then
+            printfn "%O" check
+```
+
+```text
+Ability       Assumed share  Estimated share
+------------  -------------  ---------------
+below -1.5            0.067             0.01
+-1.5 to -0.5          0.242            0.411
+-0.5 to 0.5           0.383            0.273
+0.5 to 1.5            0.242            0.192
+above 1.5             0.067            0.115
+
+2000 people. The gap is 0.152. The p-value is 9.9E-15.
+```
+
+With the normal curve, five of the eight good items look bad. With an estimated shape, one does.
+
+- **The gap says how wrong the curve is.** Take any ability, and compare the share of people below it under the normal
+  curve with the share that the answers suggest. The gap is the largest difference. Here it is 0.15, and in the
+  population that we simulated it is 0.17.
+- **The ranges say where the curve is wrong.** They are in standard deviations from the mean. Here almost nobody is far
+  below the mean, and more people than expected are far above it.
+- **The p-value says whether it can be chance.** Read both numbers, because chance alone gives a gap too. In sets of 500
+  people with normal ability and 20 items, the average gap was about 0.025. With 1,000 people and 8 items it was 0.04.
+- **The gap is an estimate.** It comes from a second fit with an [estimated
+  shape](#check-the-result-with-another-shape-of-ability), and two bends cannot follow every curve. We simulated 500
+  people and 20 items. For two populations the average was 0.085 and the truth 0.081. For exponential ability it was
+  0.124 and the truth 0.159. In a test of 8 items, small gaps come out too large: 0.055 on average for a truth of 0.034.
+- **The gap can be NaN.** This happens if the answers do not settle the second fit. It is common if the normal curve is
+  right. Of the sets with normal ability above, a third had no gap with 20 items, and about 60% had none with 8. There is
+  still a p-value.
+- **The p-value works if people answered different items.** We simulated 1,000 sets of 20 items for 500 people, and
+  1,000 sets of two forms with 1,000 people. Ability was normal. With both models, 4.4% to 5.5% of the sets had a
+  p-value below 0.05. In tests of 4, 5 and 8 items it was 4.0% to 5.8%, and for groups of 500 people it was 4.2% to
+  6.3%. For a group of only 40 people it was 5.4% with the Rasch model and 6.5% with the two-parameter model.
+- **It is less exact if earlier answers choose the later items.** The check does not know that rule. In 2,000 simulated
+  sets of such a test, 7.3% had a p-value below 0.05 with the Rasch model, and 3.4% with the two-parameter model.
+- **A check can miss a problem.** We simulated 500 people with 20 items, where three people in ten came from a higher
+  population. If the two were 3 standard deviations apart, 99% of the sets had a p-value below 0.05. If they were 2
+  apart, about a third did.
+- **A faulty item can set it off.** If one person in five guessed one of 20 items, about 11% of the sets of 2,000 people
+  had a p-value below 0.05. So look at the items too. If one or two stand out, start with them. If many do, start with
+  ability.
+- **With groups, each group has a check.** The answer then is a table with a row for each group, and `Levels` holds the
+  ranges. The gap of a group comes from a fit to the people of that group alone.
+
+If the curve is wrong, fit again with `AbilityShape.Estimated`. If you know who belongs to which population, [name the
+groups](#name-the-groups-if-age-chose-the-items) instead. A fit that already estimated the shape assumed no normal curve,
+so `CheckAbility` throws for it.
 
 ## Save the items
 
@@ -522,6 +677,10 @@ A fit to 7,633 people and 680 items took 2.9 seconds on four threads of a cloud 
 details. A fit works with a square table that has two rows for each item, so its memory grows with the square of the
 number of items. A two-parameter fit can hold 23,170 items and a Rasch fit 46,339. Pass a `CancellationToken` to stop a
 long fit.
+
+`CheckPairs` took about 30 seconds for the 230,860 pairs of those 680 items on four threads, and about 95 seconds on
+one. A [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md)
+gives the details.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.
