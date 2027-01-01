@@ -119,30 +119,82 @@ public sealed class PopulationEstimateTests
         Assert.Equal(10 * Math.Sqrt(0.2), result.StandardError, 1e-9);
     }
 
+    // The ordinary sum gives the error for the first two distances, and the exact sum gives it for the others.
+    public static MatrixTheoryData<double, int[], PopulationPrediction> SplitCells => new(
+        [1e3, 1e6, 1e9, 1e14, 1e16, 1e18, 1e20, 1e100, 1e308], [[20], [19, 1], [13, 7], [3, 17], [6, 7, 7]],
+        Enum.GetValues<PopulationPrediction>());
+
     [Theory]
-    [InlineData(20)]
-    [InlineData(19, 1)]
-    [InlineData(13, 7)]
-    [InlineData(3, 17)]
-    [InlineData(6, 7, 7)]
-    public void SplittingACellDoesNotChangeTheStandardError(params int[] trials)
+    [MemberData(nameof(SplitCells))]
+    public void SplittingACellDoesNotChangeTheStandardError(double far, int[] split, PopulationPrediction prediction)
     {
         // Each row determines one coefficient. The slope of t is zero, so every cell has a rate of 0.8, and the derivatives
         // for t cancel. That leaves 40 trials at a rate with a variance of 0.16 / 10.
+        var unit = far > 1e150 ? 1e200 : 1; // A plan refuses a cell more than about 1e154 times outside the data.
         DataFrame frame =
         [
             Series.Create(["a", "b"], name: "cell"),
-            Series.Create([1e200, 0d], name: "t"),
+            Series.Create([unit, 0d], name: "t"),
             Series.Create([0d, 1d], name: "z"),
             Series.Create([5, 8], name: "successes"),
             Series.Create([10, 10], name: "trials"),
         ];
         var result = Estimate(Formula.Continuous<double>("t") + Formula.Continuous<double>("z"), frame, ["t", "z"],
-            [Cell(1e308, 20), .. trials.Select(count => Cell(-1e308, count))]);
-        Assert.Equal(32, result.Estimate, 1e-7);
-        Assert.Equal(40 * Math.Sqrt(0.016), result.StandardError, 1e-7);
+            [Cell(far, 20), .. split.Select(count => Cell(-far, count))], prediction);
+        var trials = prediction == PopulationPrediction.ExpectedSuccesses ? 40 : 1;
+        Assert.Equal(0.8 * trials, result.Estimate, 1e-9 * trials);
+        Assert.Equal(Math.Sqrt(0.016) * trials, result.StandardError, 1e-9 * trials);
 
         static PopulationCell Cell(double t, int count) => new(Profile.Empty.With("t", t).With("z", 1d), count);
+    }
+
+    [Fact]
+    public void TheRoundingErrorsOfManyDistantCellsDoNotAddUp()
+    {
+        // The slope is zero and has a variance of 0.4 / 0.3^2, so every cell has a rate of 0.5. The groups at 3e5 and -3e5 have
+        // the same number of trials and cancel, which leaves one trial at t = 7000. These terms are just small enough for the
+        // ordinary sum. Without compensation, its relative error is about 7e-9.
+        const double far = 3e5;
+        DataFrame frame =
+        [
+            Series.Create(["a", "b"], name: "cell"),
+            Series.Create([0.3, 0d], name: "t"),
+            Series.Create([0d, 1d], name: "z"),
+            Series.Create([5, 8], name: "successes"),
+            Series.Create([10, 10], name: "trials"),
+        ];
+        var result = Estimate(Formula.Continuous<double>("t") + Formula.Continuous<double>("z"), frame, ["t", "z"],
+        [
+            .. Enumerable.Repeat(Cell(far, 7), 1000),
+            .. Enumerable.Range(0, 1000).Select(i => Cell(-far, i % 2 == 0 ? 13 : 1)),
+            Cell(7000, 1),
+        ], PopulationPrediction.ProbabilityPerTrial);
+        var error = 7000 * 0.25 * Math.Sqrt(0.4) / 0.3 / 14001;
+        Assert.Equal(1, result.StandardError / error, 1e-9);
+
+        static PopulationCell Cell(double t, int count) => new(Profile.Empty.With("t", t).With("z", 0d), count);
+    }
+
+    [Fact]
+    public void UnlikelyOutcomesFarFromTheDataCancel()
+    {
+        // The log odds are 0 for t and log(4) per unit of z, with variances of 0.4 and 1 / 1.6. At z = -520 the probability is
+        // 4^-520, which is too small for the ordinary sum. The derivatives for t cancel, which leaves those for z.
+        DataFrame frame =
+        [
+            Series.Create(["a", "b"], name: "cell"),
+            Series.Create([1d, 0d], name: "t"),
+            Series.Create([0d, 1d], name: "z"),
+            Series.Create([5, 8], name: "successes"),
+            Series.Create([10, 10], name: "trials"),
+        ];
+        var result = Estimate(Formula.Continuous<double>("t") + Formula.Continuous<double>("z"), frame, ["t", "z"],
+            [Cell(1e20, 1_000_000_000), Cell(-1e20, 300_000_001), Cell(-1e20, 699_999_999)]);
+        var successes = 2e9 * Math.ScaleB(1, -1040);
+        Assert.Equal(1, result.Estimate / successes, 1e-7);
+        Assert.Equal(1, result.StandardError / (successes * 520 * Math.Sqrt(1 / 1.6)), 1e-7);
+
+        static PopulationCell Cell(double t, int count) => new(Profile.Empty.With("t", t).With("z", -520d), count);
     }
 
     [Theory]
@@ -168,10 +220,10 @@ public sealed class PopulationEstimateTests
             [.. cells.Select(t => new PopulationCell(Profile.Empty.With("t", t), trials))]);
     }
 
-    private static PopulationEstimate Estimate(TermSet formula, DataFrame frame, string[] predictors, PopulationCell[] cells)
+    private static PopulationEstimate Estimate(TermSet formula, DataFrame frame, string[] predictors, PopulationCell[] cells,
+        PopulationPrediction prediction = PopulationPrediction.ExpectedSuccesses)
     {
-        var target = PopulationTarget.Create("visits", "Census 2025", "visit", PopulationPrediction.ExpectedSuccesses, cells)
-            .AllowExtrapolation();
+        var target = PopulationTarget.Create("visits", "Census 2025", "visit", prediction, cells).AllowExtrapolation();
         var plan = AnalysisPlan.Create("visits", Formula.Binomial("successes", "trials").On(formula))
             .WithSample(SampleRule.RequireComplete("cell")).WithPopulation(target);
         var data = StudyData.FromFrame("study", "v1", frame);
