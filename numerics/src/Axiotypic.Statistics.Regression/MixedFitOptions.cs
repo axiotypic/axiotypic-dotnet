@@ -41,7 +41,7 @@ public sealed record MixedFitOptions
     /// slope varies between groups. With this setting, the solver also starts from other sizes of the group deviations. A Gaussian
     /// fit also starts from strong correlations between them. The solver keeps the result of the usual start unless the log
     /// likelihood of another is more than 0.01 higher. A fit then takes several times as long. Without this setting, only a
-    /// Gaussian fit searches again, and only if its residuals suggest a higher maximum.
+    /// Gaussian fit searches again, and only if its residuals or a few other points suggest a higher maximum.
     /// </para>
     /// <para>
     /// If a group has only zeros or only successes, the approximations for counts can be too high where the group deviations are

@@ -21,6 +21,8 @@ public sealed class LikelihoodPeaksTests
     private static readonly int[] s_sixPairs = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
     private static readonly int[] s_triples = [0, 0, 0, 1, 1, 1, 2, 2, 2];
     private static readonly int[] s_fourTriples = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3];
+    private static readonly int[] s_threeSixes = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
+    private static readonly int[] s_fourFives = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3];
     private static readonly int[] s_uneven = [0, 0, 0, 1, 1, 1, 2, 2];
     private static readonly int[] s_parts = [0, 1, 0, 3, 2, 3, 4, 5];
 
@@ -74,6 +76,38 @@ public sealed class LikelihoodPeaksTests
         ["correlated intercept and two slopes, ML"] = new(Maximum, [7, 8, 13, 10, 7, -2, -6, 4, 24, 25, 22, 27],
             [[-1, 0, 0, 1, -3, -1, 2, -2, 1, -2, 1, 1], [-8, -8, -10, -9, -2, -1, -1, -2, 11, 12, 11, 10]],
             new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], [2098.87, -26.8539, 0.734769, -5.31292, 0.594925, 0.723275])),
+        // Both effects matter at the peak, but their sizes differ. With equal sizes, or with one effect alone, the likelihood does
+        // not lead there.
+        ["independent line, different sizes, ML"] = new(Maximum, [3, 4, 1, 1, 0, 1, 7, 10, 8], [[-2, -2, 0, -2, -7, -7, 1, 4, 2]],
+            new Term(s_triples, [15.0111, 0, 2.24134])),
+        ["crossed, different sizes, REML"] = new(Restricted, [-6, -9, -4, -9, 45, 48, 46, 47, -30, -31, -33, -31],
+            [[1, -2, -3, 1, 0, 2, 4, 6, -1, -5, -4, -4]], new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], [868.899]),
+            new Term([0, 1, 2, 0, 0, 0, 1, 1, 1, 0, 1, 1], [4.2069])),
+        ["crossed, very different sizes, ML"] = new(Maximum, [-63, 77, -34, -64, -34, -34, -62, 77], [[3, 6, 1, 4, -4, -1, 2, 1]],
+            new Term(s_fourPairs, [10.0132]), new Term([0, 1, 2, 0, 2, 2, 0, 1], [50203.1])),
+        // This needs a start where the smaller effect already matters.
+        ["crossed, both effects large, REML"] = new(Restricted, [136, 137, 135, 3, 3, 4, 10, 10, 11],
+            [[-3, -1, 1, -2, -2, 1, 0, -1, -3]], new Term(s_triples, [201977]), new Term([0, 1, 2, 3, 3, 3, 3, 3, 2], [151.586])),
+        // At the lower peak, one effect also holds variation that belongs to the other. The residuals are as small as within the
+        // groups, so they do not show it.
+        ["independent line, variation in the wrong effect, ML"] = new(Maximum,
+            [-12, -11, -14, -18, -13, -10, 50, 54, 48, 20, 45, 39, -8, 1, -10, -42, -9, -3],
+            [[-1, -1, -1, -1, -1, -1, 6, 7, 6, 0, 5, 3, 5, 4, 5, 9, 5, 4]], new Term(s_threeSixes, [3.78773, 0, 69.6918])),
+        ["independent line, variation in the wrong effect, REML"] = new(Restricted,
+            [2, 3, 3, 3, 3, 4, -2, -1, -2, -3, 1, -2, 1, 1, -3, -3, 1, -2],
+            [[5, 7, 6, 8, 7, 7, 2, 5, 4, -5, -2, -1, -4, -9, -4, -3, -2, -6]], new Term(s_threeSixes, [0, 0, 0.0731975])),
+        ["correlated line, variation in the wrong effect, ML"] = new(Maximum,
+            [23, 18, 18, 23, 18, 7, 6, 6, 6, 4, 7, 7, 6, 7, 8, -12, -15, -15, -16, -13],
+            [[-27, -21, -22, -25, -22, -10, -9, -8, -9, -8, 19, 20, 19, 18, 21, 22, 24, 22, 24, 22]],
+            new Term(s_fourFives, [16.2541, 1.83475, 0.207106])),
+        ["correlated line, variation in the wrong effect, REML"] = new(Restricted,
+            [-44, -45, -45, -47, -47, 18, 17, 17, 17, 16, 14, 15, 14, 15, 15, -19, -15, -20, -19, -22],
+            [[-93, -93, -95, -92, -92, 12, 14, 12, 12, 12, 16, 17, 12, 18, 15, 27, 25, 28, 28, 29]],
+            new Term(s_fourFives, [37.445, -5.5503, 0.822695])),
+        ["independent line, larger groups, variation in the wrong effect, REML"] = new(Restricted,
+            [12, 14, 14, 14, 18, 7, 0, 5, 0, 4, 5, 7, 2, 0, 8, -41, -32, -35, -35, -35],
+            [[9, 6, 9, 7, 6, -18, -19, -17, -19, -13, -7, -13, -9, -13, -7, -17, -16, -18, -18, -17]],
+            new Term(s_fourFives, [0, 0, 0.13149])),
     };
 
     private static readonly Example s_longStep = new(Restricted, [67, 69, 88, 90, -77, -76, -8, -10, -68, -66],
@@ -151,11 +185,11 @@ public sealed class LikelihoodPeaksTests
     [Fact]
     public void SeveralStartsReachAPeakThatTheResidualsDoNotSuggest()
     {
-        // Many rows are left for the residuals, and they vary less than the rows within a group. So the usual fit is one search.
-        int[] groups = [.. Enumerable.Range(0, 20).Select(i => i / 5)];
-        var example = new Example(Restricted, [12, 14, 14, 14, 18, 7, 0, 5, 0, 4, 5, 7, 2, 0, 8, -41, -32, -35, -35, -35],
-            [[9, 6, 9, 7, 6, -18, -19, -17, -19, -13, -7, -13, -9, -13, -7, -17, -16, -18, -18, -17]],
-            new Term(groups, [0, 0, 0.13149]));
+        // Many rows are left for the residuals, and they vary less than the rows within a group. The likelihood is also low where only
+        // one effect is large. So the usual fit does not try the other starting points.
+        var example = new Example(Maximum, [9, 8, 7, 8, 10, -36, -36, -35, -37, -36, -30, -33, -37, -35, -39, -8, -10, -10, -11, -11],
+            [[-28, -25, -22, -24, -24, -49, -49, -47, -48, -48, 12, 14, 17, 17, 18, 0, 1, 2, 1, 1]],
+            new Term(s_fourFives, [0.204374, -0.331575, 0.537946]));
         var options = new MixedFitOptions { Method = example.Method };
         var expected = example.Evaluate().LogLikelihood;
         var usual = GeneralizedLinearMixedModel.Fit(example.Specify(), options, TestContext.Current.CancellationToken).GetFitOrThrow();

@@ -134,6 +134,16 @@ internal static class FitContent
             warnings = [.. warnings, new CalloutBlock(CalloutKind.Warning,
                 "The coefficients and the group deviations separate the yes answers from the no answers. The data may then set no upper limit on the variation between the groups, and the coefficients grow with it. Do not rely on the size of either.")];
         }
+        else if (fit.IsVariationOverestimated == true)
+        {
+            warnings = [.. warnings, new CalloutBlock(CalloutKind.Warning,
+                "The Laplace approximation overestimated how much the groups vary. Without the approximation, a standard deviation 1.25 times smaller is more likely. Fit the model again with adaptive quadrature, and check that twice as many nodes give a similar result.")];
+        }
+
+        if (fit.QuadratureOrder == 1 && fit.HasOneDeviation && !fit.HasTrainingRows)
+        {
+            notes.Add("This fit is from a file, so it cannot show whether the Laplace approximation overestimated how much the groups vary.");
+        }
 
         var content = RichContent.Create(warnings).Add(
             Coefficients($"Coefficients of a {family} mixed model, {Scale(fit.Summary.Link)}", fit.Schema, rows, notes, options));
