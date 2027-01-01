@@ -84,6 +84,7 @@ public static class StudyReport
         if (inputs is { Design: StudyDesign.Regression, Regression: { } regression })
         {
             yield return ("Regression", regression.ToFormula());
+            yield return ("Meaning of the gain", InputLabels.Regression(inputs)!);
         }
 
         yield return ("Expected gain", Points(inputs.Gain));
@@ -94,7 +95,9 @@ public static class StudyReport
         if (inputs.Analysis == AnalysisKind.PValue)
         {
             yield return ("Analysis", (inputs.Claim == StudyClaim.GainOnly ? "One-sided t test" : "Two-sided t test")
-                + (inputs.Design == StudyDesign.Regression ? " of the cause's coefficient" : ""));
+                + (inputs is not { Design: StudyDesign.Regression, Regression: { } tested } ? ""
+                    : inputs.Claim == StudyClaim.GainOrLoss ? " of the cause's coefficient"
+                    : $" for a {(tested.LowersOutcome ? "negative" : "positive")} coefficient of the cause"));
             yield return ("Significance level", Entered(inputs.Level));
             yield return (SizeName(inputs.Design), Count(inputs.PlannedSize));
         }

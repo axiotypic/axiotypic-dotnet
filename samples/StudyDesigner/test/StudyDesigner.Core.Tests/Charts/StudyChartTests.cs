@@ -74,7 +74,7 @@ public class StudyChartTests
         // Values at the ends of what the inputs accept, and combinations that no person would choose. A chart that divides by
         // zero, runs out of range or has no room for its axis throws.
         var random = new Random(20261231);
-        double[] amounts = [0.001, 0.3, 5, 40, 100_000];
+        double[] amounts = [0.001, 0.3, 5, 40, 100_000], small = [1e-9, 0.00002];
         double[] sizes = [2, 3, 64, 5000, StudyInputs.LargestSize];
         var drawn = 0;
         for (var i = 0; i < 40; i++)
@@ -93,6 +93,11 @@ public class StudyChartTests
                 TargetPercent = Pick([50, 80, 99.9]),
             };
             inputs = inputs with { Size = double.Max(inputs.Size, inputs.SmallestSize) };
+            if (inputs.Design == StudyDesign.Regression && i % 2 == 0)
+            {
+                inputs = inputs with { Gain = small[i / 2 % 2], GainStandardDeviation = small[i / 4 % 2] };
+            }
+
             Assert.Empty(inputs.GetProblems());
             foreach (var chart in GetCharts(inputs))
             {

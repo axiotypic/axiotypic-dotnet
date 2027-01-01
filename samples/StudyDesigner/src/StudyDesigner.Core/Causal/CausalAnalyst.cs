@@ -35,7 +35,14 @@ public sealed class CausalAnalyst
         }
 
         _last = _last is { } last && last.Inputs.HasSameResults(inputs)
-            ? last with { Inputs = inputs }
+            ? last with
+            {
+                Inputs = inputs,
+                Remedies = [.. last.Remedies.Select(remedy => remedy with
+                {
+                    Inputs = remedy.Inputs with { Graph = remedy.Inputs.Graph.WithPlacesOf(inputs.Graph) },
+                })],
+            }
             : new Study(inputs).Analyze(cancellationToken);
         return _last;
     }

@@ -15,6 +15,12 @@ public sealed record StudyInputs
     /// <summary>The smallest amount that the inputs accept, for a value that has to be above zero.</summary>
     internal const double SmallestAmount = 0.001;
 
+    /// <summary>
+    /// The smallest gain of a regression, and the smallest standard deviation of its plausible gains. An effect in a causal graph can be
+    /// the product of many small ones.
+    /// </summary>
+    internal const double SmallestRegressionAmount = 1e-9;
+
     /// <summary>The largest amount that the inputs accept.</summary>
     internal const double LargestAmount = 100_000;
 
@@ -97,20 +103,25 @@ public sealed record StudyInputs
     public ImmutableArray<InputProblem> GetProblems()
     {
         var problems = ImmutableArray.CreateBuilder<InputProblem>();
+        var (smallest, range) = Design == StudyDesign.Regression
+            ? (SmallestRegressionAmount, "above 0, up to 100,000")
+            : (SmallestAmount, "from 0.001 to 100,000");
         if (double.IsNaN(Gain))
         {
             problems.Add(new(nameof(Gain), "Enter the gain you expect."));
         }
         else
         {
-            Require(nameof(Gain), IsPositive(Gain), "Enter a gain above 0, up to 100,000. If lower is better, enter the improvement.");
+            Require(nameof(Gain), Gain >= smallest && Gain <= LargestAmount,
+                $"Enter a gain {range}. If lower is better, enter the improvement.");
         }
 
         Require(nameof(Design), Design != StudyDesign.Regression || Regression is not null, "Choose this design on the causal graph page.");
         Require(nameof(Analysis), Design != StudyDesign.Regression || Analysis == AnalysisKind.PValue,
             "This page plans a regression with a p-value only.");
         Require(nameof(StandardDeviation), IsPositive(StandardDeviation), AmountMessage);
-        Require(nameof(GainStandardDeviation), !GainIsUncertain || IsPositive(GainStandardDeviation), AmountMessage);
+        Require(nameof(GainStandardDeviation),
+            !GainIsUncertain || (GainStandardDeviation >= smallest && GainStandardDeviation <= LargestAmount), $"Enter a number {range}.");
         if (Analysis == AnalysisKind.PValue)
         {
             Require(nameof(Level), Level is >= 1e-6 and < 0.5, "Enter a level above 0 and below 0.5.");

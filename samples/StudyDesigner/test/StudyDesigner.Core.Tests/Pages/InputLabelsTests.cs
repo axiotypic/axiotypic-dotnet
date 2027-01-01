@@ -35,6 +35,8 @@ public class InputLabelsTests
             InputLabels.Regression(Examples.Regression));
         Assert.Equal("The gain is what one SD more tutoring adds to score.",
             InputLabels.Regression(Examples.Regression with { Regression = new("Tutoring", "Score", [], 1) }));
+        Assert.Equal("The gain is how far one SD more dose lowers pain.",
+            InputLabels.Regression(Examples.Regression with { Regression = new("Dose", "Pain", [], 1, LowersOutcome: true) }));
         Assert.Null(InputLabels.Regression(Examples.Regression with { Design = StudyDesign.OneGroup }));
     }
 }

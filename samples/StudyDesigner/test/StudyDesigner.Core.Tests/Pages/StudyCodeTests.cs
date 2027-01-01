@@ -47,12 +47,21 @@ public sealed class StudyCodeTests : IDisposable
         await RunAsync(Examples.Plan with { GainIsUncertain = false }));
 
     [Theory]
-    [InlineData(StudyClaim.GainOnly, true)]
-    [InlineData(StudyClaim.GainOrLoss, true)]
-    [InlineData(StudyClaim.GainOnly, false)]
-    public async Task Regression_PrintsTheNumbersOfThePage(StudyClaim claim, bool isUncertain)
+    [InlineData(StudyClaim.GainOnly, true, false)]
+    [InlineData(StudyClaim.GainOrLoss, true, false)]
+    [InlineData(StudyClaim.GainOnly, false, false)]
+    [InlineData(StudyClaim.GainOnly, true, true)]
+    [InlineData(StudyClaim.GainOrLoss, true, true)]
+    public async Task Regression_PrintsTheNumbersOfThePage(StudyClaim claim, bool isUncertain, bool lowersOutcome)
     {
-        var inputs = Examples.Regression with { Claim = claim, Level = 0.05, GainIsUncertain = isUncertain };
+        var inputs = Examples.Regression with
+        {
+            Regression = Examples.Regression.Regression! with { LowersOutcome = lowersOutcome },
+            Claim = claim,
+            Level = 0.05,
+            GainIsUncertain = isUncertain,
+        };
+        Assert.Equal(lowersOutcome, StudyCode.Create(inputs).Contains("effect: -2)", StringComparison.Ordinal));
         var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
         var tiles = PlanPage.Create(plan).Tiles;
         string[] expected =
@@ -65,6 +74,29 @@ public sealed class StudyCodeTests : IDisposable
                 ? [.. expected, "Probability of success: " + tiles[1].Value, $"Size for the target success: {plan.SizeForSuccess!.Value.Size}"]
                 : expected,
             await RunAsync(inputs));
+    }
+
+    // SciPy gives the size of 465, and 1,037,874 people for the first gain. The second gain is above zero with a probability of
+    // 97.7%, so no size reaches 99%.
+    [Theory]
+    [InlineData(0.00275, 0.001, 80, "over 1,000,000", "over 1,000,000")]
+    [InlineData(2, 1, 99, "465", "none")]
+    public async Task RegressionWithoutASize_SaysWhy(double gain, double spread, double target, string forPower, string forSuccess)
+    {
+        var inputs = Examples.Regression with
+        {
+            Regression = new("T", "Y", [], 1),
+            Gain = gain,
+            GainStandardDeviation = spread,
+            StandardDeviation = gain < 1 ? 1 : 10,
+            TargetPercent = target,
+        };
+        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
+
+        Assert.Equal([$"Size for the target power: {forPower}", $"Size for the target success: {forSuccess}"],
+            (await RunAsync(inputs)).Where(line => line.StartsWith("Size", StringComparison.Ordinal)));
+        Assert.Equal(forPower == "465" ? 465 : null, plan.SizeForPower.Size);
+        Assert.Null(plan.SizeForSuccess!.Value.Size);
     }
 
     [Fact]

@@ -35,8 +35,10 @@ public static class InputLabels
         var alike = regression.Adjusted.IsEmpty
             ? ""
             : $" among people with the same {GraphText.List([.. regression.Adjusted.Select(GraphText.InSentence)])}";
-        return $"The gain is what one SD more {GraphText.InSentence(regression.Cause)} adds to " +
-            $"{GraphText.InSentence(regression.Outcome)}{alike}.";
+        var (cause, outcome) = (GraphText.InSentence(regression.Cause), GraphText.InSentence(regression.Outcome));
+        return regression.LowersOutcome
+            ? $"The gain is how far one SD more {cause} lowers {outcome}{alike}."
+            : $"The gain is what one SD more {cause} adds to {outcome}{alike}.";
     }
 
     /// <summary>The name of the size: people per group, or people.</summary>

@@ -82,7 +82,7 @@ public sealed record CausalPage
         {
             Inputs = inputs,
             Analysis = analysis,
-            Candidates = GetCandidates(inputs),
+            Candidates = GetCandidates(inputs, analysis),
             Notice = GetNotice(analysis),
             Regression = $"{Lower(inputs.Outcome!.Value)} ~ {string.Join(" + ",
                 analysis.Current.Adjusted.Prepend(inputs.Cause!.Value).Select(Lower))}",
@@ -139,24 +139,31 @@ public sealed record CausalPage
             return null;
         }
 
+        // A page with points that are too large for the effect gets the usual ones. The smallest effect is large enough for those.
+        var effect = double.Abs(Analysis.Effect);
         var points = inputs.StandardDeviation is >= StudyInputs.SmallestAmount and <= StudyInputs.LargestAmount
+            && effect * inputs.StandardDeviation >= StudyInputs.SmallestRegressionAmount
             ? inputs.StandardDeviation
             : new StudyInputs().StandardDeviation;
-        var gain = double.Round(double.Abs(Analysis.Effect) * points, 6);
+        var gain = Round(effect * points);
         return inputs with
         {
             Design = StudyDesign.Regression,
             Regression = new(Inputs.Graph[Inputs.Cause!.Value].Name, Inputs.Graph[Inputs.Outcome!.Value].Name,
-                [.. choice.Adjusted.Select(id => Inputs.Graph[id].Name)], choice.Spread),
+                [.. choice.Adjusted.Select(id => Inputs.Graph[id].Name)], choice.Spread, LowersOutcome: Analysis.Effect < 0),
             Gain = gain,
             StandardDeviation = points,
-            GainStandardDeviation = double.Max(StudyInputs.SmallestAmount, double.Round(gain / 2, 6)),
+            GainStandardDeviation = double.Max(StudyInputs.SmallestRegressionAmount, Round(gain / 2)),
             Analysis = AnalysisKind.PValue,
             Claim = StudyClaim.GainOnly,
             Level = CausalInputs.Level,
             Size = Inputs.People,
             TargetPercent = Inputs.TargetPercent,
         };
+
+        // Six decimals, or six digits if the amount is small.
+        static double Round(double amount) =>
+            double.Round(amount, int.Clamp(5 - (int)double.Floor(double.Log10(amount)), 6, 15));
     }
 
     internal static string Target(CausalInputs inputs) => Entered(inputs.TargetPercent) + "%";
@@ -171,16 +178,34 @@ public sealed record CausalPage
 
     private static bool HasEffect(CausalAnalysis analysis) => double.Abs(analysis.Effect) > CausalAnalyst.SmallestEffect;
 
-    /// <summary>The variables that an analysis could adjust for. This needs no results, so the page can show it at once.</summary>
+    /// <summary>
+    /// The variables that an analysis could adjust for. This needs no results, so the page can show it at once. With results, it also
+    /// says which variables save people.
+    /// </summary>
     /// <param name="inputs">The inputs, complete or not.</param>
-    public static ImmutableArray<CandidateRow> GetCandidates(CausalInputs inputs)
+    /// <param name="analysis">The last results, or null. They can belong to earlier inputs.</param>
+    public static ImmutableArray<CandidateRow> GetCandidates(CausalInputs inputs, CausalAnalysis? analysis = null)
     {
         ArgumentNullException.ThrowIfNull(inputs);
+        var best = analysis?.Inputs.HasSameNeeds(inputs) == true ? analysis.Best : null;
         return [.. inputs.Others.Select(variable =>
-            new CandidateRow(variable, GetCaption(inputs, variable), inputs.Adjusted.Contains(variable.Id)))];
+            new CandidateRow(variable, GetCaption(inputs, variable, GetSaving(variable.Id)), inputs.Adjusted.Contains(variable.Id)))];
+
+        // How many people the best choice saves with the variable. It is negative if the variable costs people, and zero if one of the
+        // two choices is not valid.
+        int GetSaving(int id) => best is not null && Find(best.Adjusted.Where(other => other != id)) is { } without
+            && Find(best.Adjusted.Append(id)) is { } with
+                ? (without.PeopleNeeded ?? int.MaxValue) - (with.PeopleNeeded ?? int.MaxValue)
+                : 0;
+
+        Choice? Find(IEnumerable<int> ids)
+        {
+            var set = ids.ToHashSet();
+            return analysis!.Choices.FirstOrDefault(choice => choice.IsValid && set.SetEquals(choice.Adjusted));
+        }
     }
 
-    private static string GetCaption(CausalInputs inputs, GraphVariable variable)
+    private static string GetCaption(CausalInputs inputs, GraphVariable variable, int saving)
     {
         if (!variable.IsMeasured || inputs is not { Cause: { } cause, Outcome: { } outcome })
         {
@@ -199,13 +224,13 @@ public sealed record CausalPage
             return graph.Follows(outcome, id) ? "Carries part of the effect" : "Follows from " + Names(inputs, [carrier?.Id ?? cause]);
         }
 
-        // An arrow without an effect can still make a choice invalid, but it does not change the number of people.
-        var strong = graph.RemoveZeros();
+        // What only affects the outcome usually saves people, and what only affects the cause costs them. If the effect is small, the
+        // number of people hardly changes, and another coefficient can cost more than it saves.
         return (graph.Follows(cause, id), graph.Follows(outcome, id, without: cause)) switch
         {
             (true, true) => "Affects " + Names(inputs, [cause, outcome]),
-            (true, false) => $"Affects only {Names(inputs, [cause])}" + (strong.Follows(cause, id) ? ", so it costs people" : ""),
-            (false, true) => $"Affects only {Names(inputs, [outcome])}" + (strong.Follows(outcome, id) ? ", so it saves people" : ""),
+            (true, false) => $"Affects only {Names(inputs, [cause])}" + (saving < 0 ? ", so it costs people" : ""),
+            (false, true) => $"Affects only {Names(inputs, [outcome])}" + (saving > 0 ? ", so it saves people" : ""),
             _ => $"Affects neither {InSentence(graph[cause].Name)} nor {InSentence(graph[outcome].Name)}",
         };
     }

@@ -93,15 +93,22 @@ public static class StudyCode
     {
         var regression = inputs.Regression!;
         var twoSided = inputs.Claim == StudyClaim.GainOrLoss;
-        var (level, target, gain, size) = (Write(inputs.Level), Write(inputs.Target), Write(inputs.Gain), inputs.PlannedSize);
+        var (level, target, size) = (Write(inputs.Level), Write(inputs.Target), inputs.PlannedSize);
+
+        // A gain is always positive on the page, but the coefficient of a cause that lowers the outcome is not.
+        var (gain, direction, share) = regression.LowersOutcome
+            ? (Write(-inputs.Gain), "Less", "CumulativeProbability")
+            : (Write(inputs.Gain), "Greater", "UpperProbability");
+        var alternative = twoSided ? "TwoSided" : direction;
+        var meaning = regression.LowersOutcome ? "\n// A gain is a lower outcome, so the effect of the cause is negative." : "";
         var success = inputs.GainIsUncertain
             ? $$"""
 
-                // The gains that are plausible before the study. A two-sided test claims a gain when the one-sided test at half its level does.
-                var gains = new NormalDistribution(mean: {{gain}}, standardDeviation: {{Write(inputs.GainStandardDeviation)}});
-                double Succeed(int people) => GetTest(people, AlternativeHypothesis.Greater, {{Write(twoSided ? inputs.Level / 2 : inputs.Level)}}).GetProbabilityOfSuccess(people - others - 1, gains);
+                // The effects that are plausible before the study. A two-sided test claims a gain when the one-sided test at half its level does.
+                var effects = new NormalDistribution(mean: {{gain}}, standardDeviation: {{Write(inputs.GainStandardDeviation)}});
+                double Succeed(int people) => GetTest(people, AlternativeHypothesis.{{direction}}, {{Write(twoSided ? inputs.Level / 2 : inputs.Level)}}).GetProbabilityOfSuccess(people - others - 1, effects);
                 Console.WriteLine($"Probability of success: {Succeed({{size}}):P1}");
-                Console.WriteLine($"Size for the target success: {FindSize(Succeed)?.ToString() ?? "none"}");
+                Console.WriteLine($"Size for the target success: {FindSize(Succeed, highest: effects.{{share}}(0))}");
 
                 """
             : "";
@@ -114,27 +121,34 @@ public static class StudyCode
             // root of the number of people. The causal graph gives the spread.
             const int others = {{regression.Adjusted.Length}};
             const double spread = {{Write(inputs.StandardDeviation)}} * {{Write(regression.Spread)}};
-
-            var planned = GetTest({{size}}, AlternativeHypothesis.{{(twoSided ? "TwoSided" : "Greater")}}, {{level}}).GetResult({{size}} - others - 1, effect: {{gain}});
+            {{meaning}}
+            var planned = GetTest({{size}}, AlternativeHypothesis.{{alternative}}, {{level}}).GetResult({{size}} - others - 1, effect: {{gain}});
             Console.WriteLine($"Power: {planned.Power:P1}");
             Console.WriteLine($"Exaggeration: {planned.Exaggeration:F2}");
-            Console.WriteLine($"Size for the target power: {FindSize(people => GetTest(people, AlternativeHypothesis.{{(twoSided ? "TwoSided" : "Greater")}}, {{level}}).GetPower(people - others - 1, effect: {{gain}}))}");
+            Console.WriteLine($"Size for the target power: {FindSize(people => GetTest(people, AlternativeHypothesis.{{alternative}}, {{level}}).GetPower(people - others - 1, effect: {{gain}}), highest: 1)}");
             {{success}}
             // A test of one mean that has the standard error and the degrees of freedom of the regression's t test.
             static PlannedTTest GetTest(int people, AlternativeHypothesis alternative, double level) =>
                 PlannedTTest.OneSample(spread * Math.Sqrt((people - others - 1) / (people - others - 3.0)), alternative, level);
 
-            static int? FindSize(Func<int, double> getChance)
+            // Doubles the size until it is enough, and then halves the gap. No size reaches more than the highest chance.
+            static string FindSize(Func<int, double> getChance, double highest)
             {
+                if (highest <= {{target}})
+                {
+                    return "none";
+                }
+
+                const int largest = {{StudyPlanner.LargestSize}};
                 var (tooSmall, enough) = (others + 3, others + 4);
                 while (getChance(enough) < {{target}})
                 {
-                    if (enough > 1_000_000)
+                    if (enough == largest)
                     {
-                        return null;
+                        return $"over {largest:N0}";
                     }
 
-                    (tooSmall, enough) = (enough, 2 * enough);
+                    (tooSmall, enough) = (enough, Math.Min(largest, 2 * enough));
                 }
 
                 while (enough - tooSmall > 1)
@@ -143,7 +157,7 @@ public static class StudyCode
                     (tooSmall, enough) = getChance(middle) >= {{target}} ? (tooSmall, middle) : (middle, enough);
                 }
 
-                return enough;
+                return $"{enough}";
             }
 
             """;

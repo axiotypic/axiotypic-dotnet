@@ -14,7 +14,9 @@ namespace StudyDesigner.Core;
 public sealed class StudyPlanner
 {
     private const int CurvePoints = 80;
-    private const int LargestSize = 1_000_000;
+
+    /// <summary>The largest size that the search for a size tries.</summary>
+    internal const int LargestSize = 1_000_000;
 
     private (StudyInputs Inputs, PlannedSize Power, PlannedSize? Success)? _sizes;
     private (StudyInputs Inputs, int LargestSize, ImmutableArray<SizePoint> Points)? _curve;

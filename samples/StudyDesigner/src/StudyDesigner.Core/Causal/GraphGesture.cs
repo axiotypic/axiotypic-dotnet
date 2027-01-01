@@ -61,14 +61,21 @@ public sealed record GraphGesture(GraphGrip Grip, PointD Start, PointD Now, bool
     }
 
     /// <summary>
-    /// The variables that the arrow in the pointer would join, or null if the pointer has no arrow. One of the two is null while the
-    /// pointer is not over a variable.
+    /// The variables that the arrow in the pointer would join. One of the two is null while the pointer is not over a variable. The
+    /// result is null if the pointer has no arrow, or if the variable at the other end is gone. Ctrl+Z can remove it during the
+    /// gesture.
     /// </summary>
     /// <param name="drawing">The drawing from before the gesture.</param>
     public GraphSelection? GetArrow(GraphDrawing drawing)
     {
         ArgumentNullException.ThrowIfNull(drawing);
         if (!HasMoved || Grip.Kind is GripKind.Variable or GripKind.Arrow)
+        {
+            return null;
+        }
+
+        var fixedEnd = Grip.Kind == GripKind.ArrowStart ? Grip.To : Grip.From;
+        if (drawing.Variables.All(drawn => drawn.Variable.Id != fixedEnd))
         {
             return null;
         }

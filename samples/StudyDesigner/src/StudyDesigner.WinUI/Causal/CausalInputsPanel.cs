@@ -26,7 +26,7 @@ internal sealed class CausalInputsPanel : Component<CausalInputsPanelProps>
         Element Adjustment() => Parts.Section("Adjust for",
         [
             Parts.Note("The analysis compares people who are alike in these."),
-            .. CausalPage.GetCandidates(inputs).Select(row => VStack(0,
+            .. CausalPage.GetCandidates(inputs, page?.Analysis).Select(row => VStack(0,
                 CheckBox(row.IsAdjusted, isOn => edit(old => old.WithAdjusted(row.Variable.Id, isOn)), row.Variable.Name)
                     .IsEnabled(row.Variable.IsMeasured).HelpText(row.Caption),
                 Parts.Note(row.Caption).Margin(28, 0, 0, 0)).WithKey($"{row.Variable.Id}")),

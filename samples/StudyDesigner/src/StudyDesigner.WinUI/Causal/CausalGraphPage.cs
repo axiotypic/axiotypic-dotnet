@@ -49,6 +49,9 @@ internal sealed class CausalGraphPage : Component<CausalGraphPageProps>
         }, inputs);
 
         var page = isComplete ? result : CausalPage.ForProblems(inputs);
+
+        // An analysis takes a moment, so after an edit the page still shows the one for the earlier inputs.
+        var current = page is { Analysis: not null } && page.Inputs.HasSameResults(inputs) ? page : null;
         var isWide = windowWidth >= Parts.WideWindow;
         var width = windowWidth - (2 * Parts.PagePadding) - (isWide ? Parts.InputsWidth + Parts.Gap : 0);
         var form = Component<CausalInputsPanel, CausalInputsPanelProps>(new(inputs, page, Edit));
@@ -64,16 +67,14 @@ internal sealed class CausalGraphPage : Component<CausalGraphPageProps>
             page is null
                 ? Empty()
                 : Component<CausalResultsPanel, CausalResultsPanelProps>(new(page, palette, width, Apply,
-                    page.CreateStudy(new()) is null ? null : () => Props.Plan(page))),
+                    current?.CreateStudy(new()) is null ? null : () => Props.Plan(current))),
         ]);
 
         return Grid([GridSize.Star()], [GridSize.Star()],
             ScrollView(VStack(Parts.Gap,
                 Parts.Header("Causal graph", "Which analyses answer your question, and how many people does each one need?",
-                    page is { Analysis: not null }
-                        ? () => (CausalReport.ToMarkdown(page), CausalReport.ToHtml(page))
-                        : null,
-                    page is { Analysis: not null } ? () => setIsCodeOpen(true) : null),
+                    current is null ? null : () => (CausalReport.ToMarkdown(current), CausalReport.ToHtml(current)),
+                    current is null ? null : () => setIsCodeOpen(true)),
                 Parts.Split(isWide, [GridSize.Px(Parts.InputsWidth), GridSize.Star()], form, results)).Padding(Parts.PagePadding)),
             Component<CodeDialog, CodeDialogProps>(new(
                 isCodeOpen && page?.Analysis is { } analysis ? CausalCode.Create(analysis) : null, () => setIsCodeOpen(false))));

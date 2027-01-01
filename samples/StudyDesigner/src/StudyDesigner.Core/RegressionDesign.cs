@@ -14,7 +14,9 @@ namespace StudyDesigner.Core;
 /// The spread of the outcome divided by the spread of the cause, both in their own standard deviations and after the regression
 /// has used the other variables.
 /// </param>
-public sealed record RegressionDesign(string Cause, string Outcome, ImmutableArray<string> Adjusted, double Spread)
+/// <param name="LowersOutcome">Whether more of the cause lowers the outcome. A gain is then a lower outcome.</param>
+public sealed record RegressionDesign(
+    string Cause, string Outcome, ImmutableArray<string> Adjusted, double Spread, bool LowersOutcome = false)
 {
     /// <summary>The regression in the style of R: "score ~ tutoring + prior grade".</summary>
     public string ToFormula() =>

@@ -18,7 +18,7 @@ public static class CausalCode
             "short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort " +
             "using virtual void volatile while").Split(' '),
         "args", "builder", "graph", "question", "check", "problem", "set", "pair", "effect", "spread", "others", "people",
-        "needed",
+        "largest", "tooSmall", "enough", "middle",
     ];
 
     /// <summary>Creates the source of a C# file-based app.</summary>
@@ -87,14 +87,31 @@ public static class CausalCode
                 const double spread = {{Write(choice.Spread)}};
                 const int others = {{choice.Adjusted.Length}};
                 Console.WriteLine($"Power: {GetPower({{Write(inputs.People)}}):P1}");
+                Console.WriteLine($"People for the target power: {FindSize()}");
 
-                var needed = others + 4;
-                while (GetPower(needed) < {{Write(inputs.Target)}})
+                // Doubles the size until it is enough, and then halves the gap.
+                static string FindSize()
                 {
-                    needed++;
-                }
+                    const int largest = {{CausalInputs.MostPeople}};
+                    var (tooSmall, enough) = (others + 3, others + 4);
+                    while (GetPower(enough) < {{Write(inputs.Target)}})
+                    {
+                        if (enough == largest)
+                        {
+                            return $"over {largest:N0}";
+                        }
 
-                Console.WriteLine($"People for the target power: {needed}");
+                        (tooSmall, enough) = (enough, Math.Min(largest, 2 * enough));
+                    }
+
+                    while (enough - tooSmall > 1)
+                    {
+                        var middle = (tooSmall + enough) / 2;
+                        (tooSmall, enough) = GetPower(middle) >= {{Write(inputs.Target)}} ? (tooSmall, middle) : (middle, enough);
+                    }
+
+                    return $"{enough}";
+                }
 
                 static double GetPower(int people) => PlannedTTest.FromStandardError(effect, spread / Math.Sqrt(people - others - 3),
                     people - others - 2, AlternativeHypothesis.{{direction}}, level: {{Write(CausalInputs.Level)}}).Power;

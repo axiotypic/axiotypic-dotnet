@@ -41,6 +41,13 @@ public sealed record GraphDrawing
     /// <summary>The arrows. The ones that matter most come last, so that they are on top.</summary>
     public required ImmutableArray<DrawnArrow> Arrows { get; init; }
 
+    /// <summary>
+    /// The arrows that show their effect, in an order that does not depend on the results. Each effect is also a button, and a button
+    /// that changes its place among the others loses the keyboard.
+    /// </summary>
+    public IEnumerable<DrawnArrow> Labeled =>
+        Arrows.Where(arrow => arrow.Label.Length > 0).OrderBy(arrow => (arrow.From, arrow.To));
+
     /// <summary>What the colors stand for.</summary>
     public required ImmutableArray<(ArrowKind Kind, string Text)> Legend { get; init; }
 

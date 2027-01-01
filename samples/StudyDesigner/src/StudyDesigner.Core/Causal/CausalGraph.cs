@@ -136,6 +136,12 @@ public sealed class CausalGraph
     /// <param name="y">The new place, from 0 at the top to 1 at the bottom.</param>
     public CausalGraph Move(int id, double x, double y) => Replace(At(this[id], x, y));
 
+    /// <summary>Puts each variable where another graph has it.</summary>
+    /// <param name="other">The other graph.</param>
+    internal CausalGraph WithPlacesOf(CausalGraph other) => new(
+        [.. Variables.Select(variable => other.Find(variable.Id) is { } placed ? variable with { X = placed.X, Y = placed.Y } : variable)],
+        Arrows);
+
     /// <summary>Removes a variable and its arrows.</summary>
     /// <param name="id">The variable.</param>
     public CausalGraph Remove(int id) => new(
@@ -293,9 +299,6 @@ public sealed class CausalGraph
     /// <param name="to">The second variable.</param>
     internal IEnumerable<GraphVariable> GetBetween(int from, int to) =>
         Variables.Where(variable => Follows(variable.Id, from) && Follows(to, variable.Id));
-
-    /// <summary>The graph without the arrows whose effect is zero.</summary>
-    internal CausalGraph RemoveZeros() => new(Variables, Arrows.RemoveAll(arrow => arrow.Effect == 0));
 
     private static GraphVariable At(GraphVariable variable, double x, double y) =>
         variable with { X = Inside(x), Y = Inside(y) };

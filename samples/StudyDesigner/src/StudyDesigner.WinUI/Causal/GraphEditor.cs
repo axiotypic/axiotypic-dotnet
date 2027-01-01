@@ -67,7 +67,7 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
         }
 
         parts.AddRange(drawing.Variables.SelectMany(DrawVariable));
-        parts.AddRange(drawing.Arrows.Where(arrow => arrow.Label.Length > 0).Select(DrawLabel));
+        parts.AddRange(drawing.Labeled.Select(DrawLabel));
         parts.AddRange(GetHandles().Select((place, i) => Ellipse().Fill(Brush(palette.Box))
             .Set(ellipse => (ellipse.Stroke, ellipse.StrokeThickness) = (Brush(palette.Accent), 2))
             .Width(HandleSize).Height(HandleSize).Canvas(place.X - (HandleSize / 2), place.Y - (HandleSize / 2))

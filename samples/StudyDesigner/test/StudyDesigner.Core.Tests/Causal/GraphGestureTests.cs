@@ -100,6 +100,14 @@ public class GraphGestureTests
         Assert.Equal(GraphSelection.None, selection);
         Assert.Same(smaller, Press(Edge(Practice), GetPlace(Reply)).Finish(s_drawing, smaller).Inputs);
         Assert.Same(smaller, Press(Edge(Grade), GetPlace(Practice)).Finish(s_drawing, smaller).Inputs);
+
+        // The graph is drawn again while the pointer is still down. Nothing can show an arrow from a variable that is gone.
+        var after = GraphDrawing.Create(smaller, null, 800);
+        Assert.Null(Press(Edge(Practice), GetPlace(Reply)).GetArrow(after));
+        Assert.Null(new GraphGesture(new(GripKind.ArrowStart, Tutoring, Practice), 0, 0).MoveTo(50, 50).GetArrow(after));
+        Assert.Null(new GraphGesture(new(GripKind.ArrowEnd, Practice, Score), 0, 0).MoveTo(50, 50).GetArrow(after));
+        Assert.Equal(GraphSelection.NewArrow(Tutoring, null),
+            new GraphGesture(new(GripKind.ArrowEnd, Tutoring, Practice), 0, 0).MoveTo(5, 5).GetArrow(after));
     }
 
     private static GraphGesture Press(double x, double y, GraphSelection selection) =>

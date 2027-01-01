@@ -114,9 +114,16 @@ public sealed record CausalInputs
 
     /// <summary>Whether the results of other inputs also hold for these. The places of the variables make no difference.</summary>
     /// <param name="other">The other inputs.</param>
-    internal bool HasSameResults(CausalInputs other) => Cause == other.Cause && Outcome == other.Outcome
-        && People.Equals(other.People) && TargetPercent.Equals(other.TargetPercent)
-        && Adjusted.SetEquals(other.Adjusted) && Graph.Arrows.SequenceEqual(other.Graph.Arrows)
+    public bool HasSameResults(CausalInputs other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return HasSameNeeds(other) && People.Equals(other.People) && Adjusted.SetEquals(other.Adjusted);
+    }
+
+    /// <summary>Whether each choice of variables needs as many people as it does with other inputs.</summary>
+    /// <param name="other">The other inputs.</param>
+    internal bool HasSameNeeds(CausalInputs other) => Cause == other.Cause && Outcome == other.Outcome
+        && TargetPercent.Equals(other.TargetPercent) && Graph.Arrows.SequenceEqual(other.Graph.Arrows)
         && Graph.Variables.Select(IgnorePlace).SequenceEqual(other.Graph.Variables.Select(IgnorePlace));
 
     private static GraphVariable IgnorePlace(GraphVariable variable) => variable with { X = 0, Y = 0 };

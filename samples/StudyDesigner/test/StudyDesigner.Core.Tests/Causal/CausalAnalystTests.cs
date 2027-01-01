@@ -268,6 +268,22 @@ public class CausalAnalystTests
         Assert.NotEqual(first.Current.Power, third.Current.Power);
     }
 
+    // A person can move a variable and then try a remedy. The graph has to stay as they left it.
+    [Fact]
+    public void Remedies_KeepTheLatestPlaces()
+    {
+        var analyst = new CausalAnalyst();
+        var first = analyst.Analyze(Unmeasured, TestContext.Current.CancellationToken);
+        var moved = Unmeasured.WithGraph(Unmeasured.Graph.Move(Grade, 0.1, 0.9));
+        var remedies = analyst.Analyze(moved, TestContext.Current.CancellationToken).Remedies;
+
+        Assert.Equal(2, remedies.Length);
+        Assert.All(remedies, remedy => Assert.Equal(moved.Graph.Variables.Select(variable => (variable.Id, variable.X, variable.Y)),
+            remedy.Inputs.Graph.Variables.Select(variable => (variable.Id, variable.X, variable.Y))));
+        Assert.Equal(first.Remedies.Select(remedy => remedy.Choice), remedies.Select(remedy => remedy.Choice));
+        Assert.True(remedies[0].Inputs.Graph[Motivation].IsMeasured);
+    }
+
     [Fact]
     public void Analyst_RefusesInputsWithProblems() => Assert.Throws<ArgumentException>(
         "inputs", () => new CausalAnalyst().Analyze(Tutored with { Cause = null }, TestContext.Current.CancellationToken));

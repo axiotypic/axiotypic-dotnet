@@ -24,6 +24,17 @@ public sealed class CausalCodeTests : IDisposable
         Assert.Equal(["Power: 85.1%", "People for the target power: 132"], lines.TakeLast(2));
     }
 
+    // The page stops its search at 100,000 people. This effect of a millionth would need far more than an int can count.
+    [Fact]
+    public async Task EffectThatIsTooSmall_SaysWhereTheSearchStopped()
+    {
+        var inputs = Ask("T>A, A>B, B>Y");
+        inputs = inputs with { Graph = inputs.Graph.Arrows.Aggregate(inputs.Graph, (graph, arrow) => graph.SetEffect(arrow.From, arrow.To, 0.01)) };
+
+        Assert.Equal("Over 100,000", GetPage(inputs).Tiles[3].Value);
+        Assert.Equal(["Power: 2.5%", "People for the target power: over 100,000"], (await RunAsync(inputs)).TakeLast(2));
+    }
+
     // The names are ones that C# or the program already uses, or that are no name in C# at all.
     [Fact]
     public async Task UnusualNames_StillCompile()

@@ -87,6 +87,23 @@ public class GraphDrawingTests
         Assert.Equal(["The effect you asked about", "Open path that adds bias", "Other effects"], drawing.Legend.Select(entry => entry.Text));
     }
 
+    // The window shows an edit at once and its colors a moment later. The buttons must not change their order then.
+    [Fact]
+    public void Labeled_KeepsItsOrder_WhenTheColorsChange()
+    {
+        var inputs = Tutored.WithGraph(Tutored.Graph.Add(Distance, Score, 0.2));
+        var before = GraphDrawing.Create(inputs, Analyze(Tutored), 756);
+        var after = GraphDrawing.Create(inputs, Analyze(inputs), 756);
+
+        Assert.NotEqual(GetEnds(before.Arrows), GetEnds(after.Arrows));
+        Assert.Equal(GetEnds(before.Labeled), GetEnds(after.Labeled));
+        Assert.Equal(inputs.Graph.Arrows.Length, after.Labeled.Count());
+
+        static CausalAnalysis Analyze(CausalInputs inputs) => new CausalAnalyst().Analyze(inputs, TestContext.Current.CancellationToken);
+
+        static IEnumerable<(int, int)> GetEnds(IEnumerable<DrawnArrow> arrows) => arrows.Select(arrow => (arrow.From, arrow.To));
+    }
+
     [Fact]
     public void NewArrow_ShowsTheLoopThatItWouldClose()
     {

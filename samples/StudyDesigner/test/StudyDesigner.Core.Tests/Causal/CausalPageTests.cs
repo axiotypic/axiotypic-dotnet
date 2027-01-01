@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using StudyDesigner.Core.Pages;
 using static StudyDesigner.Core.Causal.CausalExamples;
 
 namespace StudyDesigner.Core.Causal;
@@ -74,9 +75,27 @@ public class CausalPageTests
                 ("Distance", "Affects only tutoring, so it costs people", false),
                 ("Practice", "Carries part of the effect", false),
                 ("Survey reply", "Follows from tutoring and score", false),
-                ("Motivation", "Not measured", false),
             ],
-            GetPage(Unmeasured).Candidates.Select(row => (row.Variable.Name, row.Caption, row.IsAdjusted)));
+            GetPage(Tutored).Candidates.Select(row => (row.Variable.Name, row.Caption, row.IsAdjusted)));
+
+        // No choice is valid in this graph, so there is no number of people to save.
+        Assert.Equal(["Affects only score", "Affects only tutoring", "Not measured"],
+            new[] { ExamVersion, Distance, Motivation }.Select(id => GetPage(Unmeasured).Candidates.Single(row => row.Variable.Id == id).Caption));
+    }
+
+    // The page shows the captions before it has the results of an edit.
+    [Fact]
+    public void Candidates_LeaveOutSizesOfAnotherGraph()
+    {
+        var analysis = GetPage(Tutored).Analysis;
+        var weaker = Tutored.WithGraph(Tutored.Graph.SetEffect(ExamVersion, Score, 0.01));
+
+        Assert.Equal("Affects only score", GetCaption(weaker, analysis));
+        Assert.Equal("Affects only score", GetCaption(Tutored, null));
+        Assert.Equal("Affects only score, so it saves people", GetCaption(Tutored with { Adjusted = [], People = 90 }, analysis));
+
+        static string GetCaption(CausalInputs inputs, CausalAnalysis? analysis) =>
+            CausalPage.GetCandidates(inputs, analysis).Single(row => row.Variable.Id == ExamVersion).Caption;
     }
 
     [Theory]
@@ -88,13 +107,18 @@ public class CausalPageTests
     public void Caption_FollowsTheArrows(string arrows, string caption) =>
         Assert.Equal(caption, GetPage(Ask(arrows)).Candidates.Single(row => row.Variable.Name == "V").Caption);
 
-    // An arrow with no effect does not explain anything, so it saves nobody.
-    [Fact]
-    public void Caption_LeavesOutAnEffectOfZero()
+    // An arrow with a small effect explains less than another coefficient costs.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.01)]
+    public void Caption_PromisesNoSavingThatTheTableDoesNotShow(double effect)
     {
-        var graph = Tutored.Graph.SetEffect(ExamVersion, Score, 0);
+        var page = GetPage(Tutored.WithGraph(Tutored.Graph.SetEffect(ExamVersion, Score, effect)));
 
-        Assert.Equal("Affects only score", GetPage(Tutored.WithGraph(graph)).Candidates[1].Caption);
+        Assert.Equal("Affects only score", page.Candidates[1].Caption);
+        Assert.Equal(("178", "179"), (GetPeople("Prior grade"), GetPeople("Prior grade and exam version")));
+
+        string GetPeople(string name) => page.Choices.Single(row => row.Name == name).People;
     }
 
     [Fact]
@@ -227,5 +251,32 @@ public class CausalPageTests
         // A lower score is the improvement there, so the gain is positive. An empty box gets its usual value.
         var study = GetPage(Tutored.WithGraph(Tutored.Graph.SetEffect(Tutoring, Score, -0.5))).CreateStudy(new() { StandardDeviation = double.NaN })!;
         Assert.Equal((4.2, 10), (study.Gain, study.StandardDeviation));
+        Assert.Equal("The gain is how far one SD more tutoring lowers score among people with the same prior grade and exam version.",
+            InputLabels.Regression(study));
+        Assert.False(GetPage(Tutored).CreateStudy(new())!.Regression!.LowersOutcome);
+    }
+
+    // The other page has to accept each study that this one offers, however small the points or the effect are.
+    [Theory]
+    [InlineData(0.3, 0.001, 0.0003, 0.001)]
+    [InlineData(0.01, 0.001, 0.00001, 0.001)]
+    [InlineData(0.0001, 0.001, 0.0000001, 0.001)]
+    [InlineData(0.000001, 0.00099, 0.00001, 10)]
+    [InlineData(0.00000001, 0.001, 0.0000001, 10)]
+    public void SmallStudy_IsCompleteOnTheOtherPage(double effect, double deviation, double gain, double points)
+    {
+        var inputs = Ask("T>Y");
+        var page = GetPage(inputs.WithGraph(inputs.Graph.SetEffect(0, 1, effect)));
+        var study = page.CreateStudy(new() { StandardDeviation = deviation })!;
+
+        Assert.Empty(study.GetProblems());
+        Assert.Equal((gain, points, gain / 2), (study.Gain, study.StandardDeviation, study.GainStandardDeviation));
+        var plan = new StudyPlanner().Plan(study, TestContext.Current.CancellationToken);
+        Assert.Equal(page.Analysis!.Current.Power, plan.Planned.Power, 1e-9);
+        Assert.NotEmpty(PlanPage.Create(plan).Charts);
+        if (page.Analysis.Current.PeopleNeeded is { } people)
+        {
+            Assert.Equal(people, plan.SizeForPower.Size);
+        }
     }
 }

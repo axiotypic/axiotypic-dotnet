@@ -78,7 +78,7 @@ public static partial class GraphFile
     private static OpenedGraph ReadStudy(string text)
     {
         var saved = JsonSerializer.Deserialize(text, SavedContext.Default.SavedStudy) ?? throw new JsonException();
-        if (saved.Format != Format)
+        if (saved.Format != Format || HasNull(saved.Variables) || HasNull(saved.Arrows) || HasNull(saved.Adjusted))
         {
             throw new InvalidDataException("The file is not a graph from this app.");
         }
@@ -109,6 +109,9 @@ public static partial class GraphFile
         };
         return new(Ask(inputs, saved.Cause is null ? null : GetId(saved.Cause), saved.Outcome is null ? null : GetId(saved.Outcome),
             saved.Adjusted.Select(GetId)), null);
+
+        // The serializer refuses a null in place of a list, but not inside one.
+        static bool HasNull<T>(ImmutableArray<T> values) => values.Any(value => value is null);
 
         int GetId(string name) => ids.TryGetValue(name, out var id)
             ? id
