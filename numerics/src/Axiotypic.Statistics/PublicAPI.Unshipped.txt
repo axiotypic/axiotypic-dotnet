@@ -255,6 +255,14 @@ static Axiotypic.Statistics.SeriesStatistics.QuantileBins<T>(this Axiotypic.Data
 static Axiotypic.Statistics.SimulatedMean.operator !=(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.SimulatedMean.operator ==(Axiotypic.Statistics.SimulatedMean left, Axiotypic.Statistics.SimulatedMean right) -> bool
 static Axiotypic.Statistics.StandardizedRate.Direct(System.ReadOnlySpan<int> counts, System.ReadOnlySpan<double> populations, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.StandardizedRateResult!
+static Axiotypic.Statistics.Stats.MedianInPlace<T, TResult, TComparer>(System.Numerics.Tensors.TensorSpan<T> span, TComparer comparer, Axiotypic.Statistics.MedianMethod median = Axiotypic.Statistics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Statistics.Stats.MedianInPlace<T, TResult, TComparer>(System.Span<T> span, TComparer comparer, Axiotypic.Statistics.MedianMethod median = Axiotypic.Statistics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Statistics.Stats.WriteCutPoints<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<TResult> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T, TResult>(this System.ReadOnlySpan<T> span, System.Span<TResult> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.ReadOnlySpan<T> span, System.Span<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
 static Axiotypic.Statistics.SurvivalCurve.KaplanMeier<T>(System.ReadOnlySpan<T> times, System.ReadOnlySpan<bool> hadEvent) -> Axiotypic.Statistics.SurvivalCurve!
 static Axiotypic.Statistics.TukeyComparison.operator !=(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
 static Axiotypic.Statistics.TukeyComparison.operator ==(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
