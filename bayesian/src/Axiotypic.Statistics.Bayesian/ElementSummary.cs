@@ -18,7 +18,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </param>
 /// <param name="RHat">
 /// The classic split R-hat on the original scale. It is not the rank R-hat that a printed table and
-/// <see cref="ParameterDraws.CheckSampling"/> use. For that, use <see cref="RankNormalizedRHat"/>.
+/// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> use. For that, use <see cref="RankNormalizedRHat"/>.
 /// </param>
 /// <remarks>
 /// The standard deviation measures how much the quantity varies across draws. The Monte Carlo standard error

@@ -82,7 +82,7 @@ public sealed class SummaryTableTests
         Assert.Equal(row.BulkEffectiveSampleSize.ToString("F0", CultureInfo.InvariantCulture), printed["ess bulk"]);
         Assert.Equal(row.TailEffectiveSampleSize.ToString("F0", CultureInfo.InvariantCulture), printed["ess tail"]);
 
-        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0));
+        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0), Token);
         var finding = Assert.Single(check.Findings);
         Assert.Equal(SamplingDiagnostic.RankNormalizedRHat, finding.Diagnostic);
         Assert.Equal(row.RankNormalizedRHat, finding.Value);
