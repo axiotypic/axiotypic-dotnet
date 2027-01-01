@@ -24,8 +24,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The same five builds as ci.yml, but each one runs the analyzers, every test and the F# scripts. The job is not
-  # called build, because the rules for main require checks with the names that ci.yml gives.
+  # The same five builds as ci.yml, but each one runs every test and the F# scripts. As there, only Ubuntu Arm64 runs the
+  # analyzers, because they give the same result on every runner. The job is not called build, because the rules for main
+  # require checks with the names that ci.yml gives.
   solution:
     strategy:
       fail-fast: false
@@ -43,6 +44,7 @@ jobs:
     with:
       runner: ${{ matrix.runner }}
       hardware-intrinsics: ${{ matrix.hardware-intrinsics }}
+      analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' && matrix.hardware-intrinsics }}
 
   # A change to full.yml already selects every sample in CI and every family in Packages.
   samples:
