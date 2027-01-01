@@ -110,17 +110,25 @@ internal sealed class BinomialRows : RowLikelihood
     internal override double Evaluate(ReadOnlySpan<double> predictor, double setting, Span<double> first, Span<double> second,
         Span<double> third)
     {
-        var value = _constant;
-        TensorPrimitives.Sigmoid(predictor, third);
-        for (var i = 0; i < predictor.Length; i++)
-        {
-            var (k, n, p) = (_successes[i], _trials[i], third[i]);
-            value += (k * predictor[i]) - (n * Softplus(predictor[i]));
-            first[i] = k - (n * p);
-            second[i] = -n * p * (1 - p);
-            third[i] = second[i] * (1 - (2 * p));
-        }
+        // log(1 + exp(x)) = max(x, 0) + log(1 + exp(−|x|)), which cannot overflow.
+        TensorPrimitives.Max(predictor, 0, first);
+        var value = _constant + TensorPrimitives.Dot<double>(_successes, predictor) - TensorPrimitives.Dot<double>(_trials, first);
+        TensorPrimitives.Abs(predictor, first);
+        TensorPrimitives.Negate(first, first);
+        TensorPrimitives.Exp(first, first);
+        TensorPrimitives.LogP1<double>(first, first);
+        value -= TensorPrimitives.Dot<double>(_trials, first);
 
+        // For p = logistic(x), the derivatives are k − n p, −n p (1 − p) and −n p (1 − p)(1 − 2p).
+        TensorPrimitives.Sigmoid(predictor, third);
+        TensorPrimitives.Multiply(_trials, third, first);
+        TensorPrimitives.Subtract(1, third, second);
+        TensorPrimitives.Multiply(second, first, second);
+        TensorPrimitives.Negate(second, second);
+        TensorPrimitives.Subtract(_successes, first, first);
+        TensorPrimitives.Multiply(third, -2, third);
+        TensorPrimitives.Add(third, 1, third);
+        TensorPrimitives.Multiply(third, second, third);
         return value;
     }
 }

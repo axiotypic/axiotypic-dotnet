@@ -20,8 +20,11 @@ internal abstract class HiddenPrior(int count)
     /// <summary>The number of values to keep for K. The inverse of B takes the same number.</summary>
     internal abstract int MatrixLength { get; }
 
-    /// <summary>Whether a new factorization costs about as much as a solve.</summary>
-    internal abstract bool FactorIsCheap { get; }
+    /// <summary>
+    /// Whether the hidden values are independent. Each can then limit its own step, and a factorization costs as much as a
+    /// solve.
+    /// </summary>
+    internal abstract bool IsIndependent { get; }
 
     /// <summary>Writes K. Returns false if the settings give no covariance matrix.</summary>
     internal abstract bool TryFill(ReadOnlySpan<double> settings, Span<double> covariance);
@@ -67,7 +70,7 @@ internal sealed class IndependentValues(int count) : HiddenPrior(count)
 {
     internal override int SettingCount => 1;
     internal override int MatrixLength => Count;
-    internal override bool FactorIsCheap => true;
+    internal override bool IsIndependent => true;
 
     internal override bool TryFill(ReadOnlySpan<double> settings, Span<double> covariance)
     {
@@ -153,7 +156,7 @@ internal sealed class CurveValues : HiddenPrior
 
     internal override int SettingCount => 2;
     internal override int MatrixLength => _distances.Length;
-    internal override bool FactorIsCheap => false;
+    internal override bool IsIndependent => false;
 
     internal override bool TryFill(ReadOnlySpan<double> settings, Span<double> covariance)
     {

@@ -26,12 +26,25 @@ internal sealed class EmbeddedLaplace
     // The search stops after a step that moves no hidden value by more than this. The next error is far smaller.
     private const double Tolerance = 1e-9;
 
-    // After a step this small, the last factorization still gives steps that shrink the error at least tenfold or so.
-    private const double ReuseBelow = 0.1;
+    // With a very large prior variance, rounding can keep the steps above that. A step below this limit that is no smaller
+    // than half the one before it also ends the search.
+    private const double RoundingLimit = 1e-6;
+
+    // The third derivative of each likelihood is no larger than the second, so the curvature hardly changes over a step this
+    // small. The search then takes the whole step without a comparison of densities, which rounding could decide. It also
+    // uses the last factorization again.
+    private const double SmallStep = 0.1;
+
+    // For the same reason, a step of s in the direction of a longer Newton step multiplies the curvature by at most exp(s).
+    // It therefore raises a concave density if exp(s) < 1 + s + s², which holds up to 1.79.
+    private const double LongestStep = 1.5;
 
     private readonly HiddenPrior _prior;
     private readonly RowLikelihood _likelihood;
     private readonly int[] _hidden;
+
+    // Whether row i depends on hidden value i, for every row.
+    private readonly bool _direct;
     private readonly Expr _mean;
     private readonly Expr _settings;
     private readonly Expr? _own;
@@ -54,6 +67,7 @@ internal sealed class EmbeddedLaplace
         ArgumentOutOfRangeException.ThrowIfNotEqual(settings.Length, prior.SettingCount);
         ArgumentOutOfRangeException.ThrowIfNotEqual(own is not null, likelihood.HasSetting);
         (_prior, _likelihood, _hidden, _mean, _settings, _own) = (prior, likelihood, hidden, mean, settings, own);
+        _direct = hidden.Length == prior.Count && hidden.Index().All(pair => pair.Index == pair.Item);
         Steps = maximumSteps;
         model.AddLogDensity(Functions.Custom("embedded Laplace", own is null ? [mean, settings] : [mean, settings, own], 1,
             Values, AddDerivatives, Work.Length(prior, likelihood)));
@@ -163,6 +177,7 @@ internal sealed class EmbeddedLaplace
         work.A.Clear();
         var current = Evaluate(mean, own, work.Theta, work);
         var reuse = false;
+        var last = double.PositiveInfinity;
         for (var step = 0; step < Steps; step++)
         {
             if (!reuse)
@@ -184,39 +199,44 @@ internal sealed class EmbeddedLaplace
             TensorPrimitives.Multiply(work.Next, work.Root, work.Next);
             TensorPrimitives.Subtract(work.Right, work.Next, work.Next);
 
-            // Halve the step until the density does not fall, apart from rounding.
-            TensorPrimitives.Subtract(work.Next, work.A, work.Right);
-            var size = 1.0;
-            while (true)
+            _prior.Multiply(work.Covariance, work.Next, work.Trial);
+            TensorPrimitives.Subtract(work.Trial, work.Theta, work.Right);
+            var moved = Math.Abs(TensorPrimitives.MaxMagnitude<double>(work.Right));
+            if (_prior.IsIndependent && moved > LongestStep)
             {
-                TensorPrimitives.MultiplyAdd(work.Right, size, work.A, work.Next);
-                _prior.Multiply(work.Covariance, work.Next, work.Trial);
-                var value = Evaluate(mean, own, work.Trial, work) - (0.5 * TensorPrimitives.Dot<double>(work.Next, work.Trial));
-                if (value >= current - (1e-12 * (1 + Math.Abs(current))))
-                {
-                    current = value;
-                    break;
-                }
+                TensorPrimitives.Clamp(work.Right, -LongestStep, LongestStep, work.Right);
+                TensorPrimitives.Add(work.Theta, work.Right, work.Trial);
+                TensorPrimitives.Divide(work.Trial, work.Covariance, work.Next);
+            }
 
-                size /= 2;
+            var value = Evaluate(mean, own, work.Trial, work) - (0.5 * TensorPrimitives.Dot<double>(work.Next, work.Trial));
+
+            // Otherwise halve a large step until the density rises, which it must do near the start of the step.
+            TensorPrimitives.Subtract(work.Next, work.A, work.Right);
+            for (var size = 0.5; !_prior.IsIndependent && moved >= SmallStep && !(value >= current); size /= 2)
+            {
                 if (size < 1e-10)
                 {
                     return double.NaN;
                 }
+
+                TensorPrimitives.MultiplyAdd(work.Right, size, work.A, work.Next);
+                _prior.Multiply(work.Covariance, work.Next, work.Trial);
+                value = Evaluate(mean, own, work.Trial, work) - (0.5 * TensorPrimitives.Dot<double>(work.Next, work.Trial));
             }
 
-            TensorPrimitives.Subtract(work.Trial, work.Theta, work.Right);
-            var moved = Math.Abs(TensorPrimitives.MaxMagnitude<double>(work.Right));
+            current = value;
             work.Next.CopyTo(work.A);
             work.Trial.CopyTo(work.Theta);
-            if (moved <= Tolerance * size)
+            if (moved <= Tolerance || (moved <= RoundingLimit && moved >= last / 2))
             {
                 TensorPrimitives.Negate(work.Second, work.Curvature);
                 TensorPrimitives.Sqrt(work.Curvature, work.Root);
                 return current - _prior.Factor(work.Covariance, work.Root, work.Inverse, out factor);
             }
 
-            reuse = !_prior.FactorIsCheap && moved < ReuseBelow;
+            last = moved;
+            reuse = !_prior.IsIndependent && moved < SmallStep;
         }
 
         return double.NaN;
@@ -226,6 +246,23 @@ internal sealed class EmbeddedLaplace
     private double Evaluate(ReadOnlySpan<double> mean, double own, ReadOnlySpan<double> theta, Work work)
     {
         var predictor = work.Predictor;
+        if (_direct)
+        {
+            if (mean.Length == 1)
+            {
+                TensorPrimitives.Add(theta, mean[0], predictor);
+            }
+            else
+            {
+                TensorPrimitives.Add(theta, mean, predictor);
+            }
+
+            var direct = _likelihood.Evaluate(predictor, own, work.RowFirst, work.RowSecond, work.RowThird);
+            work.RowFirst.CopyTo(work.First);
+            work.RowSecond.CopyTo(work.Second);
+            return direct;
+        }
+
         for (var i = 0; i < predictor.Length; i++)
         {
             predictor[i] = theta[_hidden[i]] + mean[mean.Length == 1 ? 0 : i];
