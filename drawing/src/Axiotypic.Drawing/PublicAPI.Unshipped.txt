@@ -1,6 +1,17 @@
 #nullable enable
+Axiotypic.Drawing.Path2D.EnumerateSegments() -> Axiotypic.Drawing.PathSegmentEnumerator
 Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
 Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
+Axiotypic.Drawing.PathSegment
+Axiotypic.Drawing.PathSegment.Command.get -> Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.PathSegment.Equals(Axiotypic.Drawing.PathSegment other) -> bool
+Axiotypic.Drawing.PathSegment.PathSegment() -> void
+Axiotypic.Drawing.PathSegment.Points.get -> System.ReadOnlySpan<Axiotypic.Drawing.PointD>
+Axiotypic.Drawing.PathSegmentEnumerator
+Axiotypic.Drawing.PathSegmentEnumerator.Current.get -> Axiotypic.Drawing.PathSegment
+Axiotypic.Drawing.PathSegmentEnumerator.GetEnumerator() -> Axiotypic.Drawing.PathSegmentEnumerator
+Axiotypic.Drawing.PathSegmentEnumerator.MoveNext() -> bool
+Axiotypic.Drawing.PathSegmentEnumerator.PathSegmentEnumerator() -> void
 Axiotypic.Drawing.Pen.Pen(Axiotypic.Drawing.Pen! source) -> void
 Axiotypic.Drawing.PictureBuilder.DrawCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Pen! pen) -> void
 Axiotypic.Drawing.PictureBuilder.DrawEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Pen! pen) -> void
@@ -9,8 +20,13 @@ Axiotypic.Drawing.PictureBuilder.DrawRectangle(Axiotypic.Drawing.RectD rectangle
 Axiotypic.Drawing.PictureBuilder.FillCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PictureBuilder.FillEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.Rgba32.ToHexString() -> string!
+override Axiotypic.Drawing.PathSegment.GetHashCode() -> int
+static Axiotypic.Drawing.PathSegment.operator !=(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool
+static Axiotypic.Drawing.PathSegment.operator ==(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool
 static Axiotypic.Drawing.Rgba32.FromRgb(byte red, byte green, byte blue) -> Axiotypic.Drawing.Rgba32
 static Axiotypic.Drawing.Rgba32.ParseHex(System.ReadOnlySpan<char> hex) -> Axiotypic.Drawing.Rgba32
 static Axiotypic.Drawing.Rgba32.ParseHex(string! hex) -> Axiotypic.Drawing.Rgba32
 static Axiotypic.Drawing.Rgba32.TryParseHex(System.ReadOnlySpan<char> hex, out Axiotypic.Drawing.Rgba32 color) -> bool
 static Axiotypic.Drawing.Rgba32.TryParseHex(string? hex, out Axiotypic.Drawing.Rgba32 color) -> bool
+~override Axiotypic.Drawing.PathSegment.Equals(object obj) -> bool
+~override Axiotypic.Drawing.PathSegment.ToString() -> string

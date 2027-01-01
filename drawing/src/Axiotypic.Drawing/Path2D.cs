@@ -13,6 +13,10 @@ namespace Axiotypic.Drawing;
 /// A contour is open unless it ends with <see cref="PathCommand.Close"/>. A fill treats an open contour as if a line
 /// joined its ends. A stroke does not draw that line. Threads can share a path.
 /// </para>
+/// <para>
+/// To read a path, use <see cref="EnumerateSegments"/>, which gives each command with its points. <see cref="Commands"/>
+/// and <see cref="Points"/> have different lengths, so an index into one does not match the other.
+/// </para>
 /// </remarks>
 public sealed class Path2D
 {
@@ -31,9 +35,20 @@ public sealed class Path2D
     public FillRule FillRule { get; }
 
     /// <summary>Gets the commands in drawing order.</summary>
+    /// <remarks>
+    /// The span is a view of the path and copies nothing. It never changes, and it stays valid for as long as you can
+    /// hold it. Call <see cref="ReadOnlySpan{T}.ToArray"/> to keep the commands in a field or a collection.
+    /// </remarks>
     public ReadOnlySpan<PathCommand> Commands => _commands;
 
     /// <summary>Gets the points that the commands use, in the same order.</summary>
+    /// <remarks>
+    /// <para>
+    /// A command uses between zero and three points, as <see cref="PathCommand"/> describes, so the point at an index
+    /// need not belong to the command at that index. <see cref="EnumerateSegments"/> pairs them.
+    /// </para>
+    /// <para>The span is a view of the path, and lasts as long as the one from <see cref="Commands"/>.</para>
+    /// </remarks>
     public ReadOnlySpan<PointD> Points => _points;
 
     /// <summary>Gets the bounds of the shape along each axis, or no value for an empty path.</summary>
@@ -42,4 +57,16 @@ public sealed class Path2D
     /// not enlarge the bounds. A turn too small to represent at its distance from the origin rounds outward.
     /// </remarks>
     public RectD? Bounds { get; }
+
+    /// <summary>Goes through the commands in drawing order, each with the points it uses.</summary>
+    /// <remarks>
+    /// A segment leaves out the point where its line or curve starts, which is the last point of the segment before.
+    /// The points of all the segments, one after another, are exactly <see cref="Points"/>. An empty path has no
+    /// segments.
+    /// </remarks>
+    /// <returns>An enumerator for a <see langword="foreach"/> loop, which allocates nothing.</returns>
+    public PathSegmentEnumerator EnumerateSegments()
+    {
+        return new(_commands, _points);
+    }
 }
