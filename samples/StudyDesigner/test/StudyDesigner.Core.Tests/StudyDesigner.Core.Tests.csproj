@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="../../../../eng/test/SampleProgram.cs" Link="SampleProgram.cs" />
+    <Content Include="Causal/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
