@@ -105,7 +105,9 @@ public sealed partial class Dag : IContentSource
     {
         CheckEndpoints(first, second);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
-        return EnumeratePaths(first, second, limit, expanding, cancellationToken);
+        return limit == 0 && !cancellationToken.CanBeCanceled
+            ? []
+            : EnumeratePaths(first, second, limit, expanding, cancellationToken);
     }
 
     /// <summary>Lists the arrows, and then the variables that have none. Markdown gets a Mermaid diagram instead.</summary>
@@ -208,6 +210,13 @@ public sealed partial class Dag : IContentSource
     private IEnumerable<IReadOnlyList<DagVariable>> EnumeratePaths(DagVariable first, DagVariable second, int limit,
         Action<DagVariable>? expanding, CancellationToken cancellationToken)
     {
+        // Check first, because the search needs arrays as long as the list of variables.
+        cancellationToken.ThrowIfCancellationRequested();
+        if (limit == 0)
+        {
+            yield break;
+        }
+
         // If only one neighbor leads to the destination, a path that reaches it must finish
         // immediately. Even a dense component hanging off that neighbor can be skipped.
         var lastNeighbor = (_parents[second.Index], _children[second.Index]) switch

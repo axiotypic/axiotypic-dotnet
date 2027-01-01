@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Testing;
+
 namespace Axiotypic.Causal;
 
 public sealed class PathCancellationTests
@@ -118,6 +120,51 @@ public sealed class PathCancellationTests
         }
 
         Assert.Equal(expected, graph.SimplePaths(first, second, int.MaxValue, Token));
+    }
+
+    [Fact]
+    public void ARequestThatNeedsNoSearchAllocatesNothingForTheGraph()
+    {
+        // The search needs at least one byte for each variable, so a smaller count shows that it did not prepare.
+        const int count = 20_000;
+        var builder = new DagBuilder();
+        for (var i = 0; i < count; i++)
+        {
+            builder.Observed($"V{i}");
+        }
+
+        var graph = builder.Build();
+        var (first, second) = (graph.Variables[0], graph.Variables[1]);
+        Func<DagVariable, DagVariable, int, IEnumerable<IReadOnlyList<DagVariable>>> original = graph.SimplePaths;
+        Assert.Equal(0, AllocationCounter.Allocated(() => original(first, second, 0)));
+
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        Assert.InRange(AllocationCounter.Allocated(() => Ends(0)), 0, count - 1);
+        source.Cancel();
+        Assert.InRange(AllocationCounter.Allocated(() => Throws(0)), 0, count - 1);
+        Assert.InRange(AllocationCounter.Allocated(() => Throws(1)), 0, count - 1);
+
+        object Ends(int limit)
+        {
+            using var paths = graph.SimplePaths(first, second, limit, source.Token).GetEnumerator();
+            Assert.False(paths.MoveNext());
+            return paths;
+        }
+
+        object Throws(int limit)
+        {
+            using var paths = graph.SimplePaths(first, second, limit, source.Token).GetEnumerator();
+            try
+            {
+                paths.MoveNext();
+            }
+            catch (OperationCanceledException)
+            {
+                return paths;
+            }
+
+            throw new InvalidOperationException("The canceled token must throw.");
+        }
     }
 
     // From A the search first exhausts the dead end D, E. It then finds A, B, Y and A, C, B, Y.
