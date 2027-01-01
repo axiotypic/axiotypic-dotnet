@@ -5,12 +5,16 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System.Globalization
 open System.IO
 open Axiotypic.DataFrames
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Plans
 open Axiotypic.Statistics.Regression
+
+// printfn uses the culture of the machine.
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 let years = Formula.Continuous<float>("age", Center.At 10.)
 let arm = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])

@@ -1,0 +1,3 @@
+Method: Equal-weighted cosine, 1 degree of freedom
+Slope: 2.261, 95% interval -2.47 to 6.99
+Blocks: Circular block bootstrap, 0 failed refits, 95% interval 1.92 to 2.58

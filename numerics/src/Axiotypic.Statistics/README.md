@@ -2282,7 +2282,7 @@ No method can correct a bias that the studies share, or make up for studies that
 the chance that the test is significant if the true effect is the one that you assume. A study with 80% power misses
 that effect one time in five. This section starts with t-tests, and most of its advice holds for [two
 proportions](#two-proportions) too. For a regression, or for groups of different sizes, see [planned tests of a
-term](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#plan-a-test-of-a-term).
+term](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/plan-a-test.html).
 For any other plan, use [simulated studies](#simulated-studies).
 
 Suppose that scores have a standard deviation of 10 points, and that a gain of 5 points would matter.

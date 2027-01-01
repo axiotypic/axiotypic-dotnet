@@ -1,0 +1,91 @@
+---
+title: Handle a failed fit
+description: Find out why a model has no estimates, and what to change.
+---
+
+A failed fit has no estimates, so there is no fit object to read them from. `FitResult<TFit>` is a C# union of the fit
+and the reasons for a failure. The compiler warns if a `switch` misses one.
+
+{{< include _examples.qmd >}}
+
+## Match each reason
+
+The example fits one model that succeeds and three that fail. Then it describes a fit of a known type.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/FailedFits/FailedFits.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/FailedFits/FailedFits.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/FailedFits/FailedFits.txt >}}
+```
+
+To treat each family differently, list the types of fit instead, as `Describe` does. The C# compiler knows them all, so
+it also warns if one is missing.
+
+If a failure would be a mistake in the program, call `GetFitOrThrow`. It returns the fit, or throws an
+`InvalidOperationException` that gives the reason. In F#, match the result's `Value` with type tests. The final case
+covers an empty result or any case you have left out.
+
+## What each reason means
+
+| Case | Meaning |
+| --- | --- |
+| `MissingData` | Check `Observations` for input names and original row indices. No rows are discarded, even in a reduced fit. |
+| `RankDeficient` | The design is wide, a column is a combination of the others apart from rounding, or the QR or SVD rank check failed. `AliasedColumn` names the column if the fit knows it. No aliased coefficient is silently dropped. To keep the contrasts that the data can estimate, use [`FitEstimable`](estimate-aliased-contrasts.qmd). That guide says what to do if it fails too. |
+| `Separated` | A detected separating direction rules out finite maximum-likelihood estimates. |
+| `NotConverged` | The iteration limit, SVD nonconvergence or numerical precision prevented a reliable fit. |
+| `GaussianFit` with zero residual degrees of freedom | Coefficients, fitted means and predictions are available. `HasResidualVariance` is false, variance and covariance entries are NaN and `OverallTest` is absent. |
+
+## Columns that repeat others
+
+`FitGaussian` refuses a column that is a combination of the columns before it, apart from rounding. Examples are a time
+in seconds beside the same time in milliseconds, and the total of shares that add up to 1. Without this check, rounding
+decides the coefficients of such columns. `RankDeficient.AliasedColumn` is the first column that the check finds, and
+the message of `GetFitOrThrow` names it. The [rule](estimate-aliased-contrasts.qmd) is that of `DesignRank.Find` at its
+default tolerance of 1e-13, so `DesignRank.Find(design).AliasedColumns` lists all of them. A Gaussian mixed-effects
+model checks its population columns in the same way.
+
+The rule also refuses two kinds of independent columns:
+
+- **Values that are close together for their size, beside an intercept.** As a rough guide for many evenly spaced times
+  in 2025, they must span more than about 1.2 ms in Unix time or 44 ms in .NET ticks. Subtract the first value from each
+  before you convert to `double`.
+- **A start beside an end time.** The standard deviation of the duration must be more than about 0.35 ms in Unix time or
+  13 ms in .NET ticks. Use the duration instead of the end time.
+
+The cause can be a column before the one that is named. For example, the rule can just accept a time that hardly varies
+for its size, and then name a small predictor after it that partly follows the time. Subtract the first value from the
+time. If you know that the columns are independent, you can also call `FitEstimable` with a smaller tolerance, such as
+1e-15.
+
+`AliasedColumn` is null in these cases:
+
+- **The design has more columns than rows.**
+- **Only the solver refuses the design.** The limit of the solver grows with the number of rows. It refuses a row number
+  beside a clock that adds 0.1 for each of 100,000 rows. Rounding that builds up in the clock hides this from the rule.
+- **The model is logistic or Poisson.** Those fits use only the check of the solver, and rounding can hide a combination
+  from it. Call `DesignRank.Find` first if you are not sure of the columns.
+
+## No residual degrees of freedom
+
+Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`. Use
+the [F#
+example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/samples/GaussianRegression/GaussianRegression.fsx)
+or [C#
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/GaussianFitTests.cs)
+for executable checks.

@@ -1,0 +1,6 @@
+Mean score at x = 2: 6.00
+95% interval for the mean: -17.77 to 29.77
+95% interval for a new score: -22.41 to 34.41
+Slope: 1.50, 95% interval -9.50 to 12.50
+Is the slope 1? t = 0.577, p = 0.667
+Is the slope 0? Wald F = 3.000, nested F = 3.000, p = 0.333

@@ -77,10 +77,10 @@ successive reductions. Select each term from the current schema and remove depen
 For fixed-design refits, `spec.WithResponse(response)` replaces the response of a complete specification with a new one
 of the same family and row count. It preserves the original column indices through successive reductions and reuses the
 schema, design, link and offset. See the [bootstrap
-example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#bootstrap-a-nested-test).
+example](../regression/bootstrap-a-fit.qmd#bootstrap-a-nested-test).
 
 For a [pairs
-bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#pairs-bootstrap-intervals),
+bootstrap](../regression/bootstrap-a-fit.qmd#pairs-bootstrap-intervals),
 `spec.SelectRows([2, 0, 2])` copies the third, first and third rows of a complete specification. It selects the encoded
 predictors, response, trials and offsets together. It preserves the schema and the column indices of reduced models even
 when a category disappears.

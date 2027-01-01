@@ -53,7 +53,7 @@ assumptions, this procedure aims to cover the true log odds ratio in about 95% o
 credible interval instead contains 95% of the posterior probability given the data, model and prior.
 
 `WaldLogit` in that package [does the same in one
-call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
+call](../regression/run-an-analysis-plan.qmd).
 It reads the settings from the plan, and it also records a study that has no fit. `BayesianLogit` in
 Axiotypic.Statistics.Bayesian [samples the second
 method](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md). Add that method with
