@@ -111,6 +111,12 @@ internal static class Tables
                 + (apart.Length == 0 ? "" : $"{Text(apart.Min(r => Value(r, "gap")))} to {Text(apart.Max(r => Value(r, "gap")))}") + $" | {(twins.Length == 0 ? "" : $"{twins.Count(r => r["twinPassed"] == "1")} of {twins.Length}")} |");
         }
 
+        output.WriteLine("\n| starts.csv: strength | Starts | Passed | Largest R-hat |\n| --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "starts.csv").GroupBy(r => (r["strength"], r["starts"])))
+        {
+            output.WriteLine($"| {g.Key.Item1} | {g.Key.Item2} | {Passed(g)} | {Text(g.Max(r => Value(r, "rhat")))} |");
+        }
+
         output.WriteLine("\n| golf.csv | Starts | Passed | Gap above 20 |\n| --- | --- | --- | --- |");
         foreach (var g in Read(folder, "golf.csv").GroupBy(r => (r["data"], r["starts"])))
         {

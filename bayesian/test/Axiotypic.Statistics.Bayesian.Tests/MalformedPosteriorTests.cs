@@ -328,6 +328,25 @@ public sealed class MalformedPosteriorTests
         Assert.Contains("$.content.parameters[0].dimension", error.Message, StringComparison.Ordinal);
     }
 
+    // The six shares have a group each, so the lengths agree and only the kind of the parameter is wrong.
+    [Fact]
+    public void TheSharesOfSeveralGroupsCannotBeGroupsThemselves()
+    {
+        var error = Assert.Throws<FormatException>(Change(Save(ExampleDraws["categories"]()), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            var dimension = content["dimensions"]![0]!.AsObject();
+            var groups = content["schemas"]![0]!["groups"]![0]!;
+            groups["name"] = (string)dimension["name"]!;
+            groups["keys"] = new JsonArray(1, 2, 3, 4, 5, 6);
+            dimension.Remove("elementNames");
+            dimension.Remove("columnSchema");
+            dimension["schema"] = 0;
+        }));
+        Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("$.content.parameters[0].dimension", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("categories", 0)]
     [InlineData("table", 2)]
