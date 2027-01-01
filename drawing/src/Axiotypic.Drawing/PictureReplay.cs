@@ -43,14 +43,21 @@ internal static class PictureReplay
 
             switch (place.Picture.Commands[place.Step++])
             {
-                case PictureCommand.Fill fill:
+                case PictureCommand.Fill { Items.IsEmpty: true } fill:
                     sink.FillPath(fill.Path, fill.Color);
+                    break;
+                case PictureCommand.Fill fill:
+                    sink.FillNumberedPath(fill.Path, fill.Items.AsSpan(), fill.Color);
                     break;
                 case PictureCommand.Stroke stroke:
                     sink.DrawPath(stroke.Path, stroke.Pen);
                     break;
-                case PictureCommand.Symbols symbols:
+                case PictureCommand.Symbols { Items.IsEmpty: true } symbols:
                     sink.DrawSymbols(symbols.Symbol, symbols.Positions.AsSpan(), symbols.FillColor, symbols.Outline);
+                    break;
+                case PictureCommand.Symbols symbols:
+                    sink.DrawNumberedSymbols(
+                        symbols.Symbol, symbols.Positions.AsSpan(), symbols.Items.AsSpan(), symbols.FillColor, symbols.Outline);
                     break;
                 case PictureCommand.Nested nested:
                     if (Begin(nested, sink))
@@ -72,7 +79,9 @@ internal static class PictureReplay
         // The builder places a text by its baseline alone.
         return nested.Text is { } text
             ? sink.BeginText(text, nested.Picture, new(nested.Transform.OffsetX, nested.Transform.OffsetY))
-            : sink.BeginPicture(nested.Picture, nested.Transform, nested.Clip);
+            : nested.Item is { } item
+                ? sink.BeginNumberedPicture(nested.Picture, nested.Transform, nested.Clip, item)
+                : sink.BeginPicture(nested.Picture, nested.Transform, nested.Clip);
     }
 
     /// <summary>Ends the parts that stop before the next step, and starts those that begin with it.</summary>

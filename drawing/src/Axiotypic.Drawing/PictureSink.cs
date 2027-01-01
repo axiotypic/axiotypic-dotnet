@@ -15,6 +15,11 @@ namespace Axiotypic.Drawing;
 /// different pictures. They never change, so a sink can prepare each object once and find it again by reference.
 /// </para>
 /// <para>
+/// Some marks have item numbers, which say what each shape stands for. Whoever drew the picture decides what the numbers
+/// mean. They arrive through the methods with <c>Numbered</c> in their names. A sink that does not override those gets the
+/// same marks without the numbers.
+/// </para>
+/// <para>
 /// A later version can add a method for a new kind of mark. It will be virtual, so existing sinks keep working. Unless the
 /// older methods can draw the same thing, it throws <see cref="NotSupportedException"/>. A mark is never left out without
 /// an error.
@@ -27,6 +32,21 @@ public abstract class PictureSink
     /// <param name="color">The color, which is never fully transparent.</param>
     public abstract void FillPath(Path2D path, Rgba32 color);
 
+    /// <summary>Fills a path whose contours have item numbers.</summary>
+    /// <remarks>
+    /// By default, this drops the numbers and calls <see cref="FillPath(Path2D, Rgba32)"/>. Contours can overlap, so fill the
+    /// path as a whole unless its contours are known to be apart.
+    /// </remarks>
+    /// <param name="path">The shape.</param>
+    /// <param name="items">
+    /// The number of each contour. A contour starts at each <see cref="PathCommand.Move"/>. The span is valid only during the call.
+    /// </param>
+    /// <param name="color">The color, which is never fully transparent.</param>
+    public virtual void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color)
+    {
+        FillPath(path, color);
+    }
+
     /// <summary>Draws along a path.</summary>
     /// <param name="path">The line.</param>
     /// <param name="pen">The pen. Its width is in the coordinates of the path, so a transform changes it too.</param>
@@ -38,6 +58,22 @@ public abstract class PictureSink
     /// <param name="fill">The fill, or no value for an outline alone.</param>
     /// <param name="outline">The outline, or <see langword="null"/> for a fill alone. At least one of the two has a value.</param>
     public abstract void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline);
+
+    /// <summary>Draws a copy of one shape at each position, where the copies have item numbers.</summary>
+    /// <remarks>
+    /// By default, this drops the numbers and calls
+    /// <see cref="DrawSymbols(Path2D, ReadOnlySpan{PointD}, Rgba32?, Pen?)"/>.
+    /// </remarks>
+    /// <param name="symbol">The shape. Its origin goes to each position.</param>
+    /// <param name="positions">The positions. The span is valid only during the call.</param>
+    /// <param name="items">The number of each position. The span is valid only during the call.</param>
+    /// <param name="fill">The fill, or no value for an outline alone.</param>
+    /// <param name="outline">The outline, or <see langword="null"/> for a fill alone. At least one of the two has a value.</param>
+    public virtual void DrawNumberedSymbols(
+        Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline)
+    {
+        DrawSymbols(symbol, positions, fill, outline);
+    }
 
     /// <summary>Starts a picture that is placed inside the current one.</summary>
     /// <param name="picture">The picture.</param>
@@ -52,6 +88,21 @@ public abstract class PictureSink
     /// </returns>
     public abstract bool BeginPicture(Picture picture, Affine2D transform, RectD? clip);
 
+    /// <summary>Starts a picture that has an item number and is placed inside the current one.</summary>
+    /// <remarks>
+    /// By default, this drops the number and calls <see cref="BeginPicture(Picture, Affine2D, RectD?)"/>. The picture ends with
+    /// <see cref="EndPicture"/>, as any other.
+    /// </remarks>
+    /// <param name="picture">The picture.</param>
+    /// <param name="transform">The transform from <paramref name="picture"/> to the current picture. It has an inverse.</param>
+    /// <param name="clip">The part to show, in the coordinates of <paramref name="picture"/>, or no value to show it all.</param>
+    /// <param name="item">The number for everything in the picture.</param>
+    /// <returns>Whether to replay the marks of the picture now.</returns>
+    public virtual bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item)
+    {
+        return BeginPicture(picture, transform, clip);
+    }
+
     /// <summary>Ends the picture that began last.</summary>
     public abstract void EndPicture();
 
@@ -60,7 +111,7 @@ public abstract class PictureSink
     /// <param name="text">The original text. It can hold control characters and unpaired surrogates.</param>
     /// <param name="outlines">The shapes of the glyphs, measured from the start of the baseline.</param>
     /// <param name="baseline">Where the baseline starts in the current picture.</param>
-    /// <returns>Whether to replay the outlines now, as for <see cref="BeginPicture"/>.</returns>
+    /// <returns>Whether to replay the outlines now, as for <see cref="BeginPicture(Picture, Affine2D, RectD?)"/>.</returns>
     public virtual bool BeginText(string text, Picture outlines, PointD baseline)
     {
         return BeginPicture(outlines, Affine2D.Translation(baseline.X, baseline.Y), null);

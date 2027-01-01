@@ -67,8 +67,9 @@ use `ToRectD` to move each line's ink bounds to its baseline, then compare the r
 | `FillRectangles(rectangles, color)` | Fill many rectangles as one path to avoid seams. Overlaps receive the color once. Rectangles whose opposite edges round together contribute no ink or bounds. |
 | `DrawPicture(picture, transform, clip)` | Place a picture inside another. The transform must pass `TryInvert`. The clip uses the child's coordinates and moves with the child. Without a clip, the child can show beyond its own page. |
 | `DrawPart(picture, name)` | Draw the marks of another picture as if each had been drawn here, and remember their name. SVG output is the same as without the name. `MixedSvgWriter` finds the marks by it. |
-| `Picture.Replay(sink)` | Send each mark to a `PictureSink` in paint order, with the transforms, clips, texts and names around it. A program can then draw the picture in [another way](drawing-reader/README.md). |
+| `Picture.Replay(sink)` | Send each mark to a `PictureSink` in paint order, with its item numbers and the transforms, clips, texts and names around it. A program can then draw the picture in [another way](drawing-reader/README.md). |
 | `DrawSymbols(symbol, positions, fill, outline)` | Share one immutable `Path2D` across a batch. The builder copies the positions. Each copy gets its fill and optional outline before the next copy starts. A transparent fill leaves only the outline. |
+| `FillNumberedPath`, `DrawNumberedSymbols` and `DrawNumberedPicture` | The same as the methods without `Numbered`, but also record what each contour, copy or picture shows, such as a row of data. Give one number for each. The output of every writer is the same as without them. |
 | `SvgWriter.Write(picture, stream)` | Standalone SVG with stable ordering and IDs, glyph outlines and optional title and description. The stream stays open. |
 | `MixedSvgWriter.Write(picture, stream, parts, scale)` | The same SVG with the named parts as embedded PNG images. It is in Drawing.Raster. |
 | `Rasterizer.Render`, `RenderInto` and `PngWriter.Write` | Render the same `Picture` to an owned bitmap, a caller-supplied buffer or a PNG stream. |

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -308,7 +309,7 @@ internal static partial class PanelPainter
             builder.FillRectangle(box, color);
             if (entry.Patterned is { } patterned)
             {
-                PaintPattern(builder, patterned, box, [box], style.Theme, color, CancellationToken.None);
+                PaintPattern(builder, patterned, box, [box], [], style.Theme, color, CancellationToken.None);
             }
         }
     }
@@ -317,8 +318,10 @@ internal static partial class PanelPainter
     private static void PaintOutlined(
         PictureBuilder builder, PreparedLayer layer, ReadOnlySpan<PointD> points, Rgba32 color, FigureStyle style)
     {
-        builder.DrawSymbols(Symbol(layer).Surround, points, color, new(Edge(style) with { A = color.A }, Marker.OutlineWidth));
+        builder.DrawSymbols(Symbol(layer).Surround, points, color, Outline(color, style));
     }
+
+    private static Pen Outline(Rgba32 color, FigureStyle style) => new(Edge(style) with { A = color.A }, Marker.OutlineWidth);
 
     private static Pen Stroke(PreparedLayer layer, Rgba32 color)
     {
@@ -413,17 +416,7 @@ internal static partial class PanelPainter
         switch (layer.Kind)
         {
             case MarkKind.Points:
-                var points = FindPoints(layer, x, y, cancellationToken);
-                if (string.IsNullOrWhiteSpace(layer.Title))
-                {
-                    builder.DrawSymbols(Symbol(layer).Shape, points, color);
-                }
-                else
-                {
-                    // A series can use a point over a bar or line of its own color.
-                    PaintOutlined(builder, layer, points, color, style);
-                }
-
+                PaintPoints(builder, layer, x, y, color, style, cancellationToken);
                 break;
             case MarkKind.Line when layer.Source is StepSource step:
                 builder.DrawPath(MakeStep(layer, step.Position, x, y, cancellationToken), Stroke(layer, color));
@@ -462,6 +455,8 @@ internal static partial class PanelPainter
         CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
+        // A row without a shape leaves no trace in the path, so record which rows have one.
+        var items = new List<int>();
         // Only a pattern needs the individual clip rectangles after the fill.
         List<RectD>? boxes = Pattern(layer) == FillPattern.Plain ? null : [];
         var separators = layer.IsHistogram ? new SeparatorPath() : null;
@@ -515,23 +510,54 @@ internal static partial class PanelPainter
                 path.LineTo(new(right, top));
                 path.LineTo(new(right, bottom));
                 path.Close();
+                items.Add(layer.ItemAt(row));
                 boxes?.Add(RectD.FromCorners(new(left, top), new(right, bottom)));
             }
         }
 
-        builder.FillPath(path.Build(), color);
+        builder.FillNumberedPath(path.Build(), CollectionsMarshal.AsSpan(items), color);
         if (boxes is { Count: > 0 })
         {
-            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), style.Theme, color, cancellationToken);
+            PaintPattern(
+                builder, layer, area, CollectionsMarshal.AsSpan(boxes), CollectionsMarshal.AsSpan(items), style.Theme, color, cancellationToken);
         }
 
         separators?.Paint(builder, color, style);
     }
 
-    // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
-    private static ReadOnlySpan<PointD> FindPoints(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
+    private static void PaintPoints(
+        PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color, FigureStyle style,
+        CancellationToken cancellationToken)
     {
-        var points = new PointD[layer.Runs.Sum(static run => run.Length)];
+        // The builder copies both arrays, so borrow them.
+        var length = layer.Runs.Sum(static run => run.Length);
+        var points = ArrayPool<PointD>.Shared.Rent(length);
+        var items = ArrayPool<int>.Shared.Rent(length);
+        try
+        {
+            var count = FindPoints(layer, x, y, points, items, cancellationToken);
+            if (string.IsNullOrWhiteSpace(layer.Title))
+            {
+                builder.DrawNumberedSymbols(Symbol(layer).Shape, points.AsSpan(0, count), items.AsSpan(0, count), color);
+            }
+            else
+            {
+                // A series can use a point over a bar or line of its own color.
+                builder.DrawNumberedSymbols(
+                    Symbol(layer).Surround, points.AsSpan(0, count), items.AsSpan(0, count), color, Outline(color, style));
+            }
+        }
+        finally
+        {
+            ArrayPool<PointD>.Shared.Return(points);
+            ArrayPool<int>.Shared.Return(items);
+        }
+    }
+
+    // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
+    private static int FindPoints(
+        PreparedLayer layer, PlotScale x, PlotScale y, Span<PointD> points, Span<int> items, CancellationToken cancellationToken)
+    {
         var count = 0;
         foreach (var run in layer.Runs)
         {
@@ -541,12 +567,13 @@ internal static partial class PanelPainter
                 // Preparation puts x first and y second.
                 if (x.Place(layer.Channels[0], row, out var left) == 0 && y.Place(layer.Channels[1], row, out var top) == 0)
                 {
+                    items[count] = layer.ItemAt(row);
                     points[count++] = new(left, top);
                 }
             }
         }
 
-        return points.AsSpan(0, count);
+        return count;
     }
 
     // Each row stands alone. Cut the stem at the limits, keeping caps only at the original endpoints.
