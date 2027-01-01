@@ -35,7 +35,7 @@ public static class SplitCategories
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxColumns, Array.MaxLength);
         if ((long)pairs.Length + width - 1 > maxColumns)
             throw new ArgumentOutOfRangeException(nameof(maxColumns), maxColumns, "The model exceeds the column limit.");
-        PairedComparison.Validate(items, pairs, CancellationToken.None);
+        PairedComparison.ValidateAndCountPlayed(items, pairs, CancellationToken.None);
 
         var keys = new (int First, int Second)[pairs.Length];
         var counts = new long[pairs.Length * width];

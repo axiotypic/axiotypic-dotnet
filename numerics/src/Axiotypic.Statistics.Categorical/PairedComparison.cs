@@ -40,12 +40,26 @@ public readonly record struct PairedComparison(int First, int Second, int FirstW
         if (reference < 0 || coding?.Kind == CodingKind.Indicators)
             throw new ArgumentException("Choose an item key as the reference or use sum coding.", nameof(coding));
         var scores = new TableCoding(items, coding?.Kind == CodingKind.Sum ? null : reference);
-        Validate(items, pairs, cancellationToken);
+        var rows = ValidateAndCountPlayed(items, pairs, cancellationToken);
         var columns = items.LevelCount - 1;
-        if (pairs.Length < columns)
+        if (rows < columns)
             return new RankDeficient();
-        if (TableWorkspace.Estimate(pairs.Length, pairs.Length, columns, 1) is null or > LogLinearOptions.DefaultMaxWorkspaceBytes)
+        if (TableWorkspace.Estimate(rows, rows, columns, 1) is null or > LogLinearOptions.DefaultMaxWorkspaceBytes)
             throw new ArgumentException("The paired fit needs more than 256 MiB of dense workspace.", nameof(pairs));
+
+        // Empty pairs belong to the table, but need no design rows or response entries.
+        if (rows < pairs.Length)
+        {
+            var played = new PairedComparison[rows];
+            var row = 0;
+            foreach (var pair in pairs)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (pair.FirstWins > 0 || pair.SecondWins > 0)
+                    played[row++] = pair;
+            }
+            pairs = played;
+        }
 
         var wins = new List<int>[items.LevelCount];
         var losses = new List<int>[items.LevelCount];
@@ -120,7 +134,7 @@ public readonly record struct PairedComparison(int First, int Second, int FirstW
         }
     }
 
-    internal static void Validate(TableAxis items, ReadOnlySpan<PairedComparison> pairs, CancellationToken token)
+    internal static int ValidateAndCountPlayed(TableAxis items, ReadOnlySpan<PairedComparison> pairs, CancellationToken token)
     {
         if (items.LevelCount < 2)
             throw new ArgumentException("Supply at least two items.", nameof(items));
@@ -128,6 +142,7 @@ public readonly record struct PairedComparison(int First, int Second, int FirstW
             throw new ArgumentException("Supply at least one pair.", nameof(pairs));
 
         var seen = new HashSet<(int, int)>();
+        var played = 0;
         for (var i = 0; i < pairs.Length; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -140,6 +155,9 @@ public readonly record struct PairedComparison(int First, int Second, int FirstW
                 throw new ArgumentException($"Pair {i} needs nonnegative counts with a total that fits Int32.", nameof(pairs));
             if (ties > 0)
                 throw new NotSupportedException($"Pair {i} has ties. The binary model accepts only wins and losses.");
+            if (firstWins > 0 || secondWins > 0)
+                played++;
         }
+        return played;
     }
 }

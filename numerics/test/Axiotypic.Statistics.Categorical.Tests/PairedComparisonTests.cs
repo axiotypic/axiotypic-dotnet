@@ -121,6 +121,27 @@ public sealed class PairedComparisonTests
     }
 
     [Fact]
+    public void UnplayedPairsUseNoRowsInTheDenseFit()
+    {
+        var items = TableAxis.Create("winner", Enumerable.Range(0, 180).ToArray());
+        var played = Enumerable.Range(1, 179).Select(j => new PairedComparison(0, j, 1, 1)).ToArray();
+        // Interleave 15,931 unplayed pairs with the 179 comparisons against item zero.
+        var all = (from j in Enumerable.Range(1, 179)
+                   from i in Enumerable.Range(0, j)
+                   select i == 0 ? played[j - 1] : new PairedComparison(i, j, 0, 0)).ToArray();
+        var sparse = PairedComparison.BradleyTerry(items, played, cancellationToken: Token).GetFitOrThrow();
+        var fit = PairedComparison.BradleyTerry(items, all, cancellationToken: Token).GetFitOrThrow();
+        Assert.Equal((179, 179), (fit.ObservationCount, fit.Rank));
+        Near(sparse.LogLikelihood, fit.LogLikelihood);
+        for (var row = 0; row < played.Length; row++)
+        {
+            Assert.Equal(-1, fit.Specification.Design[row, row]);
+            Near(0.5, fit.FittedValues[row]);
+            Near(sparse.FittedValues[row], fit.FittedValues[row]);
+        }
+    }
+
+    [Fact]
     public void AnEmptyPairCannotConnectTwoGroupsAndAOneWayBridgeSeparatesThem()
     {
         var items = TableAxis.Create<int>("winner", [1, 2, 3, 4]);
@@ -156,6 +177,7 @@ public sealed class PairedComparisonTests
         Invalid([new(1, 0, 1, 2, -1)]);
         Invalid([new(1, 0, int.MaxValue, 1)]);
         Invalid([new(1, 0, 1, 2), new(0, 1, 1, 2)]);
+        Invalid([new(1, 0, 0, 0), new(0, 1, 1, 2)]);
 
         void Invalid(PairedComparison[] pairs)
         {
