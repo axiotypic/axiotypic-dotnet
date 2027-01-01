@@ -237,8 +237,8 @@ public sealed class SetArgumentTests
         Assert.Equal(["visible"], new ValueSet<string>(source));
         Assert.Equal(["visible"], new ReadOnlyValueSet<string>(source));
 
-        Assert.Equal(["visible"], new CustomValueSet(new ProjectedHashSet { "hidden" }, takeOwnership: false));
-        Assert.Equal(["visible"], new CustomReadOnlyValueSet(new ProjectedHashSet { "hidden" }, takeOwnership: false));
+        Assert.Equal(["visible"], new CustomValueSet(new ProjectedHashSet { "hidden" }, CollectionOwnership.Copy));
+        Assert.Equal(["visible"], new CustomReadOnlyValueSet(new ProjectedHashSet { "hidden" }, CollectionOwnership.Copy));
     }
 
     [Theory]
@@ -439,11 +439,11 @@ public sealed class SetArgumentTests
         ];
     }
 
-    private sealed class CustomValueSet(HashSet<string> set, bool takeOwnership = true)
-        : ValueSet<string>(set, takeOwnership);
+    private sealed class CustomValueSet(HashSet<string> set, CollectionOwnership ownership = CollectionOwnership.Transfer)
+        : ValueSet<string>(set, ownership);
 
-    private sealed class CustomReadOnlyValueSet(HashSet<string> set, bool takeOwnership = true)
-        : ReadOnlyValueSet<string>(set, takeOwnership);
+    private sealed class CustomReadOnlyValueSet(HashSet<string> set, CollectionOwnership ownership = CollectionOwnership.Transfer)
+        : ReadOnlyValueSet<string>(set, ownership);
 
     private sealed class ProjectedValueSet : ValueSet<string>, IEnumerable<string>
     {
@@ -477,7 +477,7 @@ public sealed class SetArgumentTests
         }
     }
 
-    private sealed class ProjectedReadOnlyValueSet() : ReadOnlyValueSet<string>(["hidden"], takeOwnership: true), IEnumerable<string>
+    private sealed class ProjectedReadOnlyValueSet() : ReadOnlyValueSet<string>(["hidden"], CollectionOwnership.Transfer), IEnumerable<string>
     {
         IEnumerator<string> IEnumerable<string>.GetEnumerator()
         {

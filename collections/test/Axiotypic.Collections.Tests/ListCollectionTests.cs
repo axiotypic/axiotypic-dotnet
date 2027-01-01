@@ -165,7 +165,7 @@ public class ListCollectionTests
 
     private sealed class CopiedList(List<int> items) : ListCollection<int>((IEnumerable<int>)items);
 
-    private sealed class WrappedValues(List<int> items) : ReadOnlyValueCollection<int>(items, takeOwnership: true);
+    private sealed class WrappedValues(List<int> items) : ReadOnlyValueCollection<int>(items, CollectionOwnership.Transfer);
 
     [Fact]
     public void InsertRange_HandlesAValueCollectionOverTheSameList()

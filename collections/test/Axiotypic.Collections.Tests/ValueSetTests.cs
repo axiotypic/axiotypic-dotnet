@@ -294,7 +294,7 @@ public class ValueSetTests
     }
 
     private sealed class StringValueSet(IEnumerable<string> values, IEqualityComparer<string> comparer)
-        : ValueSet<string>(new HashSet<string>(values, comparer), takeOwnership: true);
+        : ValueSet<string>(new HashSet<string>(values, comparer), CollectionOwnership.Transfer);
 
     [Fact]
     public void Copies_KeepTheComparerOnlyFromTheSameType()
@@ -309,8 +309,8 @@ public class ValueSetTests
     public void BackingStoreCtor_TakesOverTheSetOrCopiesItWithItsComparer()
     {
         var items = new HashSet<string>(["a"], StringComparer.OrdinalIgnoreCase);
-        var owner = new BackedStringSet(items, takeOwnership: true);
-        var copy = new BackedStringSet(items, takeOwnership: false);
+        var owner = new BackedStringSet(items, CollectionOwnership.Transfer);
+        var copy = new BackedStringSet(items, CollectionOwnership.Copy);
         Assert.True(owner.Equals(copy));
 
         _ = items.Add("b");
@@ -325,15 +325,23 @@ public class ValueSetTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void BackingStoreCtor_RequiresAStore(bool takeOwnership)
+    [InlineData(CollectionOwnership.Copy)]
+    [InlineData(CollectionOwnership.Transfer)]
+    public void BackingStoreCtor_RequiresAStore(CollectionOwnership ownership)
     {
-        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedStringSet(null!, takeOwnership));
+        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedStringSet(null!, ownership));
     }
 
-    private sealed class BackedStringSet(HashSet<string> set, bool takeOwnership)
-        : ValueSet<string>(set, takeOwnership);
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void BackingStoreCtor_RefusesAnUndefinedOwnership(int value)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("ownership", () => new BackedStringSet([], (CollectionOwnership)value));
+    }
+
+    private sealed class BackedStringSet(HashSet<string> set, CollectionOwnership ownership)
+        : ValueSet<string>(set, ownership);
 
     [Fact]
     public void Equality_DifferentContent_AreNotEqual()

@@ -33,7 +33,7 @@ public class ReadOnlyValueSetTests
     public void EnumerableCtor_FromAnotherReadOnlyValueSet_CopiesBackingSet()
     {
         var backing = new HashSet<int> { 1, 2, 3 };
-        var source = new BackedSet(backing, takeOwnership: true);
+        var source = new BackedSet(backing, CollectionOwnership.Transfer);
         var copy = new ReadOnlyValueSet<int>(source);
 
         _ = backing.Add(4);
@@ -188,14 +188,14 @@ public class ReadOnlyValueSetTests
     }
 
     private sealed class StringValueSet(IEnumerable<string> values, IEqualityComparer<string> comparer)
-        : ReadOnlyValueSet<string>(new HashSet<string>(values, comparer), takeOwnership: true);
+        : ReadOnlyValueSet<string>(new HashSet<string>(values, comparer), CollectionOwnership.Transfer);
 
     [Fact]
     public void BackingStoreCtor_TakesOverTheSetOrCopiesItWithItsComparer()
     {
         var items = new HashSet<string>(["a"], StringComparer.OrdinalIgnoreCase);
-        var owner = new BackedStringSet(items, takeOwnership: true);
-        var copy = new BackedStringSet(items, takeOwnership: false);
+        var owner = new BackedStringSet(items, CollectionOwnership.Transfer);
+        var copy = new BackedStringSet(items, CollectionOwnership.Copy);
         Assert.True(owner.Equals(copy));
 
         _ = items.Add("b");
@@ -205,17 +205,25 @@ public class ReadOnlyValueSetTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void BackingStoreCtor_RequiresAStore(bool takeOwnership)
+    [InlineData(CollectionOwnership.Copy)]
+    [InlineData(CollectionOwnership.Transfer)]
+    public void BackingStoreCtor_RequiresAStore(CollectionOwnership ownership)
     {
-        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedStringSet(null!, takeOwnership));
+        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedStringSet(null!, ownership));
     }
 
-    private sealed class BackedStringSet(HashSet<string> set, bool takeOwnership)
-        : ReadOnlyValueSet<string>(set, takeOwnership);
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void BackingStoreCtor_RefusesAnUndefinedOwnership(int value)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("ownership", () => new BackedStringSet([], (CollectionOwnership)value));
+    }
 
-    private sealed class BackedSet(HashSet<int> set, bool takeOwnership) : ReadOnlyValueSet<int>(set, takeOwnership);
+    private sealed class BackedStringSet(HashSet<string> set, CollectionOwnership ownership)
+        : ReadOnlyValueSet<string>(set, ownership);
+
+    private sealed class BackedSet(HashSet<int> set, CollectionOwnership ownership) : ReadOnlyValueSet<int>(set, ownership);
 
     [Fact]
     public void Equality_DifferentContent_AreNotEqual()

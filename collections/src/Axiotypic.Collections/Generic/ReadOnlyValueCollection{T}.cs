@@ -64,19 +64,23 @@ public class ReadOnlyValueCollection<T>
     /// Initializes a derived collection that takes over the specified list or copies it.
     /// </summary>
     /// <remarks>
-    /// If <paramref name="takeOwnership"/> is <see langword="true"/>, do not use <paramref name="items"/> again after this
-    /// call. A later change to it would also change this collection and its hash code.
+    /// After <see cref="CollectionOwnership.Transfer"/>, do not use <paramref name="items"/> again. A later change to
+    /// it would also change this collection and its hash code.
     /// </remarks>
     /// <param name="items">The list that holds the items.</param>
-    /// <param name="takeOwnership">
-    /// <see langword="true"/> to store the items in <paramref name="items"/> itself, or <see langword="false"/> to copy them.
-    /// </param>
+    /// <param name="ownership">Whether to copy the items or to store them in <paramref name="items"/> itself.</param>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="ownership"/> is not a defined value.</exception>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
-    protected ReadOnlyValueCollection(List<T> items, bool takeOwnership)
+    protected ReadOnlyValueCollection(List<T> items, CollectionOwnership ownership)
     {
         ArgumentNullException.ThrowIfNull(items);
-        _items = takeOwnership ? items : [.. items];
+        _items = ownership switch
+        {
+            CollectionOwnership.Copy => [.. items],
+            CollectionOwnership.Transfer => items,
+            _ => throw new ArgumentOutOfRangeException(nameof(ownership), ownership, null),
+        };
     }
 #pragma warning restore CA1002
 

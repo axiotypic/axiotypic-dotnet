@@ -6,9 +6,12 @@
 *REMOVED*Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.ReadOnlyValueCollection(System.Collections.Generic.List<T>! items, bool noCopy) -> void
 *REMOVED*Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.HashSet<T>! set, bool noCopy) -> void
 *REMOVED*Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.HashSet<T>! set, bool noCopy) -> void
+Axiotypic.Collections.Generic.CollectionOwnership
+Axiotypic.Collections.Generic.CollectionOwnership.Copy = 0 -> Axiotypic.Collections.Generic.CollectionOwnership
+Axiotypic.Collections.Generic.CollectionOwnership.Transfer = 1 -> Axiotypic.Collections.Generic.CollectionOwnership
 Axiotypic.Collections.Generic.ListCollection<T>.Contains(T item, System.Collections.Generic.IEqualityComparer<T>? comparer) -> bool
 Axiotypic.Collections.Generic.ListCollection<T>.ListCollection(int capacity) -> void
 Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Contains(T item, System.Collections.Generic.IEqualityComparer<T>? comparer) -> bool
-Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.ReadOnlyValueCollection(System.Collections.Generic.List<T>! items, bool takeOwnership) -> void
-Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.HashSet<T>! set, bool takeOwnership) -> void
-Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.HashSet<T>! set, bool takeOwnership) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>.ReadOnlyValueCollection(System.Collections.Generic.List<T>! items, Axiotypic.Collections.Generic.CollectionOwnership ownership) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.HashSet<T>! set, Axiotypic.Collections.Generic.CollectionOwnership ownership) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.HashSet<T>! set, Axiotypic.Collections.Generic.CollectionOwnership ownership) -> void

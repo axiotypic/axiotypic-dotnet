@@ -46,18 +46,22 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
     /// Initializes a derived collection that takes over the specified set or copies it.
     /// </summary>
     /// <remarks>
-    /// If <paramref name="takeOwnership"/> is <see langword="true"/>, do not use <paramref name="set"/> again after this
-    /// call. A later change to it would also change this collection and its hash code.
+    /// After <see cref="CollectionOwnership.Transfer"/>, do not use <paramref name="set"/> again. A later change to it
+    /// would also change this collection and its hash code.
     /// </remarks>
     /// <param name="set">The set that holds the items. Both choices keep its comparer.</param>
-    /// <param name="takeOwnership">
-    /// <see langword="true"/> to store the items in <paramref name="set"/> itself, or <see langword="false"/> to copy them.
-    /// </param>
+    /// <param name="ownership">Whether to copy the items or to store them in <paramref name="set"/> itself.</param>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
-    protected ReadOnlyValueSet(HashSet<T> set, bool takeOwnership)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="ownership"/> is not a defined value.</exception>
+    protected ReadOnlyValueSet(HashSet<T> set, CollectionOwnership ownership)
     {
         ArgumentNullException.ThrowIfNull(set);
-        _set = takeOwnership ? set : new(BackingSet.Unwrap(set), set.Comparer);
+        _set = ownership switch
+        {
+            CollectionOwnership.Copy => new(BackingSet.Unwrap(set), set.Comparer),
+            CollectionOwnership.Transfer => set,
+            _ => throw new ArgumentOutOfRangeException(nameof(ownership), ownership, null),
+        };
     }
 
     /// <summary>

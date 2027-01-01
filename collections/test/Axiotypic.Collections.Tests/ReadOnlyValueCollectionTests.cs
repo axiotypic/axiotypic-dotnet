@@ -71,8 +71,8 @@ public class ReadOnlyValueCollectionTests
     public void BackingStoreCtor_TakesOverTheListOrCopiesIt()
     {
         List<int> items = [1, 2];
-        var owner = new BackedCollection(items, takeOwnership: true);
-        var copy = new BackedCollection(items, takeOwnership: false);
+        var owner = new BackedCollection(items, CollectionOwnership.Transfer);
+        var copy = new BackedCollection(items, CollectionOwnership.Copy);
         Assert.Equal(owner, copy);
 
         items[0] = 9;
@@ -82,14 +82,22 @@ public class ReadOnlyValueCollectionTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void BackingStoreCtor_RequiresAStore(bool takeOwnership)
+    [InlineData(CollectionOwnership.Copy)]
+    [InlineData(CollectionOwnership.Transfer)]
+    public void BackingStoreCtor_RequiresAStore(CollectionOwnership ownership)
     {
-        _ = Assert.Throws<ArgumentNullException>("items", () => new BackedCollection(null!, takeOwnership));
+        _ = Assert.Throws<ArgumentNullException>("items", () => new BackedCollection(null!, ownership));
     }
 
-    private sealed class BackedCollection(List<int> items, bool takeOwnership) : ReadOnlyValueCollection<int>(items, takeOwnership);
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void BackingStoreCtor_RefusesAnUndefinedOwnership(int value)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("ownership", () => new BackedCollection([], (CollectionOwnership)value));
+    }
+
+    private sealed class BackedCollection(List<int> items, CollectionOwnership ownership) : ReadOnlyValueCollection<int>(items, ownership);
 
     [Fact]
     public void Equal_returns_true_identical_value_collections()
