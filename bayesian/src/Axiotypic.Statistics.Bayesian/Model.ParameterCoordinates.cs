@@ -151,7 +151,8 @@ public sealed partial class Model
     /// </remarks>
     /// <example>
     /// Eight readings with three predictors say little about how far the slopes spread. With standardized values, 40 of 40
-    /// seeds passed <see cref="ParameterDraws.CheckSampling"/>. With the coefficients themselves every seed gave divergences.
+    /// seeds passed <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>. With the coefficients themselves every
+    /// seed gave divergences.
     /// <code language="csharp">
     /// using Axiotypic.Statistics.Bayesian;
     /// using Axiotypic.Statistics.Modeling;
