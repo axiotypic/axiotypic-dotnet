@@ -665,6 +665,10 @@ The page in `report.html` has `Findings` and then `Checks`, each with one headin
   same rows. A formatter that you give only to the writer of the document does not change them.
 - **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
 - **If the live writer throws an error for a block,** the document does not get that block either.
+- **A call to another section can get the error,** because a live writer of HTML or Markdown keeps a paragraph until it
+  ends. That call writes nothing, and the open line of its section is lost too. So write the whole line again, with the
+  text from each earlier `Write`. A save ends the open line of each section, so it can get the error and lose a line in
+  the same way.
 - **After you dispose of `live`,** the sections still take content, and only the document gets it.
 
 ### Show a paragraph before a long calculation

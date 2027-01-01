@@ -340,6 +340,219 @@ public sealed class ContentReportTests : IDisposable
         Assert.EndsWith("\nA\n-\n\nbefore\n\nafter\n", output.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>A writer of HTML keeps a paragraph until it ends, so the error comes after the calls that wrote the lines.</summary>
+    [Fact]
+    public void AParagraphThatTheLiveViewRejectsAtItsEndIsNowhere()
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        var b = report.AddSection("B");
+        a.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(a.WriteLine);
+        b.WriteLine("b1");
+        b.WriteLine();
+
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<h2>B</h2>\n<p>b1</p>\n", output.ToString());
+        Assert.Equal("# Study\n\n## B\n\nb1\n", MarkdownContentWriter.Render(report));
+
+        a.WriteLine("a1");
+        a.WriteLine();
+        Assert.EndsWith("\n<h2>A (continued)</h2>\n<p>a1</p>\n", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal("# Study\n\n## A\n\na1\n\n## B\n\nb1\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>The heading of B ends the paragraph of A in the live view, so a call to B gets the error and writes nothing.</summary>
+    [Fact]
+    public void AParagraphThatTheLiveViewRejectsInACallToAnotherSectionIsNowhere()
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        var b = report.AddSection("B");
+        a.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(() => b.WriteLine("lost"));
+        Assert.Equal("# Study\n", MarkdownContentWriter.Render(report));
+
+        b.WriteLine("b1");
+        b.WriteLine();
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<h2>B</h2>\n<p>b1</p>\n", output.ToString());
+        Assert.Equal("# Study\n\n## B\n\nb1\n", MarkdownContentWriter.Render(report));
+
+        // The paragraph of A never ended in A itself, and must not come back when it does.
+        a.WriteLine("a1");
+        a.WriteLine();
+        Assert.EndsWith("\n<h2>A (continued)</h2>\n<p>a1</p>\n", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal("# Study\n\n## A\n\na1\n\n## B\n\nb1\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>The program can end the paragraph of a section with a call to the live writer, which then gets the error.</summary>
+    [Fact]
+    public void AParagraphThatTheLiveViewRejectsInACallToTheLiveWriterIsNowhere()
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(live.WriteLine);
+
+        // The next line is the first one of its paragraph again, so it must not join a message of the program.
+        live.WriteLine("Please wait.");
+        a.WriteLine("a1");
+        a.WriteLine();
+
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<p>Please wait.</p>\n<p>a1</p>\n", output.ToString());
+        Assert.Equal("# Study\n\n## A\n\na1\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>Another section can divide a paragraph in the live view. The document keeps the part that the reader has seen.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyThePartOfAParagraphThatTheLiveViewRejectsIsMissing(bool endsInItsOwnSection)
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        var b = report.AddSection("B");
+        a.WriteLine("a1");
+        b.WriteLine("b1");
+        a.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(endsInItsOwnSection ? a.WriteLine : () => b.WriteLine("lost"));
+
+        Assert.Equal(
+            "<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n<h2>B</h2>\n<p>b1</p>\n<h2>A (continued)</h2>\n", output.ToString());
+        Assert.Equal("# Study\n\n## A\n\na1\n\n## B\n\nb1\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>The paragraph of A reaches the live view before the heading of B fails.</summary>
+    [Fact]
+    public void AHeadingThatFailsDoesNotRemoveTheParagraphBeforeIt()
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.WriteLine("a1");
+        output.FailsOnceAt = "<h2>";
+        Assert.Throws<IOException>(() => report.AddSection("B").WriteLine("lost"));
+
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n", output.ToString());
+        Assert.Equal("# Study\n\n## A\n\na1\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>A live view of text has shown each line, so an error at the end of the paragraph is not about them.</summary>
+    [Fact]
+    public void AnErrorAfterALiveViewOfTextHasShownAParagraphKeepsTheParagraph()
+    {
+        using var output = new FailingOutput();
+        using var live = new TextContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.WriteLine("a1");
+        live.Write("Please wait.");
+        output.FailsOnceAt = "Please";
+        Assert.Throws<IOException>(a.WriteLine);
+        a.WriteLine("a2");
+
+        Assert.Equal("Study\n=====\n\nA\n-\n\na1\n\na2\n", output.ToString());
+        Assert.Equal("# Study\n\n## A\n\na1\n\na2\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>A section can be the live view of another report.</summary>
+    [Fact]
+    public void AReportInsideASectionAlsoLosesAParagraphThatTheLiveViewRejects()
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var outer = new ContentReport("All studies", live);
+        var a = outer.AddSection("A");
+        var inner = new ContentReport("Study", a);
+        inner.AddSection("Part").WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(() => outer.AddSection("B").WriteLine("lost"));
+
+        Assert.Equal("# Study\n", MarkdownContentWriter.Render(inner));
+        Assert.DoesNotContain("rejected", MarkdownContentWriter.Render(outer), StringComparison.Ordinal);
+    }
+
+    /// <summary>A section that is a live view ends here, and the report that it shows goes on without it.</summary>
+    [Fact]
+    public void AReportKeepsTheParagraphThatFailsWhileTheSectionThatShowsItEnds()
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var outer = new ContentReport("All studies", live);
+        var a = outer.AddSection("A");
+        var inner = new ContentReport("Study", a);
+        var part = inner.AddSection("Part");
+
+        // A report at a third level does not depend on the section that ends either.
+        var innermost = new ContentReport("Detail", part);
+        var detail = innermost.AddSection("Values");
+        detail.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(() => part.WriteHeading(3, "lost"));
+
+        detail.WriteLine("kept");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(a.Dispose);
+        detail.WriteLine("after");
+
+        Assert.Equal("# Detail\n\n## Values\n\nkept\\\nafter\n", MarkdownContentWriter.Render(innermost));
+        Assert.EndsWith("\n\nkept\\\nafter\n", MarkdownContentWriter.Render(inner), StringComparison.Ordinal);
+        Assert.DoesNotContain("kept", MarkdownContentWriter.Render(outer), StringComparison.Ordinal);
+        Assert.DoesNotContain("rejected", MarkdownContentWriter.Render(inner), StringComparison.Ordinal);
+    }
+
+    /// <summary>A line that only the document gets must not hide the rejected one before it.</summary>
+    [Fact]
+    public void ARejectedParagraphStaysOutAfterTheLiveViewEnds()
+    {
+        using var output = new FailingOutput();
+        var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(() => report.AddSection("B").WriteLine("lost"));
+        live.Dispose();
+        a.WriteLine("a1");
+
+        Assert.Equal("# Study\n\n## A\n\na1\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>The documentation says to write the whole line again after an error, and not only the last call.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnErrorAlsoLosesTheOpenLineOfTheSectionThatGetsIt(bool endsInASave)
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        var b = report.AddSection("B");
+        a.WriteLine("rejected");
+        b.Write("one ");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(endsInASave ? () => MarkdownContentWriter.Render(report) : () => b.WriteLine("two"));
+
+        b.Write("one ");
+        b.WriteLine("two");
+        b.WriteLine();
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<h2>B</h2>\n<p>one two</p>\n", output.ToString());
+        Assert.Equal("# Study\n\n## B\n\none two\n", MarkdownContentWriter.Render(report));
+    }
+
     /// <summary>Plain text does not make the image, so it first fails in the document.</summary>
     [Fact]
     public void ABlockThatFailsWhileADocumentIsSavedKeepsTheOldFiles()
@@ -445,4 +658,24 @@ public sealed class ContentReportTests : IDisposable
         [.. Directory.GetFiles(_root, "*", SearchOption.AllDirectories)
             .Select(path => (Path.GetRelativePath(_root, path).Replace('\\', '/'), File.ReadAllText(path)))
             .OrderBy(file => file.Item1, StringComparer.Ordinal)];
+
+    /// <summary>An output that fails once, at the first text that starts as the test says, and then works again.</summary>
+    private sealed class FailingOutput : StringWriter
+    {
+        public FailingOutput()
+            : base(CultureInfo.InvariantCulture) => NewLine = "\n";
+
+        public string? FailsOnceAt { get; set; }
+
+        public override void Write(string? value)
+        {
+            if (FailsOnceAt is { } start && value?.StartsWith(start, StringComparison.Ordinal) is true)
+            {
+                FailsOnceAt = null;
+                throw new IOException();
+            }
+
+            base.Write(value);
+        }
+    }
 }
