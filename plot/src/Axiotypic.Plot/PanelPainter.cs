@@ -114,8 +114,8 @@ internal static partial class PanelPainter
     // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
     private const byte GridAlpha = 42;
 
-    // The number of ways to draw a series that do not depend on its color.
-    private const int StyleCount = 6;
+    /// <summary>The number of ways to draw a series that do not depend on its color.</summary>
+    public const int LookCount = 6;
 
     // Okabe and Ito chose these colors so that people with any common type of color vision can tell them apart. See
     // https://doi.org/10.1038/nmeth.1618. Their yellow is left out, because it is hard to see on white.
@@ -124,6 +124,9 @@ internal static partial class PanelPainter
         new(0, 114, 178, 255), new(213, 94, 0, 255), new(0, 158, 115, 255),
         new(204, 121, 167, 255), new(230, 159, 0, 255), new(86, 180, 233, 255),
     ];
+
+    /// <summary>Gets the number of colors that series take in turn.</summary>
+    public static int ColorCount => _colors.Length;
 
     public static PictureBuilder Paint(
         PreparedPanel panel,
@@ -190,30 +193,22 @@ internal static partial class PanelPainter
         }
     }
 
-    /// <summary>Returns the number of the default dashes, marker and fill pattern of a series. All its marks share it.</summary>
-    /// <remarks>
-    /// The colors start again after six series. The style then moves on by one, so that 36 series differ in color or in style.
-    /// Only the first six differ in style alone. A layer without a series has the first style, which is solid and plain.
-    /// </remarks>
-    private static int Style(int? place) =>
-        place is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
-
-    public static MarkerShape Shape(PreparedLayer layer) => Shape(layer.Style, layer.Series);
+    public static MarkerShape Shape(PreparedLayer layer) => Shape(layer.Style, layer.Look);
 
     public static double MarkerSize(PreparedLayer layer) => MarkerSize(layer.Style);
 
-    public static LineDashes Dashes(PreparedLayer layer) => Dashes(layer.Style, layer.Series);
+    public static LineDashes Dashes(PreparedLayer layer) => Dashes(layer.Style, layer.Look);
 
-    public static FillPattern Pattern(PreparedLayer layer) => Pattern(layer.Style, layer.Series);
+    public static FillPattern Pattern(PreparedLayer layer) => Pattern(layer.Style, layer.Look);
 
-    // The members of each enumeration are in the order of the six styles.
-    public static MarkerShape Shape(LayerStyle style, int? series) => style.Marker ?? (MarkerShape)Style(series);
+    // The members of each enumeration are in the order of the six looks.
+    public static MarkerShape Shape(LayerStyle style, int look) => style.Marker ?? (MarkerShape)look;
 
     public static double MarkerSize(LayerStyle style) => style.MarkerSize ?? Marker.DefaultDiameter;
 
-    public static LineDashes Dashes(LayerStyle style, int? series) => style.Dashes ?? (LineDashes)Style(series);
+    public static LineDashes Dashes(LayerStyle style, int look) => style.Dashes ?? (LineDashes)look;
 
-    public static FillPattern Pattern(LayerStyle style, int? series) => style.Pattern ?? (FillPattern)Style(series);
+    public static FillPattern Pattern(LayerStyle style, int look) => style.Pattern ?? (FillPattern)look;
 
     /// <summary>Gets the page color of a theme, for a figure without a color of its own.</summary>
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);

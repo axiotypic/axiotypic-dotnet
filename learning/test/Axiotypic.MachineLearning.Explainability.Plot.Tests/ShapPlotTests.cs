@@ -170,6 +170,30 @@ public sealed class ShapPlotTests
         Assert.Equal(5, Assert.Single(plots.Waterfall(0, maxInputs: 1).Steps).Change);
     }
 
+    [Theory]
+    [InlineData(3, 2)]
+    [InlineData(-3, -2)]
+    [InlineData(3, -2)]
+    [InlineData(0, 0)]
+    public void AWaterfallLooksTheSameWhateverTheSignsOfItsChanges(double first, double second)
+    {
+        var root = XElement.Parse(Svg(ShapPlot.FromDense(Sum(first, second), ["a", "b"], "Controls").Waterfall(0)));
+        var ns = root.Name.Namespace;
+        var strokes = root.Elements(ns + "path").Where(path => path.Attribute("stroke") is not null)
+            .ToLookup(path => path.Attribute("stroke")!.Value, path => path.Attribute("stroke-dasharray")?.Value);
+
+        // Increases are green, decreases are red and the line that joins them is gray.
+        Assert.Equal(first > 0 || second > 0 ? [null] : [], strokes["#007571"]);
+        Assert.Equal(first < 0 || second < 0 ? [null] : [], strokes["#b8441c"]);
+        Assert.Equal(["1 4"], strokes["#758595"]);
+
+        // Each level has a disc, which is the only marker made of curves.
+        var marker = root.Elements(ns + "g").Elements(ns + "use").Select(use => use.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"))!.Value)
+            .Distinct();
+        var outline = root.Descendants().Single(element => $"#{element.Attribute("id")?.Value}" == Assert.Single(marker));
+        Assert.Contains("C", outline.Attribute("d")!.Value, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AWaterfallHasTheDefaultMarginOfPlot()
     {
