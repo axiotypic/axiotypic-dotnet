@@ -124,21 +124,22 @@ let ``Custom terms with trial counts compare with a binomial model`` () =
     let actual = Array.zeroCreate<float> 1
     let expected = Array.zeroCreate<float> 1
     let density = model.Compile().Evaluate(ReadOnlySpan [| 0.6 |], Span actual)
-    Assert.Equal(reference.Compile().Evaluate(ReadOnlySpan [| 0.6 |], Span expected), density, 12)
-    Assert.Equal(expected[0], actual[0], 12)
+    Assert.Equal(reference.Compile().Evaluate(ReadOnlySpan [| 0.6 |], Span expected), density, 1e-12)
+    Assert.Equal(expected[0], actual[0], 1e-12)
 
-    Assert.Equal(LikelihoodKind.Probability, rows.Kind)
-    Assert.Equal<int>([| 0; 1 |], rows.Units)
-    let p = rows.Source["p"].Draws()
+    // Check each score at its own draws, because rounding can make two fits with the same seed differ.
     let logChoose = [| log 84.; log 10. |]
-    for draw in 0 .. p.Length - 1 do
-        for row, hits, misses in [ 0, 6., 3.; 1, 3., 2. ] do
-            let term = logChoose[row] + hits * log p[draw] + misses * log (1. - p[draw])
-            Assert.Equal(term, rows.AsTensorSpan()[ReadOnlySpan [| 0n; nativeint draw; nativeint row |]], 12)
+    for score in [ baseline; rows ] do
+        Assert.Equal(LikelihoodKind.Probability, score.Kind)
+        Assert.Equal<int>([| 0; 1 |], score.Units)
+        let p = score.Source["p"].Draws()
+        for draw in 0 .. p.Length - 1 do
+            for row, hits, misses in [ 0, 6., 3.; 1, 3., 2. ] do
+                let term = logChoose[row] + hits * log p[draw] + misses * log (1. - p[draw])
+                Assert.Equal(term, score.AsTensorSpan()[ReadOnlySpan [| 0n; nativeint draw; nativeint row |]], 1e-12)
 
     let comparison = ModelComparison.Compare(baseline.Loo(), rows.Loo())
     Assert.Equal(2, comparison.PointwiseDifferences.Count)
-    Assert.All(comparison.PointwiseDifferences, fun difference -> Assert.Equal(0., difference, 9))
 
 [<Fact>]
 let ``A comparison refuses custom terms with other trial counts or none`` () =
