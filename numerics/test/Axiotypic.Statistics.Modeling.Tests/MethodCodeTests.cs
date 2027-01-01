@@ -3,6 +3,7 @@
 
 using System.Text;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Content;
 using Axiotypic.Statistics.Modeling.Plans;
 using static Axiotypic.Statistics.Modeling.ReplicationStudy;
 using static Axiotypic.Statistics.Modeling.RunRecordTests;
@@ -157,6 +158,35 @@ public sealed class MethodCodeTests
 
         var without = PublicReport.Create(Record(Plan()), report.Disclosure).ToString();
         Assert.DoesNotContain("Entry point", without, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReportOfOneAttemptShowsTheCodeOfEveryAttempt()
+    {
+        // The later attempt corrects the code and changes nothing else.
+        var first = Record(WithCode());
+        var request = RunRequest.Reanalyze(first, 4102, AnalysisKind.Exploratory, "The code had a fault")
+            .WithExpectedGrid(first.Request.ExpectedGrid!);
+        var history = StudyHistory.Create(first, Finish(WithCode("b").Bind(Data(Original, "original"), request)));
+        var difference = Assert.Single(history.Attempts[1].PlanDifferences);
+        Assert.Equal((PlanPart.Method, "code.revision", $"\"{FirstRevision}\"", "\"b\""),
+            (difference.Part, difference.Field, difference.Earlier, difference.Later));
+
+        foreach (var (number, kind) in new[] { (1, AnalysisKind.Planned), (2, AnalysisKind.Exploratory) })
+        {
+            using var stream = new MemoryStream();
+            PublicReport.Create(history, number, Disclosure.Create(kind, "The plan names it.", "Ask the data committee.")).Save(stream);
+            stream.Position = 0;
+            var report = PublicReport.Load(stream);
+            Assert.Equal([FirstRevision, "b"], report.Attempts.Select(attempt => attempt.Plan.Methods[0].Code!.Revision));
+            Assert.Equal(report.Attempts[number - 1].Plan.Methods[0].Code!.Revision, report.Plan.Methods[0].Code!.Revision);
+
+            // One table has the code of the method in this attempt. The other has what the later attempt changed.
+            var rows = report.ToContent(ContentOptions.Default).Blocks.OfType<TableBlock>().SelectMany(table => table.Rows)
+                .Select(row => string.Join('|', row.Select(cell => cell.ToString()))).ToArray();
+            Assert.Contains($"{report.Plan.Methods[0].Id}|{Source}|{report.Plan.Methods[0].Code!.Revision}|{EntryPoint}", rows);
+            Assert.Contains($"2|Method|{report.Plan.Methods[0].Id}|code.revision|\"{FirstRevision}\"|\"b\"", rows);
+        }
     }
 
     /// <summary>The plan of the example, with code for its first method.</summary>
