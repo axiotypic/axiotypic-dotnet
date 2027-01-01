@@ -299,6 +299,67 @@ public class ReadOnlyKeyedValueCollectionTests
         Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([3, 1])));
     }
 
+    // Neither the values nor their keys, as text, are in ascending or descending order.
+    private static readonly int[] s_unordered = [30, 4, 100, 2, 11, 7, 25, 1, 9, 200, 3, 18, 6];
+
+    public static TheoryData<string> WaysToBuild => ["sequence", "query", "copy", "copy from another type", "JSON", "JSON round trip"];
+
+    [Theory]
+    [MemberData(nameof(WaysToBuild))]
+    public void Order_IsThatOfTheOriginalSequence(string way)
+    {
+        var original = new TestReadOnlyKeyedValueCollection(s_unordered);
+        var collection = way switch
+        {
+            "sequence" => original,
+            "query" => new(s_unordered.Where(item => item > 0)),
+            "copy" => new(original),
+            "copy from another type" => new(new HexCollection(s_unordered)),
+            "JSON" => JsonSerializer.Deserialize<TestReadOnlyKeyedValueCollection>("[30,4,100,2,11,7,25,1,9,200,3,18,6]")!,
+            _ => JsonSerializer.Deserialize<TestReadOnlyKeyedValueCollection>(JsonSerializer.Serialize(original))!,
+        };
+        string[] keys = ["30", "4", "100", "2", "11", "7", "25", "1", "9", "200", "3", "18", "6"];
+        var copiedValues = new int[s_unordered.Length + 2];
+        collection.CopyTo(copiedValues, 1);
+        var copiedKeys = new string[keys.Length];
+        ((ICollection<string>)collection.Keys).CopyTo(copiedKeys, 0);
+
+        // Cast<int>() would return the collection itself and so use the generic enumerator.
+        var nonGeneric = new List<int>();
+        foreach (int item in (System.Collections.IEnumerable)collection)
+        {
+            nonGeneric.Add(item);
+        }
+
+        Assert.Equal(s_unordered, collection.AsEnumerable());
+        Assert.Equal(s_unordered, nonGeneric);
+        Assert.Equal([0, .. s_unordered, 0], copiedValues);
+        Assert.Equal(keys, collection.Keys);
+        Assert.Equal(keys, copiedKeys);
+        Assert.Equal("[30,4,100,2,11,7,25,1,9,200,3,18,6]", JsonSerializer.Serialize(collection));
+        Assert.True(original.Equals(collection));
+        Assert.Equal(original.GetHashCode(), collection.GetHashCode());
+        Assert.All(s_unordered, item => Assert.Equal(item, collection[item.ToString(CultureInfo.InvariantCulture)]));
+    }
+
+    [Fact]
+    public void Equality_DependsOnTheOrderOfTheValuesAndNotOnTheirKeys()
+    {
+        var decimalKeys = new TestReadOnlyKeyedValueCollection(s_unordered);
+        var hexKeys = new HexCollection(s_unordered);
+        int[] swapped = [.. s_unordered];
+        (swapped[0], swapped[^1]) = (swapped[^1], swapped[0]);
+
+        Assert.NotEqual(decimalKeys.Keys, hexKeys.Keys);
+        Assert.True(decimalKeys.Equals(hexKeys));
+        Assert.True(hexKeys.Equals(decimalKeys));
+        Assert.True(decimalKeys == hexKeys);
+        Assert.Equal(decimalKeys.GetHashCode(), hexKeys.GetHashCode());
+        Assert.False(decimalKeys.Equals(new TestReadOnlyKeyedValueCollection(swapped)));
+        Assert.True(decimalKeys != new TestReadOnlyKeyedValueCollection(swapped));
+        Assert.False(hexKeys.Equals(new HexCollection(s_unordered.AsEnumerable().Reverse())));
+    }
+
     [Fact]
     public void Serialize_deserialize()
     {
