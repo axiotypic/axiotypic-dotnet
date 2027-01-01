@@ -17,7 +17,9 @@ namespace Axiotypic.Numerics;
 /// For more than eight hardware vectors, TensorPrimitives pins the spans, and then calculates the last few elements
 /// after it has released them. On Arm64 the compiled code releases the destination one instruction before it tells the
 /// garbage collector about the pointer that it still uses. A collection at that point can move the array, and the last
-/// elements then go to its old address. The array keeps whatever those elements held before. The caller sees no error.
+/// elements then go to its old address. The array keeps whatever those elements held before. If the memory has been
+/// reused, the write can also corrupt other data. Neither gives an error. If the memory is no longer writable, the
+/// process can end with an access violation.
 /// </para>
 /// <para>
 /// .NET 11.0.1 has this fault, reported at https://github.com/dotnet/runtime/issues/138268. A pin held by the caller

@@ -165,9 +165,13 @@ public sealed record ContentOptions
     }
 
     /// <summary>A value inside a line of text, with spaces if it is shorter than the width that the caller gave.</summary>
-    internal RichText InLine(object? value, int alignment, string? format)
+    /// <param name="value">The value.</param>
+    /// <param name="alignment">The width. A negative one puts the spaces after the value.</param>
+    /// <param name="format">The format of a number or a date.</param>
+    /// <param name="name">The public parameter that the value came in, for an error.</param>
+    internal RichText InLine(object? value, int alignment, string? format, string name)
     {
-        var text = InLine(value, format);
+        var text = InLine(value, format, name);
         if (alignment is 0)
         {
             return text;
@@ -179,31 +183,36 @@ public sealed record ContentOptions
     }
 
     /// <summary>A value in a cell. A floating-point number without a format follows <see cref="MaxDigits"/>.</summary>
-    internal RichText Cell(object? value, string? format, bool showsTime, out bool lostDigits)
+    /// <param name="value">The value.</param>
+    /// <param name="format">The format of a number or a date.</param>
+    /// <param name="showsTime">Whether a date shows its time even at midnight.</param>
+    /// <param name="name">The public parameter that the value came in, for an error.</param>
+    /// <param name="lostDigits">Whether rounding changed the number.</param>
+    internal RichText Cell(object? value, string? format, bool showsTime, string name, out bool lostDigits)
     {
         lostDigits = false;
         if (value is not (double or float or Half or DateTime) || !string.IsNullOrEmpty(format))
         {
-            return InLine(value, format);
+            return InLine(value, format, name);
         }
 
-        return TryDescribe(value, out var content) ? Line(value, content)
+        return TryDescribe(value, out var content) ? Line(value, content, name)
             : ValueText.Mark(value, value is DateTime date
                 ? ValueText.Date(date, FormatProvider, showsTime)
                 : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits));
     }
 
-    private RichText InLine(object? value, string? format) =>
+    private RichText InLine(object? value, string? format, string name) =>
         // The format is the caller's choice for this one value, so it comes before a formatter for the type.
         value is { } && (value is not IFormattable || string.IsNullOrEmpty(format)) && TryDescribe(value, out var content)
-            ? Line(value, content)
+            ? Line(value, content, name)
             : value as RichText ?? ValueText.Mark(value, ValueText.Of(value, format, FormatProvider));
 
-    private static RichText Line(object value, RichContent content) => content.Blocks switch
+    private static RichText Line(object value, RichContent content, string name) => content.Blocks switch
     {
         [] => RichText.Empty,
         [ParagraphBlock { Lines: [var line] }] => line,
         _ => throw new ArgumentException(
-            $"The content of {value.GetType()} does not fit in a line of text. Call Write with the value instead.", nameof(value)),
+            $"The content of {value.GetType()} does not fit in a line of text. Call Write with the value instead.", name),
     };
 }

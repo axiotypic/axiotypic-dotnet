@@ -306,15 +306,38 @@ internal sealed class LaplaceFit
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         var d = CoordinateCount;
         var positions = new double[checked(count * d)];
+        var logDensities = new double[count];
         NormalDistribution.Standard.Sample(positions, new Philox(seed));
         for (var i = 0; i < count; i++)
         {
             var draw = positions.AsSpan(i * d, d);
+            logDensities[i] = -0.5 * TensorPrimitives.SumOfSquares<double>(draw);
             _factor.SolveLower(draw, draw, transpose: true);
             TensorPrimitives.Add(draw, _mode, draw);
         }
 
-        return new LaplaceDraws(_model.Parameters, positions, count);
+        return new LaplaceDraws(_model.Parameters, positions, logDensities);
+    }
+
+    /// <summary>Weights draws from this fit by the density of the model over that of the Gaussian.</summary>
+    /// <remarks>Each draw takes one evaluation of the model. The weights do not depend on the number of workers.</remarks>
+    internal LaplaceWeights Weigh(LaplaceDraws draws, int workers = 1)
+    {
+        ArgumentNullException.ThrowIfNull(draws);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
+        // Both log densities are relative to the peak. A draw outside the domain has a ratio of zero.
+        var ratios = new double[draws.Count];
+        Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers }, worker =>
+        {
+            var gradient = new double[CoordinateCount];
+            var workspace = new double[_workspace.Length];
+            var end = (int)((worker + 1L) * draws.Count / workers);
+            for (var i = (int)((long)worker * draws.Count / workers); i < end; i++)
+            {
+                ratios[i] = _model.Evaluate(draws.Position(i), gradient, workspace) - _peak - draws.LogDensities[i];
+            }
+        });
+        return LaplaceWeights.Create(ratios);
     }
 
     /// <summary>Gets the center and standard deviation of a linear combination of the coordinates.</summary>
@@ -488,10 +511,16 @@ internal sealed class LaplaceDraws
     private readonly double[] _positions;
     private readonly int _coordinates;
 
-    internal LaplaceDraws(IReadOnlyList<ModelParameter> parameters, double[] positions, int count) =>
-        (_parameters, _positions, _coordinates, Count) = (parameters, positions, positions.Length / count, count);
+    private readonly double[] _logDensities;
 
-    internal int Count { get; }
+    internal LaplaceDraws(IReadOnlyList<ModelParameter> parameters, double[] positions, double[] logDensities) =>
+        (_parameters, _positions, _logDensities, _coordinates) =
+            (parameters, positions, logDensities, positions.Length / logDensities.Length);
+
+    internal int Count => _logDensities.Length;
+
+    /// <summary>Gets the log density of the Gaussian at each draw, relative to its peak.</summary>
+    internal ReadOnlySpan<double> LogDensities => _logDensities;
 
     /// <summary>Gets every draw in unconstrained coordinates, one after another.</summary>
     internal ReadOnlySpan<double> Positions => _positions;

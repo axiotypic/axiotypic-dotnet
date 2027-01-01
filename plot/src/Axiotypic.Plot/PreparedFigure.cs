@@ -259,7 +259,7 @@ public sealed class PreparedFigure
             return $"{name} ({layer.Kind}), {Count(count, "row")}.";
         });
         var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
-        return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
+        return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
 
         static string Coordinate(PreparedColumn column) =>
             column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();

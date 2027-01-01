@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
@@ -135,7 +136,7 @@ public static partial class BayesPlots
             throw new ArgumentException("Every numeric predictor must be finite.", nameof(rows));
         }
 
-        return Differences(rows, Axis.Linear(), predictor, unit, reference, candidate, summary);
+        return Differences(rows, Column.Copy, Axis.Linear(), predictor, unit, reference, candidate, summary);
     }
 
     /// <summary>
@@ -184,11 +185,18 @@ public static partial class BayesPlots
             throw new ArgumentException("Every category needs a label.", nameof(rows));
         }
 
-        return Differences(rows, Axis.Category(), predictor, unit, reference, candidate, summary);
+        // One status can lack a category that another has, so each series declares the categories of all the rows, in order of
+        // first appearance. A series that holds every row already has them. The set is not an ordered one, because that would
+        // make the scale ordinal, and the figure could then share no axis with a plain column of the same names.
+        var categories = CategorySet.Create<string>([.. rows.Select(row => row.Predictor).Distinct(StringComparer.Ordinal)]);
+        return Differences(rows, values => values.Length == rows.Count
+            ? Column.Copy(values)
+            : Column.FromSeries(new Series<string>(values).WithCategories(categories)),
+            Axis.Category(), predictor, unit, reference, candidate, summary);
     }
 
-    private static Figure Differences<T>(IReadOnlyList<(PairedScore Pair, T Predictor)> rows, Axis axis,
-        string predictor, string unit, string reference, string candidate, string? summary) where T : notnull
+    private static Figure Differences<T>(IReadOnlyList<(PairedScore Pair, T Predictor)> rows, Func<T[], Column<T>> column,
+        Axis axis, string predictor, string unit, string reference, string candidate, string? summary) where T : notnull
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(predictor);
         ArgumentException.ThrowIfNullOrWhiteSpace(unit);
@@ -231,7 +239,7 @@ public static partial class BayesPlots
                 (true, false) => ("warning", "Unresolved warning", Accent),
                 (true, true) => ("mixed", "Refit and warning", new Rgba32(122, 64, 145, 255)),
             };
-            var points = Mark.Points(Column.Copy(group.Select(row => row.Predictor).ToArray()),
+            var points = Mark.Points(column(group.Select(row => row.Predictor).ToArray()),
                 Column.Copy(group.Select(row => row.Pair.ElpdDifference).ToArray()))
                 .WithKey(key).WithColor(color).WithOpacity(0.65);
             panel = panel.Add(group.Key == (false, false) && group.Count() == rows.Count ? points : points.WithTitle(label));

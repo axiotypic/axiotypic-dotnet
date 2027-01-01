@@ -482,6 +482,16 @@ Pass `false` to hide the lines, which is the default. The [example](../plot/src/
 shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
 difference is no conflict.
 
+## Equal units
+
+Use `Panel.WithEqualUnits()` or `Panel.withEqualUnits true` to give one unit the same length on both axes. Pass `false`
+to restore the default. The [example](../plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction) shows
+both languages. The setting belongs to the panel, because it ties its two axes together.
+
+Accept two linear axes only. Report any other kind during preparation, with one `AxisTypeMismatch` for each axis. Keep the
+limits, and [shorten one axis](plotting-rendering.md#portable-rendering) instead. In F#, `MeasuredPlot.withEqualUnits`
+requires the same unit of measure on both axes.
+
 ## UTC axes
 
 Select [a UTC axis](../plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis) with `Axis.Utc()` or `Axis.utc`.

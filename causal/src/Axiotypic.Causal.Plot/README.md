@@ -150,7 +150,21 @@ Pass the whole adjustment check to `Highlight` so it has the endpoints and candi
 can also pass the result of [`CheckOutcome`][modeling]. The second outlines then mark the mapped adjustment predictors
 in the model. The summary gives the decision and findings. By default the diagram highlights the first reported open
 trail, or the first directed path if there is no open trail. Use `Highlight(report, diagnostic)` to select one finding
-from that report. The summary keeps the entire path even when a view hides one of its arrows.
+from that report. If a check found [no optimal set to test][formula], the summary says that the set is unavailable.
+
+A highlight and a view combine in either order.
+
+- **A new highlight replaces the earlier one.** This includes its path, decision and adjusted variables. The hidden arrows
+  and the caption stay. A trail or the report of a mechanism also keeps the treatment and outcome of the diagram.
+- **A new view replaces the earlier one.** The diagram shows either an adjustment view or an intervention. The highlight
+  stays, unless it is the report of a question that the new view is not about.
+- **A report must fit the view.** An intervention accepts a report about the same treatment, and an adjustment view needs
+  the same outcome too. `Highlight` throws an `ArgumentException` for any other question.
+- **A path can use a hidden arrow.** The summary keeps the entire path and says that it belongs to the original graph. The
+  path need not be open once the arrow is gone.
+
+In version 0.27.0 and earlier, highlighting a trail removed the view, and so did a report about another question. To show
+either without the view, call `Highlight` on the diagram from before you added the view.
 
 ## Choose the page, the direction and the line breaks
 
@@ -312,6 +326,7 @@ units for all estimates in one plot. Combining mean rows and probability rows ra
 [effects-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Effects/README.md
 [effects-script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Plot.Tests/Effects.fsx
 [figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[formula]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal/README.md#test-for-a-formula
 [graph]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal/README.md
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
 [regression]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Regression/README.md

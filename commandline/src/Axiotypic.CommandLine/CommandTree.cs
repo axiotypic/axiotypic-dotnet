@@ -2,6 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Completions;
+using System.CommandLine.Help;
+using System.CommandLine.Parsing;
 
 namespace Axiotypic.CommandLine;
 
@@ -35,65 +38,82 @@ internal static class CommandTree
     /// System.CommandLine runs a command's validators before it reports a value that is missing or has the wrong type. A
     /// validator that asks for such a value gets an <see cref="InvalidOperationException"/>, which ends the parse. A bug in a
     /// validator can throw the same type. So parse again without the validators: if the command line is wrong even then, those
-    /// errors are what the user needs.
+    /// errors are what the user needs. A request for help, the version or completion needs no value at all, so no exception
+    /// from a validator may stop it.
     /// </remarks>
-    public static ParseResult Parse(RootCommand root, IReadOnlyList<string> args, ParserConfiguration configuration)
+    /// <returns>The result, and whether a validator failed. Only a request for information can then run.</returns>
+    public static (ParseResult Result, bool ValidatorFailed) Parse(RootCommand root, IReadOnlyList<string> args, ParserConfiguration configuration)
     {
-        // Runs can overlap, even those of two runners with the same commands. None may parse while the validators are away.
-        lock (root)
+        try
         {
-            try
+            return (root.Parse(args, configuration), false);
+        }
+        catch (Exception exception)
+        {
+            var result = ParseAgain(root, () => root.Parse(args, configuration), exception);
+            if (result is not null && (AsksForInformation(root, result) || (exception is InvalidOperationException && result.Errors.Count > 0)))
             {
-                return root.Parse(args, configuration);
+                return (result, true);
             }
-            catch (InvalidOperationException)
-            {
-                var result = ParseWithoutValidators(root, args, configuration);
-                if (result.Errors.Count == 0)
-                {
-                    throw;
-                }
 
-                return result;
-            }
+            throw;
         }
     }
 
-    private static ParseResult ParseWithoutValidators(RootCommand root, IReadOnlyList<string> args, ParserConfiguration configuration)
+    /// <summary>Reads an unfinished command line. No command runs from it, so a validator that throws does not matter.</summary>
+    public static ParseResult ParseUnfinished(Command root, string line, ParserConfiguration configuration)
     {
-        var restore = new List<Action>();
         try
         {
-            foreach (var command in All(root))
+            return root.Parse(line, configuration);
+        }
+        catch (Exception exception)
+        {
+            if (ParseAgain(root, () => root.Parse(line, configuration), exception) is { } result)
             {
-                Remove(command.Validators);
-                foreach (var option in command.Options)
-                {
-                    Remove(option.Validators);
-                }
-
-                foreach (var argument in command.Arguments)
-                {
-                    Remove(argument.Validators);
-                }
+                return result;
             }
 
-            return root.Parse(args, configuration);
+            throw;
         }
-        finally
+    }
+
+    private static ParseResult? ParseAgain(Command root, Func<ParseResult> parse, Exception first)
+    {
+        try
         {
-            restore.ForEach(action => action());
+            return ValidatorScope.Without(root, parse);
+        }
+#pragma warning disable CA1031 // A parser of the tool can throw anything. The first exception is the one to report.
+        catch (Exception) when (first is not InvalidOperationException)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether the user asked for help, the version or completion.</summary>
+    /// <remarks>
+    /// The action alone does not show that, because a command or another option can have the same one. An action that does
+    /// not clear parse errors expects a command line that is right. Look at what the user typed, and not through the root's
+    /// options: if two roots share a command, System.CommandLine finds the help option of the first one.
+    /// </remarks>
+    private static bool AsksForInformation(RootCommand root, ParseResult result)
+    {
+        if (result.Action is not { ClearsParseErrors: true } action)
+        {
+            return false;
         }
 
-        void Remove<T>(List<Action<T>> validators)
+        for (SymbolResult? command = result.CommandResult; command is not null; command = command.Parent)
         {
-            // Commands can share an option or an argument. The second look at one finds nothing to remove.
-            if (validators.Count > 0)
+            if (((CommandResult)command).Children.OfType<OptionResult>().Any(typed =>
+                typed is { Implicit: false, Option: HelpOption or VersionOption } && typed.Option.Action == action))
             {
-                var removed = validators.ToArray();
-                restore.Add(() => validators.AddRange(removed));
-                validators.Clear();
+                return true;
             }
         }
+
+        return root.Directives.Any(directive => directive is SuggestDirective && directive.Action == action && result.GetResult(directive) is not null);
     }
 }

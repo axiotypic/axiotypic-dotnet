@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -14,28 +15,53 @@ namespace Axiotypic.Statistics.ItemResponse;
 public sealed class ItemFit : IContentSource
 {
     private readonly ImmutableArray<FittedItem> _items;
+    private readonly ImmutableArray<AbilityGroup> _groups;
     private readonly ImmutableArray<UnresolvedItem> _unresolved;
     private readonly Lazy<ItemBank> _bank;
 
-    internal ItemFit(ItemModel model, ImmutableArray<FittedItem> items, ImmutableArray<UnresolvedItem> unresolved,
-        double logLikelihood, int personCount, int nodeCount, int linkedSetCount)
+    internal ItemFit(ItemModel model, AbilityShape shape, ImmutableArray<FittedItem> items, ImmutableArray<AbilityGroup> groups,
+        ImmutableArray<UnresolvedItem> unresolved, AbilityPrior prior, double logLikelihood, int personCount, int nodeCount,
+        int linkedSetCount)
     {
         Model = model;
+        Shape = shape;
         _items = items;
+        _groups = groups;
         _unresolved = unresolved;
+        HasErrors = GivesErrors(shape, groups.Length);
         LogLikelihood = logLikelihood;
         PersonCount = personCount;
         NodeCount = nodeCount;
         LinkedSetCount = linkedSetCount;
         _bank = new(() => ItemBank.FromDifficulty(items.Select(item => item.Name), items.Select(item => item.Discrimination),
-            items.Select(item => item.Difficulty)));
+            items.Select(item => item.Difficulty)).WithPrior(prior));
     }
 
     /// <summary>Gets the model.</summary>
     public ItemModel Model { get; }
 
+    /// <summary>
+    /// Gets the shape of the spread of ability. The prior of <see cref="Bank"/> holds the curve itself.
+    /// </summary>
+    public AbilityShape Shape { get; }
+
     /// <summary>Gets the items that have values, in the order of the answers.</summary>
     public IReadOnlyList<FittedItem> Items => _items;
+
+    /// <summary>
+    /// Gets the groups of people with their curves of ability, in the order in which their people first appear. It is empty
+    /// for a fit without groups.
+    /// </summary>
+    public IReadOnlyList<AbilityGroup> Groups => _groups;
+
+    /// <summary>
+    /// Gets whether <see cref="Items"/> have standard errors. A fit with more than one group or an estimated shape has none,
+    /// because no simulation has shown yet that its intervals would hold the true values as often as they should.
+    /// </summary>
+    public bool HasErrors { get; }
+
+    /// <summary>Gets whether a fit gives standard errors.</summary>
+    internal static bool GivesErrors(AbilityShape shape, int groups) => shape == AbilityShape.Normal && groups < 2;
 
     /// <summary>
     /// Gets the items that the answers could not place, in the order of the answers. They have no values, and they had no
@@ -44,6 +70,11 @@ public sealed class ItemFit : IContentSource
     public IReadOnlyList<UnresolvedItem> Unresolved => _unresolved;
 
     /// <summary>Gets the items that have values, ready to score answers with.</summary>
+    /// <remarks>
+    /// The prior of the bank is the spread of ability over everyone in the fit. With groups, it mixes their curves, so that
+    /// two people with the same answers get the same score. To score with the curve of one group instead, pass it to
+    /// <see cref="ItemBank.WithPrior"/>.
+    /// </remarks>
     public ItemBank Bank => _bank.Value;
 
     /// <summary>Gets the natural logarithm of the likelihood of the answers to <see cref="Items"/>.</summary>
@@ -63,14 +94,84 @@ public sealed class ItemFit : IContentSource
     /// An answer to two items by one person links them, and links can form chains. With one set, the answers themselves place
     /// all the items on one scale. With more, the difficulties in different sets can be compared only if the people who
     /// answered each set have the same mean and spread of ability. The fit assumes that they do, and the answers cannot check
-    /// it.
+    /// it. With groups, it assumes this about the people of each group.
     /// </remarks>
     public int LinkedSetCount { get; }
+
+    /// <summary>
+    /// Gets what a file from <see cref="Save"/> keeps from the answers, which is always <see cref="SavedTrainingData.None"/>.
+    /// </summary>
+    /// <remarks>
+    /// The file has no names of people and no list of their answers. That does not make it anonymous. It has the names of the
+    /// items and the groups, the counts of answers and the mean of each group. If only one person answered an item, the counts
+    /// show what that person said.
+    /// </remarks>
+    public SavedTrainingData TrainingData { get; } = SavedTrainingData.None;
+
+    /// <summary>Reads one saved fit to the end of a stream, and leaves the stream open.</summary>
+    /// <param name="source">The stream, at the start of the file. It does not need to seek.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <returns>The fit, with the values and errors of the saved one.</returns>
+    /// <exception cref="FormatException">
+    /// The file is damaged, has an unknown format or version, or exceeds a limit.
+    /// </exception>
+    public static ItemFit Load(Stream source, SavedFileLimits? limits = null) =>
+        ItemFitFormat.Load(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Writes this fit to a stream as one complete file, and leaves the stream open.</summary>
+    /// <remarks>
+    /// The file holds everything that this object shows. If a program only scores people, give it the smaller file of
+    /// <see cref="Bank"/> instead.
+    /// </remarks>
+    /// <param name="destination">Receives nothing if the fit cannot be saved.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="NotSupportedException">
+    /// The name of an item or a group is not valid Unicode, or the file exceeds a limit.
+    /// </exception>
+    public void Save(Stream destination, SavedFileLimits? limits = null) =>
+        ItemFitFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Checks whether the curve of each item describes the answers to it.</summary>
+    /// <remarks>
+    /// <para>
+    /// The model says that the chance of a yes rises with ability along an S-shaped curve. An item that some people guess does
+    /// not follow it, because even people with little ability have a fair chance of a yes. In a Rasch fit the check also finds
+    /// an item that is steeper or flatter than the others.
+    /// </para>
+    /// <para>
+    /// The test asks whether the curve would follow the answers better if the log odds of a yes also depended on the square of
+    /// ability. In a Rasch fit it adds a discrimination of the item's own. It works if people answered different items.
+    /// </para>
+    /// <para>
+    /// Pass the same answers and groups as to the fit. This method compares the number of answers to each item, the number of yes
+    /// answers and the likelihood with those of the fit. They cannot show every change. In a Rasch fit where everyone answered the
+    /// same items, the likelihood depends only on the total score of each person and the yes answers to each item. Answers that
+    /// moved between people without a change in those totals pass, and can change the result.
+    /// </para>
+    /// <para>The result does not depend on the number of threads.</para>
+    /// </remarks>
+    /// <param name="responses">The answers that were fitted. A fit does not keep them.</param>
+    /// <param name="groups">
+    /// The group of each person, by the name of the person. It is needed if the fit has more than one group.
+    /// </param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <returns>The checks, with one for each of <see cref="Items"/>.</returns>
+    /// <exception cref="ArgumentException">
+    /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public ItemChecks CheckItems(ItemResponses responses, IReadOnlyDictionary<string, string>? groups = null,
+        int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default) =>
+        ItemCurveCheck.Run(this, FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken),
+            maxDegreeOfParallelism, cancellationToken);
 
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>
     /// <returns>
     /// A frame with the columns <c>item</c>, <c>discrimination</c>, <c>discriminationError</c>, <c>difficulty</c>,
-    /// <c>difficultyError</c>, <c>answers</c> and <c>yes</c>.
+    /// <c>difficultyError</c>, <c>answers</c> and <c>yes</c>. The errors are NaN if <see cref="HasErrors"/> is
+    /// <see langword="false"/>.
     /// </returns>
     public ReadOnlyDataFrame ToDataFrame() => ReadOnlyDataFrame.Create(
     [
@@ -83,7 +184,7 @@ public sealed class ItemFit : IContentSource
         ReadOnlySeries.Create(_items.Select(item => item.YesCount).ToArray(), name: "yes"),
     ]);
 
-    /// <summary>Shows a table of the items with their errors, and what the fit set aside.</summary>
+    /// <summary>Shows a table of the items with any errors, what the fit set aside, and a table of any groups.</summary>
     /// <remarks>
     /// <see cref="ContentOptions.MaxRows"/> limits the items shown, and leaves out items from the middle.
     /// </remarks>
@@ -99,7 +200,14 @@ public sealed class ItemFit : IContentSource
         ];
         if (LinkedSetCount > 1)
         {
-            notes.Add(options.Text($"No person links the {LinkedSetCount} sets of items. The fit assumes that the people who answered each set have the same mean and spread of ability."));
+            notes.Add(options.Text($"No person links the {LinkedSetCount} sets of items. The fit assumes that the people {(_groups.Length > 1 ? "of a group " : "")}who answered each set have the same mean and spread of ability."));
+        }
+
+        if (!HasErrors)
+        {
+            notes.Add(Shape == AbilityShape.Estimated
+                ? "The fit estimated the shape of ability. It gives no standard errors."
+                : "A fit with groups gives no standard errors.");
         }
 
         if (!_unresolved.IsEmpty)
@@ -112,16 +220,40 @@ public sealed class ItemFit : IContentSource
             }
         }
 
-        return RichContent.Create(new TableBlock(TableBlock.Create(options, rows.Select(row => _items[row]),
-            new ContentColumn<FittedItem>("Item", item => item.Name),
-            new ContentColumn<FittedItem>("Discrimination", item => item.Discrimination),
-            new ContentColumn<FittedItem>("Error", item => item.DiscriminationError),
-            new ContentColumn<FittedItem>("Difficulty", item => item.Difficulty),
-            new ContentColumn<FittedItem>("Error", item => item.DifficultyError),
-            new ContentColumn<FittedItem>("Answers", item => item.AnswerCount)))
+        List<ContentColumn<FittedItem>> columns =
+        [
+            new("Item", item => item.Name),
+            new("Discrimination", item => item.Discrimination),
+            new("Error", item => item.DiscriminationError),
+            new("Difficulty", item => item.Difficulty),
+            new("Error", item => item.DifficultyError),
+            new("Answers", item => item.AnswerCount),
+        ];
+        if (!HasErrors)
+        {
+            columns.RemoveAt(4);
+            columns.RemoveAt(2);
+        }
+
+        var content = RichContent.Create(new TableBlock(
+            TableBlock.Create(options, rows.Select(row => _items[row]), [.. columns]))
         {
             Notes = [.. notes],
             Omitted = omitted,
+        });
+        if (_groups.IsEmpty)
+        {
+            return content;
+        }
+
+        var (shown, omittedGroups) = ShownRows.Choose(_groups.Length, options);
+        return content.Add(new TableBlock(TableBlock.Create(options, shown.Select(row => _groups[row]),
+            new ContentColumn<AbilityGroup>("Group", group => group.Name),
+            new ContentColumn<AbilityGroup>("People", group => group.PersonCount),
+            new ContentColumn<AbilityGroup>("Mean ability", group => group.Mean),
+            new ContentColumn<AbilityGroup>("Standard deviation", group => group.StandardDeviation)))
+        {
+            Omitted = omittedGroups,
         });
     }
 

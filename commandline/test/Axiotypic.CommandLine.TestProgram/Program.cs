@@ -80,6 +80,16 @@ callback.SetAction(async (parsed, cancellationToken) =>
     await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None).ConfigureAwait(false);
 });
 
+var flood = new Command("flood", "Writes errors until the pipe is full and nobody reads it.") { signal };
+flood.SetAction(async (parsed, _) =>
+{
+    Signals.Raise(parsed.GetValue(signal));
+    while (true)
+    {
+        await parsed.InvocationConfiguration.Error.WriteLineAsync("An error that nobody reads.", CancellationToken.None).ConfigureAwait(false);
+    }
+});
+
 var before = new Command("before", "Has an option that gets the signal before the command starts.")
 {
     new Option<bool>("--log") { Action = new StoppingAction(isTerminating: false) },
@@ -158,7 +168,7 @@ ask.SetAction(async (parsed, cancellationToken) =>
 
 var root = new RootCommand("Ends in many ways.")
 {
-    stop, finish, hang, stall, callback, block, before, wait, lines, list, progress, ask,
+    stop, finish, hang, stall, callback, flood, block, before, wait, lines, list, progress, ask,
     new Option<bool>("--stop") { Action = new StoppingAction(isTerminating: true) },
 };
 root.Add(new Directive("stop") { Action = new StoppingAction(isTerminating: true) });
@@ -180,7 +190,7 @@ var exitCode = await new CommandLineRunner(root)
     ParseErrorExitCode = 64,
     FailureExitCode = 70,
     CancellationExitCode = 75,
-    CancellationTimeout = args is ["hang" or "stall" or "callback", ..] ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(20),
+    CancellationTimeout = args is ["hang" or "stall" or "callback" or "flood", ..] ? TimeSpan.FromMilliseconds(300) : TimeSpan.FromSeconds(20),
 }.RunAsync(args, Console.Out, Console.Error, caller.Token).ConfigureAwait(false);
 
 // One more signal, between the end of the run and the end of the process.

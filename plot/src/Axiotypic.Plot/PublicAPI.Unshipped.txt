@@ -28,6 +28,7 @@ Axiotypic.Plot.MarkerShape.Disc = 0 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.TickFormat
 Axiotypic.Plot.ViolinOptions
 Axiotypic.Plot.ViolinOptions.<Clone>$() -> Axiotypic.Plot.ViolinOptions!

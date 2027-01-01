@@ -28,6 +28,7 @@
 *.pdb binary
 *.nupkg binary
 *.snupkg binary
+*.bank binary
 *.fit binary
 *.predictor binary
 *.run binary

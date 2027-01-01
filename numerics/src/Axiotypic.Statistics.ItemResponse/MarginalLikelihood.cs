@@ -2,12 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
 /// <summary>
-/// The likelihood of the values of the items, with the ability of each person averaged out over a normal curve with a mean
-/// of 0 and a standard deviation of 1.
+/// The likelihood of the values of the items, with the ability of each person averaged out over the curve of their group.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,9 +15,9 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// sum falls faster than any power of the spacing (https://doi.org/10.1137/130932132).
 /// </para>
 /// <para>
-/// A person's weight at a node is the normal density times the chance of that person's answers. Its logarithm is concave, so
-/// a walk outward from the highest node can stop once the weight is negligible. Each person then needs only the nodes near
-/// their own ability.
+/// A person's weight at a node is the density of the curve times the chance of that person's answers. The logarithm of the
+/// chance is concave, and so is that of a normal density. A walk outward from the highest node can then stop once the weight
+/// is negligible. Each person needs only the nodes near their own ability.
 /// </para>
 /// <para>
 /// People are weighed in blocks of a fixed size, and items are added up one at a time in the order of the people. The
@@ -27,8 +27,8 @@ namespace Axiotypic.Statistics.ItemResponse;
 internal sealed class MarginalLikelihood
 {
     /// <summary>
-    /// The largest ability on the grid. A person's weights fall by a factor of more than 1e13 between an ability of 4.5, which
-    /// one person in 300,000 passes, and this one.
+    /// How far the grid goes on each side of a normal curve, in standard deviations. A person's weights fall by a factor of
+    /// more than 1e13 between 4.5, which one person in 300,000 passes, and this distance.
     /// </summary>
     internal const double Range = 9;
 
@@ -36,11 +36,18 @@ internal sealed class MarginalLikelihood
     private const double Negligible = 40;
     private const int BlockSize = 64;
 
+    // With nodes 0.75 standard errors apart, the sum over the nodes of a normal curve is wrong by about 1 in 1e15. The chance
+    // of a yes has a pole at a distance of π / slope from the real line, which makes the error about e^(−2π² / 0.8), or 2e−11.
+    private const double MostErrorsApart = 0.75;
+    private const double MostLogOddsApart = 0.8;
+
     private readonly FitData _data;
     private readonly int _workers;
     private readonly int _half;
     private readonly double[] _abilities;
     private readonly double[] _logDensity;
+    private readonly double[] _curveCounts;
+    private readonly double[] _curveDerivatives;
     private readonly double[] _logYes;
     private readonly double[] _logNo;
     private readonly double[][] _weights;
@@ -50,24 +57,30 @@ internal sealed class MarginalLikelihood
     private readonly double[] _logLikelihoods;
 
     /// <param name="data">The answers.</param>
-    /// <param name="half">The number of nodes on each side of 0.</param>
+    /// <param name="density">The number of nodes on each side of 0 up to <see cref="Range"/>.</param>
+    /// <param name="range">The largest ability that the grid needs.</param>
     /// <param name="workers">The most threads at once, or −1 for no limit.</param>
-    /// <param name="coarser">The likelihood on a grid with half as many nodes, which says where to look for each person.</param>
-    internal MarginalLikelihood(FitData data, int half, int workers, MarginalLikelihood? coarser = null)
+    /// <param name="previous">
+    /// The likelihood on a grid with as many nodes or half as many up to <see cref="Range"/>, and no more beyond it. It says
+    /// where to look for each person.
+    /// </param>
+    internal MarginalLikelihood(FitData data, int density, double range, int workers, MarginalLikelihood? previous = null)
     {
         _data = data;
         _workers = workers;
-        _half = half;
-        NodeCount = 2 * half + 1;
-        Spacing = Range / half;
+        Density = density;
+        _half = range <= Range ? density : checked((int)Math.Ceiling(range / Range * density));
+        NodeCount = 2 * _half + 1;
+        Spacing = Range / density;
         _abilities = new double[NodeCount];
-        _logDensity = new double[NodeCount];
         for (var node = 0; node < NodeCount; node++)
         {
-            var ability = (node - half) * Range / half;
-            _abilities[node] = ability;
-            _logDensity[node] = Math.Log(Spacing) - 0.5 * Math.Log(2 * Math.PI) - 0.5 * ability * ability;
+            _abilities[node] = (node - _half) * Range / density;
         }
+
+        _logDensity = new double[checked(data.GroupCounts.Length * NodeCount)];
+        _curveCounts = new double[_logDensity.Length];
+        _curveDerivatives = new double[2 * _logDensity.Length];
 
         _logYes = new double[checked(data.ItemCount * NodeCount)];
         _logNo = new double[_logYes.Length];
@@ -83,9 +96,15 @@ internal sealed class MarginalLikelihood
         Array.Fill(_weights, []);
         for (var person = 0; person < data.PersonCount; person++)
         {
-            var (from, to) = coarser is null ? (0, NodeCount) : (
-                Math.Max(0, 2 * coarser._first[person]),
-                Math.Min(NodeCount, 2 * (coarser._first[person] + coarser._counts[person]) - 1));
+            var (from, to) = (0, NodeCount);
+            if (previous is not null)
+            {
+                var ratio = density / previous.Density;
+                var first = previous._first[person] - previous._half;
+                from = Math.Max(0, _half + ratio * first);
+                to = Math.Min(NodeCount, _half + ratio * (first + previous._counts[person] - 1) + 1);
+            }
+
             _first[person] = from;
             _counts[person] = to - from;
         }
@@ -93,10 +112,14 @@ internal sealed class MarginalLikelihood
 
     internal int NodeCount { get; }
 
-    internal int Half => _half;
+    /// <summary>The number of nodes on each side of 0 up to <see cref="Range"/>.</summary>
+    internal int Density { get; }
 
     /// <summary>The distance between two nodes.</summary>
     internal double Spacing { get; }
+
+    /// <summary>The largest ability on the grid.</summary>
+    internal double LargestAbility => _abilities[^1];
 
     /// <summary>The ability at each node.</summary>
     internal ReadOnlySpan<double> Abilities => _abilities;
@@ -117,8 +140,22 @@ internal sealed class MarginalLikelihood
     internal double[] Variances { get; }
 
     /// <summary>Weighs the nodes for each person, and returns the logarithm of the likelihood.</summary>
-    internal double Evaluate(ItemValues values, CancellationToken cancellationToken)
+    internal double Evaluate(ItemValues values, AbilityCurves curves, CancellationToken cancellationToken)
     {
+        for (var curve = 0; curve < curves.Count; curve++)
+        {
+            var density = _logDensity.AsSpan(curve * NodeCount, NodeCount);
+            curves.WriteLogDensity(curve, _abilities, density);
+            PinnedPrimitives.Add(density, Math.Log(Spacing), density);
+        }
+
+        for (var place = 0; place < curves.FreeCount; place++)
+        {
+            curves.WriteDerivatives(curves.GetFreeCurve(place), _abilities,
+                _curveDerivatives.AsSpan(2 * place * NodeCount, NodeCount),
+                _curveDerivatives.AsSpan((2 * place + 1) * NodeCount, NodeCount));
+        }
+
         ReplicateLoop.Run(_data.ItemCount, _workers, () => this, (item, _) => TabulateItem(item, values),
             finish: null, progress: null, cancellationToken);
         ReplicateLoop.Run(_weights.Length, _workers, () => new double[NodeCount], WeighBlock,
@@ -133,7 +170,15 @@ internal sealed class MarginalLikelihood
     }
 
     /// <summary>Adds up the weights of the people who answered each item, after <see cref="Evaluate"/>.</summary>
-    internal void CountAnswers(CancellationToken cancellationToken) =>
+    internal void CountAnswers(CancellationToken cancellationToken)
+    {
+        Array.Clear(_curveCounts);
+        for (var person = 0; person < _data.PersonCount; person++)
+        {
+            var counts = _curveCounts.AsSpan(_data.Groups[person] * NodeCount + _first[person], _counts[person]);
+            PinnedPrimitives.Add(counts, GetWeights(person), counts);
+        }
+
         ReplicateLoop.Run(_data.ItemCount, _workers, () => this, (item, _) =>
         {
             var counts = ExpectedCounts.AsSpan(item * NodeCount, NodeCount);
@@ -143,7 +188,7 @@ internal sealed class MarginalLikelihood
             {
                 var person = _data.ItemPeople[i];
                 var part = counts.Slice(_first[person], _counts[person]);
-                TensorPrimitives.Add(part, GetWeights(person), part);
+                PinnedPrimitives.Add(part, GetWeights(person), part);
                 if (_data.ItemAnswers[i])
                 {
                     abilitySum += Means[person];
@@ -152,6 +197,51 @@ internal sealed class MarginalLikelihood
 
             AbilitySums[item] = abilitySum;
         }, finish: null, progress: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Whether the nodes are too far apart for the narrowest range of abilities of a person or for the steepest item.
+    /// </summary>
+    internal bool IsTooCoarse(double largestSlope)
+    {
+        var smallest = double.PositiveInfinity;
+        foreach (var variance in Variances)
+        {
+            smallest = Math.Min(smallest, variance);
+        }
+
+        return Spacing > MostErrorsApart * Math.Sqrt(smallest) || IsTooCoarseFor(largestSlope);
+    }
+
+    /// <summary>Whether the nodes are too far apart for an item with a given slope.</summary>
+    internal bool IsTooCoarseFor(double slope) => Spacing * slope > MostLogOddsApart;
+
+    /// <summary>
+    /// Writes the weight of every node for a person without one of their answers, after <see cref="Evaluate"/>. The weights
+    /// add up to 1.
+    /// </summary>
+    /// <param name="person">The person.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="answer">The answer that the person gave.</param>
+    /// <param name="weights">Receives a weight for each node.</param>
+    internal void WriteWeightsWithout(int person, int item, bool answer, double[] weights)
+    {
+        AddLogs(person, weights, 0, NodeCount);
+        PinnedPrimitives.Subtract(weights, (answer ? _logYes : _logNo).AsSpan(item * NodeCount, NodeCount), weights);
+        PinnedPrimitives.Subtract(weights, TensorPrimitives.Max<double>(weights), weights);
+        PinnedPrimitives.Exp(weights, weights);
+        PinnedPrimitives.Divide(weights, PinnedPrimitives.Sum<double>(weights), weights);
+    }
+
+    /// <summary>Gets the expected number of people of a curve at each node, after <see cref="CountAnswers"/>.</summary>
+    internal ReadOnlySpan<double> GetCurveCounts(int curve) => _curveCounts.AsSpan(curve * NodeCount, NodeCount);
+
+    /// <summary>
+    /// Gets one of the functions of the free curves at each node, for the curves of the last <see cref="Evaluate"/>. Each
+    /// free curve has two, one after the other.
+    /// </summary>
+    internal ReadOnlySpan<double> GetCurveDerivative(int function) =>
+        _curveDerivatives.AsSpan(function * NodeCount, NodeCount);
 
     /// <summary>Gets a person's weights, which add up to 1, for the nodes from <see cref="GetFirstNode"/>.</summary>
     internal ReadOnlySpan<double> GetWeights(int person) =>
@@ -243,11 +333,11 @@ internal sealed class MarginalLikelihood
     private void AddLogs(int person, double[] log, int from, int to)
     {
         var part = log.AsSpan(from, to - from);
-        _logDensity.AsSpan(from, part.Length).CopyTo(part);
+        _logDensity.AsSpan(_data.Groups[person] * NodeCount + from, part.Length).CopyTo(part);
         for (var i = _data.PersonStarts[person]; i < _data.PersonStarts[person + 1]; i++)
         {
             var table = _data.PersonAnswers[i] ? _logYes : _logNo;
-            TensorPrimitives.Add(part, table.AsSpan(_data.PersonItems[i] * NodeCount + from, part.Length), part);
+            PinnedPrimitives.Add(part, table.AsSpan(_data.PersonItems[i] * NodeCount + from, part.Length), part);
         }
     }
 

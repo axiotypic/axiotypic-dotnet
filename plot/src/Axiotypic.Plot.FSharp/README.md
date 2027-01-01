@@ -70,6 +70,8 @@ Use `Axis.withTickFormat (TickFormat.Percent 0)` or `TickFormat.Fixed 2` to [for
 
 Use `Axis.withGridLines true` to [continue each tick across the plot area][grid-lines].
 
+Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][equal-units].
+
 `Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
 `Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
 
@@ -114,6 +116,9 @@ The compiler rejects seconds on the distance axis. Set limits and ticks in eithe
 `MeasuredPlot.withMargins 0. 0.05` sets the margins of the horizontal and the vertical axis. An axis with fixed limits
 has no margin.
 
+`MeasuredPlot.withEqualUnits true` gives one unit the same length on both axes. It compiles only if both axes have the same
+unit. Seconds and meters do not.
+
 F# removes units when it compiles. The finished panel has none, so nothing checks the units of a layer that you add to it.
 
 ## Design
@@ -133,6 +138,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
+[equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure

@@ -99,7 +99,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), the [density of several variables](#density-of-several-variables), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [intervals and rates from counts](#proportion-intervals-and-count-mixtures), [pooled estimates](#pool-estimates-from-several-studies), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), the [density of several variables](#density-of-several-variables), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
 
 ## Tensor spans
@@ -256,7 +256,8 @@ round the smallest values to zero.
 that is three quarters of the way from 10 to 20, giving 17.5.
 
 `Quantiles` takes several probabilities or uses equally spaced probabilities. Ties can give repeated cut points, so
-the resulting groups can differ in size. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
+the resulting groups can differ in size. To put each row in its group, use
+[`QuantileBins`](#groups-of-about-equal-size). `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
 NumPy and R also default to linear interpolation at the same positions.
 
 Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
@@ -270,6 +271,51 @@ When a quantile falls between a negative and a positive integer or decimal, roun
 first can erase the result. When computing in `double`, `Quantile`, `Quantiles` and `Describe` keep the original
 pair if conversion could lose digits. `Median` does the same for a midpoint. For example,
 `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives −0.5. Converting the two values first would give zero.
+
+### Groups of about equal size
+
+`QuantileBins` takes a number of groups and returns the
+[bins](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins)
+that split a column into them. The edges are the quantiles of the values that are present.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var score = Col.Named<double>("score");
+ReadOnlyDataFrame training = [ReadOnlySeries.Create([31.0, 40, 44, 52, 47, 60], "score")];
+
+var thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high");
+var grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds));
+// thirds.Edges = 42.666666666666664, 48.666666666666664
+// group = low, low, middle, high, middle, high
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let score = Col.Named<float>("score")
+let training = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 31.; 40.; 44.; 52.; 47.; 60. |], "score"))
+
+let thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high")
+let grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds))
+```
+
+Use `thirds` on new scores to put them in the training groups. The ends are open, so a new score below 31 is low and one
+above 60 is high.
+
+Equal values always share a group. If many are equal, quantiles repeat and there are fewer groups than you asked for.
+`QuantileBins` then throws `ArgumentException`. Pass `allowFewer: true` to accept them and read how many there are from
+`Count`. By default a value equal to an edge goes in the group below it. `ClosedSide.Left` puts it in the group above.
+
+A method such as `InvertedCdf` picks one of the values as the edge. Closed on the left, the lowest group can then be
+empty, even if all values differ.
+
+An edge is a `double`. If a quantile rounds across a value, the edge moves to the nearest `double` that keeps the value
+in its group. Two large whole numbers can be too close for any `double` to separate them, and that is an error.
 
 ## Skewness, kurtosis and Describe
 
@@ -1714,17 +1760,20 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
 ## Proportion intervals and count mixtures
 
 In `Axiotypic.Statistics`, `ProportionInterval` takes a count of successes, a positive trial count and a
-central confidence level between 0 and 1 (default 0.95). All three methods use the normal approximation without a
-continuity correction.
+central confidence level between 0 and 1 (default 0.95). `ClopperPearson` uses binomial probabilities. The other three
+methods use the normal approximation without a continuity correction.
 
 | Method | At zero or all successes | With both outcomes observed |
 | --- | --- | --- |
+| `ClopperPearson` | One limit is exactly 0 or 1 | Inverts two one-sided binomial tests and stays within [0, 1] |
 | `Wilson` | One limit is exactly 0 or 1 | Inverts the score test and stays within [0, 1] |
 | `Wald` | Both limits equal the observed proportion | Can extend outside [0, 1] |
 | `Logit` | Throws `ArgumentOutOfRangeException` because the log odds are undefined | Computes limits on the log odds and transforms them back |
 
 ```csharp
 var (lower, upper) = ProportionInterval.Wilson(0, 10); // 0 to about 0.278
+var exact = ProportionInterval.ClopperPearson(0, 10);  // 0 to about 0.308
+var cases = RateInterval.Exact(3, exposure: 2);        // 0.31 to 4.4 per 1,000, from 3 cases in 2,000 births
 var (mean, variance) = CountMoments.MixedPoisson(rateMean: 2, rateVariance: 2); // 2 and 4
 var (index, test) = CountMoments.PoissonDispersion([10, 20, 30]); // 5, chi-squared 10 on 2 df
 ```
@@ -1734,9 +1783,28 @@ open System
 open Axiotypic.Statistics
 
 let struct (lower, upper) = ProportionInterval.Wilson(0, 10)
+let struct (_, exactUpper) = ProportionInterval.ClopperPearson(0, 10)
+let struct (fewest, most) = RateInterval.Exact(3, exposure = 2.)
 let struct (mean, variance) = CountMoments.MixedPoisson(rateMean = 2., rateVariance = 2.)
 let struct (index, test) = CountMoments.PoissonDispersion(ReadOnlySpan [| 10; 20; 30 |])
 ```
+
+`ClopperPearson` and `RateInterval.Exact` are exact: whatever the true value is, they contain it at least as often as the
+level says. The price is an interval that is often wider than necessary. We worked out how often each 95% interval
+contains the true probability, for probabilities spread evenly from 0 to 1.
+
+| Trials | `Wilson`, on average | `Wilson`, at worst | `ClopperPearson`, on average | `ClopperPearson`, at worst |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 95.4% | 83% | 98.4% | 96.1% |
+| 50 | 95.2% | 84% | 96.9% | 95.1% |
+
+Use `Wilson` for most estimates. It is usually narrower, and on average it is right about as often as it says. Its worst
+cases are probabilities near 0 or 1. Use `ClopperPearson` when it must never fall short, such as for an upper limit on a
+rare harm.
+
+Use `RateInterval` when there is no fixed number of trials, only a count of events and the time, people or births in which
+they could happen. It assumes that the events are independent and that the rate is constant. Cases that come in clusters
+vary more than that, and the interval is then too narrow.
 
 Supply the moments of the random rate or probability to `CountMoments`. A Poisson count with random rate has
 variance equal to the rate mean plus the rate variance. Two conditionally independent counts sharing that rate
@@ -1751,6 +1819,51 @@ Use `PoissonDispersion` for independent counts with equal exposure and a common 
 The index is the sample variance divided by the sample mean. Conditional on the total, the expected counts are
 equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
 counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
+
+### Standardized rates
+
+In the United States, 17.4 women per 100,000 births died of causes linked to pregnancy in 2018, and 22.3 in 2022. The
+risk rises with age, and mothers were older in 2022. How much of the increase does that explain?
+`StandardizedRate.Direct` gives the rate that 2022 would have had with the ages of 2018. It averages the rates of the age
+groups, weighted by the births in 2018.
+
+```csharp
+using Axiotypic.Statistics;
+
+// Women under 25, from 25 to 39, and 40 or over
+var rate = StandardizedRate.Direct(
+    counts: [113, 578, 126],
+    populations: [784_299, 2_738_802, 144_657],
+    weights: [907_782, 2_756_974, 126_956]); // The births in 2018
+double deaths = 1e5 * rate.Rate;                   // 21.7 per 100,000 births
+var (lower, upper) = rate.GetConfidenceInterval(); // 20.2 to 23.3 per 100,000 births
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let rate =
+    StandardizedRate.Direct(
+        counts = ReadOnlySpan [| 113; 578; 126 |],
+        populations = ReadOnlySpan [| 784_299.; 2_738_802.; 144_657. |],
+        weights = ReadOnlySpan [| 907_782.; 2_756_974.; 126_956. |]
+    )
+let deaths = 1e5 * rate.Rate
+let struct (lower, upper) = rate.GetConfidenceInterval()
+```
+
+Age explains about 0.6 of the increase of 4.9. The counts come from the
+[National Center for Health Statistics](https://www.cdc.gov/nchs/data/hestat/maternal-mortality/2022/maternal-mortality-rates-2022.htm).
+
+- **Order.** The three lists describe the same groups in the same order. The method checks their lengths, but it cannot
+  check the order.
+- **Weights.** Use the same weights for every rate that you compare. A standardized rate is for comparison. It depends on
+  the weights, so it does not say how many people died.
+- **Interval.** This is the gamma interval of [Fay and Feuer (1997)](https://pubmed.ncbi.nlm.nih.gov/9131766/). With one
+  group it is the exact interval from `RateInterval`. With more it is approximate, and usually wider than necessary.
+- **Empty groups.** A group with a weight needs a population. Without one it has no rate, and the method throws
+  `ArgumentOutOfRangeException`. Combine it with the group next to it. A group with no events is valid.
 
 ## Growth of a running total
 
@@ -1852,6 +1965,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 | [`FisherExact.Test(table, tail)`](#exact-tests-for-small-tables) | `fisher_exact` | The same, for a small table with two rows and two columns |
@@ -1991,16 +2105,81 @@ A missing value gives NaN for both U and the p-value. An infinite value counts a
 values are equal, only one U is possible and the p-value is 1, where SciPy's approximation can give NaN. Values tie only
 if they are exactly equal, so round calculated values first if tiny differences should not count.
 
+### Compare several samples by rank
+
+`KruskalWallisTest.IndependentSamples` ranks the values of two or more independent samples together and compares the mean
+ranks. It uses only the order of the values. If one value is already larger than all the others, increasing it leaves the
+result unchanged.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [27, 31, 29, 35, 30];
+double[] second = [33, 38, 36, 40, 35, 41];
+double[] third = [25, 28, 24, 30, 26];
+
+var ranks = KruskalWallisTest.IndependentSamples([first, second, third]);
+var h = ranks.Statistic;                 // 11.27
+var degrees = ranks.DegreesOfFreedom;    // 2
+var chance = ranks.PValue;               // 0.0036
+var smallest = ranks.SmallestSampleSize; // 5
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let first = [| 27.; 31.; 29.; 35.; 30. |]
+let second = [| 33.; 38.; 36.; 40.; 35.; 41. |]
+let third = [| 25.; 28.; 24.; 30.; 26. |]
+
+let ranks = KruskalWallisTest.IndependentSamples [| first; second; third |]
+let h = ranks.Statistic   // 11.27
+let chance = ranks.PValue // 0.0036
+
+// A list of series needs its type.
+let columns: IReadOnlySeries<float> list = [ Series.Create first; Series.Create second; Series.Create third ]
+let same = KruskalWallisTest.IndependentSamples columns
+```
+
+- **What a small p-value means.** It is evidence that the samples do not all come from one distribution. The test does not
+  say which samples differ, so it does not replace a comparison of each pair.
+- **Different spreads.** A small p-value points to larger values in one population only if the distributions have similar
+  shapes and spreads. Take 10 values with a standard deviation of 10 and 100 values with one of 1, from normal
+  distributions with the same mean. The p-value was below 0.05 in 24% of 20,000 simulated data sets. With 55 values in
+  each sample, it was in 9%.
+- **Medians.** The test compares medians only if the distributions have the same shape and spread. If one is wider or
+  leans to one side, the test can reject although the medians are equal.
+- **Ties.** Equal values get their mean rank, and the statistic allows for them. If all values are equal, the statistic
+  and the p-value are NaN.
+- **Small samples.** The p-value comes from a chi-squared approximation, so check `SmallestSampleSize`. A common rule is
+  that every sample should have at least five values. For the samples [1, 2], [3, 4] and [5, 6], the approximation gives
+  0.102. Only 6 of the 90 ways to share out the six ranks give a statistic as large, so the exact p-value is 0.067.
+- **Many ties.** The approximation can also be poor for larger samples if most values are equal. Take nine zeros and a one
+  in the first sample, and 90 zeros in the second. The approximation gives 0.0027. The one is in the smaller sample in 10
+  of its 100 possible places, so the exact p-value is 0.10.
+- **Input.** Pass a list of arrays or of series, which can differ in length. An empty sample, or a missing or infinite
+  value, throws `NumericsArgumentException`.
+
+Do not use it for repeated measurements of the same subjects, because it treats every value as independent.
+
 ### Adjust p-values for several tests
 
 If you run 100 tests of true null hypotheses at 0.05, expect about five small p-values by chance. `PValueAdjustment`
-limits the false discovery rate instead. This is the expected share of true null hypotheses among those that you reject,
-counted as zero if you reject none. To keep it to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
+allows for the number of tests. Its methods limit one of two things:
+
+- **The chance of rejecting even one true null hypothesis.** Holm's method limits this. Use it if a single false positive
+  would be costly.
+- **The false discovery rate.** This is the expected share of true null hypotheses among those that you reject, counted
+  as zero if you reject none. The other two methods limit this. Use one of them to pick out results for further study.
+
+To keep either one to 5%, reject each hypothesis whose adjusted p-value is at most 0.05.
 
 ```csharp
 using Axiotypic.Statistics;
 
 double[] pValues = [0.01, 0.04, 0.03];
+double[] holm = PValueAdjustment.Holm(pValues);                        // 0.03, 0.06, 0.06
 double[] adjusted = PValueAdjustment.BenjaminiHochberg(pValues);       // 0.03, 0.04, 0.04
 double[] anyDependence = PValueAdjustment.BenjaminiYekutieli(pValues); // 0.055, 0.0733, 0.0733
 ```
@@ -2010,25 +2189,87 @@ open System
 open Axiotypic.Statistics
 
 let pValues = [| 0.01; 0.04; 0.03 |]
+let holm = PValueAdjustment.Holm(ReadOnlySpan pValues)                        // 0.03, 0.06, 0.06
 let adjusted = PValueAdjustment.BenjaminiHochberg(ReadOnlySpan pValues)       // 0.03, 0.04, 0.04
 let anyDependence = PValueAdjustment.BenjaminiYekutieli(ReadOnlySpan pValues) // 0.055, 0.0733, 0.0733
 ```
 
-| Method | Use it if the tests |
-| --- | --- |
-| `BenjaminiHochberg` | Are independent, or depend on each other in a suitable positive way |
-| `BenjaminiYekutieli` | May depend on each other in any way. It rejects fewer hypotheses. |
+| Method | Limits | Use it if the tests |
+| --- | --- | --- |
+| `Holm` | The chance of one or more false positives | May depend on each other in any way |
+| `BenjaminiHochberg` | The false discovery rate | Are independent, or depend on each other in a suitable positive way |
+| `BenjaminiYekutieli` | The false discovery rate | May depend on each other in any way. It rejects fewer hypotheses than `BenjaminiHochberg`. |
+
+At 0.05, Holm's method rejects only the first hypothesis above. Benjamini and Hochberg's method rejects all three, and
+accepts that some rejections may be wrong.
 
 The results are in the order of the input, and an empty input gives an empty array. A missing value or one outside 0 to
 1 throws `NumericsArgumentException`, because leaving it out would change the other results. Pass the p-values of every
 test that you ran, and not only the small ones.
 
-Holm's method answers a stricter question. It limits the chance of rejecting even one true null hypothesis. For the
-p-values above, it multiplies the smallest by 3, the next by 2 and the largest by 1, and never lets a value fall below
-the one before. That gives 0.03, 0.06 and 0.06, in the order of the input. At 0.05, Holm's method rejects only the first
-hypothesis. Benjamini and Hochberg's method rejects all three, and accepts that some rejections may be wrong. Choose
-Holm's criterion if a single false positive would be costly, and the false discovery rate to pick out results for further
-study.
+## Pool estimates from several studies
+
+Four studies measured the same difference. What is the average, and do the studies agree? `PooledEstimate` needs only the
+estimate and standard error of each study. For a ratio, pass its logarithm.
+
+```csharp
+using Axiotypic.Statistics;
+
+var pooled = PooledEstimate.DerSimonianLaird(
+    estimates: [2.0, 3.0, 7.0, 4.0], standardErrors: [1.0, 1.0, 1.0, 1.0]);
+double average = pooled.Estimate;                      // 4
+var (lower, upper) = pooled.GetHartungKnappInterval(); // 0.56 to 7.44
+var normal = pooled.GetConfidenceInterval();           // 1.88 to 6.12
+double q = pooled.Q;                                   // 14, where 3 is typical of studies that agree
+double share = pooled.ISquared;                        // 0.79
+double spread = pooled.BetweenStudyStandardDeviation;  // 1.91
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let pooled =
+    PooledEstimate.DerSimonianLaird(
+        estimates = ReadOnlySpan [| 2.; 3.; 7.; 4. |],
+        standardErrors = ReadOnlySpan [| 1.; 1.; 1.; 1. |]
+    )
+let average = pooled.Estimate
+let struct (lower, upper) = pooled.GetHartungKnappInterval()
+let struct (normalLower, normalUpper) = pooled.GetConfidenceInterval()
+let spread = pooled.BetweenStudyStandardDeviation
+```
+
+If the true effects were equal, a Q of 14 or more would occur in only 0.3% of such sets of four studies, so chance is an
+unlikely explanation for the differences. The method allows the true effect to differ between studies.
+`BetweenStudyStandardDeviation` estimates how much, in the units of the estimates. `ISquared` is the share of the
+variation that chance does not explain. It says nothing about the size of the differences, because larger studies would
+raise it.
+
+There are two intervals for the average. A 95% interval should miss the true average 5% of the time. The table shows how
+often each one missed it in [published simulations](https://doi.org/10.1186/1471-2288-14-25) with five trials that
+differed.
+
+| Method | Uses | Missed |
+| --- | --- | --- |
+| `GetConfidenceInterval` | A normal distribution, as if the estimated spread between the studies were the true one | 6% to 15% |
+| `GetHartungKnappInterval` | A t distribution, and how far the estimates lie from their average | 5% to 10% |
+
+- **With few studies that differ, use `GetHartungKnappInterval`.** It misses most often when one study is much more
+  precise than the rest. With only two or three studies, it can be too wide to be of use.
+- **Compare the two.** If the estimates happen to lie close together, the Hartung–Knapp interval can be the
+  [narrower one](https://doi.org/10.1186/s12874-015-0091-1), and it has no width if they are all equal. That does not make
+  the average more certain, so do not rely on the narrower of the two.
+
+Fit a [Bayesian hierarchical model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
+instead in any of these cases:
+
+- There are few studies. The data then say little about the spread, and a prior can add what you know about it. The result
+  allows for the spread being uncertain.
+- You need the effect to expect in a new study, or a better estimate for each study.
+- Events are rare. The estimates and their standard errors are then unreliable, and a model of the counts avoids them.
+
+No method can correct a bias that the studies share, or make up for studies that were never published.
 
 ## Power and sample size
 

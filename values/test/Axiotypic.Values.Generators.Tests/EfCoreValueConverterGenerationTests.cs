@@ -71,6 +71,18 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
 
                 public static implicit operator Flag(bool value) => FromValue(value ? (byte)1 : (byte)0);
             }
+
+            [EquatableValue(MaxSerializedCharLength = 31)]
+            public readonly partial struct Price : IEquatableValue<Price, decimal>
+            {
+                public static bool IsValidValue(decimal value) => value > 0;
+            }
+        }
+
+        [Axiotypic.Values.EquatableValue(MaxSerializedCharLength = 11)]
+        public readonly partial struct GlobalAmount : Axiotypic.Values.IEquatableValue<GlobalAmount, int>
+        {
+            public static bool IsValidValue(int value) => value > 0;
         }
         """;
 
@@ -96,6 +108,140 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
 
         Assert.Equal(7, Invoke(converter, "ToStore", Invoke(converter, "FromStore", 7)));
         Assert.IsType<ArgumentOutOfRangeException>(Unwrap(() => Invoke(converter, "FromStore", 0)));
+    }
+
+    [Theory]
+    [InlineData("Slug", "string", typeof(FormatException))]
+    [InlineData("Level", "int", typeof(ArgumentOutOfRangeException))]
+    [InlineData("Level", "short", typeof(ArgumentOutOfRangeException))]
+    [InlineData("Level", "string", typeof(FormatException))]
+    [InlineData("HashId", "long", typeof(ArgumentOutOfRangeException))]
+    public void Refuses_to_store_a_default_that_it_could_not_read(string value, string store, Type readError)
+    {
+        var converter = Generate($"[EfCoreValueConverter<{value}, {store}>] public sealed partial class Converter;");
+
+        var uninitialized = Activator.CreateInstance(GetValueType(converter, value))!;
+        var exception = Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Contains($"Cannot store this {value},", exception.Message, StringComparison.Ordinal);
+        Assert.IsType(readError, exception.InnerException);
+    }
+
+    [Fact]
+    public void Refuses_a_default_that_only_the_wrapped_type_rejects()
+    {
+        var converter = Generate("""
+            [EquatableValue(MaxSerializedCharLength = 100)]
+            public readonly partial struct Category : IEquatableValue<Category, Tag>
+            {
+                public static bool IsValidValue(Tag value) => true;
+            }
+
+            [EfCoreValueConverter<Category, string>]
+            public sealed partial class Converter;
+            """);
+
+        var uninitialized = Activator.CreateInstance(GetValueType(converter, "Storage.Category"))!;
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Equal("a-tag", Invoke(converter, "ToStore", Invoke(converter, "FromStore", "a-tag")));
+    }
+
+    [Fact]
+    public void Refuses_a_value_that_becomes_unreadable_when_it_loses_its_fraction()
+    {
+        var converter = Generate("[EfCoreValueConverter<Price, int>] public sealed partial class Converter;");
+        var fromValue = GetValueType(converter, "Price").GetMethod("FromValue")!;
+
+        var half = fromValue.Invoke(null, [0.5m])!;
+        var exception = Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", half)));
+        Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
+
+        Assert.Equal(1, Invoke(converter, "ToStore", fromValue.Invoke(null, [1.99m])!));
+    }
+
+    [Fact]
+    public void Converts_a_value_type_in_the_global_namespace()
+    {
+        var converter = Generate("[EfCoreValueConverter<GlobalAmount, int>] public sealed partial class Converter;");
+
+        Assert.Equal(7, Invoke(converter, "ToStore", Invoke(converter, "FromStore", 7)));
+        var uninitialized = Activator.CreateInstance(converter.Assembly.GetType("GlobalAmount", throwOnError: true)!)!;
+        var exception = Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Contains("Cannot store this GlobalAmount,", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Stores_a_rejected_default_that_the_type_can_read()
+    {
+        const string rank = """
+            [EquatableValue(RejectDefault = true, MaxSerializedCharLength = 11)]
+            public readonly partial struct Rank : IEquatableValue<Rank, int>
+            {
+                public static bool IsValidValue(int value) => value > 0;
+
+                public override string ToString() => ToString(null, null);
+
+                public string ToString(string format, System.IFormatProvider provider) => _value == 0 ? "none" : _value.ToString(format, provider);
+
+                public static bool TryParse(string s, System.IFormatProvider provider, out Rank result)
+                {
+                    result = default;
+                    return s == "none" || (int.TryParse(s, provider, out var value) && TryFromValue(value, out result));
+                }
+
+                public static explicit operator long(Rank value) => value._value;
+
+                public static explicit operator Rank(long value) => value == 0 ? default : FromValue((int)value);
+            }
+
+            """;
+
+        var text = Generate(rank + "[EfCoreValueConverter<Rank, string>] public sealed partial class Converter;");
+        var none = Invoke(text, "FromStore", "none");
+        Assert.Equal("none", Invoke(text, "ToStore", none));
+        Assert.Equal("4", Invoke(text, "ToStore", Invoke(text, "FromStore", "4")));
+
+        var number = Generate(rank + "[EfCoreValueConverter<Rank, long>] public sealed partial class Converter;");
+        none = Invoke(number, "FromStore", 0L);
+        Assert.Equal(0L, Invoke(number, "ToStore", none));
+    }
+
+    [Fact]
+    public void Refuses_a_null_reference_without_validating_it()
+    {
+        var converter = Generate("""
+            using System;
+
+            public readonly record struct Name(string Text) : IValue<Name, string>
+            {
+                public static int MaxSerializedCharLength => 10;
+                public static bool IsValidValue(string value) => value.Length > 0;
+                public static bool TryFromValue(string value, out Name result)
+                {
+                    result = IsValidValue(value) ? new Name(value) : default;
+                    return IsValidValue(value);
+                }
+
+                static string Axiotypic.IConvertibleTo<Name, string>.ConvertTo(Name value) => value.Text;
+                static explicit Axiotypic.ITryConvertibleFrom<Name, string>.operator Name(string value) =>
+                    TryFromValue(value, out var result) ? result : throw new ArgumentOutOfRangeException(nameof(value));
+
+                public string ToString(string format, IFormatProvider provider) => Text;
+                public bool TryFormat(Span<char> text, out int written, ReadOnlySpan<char> format, IFormatProvider provider)
+                    => throw new NotSupportedException();
+                public static Name Parse(string s, IFormatProvider provider) => new Name(s);
+                public static Name Parse(ReadOnlySpan<char> s, IFormatProvider provider) => new Name(s.ToString());
+                public static bool TryParse(string s, IFormatProvider provider, out Name result) => TryFromValue(s, out result);
+                public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider provider, out Name result)
+                    => TryFromValue(s.ToString(), out result);
+            }
+
+            [EfCoreValueConverter<Name, string>]
+            public sealed partial class Converter;
+            """);
+
+        var uninitialized = Activator.CreateInstance(converter.Assembly.GetType("Stored.Storage.Name", throwOnError: true)!)!;
+        Assert.IsType<InvalidOperationException>(Unwrap(() => Invoke(converter, "ToStore", uninitialized)));
+        Assert.Equal("ada", Invoke(converter, "ToStore", Invoke(converter, "FromStore", "ada")));
     }
 
     [Theory]
