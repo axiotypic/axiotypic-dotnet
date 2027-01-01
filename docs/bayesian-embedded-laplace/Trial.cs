@@ -35,11 +35,12 @@ switch (args)
         Accuracy(name, rest.Length == 0 ? 1 : int.Parse(rest[0], CultureInfo.InvariantCulture),
             rest.Length < 2 ? 10_000 : int.Parse(rest[1], CultureInfo.InvariantCulture));
         break;
-    case ["times", var name, .. var forms]:
-        Times(name, Array.ConvertAll(forms, Enum.Parse<Form>));
+    case ["times", var name, .. var rest]:
+        var seeds = rest.Where(value => char.IsDigit(value[0])).Select(value => ulong.Parse(value, CultureInfo.InvariantCulture));
+        Times(name, [.. rest.Where(value => !char.IsDigit(value[0])).Select(Enum.Parse<Form>)], [.. seeds]);
         break;
     default:
-        throw new ArgumentException("Use check, accuracy <case> [<dataset>] [<draws>] or times <case> [<form> ...].");
+        throw new ArgumentException("Use check, accuracy <case> [<dataset>] [<draws>] or times <case> [<form> ...] [<seed> ...].");
 }
 
 // Compares long runs of each form with a long run of NUTS on all the values. The last columns of a setting give the time of
@@ -88,7 +89,7 @@ void Accuracy(string name, int dataset, int draws)
 
 // Times five seeds at the default settings of the sampler. The forms take turns. Runs that do not count come first, until
 // those of each form have taken two seconds, so that the compiler has optimized the code.
-void Times(string name, Form[] forms)
+void Times(string name, Form[] forms, ulong[] seeds)
 {
     var item = Case.Create(name, root);
     forms = forms.Length == 0 ? item.Forms : forms;
@@ -100,7 +101,7 @@ void Times(string name, Form[] forms)
         }
     }
 
-    for (var seed = 1UL; seed <= 5; seed++)
+    foreach (var seed in seeds.Length == 0 ? [1, 2, 3, 4, 5] : seeds)
     {
         foreach (var form in forms)
         {
