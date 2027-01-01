@@ -66,11 +66,36 @@ public static partial class LbfgsB
                     trialSlope = ScaledSlope(_trialGradient, divisor);
                 }
 
-                if (bracket.Advance(trialValue, trialSlope, trialNorm) is { } status)
+                if (bracket.Advance(trialValue, trialSlope, trialNorm) is not { } status)
                 {
-                    hidden = bracket.Hidden;
-                    return status;
+                    continue;
                 }
+
+                if (status == SolverStatus.Converged && bracket.Hidden && trialValue > value)
+                {
+                    if (evaluations == options.MaxEvaluations)
+                    {
+                        return SolverStatus.EvaluationLimit;
+                    }
+
+                    // The model has finished with these two buffers for this iteration.
+                    var midpoint = _product;
+                    var midpointGradient = _residual;
+                    for (var j = 0; j < point.Length; j++)
+                    {
+                        midpoint[j] = Math.Clamp(0.5 * point[j] + 0.5 * _trial[j], _lower[j], _upper[j]);
+                    }
+
+                    var midpointValue = Lbfgs.Evaluate(objective, midpoint, midpointGradient);
+                    evaluations++;
+                    if (!bracket.Confirm(midpointValue, ScaledSlope(midpointGradient, divisor)))
+                    {
+                        continue;
+                    }
+                }
+
+                hidden = bracket.Hidden;
+                return status;
             }
 
             return evaluations == options.MaxEvaluations ? SolverStatus.EvaluationLimit : bracket.Failure;

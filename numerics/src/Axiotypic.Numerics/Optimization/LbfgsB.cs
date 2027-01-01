@@ -21,8 +21,10 @@ public static partial class LbfgsB
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. A step that reaches the
     /// first bound may also be accepted with a negative slope. If the predicted decrease is
     /// within 2⁻⁴⁶ of the loss and the observed change within 2⁻⁴⁰, the search judges the step by its
-    /// slopes instead. After 100 such steps without a smaller projected gradient norm, it stops with
-    /// <see cref="SolverStatus.Stagnation"/>.
+    /// slopes instead. If the computed loss rises, it also evaluates the midpoint of the step. After
+    /// 100 such steps without progress, it stops with <see cref="SolverStatus.Stagnation"/>. Progress is
+    /// a smaller projected gradient norm, or a fall in the computed loss if it has not risen since that
+    /// norm was last reached.
     /// Non-finite trials cause backtracking.
     /// If a search that uses saved correction pairs fails, the solver drops them and tries once more
     /// from the same point. With no finite bounds, the solver uses <see cref="Lbfgs.Minimize"/>
@@ -167,7 +169,7 @@ public static partial class LbfgsB
 
                 iterations++;
                 status = options.Stop(nextNorm, iterations, evaluations) ??
-                    (stall.Add(nextNorm, hidden) ? SolverStatus.Stagnation : null);
+                    (stall.Add(nextNorm, hidden, nextValue - value) ? SolverStatus.Stagnation : null);
                 if (status is null)
                 {
                     AddCorrection(point);

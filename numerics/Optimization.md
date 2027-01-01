@@ -205,10 +205,13 @@ The line search checks the strong Wolfe conditions with sufficient decrease coef
 the predicted decrease is within `2^-46 * abs(previous loss)` and the absolute change is within
 `2^-40 * abs(previous loss)`, the search uses the slopes at the two ends of the step instead of the two losses. For a
 quadratic loss, half the sum of those slopes times the step is the exact change. The curvature condition still applies.
+If the computed loss rises, the search also evaluates the point halfway along the step. It keeps the step only if the
+three slopes together show a decrease. That extra call counts toward `MaxEvaluations`.
 
 The gradient has rounding error too. If that error is above `GradientTolerance`, the search seldom converges. It stops
-with `Stagnation` after 100 steps judged by their slopes without a new smallest gradient norm. The last point can still
-be close to the minimum. Sum the gradient more accurately, or raise the tolerance.
+with `Stagnation` after 100 steps judged by their slopes without progress. Progress is a new smallest gradient norm. A
+fall in the computed loss counts too, unless the loss has risen since that norm was reached, because noise can also
+lower it. The last point can still be close to the minimum. Sum the gradient more accurately, or raise the tolerance.
 
 The rounding error of a plain sum grows with the number of terms. If it changes the loss by more than these limits, the
 search can end with `LineSearchFailed` or `Stagnation` close to the minimum. First look for cancellation in the loss and
@@ -246,7 +249,7 @@ the search. The extra trials count toward `MaxEvaluations`.
 | `GradientTolerance` | 1e-6 | Stop when the largest absolute gradient component is at most this value |
 | `MaxIterations` | 1,000 | Limit on accepted steps |
 | `MaxEvaluations` | 10,000 | Total objective calls including the start and rejected trials |
-| `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction |
+| `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction, without the midpoints |
 
 Supply a nonempty, finite starting vector. Use consistent scales for the parameters and choose a gradient tolerance
 appropriate to the units and magnitude of the loss. For maximum likelihood estimation, minimize the negative log

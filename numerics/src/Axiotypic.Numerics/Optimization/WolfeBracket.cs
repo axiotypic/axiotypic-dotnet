@@ -25,15 +25,19 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
 
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
-    private Sample _low = new(0, value, slope, 0);
-    private Sample _high = new(double.NaN, double.NaN, double.NaN, double.NaN);
+    private Sample _low = new(0, value, slope, true);
+    private Sample _high = new(double.NaN, double.NaN, double.NaN, false);
     private double _width = double.PositiveInfinity;
+    private double _trialSlope;
     private bool _haveFiniteTrial;
 
     /// <summary>The next step to try.</summary>
     public double Step { get; private set; } = step;
 
-    /// <summary>Whether rounding can hide the change in the loss at the last trial.</summary>
+    /// <summary>
+    /// Whether rounding can hide the change in the loss at the last trial. If such a trial is accepted although the
+    /// computed loss rises, <see cref="Confirm"/> must check it.
+    /// </summary>
     public bool Hidden { get; private set; }
 
     /// <summary>The status of a search that has used all its trials.</summary>
@@ -54,13 +58,11 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
         var rate = Decrease * slope;
         var normalRate = double.IsNormal(rate);
         var change = normalRate ? rate * Step : Decrease * (slope * Step);
-        var size = Math.Abs(value);
-        Hidden = finite && -slope * Step * divisor <= Math.ScaleB(size, PredictedLimit) &&
-            Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit);
+        Hidden = finite && Hides(Step, trialValue);
+        _trialSlope = trialSlope;
 
-        // Near a minimum the loss is close to a quadratic along the step, and then its change is the step times the
-        // mean of the two slopes. They have far less rounding error than the difference between two losses.
-        var estimate = Hidden ? 0.5 * (slope + trialSlope) * Step * divisor : double.NaN;
+        // For a quadratic, the slopes at the two ends give the same test. They have far less rounding error than the
+        // difference between two losses.
         var sufficient = Hidden
             ? trialSlope <= (2 * Decrease - 1) * slope
             : trialValue <= value + change * divisor;
@@ -78,8 +80,8 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
         }
 
         var bracketed = !double.IsNaN(_high.Step);
-        var sample = new Sample(Step, trialValue, trialSlope, estimate);
-        if (!finite || !sufficient || (_low.Step > 0 && Rise(_low, sample) >= 0))
+        var sample = new Sample(Step, trialValue, trialSlope, Hidden);
+        if (!finite || !sufficient || (_low.Step > 0 && Change(_low, sample) >= 0))
         {
             _high = sample;
             bracketed = true;
@@ -101,6 +103,34 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
         return Step == _low.Step || Step == _high.Step ? SolverStatus.Stagnation : null;
     }
 
+    /// <summary>Checks an accepted trial with the slope halfway to it.</summary>
+    /// <returns>Whether to keep the trial. Otherwise <see cref="Step"/> is the next one to try.</returns>
+    public bool Confirm(double midpointValue, double midpointSlope)
+    {
+        // Simpson's rule gives the change from three slopes. It is exact for a polynomial of degree four or less, so
+        // it can find a rise that the slopes at the two ends miss.
+        if (slope + 4 * midpointSlope + _trialSlope <= 6 * Decrease * slope)
+        {
+            return true;
+        }
+
+        // Unless the midpoint is not finite, its slope must then be positive, so there is a minimum before it.
+        var step = 0.5 * Step;
+        var finite = double.IsFinite(midpointValue) && double.IsFinite(midpointSlope);
+        _low = new(0, value, slope, true);
+        _high = new(step, midpointValue, midpointSlope, finite && Hides(step, midpointValue));
+        _width = double.PositiveInfinity;
+        Step = Interpolate();
+        return false;
+    }
+
+    private readonly bool Hides(double step, double trialValue)
+    {
+        var size = Math.Abs(value);
+        return -slope * step * divisor <= Math.ScaleB(size, PredictedLimit) &&
+            Math.Abs(trialValue - value) <= Math.ScaleB(size, ObservedLimit);
+    }
+
     // Fit a quadratic to the two values and the slope at low, where the divisor restores the scale of the
     // slope. A steep value at high puts every vertex next to low, so the bracket would shrink by only a
     // tenth each time. Bisect instead when it has barely shrunk. A value that is not finite gives no
@@ -117,14 +147,16 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
         }
 
         var linear = _low.Slope * signed * divisor;
-        var fraction = -0.5 * linear / (Rise(_low, _high) - linear);
+        var fraction = -0.5 * linear / (Change(_low, _high) - linear);
         var bisect = _width > 0.66 * previous || !double.IsFinite(fraction);
         return _low.Step + signed * (bisect ? 0.5 : Math.Clamp(fraction, 0.1, 0.9));
     }
 
-    private static double Rise(Sample from, Sample to) =>
-        double.IsNaN(from.Estimate) || double.IsNaN(to.Estimate) ? to.Value - from.Value : to.Estimate - from.Estimate;
+    // The change in the loss between two samples. If rounding can hide it at both, use the mean of their own slopes.
+    // Estimates of each change from the start can differ with the wrong sign.
+    private readonly double Change(Sample from, Sample to) => from.Hidden && to.Hidden
+        ? 0.5 * (from.Slope + to.Slope) * (to.Step - from.Step) * divisor
+        : to.Value - from.Value;
 
-    // The estimate is the change in the loss since the start that the slopes give, or NaN if the loss shows it.
-    private readonly record struct Sample(double Step, double Value, double Slope, double Estimate);
+    private readonly record struct Sample(double Step, double Value, double Slope, bool Hidden);
 }

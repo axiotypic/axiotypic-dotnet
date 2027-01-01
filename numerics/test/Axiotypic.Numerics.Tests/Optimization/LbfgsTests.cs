@@ -357,36 +357,74 @@ public sealed class LbfgsTests
         // The loss has the same error at every point but the start, so it cannot tell trials apart. The first trial
         // overshoots to 1. The slopes of this quadratic then give its minimum in one interpolation.
         const double minimum = 0.3;
+        var points = new List<double>();
         var fit = Lbfgs.Minimize(Objective, [0], new() { GradientTolerance = 1e-28 });
         Assert.Equal(SolverStatus.Converged, fit.Status);
-        Assert.Equal(minimum, fit.Point.Span[0], 1e-12);
-        Assert.Equal(3, fit.Evaluations);
 
-        static double Objective(ReadOnlySpan<double> point, Span<double> gradient)
+        // The start, two trials, and the midpoint of the second because it raises the computed loss.
+        Assert.Equal([0, 1, minimum, 0.5 * minimum], points, (a, b) => Math.Abs(a - b) <= 1e-12);
+
+        double Objective(ReadOnlySpan<double> point, Span<double> gradient)
         {
+            points.Add(point[0]);
             gradient[0] = 1e-16 * (point[0] - minimum);
             return point[0] == 0 ? 1 : 1 + Math.ScaleB(1, -42);
         }
     }
 
     [Fact]
-    public void ASearchStallsAfterAHundredHiddenStepsWithoutASmallerGradient()
+    public void AnUncheckedStepIsNotTakenWhenTheEvaluationsRunOut()
+    {
+        // The trial raises the loss by one unit in the last place, so the search must check its midpoint.
+        var result = Lbfgs.Minimize(Objective, [0], new() { GradientTolerance = 0, MaxEvaluations = 2 });
+        Assert.Equal(SolverStatus.EvaluationLimit, result.Status);
+        Assert.Equal(2, result.Evaluations);
+        Assert.Equal(0, result.Point.Span[0]);
+
+        static double Objective(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            gradient[0] = point[0] == 0 ? -1e-16 : 0;
+            return point[0] == 0 ? 1 : Math.BitIncrement(1.0);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)] // Noise
+    [InlineData(0)] // No visible change
+    public void ASearchStallsAfterAHundredHiddenStepsWithoutProgress(double change)
     {
         var stall = new StallCounter(2);
         for (var i = 0; i < 99; i++)
         {
-            Assert.False(stall.Add(2, hidden: true));
+            Assert.False(stall.Add(2, hidden: true, change));
         }
 
-        // A new smallest gradient starts the count again. A step that lowers the loss leaves it as it is.
-        Assert.False(stall.Add(1, hidden: true));
+        // A new smallest gradient starts the count again. A step that visibly lowers the loss leaves it as it is.
+        Assert.False(stall.Add(1, hidden: true, change));
         for (var i = 0; i < 99; i++)
         {
-            Assert.False(stall.Add(1, hidden: true));
-            Assert.False(stall.Add(3, hidden: false));
+            Assert.False(stall.Add(1, hidden: true, change));
+            Assert.False(stall.Add(3, hidden: false, -1));
         }
 
-        Assert.True(stall.Add(1, hidden: true));
+        Assert.True(stall.Add(1, hidden: true, change));
+    }
+
+    [Fact]
+    public void AFallingLossIsProgressOnlyUntilItRises()
+    {
+        var stall = new StallCounter(1);
+        for (var i = 0; i < 1000; i++)
+        {
+            Assert.False(stall.Add(1, hidden: true, i % 2 == 0 ? 0 : -1));
+        }
+
+        for (var i = 0; i < 99; i++)
+        {
+            Assert.False(stall.Add(1, hidden: true, i % 2 == 0 ? 1 : -1));
+        }
+
+        Assert.True(stall.Add(1, hidden: true, -1));
     }
 
     [Theory]
