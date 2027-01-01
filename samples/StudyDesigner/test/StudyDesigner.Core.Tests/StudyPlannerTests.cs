@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 using StudyDesigner.Core.Planning;
 
 namespace StudyDesigner.Core;
@@ -16,8 +17,8 @@ public class StudyPlannerTests
     public void Plan_MatchesTheSharedCase(string name)
     {
         var example = StudyPlanCase.All.Single(example => example.Name == name);
-        var planner = new StudyPlanner();
-        var plan = planner.Plan(example.Inputs, TestContext.Current.CancellationToken);
+        var inputs = example.Inputs;
+        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
 
         Dictionary<string, object?> actual = new()
         {
@@ -32,11 +33,15 @@ public class StudyPlannerTests
             ["probabilityOfSuccess"] = plan.ProbabilityOfSuccess,
             ["shareBelowZero"] = plan.ShareBelowZero,
         };
-        AddSize("sizeForPower", plan.SizeForPower, smaller => smaller.Planned.Power);
-        AddSize("sizeForSuccess", plan.SizeForSuccess, smaller => smaller.ProbabilityOfSuccess);
+        var isOneSided = inputs.Claim == StudyClaim.GainOnly;
+        var test = CreateTest(isOneSided ? AlternativeHypothesis.Greater : AlternativeHypothesis.TwoSided, inputs.Level);
+        var successTest = CreateTest(AlternativeHypothesis.Greater, isOneSided ? inputs.Level : inputs.Level / 2);
+        AddSize("sizeForPower", plan.SizeForPower, size => test.GetPower(size, inputs.Gain));
+        AddSize("sizeForSuccess", plan.SizeForSuccess, size => successTest.GetProbabilityOfSuccess(
+            size, new NormalDistribution(inputs.Gain, inputs.GainStandardDeviation)));
         example.Check(actual);
 
-        void AddSize(string field, PlannedSize? needed, Func<StudyPlan, double?> getProbability)
+        void AddSize(string field, PlannedSize? needed, Func<int, double> getProbability)
         {
             if (needed is not { } found)
             {
@@ -44,12 +49,12 @@ public class StudyPlannerTests
                 return;
             }
 
-            // Plan the study that is one smaller too, so that the size is the first one that is large enough.
+            // Check the study that is one smaller too, so that the size is the first one that is large enough. It can be larger than
+            // the planner accepts as an input.
             double? oneSmaller = null;
             if (found.Size is { } size && size > StudyPlanCase.SmallestSize)
             {
-                oneSmaller = getProbability(
-                    planner.Plan(example.Inputs with { Size = size - 1 }, TestContext.Current.CancellationToken));
+                oneSmaller = getProbability(size - 1);
                 Assert.True(oneSmaller < found.Target);
             }
 
@@ -61,6 +66,13 @@ public class StudyPlannerTests
             actual[$"{field}.probabilityOneSmaller"] = oneSmaller;
             actual[$"{field}.ceiling"] = found.Ceiling;
         }
+
+        PlannedTTest CreateTest(AlternativeHypothesis alternative, double level) => inputs.Design switch
+        {
+            StudyDesign.TwoGroups => PlannedTTest.TwoSample(inputs.StandardDeviation, alternative, level),
+            StudyDesign.Paired => PlannedTTest.Paired(inputs.StandardDeviation, alternative, level),
+            _ => PlannedTTest.OneSample(inputs.StandardDeviation, alternative, level),
+        };
     }
 
     [Fact]

@@ -35,7 +35,7 @@ for the numerical integration in a planner. Zero is outside the limit for every 
 one share below zero of 6e-58.
 
 To check the file or to replace it, run one of these with [uv](https://docs.astral.sh/uv/) in this directory. Each takes
-a few minutes. The .NET build and tests need no Python.
+about a minute. The .NET build and tests need no Python.
 
 ```shell
 uv run --locked plans.py --check

@@ -21,7 +21,6 @@ internal sealed class StudyPlanCase
         PropertyNameCaseInsensitive = false,
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
     private static readonly JsonElement s_file = JsonElement.Parse(
@@ -35,8 +34,8 @@ internal sealed class StudyPlanCase
         var inputs = entry.GetProperty("inputs").Deserialize<CaseInputs>(s_options)!;
         Inputs = new()
         {
-            Design = inputs.Design,
-            Claim = inputs.Claim,
+            Design = ReadName<StudyDesign>(inputs.Design),
+            Claim = ReadName<StudyClaim>(inputs.Claim),
             Level = inputs.Level,
             Size = inputs.Size,
             Gain = inputs.Gain,
@@ -64,7 +63,7 @@ internal sealed class StudyPlanCase
     public IEnumerable<PlannedSizeStatus> Statuses =>
         from size in new[] { _expected.GetProperty("sizeForPower"), _expected.GetProperty("sizeForSuccess") }
         where size.ValueKind != JsonValueKind.Null
-        select size.GetProperty("status").Deserialize<PlannedSizeStatus>(s_options);
+        select ReadName<PlannedSizeStatus>(size.GetProperty("status").GetString()!);
 
     /// <summary>Compares results with the expected ones.</summary>
     /// <param name="actual">
@@ -98,7 +97,7 @@ internal sealed class StudyPlanCase
             Assert.Equal("exact", rule.GetString());
             if (actual is PlannedSizeStatus status)
             {
-                Assert.Equal(expected.Deserialize<PlannedSizeStatus>(s_options), status);
+                Assert.Equal(expected.GetString(), GetName(status));
             }
             else
             {
@@ -118,6 +117,13 @@ internal sealed class StudyPlanCase
         });
     }
 
+    // The converter of .NET ignores case and adds names that a comma separates. A program in another language may refuse both.
+    private static T ReadName<T>(string name)
+        where T : struct, Enum => Enum.GetValues<T>().Single(value => GetName(value) == name);
+
+    private static string GetName<T>(T value)
+        where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
+
     // Both sizes have the same rules.
     private static JsonElement GetRule(string name)
     {
@@ -126,8 +132,8 @@ internal sealed class StudyPlanCase
     }
 
     private sealed record CaseInputs(
-        StudyDesign Design,
-        StudyClaim Claim,
+        string Design,
+        string Claim,
         double Level,
         int Size,
         double Gain,

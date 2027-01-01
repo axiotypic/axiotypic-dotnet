@@ -9,6 +9,7 @@ chance that u is below d / (e c).
 
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
 from functools import cache
 from pathlib import Path
 
@@ -116,6 +117,7 @@ def plan(
 PLANS = [
     plan("two groups, uncertain gain"),
     plan("two groups, fixed gain", gain_deviation=None),
+    plan("two groups, small fixed gain", gain=0.1, gain_deviation=None),
     plan("two groups, higher level", level=0.05, size=40),
     plan("two groups, gain or loss", claim="gainOrLoss", level=0.05),
     plan(
@@ -296,7 +298,7 @@ def calculate(name, inputs):
     groups, two_sided = GROUPS[inputs["design"]], inputs["claim"] == "gainOrLoss"
     level, size, gain = inputs["level"], inputs["size"], inputs["gain"]
     deviation, gain_deviation = inputs["standardDeviation"], inputs["gainStandardDeviation"]
-    target = inputs["targetPercent"] / 100
+    target, larger_deviation = mpf(inputs["targetPercent"]) / 100, mpf(deviation) * 6 / 5
 
     def test(size, deviation=deviation):
         return Test(groups, size, deviation, level, two_sided)
@@ -319,12 +321,12 @@ def calculate(name, inputs):
     if abs(planned.power(0) - mpf(level)) > mpf(10) ** -20:
         raise SystemExit(f"{name}: without a gain, the power is not the level.")
 
-    start = planned.error * (planned.critical + mpf(float(special.ndtri(target))))
-    smallest = mp.findroot(lambda g: planned.power(g) - mpf(target), (start, 1.01 * start), tol=mpf(10) ** -22)
+    start = planned.error * (planned.critical + mpf(float(special.ndtri(float(target)))))
+    smallest = mp.findroot(lambda g: planned.power(g) - target, (start, 1.01 * start), tol=mpf(10) ** -22)
     agree(f"{name}, smallest gain", target, nearly(size, gain=float(smallest)))
 
-    larger = test(size, 1.2 * deviation).power(gain)
-    agree(f"{name}, larger spread", larger, nearly(size, deviation=1.2 * deviation))
+    larger = test(size, larger_deviation).power(gain)
+    agree(f"{name}, larger spread", larger, nearly(size, deviation=float(larger_deviation)))
 
     expected = {
         "standardError": planned.error,
@@ -360,6 +362,10 @@ def calculate(name, inputs):
     return expected
 
 
+def complete(case):
+    return case | {"expected": rounded(calculate(case["name"], case["inputs"]))}
+
+
 def rounded(value):
     """Round to the nearest double once, after all the calculations."""
     if isinstance(value, dict):
@@ -368,6 +374,8 @@ def rounded(value):
 
 
 def generate():
+    with ProcessPoolExecutor() as pool:
+        cases = list(pool.map(complete, PLANS))
     return {
         "description": DESCRIPTION,
         "source": {
@@ -379,7 +387,7 @@ def generate():
         "limits": {"smallestSize": SMALLEST_SIZE, "largestSize": LARGEST_SIZE},
         "fields": FIELDS,
         "comparison": COMPARISON,
-        "cases": [case | {"expected": rounded(calculate(case["name"], case["inputs"]))} for case in PLANS],
+        "cases": cases,
     }
 
 
