@@ -177,6 +177,67 @@ public class CausalAnalystTests
         Assert.All(fault.Arrows, arrow => Assert.NotNull(inputs.Graph.Find(arrow.From, arrow.To)));
     }
 
+    // The library also accepts sets with variables that the analysis can do without: B in the second graph, and A or M in the third.
+    // In the fourth, W affects both M and Y, so the second regression needs it.
+    [Theory]
+    [InlineData("U*>T, U*>Y, T>M, M>Y", "M", "")]
+    [InlineData("U*>T, U*>Y, T>M, M>Y, B>Y", "M", "")]
+    [InlineData("U*>T, U*>Y, T>A, A>M, M>Y", "A", "")]
+    [InlineData("U*>T, U*>Y, T>M, M>Y, W>M, W>Y", "M", "W")]
+    [InlineData("U*>T, U*>Y, T>M, M>Y, T>N, N>Y", "M N", "")]
+    public void FrontDoor_AnswersWhatNoChoiceCan(string arrows, string carriers, string others)
+    {
+        var inputs = Ask(arrows);
+        var analysis = Analyze(inputs);
+
+        Assert.False(analysis.HasAnswer);
+        Assert.Equal(carriers, Names(analysis.FrontDoor!.Carriers));
+        Assert.Equal(others, Names(analysis.FrontDoor.Others));
+        Assert.Equal(analysis.Effect, analysis.FrontDoor.Finds, 1e-12);
+
+        string Names(IEnumerable<int> ids) => string.Join(' ', ids.Select(id => inputs.Graph[id].Name));
+    }
+
+    [Theory]
+    [InlineData("U*>T, U*>Y, T>M, M>Y, T>Y")]
+    [InlineData("U*>T, U*>Y, T>M*, M*>Y")]
+    [InlineData("U*>T, U*>Y, U*>M, T>M, M>Y")]
+    [InlineData("U*>T, U*>Y")]
+    [InlineData("Y>T")]
+    [InlineData("C>T, C>Y, T>M, M>Y")]
+    public void FrontDoor_IsNotThere_IfItFailsOrAChoiceWorks(string arrows) => Assert.Null(Analyze(Ask(arrows)).FrontDoor);
+
+    // The regressions know nothing about the rule for the arrows, so they would show an analysis that the page should not offer.
+    [Fact]
+    public void FrontDoor_FindsTheEffect()
+    {
+        var random = new Random(20270101);
+        var found = 0;
+        for (var graphs = 0; graphs < 400; graphs++)
+        {
+            // The first variable is hidden and affects the cause, 1, and the outcome, 6. No arrow goes from the cause to the outcome.
+            var arrows = (from cause in Enumerable.Range(0, 7)
+                          from effect in Enumerable.Range(cause + 1, 6 - cause)
+                          where (cause, effect) is (0, 1) or (0, 6) || ((cause, effect) is not (1, 6) && random.NextDouble() < 0.35)
+                          select new GraphArrow(cause, effect, (0.15 + (0.25 * random.NextDouble())) * (random.Next(2) == 0 ? -1 : 1)))
+                .ToList();
+            var analysis = Analyze(new()
+            {
+                Graph = CausalGraph.Create(Enumerable.Range(0, 7).Select(id => new GraphVariable(id, "V" + id, id > 0, 0, 0)), arrows),
+                Cause = 1,
+                Outcome = 6,
+            });
+            if (analysis is { Impossible: null, FrontDoor: { } frontDoor })
+            {
+                Assert.True(double.Abs(frontDoor.Finds - analysis.Effect) < 1e-9,
+                    $"Graph {graphs}: finds {frontDoor.Finds}, effect {analysis.Effect}.");
+                found++;
+            }
+        }
+
+        Assert.True(found > 50, $"{found} front-door analyses are too few to compare.");
+    }
+
     // To ignore C leaves the path through B open, and to adjust for C opens the one through A and B.
     [Fact]
     public void VariableThatIsWrongBothWays_IsTheObstacle()

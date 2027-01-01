@@ -66,6 +66,51 @@ public class CausalPageTests
     }
 
     [Fact]
+    public void FrontDoor_IsTheAnswer()
+    {
+        var page = GetPage(Smoking);
+
+        Assert.Equal(new(NoticeLevel.Problem, "Adjusting does not work, but a front-door analysis does",
+            "Genotype affects both smoking and cancer, and it is not measured. But tar carries the whole effect, and an analysis " +
+            "through it answers the question."), page.Notice);
+        Assert.Equal("Fit both regressions, and multiply the two coefficients. In a large study this finds 0.09, the whole effect. " +
+            "The app does not say how many people it needs.", page.FrontDoorSubtitle);
+        Assert.Equal(
+            [new("tar ~ smoking", "The coefficient of smoking"), new("cancer ~ smoking + tar", "The coefficient of tar")], page.FrontDoor);
+        Assert.Equal("This relies on arrows that the graph does not have. Check that smoking affects cancer only through tar, and that " +
+            "nothing you left out affects tar and also smoking or cancer.", page.FrontDoorCaution);
+        Assert.Equal("Other ways to answer it", page.RemediesTitle);
+        Assert.Equal(["Measure genotype", "Choose who gets smoking at random"], page.Remedies.Select(row => row.Title));
+        Assert.Equal("Not valid", page.Tiles[2].Value);
+    }
+
+    [Fact]
+    public void FrontDoor_CanNeedSeveralVariables()
+    {
+        var page = GetPage(Ask("U*>T, U*>Y, T>M, M>Y, T>N, N>Y, W>M, W>Y"));
+
+        Assert.EndsWith("But M and N carry the whole effect, and an analysis through them answers the question.", page.Notice.Message,
+            StringComparison.Ordinal);
+        Assert.StartsWith("Fit these regressions. For each of M and N, multiply the two coefficients, and then add the products.",
+            page.FrontDoorSubtitle, StringComparison.Ordinal);
+        Assert.Equal(
+            [
+                new("M ~ T", "The coefficient of T"),
+                new("N ~ T", "The coefficient of T"),
+                new("Y ~ T + M + N + W", "The coefficients of M and N"),
+            ],
+            page.FrontDoor);
+    }
+
+    [Fact]
+    public void FrontDoor_IsLeftOut_IfThereIsNone()
+    {
+        Assert.Empty(GetPage(Unmeasured).FrontDoor);
+        Assert.Equal("What would make it answerable", GetPage(Unmeasured).RemediesTitle);
+        Assert.Empty(GetPage(Tutored).FrontDoor);
+    }
+
+    [Fact]
     public void Candidates_SayWhatAdjustingDoes()
     {
         Assert.Equal(
@@ -102,6 +147,8 @@ public class CausalPageTests
     [InlineData("T>Y, Y>V", "Follows from Y")]
     [InlineData("T>Y, T>V", "Follows from T")]
     [InlineData("T>M, M>Y, M>V", "Follows from M")]
+    [InlineData("T>V, V>Y", "Carries the whole effect")]
+    [InlineData("T>V, V>Y, T>M, M>Y", "Carries part of the effect")]
     [InlineData("T>Y, V>W", "Affects neither T nor Y")]
     [InlineData("V>T, T>Y", "Affects only T, so it costs people")]
     public void Caption_FollowsTheArrows(string arrows, string caption) =>

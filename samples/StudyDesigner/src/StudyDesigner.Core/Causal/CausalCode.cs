@@ -18,7 +18,7 @@ public static class CausalCode
             "short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort " +
             "using virtual void volatile while").Split(' '),
         "args", "builder", "graph", "question", "check", "problem", "set", "pair", "effect", "spread", "others", "people",
-        "largest", "tooSmall", "enough", "middle",
+        "largest", "tooSmall", "enough", "middle", "frontDoor",
     ];
 
     /// <summary>Creates the source of a C# file-based app.</summary>
@@ -76,6 +76,19 @@ public static class CausalCode
             }
 
             """);
+        if (analysis.FrontDoor is { } through)
+        {
+            var set = string.Join(", ", graph.Variables.Select(variable => variable.Id)
+                .Where(id => through.Carriers.Contains(id) || through.Others.Contains(id)).Select(id => names[id]));
+            code.Append(CultureInfo.InvariantCulture, $$"""
+
+                // No choice of variables works, but the effect can be followed through the variables that carry it.
+                var frontDoor = question.CheckFrontDoor({{set}});
+                Console.WriteLine($"Front door through {string.Join(", ", frontDoor.Variables.Select(variable => variable.Id))}: {frontDoor.Report.Passed}");
+
+                """);
+        }
+
         if (choice.IsValid && double.Abs(choice.Finds) > CausalAnalyst.SmallestEffect)
         {
             var direction = choice.Finds > 0 ? "Greater" : "Less";

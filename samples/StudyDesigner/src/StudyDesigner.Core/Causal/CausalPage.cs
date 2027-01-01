@@ -43,8 +43,20 @@ public sealed record CausalPage
     /// <summary>What each choice costs. It is empty if no choice is valid.</summary>
     public ImmutableArray<ChoiceRow> Choices { get; init; } = [];
 
-    /// <summary>The changes to the study that make the question answerable. It is empty if it is answerable already.</summary>
+    /// <summary>The heading of <see cref="Remedies"/>.</summary>
+    public string RemediesTitle { get; init; } = "";
+
+    /// <summary>The changes to the study after which a choice is valid. It is empty if one is valid already.</summary>
     public ImmutableArray<RemedyRow> Remedies { get; init; } = [];
+
+    /// <summary>What to do with <see cref="FrontDoor"/>, and what it finds.</summary>
+    public string FrontDoorSubtitle { get; init; } = "";
+
+    /// <summary>The regressions of an analysis that works although no choice is valid. It is empty if there is none.</summary>
+    public ImmutableArray<FrontDoorRow> FrontDoor { get; init; } = [];
+
+    /// <summary>What has to be true for <see cref="FrontDoor"/>.</summary>
+    public string FrontDoorCaution { get; init; } = "";
 
     /// <summary>How to read <see cref="Predictions"/>.</summary>
     public string PredictionsSubtitle { get; init; } = "";
@@ -108,8 +120,9 @@ public sealed record CausalPage
                 ChoiceHeadings = ["Adjust for", "Finds", .. sizes],
                 Choices = GetChoices(analysis),
             }
-            : page with
+            : (analysis.FrontDoor is { } frontDoor ? Describe(page, frontDoor) : page) with
             {
+                RemediesTitle = analysis.FrontDoor is null ? "What would make it answerable" : "Other ways to answer it",
                 ChoicesSubtitle = analysis.Remedies.IsEmpty
                     ? "No choice works in this graph, and measuring more would not help."
                     : analysis.Remedies.Length == 1
@@ -221,7 +234,8 @@ public sealed record CausalPage
         if (graph.Follows(id, cause))
         {
             var carrier = graph.GetBetween(cause, outcome).FirstOrDefault(between => graph.Follows(id, between.Id));
-            return graph.Follows(outcome, id) ? "Carries part of the effect" : "Follows from " + Names(inputs, [carrier?.Id ?? cause]);
+            return !graph.Follows(outcome, id) ? "Follows from " + Names(inputs, [carrier?.Id ?? cause])
+                : $"Carries {(graph.Follows(outcome, cause, without: id) ? "part of the" : "the whole")} effect";
         }
 
         // What only affects the outcome usually saves people, and what only affects the cause costs them. If the effect is small, the
@@ -244,6 +258,14 @@ public sealed record CausalPage
             return new(NoticeLevel.Problem, "Some effects are too strong",
                 $"Together, the causes of {InSentence(inputs.Graph[impossible.Variable].Name)} would explain " +
                 $"{Percent(impossible.Explained)} of it. Make one of their effects smaller.");
+        }
+
+        if (analysis is { FrontDoor: { } frontDoor, Obstacle: { } obstacle })
+        {
+            var isOne = frontDoor.Carriers.Length == 1;
+            return new(NoticeLevel.Problem, "Adjusting does not work, but a front-door analysis does",
+                $"{Explain(inputs, obstacle, isObstacle: true)} But {Names(inputs, frontDoor.Carriers)} " +
+                $"{(isOne ? "carries" : "carry")} the whole effect, and an analysis through {(isOne ? "it" : "them")} answers the question.");
         }
 
         if (analysis.MainFault is { } fault)
@@ -381,6 +403,29 @@ public sealed record CausalPage
             choice.IsValid ? hasEffect ? People(choice.PeopleNeeded) : "None" : "",
             choice.IsValid ? null : GetReason(inputs, choice.Faults[0]),
             shown.Contains(choice)))];
+    }
+
+    private static CausalPage Describe(CausalPage page, FrontDoor frontDoor)
+    {
+        var inputs = page.Inputs;
+        var (cause, outcome) = (Names(inputs, [inputs.Cause!.Value]), Names(inputs, [inputs.Outcome!.Value]));
+        var carriers = Names(inputs, frontDoor.Carriers);
+        var isOne = frontDoor.Carriers.Length == 1;
+        var last = frontDoor.Carriers.AddRange(frontDoor.Others).Select(id => Names(inputs, [id]));
+        return page with
+        {
+            FrontDoorSubtitle = (isOne
+                    ? "Fit both regressions, and multiply the two coefficients."
+                    : $"Fit these regressions. For each of {carriers}, multiply the two coefficients, and then add the products.") +
+                $" In a large study this finds {Effect(frontDoor.Finds)}, the whole effect. The app does not say how many people it needs.",
+            FrontDoor =
+            [
+                .. frontDoor.Carriers.Select(id => new FrontDoorRow($"{Names(inputs, [id])} ~ {cause}", $"The coefficient of {cause}")),
+                new($"{outcome} ~ {string.Join(" + ", last.Prepend(cause))}", $"The coefficient{(isOne ? "" : "s")} of {carriers}"),
+            ],
+            FrontDoorCaution = $"This relies on arrows that the graph does not have. Check that {cause} affects {outcome} only through " +
+                $"{carriers}, and that nothing you left out affects {(isOne ? carriers : "any of them")} and also {cause} or {outcome}.",
+        };
     }
 
     private static RemedyRow Describe(CausalAnalysis analysis, Remedy remedy)

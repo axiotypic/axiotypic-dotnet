@@ -62,6 +62,10 @@ Say that nobody can measure the prior grade, and no choice of variables answers 
 would: measure it, or choose at random who gets tutoring. Below the graph, it lists the pairs of variables that should
 have no link. Test them in your data before you trust the graph.
 
+Sometimes no choice works, but another analysis does. Say that a hidden genotype affects both smoking and cancer, and
+that smoking affects cancer only through tar. The page then gives the regressions of a **front-door analysis**, which
+follows the effect through tar. It does not say how many people that analysis needs.
+
 - **Edit the graph.** Drag a variable to move it. Drag from its edge to another variable to add an arrow. Select an arrow
   and drag one of its ends to join it to another variable. An arrow cannot make a loop, and the page says why.
 - **Use the keyboard.** The Tab key goes through the variables and the effects. The arrow keys move a variable, and Delete

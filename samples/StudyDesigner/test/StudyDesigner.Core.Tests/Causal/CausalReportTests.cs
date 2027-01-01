@@ -30,6 +30,17 @@ public class CausalReportTests
         Assert.DoesNotContain("What each choice costs", report, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Markdown_HasTheFrontDoorAnalysis()
+    {
+        var report = CausalReport.ToMarkdown(GetPage(Smoking));
+
+        Assert.Contains("## Front-door analysis", report, StringComparison.Ordinal);
+        Assert.Contains("| The coefficient of tar |", report, StringComparison.Ordinal);
+        Assert.Contains("## Other ways to answer it", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("Front-door", CausalReport.ToMarkdown(GetPage(Unmeasured)), StringComparison.Ordinal);
+    }
+
     // A name comes from a person or a file, so the report must not take it for markup.
     [Fact]
     public void Names_AreNotMarkup()

@@ -10,7 +10,9 @@ using static Microsoft.UI.Reactor.Factories;
 
 namespace StudyDesigner.WinUI.Causal;
 
-/// <summary>The results below the graph: what each choice costs, or what would make the question answerable, and the predictions.</summary>
+/// <summary>
+/// The results below the graph: what each choice costs, or else what answers the question without one, and the predictions.
+/// </summary>
 internal sealed class CausalResultsPanel : Component<CausalResultsPanelProps>
 {
     private const int ShownPredictions = 4;
@@ -19,6 +21,7 @@ internal sealed class CausalResultsPanel : Component<CausalResultsPanelProps>
     private const int MostRows = 100;
 
     private static readonly GridSize[] s_choiceColumns = [GridSize.Px(20), GridSize.Star(5), GridSize.Star(1.2), GridSize.Star(2), GridSize.Star(2)];
+    private static readonly GridSize[] s_frontDoorColumns = [GridSize.Star(3), GridSize.Star(2)];
     private static readonly GridSize[] s_remedyColumns = [GridSize.Star(5), GridSize.Star(2), GridSize.Star(2), GridSize.Px(60)];
 
     public override Element Render()
@@ -41,7 +44,18 @@ internal sealed class CausalResultsPanel : Component<CausalResultsPanelProps>
             cards.Add(Predictions());
         }
 
-        return Parts.Split(Props.Width >= 760 && cards.Count == 2, [GridSize.Star(2.1), GridSize.Star()], [.. cards]);
+        return VStack(Parts.Gap,
+            When(!page.FrontDoor.IsEmpty, FrontDoor),
+            Parts.Split(Props.Width >= 760 && cards.Count == 2, [GridSize.Star(2.1), GridSize.Star()], [.. cards]));
+
+        Element FrontDoor() => Parts.Section("Front-door analysis",
+            Parts.Note(page.FrontDoorSubtitle),
+            VStack(0,
+            [
+                Row(s_frontDoorColumns, false, [Heading("Regression"), Heading("Keep")]),
+                .. page.FrontDoor.Select(row => Row(s_frontDoorColumns, false, [Text(row.Regression), Text(row.Keep)]).WithKey(row.Regression)),
+            ]),
+            Parts.Note(page.FrontDoorCaution));
 
         Element Choices()
         {
@@ -75,7 +89,7 @@ internal sealed class CausalResultsPanel : Component<CausalResultsPanelProps>
             return Row(s_choiceColumns, row.IsCurrent, cells).AutomationName(row.IsCurrent ? "The analysis now" : "");
         }
 
-        Element Remedies() => Parts.Section("What would make it answerable",
+        Element Remedies() => Parts.Section(page.RemediesTitle,
             Parts.Note(page.ChoicesSubtitle),
             VStack(0,
             [

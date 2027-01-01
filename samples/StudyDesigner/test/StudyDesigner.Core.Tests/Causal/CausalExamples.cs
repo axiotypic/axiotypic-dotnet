@@ -16,6 +16,10 @@ internal static class CausalExamples
         .Rename(Motivation, "Motivation").SetMeasured(Motivation, false)
         .Add(Motivation, Tutoring, 0.3).Add(Motivation, Score, 0.3));
 
+    /// <summary>A hidden cause of smoking and cancer, and tar that carries the whole effect.</summary>
+    public static CausalInputs Smoking { get; } = Rename(Ask("U*>T, U*>Y, T>M, M>Y"),
+        ("U", "Genotype"), ("T", "Smoking"), ("M", "Tar"), ("Y", "Cancer"));
+
     public static CausalPage GetPage(CausalInputs inputs) =>
         CausalPage.Create(new CausalAnalyst().Analyze(inputs, TestContext.Current.CancellationToken));
 
@@ -37,4 +41,7 @@ internal static class CausalExamples
             Adjusted = [.. adjusted.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(name => names.IndexOf(name))],
         };
     }
+
+    private static CausalInputs Rename(CausalInputs inputs, params (string Old, string New)[] names) => inputs.WithGraph(
+        names.Aggregate(inputs.Graph, (graph, name) => graph.Rename(graph.Variables.Single(variable => variable.Name == name.Old).Id, name.New)));
 }

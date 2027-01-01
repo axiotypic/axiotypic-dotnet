@@ -24,6 +24,15 @@ public sealed class CausalCodeTests : IDisposable
         Assert.Equal(["Power: 85.1%", "People for the target power: 132"], lines.TakeLast(2));
     }
 
+    [Fact]
+    public async Task FrontDoor_IsInTheProgram()
+    {
+        var lines = await RunAsync(Smoking);
+
+        Assert.Equal("Valid: False", lines[0]);
+        Assert.Equal("Front door through Tar: True", lines[^1]);
+    }
+
     // The page stops its search at 100,000 people. This effect of a millionth would need far more than an int can count.
     [Fact]
     public async Task EffectThatIsTooSmall_SaysWhereTheSearchStopped()

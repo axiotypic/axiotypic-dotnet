@@ -71,6 +71,14 @@ public static class CausalReport
                 new("Note", tile => tile.Caption));
         }
 
+        if (!page.FrontDoor.IsEmpty)
+        {
+            writer.WriteHeading(2, "Front-door analysis");
+            writer.WriteLine(page.FrontDoorSubtitle);
+            writer.WriteTable(page.FrontDoor, new("Regression", row => row.Regression), new("Keep", row => row.Keep));
+            writer.WriteLine(page.FrontDoorCaution);
+        }
+
         writer.WriteHeading(2, "What affects what");
         writer.WriteTable(graph.Arrows, new("Cause", arrow => Name(arrow.From)), new("Affects", arrow => Name(arrow.To)),
             new("Effect (SD)", arrow => GraphText.Effect(arrow.Effect)));
@@ -86,7 +94,7 @@ public static class CausalReport
 
         if (!page.Remedies.IsEmpty)
         {
-            writer.WriteHeading(2, "What would make it answerable");
+            writer.WriteHeading(2, page.RemediesTitle);
             writer.WriteLine(page.ChoicesSubtitle);
             writer.WriteTable(page.Remedies, new(page.ChoiceHeadings[0], row => row.Title), new(page.ChoiceHeadings[1], row => row.Message),
                 new(page.ChoiceHeadings[2], row => row.Power), new(page.ChoiceHeadings[3], row => row.People));

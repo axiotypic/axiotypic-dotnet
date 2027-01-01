@@ -99,6 +99,7 @@ public sealed class CausalAnalyst
                 ChoiceCount = 1 << _candidates.Length,
                 HasAnswer = hasAnswer,
                 Obstacle = hasAnswer ? null : GetObstacle(),
+                FrontDoor = hasAnswer ? null : GetFrontDoor(),
                 Remedies = hasAnswer ? [] : [.. GetRemedies(cancellationToken)],
                 Predictions = [.. predictions.Statements.Select(statement => new Prediction(
                     GetId(statement.First), GetId(statement.Second), InOrder(statement.Given.Select(GetId))))],
@@ -137,6 +138,27 @@ public sealed class CausalAnalyst
         {
             var faults = Compare(GetMeasuredCauses()).Faults;
             return (faults.FirstOrDefault(fault => fault.Fix is null) ?? faults[0]) with { Fix = null };
+        }
+
+        private FrontDoor? GetFrontDoor()
+        {
+            if (_question.FindFrontDoorSet().Formula is not { } found)
+            {
+                return null;
+            }
+
+            // The library finds a set, but not a small one. A person wants to measure and explain as few variables as possible.
+            var set = Enumerable.Range(1, (1 << found.Variables.Count) - 1).OrderBy(int.PopCount)
+                .Select(members => found.Variables.Where((_, i) => (members & (1 << i)) != 0).ToList())
+                .First(variables => _question.CheckFrontDoor(variables).HasFormula);
+            var ids = InOrder(set.Select(GetId));
+            var carriers = ids.Where(id => Reaches(Cause, id)).ToImmutableArray();
+
+            // In a linear model, the effect is a sum with one term for each carrier: what the cause does to it, times what it does
+            // to the outcome.
+            return new(carriers, ids.RemoveRange(carriers), _model is null ? double.NaN : carriers.Sum(carrier =>
+                _model.Regress(Cause, carrier, []).Coefficient
+                * _model.Regress(carrier, Outcome, [Cause, .. ids.Where(id => id != carrier)]).Coefficient));
         }
 
         private List<Remedy> GetRemedies(CancellationToken cancellationToken)

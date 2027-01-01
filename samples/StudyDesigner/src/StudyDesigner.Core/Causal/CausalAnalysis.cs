@@ -44,7 +44,10 @@ public sealed record CausalAnalysis
     /// <summary>The valid choice that needs the fewest people, or null if there is none.</summary>
     public Choice? Best => Choices is [{ IsValid: true } best, ..] ? best : null;
 
-    /// <summary>The changes that would make the question answerable. It is empty if a choice answers it already.</summary>
+    /// <summary>An analysis that answers the question although no choice does, or null if there is none or a choice does.</summary>
+    public FrontDoor? FrontDoor { get; init; }
+
+    /// <summary>The changes after which a choice answers the question. It is empty if one does already.</summary>
     public ImmutableArray<Remedy> Remedies { get; init; } = [];
 
     /// <summary>What the data should show if the graph is right.</summary>
