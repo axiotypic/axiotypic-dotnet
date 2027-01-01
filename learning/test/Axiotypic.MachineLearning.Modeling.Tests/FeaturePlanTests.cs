@@ -18,6 +18,9 @@ public sealed class FeaturePlanTests
 
     private static ReadOnlyDataFrame Sites(params string[] values) => [ReadOnlySeries.Create(values, "site")];
 
+    private static ReadOnlyDataFrame Visits(double[] hours, string[] sites) =>
+        [ReadOnlySeries.Create(hours, "hours"), ReadOnlySeries.Create(sites, "site")];
+
     [Fact]
     public void AttendanceUsesFilledPopulationScaleAndNoIntercept()
     {
@@ -363,6 +366,95 @@ public sealed class FeaturePlanTests
         ReadOnlyDataFrame counts = [ReadOnlySeries.Create([1d, 2], "hours"), ReadOnlySeries.Create([3, 4], "score")];
         Assert.Throws<ArgumentException>("train", () => plan.Fit(counts, target: Score));
         Assert.Throws<ArgumentException>("data", () => encoder.Transform(codes));
+    }
+
+    [Fact]
+    public void OnlyTheEncoderPreparesRawRows()
+    {
+        // The training mean and the population standard deviation are both 1.
+        var encoder = Features.Combine(Hours.ImputeMean().Standardize()).Fit(Durations(0, 2));
+        Assert.Equal("hours", Assert.Single(encoder.Columns).DisplayName);
+        Assert.Equal(2, encoder.Transform(Durations(3))[0, 0]);
+        Assert.Equal(3, encoder.Schema.Transform(Durations(3))[0, 0]);
+    }
+
+    [Theory]
+    [InlineData("A", new[] { "site[B]", "site[C]" })]
+    [InlineData(" B ", new[] { "site[A]", "site[C]" })]
+    [InlineData("C", new[] { "site[B]", "site[A]" })]
+    public void TheReferenceLevelHasNoColumnWhetherLevelsAreSuppliedOrLearned(string reference, string[] names)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+
+        // The first occurrences give the same order as the supplied keys.
+        var train = Visits([1, 2, 3, 4], ["B", " A ", "C", "A"]);
+        foreach (var levels in new[] { null, new[] { "B", " A ", "C" } })
+        {
+            foreach (var unknown in new[] { null, " Other " })
+            {
+                var encoder = Features.Combine(Hours.ImputeMean(), Site.Trim().Treatment(reference, levels, unknown))
+                    .Fit(train);
+                var site = Assert.IsType<FittedTreatmentFeature>(encoder.Features[1]);
+                Assert.Equal(reference.Trim(), site.ReferenceLevel);
+                Assert.Equal(unknown?.Trim(), site.UnknownLevel);
+                string[] expected = ["hours", .. names, .. unknown is null ? [] : new[] { "site[Other]" }];
+                Assert.Equal(expected, encoder.Columns.Select(column => column.DisplayName));
+                Assert.Equal(Enumerable.Range(0, expected.Length), encoder.Columns.Select(column => column.Index));
+
+                // Each level sets the column that names it. The reference sets none.
+                var matrix = encoder.Transform(Visits([0, 0, 0], ["A", "B", "C"]));
+                Assert.Equal(expected.Length, matrix.ColumnCount);
+                string[] keys = ["A", "B", "C"];
+                for (var row = 0; row < keys.Length; row++)
+                {
+                    Assert.Equal(expected.Select(name => name == $"site[{keys[row]}]" ? 1d : 0), matrix.RowSpan(row).ToArray());
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void AnUnseenLevelIsNotTheReference()
+    {
+        var encoder = Features.Combine(Site.Trim().Treatment("B", unknownLevel: "Other")).Fit(Sites("A", "B"));
+        var site = Assert.IsType<FittedTreatmentFeature>(encoder.Features[0]);
+        Assert.Equal(("B", "Other"), (site.ReferenceLevel, site.UnknownLevel));
+        var matrix = encoder.Transform(Sites("B", "D"));
+        Assert.Equal([0d, 0], matrix.RowSpan(0).ToArray());
+        Assert.Equal([0d, 1], matrix.RowSpan(1).ToArray());
+    }
+
+    [Fact]
+    public void TheReferenceLevelIsTheFittedKeyIfKeysIgnoreCase()
+    {
+        string[] keys = ["X", "a"];
+        ReadOnlyDataFrame train = [ReadOnlySeries.Create(keys, "site",
+            ReadOnlyCategorySet.Create(new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase)))];
+        var encoder = Features.Combine(Site.Trim().Treatment("A", keys)).Fit(train);
+        Assert.Equal("a", Assert.IsType<FittedTreatmentFeature>(encoder.Features[0]).ReferenceLevel);
+        Assert.Equal("site[X]", Assert.Single(encoder.Columns).DisplayName);
+    }
+
+    [Fact]
+    public void TheListOfColumnsCannotChangeTheEncoder()
+    {
+        var encoder = Features.Combine(Hours.ImputeMean(), Site.Trim().Treatment("A", ["A", "B"]))
+            .Fit(Visits([1, 3], ["A", "B"]));
+        Assert.Equal(encoder.Schema.Columns, encoder.Columns);
+        var columns = Assert.IsAssignableFrom<System.Collections.IList>(encoder.Columns);
+        Assert.Throws<NotSupportedException>(() => columns[0] = columns[1]);
+        Assert.Throws<NotSupportedException>(columns.Clear);
+        Assert.Throws<NotSupportedException>(() => columns.RemoveAt(0));
+
+        // The object to lock on must not be the storage behind the list.
+        Assert.False(columns.SyncRoot is Array or List<DesignColumn>);
+        if (encoder.Columns is ICollection<DesignColumn> collection)
+        {
+            Assert.True(collection.IsReadOnly);
+            Assert.Throws<NotSupportedException>(collection.Clear);
+        }
+
+        Assert.Equal(["hours", "site[B]"], encoder.Columns.Select(column => column.DisplayName));
     }
 
     [Fact]

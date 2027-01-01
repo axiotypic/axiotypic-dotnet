@@ -1,5 +1,6 @@
 #nullable enable
 Axiotypic.MachineLearning.Modeling.FeaturePlan.Then(Axiotypic.MachineLearning.MultinomialLogisticClassifier! multinomialClassifier) -> Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan!
+Axiotypic.MachineLearning.Modeling.FittedFeaturePlan.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.DesignColumn!>!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Encoder.get -> Axiotypic.MachineLearning.Modeling.FittedFeaturePlan!
@@ -13,6 +14,7 @@ Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.TrainingData.g
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Center.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scale.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scaling.get -> Axiotypic.MachineLearning.Modeling.NumericScaling
+Axiotypic.MachineLearning.Modeling.FittedTreatmentFeature.ReferenceLevel.get -> string!
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan.Classifier.get -> Axiotypic.MachineLearning.MultinomialLogisticClassifier!

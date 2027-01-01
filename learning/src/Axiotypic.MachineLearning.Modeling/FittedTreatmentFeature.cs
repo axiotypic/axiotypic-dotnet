@@ -8,16 +8,28 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// <summary>Trims strings and matches them against the training keys for treatment coding.</summary>
 public sealed class FittedTreatmentFeature : FittedFeature
 {
-    internal FittedTreatmentFeature(ColumnRef<string> source, CategoryLookup<string> levels, string? unknownLevel)
-        : base(source) => (Levels, UnknownLevel) = (levels, unknownLevel);
+    internal FittedTreatmentFeature(ColumnRef<string> source, CategoryLookup<string> levels, int referenceIndex,
+        string? unknownLevel)
+        : base(source) => (Levels, ReferenceLevel, UnknownLevel) = (levels, levels.Keys[referenceIndex], unknownLevel);
 
     /// <summary>Gets the trimmed keys in fitted order, including the reference and any reserved key.</summary>
     /// <remarks>The reference has a position in this list but no indicator column. For example, keys
     /// A, B, C with reference B produce two indicators in the order A, C.</remarks>
     public CategoryLookup<string> Levels { get; }
 
+    /// <summary>Gets the level that every indicator of this predictor is compared with.</summary>
+    /// <remarks>
+    /// A row at this level has zero in all the predictor's indicators. With other inputs fixed, the slope of
+    /// <c>site[B]</c> is the difference between site B and the reference on the scale where the model is linear,
+    /// such as the log odds for logistic regression. This is the key as it appears in <see cref="Levels"/>.
+    /// If the keys ignore case, it can differ in case from the reference in the plan. It is never
+    /// <see cref="UnknownLevel"/>, which has an indicator of its own.
+    /// </remarks>
+    public string ReferenceLevel { get; }
+
     /// <summary>Gets the final key for unseen text, or null if an unseen value causes an error.</summary>
-    /// <remarks>New rows must use compatible key comparisons. A null string always causes an error.
+    /// <remarks>This is not the reference, which is <see cref="ReferenceLevel"/>.
+    /// New rows must use compatible key comparisons. A null string always causes an error.
     /// A reserved indicator is zero throughout training. Ridge therefore fits a zero slope for it.
     /// With other inputs fixed, a new level gets the same prediction as the reference level.</remarks>
     public string? UnknownLevel { get; }
