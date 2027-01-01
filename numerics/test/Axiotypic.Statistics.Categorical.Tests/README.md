@@ -586,6 +586,21 @@ exactly.
 | Large counts | Each count is 500,000,000 plus or minus a difference from 1 to 200,000,000. The deviance is 4n times the sum of c²ʲ / (j(2j − 1)), where c is the relative difference. All its terms are positive, so it loses no digits. |
 | Any fit | The two parts add up for a model whose group totals no fit reproduces, for each axis in turn. |
 
+## Paired comparisons
+
+[PairedComparisonTests](PairedComparisonTests.cs) uses a synthetic C30 table. Check counts, positions, support,
+rank and design entries exactly. For fitted values, odds, scores, deviance and log likelihood allow 10⁻¹⁰ plus
+10⁻⁸ times the absolute reference. The F# example uses an absolute tolerance of 10⁻⁹.
+
+Number seven items from 1 to 7. For each pair i and j, start with 2i and 2j wins. Transfer two wins from 2 to 1,
+from 3 to 2 and from 1 to 3. Each pair total and each item's total wins stay the same. The original counts therefore
+still solve the likelihood equations. The odds are i/j and the scores relative to item 1 are ln i. The 21 pairs
+have 42 possible cells. Fixing the 21 totals and fitting six scores leaves 15 degrees of freedom.
+
+For x wins in n contests, take the log of the binomial probability at p = i/(i + j), including the number of ways
+to choose x of n. The sum is −34.801597315610685. Twice the sum of observed counts times the log of observed over
+original counts, skipping zeros, gives a deviance of 8.99736231390093.
+
 ## Exact conditional tests
 
 [TableReference](TableReference.cs) finds the tables with some fixed sums in another way. It shares out the observations
@@ -683,8 +698,8 @@ two independent readings by key and have another reviewer check the measurements
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
-- C30 needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6. The test has the same degrees of
-  freedom, with other counts. The model for the paired comparisons is separate work.
+- C30 still needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6 for exercises 8.4.2 to
+  8.4.4. The synthetic tables check the degrees of freedom and model equivalence with different counts.
 - C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
   11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.
 - C32 needs the original table of Example 8.3.3, if it gives counts. The test chooses its own six positive counts.
