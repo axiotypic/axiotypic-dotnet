@@ -47,14 +47,18 @@ public sealed class ShapDistribution : ShapChart
         for (var i = 0; i < inputs.Length; i++)
         {
             var input = inputs[i];
-            labels[i] = $"{Label(input.Name)}   {Format(input.MeanAbsoluteContribution * scale)}";
-            Array.Fill(y, labels[i], i * rows, rows);
+            var total = new CompensatedTotal();
             for (var row = 0; row < rows; row++)
             {
                 var value = input.Values[row] * scale;
                 x[i * rows + row] = value;
                 extent = Math.Max(extent, Math.Abs(value));
+                total.Add(Math.Abs(value));
             }
+
+            // Average the drawn values. The mean on the original scale can round to zero when this one does not.
+            labels[i] = $"{Label(input.Name)}   {Format(total.DivideBy(rows))}";
+            Array.Fill(y, labels[i], i * rows, rows);
         }
 
         return Panel.Create(

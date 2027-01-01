@@ -211,6 +211,8 @@ contains the glyph outlines. Use the chart's `Figure` for a custom page size or 
   the reference rows. Rates use one unit of exposure.
 - For probabilities, both drawings show levels as percentages and changes in percentage points. `BaseValue`,
   `Prediction`, the steps and the series keep the result's own values, which are 100 times smaller. Leave `units` unset.
+  Earlier source builds returned these properties already multiplied by 100. If your code divides them by 100, remove
+  the division. It still compiles, but turns 0.55 into 0.0055.
 - For other outputs, the drawing shows the same numbers as the result, and `units` only labels the axis. For example,
   adding `ln(2)` to the log odds doubles the odds. The corresponding probability change depends on the starting odds.
 - For a formula with only an intercept, the waterfall has a starting value and a prediction with no steps.

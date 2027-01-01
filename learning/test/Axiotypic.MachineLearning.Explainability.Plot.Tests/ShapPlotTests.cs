@@ -157,6 +157,21 @@ public sealed class ShapPlotTests
         CheckPoints(distribution, [sign * 5]);
     }
 
+    [Fact]
+    public void ADistributionLabelsAMeanThatIsTooSmallForAProbability()
+    {
+        // Contributions of 0 and the smallest double have a mean of half that double, which rounds to zero. In percentage
+        // points the mean is 50 times the smallest double.
+        var result = Shap.ExactBinary(new Classifier(), Tensor.Create<double>([-746], [1, 1]),
+            Tensor.Create<double>([-746, -745], [2, 1]), ShapOutput.Probability, cancellationToken: Token);
+        var distribution = ShapPlot.FromDense(result, ["dose"], "Untreated rows").Distribution();
+        var series = Assert.Single(distribution.Inputs);
+        Assert.Equal([0, double.Epsilon], series.Values);
+        Assert.Equal(0, series.MeanAbsoluteContribution);
+        Assert.Contains("dose   2.47E-322", Labels(distribution));
+        Assert.Contains("dose   2.47E-322", distribution.ToString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(1, "+0.20", "0.20")]
     [InlineData(-1, "-0.20", "-0.20")]
