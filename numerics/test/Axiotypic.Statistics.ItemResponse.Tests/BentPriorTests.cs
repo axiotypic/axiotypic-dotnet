@@ -121,8 +121,11 @@ public sealed class BentPriorTests
         Assert.All([ScoreMethod.PosteriorMean, ScoreMethod.PosteriorMode], method =>
         {
             using var source = new CancellationTokenSource();
-            Assert.Throws<OperationCanceledException>(
+
+            var thrown = Assert.Throws<OperationCanceledException>(
                 () => bank.ScoreWith(_ => source.Cancel(), responses, method, source.Token));
+
+            Assert.Equal(source.Token, thrown.CancellationToken);
         });
     }
 }
