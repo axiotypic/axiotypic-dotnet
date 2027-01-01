@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Limits for <see cref="ParameterDraws.CheckSampling"/>. A value on a limit is acceptable.</summary>
+/// <summary>Limits for <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>. A value on a limit is acceptable.</summary>
 /// <remarks>
 /// By default, each chain must have no divergences or depth-limit hits and an energy
 /// diagnostic (E-BFMI) of at least 0.3. For each checked quantity, rank-normalized

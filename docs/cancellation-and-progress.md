@@ -283,8 +283,8 @@ their 2.5th and 97.5th percentiles for the central 95% credible interval. It the
 mean probabilities in turn and checks before returning the [posterior estimates][cancel-logistic].
 
 A copy and its mean, or a sort already in progress, can finish. If a check observes cancellation, the method throws
-`OperationCanceledException` with the caller's token and returns no partial estimates or draws. An extra predictor
-outside the checked model still gives an unverified report without sampling.
+`OperationCanceledException` with the caller's token and returns no partial estimates or draws. A token that is
+already canceled stops the call before it samples.
 
 #### Logistic regression comparisons
 
@@ -297,6 +297,17 @@ and the same checks.
 A solve for the standard error already in progress can finish after a request. If a check observes cancellation, the
 method throws `OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison
 or a response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
+
+### Sampling checks
+
+[`CheckSampling`][sampling-check] accepts a token after its limits and passes it to the same ranking code as a
+[summary](#posterior-summaries). It checks before any work, before each chain and quantity, between the steps of the
+ranking and before it returns. The copy or the sort of one quantity can finish. The caller gets every finding or an
+exception. The [caller guide][check-calls] shows the call in C# and F#.
+
+A [refit](#bayesian-refits) passes its token to the check of its fit. An attempt that stops there is `Canceled` and has
+no `Check`, and the report keeps the attempts that finished. `Influence` checks the full fit without the token, because
+even a canceled report gives the full estimate.
 
 ### Hierarchical clustering
 
@@ -489,6 +500,8 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [summary]: ../bayesian/src/Axiotypic.Statistics.Bayesian/DrawSet.cs
 [variables]: ../bayesian/src/Axiotypic.Statistics.Bayesian/VariableDraws.cs
 [summary-calls]: ../bayesian/Posterior-draws.md#cancel-a-summary-table
+[sampling-check]: ../bayesian/src/Axiotypic.Statistics.Bayesian/SamplingCheck.cs
+[check-calls]: ../bayesian/Convergence.md#cancel-a-check
 [selected]: ../bayesian/src/Axiotypic.Statistics.Bayesian/SummaryExtensions.cs
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
 [selection-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md#selected-quantities-and-individual-elements

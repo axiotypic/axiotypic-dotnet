@@ -272,7 +272,7 @@ public sealed class SamplingWarningsStudyTests
         var model = Comparison.Target.Gaussian(true).Model;
         var posterior = model.Sample(new NutsOptions((ulong)trial.Seed) { Chains = 2, Warmup = 50, Draws = 32 },
             cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(posterior.CheckSampling().Passed, !fit.Warning);
+        Assert.Equal(posterior.CheckSampling(null, TestContext.Current.CancellationToken).Passed, !fit.Warning);
         Assert.Equal(posterior.Quantities.Select(q => q.Name), fit.Values.Select(q => q.Name));
         Assert.Equal(posterior.Quantities.Select(q => q.Draws().Average()), fit.Values.Select(q => q.Mean.Value));
         var cold = NutsStudy.Run(trial with { Warmup = 0 }, null);

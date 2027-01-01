@@ -32,7 +32,7 @@ public sealed class ShortWarmupTests
         var fit = TwoScales().Sample(new NutsOptions(1008) { Warmup = warmup, AdaptMass = adaptMass, Draws = 50 }, cancellationToken: Token);
         foreach (var draws in new[] { fit, SavedPosteriorFiles.Reload(fit) })
         {
-            foreach (var check in new[] { draws.CheckSampling(s_loose), draws.Trace(draws.Quantities[0], s_loose).Check })
+            foreach (var check in new[] { draws.CheckSampling(s_loose, Token), draws.Trace(draws.Quantities[0], s_loose).Check })
             {
                 Assert.Equal(passes, check.Passed);
                 Assert.Empty(check.Unavailable);
@@ -47,7 +47,7 @@ public sealed class ShortWarmupTests
     [Fact]
     public void TheWarningGivesTheStepsAndSaysWhatToChange()
     {
-        var check = TwoScales().Sample(new NutsOptions(1008) { Warmup = 19, Draws = 50 }, cancellationToken: Token).CheckSampling(s_loose);
+        var check = TwoScales().Sample(new NutsOptions(1008) { Warmup = 19, Draws = 50 }, cancellationToken: Token).CheckSampling(s_loose, Token);
         Assert.Equal($"Each chain  warm-up steps 19 (minimum 20). {Advice}", Assert.Single(check.Findings).ToString());
         Assert.Equal($"The sampling check did not pass. It found 1 problem.\n\nWarning: Each chain: warm-up steps 19 (minimum 20). {Advice}\n", check.ToString());
         var french = TextContentWriter.Render(check, new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("fr-FR") });
@@ -59,7 +59,7 @@ public sealed class ShortWarmupTests
     public void TheWarmupComesBeforeTheOtherFindings()
     {
         var fit = TwoScales().Sample(new NutsOptions(1008) { Warmup = 19, Draws = 50 }, cancellationToken: Token);
-        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000));
+        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000), Token);
         Assert.True(check.Findings.Count > 4);
         Assert.Equal(WarmupSteps, check.Findings[0].Diagnostic);
         Assert.Single(check.Findings, finding => finding.Diagnostic == WarmupSteps);
@@ -83,7 +83,7 @@ public sealed class ShortWarmupTests
     [InlineData("weighted")]
     public void AnImportHasNoResultForItsWarmup(string file)
     {
-        var check = NetMCImportTests.Import(file).CheckSampling(s_loose);
+        var check = NetMCImportTests.Import(file).CheckSampling(s_loose, Token);
         Assert.DoesNotContain(check.Findings, finding => finding.Diagnostic == WarmupSteps);
         Assert.DoesNotContain(check.Unavailable, missing => missing.Diagnostic == WarmupSteps);
     }

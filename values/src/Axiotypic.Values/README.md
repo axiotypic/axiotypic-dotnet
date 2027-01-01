@@ -283,6 +283,59 @@ public sealed class EmptyTagConverter : JsonStringTagConverter
 Add it to `JsonSerializerOptions.Converters`, or name it in `[JsonConverter]` on one property. `JsonStringIdentifierConverter`
 and `JsonStringLabelConverter` work the same way.
 
+## Averages
+
+To average wrappers around a number, use LINQ and convert each value to its number. The mean of integers keeps its
+fraction. `Points` below stands for your own wrapper around an `int`.
+
+```csharp
+Points[] scores = [(Points)1, (Points)2];
+var mean = scores.Average(static v => (int)v); // 1.5
+```
+
+```fsharp
+let scores = [| Points.op_Explicit 1; Points.op_Explicit 2 |]
+let mean = scores.Average(fun v -> int v) // 1.5, with System.Linq open
+```
+
+LINQ does not take spans. For a span, pass the same conversion to `ValueCollectionExtensions.Average`:
+
+```csharp
+ReadOnlySpan<Points> span = scores;
+var mean = ValueCollectionExtensions.Average(span, static v => (int)v); // 1.5
+```
+
+```fsharp
+let mean = ValueCollectionExtensions.Average(ReadOnlySpan scores, (fun v -> int v)) // 1.5
+```
+
+The type that the conversion returns sets the arithmetic, as it does in LINQ:
+
+| Conversion returns | Added as | Mean | If the sum is too large |
+| --- | --- | --- | --- |
+| `int` | `long` | `double` | Cannot happen in a span |
+| `long` | `Int128` (LINQ uses `long`) | `double` | Cannot happen in a span. LINQ throws `OverflowException`. |
+| `float` | `double` | `float` | Cannot happen in a span |
+| `double` | `double` | `double` | The mean is infinite |
+| `decimal` | `decimal` | `decimal` | Throws `OverflowException` |
+
+An empty span or sequence throws `InvalidOperationException`. A `double` holds 15 to 17 significant digits, so convert to
+`decimal` if the mean of large integers needs more. Convert a wrapper around a `decimal` to `decimal` to stay in decimal
+arithmetic. A `decimal` holds 28 to 29 digits. Each addition and the division round if the exact result needs more.
+
+`AveragePrimitives` is different. It takes only wrappers with a `+` operator. It returns the type inside the wrapper, so
+for integers it drops the fraction:
+
+```csharp
+scores.AveragePrimitives<Points, int, long>();   // 1
+scores.AveragePrimitives<Points, int, double>(); // 1
+```
+
+The last type argument is the accumulator, the type used to add and divide. The result is still converted to `int`, toward
+zero. A wider accumulator makes overflow less likely, but the sum can still be too large for it. For example, an `int`
+cannot hold the sum of 32,769 `ushort` values of 65,535. A `long` can hold the sum of any span of `int` values. Use
+`AveragePrimitives` when you need a result of the underlying type.
+
 ## Dates and ages
 
 `DateMonthOnly` writes a Gregorian month as `yyyy-MM`. `YearDate` represents a full date, a year alone or an empty value.

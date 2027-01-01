@@ -107,7 +107,7 @@ public sealed class BatchStudiesTests
 
         var options = new NutsOptions(study.AnalysisSeed) { Warmup = 500, MaxDegreeOfParallelism = 1 };
         var fit = model.Sample(options, cancellationToken: token);
-        fit.CheckSampling().ThrowIfFailed();
+        fit.CheckSampling(null, token).ThrowIfFailed();
         return fit["gain"].Probability(value => value > 0);
     }
 

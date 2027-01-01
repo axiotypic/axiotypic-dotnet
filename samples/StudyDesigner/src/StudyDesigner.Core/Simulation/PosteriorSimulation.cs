@@ -105,7 +105,7 @@ public static class PosteriorSimulation
         var fit = CreateModel(inputs, data).Sample(options, cancellationToken: cancellationToken);
 
         // A study without a sound fit has no answer. The simulation counts it as missing.
-        if (!fit.CheckSampling().Passed)
+        if (!fit.CheckSampling(null, cancellationToken).Passed)
         {
             throw new UnsoundFitException();
         }

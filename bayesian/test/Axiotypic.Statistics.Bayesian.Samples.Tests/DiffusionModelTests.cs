@@ -115,7 +115,8 @@ public sealed class DiffusionModelTests
         var fit = DiffusionModel.Build(trials, DiffusionModel.Trial).Sample(
             new NutsOptions(seed), [.. starts.Select(DiffusionModel.Start)], cancel);
 
-        Assert.True(fit.CheckSampling().Passed, fit.CheckSampling().ToString());
+        var check = fit.CheckSampling(null, cancel);
+        Assert.True(check.Passed, check.ToString());
         var summary = fit["boundary"].Summary(0, 0.9, cancel);
         Assert.InRange(summary.RankNormalizedRHat, 0.99, 1.01);
 
