@@ -19,7 +19,7 @@ flowchart TD
     Data --> Layout["Portable scales, text and layout"]
     Typography["Typography measures labels"] --> Layout
     Layout --> Scene["Drawing.Picture"]
-    Layout --> Queries["Plot transforms, and later hit regions"]
+    Layout --> Queries["Plot transforms and the marks at a position"]
     Scene --> SVG["SVG"]
     Scene --> Bitmap["Bitmap in memory"]
     Bitmap --> PNG["PNG stream"]
@@ -38,7 +38,7 @@ asking every output to infer scales and calculate statistics would make the same
 | Input → layer | Typed column, logical length, validity, label, category metadata, unit if known, source and row keys | Storage layout, record projections and tensor traversal |
 | Layer → prepared panel | Stable IDs, mark kind, named channels, group and path breaks, resolved domains, scale kind, styles, exact tables, source mapping, description and diagnostics | Statistical algorithms, host object model, text metrics |
 | Panel → portable layout | Domain, requested ticks and formats, panel constraints, viewport, theme, locale, time zone and measured text | Tick density, margins, clipping, display resolution |
-| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms, and later the hit regions. | SVG encoding, raster surface and device scale |
+| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms and finds the marks at a position. | SVG encoding, raster surface and device scale |
 | Prepared panel → native adapter | Capability result or a validated plan for axes, data handles, series, styles and updates | SDK version, projection into WinRT collections and host lifetime |
 
 Drawing owns the internal commands. Prepared panels are internal until an application needs them. They include
@@ -409,11 +409,12 @@ never conflict. Check the kinds of the axes after sharing, because a panel can t
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.
 
-**Interaction.** Keep selection, pan, zoom and visibility per view. Convert pointer or keyboard input to a value, then
-a key or an aggregate. For sorted lines search by x and refine in screen space. For dense scatter evaluate a spatial
-index. A linked view consumes keys or a typed interval with a source revision. A resize invalidates layout. A selection
-can repaint only an overlay. A changed filter invalidates dependent statistics and domains. Provide a readable summary,
-exact table, non-color series cues and keyboard access wherever there is a pointer action.
+**Interaction.** Keep selection, pan and zoom per [view](plotting-api.md#views). A point is found by its distance on the
+page and a bin by its bar, and both lead to rows of the source. For sorted lines search by x and refine in screen space.
+For dense scatter evaluate a spatial index. A linked view consumes keys or a typed interval with a source revision. A
+resize invalidates layout. A selection can repaint only an overlay. A changed filter invalidates dependent statistics
+and domains. Provide a readable summary, exact table, non-color series cues and keyboard access wherever there is a
+pointer action.
 
 ### A surface in a box
 

@@ -870,6 +870,82 @@ let figure =
 - **Your legend.** Choose the color, dashes and marker of each layer, as here, so that your legend can show the same
   ones. The layout still reports `IndistinctSeries` for two series that look alike without color.
 
+## Select points and bins, pan and zoom
+
+A `ViewState` holds what one view of a prepared figure shows: the selected point or bin, and the visible range of each
+axis. It never changes. Each action returns another view, so an app keeps one variable for each view that it shows.
+
+This example zooms one of two views, and selects a bin in the other.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+
+var bars = Mark.Histogram<double>([0, 1, 1, 2, 4], Bins.Edges<double>([0, 1, 4]), HistogramScale.Density);
+var prepared = Figure.Single(Panel.Create(bars)).Prepare();
+var left = ViewState.Create(prepared);
+var right = ViewState.Create(prepared);
+
+// A turn of the wheel over the left view.
+var layout = left.VisibleFigure.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
+left = left.Zoom(layout, layout.Panels[0].PlotArea.Center, 2);
+
+// A key in the right view.
+right = right.Apply(ViewAction.SelectLast);
+Console.WriteLine(right.Selection);
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let prepared =
+    Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density [| 0.; 1.; 1.; 2.; 4. |]
+    |> Panel.single
+    |> Figure.single
+    |> Figure.prepare
+
+let start = View.create prepared
+
+// A turn of the wheel over the left view.
+let layout = start.VisibleFigure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+let left = start |> View.zoom layout layout.Panels[0].PlotArea.Center 2.
+
+// A key in the right view.
+let right = start |> View.apply ViewAction.SelectLast
+View.selection right |> Option.iter (printfn "%O")
+```
+
+Both print:
+
+```text
+panel-1, layer-1, bin 1 (counted from 0): x from 1 (included) to 4 (included), count = 4, density = 4/15, rows 1, 2, 3, 4 (counted from 0).
+```
+
+- **Draw a view.** Lay out `VisibleFigure` after each change of the range or the page size, and pass that layout to the
+  next pointer action. Another range can need wider labels, so use `TryLayout` and keep the old view if the new one does
+  not fit. For a highlight, draw over the picture at `layout.GetBounds(item)`.
+- **Pointer.** `SelectAt`, `Pan` and `Zoom` take positions in units of the page. `SelectAt` chooses the nearest point
+  within 8 units, or else the bin under the position. If nothing is there, it clears the selection. `layout.FindItems`
+  lists everything at a position, so an app can offer the marks that lie under others.
+- **Keys.** `Apply` takes a [ViewAction][view-action], and the app decides which key means which. The actions cover
+  selection, panning, zooming and `Reset`. They act on the current panel, which `NextPanel` and `PreviousPanel` change.
+- **Selected item.** `Selection` is a `PlotItem` with the keys of the panel and the layer, and the exact values. A point
+  has a `Row` in your data, which counts any omitted rows before it. A bin has no `Row`, because no single row stands
+  for it. It has a `Bin` and every row that it counts, in `SourceRows`. `ToString` gives a sentence for a screen reader.
+- **What can be selected.** Points, including those of residual and Q–Q plots, and the bins of histograms. Only marks
+  that are drawn count. An empty bin, a point outside the limits and a layer with no opacity do not.
+- **Ranges.** A range only changes what is drawn. The tables, counts, fits and prepared summary stay the same. To leave
+  out data, make another figure. An axis of categories does not pan or zoom, and panels that share an axis move
+  together.
+- **Another figure.** `WithFigure` shows a figure with a changed layer. It keeps the selection only if the layer still
+  has the same key and kind, with the same values in the same rows. Otherwise it clears the selection, even if the
+  selected row itself did not change. An axis keeps its range only if its kind and its original limits are the same.
+
+`VisibleFigure.Summary` gives the visible limits, and `Figure.Summary` the original ones. See the [sample with two
+views][two-views] for a small host.
+
 ## Export a PNG
 
 Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
@@ -1937,6 +2013,8 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/BoxPlots
 [density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#density-curves
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
+[view-action]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/ViewAction.cs
+[two-views]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/SelectAndZoom
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md

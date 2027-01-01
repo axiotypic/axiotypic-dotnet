@@ -2,9 +2,9 @@
 
 ## Run a sample
 
-Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots`
-and print the same description of it.
-On macOS and Linux you can also run either file directly, for example `./plot/samples/Histogram/Histogram.fsx`.
+Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots` and print
+the same description of it. The sample that selects, pans and zooms writes an SVG for each of its two views. On macOS
+and Linux you can also run either file directly, for example `./plot/samples/Histogram/Histogram.fsx`.
 
 | Topic | Samples |
 | --- | --- |
@@ -18,6 +18,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Category bars | [Grouped bars](samples/GroupedBars/), [Stacked bars](samples/StackedBars/) |
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Markers and dashes](samples/MarkersAndDashes/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
+| Views in an app | [Select, pan and zoom](samples/SelectAndZoom/) |
 
 By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
 the data range on a continuous axis. It leaves no space beyond an outermost baseline. Fixed limits and single values
@@ -40,8 +41,9 @@ and [F# figures](test/Axiotypic.Plot.FSharp.Tests/Gallery.fs) share the types in
 expected file, then compare the summaries, labels, diagnostics and SVG bytes. Each language also writes the figure it
 receives from the other using the bundled font.
 
-The [sample tests](test/Axiotypic.Plot.Samples.Tests/PlotSampleTests.cs) run each program in a separate process.
-They check the SVG page size, title and description and compare the file byte for byte with the gallery figure.
+The [sample tests](test/Axiotypic.Plot.Samples.Tests/PlotSampleTests.cs) run each program in a separate process. They
+check the SVG page size, title and description and compare the file byte for byte with the gallery figure. The test of
+the sample with two views sends both programs the same commands, then compares their text and files.
 
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |
@@ -91,8 +93,10 @@ margin of zero and fixed limits give the same SVG bytes as before margins were a
 
 [Count axis tests](test/Axiotypic.Plot.Tests/CountAxisTests.cs) check which axes have whole-number ticks.
 [Equal unit tests](test/Axiotypic.Plot.Tests/EqualUnitsTests.cs) compare the length of one unit on both axes, in single
-panels and on shared axes.
-[Separator tests](test/Axiotypic.Plot.Tests/HistogramSeparatorTests.cs) read the pixels at the edges of the bins.
+panels and on shared axes. [View tests](test/Axiotypic.Plot.Tests/ViewStateTests.cs) select, pan and zoom with a
+sequence of positions and keys. They compare the rows, ranges and tables of two views, and compare C# with the F#
+function `viewSteps`. [Separator tests](test/Axiotypic.Plot.Tests/HistogramSeparatorTests.cs) read the pixels at the
+edges of the bins.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)

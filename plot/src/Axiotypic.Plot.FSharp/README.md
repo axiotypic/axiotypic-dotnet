@@ -7,8 +7,8 @@ Call `figure.WriteSvg(stream)` to write SVG. Add `Axiotypic.Plot.Raster` to [exp
 Labels use the same single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are
 outside the preview. Load only trusted fonts when supplying a text style.
 
-The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `MeasuredPlot` and `Figure`. They return
-the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
+The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `MeasuredPlot`, `Figure` and `View`. They
+return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
 languages][compose-a-figure].
 
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
@@ -75,6 +75,10 @@ each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across 
 
 Use `Figure.withBackground Colors.Transparent` and `Figure.withLegend false` to [fit a figure into an app][app] that has
 its own background and draws its own legend.
+
+Use `View.create prepared` to [select points and bins, pan and zoom][view] in one view of a prepared figure.
+`View.apply` takes an action for a key. `View.selectAt`, `View.pan` and `View.zoom` take a layout and positions on the
+page. `View.selection` gives the selected item as an option.
 
 Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
 For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
@@ -153,6 +157,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
+[view]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#select-points-and-bins-pan-and-zoom
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
 [equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
