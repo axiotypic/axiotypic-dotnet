@@ -228,6 +228,12 @@ internal static class GammaFunctions
     /// </summary>
     public static double ExpMinusOne(double x)
     {
+        // Halving can lose the last bit or round to zero. In this range exp(x) - 1 rounds to x itself.
+        if (Math.Abs(x) < 2.0 * DoubleConstants.SmallestNormal)
+        {
+            return x;
+        }
+
         return Math.Abs(x) < 1.0 ? 2.0 * Math.Sinh(0.5 * x) * Math.Exp(0.5 * x) : Math.Exp(x) - 1.0;
     }
 
