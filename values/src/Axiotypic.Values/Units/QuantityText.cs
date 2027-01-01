@@ -8,12 +8,11 @@ namespace Axiotypic.Values.Units;
 /// <summary>Reads text of the form "&lt;amount&gt; &lt;unit&gt;".</summary>
 internal static class QuantityText
 {
-    /// <summary>The number style for text that a person writes, which can group digits.</summary>
+    /// <summary>The number style for text that a person writes, which can group digits as the culture does.</summary>
     public const NumberStyles DisplayStyle = JsonStyle | NumberStyles.AllowThousands;
 
     /// <summary>
-    /// The number style for JSON. It has no group separators, because .NET ignores where they are and would read the
-    /// "2,5" of a decimal comma as 25.
+    /// The number style for JSON. It has no group separators, because "1,250" can mean 1250 or 1.25.
     /// </summary>
     public const NumberStyles JsonStyle = NumberStyles.Float;
 
@@ -43,11 +42,46 @@ internal static class QuantityText
         return false;
     }
 
+    /// <summary>
+    /// Reads an amount. If <paramref name="style"/> allows group separators, they must be where the culture writes them,
+    /// because .NET ignores where they are and would read the "2,5" of a decimal comma as 25.
+    /// </summary>
+    /// <returns><see langword="true"/> if the text is a finite number.</returns>
     public static bool TryParseAmount(ReadOnlySpan<char> text, NumberStyles style, IFormatProvider? provider,
         out double amount)
     {
-        // Double.TryParse ignores trailing null characters, which would leave a gap before the unit.
         var number = text.TrimEnd();
-        return double.TryParse(number, style, provider, out amount) && double.IsFinite(amount) && !number.EndsWith('\0');
+
+        // Use the same separators for every check, even if the provider can return different formats.
+        var format = NumberFormatInfo.GetInstance(provider);
+
+        // Double.TryParse ignores trailing null characters, which would leave a gap before the unit.
+        if (!double.TryParse(number, style, format, out amount) || !double.IsFinite(amount) || number.EndsWith('\0'))
+        {
+            return false;
+        }
+
+        if ((style & NumberStyles.AllowThousands) == 0)
+        {
+            return true;
+        }
+
+        if ((style & NumberStyles.AllowCurrencySymbol) != 0)
+        {
+            if (double.TryParse(number, style & ~NumberStyles.AllowThousands, format, out _))
+            {
+                return true;
+            }
+
+            // The number has group separators, and .NET also accepted those for currency. Allow only those for numbers.
+            style &= ~NumberStyles.AllowCurrencySymbol;
+
+            if (!double.TryParse(number, style, format, out amount))
+            {
+                return false;
+            }
+        }
+
+        return GroupSeparators.AreUsual(number, style, format);
     }
 }

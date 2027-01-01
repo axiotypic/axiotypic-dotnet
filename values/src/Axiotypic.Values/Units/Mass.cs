@@ -89,6 +89,7 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// example, "2.5kg" or "2.5 kg") into a <see cref="Mass"/> using the current culture.
     /// </summary>
     /// <exception cref="FormatException">The value could not be parsed.</exception>
+    /// <inheritdoc cref="TryParse(string?, out Mass)" path="/remarks"/>
     public static Mass Parse(string? value)
     {
         if (TryParse(value, out var mass))
@@ -105,6 +106,11 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// <see cref="NumberStyles.AllowThousands"/> and the current culture.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Digits can be grouped only where the culture groups them. In en-US, "1,250.5 kg" is read, and "2,5 kg" is refused
+    /// because it probably has a decimal comma. "2,500 kg" is read as 2500, even if the writer meant 2.5, so give the
+    /// culture of the person who wrote the text.
+    /// </remarks>
     public static bool TryParse([NotNullWhen(true)] string? value, out Mass mass)
     {
         return TryParse(value, QuantityText.DisplayStyle, null, out mass);
@@ -116,6 +122,13 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// the numeric portion.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// If <paramref name="style"/> includes <see cref="NumberStyles.AllowThousands"/>, as <see cref="NumberStyles.Number"/>
+    /// does, digits can be grouped only where the culture groups them, with its separator for numbers and not the one for
+    /// currency. In en-US, "1,250.5 kg" is then read, and "2,5 kg" is refused because it probably has a decimal comma.
+    /// "2,500 kg" is read as 2500, even if the writer meant 2.5. To refuse every group separator, use
+    /// <see cref="NumberStyles.Float"/>.
+    /// </remarks>
     public static bool TryParse([NotNullWhen(true)] string? value, NumberStyles style, IFormatProvider? formatProvider, out Mass mass)
     {
         var trimmed = value.AsSpan().Trim();

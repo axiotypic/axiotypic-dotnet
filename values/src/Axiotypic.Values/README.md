@@ -375,6 +375,11 @@ for volume in [ Unchecked.defaultof<Volume>; Volume.Liter 0.0 ] do
 ```
 
 In JSON, the decimal separator is always a point, and digits cannot be grouped. Reading `"2,5 L"` or `"1,250.5 L"` throws
-`JsonException`. Write `"2.5 L"` or `"1250.5 L"`. To read text that a person typed, call `TryParse` with their culture.
+`JsonException`. Write `"2.5 L"` or `"1250.5 L"`.
+
+To read text that a person typed, call `TryParse` with their culture. Digits can be grouped only where that culture groups
+them. In en-US, `"1,250.5 L"` is read, and `"2,5 L"` is refused because it probably has a decimal comma. In de-DE,
+`"2,5 L"` is 2.5 liters, and `"2.5 L"` is refused. `"2,500 L"` is 2500 liters in en-US and 2.5 liters in de-DE, so the
+wrong culture can still give a wrong amount.
 
 F# callers can use this API directly or add `Axiotypic.Values.FSharp` for typed bindings.
