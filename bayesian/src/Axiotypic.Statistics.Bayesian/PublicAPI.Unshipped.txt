@@ -32,6 +32,12 @@ Axiotypic.Statistics.Bayesian.CompiledModel.CheckSurvival(Axiotypic.Statistics.B
 Axiotypic.Statistics.Bayesian.CompiledModel.CompareChains(Axiotypic.Statistics.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ChainComparison!
 Axiotypic.Statistics.Bayesian.CompiledModel.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, System.Collections.Generic.IReadOnlyList<string!>! averageOver, int workers = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Statistics.Bayesian.CompiledModel.ToPredictor(Axiotypic.Statistics.Bayesian.ParameterDraws! draws, string! response, Axiotypic.Statistics.Modeling.PredictorOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Modeling.RegressionPredictor!
+Axiotypic.Statistics.Bayesian.CredibleInterval.Kind.get -> Axiotypic.Statistics.Bayesian.SummaryInterval?
+Axiotypic.Statistics.Bayesian.CredibleInterval.Kind.init -> void
+Axiotypic.Statistics.Bayesian.CredibleInterval.Level.get -> double?
+Axiotypic.Statistics.Bayesian.CredibleInterval.Level.init -> void
+Axiotypic.Statistics.Bayesian.CredibleInterval.QuantileMethod.get -> Axiotypic.Statistics.QuantileMethod?
+Axiotypic.Statistics.Bayesian.CredibleInterval.QuantileMethod.init -> void
 Axiotypic.Statistics.Bayesian.DerivativeCheck
 Axiotypic.Statistics.Bayesian.DerivativeCheck.Comparisons.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.DerivativeComparison!>!
 Axiotypic.Statistics.Bayesian.DerivativeCheck.Passed.get -> bool
@@ -55,6 +61,12 @@ Axiotypic.Statistics.Bayesian.DrawSet.HasImportanceWeights.get -> bool
 Axiotypic.Statistics.Bayesian.ElementDraws.Mean() -> double
 Axiotypic.Statistics.Bayesian.ElementDraws.Median() -> double
 Axiotypic.Statistics.Bayesian.ElementDraws.StandardDeviation() -> double
+Axiotypic.Statistics.Bayesian.ElementSummary.IntervalKind.get -> Axiotypic.Statistics.Bayesian.SummaryInterval?
+Axiotypic.Statistics.Bayesian.ElementSummary.IntervalKind.init -> void
+Axiotypic.Statistics.Bayesian.ElementSummary.IntervalLevel.get -> double?
+Axiotypic.Statistics.Bayesian.ElementSummary.IntervalLevel.init -> void
+Axiotypic.Statistics.Bayesian.ElementSummary.QuantileMethod.get -> Axiotypic.Statistics.QuantileMethod?
+Axiotypic.Statistics.Bayesian.ElementSummary.QuantileMethod.init -> void
 Axiotypic.Statistics.Bayesian.FunctionInputs
 Axiotypic.Statistics.Bayesian.FunctionInputs.Count.get -> int
 Axiotypic.Statistics.Bayesian.FunctionInputs.FunctionInputs() -> void
