@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Axiotypic.Statistics;
@@ -87,7 +86,7 @@ public class SharedCaseTests
                 PriorMean = row.PriorMean,
                 PriorStandardDeviation = row.PriorStandardDeviation,
             };
-            var model = CreateModel(null, inputs, new StudyData(row.Changed, row.Usual)).Compile();
+            var model = PosteriorSimulation.CreateModel(inputs, new StudyData(row.Changed, row.Usual)).Compile();
             var gradient = new double[model.CoordinateCount];
             var logDensity = model.Evaluate(row.Coordinates, gradient);
 
@@ -186,10 +185,4 @@ public class SharedCaseTests
             },
             maxDegreeOfParallelism: 1, cancellationToken: TestContext.Current.CancellationToken)[0];
     }
-
-    // The app keeps this method to itself. The first argument only names the class, which is static.
-    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod)]
-    private static safe extern Model CreateModel(
-        [UnsafeAccessorType("StudyDesigner.Core.Simulation.PosteriorSimulation, StudyDesigner.Core")] object? simulation,
-        StudyInputs inputs, StudyData data);
 }

@@ -128,7 +128,10 @@ public static class PosteriorSimulation
         return new(gain.Probability(points => points > 0), gain.Quantile(0.975) - gain.Quantile(0.025));
     }
 
-    private static Model CreateModel(StudyInputs inputs, StudyData data)
+    /// <summary>Declares the model that analyzes one study.</summary>
+    /// <param name="inputs">The inputs, which give the priors.</param>
+    /// <param name="data">The scores of the study.</param>
+    internal static Model CreateModel(StudyInputs inputs, StudyData data)
     {
         var model = new Model();
         var gain = model.Parameter("gain", new Normal(inputs.PriorMean, inputs.PriorStandardDeviation));
