@@ -5,7 +5,7 @@
 [issue 2136](https://github.com/axiotypic/axiotypic-dotnet/issues/2136) decides whether it should. It fixes the models,
 the counts and the rule before the fits that count.
 
-**Status: proposed.** The maintainer has not agreed to the rule yet, and no fit that counts has run.
+**Status: agreed.** The maintainer agreed to the rule on January 1, 2027, before any fit that counts ran.
 
 ## The question
 
