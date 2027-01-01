@@ -119,4 +119,13 @@ public class GraphFileTests
         Assert.Equal(["a", "b", "c"], graph.Variables.OrderBy(variable => variable.Y).Select(variable => variable.Name));
         Assert.Equal(0.5, graph.Variables.Single(variable => variable.Name == "b").Y, 1e-12);
     }
+
+    [Fact]
+    public void Dagitty_WithALongRow_IsArranged()
+    {
+        var causes = Enumerable.Range(1, 4).Select(i => $"\"Socioeconomic status {i}\" -> Y");
+        var graph = GraphFile.Read($"dag {{ {string.Join(' ', causes)} }}").Inputs.Graph;
+
+        Assert.Equal(4, graph.Variables.Where(variable => variable.Name != "Y").Select(variable => variable.X).Distinct().Count());
+    }
 }

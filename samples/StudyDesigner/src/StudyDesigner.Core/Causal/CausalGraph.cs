@@ -232,10 +232,12 @@ public sealed class CausalGraph
             return this;
         }
 
+        // Only the places matter here, so each variable gets the same short label. A real name can be too wide for a page, or have
+        // letters that the font lacks.
         var graph = ToDag();
-        var places = CausalPlot.Diagram(graph)
-            .WithLayout(DagLayout.Layered(graph).WithDirection(DiagramDirection.TopToBottom))
-            .Layout(new(800, 800), Figure.DefaultTextStyle(14)).Positions;
+        var diagram = CausalPlot.Diagram(graph).WithLayout(DagLayout.Layered(graph).WithDirection(DiagramDirection.TopToBottom));
+        var places = graph.Variables.Aggregate(diagram, (labeled, variable) => labeled.WithLabel(variable, "X"))
+            .Layout(Figure.DefaultTextStyle(14)).Positions;
 
         // The diagram keeps the variables close together. Here they get the whole space, which leaves room for the effects.
         var (left, right) = (places.Values.Min(place => place.X), places.Values.Max(place => place.X));

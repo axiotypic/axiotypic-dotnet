@@ -147,6 +147,21 @@ public class CausalGraphTests
         Assert.All(two.Arrange().Variables, variable => Assert.InRange(variable.Y, 0, 1));
     }
 
+    // A row of long names is wider than any window. The names can also have characters that the font of a chart lacks.
+    [Theory]
+    [InlineData("Socioeconomic status in childhood ")]
+    [InlineData("\u7b54\u6848 \ud83d\ude42 \u0634 ")]
+    public void Arrange_WorksForNamesOfAnyKind(string name)
+    {
+        var last = CausalGraph.MostVariables - 1;
+        var graph = CausalGraph.Create(
+            Enumerable.Range(0, last + 1).Select(id => new GraphVariable(id, name + (char)('a' + id), true, 0, 0)),
+            Enumerable.Range(0, last).Select(id => new GraphArrow(id, last, 0.1))).Arrange();
+
+        Assert.Equal(1, graph[last].Y);
+        Assert.Equal(last, graph.Variables.Where(variable => variable.Y == 0).Select(variable => double.Round(variable.X, 6)).Distinct().Count());
+    }
+
     [Fact]
     public void Create_RefusesPartsThatDoNotFit()
     {
