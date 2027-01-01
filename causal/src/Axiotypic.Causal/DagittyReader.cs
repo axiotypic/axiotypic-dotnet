@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Axiotypic.Causal;
 
+// A method that returns false or null has recorded the fault, and its caller must stop.
 internal sealed class DagittyReader(string text)
 {
     private const int MaxDepth = 64;
@@ -12,6 +14,7 @@ internal sealed class DagittyReader(string text)
     private readonly List<DagittyVariable> _variables = [];
     private readonly Dictionary<(int From, int To), Location> _arrows = [];
     private readonly List<DagittyNote> _notes = [];
+    private DagittyFault? _fault;
     private int _offset;
     private int _line = 1;
     private int _lineStart;
@@ -19,7 +22,20 @@ internal sealed class DagittyReader(string text)
     private Location Here => new(_line, _offset - _lineStart + 1);
     private char Current => _offset < text.Length ? text[_offset] : '\0';
 
-    public Dagitty Read()
+    public bool TryRead([NotNullWhen(true)] out Dagitty? document, [NotNullWhen(false)] out DagittyFault? fault)
+    {
+        document = Read();
+        if (document is not null)
+        {
+            fault = null;
+            return true;
+        }
+
+        fault = _fault!;
+        return false;
+    }
+
+    private Dagitty? Read()
     {
         if (text.Length > Dagitty.MaxLength)
         {
@@ -28,26 +44,32 @@ internal sealed class DagittyReader(string text)
                 Advance();
             }
 
-            throw Here.Fault("The text exceeds 1,000,000 UTF-16 code units.");
+            Fail(Here, "The text exceeds 1,000,000 UTF-16 code units.");
+            return null;
         }
 
         SkipSpace(insideBlock: false);
         if (!Take("dag", insideBlock: false))
         {
-            throw Here.Fault("Expected a dag block.");
+            Fail(Here, "Expected a dag block.");
+            return null;
         }
 
-        Require("{");
-        ReadGroups();
+        if (!Require("{") || !ReadGroups())
+        {
+            return null;
+        }
+
         if (_offset != text.Length)
         {
-            throw Here.Fault("Unexpected text after the dag block.");
+            Fail(Here, "Unexpected text after the dag block.");
+            return null;
         }
 
         return Build();
     }
 
-    private void ReadGroups()
+    private bool ReadGroups()
     {
         // Suspend the enclosing chain until we know every member of its next endpoint.
         Stack<Group> parents = [];
@@ -60,13 +82,13 @@ internal sealed class DagittyReader(string text)
             {
                 if (group.Left is not null)
                 {
-                    throw Here.Fault("Expected a variable or group after the arrow.");
+                    return Fail(Here, "Expected a variable or group after the arrow.");
                 }
 
                 Take("}", insideBlock: parents.Count > 0);
                 if (parents.Count == 0)
                 {
-                    return;
+                    return true;
                 }
 
                 endpoint = group.Members;
@@ -76,10 +98,10 @@ internal sealed class DagittyReader(string text)
             {
                 if (parents.Count == MaxDepth)
                 {
-                    throw Here.Fault("Groups cannot nest more than 64 levels deep.");
+                    return Fail(Here, "Groups cannot nest more than 64 levels deep.");
                 }
 
-                Require("{");
+                Take("{");
                 parents.Push(group);
                 group = new Group();
                 continue;
@@ -87,20 +109,32 @@ internal sealed class DagittyReader(string text)
             else
             {
                 var start = Here;
-                var id = Name();
+                if (!TryName(out var id))
+                {
+                    return false;
+                }
+
                 if (Current == '=')
                 {
                     if (group.Left is not null || id != "bb")
                     {
-                        throw start.Fault("Only a bounding box assignment is supported.");
+                        return Fail(start, "Only a bounding box assignment is supported.");
                     }
 
-                    Coordinates(4);
+                    if (!TryCoordinates(4, out _, out _, out _))
+                    {
+                        return false;
+                    }
+
                     _notes.Add(new(start.Line, start.Column, "The graph bounding box was omitted."));
                     continue;
                 }
 
-                var index = Declare(id, start);
+                if (!TryDeclare(id, start, out var index))
+                {
+                    return false;
+                }
+
                 variable = _variables[index];
                 endpoint = [index];
             }
@@ -117,7 +151,13 @@ internal sealed class DagittyReader(string text)
             }
             else
             {
-                group.ChainHasArrow |= Connect(left, endpoint, group.Reverse, group.Arrow);
+                var arrowCount = _arrows.Count;
+                if (!TryConnect(left, endpoint, group.Reverse, group.Arrow))
+                {
+                    return false;
+                }
+
+                group.ChainHasArrow |= _arrows.Count > arrowCount;
                 group.Left = null;
             }
 
@@ -125,16 +165,19 @@ internal sealed class DagittyReader(string text)
             {
                 if (variable is null && left is null)
                 {
-                    throw Here.Fault("A group cannot have properties.");
+                    return Fail(Here, "A group cannot have properties.");
                 }
 
                 // A bracket ends the statement. In X -> Y [pos=...] the position belongs to the arrow.
-                Require("[");
-                Properties(left is null ? variable : null, group.ChainHasArrow);
+                Take("[");
+                if (!ReadProperties(left is null ? variable : null, group.ChainHasArrow))
+                {
+                    return false;
+                }
             }
             else if (StartsWith("<->") || StartsWith("--") || StartsWith("<-@") || Current == '@')
             {
-                throw Here.Fault("Only directed arrows are supported.");
+                return Fail(Here, "Only directed arrows are supported.");
             }
             else
             {
@@ -148,38 +191,34 @@ internal sealed class DagittyReader(string text)
         }
     }
 
-    private int Declare(string id, Location start)
+    private bool TryDeclare(string id, Location start, out int index)
     {
+        index = -1;
         if (!Dagitty.IsValidId(id))
         {
-            throw start.Fault("Invalid or reserved variable ID.");
+            return Fail(start, "Invalid or reserved variable ID.");
         }
 
-        if (!_indices.TryGetValue(id, out var index))
+        if (!_indices.TryGetValue(id, out index))
         {
             index = _variables.Count;
             if (index == Dagitty.MaxVariables)
             {
-                throw start.Fault("The graph exceeds 10,000 variables.");
+                return Fail(start, "The graph exceeds 10,000 variables.");
             }
 
             _indices.Add(id, index);
             _variables.Add(new DagittyVariable(id));
         }
 
-        return index;
+        return true;
     }
 
-    private bool Connect(IReadOnlyCollection<int> left, IReadOnlyCollection<int> right, bool reverse, Location arrow)
+    private bool TryConnect(IReadOnlyCollection<int> left, IReadOnlyCollection<int> right, bool reverse, Location arrow)
     {
-        if (left.Count == 0 || right.Count == 0)
-        {
-            return false;
-        }
-
         if ((long)left.Count * right.Count > Dagitty.MaxArrows - _arrows.Count)
         {
-            throw arrow.Fault("The graph exceeds 100,000 arrows.");
+            return Fail(arrow, "The graph exceeds 100,000 arrows.");
         }
 
         foreach (var a in left)
@@ -188,13 +227,13 @@ internal sealed class DagittyReader(string text)
             {
                 if (a == b)
                 {
-                    throw arrow.Fault("A variable cannot point to itself.");
+                    return Fail(arrow, "A variable cannot point to itself.");
                 }
 
                 var edge = reverse ? (b, a) : (a, b);
                 if (!_arrows.TryAdd(edge, arrow))
                 {
-                    throw arrow.Later(_arrows[edge]).Fault("The graph repeats an arrow.");
+                    return Fail(arrow.Later(_arrows[edge]), "The graph repeats an arrow.");
                 }
             }
         }
@@ -202,7 +241,7 @@ internal sealed class DagittyReader(string text)
         return true;
     }
 
-    private Dagitty Build()
+    private Dagitty? Build()
     {
         var builder = new DagBuilder();
         var handles = _variables.ConvertAll(v => v.Latent ? builder.Latent(v.Id) : builder.Observed(v.Id));
@@ -222,26 +261,35 @@ internal sealed class DagittyReader(string text)
                 last = last.Later(_arrows[(cycle[i - 1].Index, cycle[i].Index)]);
             }
 
-            throw last.Fault("The graph contains a directed cycle.");
+            Fail(last, "The graph contains a directed cycle.");
+            return null;
         }
 
         return new Dagitty(graph, _variables, [.. _notes]);
     }
 
-    private void Properties(DagittyVariable? variable, bool chainHasArrow)
+    private bool ReadProperties(DagittyVariable? variable, bool chainHasArrow)
     {
         while (!Take("]"))
         {
             var start = Here;
-            var name = Name();
+            if (!TryName(out var name))
+            {
+                return false;
+            }
+
             if (name == "pos")
             {
                 if (variable is null && !chainHasArrow)
                 {
-                    throw start.Fault("An arrow position requires an arrow.");
+                    return Fail(start, "An arrow position requires an arrow.");
                 }
 
-                var (value, x, y) = Coordinates(2);
+                if (!TryCoordinates(2, out var value, out var x, out var y))
+                {
+                    return false;
+                }
+
                 if (variable is null)
                 {
                     _notes.Add(new(start.Line, start.Column, "The arrow position was omitted."));
@@ -254,7 +302,7 @@ internal sealed class DagittyReader(string text)
             }
             else if (variable is null)
             {
-                throw start.Fault("Only pos is supported on an arrow.");
+                return Fail(start, "Only pos is supported on an arrow.");
             }
             else
             {
@@ -273,19 +321,31 @@ internal sealed class DagittyReader(string text)
                         variable.Latent = true;
                         break;
                     default:
-                        throw start.Fault("Unsupported variable property.");
+                        return Fail(start, "Unsupported variable property.");
                 }
             }
 
             Take(",");
         }
+
+        return true;
     }
 
-    private (string Value, double X, double Y) Coordinates(int count)
+    private bool TryCoordinates(int count, [NotNullWhen(true)] out string? value, out double x, out double y)
     {
-        Require("=");
+        value = null;
+        x = y = 0;
+        if (!Require("="))
+        {
+            return false;
+        }
+
         var start = Here;
-        var value = Quoted();
+        if (!TryQuoted(out value))
+        {
+            return false;
+        }
+
         var remaining = value.AsSpan();
         Span<double> numbers = stackalloc double[4];
         for (var i = 0; i < count; i++)
@@ -296,22 +356,24 @@ internal sealed class DagittyReader(string text)
                 || !double.TryParse(number, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
                     CultureInfo.InvariantCulture, out numbers[i]) || !double.IsFinite(numbers[i]))
             {
-                throw start.Fault($"Expected {count} decimal coordinates separated by commas.");
+                return Fail(start, $"Expected {count} decimal coordinates separated by commas.");
             }
 
             remaining = remaining[(comma + 1)..];
         }
 
-        return (value, numbers[0], numbers[1]);
+        (x, y) = (numbers[0], numbers[1]);
+        return true;
     }
 
-    private string Name()
+    private bool TryName([NotNullWhen(true)] out string? name)
     {
         if (Current == '"')
         {
-            return Quoted();
+            return TryQuoted(out name);
         }
 
+        name = null;
         var start = Here;
         var first = _offset;
         if (Current == '-')
@@ -321,7 +383,7 @@ internal sealed class DagittyReader(string text)
 
         if (!Dagitty.IsBareCharacter(Current))
         {
-            throw start.Fault("Expected a name.");
+            return Fail(start, "Expected a name.");
         }
 
         while (Dagitty.IsBareCharacter(Current))
@@ -329,16 +391,17 @@ internal sealed class DagittyReader(string text)
             _offset++;
         }
 
-        var name = text[first.._offset];
+        name = text[first.._offset];
         SkipSpace();
-        return name;
+        return true;
     }
 
-    private string Quoted()
+    private bool TryQuoted([NotNullWhen(true)] out string? value)
     {
+        value = null;
         if (Current != '"')
         {
-            throw Here.Fault("Expected a quoted value.");
+            return Fail(Here, "Expected a quoted value.");
         }
 
         var first = ++_offset;
@@ -346,16 +409,22 @@ internal sealed class DagittyReader(string text)
         {
             if (text[_offset] is < ' ' or '\u007f')
             {
-                throw Here.Fault("Invalid control character in a quoted value.");
+                return Fail(Here, "Invalid control character in a quoted value.");
             }
 
             // Only a backslash before a quote has special meaning. A doubled backslash stays doubled.
             _offset += StartsWith("\\\"") ? 2 : 1;
         }
 
-        var value = text[first.._offset].Replace("\\\"", "\"", StringComparison.Ordinal);
-        Require("\"");
-        return value;
+        // Check for the closing quote before copying the value.
+        var last = _offset;
+        if (!Require("\""))
+        {
+            return false;
+        }
+
+        value = text[first..last].Replace("\\\"", "\"", StringComparison.Ordinal);
+        return true;
     }
 
     private bool StartsWith(string token) => text.AsSpan(_offset).StartsWith(token, StringComparison.Ordinal);
@@ -372,12 +441,12 @@ internal sealed class DagittyReader(string text)
         return true;
     }
 
-    private void Require(string token)
+    private bool Require(string token) => Take(token) || Fail(Here, $"Expected '{token}'.");
+
+    private bool Fail(Location location, string reason)
     {
-        if (!Take(token))
-        {
-            throw Here.Fault($"Expected '{token}'.");
-        }
+        _fault = new DagittyFault(location.Line, location.Column, reason);
+        return false;
     }
 
     private void SkipSpace(bool insideBlock = true)
@@ -413,8 +482,6 @@ internal sealed class DagittyReader(string text)
 
     private readonly record struct Location(int Line, int Column)
     {
-        public DagittyFormatException Fault(string reason) => new(Line, Column, reason);
-
         public Location Later(Location other) =>
             Line > other.Line || (Line == other.Line && Column > other.Column) ? this : other;
     }
