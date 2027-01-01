@@ -146,6 +146,53 @@ public sealed class CustomFormatterTests
         Assert.Equal("<\\u200Ea; \\u200Ea>\n", TextContentWriter.Render(options.Text($"{new Complex(1, 2)}"), options));
     }
 
+    /// <summary>A culture with a custom formatter that declines every value must look as the culture alone.</summary>
+    [Fact]
+    public void APartThatItDeclinesKeepsTheDirectionMarksOfItsCulture()
+    {
+        var hebrew = CultureInfo.GetCultureInfo("he-IL");
+        var value = new Complex(-1, -2);
+        var alone = new ContentOptions { FormatProvider = hebrew };
+        var declines = new ContentOptions { FormatProvider = new CustomProvider((_, _) => null, hebrew) };
+        var mixed = new ContentOptions { FormatProvider = new CustomProvider((_, part) => part is -1.0 ? "\u200Ea" : null, hebrew) };
+
+        Assert.Equal("<\u200E-1; \u200E-2>\n", TextContentWriter.Render(value, alone));
+        Assert.Equal(TextContentWriter.Render(value, alone), TextContentWriter.Render(value, declines));
+        Assert.Equal(TextContentWriter.Render(alone.Text($"{value} {value,16:F1}"), alone), TextContentWriter.Render(declines.Text($"{value} {value,16:F1}"), declines));
+        Assert.Equal(Table(alone, value, null), Table(declines, value, null));
+        Assert.Equal(Table(alone, value, "F1"), Table(declines, value, "F1"));
+
+        // Only the mark from the custom text is an escape.
+        Assert.Equal("<\\u200Ea; \u200E-2>\n", TextContentWriter.Render(value, mixed));
+        Assert.Equal("<\\u200Ea; \u200E-2>\n", TextContentWriter.Render(mixed.Text($"{value}"), mixed));
+    }
+
+    /// <summary>
+    /// Some types look for a custom formatter in their own <c>ToString</c> and pass themselves to it. The guard in the type fails
+    /// the test if the two call each other without end, because a stack overflow would stop the test process.
+    /// </summary>
+    [Fact]
+    public void AValueThatAsksForItselfHasItsOwnText()
+    {
+        var declines = new ContentOptions { FormatProvider = new CustomProvider((_, _) => null) };
+        var numbers = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE").NumberFormat };
+
+        foreach (var options in new[] { declines, numbers })
+        {
+            Assert.Equal("normal normal", options.Text($"{new AsksForItself(false)} {new AsksForItself(false):x}").ToString());
+            Assert.Equal("normal normal", options.Text($"{new AsksForItself(true)} {new AsksForItself(true):x}").ToString());
+        }
+    }
+
+    [Fact]
+    public void ANullPartNeverGoesToIt()
+    {
+        var options = new ContentOptions { FormatProvider = new CustomProvider((_, value) => value is null ? "MISSING" : null) };
+
+        Assert.Equal("ab ab", options.Text($"{new HasANullPart()} {new HasANullPart():x}").ToString());
+        Assert.Equal("ab\n", TextContentWriter.Render(new HasANullPart(), options));
+    }
+
     [Fact]
     public void SeveralLinesStayOnOneLineInTextAndKeepTheirPlacesAsAValue()
     {
@@ -174,6 +221,26 @@ public sealed class CustomFormatterTests
     private sealed class Note : IContentSource
     {
         public RichContent ToContent(ContentOptions options) => Paragraph("note");
+    }
+
+    /// <param name="usesCast">Whether it casts the provider, and does not ask it with <c>GetFormat</c>.</param>
+    private sealed class AsksForItself(bool usesCast) : IFormattable
+    {
+        private int _depth;
+
+        public string ToString(string? format, IFormatProvider? formatProvider)
+        {
+            Assert.True(++_depth < 5, "The value and the provider call each other without end.");
+            var formatter = (usesCast ? formatProvider : formatProvider?.GetFormat(typeof(ICustomFormatter))) as ICustomFormatter;
+            var text = formatter?.Format(format, this, formatProvider) ?? "normal";
+            _depth--;
+            return text;
+        }
+    }
+
+    private sealed class HasANullPart : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => string.Create(formatProvider, $"a{(object?)null}b");
     }
 
     private sealed class CustomCulture() : CultureInfo("de-DE"), ICustomFormatter

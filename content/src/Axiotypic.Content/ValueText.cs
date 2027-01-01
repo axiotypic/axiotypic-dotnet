@@ -25,6 +25,18 @@ internal static class ValueText
             ? RichText.FromString(text)
             : null;
 
+    /// <summary>The text from <see cref="Of"/>, with the direction marks that .NET put there.</summary>
+    public static RichText Usual(object value, string? format, IFormatProvider provider)
+    {
+        // A complex number asks the custom formatter for its parts. Put them together here as .NET does, because only a part from
+        // .NET keeps its marks.
+        return value is Complex number && GetCustomFormatter(provider) is not null
+            ? "<" + Part(number.Real) + "; " + Part(number.Imaginary) + ">"
+            : Mark(value, Of(value, format, provider));
+
+        RichText Part(double part) => Custom(part, format, provider) ?? Mark(part, Of(part, format, provider));
+    }
+
     /// <summary>The text of a value that does not describe itself, without asking an <see cref="ICustomFormatter"/> for it.</summary>
     public static string Of(object? value, string? format, IFormatProvider provider) => value switch
     {
@@ -105,10 +117,8 @@ internal static class ValueText
     /// The text of a value, which keeps its direction marks if .NET made it from a number or a date. The text of any other type
     /// can hold what somebody else wrote.
     /// </summary>
-    public static RichText Mark(object value, string text, IFormatProvider provider) => RichText.FromRuns(
-        IsNumber(value) || value is DateTime or DateOnly or TimeOnly or DateTimeOffset or TimeSpan
-        // A complex number asks a custom formatter for its parts, and that can return any text.
-        || (value is Complex && GetCustomFormatter(provider) is null)
+    public static RichText Mark(object value, string text) => RichText.FromRuns(
+        IsNumber(value) || value is Complex or DateTime or DateOnly or TimeOnly or DateTimeOffset or TimeSpan
             ? TextRun.Formatted(text)
             : new TextRun(text));
 
@@ -122,26 +132,35 @@ internal static class ValueText
     /// .NET uses the culture of the machine for a kind of format that a provider lacks. Dates and numbers each need one, so fill
     /// the gap with the invariant culture.
     /// </summary>
-    private static IFormatProvider Complete(IFormatProvider provider) =>
-        provider is CultureInfo && GetCustomFormatter(provider) is null ? provider : new CompleteProvider(provider);
+    private static IFormatProvider Complete(IFormatProvider provider) => GetCustomFormatter(provider) switch
+    {
+        { } custom => new CompleteProvider(provider, new PartFormatter(custom, provider)),
+        null when provider is CultureInfo => provider,
+        null => new CompleteProvider(provider, parts: null),
+    };
 
     private static ICustomFormatter? GetCustomFormatter(IFormatProvider provider) =>
         provider.GetFormat(typeof(ICustomFormatter)) as ICustomFormatter;
 
-    private sealed class CompleteProvider(IFormatProvider provider) : IFormatProvider, ICustomFormatter
+    /// <param name="provider">The provider of the caller.</param>
+    /// <param name="parts">What a value gets if it asks for a custom formatter, or <see langword="null"/> for none.</param>
+    private sealed class CompleteProvider(IFormatProvider provider, PartFormatter? parts) : IFormatProvider
     {
         public object? GetFormat(Type? formatType) =>
-            formatType == typeof(ICustomFormatter)
-                ? GetCustomFormatter(provider) is null ? null : this
-                : provider.GetFormat(formatType) ?? CultureInfo.InvariantCulture.GetFormat(formatType);
+            formatType == typeof(ICustomFormatter) ? parts : provider.GetFormat(formatType) ?? CultureInfo.InvariantCulture.GetFormat(formatType);
+    }
 
-        /// <summary>
-        /// The text of a part, for a value that asks for it in its own <c>ToString</c>. An interpolated string in .NET shows nothing
-        /// if the custom formatter gives <see langword="null"/>, so give the usual text here.
-        /// </summary>
-        public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
-            GetCustomFormatter(provider)?.Format(format, arg, provider)
-            ?? (arg is IFormattable formattable ? formattable.ToString(format, this) : arg?.ToString())
-            ?? "";
+    /// <summary>
+    /// The custom formatter of the caller, for a value that asks for it in its own <c>ToString</c> to write its parts. An
+    /// interpolated string in .NET shows nothing if a custom formatter gives <see langword="null"/>, so this gives the usual text.
+    /// </summary>
+    private sealed class PartFormatter(ICustomFormatter custom, IFormatProvider provider) : ICustomFormatter
+    {
+        public string Format(string? format, object? arg, IFormatProvider? formatProvider) => arg is null
+            ? ""
+            : custom.Format(format, arg, provider)
+                // A value can pass itself here. So its provider now has no custom formatter, or the two would call each other forever.
+                ?? (arg is IFormattable formattable ? formattable.ToString(format, new CompleteProvider(provider, parts: null)) : arg.ToString())
+                ?? "";
     }
 }

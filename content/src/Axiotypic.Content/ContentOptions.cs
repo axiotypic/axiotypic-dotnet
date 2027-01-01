@@ -150,17 +150,17 @@ public sealed record ContentOptions
             return RichContent.Create(new ParagraphBlock(styled));
         }
 
-        var custom = ValueText.Custom(value, null, FormatProvider);
-        var text = custom?.ToString() ?? ValueText.Of(value, null, FormatProvider);
+        var line = ValueText.Custom(value, null, FormatProvider) ?? ValueText.Usual(value, null, FormatProvider);
+        var text = line.ToString();
         if (value is string)
         {
             return RichContent.Create(new ParagraphBlock([.. LineBreaks.Split(text).Select(RichText.FromString)]));
         }
 
         // Several lines are probably columns or a list, so keep them in place.
-        text = LineBreaks.TrimLast(text);
-        return RichContent.Create(text.Contains('\n', StringComparison.Ordinal) ? new CodeBlock(text)
-            : new ParagraphBlock(custom is null ? ValueText.Mark(value, text, FormatProvider) : text));
+        var trimmed = LineBreaks.TrimLast(text);
+        return RichContent.Create(trimmed.Contains('\n', StringComparison.Ordinal) ? new CodeBlock(trimmed)
+            : new ParagraphBlock(trimmed.Length == text.Length ? line : trimmed));
     }
 
     /// <summary>Finds the content of a value that is more than text: from a formatter, or because the value is content.</summary>
@@ -220,7 +220,7 @@ public sealed record ContentOptions
             : ValueText.Custom(value, null, FormatProvider)
                 ?? ValueText.Mark(value, value is DateTime date
                     ? ValueText.Date(date, FormatProvider, showsTime)
-                    : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits), FormatProvider);
+                    : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits));
     }
 
     private RichText InLine(object? value, string? format, string name)
@@ -238,7 +238,7 @@ public sealed record ContentOptions
             var custom = ValueText.Custom(value, format, FormatProvider);
             if (custom is not null || value is IFormattable)
             {
-                return custom ?? Usual();
+                return custom ?? ValueText.Usual(value, format, FormatProvider);
             }
         }
 
@@ -246,9 +246,7 @@ public sealed record ContentOptions
             : value as RichText
                 // It is asked once for each value.
                 ?? (hasFormat ? null : ValueText.Custom(value, null, FormatProvider))
-                ?? Usual();
-
-        RichText Usual() => ValueText.Mark(value, ValueText.Of(value, format, FormatProvider), FormatProvider);
+                ?? ValueText.Usual(value, format, FormatProvider);
     }
 
     private static RichText Line(object value, RichContent content, string name) => content.Blocks switch
