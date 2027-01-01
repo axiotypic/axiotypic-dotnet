@@ -168,13 +168,30 @@ public class SvgWriterTests
         child.FillPath(path.Build(), Colors.Blue);
         var page = new PictureBuilder(new(8, 1));
         page.DrawPicture(child.Build(), Affine2D.Translation(0, -top), new(0, top, 8, 1));
-        var picture = page.Build();
+        AssertClippedBlueCurve(page.Build(), PathCommand.Quadratic);
+    }
 
-        Assert.NotNull(picture.InkBounds);
-        var mark = Assert.Single(Read(picture));
-        Assert.Equal(Colors.Blue, mark.Fill);
-        Assert.Equal([PathCommand.Move, PathCommand.Quadratic], mark.Commands);
-        Assert.Equal([new(0, 0), new(8, 0), new(8, 1), new(0, 1)], Assert.Single(mark.Clips));
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClipKeepsACubicThatCrossesItsEdgeAtTheQuarterPoint(bool reverse)
+    {
+        // At t = 1/4 the forward curve passes through (0, -change) and continues into the clip.
+        const double Change = 74_506_000;
+        PointD[] points = [new(-3e9, 1e16), new(1e9, -1e16), new(5e9, -3e16), new(9e9, 27e16 - (64 * Change))];
+        if (reverse)
+        {
+            Array.Reverse(points);
+        }
+
+        var path = new PathBuilder();
+        path.MoveTo(points[0]);
+        path.CubicTo(points[1], points[2], points[3]);
+        var child = new PictureBuilder(new(8, 1));
+        child.FillPath(path.Build(), Colors.Blue);
+        var page = new PictureBuilder(new(8, 1));
+        page.DrawPicture(child.Build(), Affine2D.Translation(0, Change + 1), new(0, -Change - 1, 8, 1));
+        AssertClippedBlueCurve(page.Build(), PathCommand.Cubic);
     }
 
     [Theory]
@@ -1262,6 +1279,15 @@ public class SvgWriterTests
     {
         using var stream = new MemoryStream(bytes);
         return XDocument.Load(stream).Root!;
+    }
+
+    private static void AssertClippedBlueCurve(Picture picture, PathCommand curve)
+    {
+        Assert.NotNull(picture.InkBounds);
+        var mark = Assert.Single(Read(picture));
+        Assert.Equal(Colors.Blue, mark.Fill);
+        Assert.Equal([PathCommand.Move, curve], mark.Commands);
+        Assert.Equal([new(0, 0), new(8, 0), new(8, 1), new(0, 1)], Assert.Single(mark.Clips));
     }
 
     private static List<PageMark> Read(Picture picture)

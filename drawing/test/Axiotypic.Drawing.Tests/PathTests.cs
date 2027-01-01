@@ -302,17 +302,37 @@ public class PathTests
     [Theory]
     [InlineData(8, -8)]
     [InlineData(10_000_000, -10_000_000.015)]
+    [InlineData(74_506_000, -74_506_000.83267161)]
     public void CubicBoundsIncludeTheTurnNearTheQuarterPointInBothDirections(double change, double expected)
     {
         // Y = 1e16 (4t - 1)² (1 + 2t) - 64k t³ reaches -k at t = 1/4. X runs in reverse.
-        // The minimum is at t = 1/(4 √(1 - 2k/1e16)). Its height is -k - 1.5k²/1e16
-        // to within 3e-11 for the larger change and 1e-14 for the smaller one.
+        // The minimum is at t = 1/(4 √(1 - 2k/1e16)). Expanding its height 1e16 (1 - 4t)
+        // gives -k - 1.5k²/1e16 - 2.5k³/1e32 to within 2e-16 for all three changes.
         var far = 27e16 - (64 * change);
         var curve = Cubic(new(far, 1e16), new(-3e16, -1e16), new(-1e16, -3e16), new(1e16, far));
         var bounds = curve.Bounds!.Value;
 
         Assert.InRange(bounds.X, expected - (change * 2e-15), expected);
         Assert.InRange(bounds.Y, expected - (change * 2e-15), expected);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void AnExactlyRepresentableCubicTurnStaysOnTheClipEdge(int sign)
+    {
+        // Y = 1 + s (4t - 1)² (1 + 2t) touches 1 at t = 1/4. Reflect it to test a maximum too.
+        var scale = sign * (1L << 32);
+        var curve = Cubic(
+            new(0, scale + sign), new(1, -scale + sign), new(2, (-3 * scale) + sign), new(3, (27 * scale) + sign));
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Blue);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, -1, 3, 2));
+
+        var bounds = curve.Bounds!.Value;
+        Assert.Equal(sign, sign > 0 ? bounds.Y : bounds.Bottom);
+        Assert.Null(page.Build().InkBounds);
     }
 
     [Theory]

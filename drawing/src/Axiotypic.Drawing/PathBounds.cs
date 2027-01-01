@@ -241,26 +241,43 @@ internal static class PathBounds
             var b = Outward.ToWhole(control2) - d - (2 * c);
             var a = Outward.ToWhole(end) - d - (3 * (b + c));
 
-            // At a turn of height y, the cubic minus y has a repeated root. Its discriminant gives
-            // a²y² - 2Ny + D = 0. The root nearer zero is a minimum for N > 0 and a maximum for N < 0.
-            var p = (a * c) - (b * b);
-            var q = (a * d) - (b * c);
-            var n = (a * q) - (2 * b * p);
-            var discriminant = (q * q) - (4 * p * ((b * d) - (c * c)));
+            if (a.IsZero)
+            {
+                // A quadratic written as a cubic turns at -c / (2b).
+                return b.IsZero ? null : TurnHeight((4 * b * d) - (3 * c * c), 4 * b);
+            }
 
-            // When |a²D/N²| is below 2^-26, D/(2N) has about half the bits of a double.
-            var square = a * a;
-            if (n.IsZero || n.Sign != Math.Sign(curvature)
-                || (BigInteger.Abs(discriminant) * square << HalfPrecision) > n * n)
+            // At a turn, a × t + b = ±√r. Its sign is the sign of the curvature. Substituting
+            // into the height gives (center ∓ √(4r³)) / a², with the minus sign for a minimum.
+            var r = (b * b) - (a * c);
+            if (r.Sign <= 0 || curvature == 0)
             {
                 return null;
             }
 
-            // One Newton step doubles the precision. The tangent lies below the convex quadratic,
-            // so its zero is still below a minimum or above a maximum, even for a rounded estimate.
-            var estimate = discriminant / (2 * n);
-            var correction = square * estimate;
-            return TurnHeight(discriminant - (correction * estimate), 2 * (n - correction));
+            var center = (a * ((a * d) - (b * c))) + (2 * b * r);
+            var radius = CeilingSquareRoot(4 * r * r * r);
+            // Round a minimum down and a maximum up. Since both center and divisor are integers,
+            // rounding the radical up first cannot cross any whole multiple of the divisor.
+            return curvature > 0
+                ? TurnHeight(center - radius, a * a)
+                : -TurnHeight(-center - radius, a * a);
+        }
+
+        private static BigInteger CeilingSquareRoot(BigInteger value)
+        {
+            // Integer Newton iteration from above stops at the floor of the square root.
+            var root = BigInteger.One << (int)((value.GetBitLength() + 1) / 2);
+            while (true)
+            {
+                var next = (root + (value / root)) >> 1;
+                if (next >= root)
+                {
+                    return root * root == value ? root : root + 1;
+                }
+
+                root = next;
+            }
         }
 
         private static double TurnHeight(BigInteger numerator, BigInteger denominator)
