@@ -275,6 +275,45 @@ let ``Two models of one study are compared and those of two studies are not`` ()
     Assert.Contains("different studies, 'original' and 'other'", error.Message)
 
 [<Fact>]
+let ``A plan says what its score leaves out and another attempt can change it`` () =
+    let recipe = NutsRecipe(Warmup = 100, Draws = 100, Checks = SamplingCheckOptions(2.0, 0, 0.0, 100, 100))
+    let prior = CoefficientPrior.IndependentNormal(0.0, 1.0)
+
+    let planFor (heldOut: HeldOutUnit) =
+        AnalysisPlan
+            .Create("scores", plan.Formula)
+            .WithUnit("age", "year")
+            .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+            .WithEstimand(plan.Estimands[0])
+            .WithMethod(BayesianLogit.Plan("nuts", prior, recipe, 0.95, heldOut, effect))
+
+    let fit (bound: BoundAnalysis) =
+        let result = BayesianLogit.Run(bound, "nuts")
+        let run = bound.StartRun()
+        run.Record result.Outcome
+        run.Finish(), nonNull result.Score
+
+    let first, byRow = bindOriginal (planFor HeldOutUnit.Row) "original" |> fit
+
+    let request =
+        RunRequest
+            .Reanalyze(first, 4102UL, AnalysisKind.Exploratory, "Asks about a new group")
+            .WithExpectedGrid(nonNull first.Request.ExpectedGrid)
+
+    let bound = (planFor (HeldOutUnit.Group "group")).Bind(original().Data, request)
+    let second, byGroup = fit bound
+    Assert.Equal((9, 3), (byRow.Pointwise.Count, byGroup.Pointwise.Count))
+
+    let history = StudyHistory.Create(first, second)
+
+    Assert.Equal<string>(
+        [| "settings.heldOut: \"row\" -> \"group\""; "settings.heldOutColumn:  -> \"group\"" |],
+        [| for change in history.Attempts[1].PlanDifferences -> $"{change.Field}: {change.Earlier} -> {change.Later}" |]
+    )
+
+    Assert.Throws<System.ArgumentException>(fun () -> ModelComparison.Compare(byRow, byGroup) |> ignore) |> ignore
+
+[<Fact>]
 let ``A small change to the prior has a sensitivity for each estimand`` () =
     let recipe = NutsRecipe(Warmup = 100, Draws = 100, Checks = SamplingCheckOptions(2.0, 0, 0.0, 100, 100))
     let method = BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0.0, 1.0), recipe, 0.95, effect)

@@ -202,9 +202,11 @@ To record why you tried the second model, bind it with the request that
 record.
 
 `LogLikelihood` gives one term for each row, with the row keys of the study. A positive difference favors the second
-score. In this example the difference is -2.2, with a standard error of 0.6, so the smaller model predicts better. Treat
-that as rough. The score of the full model has a warning for two of the nine rows, and for five of them with another seed.
-[Compare models](Model-comparison.md) explains the scores, their warnings and how to leave out a whole group.
+score. In this example the difference is -1.9, with a standard error of 0.6, so the smaller model predicts better. Treat
+that as rough. The score of the full model has a warning for one of the nine rows, and for five of them with another
+seed. The [exact difference][held-out-reference] is -2.2. [Compare models](Model-comparison.md) explains the scores,
+their warnings and how to leave out a whole group. To keep a score in the record, [ask for it in the
+plan](#record-a-score-and-what-it-left-out).
 
 `Compare` throws an exception that says what is wrong in each of these cases. The results of both methods stay valid.
 
@@ -236,6 +238,64 @@ let score = again.LogLikelihood().Loo()
 The names of the study and its version are the ones that you gave to `StudyData.FromFrame`. The comparison cannot tell
 whether a name is true. To compare a study with its replication, use [the change in the effect](#compare-a-study-with-its-replication)
 instead. Two studies have no rows in common, so their scores cannot be paired.
+
+## Record a score and what it left out
+
+A score depends on what the model did not see. Leave out one row, and the model still knows the group from its other
+rows. Leave out a whole group, and it has to predict that group from the others and the prior. Say in the plan which one
+you want, and the record keeps the score with it.
+
+```csharp
+var method = BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0, 1),
+    new NutsRecipe { Chains = 4, Warmup = 1000, Draws = 2000 }, 0.95, HeldOutUnit.Group("group"), "B-A-at-12");
+```
+
+```fsharp
+let method =
+    BayesianLogit.Plan(
+        "nuts",
+        CoefficientPrior.IndependentNormal(0.0, 1.0),
+        NutsRecipe(Chains = 4, Warmup = 1000, Draws = 2000),
+        0.95,
+        HeldOutUnit.Group "group",
+        "B-A-at-12"
+    )
+```
+
+`HeldOutUnit.Row` leaves out one row at a time. `HeldOutUnit.Group` leaves out all rows with the same key in a column.
+The column must be a categorical input of the formula. `Run` puts the score in `BayesianLogitResult.Score`, and the
+outcome gets these details.
+
+| Detail | Meaning |
+| --- | --- |
+| `elpd` | The sum of the log probability of each unit, as if the fit had not seen it. A higher value is better. |
+| `elpdStandardError` | How much that sum would vary with other units like these |
+| `heldOutUnits` | The number of rows or groups |
+| `heldOutWarnings` | The number of units whose estimate is not reliable |
+
+These are the totals for the two models above, with two seeds. Another processor [can give other
+draws](#repeat-the-draws-of-a-plan). The exact values come from a [calculation on a grid][held-out-reference] without
+random numbers.
+
+| Model | Left out | Seed 4101 | Seed 4102 | Exact |
+| --- | --- | ---: | ---: | ---: |
+| Without the product | One row | −15.07, 0 warnings | −15.16, 0 warnings | −15.16 |
+| With the product | One row | −17.02, 1 warning | −17.08, 5 warnings | −17.40 |
+| Without the product | One group | −16.36, 3 warnings | −16.87, 3 warnings | −17.36 |
+| With the product | One group | −18.14, 3 warnings | −18.35, 3 warnings | −20.24 |
+
+- **Read the warnings first.** The method fits all the rows once, and then gives the draws new weights as if some rows
+  were not there. That fails if the rows changed the fit a lot, as a whole group does. Every group here has a warning,
+  and every total for the groups is too high. [Fit again without each of them](Held-out-data.md#refit-warned-loo-units),
+  with the model that you build from `bound.Specification`. You can still compare that score.
+- **Do not subtract the score of a row from that of a group.** They answer different questions.
+  `ModelComparison.Compare` refuses the scores of two results that leave out different rows.
+- **You cannot compare two saved records.** A record has the total and not the score of each unit, so nothing gives the
+  standard error of a difference. Bind each record to its rows again, and compare the two values of `Score`.
+- **A row is the smallest unit.** A row with 3 successes in 10 trials is left out as a whole.
+- **If you change the unit later, the history shows it.** It is a setting of the plan, so
+  [`StudyHistory`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) lists the change with its
+  reason. An older version of this library refuses a plan that asks for a score.
 
 ## See how much the prior matters
 
@@ -326,8 +386,9 @@ Record the outcome in each case, and compare the two runs with `ReplayComparison
 ## Settings in the plan
 
 The kind of the method is `BayesianLogit.Kind`, and its version is 1. The plan has every setting, also those that you
-leave at their defaults. `Run` throws `NotSupportedException` if one is missing or not valid, or if the plan has a
-version or a setting that this library does not know.
+leave at their defaults. The two settings for a score are there only if you ask for one. `Run` throws
+`NotSupportedException` if one is missing or not valid, or if the plan has a version or a setting that this library does
+not know.
 
 | Setting | Value |
 | --- | --- |
@@ -338,8 +399,11 @@ version or a setting that this library does not know.
 | `adaptMass`, `targetAcceptance`, `maxDepth`, `maxEnergyIncrease` | The settings of [NUTS](Sampling.md) with these names |
 | `initialStepSize` | The first step size, left out if the sampler looks for one |
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
+| `heldOut` | What a score leaves out at one time, `row` or `group`. Left out if the plan asks for no score. |
+| `heldOutColumn` | The column of the groups, only if `heldOut` is `group` |
 
 [frequentist-comparison]: ../site/guides/regression/run-an-analysis-plan.qmd#compare-a-study-with-its-replication
 [study-precision]: ../docs/statistical-replication.md#measure-monte-carlo-error-for-a-study-and-its-replication
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
+[held-out-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#scores-of-rows-that-a-fit-did-not-see
 [replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication
