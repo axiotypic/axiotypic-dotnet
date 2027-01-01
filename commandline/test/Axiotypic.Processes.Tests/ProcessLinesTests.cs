@@ -98,7 +98,7 @@ public sealed class ProcessLinesTests
         var (calls, hadGoneOn) = (0, true);
 
         // No system holds 4 MB for a program that nobody reads.
-        await s_runner.RunForEachLineAsync(
+        await InTimeOrExplainedAsync(() => $"{calls} calls. The program had written all of it: {HasGoneOn()}.", s_runner.RunForEachLineAsync(
             TestProgram.Command("out:first", "no-line-end:4000000", $"id-in:{directory.FullName}"),
             async (_, token) =>
             {
@@ -109,11 +109,32 @@ public sealed class ProcessLinesTests
                     hadGoneOn = HasGoneOn();
                 }
             },
-            TestContext.Current.CancellationToken).InTime();
+            TestContext.Current.CancellationToken));
 
         Assert.False(hadGoneOn);
         Assert.Equal(2, calls);
         Assert.True(HasGoneOn());
+    }
+
+    // The program writes just as much as the run reads at a time, in fewer characters than bytes.
+    [Fact]
+    public async Task A_line_is_passed_on_while_the_program_goes_on()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var line = new string('é', 2_047) + "x";
+        var lines = new List<string>();
+        var command = new ProcessCommand(TestProgram.FullPath, [$"bytes:{Convert.ToHexString(Encoding.UTF8.GetBytes(line + "\n"))}", "wait"]);
+
+        await StoppedAsync(isTimeout: false, () => s_runner.RunForEachLineAsync(
+            command,
+            async (passed, _) =>
+            {
+                lines.Add(passed.Content);
+                await cancellation.CancelAsync();
+            },
+            cancellation.Token));
+
+        Assert.Equal([line], lines);
     }
 
     [Fact]
@@ -425,6 +446,41 @@ public sealed class ProcessLinesTests
         Assert.Equal(0, calls);
     }
 
+    // The function can have a token that it made from the one it got. Redact gets none, so its cancellation is its own.
+    [Fact]
+    public async Task A_cancellation_while_a_secret_is_removed_is_passed_on_after_the_run_was_canceled()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var own = new CancellationTokenSource();
+        await own.CancelAsync();
+        var expected = new OperationCanceledException("From the caller.", own.Token);
+        var calls = 0;
+        var command = new ProcessCommand(TestProgram.FullPath, ["id", "wait"])
+        {
+            GracePeriod = TimeSpan.Zero,
+            StopTimeout = s_never,
+            Redact = text =>
+            {
+                cancellation.Cancel();
+                // The run tells the function to give up before it stops the program.
+                TestProgram.AssertEndedAsync([TestProgram.Id(text)]).Wait(TimeSpan.FromSeconds(20));
+                throw expected;
+            },
+        };
+
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => s_runner.RunForEachLineAsync(
+            command,
+            (_, _) =>
+            {
+                calls++;
+                return ValueTask.CompletedTask;
+            },
+            cancellation.Token).InTime());
+
+        Assert.Same(expected, actual);
+        Assert.Equal(0, calls);
+    }
+
     // RunAsync returns here, with IsOutputIncomplete set.
     [Fact]
     public async Task A_success_is_not_returned_if_the_caller_missed_a_line()
@@ -510,29 +566,55 @@ public sealed class ProcessLinesTests
         Assert.True(wasTold);
     }
 
-    // What a caller registers with the token is not the run's to wait for.
+    // What a caller registers with the token is not the run's to wait for. A host can also treat an exception that nothing
+    // has looked at as a failure of its own.
     [Fact]
-    public async Task A_callback_of_the_token_that_throws_does_not_change_the_result()
+    public async Task A_callback_of_the_token_that_throws_does_not_change_the_result_or_reach_the_host()
     {
-        using var cancellation = new CancellationTokenSource();
-        var called = new TaskCompletionSource();
-        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"]) { GracePeriod = TimeSpan.Zero, StopTimeout = s_never };
-
-        await StoppedAsync(isTimeout: false, () => s_runner.RunForEachLineAsync(
-            command,
-            async (_, token) =>
+        var expected = new InvalidOperationException("From the callback.");
+        var hasReachedHost = false;
+        void Look(object? sender, UnobservedTaskExceptionEventArgs arguments) => hasReachedHost |= arguments.Exception.Flatten().InnerExceptions.Contains(expected);
+        TaskScheduler.UnobservedTaskException += Look;
+        try
+        {
+            await CancelAsync(expected);
+            // .NET reports the exception when it takes back the task. Something can still hold the task at first.
+            for (var attempt = 0; attempt < 5 && !hasReachedHost; attempt++)
             {
-                token.Register(() =>
-                {
-                    called.SetResult();
-                    throw new InvalidOperationException("From the callback.");
-                });
-                await cancellation.CancelAsync();
-                await Task.Delay(Timeout.Infinite, token);
-            },
-            cancellation.Token));
+                await Task.Delay(50, TestContext.Current.CancellationToken);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= Look;
+        }
 
-        await called.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        Assert.False(hasReachedHost);
+
+        static async Task CancelAsync(Exception exception)
+        {
+            using var cancellation = new CancellationTokenSource();
+            var called = new TaskCompletionSource();
+            var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"]) { GracePeriod = TimeSpan.Zero, StopTimeout = s_never };
+
+            await StoppedAsync(isTimeout: false, () => s_runner.RunForEachLineAsync(
+                command,
+                async (_, token) =>
+                {
+                    token.Register(() =>
+                    {
+                        called.SetResult();
+                        throw exception;
+                    });
+                    await cancellation.CancelAsync();
+                    await Task.Delay(Timeout.Infinite, token);
+                },
+                cancellation.Token));
+
+            await called.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        }
     }
 
     // The function can start work with the token and leave it to the caller to wait for, so that lines overlap.
@@ -595,7 +677,14 @@ public sealed class ProcessLinesTests
     {
         var lengths = new List<int>();
 
-        await RunAsync(TestProgram.Command($"no-line-end:{LineStream.MaxLineLength}", "out:", "out:short"), line => lengths.Add(line.Content.Length));
+        await InTimeOrExplainedAsync(() => $"{lengths.Count} calls.", s_runner.RunForEachLineAsync(
+            TestProgram.Command($"no-line-end:{LineStream.MaxLineLength}", "out:", "out:short"),
+            (line, _) =>
+            {
+                lengths.Add(line.Content.Length);
+                return ValueTask.CompletedTask;
+            },
+            TestContext.Current.CancellationToken));
 
         Assert.Equal([LineStream.MaxLineLength, 5], lengths);
     }
@@ -605,8 +694,8 @@ public sealed class ProcessLinesTests
     [InlineData(1, "exit:0")]
     // The line ends, and another follows.
     [InlineData(1, "out:", "out:short")]
-    // The line has no end, and the program goes on. So much is too long in any encoding.
-    [InlineData((3 * LineStream.MaxLineLength) + (1 << 16), "wait")]
+    // The line has no end, and the program goes on.
+    [InlineData(1, "wait")]
     public async Task A_longer_line_stops_the_program_and_is_not_passed_on(int excess, params string[] rest)
     {
         var lengths = new List<int>();
@@ -640,6 +729,33 @@ public sealed class ProcessLinesTests
 
         Assert.Equal(isPassedOn ? [length] : [], lengths);
         Assert.Equal(isPassedOn ? null : typeof(InvalidDataException), failure?.GetType());
+    }
+
+    // This encoding switches between two sets of characters, which takes three bytes each time.
+    [Fact]
+    public async Task The_limit_counts_characters_in_an_encoding_that_needs_many_bytes()
+    {
+        var text = string.Concat(Enumerable.Repeat("あA", 20_000));
+        var lines = new List<string>();
+        var command = new ProcessCommand(TestProgram.FullPath, ["input"])
+        {
+            Encoding = CodePagesEncodingProvider.Instance.GetEncoding(50220)!,
+            Input = text + "\n",
+        };
+        var capture = new LineStream(
+            command,
+            (line, _) =>
+            {
+                lines.Add(line.Content);
+                return ValueTask.CompletedTask;
+            },
+            CancellationToken.None,
+            maxLineLength: text.Length);
+
+        await ProcessRunner.RunAsync(command, capture, TestContext.Current.CancellationToken).InTime();
+
+        Assert.True(command.Encoding.GetByteCount(text) > 4 * text.Length);
+        Assert.Equal([text], lines);
     }
 
     [Fact]
@@ -695,6 +811,27 @@ public sealed class ProcessLinesTests
             return ValueTask.CompletedTask;
         },
         TestContext.Current.CancellationToken).InTime();
+
+    /// <summary>
+    /// Fails if a run does not end in time, as <see cref="TestProgram.InTime"/> does. It then waits for longer, to say whether
+    /// the run was stuck or only slow. These runs take thousands of reads, and a busy computer can hold up each of them.
+    /// </summary>
+    private static async Task InTimeOrExplainedAsync(Func<string> describe, Task<ProcessResult> run)
+    {
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            await run.InTime();
+        }
+        catch (TimeoutException)
+        {
+            var before = describe();
+            await ((Task)run).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            Assert.Fail(
+                $"The run took too long. At the limit: {before} After {watch.Elapsed.TotalSeconds:F0} seconds: {describe()} The run had ended: {run.IsCompleted}. "
+                + $"The thread pool has {ThreadPool.ThreadCount} threads and {ThreadPool.PendingWorkItemCount} waiting items.");
+        }
+    }
 
     private static async Task<ProcessResult> StoppedAsync(bool isTimeout, Func<Task<ProcessResult>> run) =>
         isTimeout

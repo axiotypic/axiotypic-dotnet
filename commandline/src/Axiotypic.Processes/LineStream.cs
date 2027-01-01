@@ -20,12 +20,6 @@ internal sealed class LineStream(
     /// <summary>The limit for every run. The documentation of <see cref="IProcessRunner.RunForEachLineAsync"/> names it.</summary>
     public const int MaxLineLength = 16 * 1024 * 1024;
 
-    // The size that .NET gives the readers of a process.
-    private const int BufferSize = 4096;
-
-    // UTF-8 and UTF-16 need fewer bytes for a character, and UTF-32 needs this many.
-    private const int MaxBytesPerCharacter = 4;
-
     // The streams take turns, so that no two calls to the caller overlap.
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _giveUp = new();
@@ -65,23 +59,9 @@ internal sealed class LineStream(
     {
         // The other stream could not be read, or the run is over.
         using var ending = cancellationToken.UnsafeRegister(static capture => ((LineStream)capture!).GiveUp(), this);
-        // This keeps a line that never ends from filling the memory. It counts bytes, so it cannot be exact.
-        var limited = new LimitedStream(reader.BaseStream, ((long)maxLineLength * MaxBytesPerCharacter) + BufferSize, () => TooLong(isError));
-        // Like the reader that it replaces, it can switch encodings at a byte order mark.
-        using var lines = new StreamReader(limited, command.Encoding, detectEncodingFromByteOrderMarks: true, BufferSize);
-        while (true)
+        using var lines = new LineReader(reader.BaseStream, command.Encoding, maxLineLength, () => TooLong(isError));
+        while (await lines.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } text)
         {
-            limited.Restart();
-            if (await lines.ReadLineAsync(cancellationToken).ConfigureAwait(false) is not { } text)
-            {
-                return;
-            }
-
-            if (text.Length > maxLineLength)
-            {
-                throw TooLong(isError);
-            }
-
             await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -105,18 +85,20 @@ internal sealed class LineStream(
             return false;
         }
 
+        var hasToken = false;
         try
         {
             _giveUp.Token.ThrowIfCancellationRequested();
             var passed = command.Redact is { } redact ? new ProcessOutputLine(redact(line.Content), line.StandardError) : line;
             // Removing a secret can take until after the run, when the caller expects no more calls.
             _giveUp.Token.ThrowIfCancellationRequested();
+            hasToken = true;
             await onLine(passed, _giveUp.Token).ConfigureAwait(false);
             return true;
         }
         catch (Exception exception)
         {
-            if (exception is OperationCanceledException canceled && IsAnswer(canceled))
+            if (exception is OperationCanceledException canceled && IsAnswer(canceled, hasToken))
             {
                 _givenUp = canceled;
             }
@@ -130,10 +112,12 @@ internal sealed class LineStream(
     /// <summary>Whether an exception is the answer to a request to stop, and not a failure of the caller's own.</summary>
     /// <remarks>
     /// Once the function has been told to give up, any token will do, because it can have combined the one that it got with
-    /// another. Before that, only the token of the run shows that the function stopped because of the run.
+    /// another. Before that, only the token of the run shows that the function stopped because of the run. What removes
+    /// secrets gets no token, so the exception must have one of these two.
     /// </remarks>
-    private bool IsAnswer(OperationCanceledException exception) =>
-        _giveUp.IsCancellationRequested || (cancellationToken.IsCancellationRequested && exception.CancellationToken == cancellationToken);
+    private bool IsAnswer(OperationCanceledException exception, bool hasToken) =>
+        (_giveUp.IsCancellationRequested && (hasToken || exception.CancellationToken == _giveUp.Token))
+        || (cancellationToken.IsCancellationRequested && exception.CancellationToken == cancellationToken);
 
     private async Task GiveUpAfterAsync(TimeSpan delay)
     {
@@ -144,59 +128,15 @@ internal sealed class LineStream(
     private void GiveUp()
     {
         _ = Interlocked.CompareExchange(ref _toldAt, Stopwatch.GetTimestamp(), 0);
-        // Nothing waits for what the caller registered with the token. It could block or throw.
-        _ = _giveUp.CancelAsync();
+        // Nothing waits for what the caller registered with the token. It could block.
+        _ = CancelAsync();
     }
+
+    /// <summary>Cancels the token at once, and ignores what the caller registered with it if that throws.</summary>
+    /// <remarks>An exception that nothing looked at would reach the host, through <see cref="TaskScheduler.UnobservedTaskException"/>.</remarks>
+    private async Task CancelAsync() => await _giveUp.CancelAsync().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
     private InvalidDataException TooLong(bool isError) => new(string.Create(
         CultureInfo.InvariantCulture,
         $"'{command.Program}' wrote a line of more than {maxLineLength} characters to its standard {(isError ? "error" : "output")}."));
-
-    /// <summary>Refuses to read on when too much has been read since the last line. It leaves the inner stream open.</summary>
-    private sealed class LimitedStream(Stream inner, long limit, Func<Exception> fail) : Stream
-    {
-        private long _count;
-
-        public override bool CanRead => true;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => false;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        /// <summary>Starts to count from zero, for the next line.</summary>
-        public void Restart() => _count = 0;
-
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            // Had these bytes held the end of the line, the reader would not ask for more.
-            if (_count > limit)
-            {
-                throw fail();
-            }
-
-            var count = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            _count += count;
-            return count;
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-        public override void Flush()
-        {
-        }
-
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
 }
