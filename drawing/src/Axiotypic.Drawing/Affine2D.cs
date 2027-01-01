@@ -13,6 +13,10 @@ namespace Axiotypic.Drawing;
 /// Start from <see cref="Identity"/> or a factory method. In C#, <c>default(Affine2D)</c> holds only zeros. It moves
 /// every point to the origin and has no inverse.
 /// </para>
+/// <para>
+/// <see cref="TransformPoint"/> moves a position, and <see cref="TransformVector"/> leaves out the move. The two
+/// <c>Transform</c> methods do the same and choose by the type of the argument.
+/// </para>
 /// </remarks>
 public readonly record struct Affine2D
 {
@@ -53,6 +57,14 @@ public readonly record struct Affine2D
     /// <summary>Gets the distance to move down.</summary>
     public double OffsetY { get; }
 
+    /// <summary>Gets whether this transform leaves everything in place.</summary>
+    /// <remarks>
+    /// The comparison is exact. A transform followed by its inverse can miss by a rounding error and give
+    /// <see langword="false"/>.
+    /// </remarks>
+    // A record prints its properties in order. Last, this one leaves the start of the text as it was.
+    public bool IsIdentity => this == Identity;
+
     /// <summary>Creates a transform that moves everything by the same distance.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A distance is not finite.</exception>
     public static Affine2D CreateTranslation(double x, double y)
@@ -74,6 +86,30 @@ public readonly record struct Affine2D
         return new(Finite.Argument(x), 0, 0, Finite.Argument(y), 0, 0);
     }
 
+    /// <summary>Creates a transform that scales about <paramref name="center"/> by one factor.</summary>
+    /// <remarks>
+    /// The center stays in place, apart from rounding. In C#, name the argument if you leave out its type, as in
+    /// <c>CreateScale(2, center: new(50, 20))</c>. Without the name, the compiler cannot tell a center from a second
+    /// factor.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is not finite.</exception>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
+    public static Affine2D CreateScale(double factor, PointD center)
+    {
+        return CreateScale(factor).About(center);
+    }
+
+    /// <summary>
+    /// Creates a transform that scales about <paramref name="center"/>. A negative factor mirrors.
+    /// </summary>
+    /// <remarks>The center stays in place, apart from rounding.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A factor is not finite.</exception>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
+    public static Affine2D CreateScale(double x, double y, PointD center)
+    {
+        return CreateScale(x, y).About(center);
+    }
+
     /// <summary>
     /// Creates a turn about the origin. A positive angle turns clockwise on the page, so 90 sends a vector that points
     /// right to one that points down.
@@ -85,6 +121,17 @@ public readonly record struct Affine2D
         // The remainder is exact. Dividing a very large angle first would round away part of a turn.
         var (sin, cos) = double.SinCosPi(Finite.Argument(degrees) % 360 / 180);
         return new(cos, sin, -sin, cos, 0, 0);
+    }
+
+    /// <summary>
+    /// Creates a turn about <paramref name="center"/>. A positive angle turns clockwise on the page.
+    /// </summary>
+    /// <remarks>The center stays in place, apart from rounding.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="degrees"/> is not finite.</exception>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
+    public static Affine2D CreateRotationDegrees(double degrees, PointD center)
+    {
+        return CreateRotationDegrees(degrees).About(center);
     }
 
     /// <summary>Creates a transform that applies this one first and then <paramref name="next"/>.</summary>
@@ -102,6 +149,10 @@ public readonly record struct Affine2D
     }
 
     /// <summary>Transforms a position.</summary>
+    /// <remarks>
+    /// In C#, the compiler cannot choose an overload for <c>Transform(new(1, 2))</c>. Call <see cref="TransformPoint"/>,
+    /// or name the type or the argument, as in <c>Transform(point: new(1, 2))</c>.
+    /// </remarks>
     /// <exception cref="OverflowException">A product or sum overflows.</exception>
     public PointD Transform(PointD point)
     {
@@ -111,12 +162,30 @@ public readonly record struct Affine2D
     }
 
     /// <summary>Transforms a displacement. Moving everything does not change it.</summary>
+    /// <remarks>
+    /// In C#, the compiler cannot choose an overload for <c>Transform(new(1, 2))</c>. Call <see cref="TransformVector"/>,
+    /// or name the type or the argument, as in <c>Transform(vector: new(1, 2))</c>.
+    /// </remarks>
     /// <exception cref="OverflowException">A product or sum overflows.</exception>
     public VectorD Transform(VectorD vector)
     {
         return new(
             Finite.Result((vector.X * M11) + (vector.Y * M21)),
             Finite.Result((vector.X * M12) + (vector.Y * M22)));
+    }
+
+    /// <summary>Transforms a position.</summary>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
+    public PointD TransformPoint(PointD point)
+    {
+        return Transform(point);
+    }
+
+    /// <summary>Transforms a displacement. Moving everything does not change it.</summary>
+    /// <exception cref="OverflowException">A product or sum overflows.</exception>
+    public VectorD TransformVector(VectorD vector)
+    {
+        return Transform(vector);
     }
 
     /// <summary>Finds the transform that undoes this one.</summary>
@@ -159,5 +228,19 @@ public readonly record struct Affine2D
 
         inverse = new(m11, m12, m21, m22, offsetX, offsetY);
         return true;
+    }
+
+    // Moves the center to the origin, applies this transform and moves the center back. Only for a transform with no
+    // offset. Subtracting the transformed center, and not multiplying by one minus an element, gives the same numbers
+    // as the three steps with Then.
+    private Affine2D About(PointD center)
+    {
+        return new(
+            M11,
+            M12,
+            M21,
+            M22,
+            Finite.Result(center.X - ((center.X * M11) + (center.Y * M21))),
+            Finite.Result(center.Y - ((center.X * M12) + (center.Y * M22))));
     }
 }

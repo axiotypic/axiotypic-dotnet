@@ -42,6 +42,15 @@ public class Affine2DTests
         AssertSame(Matrix3x2.CreateScale(2.5f), Affine2D.CreateScale(2.5), 0);
         AssertSame(Matrix3x2.CreateScale(2, -0.5f), Affine2D.CreateScale(2, -0.5), 0);
         AssertSame(Matrix3x2.CreateRotation(float.Pi / 6), Affine2D.CreateRotationDegrees(30), 1e-6);
+        AssertSame(Matrix3x2.CreateScale(2.5f, new Vector2(4, 8)), Affine2D.CreateScale(2.5, center: new(4, 8)), 0);
+        AssertSame(
+            Matrix3x2.CreateScale(2, -0.5f, new Vector2(4, 8)),
+            Affine2D.CreateScale(2, -0.5, new PointD(4, 8)),
+            0);
+        AssertSame(
+            Matrix3x2.CreateRotation(float.Pi / 6, new Vector2(4, 8)),
+            Affine2D.CreateRotationDegrees(30, new PointD(4, 8)),
+            1e-5);
 
         static void AssertSame(Matrix3x2 expected, Affine2D actual, double tolerance)
         {
@@ -70,6 +79,41 @@ public class Affine2DTests
         Assert.Equal(new(2, 0, 0, 2, 0, 0), scale(2));
         Assert.Equal(new(2, 0, 0, 5, 0, 0), stretch(2, 5));
         Assert.Equal(new(0, 1, -1, 0, 0, 0), turn(90));
+
+        Func<double, PointD, Affine2D> scaleAbout = Affine2D.CreateScale;
+        Func<double, double, PointD, Affine2D> stretchAbout = Affine2D.CreateScale;
+        Func<double, PointD, Affine2D> turnAbout = Affine2D.CreateRotationDegrees;
+        Assert.Equal(new(2, 0, 0, 2, -3, -4), scaleAbout(2, new(3, 4)));
+        Assert.Equal(new(2, 0, 0, 5, -3, -16), stretchAbout(2, 5, new(3, 4)));
+        Assert.Equal(new(0, 1, -1, 0, 7, 1), turnAbout(90, new(3, 4)));
+    }
+
+    [Fact]
+    public void ACenterCanBeNamedOrLeaveOutItsType()
+    {
+        Assert.Equal(new(2, 0, 0, 2, -3, -4), Affine2D.CreateScale(2, center: new(3, 4)));
+        Assert.Equal(new(2, 0, 0, 2, -3, -4), Affine2D.CreateScale(center: new(3, 4), factor: 2));
+        Assert.Equal(new(2, 0, 0, 5, -3, -16), Affine2D.CreateScale(2, 5, new(3, 4)));
+        Assert.Equal(new(0, 1, -1, 0, 7, 1), Affine2D.CreateRotationDegrees(90, new(3, 4)));
+
+        // The name also chooses between a zero factor and the origin.
+        Assert.Equal(new(2, 0, 0, 0, 0, 0), Affine2D.CreateScale(2, y: default));
+        Assert.Equal(new(2, 0, 0, 2, 0, 0), Affine2D.CreateScale(2, center: default));
+    }
+
+    [Fact]
+    public void PointsAndVectorsCanLeaveOutTheirType()
+    {
+        var move = Affine2D.CreateTranslation(10, 10);
+
+        PointD moved = move.TransformPoint(new(1, 2));
+        VectorD same = move.TransformVector(new(1, 2));
+        Assert.Equal(new PointD(11, 12), moved);
+        Assert.Equal(new VectorD(1, 2), same);
+        Assert.Equal(moved, move.Transform(point: new(1, 2)));
+        Assert.Equal(same, move.Transform(vector: new(1, 2)));
+        Assert.Equal(new VectorD(10, 10), moved.Subtract(start: new(1, 2)));
+        Assert.Equal(new PointD(10, 10), moved.Subtract(displacement: new(1, 2)));
     }
 
     [Fact]
@@ -98,6 +142,115 @@ public class Affine2DTests
         Assert.Equal(new PointD(1, 2), Affine2D.Identity.Transform(new PointD(1, 2)));
         Assert.Equal(transform, transform.Then(Affine2D.Identity));
         Assert.Equal(transform, Affine2D.Identity.Then(transform));
+    }
+
+    [Fact]
+    public void OnlyATransformThatChangesNothingIsTheIdentity()
+    {
+        Assert.True(Affine2D.Identity.IsIdentity);
+        Assert.True(new Affine2D(1, -0.0, -0.0, 1, -0.0, -0.0).IsIdentity);
+        Assert.True(Affine2D.CreateRotationDegrees(-360, new PointD(3, 4)).IsIdentity);
+        Assert.True(Affine2D.CreateScale(1, new PointD(0.1, 1e300)).IsIdentity);
+
+        Affine2D[] others =
+        [
+            default,
+            new(Math.BitIncrement(1), 0, 0, 1, 0, 0),
+            new(1, double.Epsilon, 0, 1, 0, 0),
+            new(1, 0, double.Epsilon, 1, 0, 0),
+            new(1, 0, 0, Math.BitDecrement(1), 0, 0),
+            new(1, 0, 0, 1, double.Epsilon, 0),
+            new(1, 0, 0, 1, 0, double.Epsilon),
+        ];
+        Assert.All(others, transform => Assert.False(transform.IsIdentity));
+    }
+
+    [Fact]
+    public void ACenterStaysInPlace()
+    {
+        PointD[] centers = [default, new(50, 20), new(-0.1, 300.7), new(12.3, -45.6)];
+
+        Assert.All(centers, center =>
+        {
+            Affine2D[] transforms =
+            [
+                Affine2D.CreateRotationDegrees(90, center),
+                Affine2D.CreateRotationDegrees(180, center),
+                Affine2D.CreateRotationDegrees(-90, center),
+                Affine2D.CreateRotationDegrees(33, center),
+                Affine2D.CreateScale(2.7, center),
+                Affine2D.CreateScale(0, center),
+                Affine2D.CreateScale(3.1, 0.2, center),
+                Affine2D.CreateScale(-1, 1, center),
+                Affine2D.CreateScale(-2.3, -0.7, center),
+            ];
+
+            Assert.All(
+                transforms,
+                transform => Assert.Equal(0, (transform.TransformPoint(center) - center).Length, 1e-12));
+        });
+    }
+
+    [Fact]
+    public void ACenterGivesTheSameNumbersAsMovingToTheOriginAndBack()
+    {
+        var numbers = new GeneratedNumbers(20270101);
+        for (var i = 0; i < 10_000; i++)
+        {
+            var center = new PointD(numbers.Next(-1000, 1000), numbers.Next(-1000, 1000));
+            var degrees = i % 4 == 0 ? 90 * (i % 7) : numbers.Next(-720, 720);
+            var (x, y) = (numbers.Next(-5, 5), numbers.Next(-5, 5));
+
+            Assert.Equal(About(Affine2D.CreateRotationDegrees(degrees)), Affine2D.CreateRotationDegrees(degrees, center));
+            Assert.Equal(About(Affine2D.CreateScale(x)), Affine2D.CreateScale(x, center));
+            Assert.Equal(About(Affine2D.CreateScale(x, y)), Affine2D.CreateScale(x, y, center));
+
+            Affine2D About(Affine2D transform)
+            {
+                return Affine2D.CreateTranslation(-center.X, -center.Y)
+                    .Then(transform)
+                    .Then(Affine2D.CreateTranslation(center.X, center.Y));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 13, 20)]
+    [InlineData(90, 10, 23)]
+    [InlineData(180, 7, 20)]
+    [InlineData(270, 10, 17)]
+    [InlineData(-90, 10, 17)]
+    [InlineData(450, 10, 23)]
+    public void QuarterTurnsAboutACenterRunClockwise(double degrees, double x, double y)
+    {
+        var turn = Affine2D.CreateRotationDegrees(degrees, new PointD(10, 20));
+
+        Assert.Equal(new PointD(x, y), turn.TransformPoint(new PointD(13, 20)));
+    }
+
+    [Fact]
+    public void ScalingAboutACenterCanDifferByDirectionAndMirror()
+    {
+        var center = new PointD(10, 20);
+        var point = new PointD(13, 21);
+
+        Assert.Equal(new PointD(16, 22), Affine2D.CreateScale(2, center).TransformPoint(point));
+        Assert.Equal(new PointD(16, 25), Affine2D.CreateScale(2, 5, center).TransformPoint(point));
+        Assert.Equal(new PointD(7, 21), Affine2D.CreateScale(-1, 1, center).TransformPoint(point));
+        Assert.Equal(new VectorD(-3, 1), Affine2D.CreateScale(-1, 1, center).TransformVector(point - center));
+    }
+
+    [Fact]
+    public void ScalingByZeroSendsEverythingToTheCenter()
+    {
+        var center = new PointD(10, 20);
+        var flat = Affine2D.CreateScale(0, center);
+
+        Assert.Equal(center, flat.TransformPoint(new PointD(-7, 1e300)));
+        Assert.Equal(default, flat.TransformVector(new VectorD(-7, 1e300)));
+        Assert.False(flat.TryInvert(out _));
+        Assert.Equal(default, default(Affine2D).TransformPoint(center));
+        Assert.Equal(default, default(Affine2D).TransformVector(new VectorD(10, 20)));
     }
 
     [Fact]
@@ -282,6 +435,10 @@ public class Affine2DTests
             ("x", () => _ = Affine2D.CreateScale(bad, 1)),
             ("y", () => _ = Affine2D.CreateScale(1, bad)),
             ("degrees", () => _ = Affine2D.CreateRotationDegrees(bad)),
+            ("factor", () => _ = Affine2D.CreateScale(bad, center: new(1, 2))),
+            ("x", () => _ = Affine2D.CreateScale(bad, 1, new PointD(1, 2))),
+            ("y", () => _ = Affine2D.CreateScale(1, bad, new PointD(1, 2))),
+            ("degrees", () => _ = Affine2D.CreateRotationDegrees(bad, new PointD(1, 2))),
         ];
 
         Assert.All(cases, test => Assert.Throws<ArgumentOutOfRangeException>(test.Name, test.Create));
@@ -295,5 +452,11 @@ public class Affine2DTests
         _ = Assert.Throws<OverflowException>(() => scale.Then(scale));
         _ = Assert.Throws<OverflowException>(() => scale.Transform(new PointD(1e200, 0)));
         _ = Assert.Throws<OverflowException>(() => scale.Transform(new VectorD(0, 1e200)));
+        _ = Assert.Throws<OverflowException>(() => scale.TransformPoint(new PointD(1e200, 0)));
+        _ = Assert.Throws<OverflowException>(() => scale.TransformVector(new VectorD(0, 1e200)));
+        _ = Assert.Throws<OverflowException>(() => Affine2D.CreateScale(1e200, new PointD(1e200, 0)));
+        _ = Assert.Throws<OverflowException>(() => Affine2D.CreateScale(1, 1e200, new PointD(0, 1e200)));
+        _ = Assert.Throws<OverflowException>(
+            () => Affine2D.CreateRotationDegrees(45, new PointD(double.MaxValue, double.MaxValue)));
     }
 }

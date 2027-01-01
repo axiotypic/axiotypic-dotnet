@@ -45,6 +45,65 @@ let place = Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
+### Turn or scale about a center
+
+Without a center, a turn or a scale keeps the origin in place. Give a center to keep another point in place.
+
+```csharp
+var center = new PointD(50, 20);
+var turn = Affine2D.CreateRotationDegrees(90, center);
+var twice = Affine2D.CreateScale(2, center);
+var mirror = Affine2D.CreateScale(-1, 1, center); // swaps left and right
+
+var below = turn.TransformPoint(new(60, 20));     // (50, 30)
+var farther = twice.TransformPoint(new(60, 20));  // (70, 20)
+var opposite = mirror.TransformPoint(new(60, 20)); // (40, 20)
+```
+
+```fsharp
+let center = PointD(50., 20.)
+let turn = Affine2D.CreateRotationDegrees(90., center)
+let twice = Affine2D.CreateScale(2., center)
+let mirror = Affine2D.CreateScale(-1., 1., center) // swaps left and right
+
+let below = turn.TransformPoint(PointD(60., 20.)) // (50, 30)
+let farther = twice.TransformPoint(PointD(60., 20.)) // (70, 20)
+let opposite = mirror.TransformPoint(PointD(60., 20.)) // (40, 20)
+```
+
+### Transform a point or a vector
+
+A translation moves a point and leaves a vector unchanged. `TransformPoint` and `TransformVector` say which you mean.
+`Transform` takes either one.
+
+```csharp
+var shift = Affine2D.CreateTranslation(10, 10);
+var moved = shift.TransformPoint(new(1, 2));  // (11, 12)
+var same = shift.TransformVector(new(1, 2));  // (1, 2)
+var step = moved.Subtract(start: new(1, 2));  // (10, 10)
+```
+
+```fsharp
+let shift = Affine2D.CreateTranslation(10., 10.)
+let moved = shift.TransformPoint(PointD(1., 2.)) // (11, 12)
+let same = shift.TransformVector(VectorD(1., 2.)) // (1, 2)
+let step = moved.Subtract(start = PointD(1., 2.)) // (10, 10)
+```
+
+In C#, the compiler cannot tell whether a bare `new(1, 2)` is a point or a vector in a call to `Transform` or
+`PointD.Subtract`, even if you declare the type of the result. It reports CS0121. Write the type, as in
+`new PointD(1, 2)`, or name the argument:
+
+| Method | For a point | For a vector |
+| --- | --- | --- |
+| `Affine2D.Transform` | `point: new(1, 2)` | `vector: new(1, 2)` |
+| `PointD.Subtract` | `start: new(1, 2)` | `displacement: new(1, 2)` |
+
+The second argument of `Affine2D.CreateScale` can be a factor or a center, so name a center that leaves out its type:
+`CreateScale(2, center: new(1, 2))`.
+
+### Update calls from version 0.27.0
+
 Up to version 0.27.0, the methods that create a transform had other names. Update all Axiotypic packages to the same
 version, even if your code never calls these methods. Some of the other packages call the old names in version 0.27.0, so
 they fail with a newer version of this one. Then rename each call in C# and F#, and rebuild your code. The arguments and
