@@ -30,8 +30,9 @@ public sealed class SamplingFinding
 
     /// <summary>Gets a suggested next step.</summary>
     /// <remarks>
-    /// The text depends on the diagnostic, and on whether its value is undefined. It does not look at the model, so it can name a
-    /// change that does not apply. For divergences and depth limit hits, a change to the model comes before a change to a setting.
+    /// The text depends on the diagnostic, on whether its value is undefined and, for R-hat, on whether there is only one chain.
+    /// It does not look at the model, so it can name a change that does not apply. For divergences and depth limit hits, a change
+    /// to the model comes before a change to a setting.
     /// </remarks>
     public string Advice => Diagnostic switch
     {
@@ -44,6 +45,8 @@ public sealed class SamplingFinding
         SamplingDiagnostic.Ebfmi when double.IsNaN(Value) => "Check whether the energy changes between draws.",
         SamplingDiagnostic.Ebfmi => "Try group effects in noncentered form, or lighter tails for a prior such as the Cauchy.",
         _ when double.IsNaN(Value) => "Check for constant or non-finite draws and chains that do not move.",
+        SamplingDiagnostic.RankNormalizedRHat when HasOneChain =>
+            "Run longer, with at least two chains. If R-hat stays high, compare the chains and their starting points.",
         SamplingDiagnostic.RankNormalizedRHat => "Run longer first. If R-hat stays high, compare the chains and their starting points.",
         _ => "Run longer. If ESS stays low and the model has group effects, try their other form.",
     };
@@ -52,12 +55,13 @@ public sealed class SamplingFinding
     /// <remarks>
     /// The text rounds the value: three decimals for R-hat, two for E-BFMI, and a whole number for ESS and counts. If that would
     /// hide which side of the limit the value is on, the text shows more digits. <see cref="Value"/> holds them all.
+    /// An R-hat that compares only the two halves of one chain is called a one-chain rank R-hat.
     /// </remarks>
     public override string ToString()
     {
         var subject = Quantity is null ? string.Create(CultureInfo.InvariantCulture, $"Chain {Chain}") : PlanText.Escape(Quantity.Name);
         var value = double.IsNaN(Value) ? "undefined" : Value.ToString(ValueFormat(), CultureInfo.InvariantCulture);
-        return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
+        return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Label} {value} ({Bound} {Limit}). {Advice}");
     }
 
     /// <summary>The same words as <see cref="ToString"/>, with the name as it is, because a writer escapes it.</summary>
@@ -65,8 +69,12 @@ public sealed class SamplingFinding
     {
         var subject = Quantity is null ? options.Text($"Chain {Chain}") : Quantity.Name;
         var value = double.IsNaN(Value) ? "undefined" : ContentNumbers.Show(Value, ValueFormat(), options);
-        return subject + options.Text($": {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
+        return subject + options.Text($": {Label} {value} ({Bound} {Limit}). {Advice}");
     }
+
+    private string Label => Diagnostic == SamplingDiagnostic.RankNormalizedRHat && HasOneChain ? $"one-chain {Name(Diagnostic)}" : Name(Diagnostic);
+
+    private bool HasOneChain => Quantity?.Variable.Chains == 1;
 
     private string Bound => HasMaximum ? "maximum" : "minimum";
 

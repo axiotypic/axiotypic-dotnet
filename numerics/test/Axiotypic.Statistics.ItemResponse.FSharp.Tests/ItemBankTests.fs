@@ -95,6 +95,54 @@ let ``the items of a fit can be checked`` () =
     Assert.Equal<string>([ "think: a gap of 0.066, with a p-value of 2.5E-05" ], doubtful)
 
 [<Fact>]
+let ``the pairs of items of a fit can be checked`` () =
+    let rows = bank.Simulate(people = 1_000, seed = 42UL).ToDataFrame()
+    let asked = rows.Column<string> "item"
+    let ticks = rows.Column<int> "answer" |> Array.ofSeq
+
+    // One parent in four gives "dog" the answer to the word before it.
+    let copied =
+        ticks
+        |> Array.mapi (fun row tick ->
+            if asked[row] = "dog" && row / words.Length % 4 = 0 then ticks[row - 1] else tick)
+
+    let lists = ItemResponses.Create(rows.Column<string> "person", asked, Series.Create copied)
+    let fit = ItemResponseModel.Fit(lists, ItemModel.TwoParameter).GetFitOrThrow()
+
+    let alike =
+        [
+            for pair in fit.CheckPairs lists do
+                if pair.PValue < 0.001 then string pair
+        ]
+
+    Assert.Equal<string>(
+        [
+            "ball and dog: an extra correlation of 0.24, with a p-value of 1.1E-09"
+            "ball and milk: an extra correlation of -0.12, with a p-value of 0.00065"
+        ],
+        alike
+    )
+
+[<Fact>]
+let ``the shape of ability can be checked`` () =
+    let twoAges = AbilityPrior.Mixture([| 0.3; 0.7 |], [| 1.4; -0.6 |], [| 0.4; 0.4 |])
+
+    let getWrongCurves (answers: ItemResponses) =
+        let fit = ItemResponseModel.Fit(answers, ItemModel.TwoParameter).GetFitOrThrow()
+
+        [
+            for check in fit.CheckAbility answers do
+                if check.PValue < 0.05 then string check
+        ]
+
+    Assert.Empty(getWrongCurves (bank.Simulate(people = 1_000, seed = 42UL)))
+
+    Assert.Equal<string>(
+        [ "everyone: a gap of 0.128, with a p-value of 8.9E-06" ],
+        getWrongCurves (bank.WithPrior(twoAges).Simulate(people = 1_000, seed = 42UL))
+    )
+
+[<Fact>]
 let ``a bank can be saved to a file and loaded`` () =
     let save (path: string) (bank: ItemBank) =
         use file = File.Create path

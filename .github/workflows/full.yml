@@ -24,12 +24,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The same five builds as ci.yml, but each one runs the analyzers, every test and the F# scripts. The job is not
-  # called build, because the rules for main require checks with the names that ci.yml gives.
+  # The Bayesian tests take about two fifths of the time of all the tests, so they run on runners of their own. Every
+  # other test project, including a new one, is in the second part.
+  parts:
+    name: Split the tests
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    outputs:
+      bayesian: ${{ steps.split.outputs.bayesian }}
+      other: ${{ steps.split.outputs.other }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Each part is a solution filter, as build.yml expects. grep fails if a part is empty.
+      - name: Split the test projects
+        id: split
+        shell: bash
+        run: |
+          tests=$(dotnet sln Axiotypic.slnx list | grep -E '\.Tests\.(cs|fs)proj$')
+          bayesian=$(grep '^bayesian/' <<< "$tests")
+          other=$(grep -v '^bayesian/' <<< "$tests")
+          for part in bayesian other; do
+            filter=$(jq -Rnc '{solution: {path: "../Axiotypic.slnx", projects: [inputs]}}' <<< "${!part}")
+            echo "$part=$filter" | tee -a "$GITHUB_OUTPUT"
+          done
+
+  # The same five builds as ci.yml, but together the two parts run every test, and the second runs the F# scripts. As in
+  # ci.yml, only Ubuntu Arm64 runs the analyzers, because they give the same result on every runner. Both parts do so
+  # there, because a build analyzes only the sample programs whose tests it runs. The job is not called build, because
+  # the rules for main require checks with the names that ci.yml gives.
   solution:
+    needs: parts
     strategy:
       fail-fast: false
       matrix:
+        part: [bayesian, other]
         runner:
           - ubuntu-26.04
           - ubuntu-26.04-arm
@@ -37,12 +72,22 @@ jobs:
           - windows-11-vs2026-arm
         hardware-intrinsics: [true]
         include:
-          - runner: ubuntu-26.04-arm
+          - part: bayesian
+            runner: ubuntu-26.04-arm
+            hardware-intrinsics: false
+          - part: other
+            runner: ubuntu-26.04-arm
             hardware-intrinsics: false
     uses: ./.github/workflows/build.yml
     with:
+      # Every test takes longer than the builds of a pull request, and no merge queue waits for them.
+      timeout-minutes: 90
       runner: ${{ matrix.runner }}
       hardware-intrinsics: ${{ matrix.hardware-intrinsics }}
+      tests: ${{ needs.parts.outputs[matrix.part] }}
+      build-tests-only: ${{ matrix.part == 'bayesian' }}
+      analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' && matrix.hardware-intrinsics }}
+      fsharp-scripts: ${{ matrix.part == 'other' }}
 
   # A change to full.yml already selects every sample in CI and every family in Packages.
   samples:

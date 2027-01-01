@@ -13,6 +13,11 @@ A warning about the log density is worth having if it finds bad fits that pass t
 good fits that pass today. So only fits that **pass every present check** matter here. If a fit fails already, one more
 warning changes nothing.
 
+**"Today" is version 0.27.** In that version a fit with one chain could pass. Later versions
+[never pass one](../../bayesian/Convergence.md#explore-with-one-chain), so a new warning cannot stop it from passing. One
+of the 43 sound cases below has one chain. It still counts. The warning would show in its findings, and we chose the
+numbers in this plan with it. The report says that it uses the rule of version 0.27.
+
 ## The fits
 
 [Study.cs](Study.cs) fits each of the 71 cases in [Cases.cs](Cases.cs) to 100 datasets of its own. The first case gets

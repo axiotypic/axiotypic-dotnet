@@ -14,7 +14,11 @@ internal abstract record PictureCommand
     }
 
     /// <summary>Paints the inside of a path.</summary>
-    internal sealed record Fill(Path2D Path, Rgba32 Color) : PictureCommand;
+    internal sealed record Fill(Path2D Path, Rgba32 Color) : PictureCommand
+    {
+        /// <summary>Gets the item number of each contour, or an empty array if they have none.</summary>
+        public ImmutableArray<int> Items { get; init; } = [];
+    }
 
     /// <summary>Draws along a path.</summary>
     internal sealed record Stroke(Path2D Path, Pen Pen) : PictureCommand;
@@ -27,14 +31,22 @@ internal abstract record PictureCommand
     /// <param name="FillColor">The fill, or no value where it would paint nothing.</param>
     /// <param name="Outline">The outline, or <see langword="null"/> where it would paint nothing.</param>
     internal sealed record Symbols(Path2D Symbol, ImmutableArray<PointD> Positions, Rgba32? FillColor, Pen? Outline)
-        : PictureCommand;
+        : PictureCommand
+    {
+        /// <summary>Gets the item number of each position, or an empty array if they have none.</summary>
+        public ImmutableArray<int> Items { get; init; } = [];
+    }
 
     /// <summary>Replays another picture through a transform.</summary>
     /// <param name="Picture">The picture to replay.</param>
     /// <param name="Transform">The transform from that picture to this one. It has an inverse.</param>
     /// <param name="Clip">A rectangle in the coordinates of that picture. Nothing shows outside it.</param>
     /// <param name="Text">The text that the picture shows as outlines, or <see langword="null"/> for any other.</param>
-    internal sealed record Nested(Picture Picture, Affine2D Transform, RectD? Clip, string? Text = null) : PictureCommand;
+    internal sealed record Nested(Picture Picture, Affine2D Transform, RectD? Clip, string? Text = null) : PictureCommand
+    {
+        /// <summary>Gets the item number of the whole picture, or no value if it has none.</summary>
+        public int? Item { get; init; }
+    }
 
     /// <summary>Shows a PNG image that already holds the pixels of some marks.</summary>
     /// <remarks>

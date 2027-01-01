@@ -107,9 +107,8 @@ public sealed class BatchStudiesTests
 
         var options = new NutsOptions(study.AnalysisSeed) { Warmup = 500, MaxDegreeOfParallelism = 1 };
         var fit = model.Sample(options, cancellationToken: token);
-        return fit.CheckSampling().Passed
-            ? fit["gain"].Probability(value => value > 0)
-            : throw new InvalidOperationException("The fit did not pass its checks.");
+        fit.CheckSampling().ThrowIfFailed();
+        return fit["gain"].Probability(value => value > 0);
     }
 
     // The Beta(2, 2) prior of each process becomes Beta(2 + passes, 2 + failures).

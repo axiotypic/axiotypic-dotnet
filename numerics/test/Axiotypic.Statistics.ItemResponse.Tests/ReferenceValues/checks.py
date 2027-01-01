@@ -23,7 +23,7 @@ from shape import fit
 HERE = Path(__file__).parent
 BOUNDS = [-14, -1.5, -0.5, 0.5, 1.5, 14]
 STEP = 1e-30
-MOST = 8
+MOST = 12
 
 # Integrate between the bounds one range at a time, so that each sum over a range is as exact as the whole.
 POINTS, SIZES = np.polynomial.legendre.leggauss(120)

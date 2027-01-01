@@ -203,7 +203,7 @@ interval that a .NET summary shows. The differences come from the methods:
 | Rank R-hat, odd chains | Measures distances from the median of all draws | Leaves out the middle draw of each chain first |
 | Rank R-hat, ties | The two draws nearest the median are equally far from it, and share a rank | Rounding can give them different ranks |
 | Sample size for the mean, short chains | Adds pairs up to the first one that is not positive | Also stops a few lags before the end |
-| R-hat of a single chain | Compares its two halves | NaN |
+| R-hat of a single chain | Compares its two halves. `CheckSampling()` does not pass. | NaN |
 | A quantity that never changes | The sample sizes are NaN | The sample sizes are the number of draws |
 
 [`test_diagnostics.py`](tests/test_diagnostics.py) applies the .NET rules to the same draws and gets the .NET results, to

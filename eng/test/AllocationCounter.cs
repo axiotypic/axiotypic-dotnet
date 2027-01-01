@@ -8,7 +8,9 @@ internal static class AllocationCounter
 {
     /// <summary>
     /// Returns <see cref="GC.GetAllocatedBytesForCurrentThread"/> at a point from which a garbage collection cannot
-    /// change it. Subtract the result from a later call to that method on the same thread.
+    /// change it. Subtract the result from a later call to that method on the same thread. If another test in the
+    /// project unloads an assembly, and the code uses a cache that the remarks name, use
+    /// <see cref="Allocated(Func{object})"/> instead.
     /// </summary>
     /// <remarks>
     /// The runtime gives each thread a block of about 8 KB to allocate from. It counts the whole block, and the method
@@ -18,6 +20,12 @@ internal static class AllocationCounter
     /// away and does correct the count. The thread then has no block to lose until it allocates again.
     /// .NET 11.0.1 has this fault. https://github.com/dotnet/runtime/pull/134855 corrects it in a later runtime. Once the
     /// oldest runtime that the tests use has that change, the collection here is no longer needed.
+    /// <para>
+    /// This cannot prevent a second cause. The runtime keeps one cache for type casts and one for calls to generic
+    /// virtual methods, such as those of a frozen dictionary's alternate lookup. Unloading an assembly drops both
+    /// (GCLoaderAllocators in the runtime). The next call that needs one allocates it again on its own thread, which
+    /// can take more than 100 KB.
+    /// </para>
     /// </remarks>
     public static long Start()
     {
@@ -27,7 +35,9 @@ internal static class AllocationCounter
 
     /// <summary>
     /// Returns the bytes that <paramref name="call"/> allocates on this thread, as the median of nine counts. Use it
-    /// for code that rents arrays from the shared pool, where one count can be wrong.
+    /// for code that rents arrays from the shared pool. Use it too for code that uses a runtime cache which another
+    /// test in the project can clear by unloading an assembly. One count can then be wrong. The median hides an
+    /// allocation that only the first call makes, so keep <see cref="Start"/> for other code.
     /// </summary>
     /// <remarks>
     /// A parallel test can take an array that the code left in the pool, and the pool can drop one after a full

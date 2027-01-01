@@ -10,6 +10,8 @@ namespace Axiotypic.Collections.Generic;
 /// An ordered sequence of values with lookup by key. Equality compares values in insertion order and ignores keys.
 /// </summary>
 /// <remarks>
+/// Enumeration, <see cref="CopyTo"/>, <see cref="Keys"/> and JSON follow the order in which the items were added.
+/// A copy keeps the order of its source.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
@@ -22,9 +24,9 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
       IEquatable<ReadOnlyKeyedValueCollection<TKey, TValue>>
     where TKey : notnull
 {
-    // Dictionary<TKey, TValue> enumerates in insertion order until an entry is removed. Nothing here removes a single
-    // entry, so its values are also the sequence.
-    private readonly Dictionary<TKey, TValue> _dictionary;
+    // The values are also the sequence, so the order of the entries must be part of the type's contract. That of
+    // Dictionary<TKey, TValue> is unspecified.
+    private readonly OrderedDictionary<TKey, TValue> _dictionary;
 
     // Null if the keys come from GetKeyForItem.
     private readonly Func<TValue, TKey>? _keySelector;
@@ -67,7 +69,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         }
         else
         {
-            _dictionary = list.ToDictionary(GetKeyForItem);
+            _dictionary = CreateIndex(list, GetKeyForItem);
         }
     }
 
@@ -130,18 +132,37 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(keySelector);
         _keySelector = keySelector;
-        _dictionary = items.ToDictionary(item => keySelector(item)
+        _dictionary = CreateIndex(items, item => keySelector(item)
             ?? throw new ArgumentNullException(nameof(keySelector), "The key selector returned null."));
     }
 
+    private static OrderedDictionary<TKey, TValue> CreateIndex(IEnumerable<TValue> items, Func<TValue, TKey> keySelector)
+    {
+        var index = new OrderedDictionary<TKey, TValue>(items.TryGetNonEnumeratedCount(out var count) ? count : 0);
+        foreach (var item in items)
+        {
+            index.Add(keySelector(item), item);
+        }
+
+        return index;
+    }
+
     // A derived key selector can depend on fields initialized by its parameterless constructor.
-    internal static TCollection FromItems<TCollection>(IEnumerable<TValue> items)
+    // Only the JSON converter calls this, and it decides which exception reports the index of an item with a repeated
+    // key. An exception from the selector passes through.
+    internal static TCollection FromItems<TCollection>(IEnumerable<TValue> items, Func<IEnumerable<TValue>, int, Exception> repeatedKey)
         where TCollection : ReadOnlyKeyedValueCollection<TKey, TValue>, new()
     {
         var collection = new TCollection();
+        var index = 0;
         foreach (var item in items)
         {
-            collection._dictionary.Add(collection.KeyOf(item), item);
+            if (!collection._dictionary.TryAdd(collection.KeyOf(item), item))
+            {
+                throw repeatedKey(items, index);
+            }
+
+            index++;
         }
 
         return collection;
@@ -156,7 +177,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     public TValue this[TKey key] => _dictionary[key];
 
     /// <summary>
-    /// Gets a read-only collection of the keys for items in this collection.
+    /// Gets a read-only collection of the keys, in the order of their items.
     /// </summary>
     public IReadOnlyCollection<TKey> Keys => field ??= new DictionaryView<TKey>(_dictionary.Keys);
 
@@ -309,7 +330,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     }
 
     /// <summary>
-    /// Creates a mutable copy of the dictionary.
+    /// Creates a mutable copy of the dictionary. The order of its entries is unspecified.
     /// </summary>
     public Dictionary<TKey, TValue> ToDictionary()
     {

@@ -169,6 +169,16 @@ To change the format, change the class:
 - **`WriteLine` ends a line, and the lines form one paragraph.** `EndParagraph()` ends it, and so do `WriteLine()` on an
   empty line and a heading, a table or any other block. A reader may not see the text before then.
   [Show a paragraph before a long calculation](#show-a-paragraph-before-a-long-calculation) says when.
+- **Text can be a string, a character, an array of characters or a span,** such as a part of an array from `AsSpan`.
+  All of them give the same result, and the writer copies the text before the call returns. You can write text in pieces
+  of any size. A `\r\n` ends one line, even if its two characters are in different calls.
+- **A character can also be a value,** which a [formatter](#describe-a-type-that-you-do-not-own) can describe. An array
+  of characters as a value shows only the name of its type, unless it has a formatter. There are two ways to write a
+  value:
+  - **Inside `$"..."`, it stays on the line,** and a line feed shows as `\n`. Use `Write` or `WriteLine` in C#, and
+    `WriteFormat` or `WriteLineFormat` in F#. With `Write $"..."`, F# makes a string first, so a line feed ends the line.
+  - **Cast to `object`, or passed to `box` in F#,** it joins the line if it has no formatter. Content from a formatter
+    starts on its own, as a new paragraph or block.
 - **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
 - **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
   except `ConsoleContentWriter`, because a string has no terminal.
