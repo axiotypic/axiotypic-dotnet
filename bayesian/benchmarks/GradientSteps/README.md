@@ -12,15 +12,15 @@ Times are in microseconds for one density and its gradient on one thread. They c
 
 | Model | Parameters | Rows | Before | After | Times as fast | Lowest and highest of five pairs |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `linear` | 1,006 | 4,000 | 40.8 | 24.9 | 1.64 | 1.57 to 1.70 |
-| `linear` | 5,006 | 20,000 | 195.3 | 116.1 | 1.68 | 1.66 to 1.77 |
-| `linear` | 15,006 | 60,000 | 637.5 | 378.6 | 1.68 | 1.65 to 1.71 |
-| `items` | 1,000 | 9,400 | 140.0 | 127.9 | 1.10 | 1.08 to 1.12 |
-| `items` | 5,000 | 49,400 | 876.9 | 790.6 | 1.11 | 1.10 to 1.14 |
-| `items` | 15,000 | 149,400 | 2,700 | 2,466 | 1.09 | 1.09 to 1.10 |
-| `growth` | 970 | 1,500 | 366 | 355 | 1.03 | 1.03 to 1.05 |
-| `growth` | 4,990 | 7,800 | 2,002 | 1,957 | 1.02 | 1.00 to 1.03 |
-| `growth` | 15,084 | 23,700 | 6,164 | 6,002 | 1.03 | 1.02 to 1.03 |
+| `linear` | 1,006 | 4,000 | 40.7 | 25.2 | 1.61 | 1.60 to 1.64 |
+| `linear` | 5,006 | 20,000 | 194.1 | 116.0 | 1.67 | 1.65 to 1.69 |
+| `linear` | 15,006 | 60,000 | 642.2 | 380.0 | 1.69 | 1.67 to 1.71 |
+| `items` | 1,000 | 9,400 | 139.2 | 131.3 | 1.06 | 1.06 to 1.11 |
+| `items` | 5,000 | 49,400 | 875.8 | 795.0 | 1.10 | 1.09 to 1.12 |
+| `items` | 15,000 | 149,400 | 2,721 | 2,454 | 1.11 | 1.09 to 1.11 |
+| `growth` | 970 | 1,500 | 364 | 352 | 1.03 | 1.00 to 1.05 |
+| `growth` | 4,990 | 7,800 | 2,002 | 1,964 | 1.02 | 1.02 to 1.04 |
+| `growth` | 15,084 | 23,700 | 6,124 | 6,020 | 1.02 | 1.01 to 1.04 |
 
 The issue asked for `linear` to be at least 1.25 times as fast at each size, and for no other model to take more than 5%
 longer. Both hold. `items` and `growth` gain less because their likelihoods take most of the time.
@@ -48,15 +48,15 @@ version. Each time is the median of nine runs of `time`, in microseconds, with t
 
 | Version | 4,000 rows | 20,000 rows | 60,000 rows | Times as fast |
 | --- | ---: | ---: | ---: | --- |
-| Before | 39.9 | 192.7 | 612.5 | |
-| A alone: one step for a sum by row | 29.1 | 155.9 | 497.2 | 1.37, 1.24, 1.23 |
-| B alone: write the first derivative instead of clearing | 40.2 | 180.0 | 562.7 | 0.99, 1.07, 1.09 |
-| C alone: clear and add only the range that a part uses | 40.3 | 175.6 | 558.6 | 0.99, 1.10, 1.10 |
-| D alone: add shared derivatives several rows at a time | 36.0 | 173.3 | 557.6 | 1.11, 1.11, 1.10 |
-| Final without A | 36.6 | 160.4 | 508.2 | 1.09, 1.20, 1.21 |
-| Final without C | 25.1 | 132.9 | 433.6 | 1.59, 1.45, 1.41 |
-| Final without D | 29.4 | 139.3 | 432.7 | 1.36, 1.38, 1.42 |
-| **Final: A, C and D** | 25.1 | 115.8 | 381.2 | 1.59, 1.66, 1.61 |
+| Before | 40.2 | 194.0 | 614.2 | |
+| A alone: one step for a sum by row | 29.2 | 158.3 | 498.3 | 1.38, 1.23, 1.23 |
+| B alone: write the first derivative instead of clearing | 40.5 | 181.7 | 565.8 | 0.99, 1.07, 1.09 |
+| C alone: clear and add only the range that a part uses | 40.3 | 176.4 | 558.4 | 1.00, 1.10, 1.10 |
+| D alone: add shared derivatives several rows at a time | 36.3 | 175.3 | 561.6 | 1.11, 1.11, 1.09 |
+| Final without A | 37.4 | 162.2 | 516.7 | 1.07, 1.20, 1.19 |
+| Final without C | 25.5 | 134.8 | 434.8 | 1.58, 1.44, 1.41 |
+| Final without D | 29.1 | 138.8 | 439.4 | 1.38, 1.40, 1.40 |
+| **Final: A, C and D** | 25.6 | 116.4 | 380.6 | 1.57, 1.67, 1.61 |
 
 - **A, C and D stay.** Leaving out A or D costs time at every size. Leaving out C costs time from 20,000 rows. The model
   with 4,000 rows does not use blocks, so C cannot change it.
@@ -93,9 +93,9 @@ in turn. None of them takes longer by more than 5%.
 
 | Model | Before (µs) | After (µs) | Times as fast |
 | --- | ---: | ---: | ---: |
-| `Logistic` | 16.3 | 15.7 | 1.04 |
-| `Groups` | 18.8 | 17.6 | 1.07 |
-| `Counts` | 68.8 | 67.9 | 1.01 |
+| `Logistic` | 16.5 | 15.9 | 1.04 |
+| `Groups` | 18.8 | 17.9 | 1.05 |
+| `Counts` | 69.1 | 68.9 | 1.00 |
 
 ## The values
 
@@ -110,24 +110,26 @@ A and C change no bit. A separate check compared 3,000 random models at four pos
 four. With D left out, every density and every derivative had the same bits as before. The repository does not hold the
 code for that check.
 
-D changes two things at the edges:
+With D, another 2,000 random models gave the same bits of the density. Each position was accepted or refused as before.
+D has these effects:
 
-- **Rounding.** A derivative that nearly cancels can come out with other last digits than before. Sums of fewer than 16
-  rows keep the order of the rows, so nothing changes there.
-- **Overflow.** A sum of 16 or more rows can overflow on the way in the order of the rows but not in the new order. The
-  model used to refuse such a position and now accepts it. If the new order overflows, the sum runs again in the order
-  of the rows. So the model still accepts every position that it used to accept.
+- **Rounding.** A derivative that nearly cancels can come out with other last digits than before. Two derivatives in the
+  2,000 models differed by more than 10⁻¹². We compared both with a reference of 110 digits. The errors were 1.2 × 10⁻¹²
+  and 8.4 × 10⁻¹² before, and 4.4 × 10⁻¹³ and 4.0 × 10⁻¹² after. Sums of fewer than 16 rows keep the order of the rows,
+  so nothing changes there.
+- **Overflow.** The model refuses a position if a sum overflows on the way, and that depends on the order. So D also adds
+  up the magnitudes. If they leave room for an overflow, the sum runs in the order of the rows, as it did before.
 
 ## Limits
 
-- **A late correction.** The runs of `profile`, the whole fits and the benchmark of models with few rows come from a
-  version just before the final one. The correction that followed changed no bit of the density or the gradient of any
-  model on this page, at the three positions. The table of candidates comes from the final version.
+- **A late correction.** The whole fits come from a version just before the final one. The correction that followed
+  changed no bit of the density or the gradient of any model on this page, at the three positions. The gradient of
+  `linear` took the same time before and after it, within 1%. All other times come from the final version.
 - **One machine.** It is a shared virtual machine with four processors (Intel Xeon at 2.3 GHz), Linux x64 and .NET SDK
   11.0.101. The ratios can differ elsewhere. We did not measure Arm64.
-- **Some runs are slow throughout.** In one of seven runs of the old build, `logistic` and `groups` with 4,096 or more
-  rows took 22% to 33% longer than in the others. Earlier runs of both builds did the same now and then. We do not know
-  why. The medians do not depend on it.
+- **Some runs are slow throughout.** In one of seven earlier runs of the old build, `logistic` and `groups` with 4,096 or
+  more rows took 22% to 33% longer than in the others. Other runs of both builds did the same now and then. We do not
+  know why. The medians do not depend on it.
 - **Simulated data.** Rows of the same group are next to each other. That suits C, and the lookups by group too.
 
 ## Reproduce
