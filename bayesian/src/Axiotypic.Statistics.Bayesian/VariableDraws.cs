@@ -343,7 +343,7 @@ public sealed partial class VariableDraws
     /// <summary>Copies the draws of a scalar into an array in chain order, with all draws of each chain together.</summary>
     /// <remarks>
     /// The array contains values only. After reweighting, averaging it directly ignores the weights.
-    /// Use <see cref="Summary()"/> for the weighted mean.
+    /// Use <see cref="Mean()"/> for the weighted mean.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
     public double[] Draws() => Draws(OnlyElement());
@@ -351,7 +351,7 @@ public sealed partial class VariableDraws
     /// <summary>Copies one element into an array in chain order, with all draws of each chain together.</summary>
     /// <remarks>
     /// The array contains values only. After reweighting, averaging it directly ignores the weights.
-    /// Use <see cref="Summary(int)"/> for the weighted mean.
+    /// Use <see cref="Mean(int)"/> for the weighted mean.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
     public double[] Draws(int element)
@@ -643,7 +643,7 @@ public sealed partial class VariableDraws
             var size = _order != RowOrder.Steps ? double.NaN
                 : ChainDiagnostics.WeightedSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths), scratch);
             cancellation.Start(SummaryPhase.Moments);
-            var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
+            var (mean, deviation) = Moments(values);
             var (lower, upper) = Limits(scratch);
             return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN) { Element = label };
         }
@@ -664,8 +664,7 @@ public sealed partial class VariableDraws
         }
 
         cancellation.Start(SummaryPhase.Moments);
-        var spread = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
-        var average = CorrectedMean(values, spread);
+        var (average, spread) = Moments(values);
         var (start, end) = Limits(null);
         return new ElementSummary(Name, average, spread, start, end,
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
@@ -700,6 +699,18 @@ public sealed partial class VariableDraws
         }
     }
 
+    // The summaries and the single estimates share this, so that they agree to the last bit.
+    private (double Mean, double StandardDeviation) Moments(double[] values)
+    {
+        if (_weights is not null)
+        {
+            return ImportanceWeights.Moments(values, _weights);
+        }
+
+        var deviation = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
+        return (CorrectedMean(values, deviation), deviation);
+    }
+
     private static double CorrectedMean(ReadOnlySpan<double> values, double standardDeviation)
     {
         // Adding the average deviation from the rounded mean restores lost digits, unless the
@@ -716,11 +727,6 @@ public sealed partial class VariableDraws
         var corrected = mean + sum / values.Length / unit;
         return double.IsFinite(corrected) ? corrected : mean;
     }
-
-    // Falling back to element 0 would quietly turn a summary of a regression into one of its intercept.
-    private int OnlyElement() => Length == 1 ? 0
-        : throw new InvalidOperationException($"'{Name}' has {Length} elements, and this call needs one of them. Give its " +
-            "position, such as element: 0, or use Summaries() to summarize them all.");
 
     private void CheckElement(int element)
     {

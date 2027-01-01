@@ -41,6 +41,10 @@ internal sealed partial class MixedModelSolver
     // Climb from some points only if their log likelihood is at most this much below the first peak.
     private const double NearbyLikelihood = 10;
 
+    // A climb takes about 40 evaluations of the likelihood. So evaluate it once at many points, and climb only from the best few.
+    private const int SpreadPoints = 100;
+    private const int SpreadClimbs = 10;
+
     // A difference in the log likelihood that is negligible for inference.
     private const double LikelihoodTolerance = 0.01;
 
@@ -283,6 +287,17 @@ internal sealed partial class MixedModelSolver
                 foreach (var next in ClimbWidely(first, excess > ClearExcess))
                 {
                     yield return next;
+                }
+            }
+
+            // A single size has a ladder of its own, which already covers it.
+            if (useSeveralStarts && _design.ParameterCount > 1)
+            {
+                units.CopyTo(scales, 0);
+                (double[] Start, double Value)[] points = [.. _design.Spread(SpreadPoints).Select(start => (start, At(start).Value))];
+                foreach (var (start, _) in points.Where(next => double.IsFinite(next.Value)).OrderBy(next => next.Value).Take(SpreadClimbs))
+                {
+                    yield return Climb(start);
                 }
             }
 

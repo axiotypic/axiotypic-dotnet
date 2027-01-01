@@ -4,7 +4,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
-using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Modeling;
 
@@ -15,23 +14,24 @@ model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
 
 // SamplePrior ignores the observation. Sample uses it.
 var prior = model.SamplePrior(20_000, seed: 1);
-var before = model.Simulate(prior, seed: 2)["water"].Draws();
+var before = model.Simulate(prior, seed: 2)["water"].Summary();
 var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000 });
 var water = fit["p"].Summary();
 using var page = new ConsoleContentWriter(Console.Out);
 page.WriteLine($"Divergences: {fit.Divergences}");
 page.WriteLine($"R-hat: {water.RankNormalizedRHat:F3}");
 page.WriteLine($"Bulk ESS: {water.BulkEffectiveSampleSize:F0}");
+page.Write(fit.CheckSampling());
 page.WriteLine($"Mean probability of water: {water.Mean:F4}");
 
 // Each draw gives an expected count of 9p. Simulating nine new tosses adds variation.
-var expected = model.PredictExpectedResponse(fit)["water"].Draws();
-var after = model.Simulate(fit, seed: 4)["water"].Draws();
-(string Name, double[] Draws)[] hits = [("Prior", before), ("Expected", expected), ("Simulated", after)];
+var expected = model.PredictExpectedResponse(fit)["water"].Summary();
+var after = model.Simulate(fit, seed: 4)["water"].Summary();
+(string Name, ElementSummary Count)[] hits = [("Prior", before), ("Expected", expected), ("Simulated", after)];
 page.WriteTable(hits,
     new("Hits", row => row.Name),
-    new("Mean", row => Stats.Mean<double>(row.Draws)) { Format = "F4" },
-    new("Variance", row => Stats.Variance<double>(row.Draws)) { Format = "F4" });
+    new("Mean", row => row.Count.Mean) { Format = "F4" },
+    new("Variance", row => row.Count.StandardDeviation * row.Count.StandardDeviation) { Format = "F4" });
 
 // Each statistic has its own sampling error. Choose a tolerance before inspecting the estimates.
 const double tolerance = 0.01;

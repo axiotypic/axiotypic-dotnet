@@ -3,24 +3,22 @@
 #:property PublishAot=false
 #:property AssemblyName=Axiotypic.Statistics.Bayesian.PyMCComparison
 #:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
+#:include ../../../eng/benchmarks/*.cs
 #:include Datasets.cs
 #:include Models.cs
 #:include Scoring.cs
 #:include Engines.cs
 #:include Study.cs
-#:include Machine.cs
 #:include Report.cs
 #:include Versions.cs
-#:include Judgment.cs
-#:include Timing.cs
-#:include Selection.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using Axiotypic.Benchmarking;
+using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Bayesian.PyMCComparison;
 
 const string Usage = """
@@ -40,7 +38,7 @@ const string Usage = """
     """;
 
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
-if (args is ["run" or "versions", ..] && Machine.IsDebugBuild)
+if (args is ["run" or "versions", ..] && Machine.IsDebugBuild(typeof(NutsOptions).Assembly))
 {
     Console.Error.WriteLine("This is a Debug build, which can be ten times as slow. Add '-c Release' before the '--'.");
     return 2;
@@ -60,7 +58,7 @@ switch (args)
         when Selection.Parse(rest, Versions.Parts, Models.Names, ["--pairs", "--limit"], []) is { } chosen
             && chosen.Count("--pairs", 9) is { } pairs and >= Judgment.FewestPairs
             && chosen.Ratio("--limit", 1.1) is { } limit and >= 1:
-        return Versions.Compare(directory, commit, chosen.Parts, chosen.ModelNames, pairs, limit, Console.Out);
+        return Versions.Compare(directory, commit, chosen, pairs, limit, Console.Out);
     case ["serve", var model, var path]:
         // Another build of this program that Versions starts and sends commands to.
         Worker.Serve(model, path);
@@ -85,41 +83,23 @@ static void Once(string name, string path, int seed, Settings settings)
 
 static int Run(string directory, string file, Selection selection, int repeats, bool python)
 {
+    JsonElement? about = null;
     if (python)
     {
-        Machine.InstallPython(directory);
+        PythonEnvironment.Install(directory);
+        about = PythonEnvironment.About(directory, Path.Combine(directory, "fit.py"), "about");
     }
 
     var data = JsonSerializer.Serialize(Datasets.Create(directory));
-    var machine = JsonSerializer.SerializeToNode(Machine.Read(directory, data, repeats, python), JsonSerializerOptions.Web)!
-        .AsObject();
-    machine.Insert(0, "kind", "machine");
-    var lines = new List<string> { machine.ToJsonString() };
-    var done = new HashSet<(string, string)>();
-    if (File.Exists(file))
+    var machine = Machine.Read(directory, about, Machine.Hash(directory, data, "Models.cs", "models.py"), Study.DescribeSettings(),
+        Machine.Hash(directory, "", "Study.cs", "Engines.cs", "Scoring.cs", "fit.py", "../../../eng/benchmarks/TurnTimer.cs",
+            "../../../eng/benchmarks/PythonEnvironment.cs"), repeats);
+    if (ResultFile.Open(file, machine.ToRow(), Console.Error) is not { } results)
     {
-        lines = [.. File.ReadAllLines(file)];
-        var rows = lines.ConvertAll(line => JsonNode.Parse(line)!.AsObject());
-        var different = machine.Where(f => rows is [] || !JsonNode.DeepEquals(rows[0][f.Key], f.Value)).ToArray();
-        if (different.Length > 0)
-        {
-            Console.Error.WriteLine($"{file} holds results that these cannot join. Choose another file. What differs:");
-            foreach (var (name, value) in different)
-            {
-                Console.Error.WriteLine($"  {name}: {(rows is [] ? "nothing" : rows[0][name] ?? "nothing")} in the file, {value} now");
-            }
-
-            return 2;
-        }
-
-        done.UnionWith(rows.Skip(1).Select(r => ((string)r["part"]!, (string)r["model"]!)));
-    }
-    else
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-        Save(file, lines);
+        return 2;
     }
 
+    var done = results.Earlier.Select(r => ((string)r["part"]!, (string)r["model"]!)).ToHashSet();
     if (Environment.ProcessorCount < 4)
     {
         Console.Error.WriteLine("This machine has fewer than four processors, so the four chains will share them.");
@@ -132,7 +112,7 @@ static int Run(string directory, string file, Selection selection, int repeats, 
         File.WriteAllText(path, data);
         foreach (var part in selection.Parts.Where(p => python || p != "check"))
         {
-            foreach (var model in selection.ModelNames.Where(m => !done.Contains((part, m))))
+            foreach (var model in selection.Names.Where(m => !done.Contains((part, m))))
             {
                 var rows = new List<string>();
                 var agree = new Study(directory, path, part, python, row =>
@@ -148,8 +128,7 @@ static int Run(string directory, string file, Selection selection, int repeats, 
                     return 1;
                 }
 
-                lines.AddRange(rows);
-                Save(file, lines);
+                results.Add(rows);
             }
         }
     }
@@ -159,11 +138,4 @@ static int Run(string directory, string file, Selection selection, int repeats, 
     }
 
     return 0;
-}
-
-// Replaces the file in one step, so that a stop at any moment leaves only whole parts in it.
-static void Save(string file, List<string> lines)
-{
-    File.WriteAllLines(file + ".tmp", lines);
-    File.Move(file + ".tmp", file, overwrite: true);
 }

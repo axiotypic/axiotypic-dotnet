@@ -44,7 +44,7 @@ public sealed class ElementDraws
     /// <summary>Copies the draws of every chain to a new array, one chain after another.</summary>
     /// <remarks>
     /// The array has the same order as <see cref="DrawSet.Weights"/> of <see cref="Source"/>. In a weighted sum, leave out
-    /// each draw with no weight, because it can be NaN.
+    /// each draw with no weight, because it can be NaN. <see cref="Mean"/> does this for you.
     /// </remarks>
     public double[] Draws() => Variable.Draws(Element);
 
@@ -83,6 +83,18 @@ public sealed class ElementDraws
     /// <remarks>Follows the same rules as <see cref="VariableDraws.ShortestInterval(double, int)"/>.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
     public CredibleInterval ShortestInterval(double level) => Variable.ShortestInterval(level, Element);
+
+    /// <summary>Estimates the mean from the draws and their weights.</summary>
+    /// <remarks>The result is the same as the mean in the summary, without the interval and the chain diagnostics.</remarks>
+    public double Mean() => Variable.Mean(Element);
+
+    /// <summary>Estimates the standard deviation from the draws and their weights.</summary>
+    /// <remarks>Follows the same rules as <see cref="VariableDraws.StandardDeviation()"/>.</remarks>
+    public double StandardDeviation() => Variable.StandardDeviation(Element);
+
+    /// <summary>Estimates the median from the draws and their weights.</summary>
+    /// <remarks>Follows the same rules as <see cref="VariableDraws.Median()"/>.</remarks>
+    public double Median() => Variable.Median(Element);
 
     /// <summary>Estimates an event probability and its Monte Carlo error for this element.</summary>
     public MonteCarloPrecision ProbabilityPrecision(Func<double, bool> predicate) => Variable.ProbabilityPrecision(predicate, Element);
