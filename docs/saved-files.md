@@ -851,6 +851,8 @@ if it returns a model from this library with the right number of features.
 **Loading.** `Pipeline.Load<TModel>` fails with `UnsupportedContent` if the file holds another type of model.
 `Pipeline.Load<IRegressionModel>` accepts any of them. The property `TrainingData` gives the [training
 data](#training-data) value, and throws `NotSupportedException` for a model that has no saved form.
+`TryGetSavedTrainingData` returns false for such a model instead. The pipelines for sparse features, documents and
+classifiers have the same two members. They look only at the final model, so a save can still fail for another reason.
 
 ## The fields of a frame predictor
 

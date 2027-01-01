@@ -87,7 +87,15 @@ Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>
 Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>.AcceptsWeights.get -> bool
 Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, string![]! targets, double[]! weights, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.MachineLearning.Clusterers
+Axiotypic.MachineLearning.FittedClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedSparseClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedSparsePipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Weighter.get -> Axiotypic.MachineLearning.FittedWordWeighter?
+Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedTextPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
 Axiotypic.MachineLearning.FittedTextPipeline<TModel>.Weighter.get -> Axiotypic.MachineLearning.FittedWordWeighter?
 Axiotypic.MachineLearning.FittedWordWeighter
 Axiotypic.MachineLearning.FittedWordWeighter.FeatureCount.get -> int
