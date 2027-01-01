@@ -21,6 +21,9 @@ public sealed class ProgressDisplayTests
     {
         using var cancellation = new CancellationTokenSource();
         await using var error = new ErrorWriter();
+        // On a slow computer, the command can still be running a second after it is canceled. The run would then write a
+        // notice after it clears the display. That second never ends on this clock.
+        TimeProvider clock = outcome == "canceled" ? new StopClock() : TimeProvider.System;
         var runner = Tool(async (parsed, token) =>
         {
             // Leave this display to the runner. A command that never stops cannot dispose it.
@@ -45,7 +48,7 @@ public sealed class ProgressDisplayTests
             }
 
             return 3;
-        }, hangs: outcome == "hang");
+        }, hangs: outcome == "hang", clock);
 
         Assert.Equal(code, await runner.RunAsync([], TextWriter.Null, error, cancellation.Token).WaitAsync(s_limit, TestContext.Current.CancellationToken));
         Assert.EndsWith(Clear + (string.IsNullOrEmpty(message) ? "" : message + Environment.NewLine), error.ToString(), StringComparison.Ordinal);
@@ -356,7 +359,8 @@ public sealed class ProgressDisplayTests
         }
     }
 
-    private static CommandLineRunner Tool(Func<ParseResult, CancellationToken, Task<int>> action, bool hangs = false)
+    private static CommandLineRunner Tool(
+        Func<ParseResult, CancellationToken, Task<int>> action, bool hangs = false, TimeProvider? clock = null)
     {
         var root = new RootCommand { HelpName = "tool" };
         root.SetAction(action);
@@ -367,6 +371,7 @@ public sealed class ProgressDisplayTests
             CancellationExitCode = 75,
             CancellationTimeout = hangs ? TimeSpan.FromMilliseconds(200) : s_limit,
             IsExpected = exception => exception is FormatException,
+            Clock = clock ?? TimeProvider.System,
         };
     }
 
