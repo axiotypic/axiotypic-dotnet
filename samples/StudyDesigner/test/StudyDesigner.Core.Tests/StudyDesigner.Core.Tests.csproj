@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <!-- xUnit limits concurrency through the synchronization context, so keep it in the tests that run programs. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../../../eng/test/SampleProgram.cs" Link="SampleProgram.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <ProjectReference Include="../../src/StudyDesigner.Core/StudyDesigner.Core.csproj" />
+  </ItemGroup>
+
+</Project>

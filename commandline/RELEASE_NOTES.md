@@ -31,6 +31,12 @@ how each system asks. This changes what a caller can see on Linux and macOS:
 After Ctrl+C, a program that `RunInTerminalAsync` started gets the same time, on Windows too. The run used to kill it
 while it was still dealing with Ctrl+C.
 
+### Files of a program that has ended
+
+On Windows, a run whose output is captured could return a moment before Windows had closed the program's
+files. Deleting the program or its directory then failed with "Access to the path is denied". The run now waits until
+the program has ended.
+
 ### Messages while progress shows
 
 A command can write to `parsed.InvocationConfiguration.Error` while a `ProgressDisplay` runs. The text used to end up in

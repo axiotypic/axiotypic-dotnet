@@ -266,7 +266,7 @@ public static partial class Validation
     }
 
     // Another order would move every probability to the wrong class without any other sign.
-    private static void CheckClasses(ClassLabels planned, ClassLabels fitted)
+    internal static void CheckClasses(ClassLabels planned, ClassLabels fitted)
     {
         if (!planned.Equals(fitted))
         {

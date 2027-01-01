@@ -18,32 +18,21 @@ namespace Axiotypic.Collections.Generic;
 [CollectionBuilder(typeof(ValueSet), nameof(ValueSet.Create))]
 public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
 {
-    /// <summary>
-    /// An empty <see cref="ValueSet{T}"/> that every caller shares and that rejects changes.
-    /// </summary>
-    public static readonly ValueSet<T> Empty = new(isReadOnly: true);
-
     private readonly HashSet<T> _set;
-    private readonly bool _isReadOnly;
 
     internal HashSet<T> InnerSet => _set;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ValueSet{T}"/>.
     /// </summary>
-    public ValueSet() : this(isReadOnly: false)
+    public ValueSet()
     {
+        _set = [];
     }
 
     internal ValueSet(HashSet<T> set)
     {
         _set = set;
-    }
-
-    private ValueSet(bool isReadOnly)
-    {
-        _set = [];
-        _isReadOnly = isReadOnly;
     }
 
     /// <summary>
@@ -85,34 +74,29 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     /// <inheritdoc/>
     public int Count => _set.Count;
 
-#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
-    bool ICollection<T>.IsReadOnly => _isReadOnly;
-#pragma warning restore CA1033
+    /// <inheritdoc/>
+    public bool IsReadOnly => false;
 
     /// <inheritdoc/>
     public bool Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Add(item);
     }
 
     void ICollection<T>.Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _ = _set.Add(item);
     }
 
     /// <inheritdoc/>
     public void Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.Clear();
     }
 
     /// <inheritdoc/>
     public bool Remove(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Remove(item);
     }
 
@@ -173,28 +157,24 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     /// <inheritdoc/>
     public void ExceptWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.ExceptWith(other);
     }
 
     /// <inheritdoc/>
     public void IntersectWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.IntersectWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.SymmetricExceptWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void UnionWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.UnionWith(BackingSet.ForUnion(_set, other));
     }
 

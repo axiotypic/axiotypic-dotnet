@@ -14,13 +14,7 @@ namespace Axiotypic.Collections.Generic;
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
 public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 {
-    /// <summary>
-    /// An empty <see cref="ListCollection{T}"/> that every caller shares and that rejects changes.
-    /// </summary>
-    public static readonly ListCollection<T> Empty = new([], isReadOnly: true);
-
     private readonly List<T> _items;
-    private readonly bool _isReadOnly;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ListCollection{T}"/>.
@@ -64,37 +58,27 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
     protected ListCollection(List<T> collection)
 #pragma warning restore CA1002
-        : this(collection, isReadOnly: false)
-    {
-    }
-
-    private protected ListCollection(List<T> collection, bool isReadOnly)
     {
         ArgumentNullException.ThrowIfNull(collection);
         _items = collection;
-        _isReadOnly = isReadOnly;
     }
 
     /// <inheritdoc/>
     public T this[int index]
     {
         get => _items[index];
-        set
-        {
-            ReadOnlyGuard.ThrowIf(_isReadOnly);
-            _items[index] = value;
-        }
+        set => _items[index] = value;
     }
 
     /// <inheritdoc/>
     public int Count => _items.Count;
 
     /// <inheritdoc/>
-    public bool IsReadOnly => _isReadOnly;
+    public bool IsReadOnly => false;
 
 #pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
 
-    bool IList.IsFixedSize => _isReadOnly;
+    bool IList.IsFixedSize => false;
 
     bool ICollection.IsSynchronized => ((ICollection)_items).IsSynchronized;
 
@@ -108,17 +92,12 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     object? IList.this[int index]
     {
         get => this[index];
-        set
-        {
-            ReadOnlyGuard.ThrowIf(_isReadOnly);
-            ((IList)_items)[index] = value;
-        }
+        set => ((IList)_items)[index] = value;
     }
 
     /// <inheritdoc/>
     public void Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Add(item);
     }
 
@@ -129,7 +108,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="collection">The sequence whose elements should be added.</param>
     public void AddRange(IEnumerable<T> collection)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ArgumentNullException.ThrowIfNull(collection);
 
         if (collection is ICollection<T>)
@@ -205,7 +183,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public void Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Clear();
     }
 
@@ -239,7 +216,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <returns>The new capacity of the underlying list.</returns>
     public int EnsureCapacity(int capacity)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _items.EnsureCapacity(capacity);
     }
 
@@ -340,7 +316,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public void Insert(int index, T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Insert(index, item);
     }
 
@@ -350,7 +325,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <remarks>The sequence can read from this collection. A query runs before the list changes.</remarks>
     public void InsertRange(int index, IEnumerable<T> collection)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ArgumentNullException.ThrowIfNull(collection);
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Count);
@@ -450,7 +424,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <inheritdoc/>
     public bool Remove(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _items.Remove(item);
     }
 
@@ -460,14 +433,12 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <returns>The number of elements removed.</returns>
     public int RemoveAll(Predicate<T> match)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _items.RemoveAll(match);
     }
 
     /// <inheritdoc/>
     public void RemoveAt(int index)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.RemoveAt(index);
     }
 
@@ -478,7 +449,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <param name="count">The number of elements to remove.</param>
     public void RemoveRange(int index, int count)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.RemoveRange(index, count);
     }
 
@@ -495,7 +465,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void Reverse(int index, int count)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Reverse(index, count);
     }
 
@@ -533,7 +502,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void Sort(int index, int count, IComparer<T>? comparer)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Sort(index, count, comparer);
     }
 
@@ -542,7 +510,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// </summary>
     public void Sort(Comparison<T> comparison)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _items.Sort(comparison);
     }
 
@@ -569,7 +536,6 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 
     int IList.Add(object? value)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return ((IList)_items).Add(value);
     }
 
@@ -579,13 +545,11 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
 
     void IList.Insert(int index, object? value)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((IList)_items).Insert(index, value);
     }
 
     void IList.Remove(object? value)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((IList)_items).Remove(value);
     }
 

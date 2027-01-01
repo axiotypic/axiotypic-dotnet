@@ -20,6 +20,9 @@ internal abstract record MarkData
     /// <summary>Gets whether the layer is a reference line across the panel.</summary>
     public virtual bool IsRule => false;
 
+    /// <summary>Gets whether the layer names positions with text. It is then no series.</summary>
+    public virtual bool IsText => false;
+
     /// <summary>Gets whether the heights are numbers of observations.</summary>
     public virtual bool IsCount => false;
 
@@ -42,6 +45,7 @@ internal enum MarkKind
     Band,
     BoxPlot,
     Violin,
+    Text,
 }
 
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>

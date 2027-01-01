@@ -67,14 +67,13 @@ public class ValueSetTests
     }
 
     [Fact]
-    public void StaticCreate_FromEmptySpan_ReturnsFreshEmptySetWithoutAliasingEmptySingleton()
+    public void StaticCreate_FromEmptySpan_ReturnsANewSetEachTime()
     {
         var set = ValueSet.Create<int>([]);
         Assert.Empty(set);
-        Assert.NotSame(ValueSet<int>.Empty, set);
 
         _ = set.Add(1);
-        Assert.Empty(ValueSet<int>.Empty);
+        Assert.Empty(ValueSet.Create<int>([]));
     }
 
     [Fact]
@@ -147,9 +146,11 @@ public class ValueSetTests
     }
 
     [Fact]
-    public void ICollectionIsReadOnly_ReturnsFalse()
+    public void IsReadOnly_ReturnsFalse()
     {
-        Assert.False(((ICollection<int>)new ValueSet<int>()).IsReadOnly);
+        ValueSet<int> set = [];
+        Assert.False(set.IsReadOnly);
+        Assert.False(((ICollection<int>)set).IsReadOnly);
     }
 
     [Fact]

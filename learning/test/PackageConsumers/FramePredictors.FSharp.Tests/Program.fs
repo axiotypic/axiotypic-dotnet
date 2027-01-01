@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with C#, fits a classifier and
+// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with C#, fits classifiers and
 // explains a fitted formula. The package checks also publish this program trimmed, with Native AOT and for the browser,
 // and every form must print the same lines. A calculated value is checked to a tolerance and printed with six decimals.
 // A loaded predictor must give the same bits as the original.
@@ -369,6 +369,80 @@ sameBits "the decisions of the selection" [| 7.; 2. |] (chosen.PredictLabels las
 sameBits "the decisions of the loaded selection" [| 7.; 2. |] (loadedChoice.PredictLabels lastVisits)
 sameBits "the decisions of the plan's own rule" [| 2.; 2. |] (chosen.ProbabilityModel.PredictLabels lastVisits)
 Console.WriteLine "classifier: the saved selection keeps its decisions"
+
+// The visits mirror each other around two hours. The standardized hours are -r, 0 and r with r = √1.5. Only the slopes of
+// "on time" and "missed" differ from zero, by -b and b. With u = exp(b r) and an intercept of ln 2 for "late", the visit at
+// one hour has the powers u, 2 and 1/u. This penalty makes u + 1/u = 6, so they add up to 8.
+let u = 3. + 2. * sqrt 2.
+let arrivalPenalty = 1.5 * (1. - sqrt 0.5) / log u
+let classes = ClassLabels("on time", "late", "missed")
+let arrival = Col.Named<string>("arrival")
+
+let arrivalPlan penalty =
+    Features
+        .Combine(
+            hours.ImputeMean().Standardize(),
+            site.Trim().Treatment(reference = "A", levels = [| "A"; "B" |], unknownLevel = "other")
+        )
+        .Then(Classifiers.MultinomialLogistic(classes, penalty, tolerance = 1e-13))
+
+let arrivals =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1.; 2.; 3. |], "hours"),
+        ReadOnlySeries.Create([| " A "; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| "on time"; "late"; "missed" |], "arrival")
+    )
+
+let nextArrivals =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " C "; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| nan; 3.; 1. |], "hours")
+    )
+
+let arrivalChances (model: FittedFrameMultinomialLogistic) =
+    let values = Array.zeroCreate<float> 9
+    model.PredictProbabilitiesInto(nextArrivals, Span values)
+    values
+
+let arrivalModel = (arrivalPlan arrivalPenalty).Fit(arrivals, arrival)
+let threeChances = arrivalChances arrivalModel
+near "chance to be late, unknown site, hours missing" 0.5 threeChances[1]
+near "chance to miss, three hours" (u / 8.) threeChances[5]
+near "chance to miss, one hour" (1. / (8. * u)) threeChances[8]
+
+let loadedArrivals =
+    use file = new MemoryStream()
+    arrivalModel.Save file
+    file.Position <- 0L
+    FittedFrameMultinomialLogistic.Load file
+
+require (loadedArrivals.Classes = classes) "The loaded classifier has other classes."
+sameBits "the loaded classifier for several classes" threeChances (arrivalChances loadedArrivals)
+
+require (loadedArrivals.PredictLabels nextArrivals = [| "late"; "missed"; "on time" |]) "The loaded labels are wrong."
+
+rejects<ArgumentException> "several classes without the site" "site" (fun () ->
+    loadedArrivals.PredictLabels(nextArrivals.DropColumns site) |> ignore)
+
+// Three people made the same three visits. Two people have twice the loss, so twice the penalty gives the same fit.
+let threePeople = [| 0; 0; 0; 1; 1; 1; 2; 2; 2 |]
+
+let allArrivals =
+    arrivals.TakeRows([| 0; 1; 2; 0; 1; 2; 0; 1; 2 |]).WithColumn(ReadOnlySeries.Create(threePeople, "person"))
+
+let best =
+    FrameValidation.SelectBest(
+        ValidationScores ValidationScore.LogLoss,
+        [ arrivalPlan 1000.; arrivalPlan (2. * arrivalPenalty) ],
+        allArrivals,
+        arrival,
+        Splits.GroupKFold(3, threePeople, shuffle = false),
+        splitKey = person
+    )
+
+require (best.BestIndex = 1) "The larger penalty must score worse."
+near "held-out chance to miss" (u / 8.) best.Best.Probabilities[ReadOnlySpan<nativeint> [| 8n; 2n |]]
+near "held-out log loss of three classes" ((log 2. - 2. * log (u / 8.)) / 3.) best.Best.PooledScore
 
 // The worked example in docs/shap-plan.md. Each expected mean averages the probabilities that R fitted.
 let reference =

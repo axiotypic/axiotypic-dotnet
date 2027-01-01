@@ -47,7 +47,7 @@ public sealed class CrossValidationReport : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return AttemptContent.Describe(options, Attempts, attempt => attempt.Status, "Cross-validation by fold",
+        return AttemptContent.Describe(options, Attempts, attempt => attempt.Status, attempt => attempt.Options, "Cross-validation by fold",
             new("Fold", attempt => attempt.Fold),
             new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
             new("Units", attempt => attempt.Units.Count),

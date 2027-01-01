@@ -34,39 +34,52 @@ This page covers the layout of the repository, the checks that CI runs and the t
   `samples/bin`. A separate [References.fsx](../numerics/samples/References.fsx) loads the assemblies once they
   exist. The [sample tests](../eng/samples/SampleTests.targets) put the libraries beside the scripts at build
   time, so running the tests needs no source tree.
+- **Larger samples.** An app that brings several families together goes in the root [samples](../samples/) folder, with
+  `src` and `test` folders of its own, such as [Study Designer](../samples/StudyDesigner/). Keep its logic in a project
+  that runs on every operating system, and add that project and its tests to `Axiotypic.slnx`. Leave out a project that
+  needs one operating system, because CI builds the solution on several.
 - **Versions and releases.** All families share one version and release together. See the
   [versioning policy](versioning.md).
 
 ## What CI checks
 
-- **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
-  [the tests that the change can affect](#which-tests-a-pull-request-runs), and
+- **Drafts.** A draft runs lint, the Ubuntu x64 build with the code analyzers, and the tests that the change can affect.
+  Workflows that start only for certain files, such as the proofs, run as usual. The other builds, the samples, the
+  packages and the site wait until you mark the pull request as ready for review, and any of them can then fail.
+- **Every pull request that is ready for review.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64),
+  runs [the tests that the change can affect](#which-tests-a-pull-request-runs), and
   [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64,
   except on the sample programs. The other builds also run F# scripts from `docs/`. The
   [site workflow](../.github/workflows/site.yml) builds the [documentation site](../site/README.md) and publishes
   nothing.
-- **Samples.** One job on Ubuntu x64 publishes the sample programs of each family that the change can affect, runs the
-  analyzers on their C# code and runs their tests. The five builds compile those tests but do not run them. If the
-  change touches the samples, a project file or the shared settings,
-  [more jobs](../.github/workflows/samples.yml) on Ubuntu Arm64 run each C# and F# sample in a clean checkout, where it
-  must build its own libraries. The required Ubuntu x64 check waits for the x64 build and all these jobs.
+- **Samples.** Two jobs on Ubuntu x64, one for the Bayesian samples and one for the rest, publish the sample programs of
+  each family that the change can affect. They run the analyzers on the C# code of the programs, and run their tests.
+  The five builds compile those tests but do not run them. If the change touches the samples, a project file or the
+  shared settings, [more jobs](../.github/workflows/samples.yml) on Ubuntu Arm64 run each C# and F# sample in a clean
+  checkout, where it must build its own libraries. The required Ubuntu x64 check waits for the x64 build and all these
+  jobs.
 - **The merge queue.** GitHub repeats the required checks on a commit that holds the pull request, `main` and the pull
   requests ahead of it. This finds two changes that pass alone and fail together. A pull request that fails leaves the
   queue.
 - **`main`.** The builds and lint do not run after a merge, because `main` moves to a commit that the merge queue has
   already checked. The site is built and published, and the packages that the change can affect are checked.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) run every test on every runner,
-  including the sample tests and [the published posteriors](numerical-validation.md#what-the-posterior-check-does). They
-  add the tests that need a SQL Server, every sample in a clean checkout and the packages of every family. If a pull
-  request breaks something that its own checks left out, it shows here, up to a day later.
+  including the sample tests. Five slow test classes run on all five builds here, but only on Windows Arm64 for a pull
+  request. They are [PublishedPosteriorTests](numerical-validation.md#what-the-posterior-check-does), and
+  `AbilityCheckSimulationTests`, `ItemCheckSimulationTests`, `ItemFitSimulationTests` and `ItemPairCheckSimulationTests`
+  for item response models. The full checks add the tests that need a SQL Server, every sample in a clean checkout and
+  the packages of every family. If a pull request breaks something that its own checks left out, it shows here, up to a
+  day later.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
-  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint and the site build still run.
-  Lint also compiles the examples on the plotting pages.
+  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs, and it also
+  compiles the examples on the plotting pages. The site build runs once the pull request is ready for review. On a
+  draft, only lint runs, and GitHub waits for the rest.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
-- **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models on five
-  runners when you [start it by hand](../bayesian/benchmarks/PyMCComparison/README.md#run-it-on-the-github-runners). A
-  pull request that changes the benchmark runs a short version.
+- **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models and the SciPy
+  cases on five runners when you
+  [start it by hand](../bayesian/benchmarks/PyMCComparison/README.md#run-it-on-the-github-runners). A pull request that
+  changes one of these benchmarks runs a short version.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name
   includes its runner. If a change renames a check, an administrator must update the ruleset before it can merge.
 
@@ -79,7 +92,7 @@ A test project runs if the change touches one of these:
 - a file that any of these projects links from another directory
 
 CI selects the projects once. All five builds get the same solution filter, which leaves out the sample tests. Those run
-in a job of their own. Each family with samples must have a `*.Samples.Tests.csproj` that names the libraries the
+in jobs of their own. Each family with samples must have a `*.Samples.Tests.csproj` that names the libraries the
 samples use, directly or through other projects. Add a `SampleLibrary` item for a library that the project does not
 already cover.
 
@@ -192,9 +205,13 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [reverse-mode differentiation](../numerics/benchmarks/Differentiation-performance.md),
 [Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
 [NUTS compared with PyMC](../bayesian/benchmarks/PyMCComparison/README.md),
+[numerical methods compared with SciPy](../numerics/benchmarks/SciPyComparison/README.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
 [differential equations](../numerics/benchmarks/Differential-equations-performance.md),
 [Gaussian conditioning and weighted level fits](../numerics/benchmarks/Conditioning-performance.md) and
 [Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).
 The [causal diagram layout](../causal/benchmarks/Layout-performance.md) has measurements of time and arrow crossings.
+
+To compare another calculation with a Python library, or with an older version of Axiotypic, add a case to the
+[shared benchmark code](../eng/benchmarks/README.md).

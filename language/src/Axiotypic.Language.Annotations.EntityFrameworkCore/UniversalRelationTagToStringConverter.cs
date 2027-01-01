@@ -26,8 +26,10 @@ public sealed class UniversalRelationTagToStringConverter : ValueConverter<Unive
     /// Converts a <see cref="UniversalRelationTag"/> to its string representation.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="value"/> is uninitialized.</exception>
     public static string ConvertTo(UniversalRelationTag value)
     {
+        UninitializedValue.ThrowIfDefault(value);
         return value.ToString();
     }
 

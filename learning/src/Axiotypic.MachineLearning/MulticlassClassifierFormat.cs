@@ -6,11 +6,13 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Writes and reads the <c>axiotypic.multiclass-classifier</c> format: a classifier for several declared classes,
-/// with a standardizer before it or alone.</summary>
+/// <summary>Writes and reads two formats. A file of <c>axiotypic.multiclass-classifier</c> holds a classifier for several
+/// declared classes, with a standardizer before it or alone. A file of <c>axiotypic.text-multiclass-classifier</c> starts with
+/// a word counter. A classifier follows, with a column scaler or word weights before it, or alone.</summary>
+/// <remarks>Each has its own name and version, so a new kind of step does not change the files of the other.</remarks>
 internal static class MulticlassClassifierFormat
 {
-    private const string MultinomialLogisticKind = "multinomialLogistic";
+    public const string MultinomialLogisticKind = "multinomialLogistic";
     private const string ClassSharesKind = "classShares";
 
     // ClassLabels.Decide follows this rule. The file names it, so that another rule would need another word.
@@ -18,7 +20,11 @@ internal static class MulticlassClassifierFormat
 
     private static readonly SavedFormat s_format = new("axiotypic.multiclass-classifier", 1, SavedElementType.Float64);
 
-    public static SavedTrainingData TrainingDataOf(IMulticlassClassificationModel model)
+    // The first version has pairs of words and word weights, which the older formats for documents added in later versions.
+    private static readonly SavedFormat s_textFormat = new("axiotypic.text-multiclass-classifier", 1, SavedElementType.Float64);
+
+    /// <param name="model">A dense or a sparse classification model. No interface covers both.</param>
+    public static SavedTrainingData TrainingDataOf(object model)
     {
         _ = Supported(model);
         return SavedTrainingData.None;
@@ -26,11 +32,19 @@ internal static class MulticlassClassifierFormat
 
     /// <summary>Writes a pipeline.</summary>
     public static void Save(Stream destination, FittedStandardizer standardizer, IMulticlassClassificationModel model,
-        SavedFileLimits limits) => Save(destination, Supported(model), limits, standardizer);
+        SavedFileLimits limits) =>
+        Save(destination, Supported(model), limits, standardizer.FeatureCount,
+            writer => PipelineFormat.Write(writer, standardizer));
+
+    /// <summary>Writes a pipeline for documents. It has word weights, a scaler or neither, and the others are null.</summary>
+    public static void Save(Stream destination, FittedWordCounter words, FittedWordWeighter? weighter,
+        FittedSparseScaler? scaler, ISparseMulticlassClassificationModel model, SavedFileLimits limits) =>
+        Save(destination, Supported(model), limits, weighter?.FeatureCount ?? scaler?.FeatureCount ?? words.FeatureCount,
+            SparsePipelineFormat.WriterOf(weighter, scaler), words);
 
     /// <summary>Writes a model alone.</summary>
     public static void Save(Stream destination, MultinomialLogisticClassificationModel model, SavedFileLimits limits) =>
-        Save(destination, model, limits, null);
+        Save(destination, model, limits, model.FeatureCount, null);
 
     public static FittedMulticlassClassificationPipeline<TModel> LoadPipeline<TModel>(Stream source, SavedFileLimits limits)
         where TModel : IMulticlassClassificationModel
@@ -40,6 +54,29 @@ internal static class MulticlassClassifierFormat
             ? throw SavedFileError.Load(SavedFileError.UnsupportedContent, "The file holds a model alone. Load it with "
                 + $"{nameof(MultinomialLogisticClassificationModel)}.{nameof(MultinomialLogisticClassificationModel.Load)}.")
             : new FittedMulticlassClassificationPipeline<TModel>(standardizer, PipelineFormat.As<TModel>(model));
+    }
+
+    public static FittedTextMulticlassClassificationPipeline<TModel> LoadTextPipeline<TModel>(Stream source,
+        SavedFileLimits limits) where TModel : ISparseMulticlassClassificationModel
+    {
+        var file = SavedFile.Read(source, s_textFormat, limits);
+        var (features, steps) = PipelineFormat.ReadStart(file.Content, "classes", "tieRule");
+        var kinds = PipelineFormat.ReadKinds(steps, 3, SparsePipelineFormat.WordsKind, SparsePipelineFormat.PairsKind,
+            SparsePipelineFormat.WeighterKind, SparsePipelineFormat.ScalerKind, MultinomialLogisticKind);
+        if (kinds is not [SparsePipelineFormat.WordsKind or SparsePipelineFormat.PairsKind, .. var change, MultinomialLogisticKind]
+            || change is not ([] or [SparsePipelineFormat.WeighterKind or SparsePipelineFormat.ScalerKind]))
+        {
+            throw SavedFileError.Load(SavedFileError.UnsupportedContent, $"This library reads one "
+                + $"'{SparsePipelineFormat.WordsKind}' or '{SparsePipelineFormat.PairsKind}', then perhaps one "
+                + $"'{SparsePipelineFormat.WeighterKind}' or '{SparsePipelineFormat.ScalerKind}', and then one "
+                + $"'{MultinomialLogisticKind}' at {steps.Path}.");
+        }
+
+        var classes = ReadClasses(file.Content);
+        var (words, weighter, scaler) = SparsePipelineFormat.ReadBeforeModel(file, steps, kinds[..^1], features);
+        var model = ReadMultinomialLogistic(file, steps.At(kinds.Length - 1), features, classes);
+        PipelineFormat.CheckTrainingData(file, SavedTrainingData.None);
+        return new FittedTextMulticlassClassificationPipeline<TModel>(words, weighter, scaler, PipelineFormat.As<TModel>(model));
     }
 
     public static MultinomialLogisticClassificationModel LoadModel(Stream source, SavedFileLimits limits)
@@ -52,7 +89,7 @@ internal static class MulticlassClassifierFormat
                 + $"{nameof(Pipeline)}.{nameof(Pipeline.LoadMulticlassClassifier)}.");
     }
 
-    private static MulticlassClassificationModel Supported(IMulticlassClassificationModel model) => model switch
+    private static MulticlassClassificationModel Supported(object model) => model switch
     {
         MultinomialLogisticClassificationModel logistic => logistic,
         ClassShareClassificationModel shares => shares,
@@ -60,19 +97,18 @@ internal static class MulticlassClassifierFormat
     };
 
     private static void Save(Stream destination, MulticlassClassificationModel model, SavedFileLimits limits,
-        FittedStandardizer? standardizer)
+        int features, Action<StepWriter>? writeTransform, FittedWordCounter? words = null)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        if (standardizer is not null && standardizer.FeatureCount != model.FeatureCount)
+        if (model.FeatureCount != features || (words is not null && words.FeatureCount != features))
         {
             // An application's classifier can return a model that it fitted to other columns.
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
-        PipelineFormat.WriteFile(destination, s_format, SavedTrainingData.None, limits, model.FeatureCount,
-            json => Write(json, model.Classes),
-            standardizer is null ? null : writer => PipelineFormat.Write(writer, standardizer),
-            writer => Write(writer, model));
+        PipelineFormat.WriteFile(destination, words is null ? s_format : s_textFormat, SavedTrainingData.None, limits, features,
+            json => Write(json, model.Classes), words is null ? null : writer => SparsePipelineFormat.Write(writer, words),
+            writeTransform, writer => Write(writer, model));
     }
 
     private static (FittedStandardizer? Standardizer, MulticlassClassificationModel Model) Load(Stream source,
@@ -99,7 +135,7 @@ internal static class MulticlassClassifierFormat
         return (standardizer, model);
     }
 
-    private static void Write(Utf8JsonWriter json, ClassLabels classes)
+    public static void Write(Utf8JsonWriter json, ClassLabels classes)
     {
         json.WriteStartArray("classes");
         for (var position = 0; position < classes.Count; position++)
@@ -113,7 +149,7 @@ internal static class MulticlassClassifierFormat
     }
 
     // The constructor of ClassLabels checks the same rules, but its messages repeat a label, which can be personal data.
-    private static ClassLabels ReadClasses(SavedField content)
+    public static ClassLabels ReadClasses(SavedField content)
     {
         var field = content.Required("classes");
         var labels = field.Items(item => item.NonblankText());
@@ -138,7 +174,7 @@ internal static class MulticlassClassifierFormat
             : throw tieRule.Invalid($"'{FirstDeclared}'");
     }
 
-    private static void Write(StepWriter writer, MulticlassClassificationModel model)
+    public static void Write(StepWriter writer, MulticlassClassificationModel model)
     {
         if (model is ClassShareClassificationModel baseline)
         {
@@ -158,7 +194,7 @@ internal static class MulticlassClassifierFormat
         SavedJson.WriteFiniteNumber(writer.Json, "errorBound", logistic.ErrorBound);
     }
 
-    private static MultinomialLogisticClassificationModel ReadMultinomialLogistic(SavedFile file, SavedField step,
+    public static MultinomialLogisticClassificationModel ReadMultinomialLogistic(SavedFile file, SavedField step,
         int features, ClassLabels classes)
     {
         step.CheckObject("kind", "penalty", "centerScores", "centers", "slopes", "iterations", "errorBound");
