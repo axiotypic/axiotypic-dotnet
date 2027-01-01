@@ -354,6 +354,17 @@ public sealed class RowWeightTests
     }
 
     [Fact]
+    public void TheLargestWeightedStandardDeviationStaysFinite()
+    {
+        // With equal weights, the mean is zero and both distances from it are exactly the largest double.
+        var features = Matrix(1, -double.MaxValue, double.MaxValue);
+        var scaler = Transforms.Standardize().FitWeighted(features, [9, 9]);
+        Assert.Equal(0, scaler.Means[0]);
+        Assert.Equal(double.MaxValue, scaler.Scales[0]);
+        Assert.Equal([-1, 1], scaler.Transform(features).ToArray());
+    }
+
+    [Fact]
     public void TheStandardizerWeighsItsMeansAndScales()
     {
         var features = Matrix(4,
