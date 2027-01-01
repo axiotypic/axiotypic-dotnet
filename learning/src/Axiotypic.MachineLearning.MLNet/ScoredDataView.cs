@@ -13,7 +13,8 @@ namespace Axiotypic.MachineLearning.MLNet;
 /// reads the score. Reading it twice scores the row twice. The input cursor stays on that row so the
 /// caller can still read its other columns.
 /// <para>ML.NET's regression evaluator expects Single labels and scores. This view leaves the label type
-/// unchanged. Conversion of the prediction to Single can round it and throws <see cref="OverflowException"/>
+/// unchanged. Use <see cref="DataViews.WithSingleLabel"/> to add a label that the evaluator can read.
+/// Conversion of the prediction to Single can round it and throws <see cref="OverflowException"/>
 /// if a finite prediction would become infinite. To evaluate in double precision, pass the original targets
 /// and the results of <see cref="DataViews.Predict"/> to <see cref="Metrics"/> in the same row order.</para>
 /// <para>If the input already has a column named <c>Score</c>, the new column takes that name in lookups.
@@ -27,14 +28,16 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
     private readonly IDataView? _input;
     private readonly IRegressionModel _model;
     private readonly DataViewSchema.Column _features;
+    private readonly AppendedColumn _score;
 
     /// <summary>Checks the feature column and builds the output schema without reading any rows.</summary>
     /// <param name="input">The view to score. A label column is optional.</param>
-    /// <param name="model">A fitted regression model that expects the supplied features in slot order.</param>
+    /// <param name="model">A fitted regression model that expects the supplied features in slot order. For a
+    /// <see cref="NamedRegressionModel"/>, the slot names must match too.</param>
     /// <param name="features">Name of a fixed-length Single or Double vector column. Its width must match
     /// <see cref="IRegressionModel.FeatureCount"/>.</param>
     /// <exception cref="ArgumentNullException">The input, model or column name is null.</exception>
-    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type or width.</exception>
+    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type, width or slot names.</exception>
     public ScoredDataView(IDataView input, IRegressionModel model, string features = "Features")
         : this(input?.Schema ?? throw new ArgumentNullException(nameof(input)), model, features) => _input = input;
 
@@ -45,20 +48,15 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
         InputSchema = inputSchema;
         _model = model;
         _features = Columns.Find(inputSchema, features);
-        DataViews.CheckWidth(model, FeatureReader.CheckWidth(_features), features);
-
-        // The columns of the input keep their indices, and the score comes last.
-        var schema = new DataViewSchema.Builder();
-        schema.AddColumns(inputSchema);
-        schema.AddColumn(ScoreName, NumberDataViewType.Single);
-        Schema = schema.ToSchema();
+        DataViews.CheckFeatures(model, _features);
+        _score = new AppendedColumn(inputSchema, _features, ScoreName, CreateScore);
     }
 
     /// <summary>Gets the schema of the original rows, before adding the score.</summary>
     public DataViewSchema InputSchema { get; }
 
     /// <summary>Gets the input columns in their original positions followed by the new <c>Score</c> column.</summary>
-    public DataViewSchema Schema { get; }
+    public DataViewSchema Schema => _score.Schema;
 
     /// <summary>Gets the same columns as <see cref="Schema"/> when using this view as a row mapper.</summary>
     DataViewSchema IRowToRowMapper.OutputSchema => Schema;
@@ -82,11 +80,8 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
     /// can throw <see cref="InvalidDataException"/> for a nonfinite feature or a row of the wrong length, or
     /// <see cref="OverflowException"/> for a prediction outside the supported range.
     /// </remarks>
-    public DataViewRowCursor GetRowCursor(IEnumerable<DataViewSchema.Column> columnsNeeded, Random? rand = null)
-    {
-        DataViewSchema.Column[] needed = [.. columnsNeeded];
-        return new Cursor(this, Input.GetRowCursor(GetDependencies(needed), rand), needed);
-    }
+    public DataViewRowCursor GetRowCursor(IEnumerable<DataViewSchema.Column> columnsNeeded, Random? rand = null) =>
+        _score.GetRowCursor(Input, columnsNeeded, rand);
 
     /// <summary>Opens one cursor for the entire view, even when more are requested.</summary>
     /// <param name="columnsNeeded">Columns from <see cref="Schema"/> to make active.</param>
@@ -106,7 +101,7 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
     /// <returns>Each required input column once. The added score needs only the feature vector.
     /// Each original column needs its counterpart at the same index in <see cref="InputSchema"/>.</returns>
     public IEnumerable<DataViewSchema.Column> GetDependencies(IEnumerable<DataViewSchema.Column> dependingColumns) =>
-        dependingColumns.Select(column => IsScore(column) ? _features : InputSchema[column.Index]).DistinctBy(column => column.Index);
+        _score.GetDependencies(dependingColumns);
 
     /// <summary>Wraps an input row so a caller can read its columns and the model's score.</summary>
     /// <param name="input">A row with the dependencies from <see cref="GetDependencies"/> active.</param>
@@ -121,90 +116,20 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
 
         // The columns are found by index, so a row with other columns could give a score of the wrong one.
         return ReferenceEquals(input.Schema, InputSchema)
-            ? new Row(this, input, activeColumns)
+            ? _score.GetRow(input, activeColumns)
             : throw new ArgumentException("The row must have the schema that this mapping was made for.", nameof(input));
     }
 
-    private bool IsScore(DataViewSchema.Column column) => column.Index == InputSchema.Count;
-
-    // Both a row and a cursor need this, and a cursor cannot inherit from both.
-    private sealed class Row(ScoredDataView view, DataViewRow input, IEnumerable<DataViewSchema.Column> activeColumns) : DataViewRow
+    private ValueGetter<float> CreateScore(DataViewRow input)
     {
-        private readonly HashSet<int> _active = [.. activeColumns.Select(column => column.Index)];
-
-        public override DataViewSchema Schema => view.Schema;
-
-        public override long Position => input.Position;
-
-        public override long Batch => input.Batch;
-
-        public override bool IsColumnActive(DataViewSchema.Column column) => _active.Contains(column.Index);
-
-        public override ValueGetter<DataViewRowId> GetIdGetter() => input.GetIdGetter();
-
-        public override ValueGetter<TValue> GetGetter<TValue>(DataViewSchema.Column column)
+        var reader = new FeatureReader(input, _features);
+        var features = new double[reader.Width];
+        return (ref float value) =>
         {
-            if (!IsColumnActive(column))
-            {
-                throw new InvalidOperationException($"Column '{column.Name}' is not active.");
-            }
-
-            return view.IsScore(column)
-                ? Columns.Cast<TValue>(CreateScore(), column)
-                : input.GetGetter<TValue>(view.InputSchema[column.Index]);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                input.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
-
-        private ValueGetter<float> CreateScore()
-        {
-            var reader = new FeatureReader(input, view._features);
-            var features = new double[reader.Width];
-            return (ref float value) =>
-            {
-                reader.Read(features);
-                var score = 0.0;
-                view._model.PredictInto(features.AsReadOnlyTensorSpan([1, features.Length]), new Span<double>(ref score));
-                value = DataViews.ToSingle(score);
-            };
-        }
-    }
-
-    private sealed class Cursor(ScoredDataView view, DataViewRowCursor input, IEnumerable<DataViewSchema.Column> activeColumns)
-        : DataViewRowCursor
-    {
-        private readonly Row _row = new(view, input, activeColumns);
-
-        public override DataViewSchema Schema => _row.Schema;
-
-        public override long Position => _row.Position;
-
-        public override long Batch => _row.Batch;
-
-        public override bool MoveNext() => input.MoveNext();
-
-        public override bool IsColumnActive(DataViewSchema.Column column) => _row.IsColumnActive(column);
-
-        public override ValueGetter<DataViewRowId> GetIdGetter() => _row.GetIdGetter();
-
-        public override ValueGetter<TValue> GetGetter<TValue>(DataViewSchema.Column column) => _row.GetGetter<TValue>(column);
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                _row.Dispose();
-            }
-
-            base.Dispose(disposing);
-        }
+            reader.Read(features);
+            var score = 0.0;
+            _model.PredictInto(features.AsReadOnlyTensorSpan([1, features.Length]), new Span<double>(ref score));
+            value = DataViews.ToSingle(score);
+        };
     }
 }
