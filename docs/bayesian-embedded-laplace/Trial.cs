@@ -48,9 +48,9 @@ switch (args)
 }
 
 // Compares long runs of each form with a long run of NUTS on all the values. The reference takes shorter steps than the
-// default, because the default gives divergences for some curves. The verdicts follow the rules in the README. The last columns of a setting give the time of
-// each run, the searches and the failures. Rows with "hidden" summarize the gaps over the
-// hidden values.
+// default, because the default gives divergences for some curves. The verdicts follow the rules in the README. Rows for a
+// setting go to accuracy.csv. Rows that start with "hidden" after the form go to hidden.csv. They hold the average gap over
+// the hidden values, then the median and the largest size of a gap.
 void Accuracy(string name, int dataset, int draws)
 {
     var item = Case.Create(name, root, dataset);
@@ -69,7 +69,7 @@ void Accuracy(string name, int dataset, int draws)
             var ratioError = Math.Sqrt((0.5 / a.BulkEffectiveSampleSize) + (0.5 / b.BulkEffectiveSampleSize));
             var reliable = Findings(reference.Fit) == "passed";
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{name},{dataset},{form},{setting},{a.Mean:G6},{a.StandardDeviation:G6},{b.Mean:G6},{b.StandardDeviation:G6},{gap:F4},{error:F4},{Verdict(gap, error, reliable)},{ratio:F4},{ratioError:F4},{Verdict(ratio - 1, ratioError, reliable)},{a.BulkEffectiveSampleSize:F0},{b.BulkEffectiveSampleSize:F0},{Findings(reference.Fit)},{Findings(other.Fit)},{reference.Sampling:F1},{other.Sampling:F1},{other.Searches},{other.Failures}"));
+                $"{name},{dataset},{draws},{form},{setting},{a.Mean:G6},{a.StandardDeviation:G6},{b.Mean:G6},{b.StandardDeviation:G6},{gap:F4},{error:F4},{Verdict(gap, error, reliable)},{ratio:F4},{ratioError:F4},{Verdict(ratio - 1, ratioError, reliable)},{a.BulkEffectiveSampleSize:F0},{b.BulkEffectiveSampleSize:F0},{Findings(reference.Fit)},{Findings(other.Fit)},{reference.Sampling:F1},{other.Sampling:F1},{other.Searches},{other.Failures}"));
         }
 
         if (other.Hidden.Length == 0)
@@ -92,7 +92,7 @@ void Accuracy(string name, int dataset, int draws)
             var label = i switch { 0 => "mean", 1 => "5%", _ => "95%" };
             double[] sizes = [.. gaps.Select(gap => Math.Abs(gap[i]))];
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{name},{dataset},{form},hidden {label},,,,,{gaps.Average(gap => gap[i]):F4},,,,,,,,,,,,{Quantile(sizes, 0.5):F4},{sizes.Max():F4}"));
+                $"{name},{dataset},{draws},{form},hidden {label},{gaps.Average(gap => gap[i]):F4},{Quantile(sizes, 0.5):F4},{sizes.Max():F4}"));
         }
     }
 }
