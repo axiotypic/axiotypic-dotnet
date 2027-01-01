@@ -146,7 +146,7 @@ a separate cost review. These are portable capabilities. Native coverage has its
 | Statistics | Category counts, explicit-edge histograms, fitted lines from existing regressions | ECDF, box plots and outliers, Q–Q, distribution and function curves, uncertainty bands, residual plots | Density estimation, violin, smoothers and bootstrap displays after numerical review |
 | Matrices and models | Rank-one tensor inputs and mixed-type columns | Rank-two heat maps, correlation matrices, dendrograms with matching leaf order | Contour, vector field, posterior diagnostics and prediction displays |
 | Hosts and output | SVG stream with outlined labels, a default face for the short path, exact data table and summary, separate experimental native trial | In-memory bitmap and PNG stream, then SVG with selected bitmap layers, optional SVG text elements, PDF, notebook display, pan, zoom, hover, keyboard selection | Linked brushing, streaming, HTML adapter, animation |
-| Specialist plots | Reuse points and intervals where possible | Evaluate demand for financial and timeline charts | Maps, networks, 3D surfaces and volume rendering each need a separate design |
+| Specialist plots | Reuse points and intervals where possible | Evaluate demand for financial and timeline charts | [3D surfaces](plotting-api.md#surfaces) have a proposed design. Maps, networks and volume rendering each need one |
 
 ## Parallel workstreams
 

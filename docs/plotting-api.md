@@ -5,8 +5,9 @@ figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure), [check
 it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and [draw it with outlined
 labels](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The [paired gallery](../plot/README.md) runs the C# and F#
 examples for the first release. The [contract signatures](plotting-contracts/README.md) hold the approved types that it
-still lacks, for grouping, color by group and facets. The [C#](plotting-reference.cs) and
-[F#](plotting-reference.fsx) reference programs run today and use only existing numerical operations.
+still lacks, for grouping, color by group and facets, and the proposed calls for [surfaces](#surfaces). The
+[C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference programs run today and use only existing
+numerical operations.
 
 ## One fit in two languages
 
@@ -514,6 +515,97 @@ before projecting the data and accept fixed ranges and reversed directions. See 
 Keep statistics, tables, ticks and summaries in data units. Reject an invalid coordinate on a complete row
 with `InvalidData`, even outside fixed limits. A log axis cannot place the baseline of a bar. A two-point
 fitted line on either transformed axis gives `AxisTypeMismatch`. Sample the function explicitly in data space.
+
+## Surfaces
+
+**A proposal for [#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817).** A surface shows the shape of a
+value over two inputs in one picture. It hides part of itself, so it explains better than it measures. The guide sends
+readers who need values to the lines of equal value in
+[#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816).
+
+Fit a line to the points (−1, −1), (0, 1) and (1, 0). These examples draw the root mean squared error for each slope and
+intercept, with lines of equal error on the floor.
+
+```csharp
+static double Error(double slope, double intercept) =>
+    Math.Sqrt(0.5 + 2 * Math.Pow(slope - 0.5, 2) / 3 + intercept * intercept);
+
+var surface = Plots.Surface(Error, new Range<double>(-2, 3), new Range<double>(-1.5, 1.5), 51, 31)
+    .WithX(Axis.Linear().WithTitle("Slope"))
+    .WithY(Axis.Linear().WithTitle("Intercept"))
+    .WithZ(Axis.Linear(new Range<double>(0, 3)).WithTitle("Error"))
+    .WithFloorLines([1, 1.5, 2, 2.5])
+    .WithView(turn: 30, elevation: 30);
+
+var bowl = Figure.Single(surface).WithTitle("Error by slope and intercept");
+var errors = bowl.Prepare().GetTable("surface");
+```
+
+```fsharp
+let error slope intercept =
+    sqrt (0.5 + 2. * (slope - 0.5) ** 2. / 3. + intercept * intercept)
+
+let bowl =
+    Plots.surfaceFunction (Range<float>(-2., 3.)) (Range<float>(-1.5, 1.5)) 51 31 error
+    |> SurfacePanel.withX (Axis.linear |> Axis.withTitle "Slope")
+    |> SurfacePanel.withY (Axis.linear |> Axis.withTitle "Intercept")
+    |> SurfacePanel.withZ (Axis.linearBetween (Range<float>(0., 3.)) |> Axis.withTitle "Error")
+    |> SurfacePanel.withFloorLines [| 1.; 1.5; 2.; 2.5 |]
+    |> SurfacePanel.withView 30. 30.
+    |> Figure.ofSurface
+    |> Figure.withTitle "Error by slope and intercept"
+
+let errors = bowl.Prepare().GetTable("surface")
+```
+
+For values that already exist, call `Plots.Surface(x, y, values)` or `Plots.surface x y &values`. The tensor has a row
+for each y and a column for each x. #1816 settles the types of these arguments, the order of the samples and the rules
+for missing values. If it changes them, the surface takes the same change.
+
+### Where a surface lives
+
+**A panel of its own.** `SurfacePanel` holds one surface and three axes. It has no `Add`, so a 2D layer cannot enter it
+and the compiler says so. With a third axis on `Panel`, every kind of mark would have to handle or refuse that axis. So
+would bar layouts, equal units, shared axes and `PanelLayout`.
+
+**A figure of its own.** `Figure.Single(surface)` is the only way to draw one. `Figure.Grid` keeps taking `Panel`
+values. Title, description, theme, tables, SVG and PNG work as for any figure. A later change can add a common base type
+and an overload of `Grid` that takes it, which breaks no caller. That change first has to settle what a shared axis or
+legend means beside a surface.
+
+**What the lists hold.** `Figure.Surface` returns the surface, or null for a figure with 2D panels. `Figure.Panels`,
+`Figure.PanelKeys` and `PlotLayout.Panels` are empty for a surface. A `PanelLayout` turns a page position back into an x
+and a y. A position on a surface has no single answer.
+
+### The view
+
+`WithView` takes two angles in degrees. At a turn of 0, x runs to the right and y runs away from the reader. A positive
+turn moves the box clockwise, seen from above. Any finite turn is valid. The elevation is the height of the eye above
+the floor, from 0 up to but not including 90. Other values throw `ArgumentOutOfRangeException`.
+
+**The default is a turn of 30 and an elevation of 30.** The floor is square and the box is half as high as it is wide.
+Both floor axes then increase to the right. The choice comes from the surface above, drawn at this turn with automatic
+limits. Its lowest point stays in view at any elevation from 29° up. In a box 0.7 as high as it is wide, it takes 38°.
+An elevation of 20.5° hides the point in both boxes. A deeper bowl or another turn can still hide it, so the summary
+gives its position.
+
+### Axes, limits and tables
+
+* **Axes.** Use linear, logarithmic or square-root axes, in either direction. Report `AxisTypeMismatch` for the others.
+  The grid sets the x and y limits with no margin. The z axis includes every value and adds the usual 5%.
+* **Fixed limits.** Cut the surface where it leaves the box, as a line is cut in 2D. If fixed z limits leave a value
+  out, the layout succeeds with one `OutsideLimits` warning. It names the position farthest outside, taking the first in
+  row order from a tie, and counts the others. `OutsideLimits` is a new code.
+* **Floor lines.** `WithFloorLines()` chooses the levels and `WithFloorLines(levels)` takes them. Both draw the lines of
+  #1816 under the surface. They have no labels, because the surface could cover one. The table `floor` gives the levels.
+* **Table.** `surface` has a row for each grid position, with columns `x`, `y` and `z`. All x positions for the first y
+  come first. `OmittedRows` lists the missing positions. The row of a diagnostic is a row of this table.
+* **Summary.** State the ranges, the size of the grid, the missing positions and both angles. Give the lowest and
+  highest values to four significant digits with their positions. List up to ten equal values, then count the rest.
+* **Color.** `WithColor` sets the fill. The grid lines take a darker shade of it.
+
+The [rendering page](plotting-rendering.md#a-surface-in-a-box) gives the projection, the paint order and the label
+rules.
 
 ## Units and measurement scales
 

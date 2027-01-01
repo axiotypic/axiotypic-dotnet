@@ -373,6 +373,56 @@ index. A linked view consumes keys or a typed interval with a source revision. A
 can repaint only an overlay. A changed filter invalidates dependent statistics and domains. Provide a readable summary,
 exact table, non-color series cues and keyboard access wherever there is a pointer action.
 
+### A surface in a box
+
+A [surface](plotting-api.md#surfaces) is a height over each position of a rectangular grid. It uses a parallel
+projection, so equal steps along a linear axis stay equal on the page and parallel edges stay parallel.
+
+**Projection.** Place x and y on the floor as u and v, and the value as w, each from −½ to ½ along its axis. Let t be
+the turn, e the elevation, h = ½ the height of the box as a share of its width, and s the width in page units.
+
+```text
+right = u cos t + v sin t
+away  = v cos t − u sin t
+page x = s × right
+page y = −s × (h w cos e + away sin e)
+```
+
+Use exact sines and cosines at quarter turns. Choose the largest s at which the box, labels and titles fit.
+
+**Paint order.** Paint the walls and floor, then the floor lines, then the cells. Go through the columns and the rows of
+the grid from far to near. The signs of cos t and sin t give both directions. Seen from above, a line of sight is
+straight, so it never turns back in x or in y. Each cell that it meets is at or beyond the last one in both directions.
+The nearer cell is therefore always painted later, and no depth sort is needed.
+
+**One cell.** Four corners seldom lie in one plane. Split the cell into four triangles that meet at the mean position of
+its corners in the box. On linear axes, its height is the mean that
+[#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816) uses to join lines. If the four projected corners
+form a convex shape, the triangles fill it exactly, so paint the plain outline. Otherwise the cell folds over itself on
+the page. Paint its triangles as one path, each wound the same way, so that overlaps do not cancel. The plain outline of
+a folded cell would leave part of it unpainted.
+
+**Gaps.** Fills that only touch let the background through at their shared edge. After each fill, draw a line one unit
+wide in the same color along the edges of the cell, then the grid line, 0.5 units wide. Draw only the far edges, and a
+near edge when no cell lies in front of it. The next cell draws the others after its own fill. This halves the strokes.
+With all four edges, a grid of 201 × 201 positions exceeds the limit of two million edges in Drawing.Raster.
+
+**Holes and cuts.** Leave out a cell with a missing corner. Cut the triangles at fixed limits before projecting them, so
+that no mark leaves the box.
+
+**Ticks, labels and titles.** Draw the x and y axes along the two near edges of the floor. Draw the z axis on the left
+side of the box or on the right, whichever meets the flatter floor edge, and on the left for a tie. A z axis that always
+stays on the left runs into the floor labels at some turns. Point each tick straight out from its edge. Put a label
+beyond its tick, on the outer side of the line through the edge. The whole box is on the inner side, so no label can
+touch it. Write the x and y titles upright beyond the labels, and turn the z title by 90°.
+
+Start with the most ticks and keep at least four units between labels. If two touch, move the floor labels out by up to
+a line, then try fewer ticks. Report `NotEnoughSpace` with the channel if an axis still has no room. This always happens
+to an axis seen end on, such as y at a turn and an elevation of 0, and to z just below 90°.
+
+**Checks.** Compare the painted cell at sampled page positions with a direct search along the line of sight. Use a ridge
+that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn.
+
 ## Managed drawing
 
 Plot is the first client of [Drawing and Typography](drawing-typography-plan.md). Keep the chart-specific work here. For
