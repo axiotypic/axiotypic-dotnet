@@ -51,6 +51,10 @@ internal sealed partial class MixedModelSolver
     // leave the bracket.
     private const double BracketTolerance = 1e-6;
 
+    // The search learns the curvature of the likelihood from its last steps. Four correlated columns have 10 parameters and five have
+    // 15, so the default of 10 steps is too few. With 20, simulated fits need fewer iterations. Fits with 40 or 80 need about as many.
+    private const int RememberedSteps = 20;
+
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
     private readonly MixedModelMethod _method;
@@ -189,10 +193,16 @@ internal sealed partial class MixedModelSolver
             _cancellation.Check();
             // A search without bounds follows the one in a bracket, so leave an iteration for it.
             var options = bracket is null
-                ? new LbfgsOptions { MaxIterations = maxIterations - iterations, GradientTolerance = tolerance }
+                ? new LbfgsOptions
+                {
+                    MaxIterations = maxIterations - iterations,
+                    GradientTolerance = tolerance,
+                    HistorySize = RememberedSteps,
+                }
                 : new LbfgsOptions
                 {
                     MaxIterations = maxIterations - iterations - 1,
+                    HistorySize = RememberedSteps,
                     GradientTolerance = Math.Min(tolerance, BracketTolerance),
                 };
             var result = LbfgsB.Minimize(objective, point, bracket?.Lower ?? lower, bracket?.Upper ?? upper, options);

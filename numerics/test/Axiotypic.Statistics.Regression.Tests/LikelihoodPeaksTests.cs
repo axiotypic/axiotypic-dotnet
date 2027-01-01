@@ -84,6 +84,14 @@ public sealed class LikelihoodPeaksTests
                 [-1, -7, 8, -2, -2, 7, 1, -11, 8, -3, -10, 12, -4, -3, 5, 6, -8, 6, 5, -8]],
             new Term([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4],
                 [220904.24, 7.4962292, 1.3129223, 355.10235, -0.70007521, 1.0991635, 53.3049, -0.40109823, 0.23846569, 0.1670182])),
+        // Rounding decides if a search of this model needs more or fewer than 300 iterations.
+        ["correlated intercept and three slopes, many iterations, REML"] = new(Restricted,
+            [2, 16, -20, 9, 29, 11, 13, 14, 11, 15, -1, 1, -5, -19, -9],
+            [[-5, -6, 4, 3, 0, 3, -6, -4, 7, -1, 4, 1, -1, 4, 6],
+                [113, 113, 117, 112, 105, -43, -41, -39, -41, -38, -33, -30, -33, -26, -33],
+                [0, 3, -5, 1, 5, -3, -2, -1, -2, -1, 1, 2, -1, -7, -2]],
+            new Term([0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2],
+                [12312.5431, 2.54318644, 0.59360583, 260.684899, -1.22750584, 8.28765951, -753.844441, 5.8562716, -28.9495109, 107.097335])),
         // Both effects matter at the peak, but their sizes differ. With equal sizes, or with one effect alone, the likelihood does
         // not lead there.
         ["independent line, different sizes, ML"] = new(Maximum, [3, 4, 1, 1, 0, 1, 7, 10, 8], [[-2, -2, 0, -2, -7, -7, 1, 4, 2]],
@@ -306,13 +314,16 @@ public sealed class LikelihoodPeaksTests
     }
 
     [Theory]
+    [Trait("Tier", "Slow")]
     [InlineData("correlated intercept and two slopes, ML", false)]
     [InlineData("correlated intercept and two slopes, ML", true)]
     [InlineData("correlated intercept and three slopes, ML", false)]
+    [InlineData("correlated intercept and three slopes, many iterations, REML", false)]
     public void TheHighestPeakDoesNotDependOnTheOrderOfTheRows(string name, bool useSeveralStarts)
     {
         // The order of the rows decides the signs of the orthonormal columns. So it also decides which starting point leads to the
-        // highest peak. Swap each two rows. At the lower peaks, the log likelihoods are 1.07 and 0.77 smaller.
+        // highest peak. Swap each two rows. At the lower peaks of the first two models, the log likelihoods are 1.07 and 0.77 smaller.
+        // The order also changes the rounding, and so the number of iterations. Every order of the last model must finish in time.
         AssertTheSamePeakForEachSwap(s_examples[name], useSeveralStarts);
     }
 
