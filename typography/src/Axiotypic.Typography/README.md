@@ -50,6 +50,21 @@ count from the start of the baseline, with y pointing down.
   face and the fallbacks used on the line.
 - **`InkBounds`** has the edges of what the line paints. It has no value for an empty text or one of spaces.
 
+### Use the same style at another size
+
+`WithSize` makes a style with the same font, fallbacks, features, language and choice for unsupported text. This sets a
+smaller caption in the style of the label above. The original style does not change.
+
+```csharp
+var caption = style.WithSize(style.Size * 0.85);
+var captionLine = TextLayout.SingleLine("AV office", caption);
+```
+
+```fsharp
+let caption = style.WithSize(style.Size * 0.85)
+let captionLine = TextLayout.SingleLine("AV office", caption)
+```
+
 ### Text that it cannot set
 
 `SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
