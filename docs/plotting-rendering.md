@@ -197,6 +197,17 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   Store only the samples. Use the distribution's upper-tail method for small tail probabilities. A nonfinite
   result breaks the path. A fixed grid cannot detect a discontinuity between positions. Bound any future
   adaptive sampling by screen error, recursion depth and evaluation count.
+* **Contours.** On each side of a grid cell, interpolate linearly between the two values to find where they reach the
+  level. Count a value equal to the level as above it. If two opposite corners are above the level and the other two are
+  below, compare the exact mean of the four corners with the level to choose how the lines join. Draw nothing in a cell
+  with a missing corner. Keep higher values on the left of each line, so that the order of its points is always the
+  same. A ridge at the level has lower values on both sides, and both cells give the same piece. Draw it once, because a
+  second stroke would fill the gaps of a dashed line. Tell crossings apart by their place on the grid, since two of them
+  can round to the same doubles. If the sum in the interpolation nearly cancels, calculate it exactly and round the
+  result once. Keep exact positions when fewer than 2²⁴ doubles fit across a cell. Work in data units. The axis limits
+  come from the whole grid, and the axes only move the finished lines. To check for lost precision, project the grid
+  positions, and compare neighboring levels that cross the same side of a cell. Other points of a line can differ by a
+  rounding error alone.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.

@@ -335,6 +335,24 @@ The count includes both endpoints. The layer samples once, in ascending order, b
 one row per grid position. Read `x` and `y` as doubles. Nonfinite results are NaN in the table and gaps on the page.
 The [sampling rules](plotting-rendering.md#statistical-recipes) explain the limits of a fixed grid.
 
+### Lines of equal value
+
+Use `Mark.Contours` to draw [lines of equal value](../plot/samples/Contours/) over two inputs. It takes x positions, y
+positions and a tensor with a row for each y and a column for each x. It also takes a function, a range for each input
+and the number of positions along each.
+
+| Input | Levels | C# | F# |
+| --- | --- | --- | --- |
+| Tensor | Chosen by Plot | `Mark.Contours(x, y, values)` | `Mark.contours x y &values` |
+| Tensor | Given | `Mark.Contours(x, y, values, levels)` | `Mark.contoursAt levels x y &values` |
+| Function | Chosen by Plot | `Mark.Contours(f, xRange, yRange, 101, 81)` | `Mark.functionContours xRange yRange 101 81 f` |
+| Function | Given | `Mark.Contours(f, xRange, yRange, 101, 81, levels)` | `Mark.functionContoursAt levels xRange yRange 101 81 f` |
+
+One layer draws all the levels, so it has one style and one legend entry. Separate line layers for each level would
+differ only in color, and the layout would report `IndistinctSeries`. The lines have no labels yet. The table gives the
+level of each point, and `EmptyLevels` lists the levels without a line. The
+[contour rules](plotting-rendering.md#statistical-recipes) say how the lines are found.
+
 ### An empirical cumulative distribution
 
 ```csharp
@@ -452,9 +470,9 @@ Boolean arguments in C# and an enumeration in F# would be two vocabularies for o
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and adds no category to the
 legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer) also include `WithOpacity` for all
-marks and `WithLineWidth` and `WithDashes` for lines, step lines, sampled functions, ECDFs, ranges, box plots and rules.
-`WithMarker` and `WithMarkerSize` set the points of scatter, residual and Q–Q plots and the outliers of box plots.
-`WithFillPattern` sets the pattern of bars, counts, histograms and rectangles. F# has the same settings, such as
+marks and `WithLineWidth` and `WithDashes` for lines, step lines, sampled functions, contours, ECDFs, ranges, box plots
+and rules. `WithMarker` and `WithMarkerSize` set the points of scatter, residual and Q–Q plots and the outliers of box
+plots. `WithFillPattern` sets the pattern of bars, counts, histograms and rectangles. F# has the same settings, such as
 `Mark.withColor` and `Mark.withDashes`. A mark rejects a setting that it cannot use. Each setting leaves the source
 columns, exact tables and description unchanged. Reject a varying line color within one path until segment styles are
 defined. Give matching instruments the same color and dash across sites, even when a site lacks a series. Preserve row
