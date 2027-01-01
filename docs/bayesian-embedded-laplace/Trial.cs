@@ -1,0 +1,139 @@
+#!/usr/bin/env -S dotnet --
+#:property IsPackable=false
+#:property PublishAot=false
+#:project ../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
+#:include RowLikelihood.cs
+#:include HiddenPrior.cs
+#:include EmbeddedLaplace.cs
+#:include Cases.cs
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian;
+using EmbeddedLaplaceTrial;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, "..", ".."));
+
+// Each command prints rows for one of the CSV files. Run only one at a time, because each fit uses every processor.
+switch (args)
+{
+    case ["check"]:
+        foreach (var name in Case.Names)
+        {
+            var fitted = Case.Create(name, root).Build(Form.Embedded);
+            var check = fitted.Model.CheckDerivatives(20, seed: 1);
+            Console.WriteLine($"{name}: derivatives agree: {check.Passed}, searches {fitted.Term!.Searches}, failed {fitted.Term.Failures}");
+        }
+
+        break;
+    case ["accuracy", var name, .. var rest]:
+        Accuracy(name, rest.Length == 0 ? 1 : int.Parse(rest[0], CultureInfo.InvariantCulture),
+            rest.Length < 2 ? 10_000 : int.Parse(rest[1], CultureInfo.InvariantCulture));
+        break;
+    case ["times", var name, .. var seeds]:
+        Times(name, seeds.Length == 0 ? [1, 2, 3, 4, 5] : Array.ConvertAll(seeds, seed => ulong.Parse(seed, CultureInfo.InvariantCulture)));
+        break;
+    default:
+        throw new ArgumentException("Use check, accuracy <case> [<dataset>] [<draws>] or times <case> [<seeds>].");
+}
+
+// Compares long runs of each form with a long run of NUTS on all the values. Rows with "hidden" summarize the gaps over the
+// hidden values.
+void Accuracy(string name, int dataset, int draws)
+{
+    var item = Case.Create(name, root, dataset);
+    var reference = Run(item, item.Forms[1], new NutsOptions(1001) { Warmup = 1000, Draws = draws });
+    foreach (var form in item.Forms.Where(form => form != item.Forms[1]))
+    {
+        var other = Run(item, form, new NutsOptions(2001) { Warmup = 1000, Draws = form == Form.Embedded ? 10_000 : draws });
+        foreach (var setting in item.Settings)
+        {
+            var (a, b) = (reference.Fit[setting].Summary(), other.Fit[setting].Summary());
+            var error = Math.Sqrt(Math.Pow(a.MonteCarloStandardError, 2) + Math.Pow(b.MonteCarloStandardError, 2)) / a.StandardDeviation;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{name},{dataset},{form},{setting},{a.Mean:G6},{a.StandardDeviation:G6},{b.Mean:G6},{b.StandardDeviation:G6},{(b.Mean - a.Mean) / a.StandardDeviation:F4},{error:F4},{b.StandardDeviation / a.StandardDeviation:F4},{a.BulkEffectiveSampleSize:F0},{b.BulkEffectiveSampleSize:F0},{Findings(reference.Fit)},{Findings(other.Fit)},{other.Searches},{other.Failures}"));
+        }
+
+        if (reference.Hidden.Length == 0)
+        {
+            continue;
+        }
+
+        // Each gap is in posterior standard deviations of the reference.
+        var gaps = reference.Hidden.Zip(other.Hidden, (a, b) =>
+        {
+            var sd = Stats.StandardDeviation<double>(a);
+            return new[]
+            {
+                (Stats.Mean<double>(b) - Stats.Mean<double>(a)) / sd, (Quantile(b, 0.05) - Quantile(a, 0.05)) / sd,
+                (Quantile(b, 0.95) - Quantile(a, 0.95)) / sd,
+            };
+        }).ToArray();
+        for (var i = 0; i < 3; i++)
+        {
+            var label = i switch { 0 => "mean", 1 => "5%", _ => "95%" };
+            double[] sizes = [.. gaps.Select(gap => Math.Abs(gap[i]))];
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{name},{dataset},{form},hidden {label},,,,,{gaps.Average(gap => gap[i]):F4},,,,,,,{Quantile(sizes, 0.5):F4},{sizes.Max():F4}"));
+        }
+    }
+}
+
+// Times the default settings of the sampler. The forms take turns, after one run of each that does not count.
+void Times(string name, ulong[] seeds)
+{
+    var item = Case.Create(name, root);
+    foreach (var seed in seeds.Prepend(0UL))
+    {
+        foreach (var form in item.Forms)
+        {
+            var run = Run(item, form, new NutsOptions(seed + 10));
+            if (seed == 0)
+            {
+                continue;
+            }
+
+            var summaries = item.Settings.Select(setting => (Setting: setting, Summary: run.Fit[setting].Summary())).ToArray();
+            var (weakest, summary) = summaries.MinBy(pair => pair.Summary.BulkEffectiveSampleSize);
+            var steps = Enumerable.Range(0, 4).Average(chain => run.Fit.Statistics(chain).ToArray().Average(draw => draw.LeapfrogSteps));
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{name},{form},{seed},{run.Sampling:F3},{run.Drawing:F3},{weakest},{summary.BulkEffectiveSampleSize:F0},{summaries.Min(pair => pair.Summary.TailEffectiveSampleSize):F0},{summary.BulkEffectiveSampleSize / (run.Sampling + run.Drawing):F2},{steps:F1},{run.Fit.Divergences},{Findings(run.Fit)},{run.Searches},{run.Failures}"));
+        }
+    }
+}
+
+static (Posterior Fit, double[][] Hidden, double Sampling, double Drawing, long Searches, long Failures) Run(Case item, Form form,
+    NutsOptions options)
+{
+    var fitted = item.Build(form);
+    GC.Collect();
+    var start = Stopwatch.GetTimestamp();
+    var fit = fitted.Model.Sample(options);
+    var sampling = Stopwatch.GetElapsedTime(start).TotalSeconds;
+    var (searches, failures) = (fitted.Term?.Searches ?? 0, fitted.Term?.Failures ?? 0);
+    var hasHidden = form != Form.Exact && !item.Forms.Contains(Form.Exact);
+    start = Stopwatch.GetTimestamp();
+    var hidden = hasHidden ? fitted.Hidden(fit, options.Seed + 500) : [];
+    return (fit, hidden, sampling, fitted.Term is null ? 0 : Stopwatch.GetElapsedTime(start).TotalSeconds, searches, failures);
+}
+
+static string Findings(Posterior fit)
+{
+    var findings = fit.CheckSampling().Findings;
+    return findings.Count == 0 ? "passed" : string.Join(" + ", findings.CountBy(finding => finding.Diagnostic).Select(pair => $"{pair.Key} {pair.Value}"));
+}
+
+static double Quantile(double[] values, double probability)
+{
+    double[] sorted = [.. values.Order()];
+    var position = probability * (sorted.Length - 1);
+    var below = (int)position;
+    return below + 1 == sorted.Length ? sorted[below] : double.Lerp(sorted[below], sorted[below + 1], position - below);
+}
+
+static string Here([CallerFilePath] string path = "") => path;
