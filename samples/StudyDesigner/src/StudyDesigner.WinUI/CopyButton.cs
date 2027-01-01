@@ -3,7 +3,6 @@
 
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
-using StudyDesigner.Core.Pages;
 using static Microsoft.UI.Reactor.Factories;
 
 namespace StudyDesigner.WinUI;
@@ -30,8 +29,12 @@ internal sealed class CopyButton : Component<CopyButtonProps>
             };
         }, answer!);
 
-        return Button(answer ?? Props.Label, () => setAnswer(
-                CopiedText.TryCopy(StudyReport.ToMarkdown(Props.Page!), StudyReport.ToHtml(Props.Page!)) ? "Copied" : "Try again"))
-            .IsEnabled(Props.Page is not null).LiveRegion();
+        return Button(answer ?? Props.Label, Copy).IsEnabled(Props.Report is not null).LiveRegion();
+
+        void Copy()
+        {
+            var (text, html) = Props.Report!();
+            setAnswer(CopiedText.TryCopy(text, html) ? "Copied" : "Try again");
+        }
     }
 }

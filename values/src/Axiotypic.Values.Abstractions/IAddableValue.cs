@@ -12,9 +12,10 @@ namespace Axiotypic.Values;
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 /// <typeparam name="T">The underlying value type being wrapped.</typeparam>
 /// <remarks>
-/// This interface retains unary minus for compatibility. Generated unsigned values throw
-/// <see cref="OverflowException"/> on negation, except for zero. For addition alone, constrain the wrapper to
-/// <see cref="IAdditionOperators{TSelf, TOther, TResult}"/>. For negation, require <see cref="INegatableValue{TSelf}"/>.
+/// A struct with <see cref="AddableValueAttribute"/> must implement this interface, which lists every operator that the
+/// attribute generates. Generic code seldom needs them all. For addition alone, require
+/// <see cref="IAdditionOperators{TSelf, TOther, TResult}"/>. For negation, require <see cref="INegatableValue{TSelf}"/>,
+/// because generated unsigned values have a unary minus that throws <see cref="OverflowException"/> except for zero.
 /// </remarks>
 public interface IAddableValue<TSelf, T>
     : IComparableValue<TSelf, T>,

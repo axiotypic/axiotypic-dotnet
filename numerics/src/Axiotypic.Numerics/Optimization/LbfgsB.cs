@@ -142,7 +142,7 @@ public static partial class LbfgsB
             var stall = new StallCounter(norm);
             while (status is null)
             {
-                if (!BuildTarget(point))
+                if (!BuildTarget(point, options))
                 {
                     if (_count == 0)
                     {

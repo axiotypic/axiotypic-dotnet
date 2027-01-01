@@ -9,7 +9,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// Each draw represents one possible set of values given the observations. Values at the same chain and
 /// draw index belong together. Use <see cref="DrawSet.Probability"/> for a comparison between variables
-/// and <see cref="VariableDraws.Probability"/> for an event involving one element.
+/// and <see cref="VariableDraws.Probability(Func{double, bool}, int)"/> for an event involving one element.
 /// </remarks>
 public sealed partial class Posterior : ParameterDraws
 {
@@ -87,7 +87,7 @@ public sealed partial class Posterior : ParameterDraws
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
     /// <remarks>
     /// A divergence signals trouble following the path through parameter space. It can mean that draws miss
-    /// an important region, even when different chains agree. Inspect <see cref="ParameterDraws.CheckSampling"/>
+    /// an important region, even when different chains agree. Inspect <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>
     /// before relying on estimates.
     /// </remarks>
     public int Divergences => Sampler!.Divergences;
@@ -98,8 +98,8 @@ public sealed partial class Posterior : ParameterDraws
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     /// <remarks>
-    /// Call <see cref="ParameterDraws.CheckSampling"/> first. It cannot pass after this drops a parameter, because one that
-    /// did not converge can make the draws of the others wrong. You can drop a calculation from
+    /// Call <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> first. It cannot pass after this drops a
+    /// parameter, because one that did not converge can make the draws of the others wrong. You can drop a calculation from
     /// <see cref="Model.Deterministic(string, Expr, Dimension?)"/> without this effect.
     /// </remarks>
     public Posterior Keep(params string[] names)

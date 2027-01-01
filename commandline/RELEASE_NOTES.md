@@ -17,6 +17,17 @@ it. It is an `IProgress<long>`, so a method that reports its progress can take i
 A `ProgressDisplay` now also works with a plain `using`, so a synchronous action can stop it. `await using` works as
 before.
 
+### Results that save no figure files
+
+Set `Files = SavedFiles.Never` on a `ResultWriter<T>` to show figures at a terminal without saving them as HTML pages.
+`SavedFiles.Always` saves them for redirected text too. The default has not changed. The
+[guide](src/Axiotypic.CommandLine/README.md#choose-whether-to-save-figures) says who deletes the pages and when one can
+stay after an error.
+
+The path of a saved figure is now a `file:` address if the output has no links and cannot show the path exactly. It used
+to have `?` or an escape in place of a character, so it led nowhere. Output in UTF-8 changes only for a path with a
+character that could act on a terminal.
+
 ### Confirmation before an action
 
 `Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
@@ -24,6 +35,16 @@ The [guide](src/Axiotypic.CommandLine/README.md#ask-before-an-action) explains w
 
 If the command cannot ask, it throws a `ConfirmationRequiredException`. The runner shows only the message, which names
 the option to pass.
+
+### Large output from another program
+
+`RunForEachLineAsync` passes each line that a program writes to a function and waits for it, without keeping any line. Use
+it in place of `RunAsync` when the output may not fit in memory. The
+[guide](src/Axiotypic.Processes/README.md#process-each-line-without-keeping-it) explains the limits, and what happens after
+a timeout or a cancellation.
+
+Your own implementations of `IProcessRunner` still compile and run. They throw a `NotSupportedException` from the new
+method until you add it. `RunAsync` and `RunForBytesAsync` still keep all of the output.
 
 ### A named choice for a command that cannot ask
 

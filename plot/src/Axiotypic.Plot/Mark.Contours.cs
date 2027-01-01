@@ -15,8 +15,13 @@ public static partial class Mark
     /// positions a line is approximate, because it follows straight lines between neighboring values. A finer grid brings it closer.
     /// </para>
     /// <para>
-    /// A value equal to a level counts as above it. All levels share one style and one legend entry. The lines have no labels. Read
-    /// the level of each line from the table of the layer. The grid sets the automatic limits of both axes.
+    /// A value equal to a level counts as above it. All levels share one style and one legend entry. The grid sets the automatic
+    /// limits of both axes.
+    /// </para>
+    /// <para>
+    /// A gap in each line has its level as a label. A label covers no other contour and no other label. If there is no room for one,
+    /// the line has no gap, and the layout reports its level as <see cref="PlotDiagnosticCode.NotEnoughSpace"/>. A level of more than
+    /// ten characters is rounded in the label. The table of the layer has the level itself.
     /// </para>
     /// </remarks>
     /// <param name="x">At least two finite positions in increasing order, one for each column of <paramref name="values"/>.</param>
@@ -48,8 +53,13 @@ public static partial class Mark
     /// approximate. More samples bring it closer.
     /// </para>
     /// <para>
-    /// A value equal to a level counts as above it. All levels share one style and one legend entry. The lines have no labels. Read
-    /// the level of each line from the table of the layer. The grid sets the automatic limits of both axes.
+    /// A value equal to a level counts as above it. All levels share one style and one legend entry. The grid sets the automatic
+    /// limits of both axes.
+    /// </para>
+    /// <para>
+    /// A gap in each line has its level as a label. A label covers no other contour and no other label. If there is no room for one,
+    /// the line has no gap, and the layout reports its level as <see cref="PlotDiagnosticCode.NotEnoughSpace"/>. A level of more than
+    /// ten characters is rounded in the label. The table of the layer has the level itself.
     /// </para>
     /// </remarks>
     /// <param name="function">Takes x and y.</param>

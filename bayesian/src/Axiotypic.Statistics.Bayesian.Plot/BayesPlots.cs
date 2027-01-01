@@ -197,6 +197,10 @@ public static partial class BayesPlots
     /// the middle of the interval. For a simulated response the interval also reflects random variation in a new
     /// observation. Its width can be much greater than the interval for the expected response.
     /// </para>
+    /// <para>
+    /// The description of the figure names the level, the kind of interval and, for a central one, how the percentiles
+    /// were estimated from the draws. The endpoints are those of <see cref="SummaryExtensions"/> with the same options.
+    /// </para>
     /// <para>The rows share one horizontal scale. Choose quantities in comparable units.</para>
     /// </remarks>
     /// <example>
@@ -253,12 +257,13 @@ public static partial class BayesPlots
         }
 
         var kind = table.Options.Interval == SummaryInterval.Central ? "central" : "shortest";
+        var quantiles = table.DescribeQuantiles() is { } rule ? " " + rule : "";
         return Intervals(names, table.Select(row => row.Mean).ToArray(),
                 table.Select(row => (row.Lower, row.Upper)), "Estimate")
             .WithTitle("Means and credible intervals")
             .WithDescription(string.Create(CultureInfo.InvariantCulture,
                 $"The forest has {Count(table.Count, "row")}. Each point shows the mean. " +
-                $"Each line spans the {kind} {Percent(table.Options.Level)} credible interval."));
+                $"Each line spans the {kind} {Percent(table.Options.Level)} credible interval.{quantiles}"));
     }
 
     /// <summary>Plots each model's estimated predictive performance relative to the highest scoring model.</summary>

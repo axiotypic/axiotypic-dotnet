@@ -15,6 +15,7 @@ In this guide:
 
 - [Print a data frame](#print-a-data-frame)
 - [Write a report](#write-a-report)
+- [Keep styles and cultures in text](#keep-styles-and-cultures-in-text)
 - [Save a page to a file](#save-a-page-to-a-file)
 - [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
 - [Write a document for Quarto](#write-a-document-for-quarto)
@@ -155,19 +156,21 @@ To change the format, change the class:
 | `MarkdownContentWriter` | Markdown that GitHub and Quarto both read |
 | `HtmlContentWriter` | Part of a web page, or [a complete one](#save-a-page-to-a-file) |
 
-- **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
-  with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
+- **F# uses `WriteFormat`, `WriteLineFormat`, `WriteHeadingFormat` and `options.Format`** where C# uses `Write`,
+  `WriteLine`, `WriteHeading` and `options.Text` with `$"..."`. With the C# names, F# makes the text before the writer sees
+  it, so bold text inside it [loses its style](#keep-styles-and-cultures-in-text).
 - **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. It can also
   hold [an equation](#write-an-equation). For a bold number, call `RichText.Strong(page.Options.Text($"{mean:F1}"))` in
   C#, or `page.Options.Format` in F#.
 - **`RichText` does not know the culture of the writer.** So in C# a number inside its `$"..."` does not compile, and the
   error says to use `options.Text`. This covers `RichText.Strong($"{mean:F1}")`, a list item, a table heading, a cell, a
   title and a note.
-- **The compiler cannot check every string.** C# makes `$"..." + "..."` and `known ? $"..." : "..."` into a string first,
-  and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one gives
-  `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
-- **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
-  heading, a table or any other block also ends the paragraph.
+- **The compiler cannot check every string.** C# makes [some of them](#keep-styles-and-cultures-in-text) into a string
+  first, and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one
+  gives `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
+- **`WriteLine` ends a line, and the lines form one paragraph.** `EndParagraph()` ends it, and so do `WriteLine()` on an
+  empty line and a heading, a table or any other block. A reader may not see the text before then.
+  [Show a paragraph before a long calculation](#show-a-paragraph-before-a-long-calculation) says when.
 - **Text can be a string, a character, an array of characters or a span,** such as a part of an array from `AsSpan`.
   All of them give the same result, and the writer copies the text before the call returns. You can write text in pieces
   of any size. A `\r\n` ends one line, even if its two characters are in different calls.
@@ -180,10 +183,86 @@ To change the format, change the class:
     starts on its own, as a new paragraph or block.
 - **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
 - **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
-  except `ConsoleContentWriter`, because a string has no terminal.
+  except `ConsoleContentWriter`, because a string has no terminal. For a `$"..."`, see the next section.
 
 The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, an equation and a warning.
 The [TripTimes sample](samples/TripTimes/README.md) writes a data frame, a figure and a regression fit as Markdown.
+
+## Keep styles and cultures in text
+
+A `$"..."` can hold bold text, a link or a number. A writer keeps each style and link, and writes each number in the
+culture of its options, but only if it gets the values. `Render` takes one value of any type, so both languages make a
+`$"..."` into a string before the call. The styles and links are then gone. In C# the numbers have the culture of the
+machine, and in F# the invariant culture.
+
+To keep them, call `options.Text` in C# or `options.Format` in F#. Give the same options to `Render`. This writer uses
+German numbers:
+
+```csharp
+using System.Globalization;
+
+var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+var dose = RichText.Strong("dose");
+var protocol = RichText.Link("protocol", new Uri("https://example.com/protocol"));
+var mean = 1.4567;
+
+var html = HtmlContentWriter.Render(
+    options.Text($"The {dose} in the {protocol} is {mean:F2} mg for ages < 65."), options);
+Console.Out.Write(html);
+```
+
+```fsharp
+open System.Globalization
+
+let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+let dose = RichText.Strong "dose"
+let protocol = RichText.Link("protocol", Uri "https://example.com/protocol")
+let mean = 1.4567
+
+let html =
+    HtmlContentWriter.Render(options.Format $"The {dose} in the {protocol} is {mean:F2} mg for ages < 65.", options)
+Console.Out.Write html
+```
+
+```html
+<p>The <strong>dose</strong> in the <a href="https://example.com/protocol">protocol</a> is 1,46 mg for ages &lt; 65.</p>
+```
+
+In C#, `WriteHeading` takes a `$"..."` as it is. In F#, use `WriteHeadingFormat`. With `WriteHeading`, F# would write
+`The dose is 1.46 mg`, with no bold text.
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out, options);
+page.WriteHeading(1, $"The {dose} is {mean:F2} mg");
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out, options)
+    page.WriteHeadingFormat(1, $"The {dose} is {mean:F2} mg")
+```
+
+```markdown
+# The **dose** is 1,46 mg
+```
+
+The compiler sees some mistakes and not others. The table shows what happens to styles and cultures in the methods for
+each language. In C# those are `Write`, `WriteLine`, `WriteHeading` and `options.Text`. In F# they are `WriteFormat`,
+`WriteLineFormat`, `WriteHeadingFormat` and `options.Format`.
+
+| You pass | In C# | In F# |
+| --- | --- | --- |
+| `$"..."` | Kept | Kept |
+| `$"..." + $"..."` | Kept | Does not compile |
+| `$"..." + "..."` | Lost, with no error | Does not compile |
+| A `$"..."` from a variable with the type `string` | Lost, with no error | Does not compile |
+| `known ? $"..." : $"..."`, or `if known then $"..." else $"..."` | Lost, with no error | Kept |
+| The same with `"..."` as the last part | Lost, with no error | Does not compile |
+
+- **To join or choose text,** make each part with `options.Text` or `options.Format`, such as
+  `known ? options.Text($"{mean:F2} mg") : "none"`.
+- **To let the C# compiler check,** call the F# methods from C#. They take a `FormattableString`, so they refuse every
+  string in the table that C# would lose. Each needs a `$"..."` as it is.
 
 ## Save a page to a file
 
@@ -471,6 +550,11 @@ Open the page in a browser. The path is also a link, if the terminal supports li
 the file to your own computer first. The path stays on one line, even on a narrow terminal, so that you can copy it. The
 writer never opens the page.
 
+If the output has no links and cannot show the path exactly, the text has an address such as
+`file:///home/zo%C3%AB/x.html` instead. This happens if the encoding lacks a character of the path. A browser opens the
+address, and in .NET `new Uri(address).LocalPath` gives the path. A page on a Windows network share has no such address,
+so its path can then show `?` for a character.
+
 **In Visual Studio Code,** the link opens the HTML source of the page in an editor. To see the figure, choose **Open in
 Integrated Browser** above the source, or paste the path into a browser.
 
@@ -572,14 +656,84 @@ Warning: The sample is small.
 The page in `report.html` has `Findings` and then `Checks`, each with one heading.
 
 - **Any writer takes the report.** Call `Write` with it, as with any other value, in the function that you give to `Save`.
-- **The live view shows a line as soon as the line ends.** To show something only there, write to `live` itself.
+- **At a terminal, the live view shows a line as soon as the line ends.** For another live writer, see
+  [the next part](#show-a-paragraph-before-a-long-calculation). To show something only in the live view, write to `live`
+  itself.
 - **A section with no content appears nowhere,** so you can add every section at the start.
 - **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
 - **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
   same rows. A formatter that you give only to the writer of the document does not change them.
 - **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
 - **If the live writer throws an error for a block,** the document does not get that block either.
+- **A call to another section can get the error,** because a live writer of HTML or Markdown keeps a paragraph until it
+  ends. That call writes nothing, and the open line of its section is lost too. So write the whole line again, with the
+  text from each earlier `Write`. A save ends the open line of each section, so it can get the error and lose a line in
+  the same way.
 - **After you dispose of `live`,** the sections still take content, and only the document gets it.
+
+### Show a paragraph before a long calculation
+
+A writer does not give all its text to the output at once. The format decides how long the writer keeps it:
+
+| What the program wrote | Text and terminal | Markdown and HTML |
+| --- | --- | --- |
+| Part of a line | Keeps it | Keeps it |
+| A complete line | Writes it | Keeps it until the paragraph ends |
+| The end of the paragraph | Writes it | Writes it |
+
+`EndParagraph()` ends the line and the paragraph. The output can have a buffer too, as a `StreamWriter` does, so flush it
+afterwards:
+
+```csharp
+using var output = new StreamWriter("progress.md");
+using var page = new MarkdownContentWriter(output);
+
+page.WriteLine("The data has 3 rows.");
+page.Write("The fit starts now.");
+page.EndParagraph();
+output.Flush();
+
+// The fit runs here, and a reader of the file can already see the first paragraph.
+
+page.Write("The fit is complete.");
+```
+
+```fsharp
+open System.IO
+
+do
+    use output = new StreamWriter("progress.md")
+    use page = new MarkdownContentWriter(output)
+
+    page.WriteLine "The data has 3 rows."
+    page.Write "The fit starts now."
+    page.EndParagraph()
+    output.Flush()
+
+    // The fit runs here, and a reader of the file can already see the first paragraph.
+
+    page.Write "The fit is complete."
+```
+
+The file `progress.md` then has this text:
+
+```markdown
+The data has 3 rows.\
+The fit starts now.
+
+The fit is complete.
+```
+
+- **If no paragraph is open, `EndParagraph()` does nothing.** You can call it before every long step.
+- **`WriteLine()` ends the paragraph if the current line is empty.** Otherwise it ends only the line, and a second call
+  ends the paragraph.
+- **To flush the output alone never changes the document.** An open line or paragraph stays open, and the writer still
+  keeps it. So a writer has no `Flush` of its own. To show all the text, it would have to end your paragraph.
+- **In a report, call `EndParagraph()` on the section,** and flush the output of the live writer.
+- **Before you write a message to `live` itself,** end the paragraph of the section. Then end the message with
+  `live.EndParagraph()` before you return to the section. In another order, the end of the section's paragraph can split
+  your message in two.
+- **`Save` shows nothing until your function returns,** so the example makes the writer itself.
 
 ### Delete the images of an earlier report
 
@@ -998,8 +1152,9 @@ With a format: 1.234,50 and NaN.
 The writer uses the first of these that applies to the value:
 
 1. **The format that you give for this one value,** in `{value:N2}` or as the `Format` of a column. This step needs a value
-   that is an `IFormattable`, such as a number, a date or an `enum`. Any other value ignores the format and goes to the
-   next step. An empty format counts as none, and so does a width alone, as in `{value,8}`.
+   that is an `IFormattable`, such as a number, a date or an `enum`, or [a format of your own](#add-a-format-of-your-own).
+   Any other value ignores the format and goes to the next step. An empty format counts as none, and so does a width
+   alone, as in `{value,8}`.
 2. **A formatter for its type,** the last one added first. `Write(object?)`, `GetContent` and a column without a `Format`
    start here, because they have no format.
 3. **The content that the value gives itself.**
@@ -1022,12 +1177,72 @@ The rules in more detail:
   those of a column with a `Format`.
 - **A provider can have only part of a culture.** A `NumberFormatInfo` has no dates, so dates then use the invariant form,
   such as `2026-12-08`. The culture of the machine is never used.
-- **Content does not use an `ICustomFormatter`.** `string.Format` and `string.Create` ask the provider for one and let it
-  replace the text of any value. Content does not ask. Use `With<T>` to change what a type shows without a format. An
-  `ICustomFormatter` can also act on a format such as `F2`, and a formatter never gets a number that has one. To keep
-  that, make the string first and write it: `page.WriteLine(string.Create(provider, $"{value:F2}"))`. Some types ask for
-  an `ICustomFormatter` in their own `ToString`, such as `Complex` and `Vector2`, and Content passes the provider to them.
-  Their parts can then have its text.
+- **A provider can also change the text of a value,** with a custom formatter. The next section shows one.
+
+### Add a format of your own
+
+.NET lets a provider have an `ICustomFormatter`, which replaces the text of a value. Content uses it too. This one adds
+a format `p` for p-values, and keeps the numbers of a culture:
+
+```csharp
+using System.Globalization;
+
+internal sealed class PValues(CultureInfo culture) : IFormatProvider, ICustomFormatter
+{
+    public object? GetFormat(Type? formatType) =>
+        formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+    public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
+        format is "p" && arg is double p ? (p < 0.001 ? "< 0.001" : p.ToString("F3", culture)) : null!;
+}
+```
+
+```fsharp
+open System.Globalization
+
+type PValues(culture: CultureInfo) =
+    interface IFormatProvider with
+        member this.GetFormat formatType =
+            if formatType = typeof<ICustomFormatter> then box this else culture.GetFormat formatType
+
+    interface ICustomFormatter with
+        member _.Format(format, arg, _) =
+            match format, arg with
+            | "p", (:? float as p) -> if p < 0.001 then "< 0.001" else p.ToString("F3", culture)
+            | _ -> Unchecked.defaultof<string>
+```
+
+Give it to a writer as the `FormatProvider`:
+
+```csharp
+var options = new ContentOptions { FormatProvider = new PValues(CultureInfo.InvariantCulture) };
+using var page = new ConsoleContentWriter(Console.Out, options);
+page.WriteLine($"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}.");
+```
+
+```fsharp
+do
+    let options = ContentOptions(FormatProvider = PValues CultureInfo.InvariantCulture)
+    use page = new ConsoleContentWriter(Console.Out, options)
+    page.WriteLineFormat $"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}."
+```
+
+```text
+Dose: p < 0.001. Age: p 0.042. Mean: 24.8.
+```
+
+- **Return `null` for anything else.** The value then has its usual text. If you return a string for every value, as some
+  examples for .NET do, a table no longer rounds its numbers, and dates lose the form `2026-12-08`.
+- **A value with a format goes to it first,** before any formatter. So a format such as `{name:upper}` can work for a
+  string too. If it returns `null`, steps 1 to 4 go on as above.
+- **A value without a format goes to it in step 4,** if no formatter fits it and it does not describe itself. Use a
+  formatter to change what one type shows by default, because a formatter can return any content.
+- **Some things never go to it.** These are a `null`, a string that you pass to `Write` or `WriteLine`, and a value that
+  describes itself, unless it is also an `IFormattable` with a format.
+- **The writer escapes what it returns,** as any other string. An invisible direction mark in it shows as `\u200E`.
+- **A table does not know whether it rounded a number.** So the note about rounding does not count its cells. Say in the
+  heading or in a note of your own what the format leaves out.
+- **Give your numbers a culture,** as `p.ToString("F3", culture)` does. Without one, .NET uses the culture of the machine.
 
 ## Show content in F# Interactive
 

@@ -48,6 +48,21 @@ let writeAReport (Console: GuideConsole) =
         page.WriteLine "Each dose is in milligrams."
         page.Write trial
 
+let renderText (Console: GuideConsole) =
+    let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+    let dose = RichText.Strong "dose"
+    let protocol = RichText.Link("protocol", Uri "https://example.com/protocol")
+    let mean = 1.4567
+
+    let html =
+        HtmlContentWriter.Render(options.Format $"The {dose} in the {protocol} is {mean:F2} mg for ages < 65.", options)
+    Console.Out.Write html
+
+let writeAHeading (options: ContentOptions) (dose: RichText) (mean: float) (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out, options)
+        page.WriteHeadingFormat(1, $"The {dose} is {mean:F2} mg")
+
 let saveAPage () =
     HtmlContentWriter.Save(
         "report.html",
@@ -140,6 +155,20 @@ let showAReport (Console: GuideConsole) =
         checks.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
 
         HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
+
+let showAParagraph () =
+    do
+        use output = new StreamWriter("progress.md")
+        use page = new MarkdownContentWriter(output)
+
+        page.WriteLine "The data has 3 rows."
+        page.Write "The fit starts now."
+        page.EndParagraph()
+        output.Flush()
+
+        // The fit runs here, and a reader of the file can already see the first paragraph.
+
+        page.Write "The fit is complete."
 
 let saveReport (report: ContentReport) =
     let images =
@@ -235,6 +264,23 @@ let combineAFormatterAndACulture (Console: GuideConsole) =
         use page = new ConsoleContentWriter(Console.Out, german)
         page.WriteLineFormat $"Without a format: {1234.5} and {Double.NaN}."
         page.WriteLineFormat $"With a format: {1234.5:N2} and {Double.NaN:N2}."
+
+type PValues(culture: CultureInfo) =
+    interface IFormatProvider with
+        member this.GetFormat formatType =
+            if formatType = typeof<ICustomFormatter> then box this else culture.GetFormat formatType
+
+    interface ICustomFormatter with
+        member _.Format(format, arg, _) =
+            match format, arg with
+            | "p", (:? float as p) -> if p < 0.001 then "< 0.001" else p.ToString("F3", culture)
+            | _ -> Unchecked.defaultof<string>
+
+let addAFormat (Console: GuideConsole) =
+    do
+        let options = ContentOptions(FormatProvider = PValues CultureInfo.InvariantCulture)
+        use page = new ConsoleContentWriter(Console.Out, options)
+        page.WriteLineFormat $"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}."
 
 let writeMarkup (Console: GuideConsole) =
     let name = "Smith & Sons"

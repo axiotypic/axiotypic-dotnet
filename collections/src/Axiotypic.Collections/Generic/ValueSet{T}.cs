@@ -37,17 +37,25 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     }
 
     /// <summary>
-    /// Provides a method for derived types to directly set the backing store. <paramref name="noCopy"/> must be <c>true</c>.
+    /// Initializes a derived collection that takes over the specified set or copies it.
     /// </summary>
-    /// <param name="set">The set to use as the backing store.</param>
-    /// <param name="noCopy">Must be true.</param>
+    /// <remarks>
+    /// After <see cref="CollectionOwnership.Transfer"/>, do not use <paramref name="set"/> again. The two would share
+    /// their items, so a change to either would show in both.
+    /// </remarks>
+    /// <param name="set">The set that holds the items. Both choices keep its comparer.</param>
+    /// <param name="ownership">Whether to copy the items or to store them in <paramref name="set"/> itself.</param>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="noCopy"/> is <c>false</c>.</exception>
-    protected ValueSet(HashSet<T> set, bool noCopy)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="ownership"/> is not a defined value.</exception>
+    protected ValueSet(HashSet<T> set, CollectionOwnership ownership)
     {
         ArgumentNullException.ThrowIfNull(set);
-        Guard.IsTrue(noCopy);
-        _set = set;
+        _set = ownership switch
+        {
+            CollectionOwnership.Copy => new(BackingSet.Unwrap(set), set.Comparer),
+            CollectionOwnership.Transfer => set,
+            _ => throw new ArgumentOutOfRangeException(nameof(ownership), ownership, null),
+        };
     }
 
     /// <summary>

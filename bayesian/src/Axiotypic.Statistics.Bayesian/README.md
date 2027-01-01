@@ -27,7 +27,7 @@ The first examples are below. The guides have the rest, and most show both C# an
 | Guide | What it covers |
 | --- | --- |
 | [Choose a likelihood][likelihoods] | Continuous data, several measurements per row, regressions, counts, categories, ranges and number types |
-| [Choose and check priors][priors] | Distributions and bounds, priors set through probabilities, the order of inputs, prior checks and how much the prior matters |
+| [Choose and check priors][priors] | Distributions and bounds, parameter names in PyMC, R and SciPy, priors set through probabilities, the order of inputs, prior checks and how much the prior matters |
 | [Model groups][groups] | Fitted and new groups, which group a rate describes, averages over a population and effects that add up to zero |
 | [Fit curves with Gaussian processes][curves] | Exact and approximate curves |
 | [Write your own distributions and expressions][custom-models] | Custom densities, functions, sums over a few possibilities, best-fit estimates and how a model runs |
@@ -101,6 +101,8 @@ this model and the six hits, about 90% of the posterior probability for p lies b
 name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
 ----  -----  -----  ------  ------  ------  --------  --------  -----
 p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
+
+Limits interpolate between sorted draws (Linear).
 ```
 
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
@@ -487,7 +489,9 @@ model.Observe("counts", new Poisson(Functions.Exp(logTrips + eta + effect)), Res
 ```
 
 This is the noncentered form. For the centered form replace the two lines declaring `z` and `effect` with
-`var effect = model.Parameter("effect", new Normal(0, sd), hunters);`. Both give the same distribution of rates.
+`var effect = model.Parameter("effect", new Normal(0, sd), hunters);`. Both give the same distribution of rates. If you
+add `ParameterCoordinates.Standardized` as a fourth argument, that line declares the noncentered form too. See [how to
+choose][parameter-form].
 The [independent calculation][hunter-checks] gives posterior means of −0.005899 per year squared for the quadratic
 coefficient and 0.56023 for the standard deviation of the log rate. These are Bayesian estimates for the fictional data.
 
@@ -561,14 +565,14 @@ var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
 {
     ["Poisson"] = Score((_, mean) => new Poisson(mean)),
     ["negative binomial"] = Score((m, mean) =>
-        new NegativeBinomial(mean, m.Parameter("precision", new Exponential(0.5)))),
+        new NegativeBinomial(mean: mean, precision: m.Parameter("precision", new Exponential(rate: 0.5)))),
 });
 Console.WriteLine(ranking);
 
 PredictiveScore Score(Func<Model, Expr, CountDistribution> law)
 {
     var candidate = new Model();
-    candidate.Observe("events", law(candidate, candidate.Parameter("mean", new Gamma(2, 1))), counts);
+    candidate.Observe("events", law(candidate, candidate.Parameter("mean", new Gamma(shape: 2, rate: 1))), counts);
     return candidate.LogLikelihood(candidate.Sample(new NutsOptions(1)), "events").Loo();
 }
 ```
@@ -583,13 +587,13 @@ let counts = Response.Poisson(ReadOnlySpan values)
 
 let score (law: Model -> Expr -> CountDistribution) =
     let candidate = Model()
-    let mean = candidate.Parameter("mean", Gamma(2., 1.))
+    let mean = candidate.Parameter("mean", Gamma(shape = 2., rate = 1.))
     candidate.Observe("events", law candidate mean, counts)
     let fit = candidate.Sample(NutsOptions 1UL)
     candidate.LogLikelihood(fit, "events").Loo()
 
 let poisson = score (fun _ mean -> Poisson(mean))
-let negative = score (fun m mean -> NegativeBinomial(mean, m.Parameter("precision", Exponential(0.5))))
+let negative = score (fun m mean -> NegativeBinomial(mean = mean, precision = m.Parameter("precision", Exponential(rate = 0.5))))
 let ranking = ModelRanking.Create(dict [ "Poisson", poisson; "negative binomial", negative ])
 printfn "%O" ranking
 ```
@@ -664,6 +668,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [likelihoods]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md
 [priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md
 [groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md
+[parameter-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [curves]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md
 [custom-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md

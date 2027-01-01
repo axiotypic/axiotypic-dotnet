@@ -163,28 +163,44 @@ internal sealed partial class MixedDesign
 
     // Points where the columns of one term have correlations close to 1 or -1, and the other terms are small. The order of the rows
     // decides the signs of the orthonormal columns. So for two or three columns, use every pattern of signs. Then a change of sign
-    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, use only the
-    // pattern with equal signs, and those where one column after the first differs. They still give each two columns both signs.
-    internal IEnumerable<double[]> Correlated()
+    // only changes the order of the points. The number of patterns doubles with each column. For a larger term, choose the better
+    // sign of each column in turn. Use only this pattern, and those where one column after the first differs from it. They still
+    // give each two columns both signs, and a change of sign leads to the same points of the model.
+    internal IEnumerable<double[]> Correlated(Func<double[], double> evaluate)
     {
         foreach (var (first, order) in FactorBlocks.Where(block => block.Order > 1))
         {
-            // The column whose sign differs from all others, or -1 if none does.
+            // The column whose sign differs from the pattern, or -1 if none does. A pattern and its opposite are the same point. So for
+            // the first column, change all others instead.
             var differing = Enumerable.Range(1, order - 1).Prepend(-1);
+            double[][] patterns = [.. s_correlatedEffects.Select(size => Pattern(first, order, size))];
             foreach (var column in order == 3 ? differing.Append(0) : differing)
             {
-                foreach (var size in s_correlatedEffects)
+                foreach (var pattern in patterns)
                 {
-                    var point = Uncorrelated(s_rungs[0]);
-                    for (var j = 0; j < order; j++)
+                    double[] point = [.. pattern];
+                    for (var j = 1; j < order; j++)
                     {
-                        // A pattern and its opposite are the same point, so the first column always has a positive sign.
-                        point[first + Packed(j, 0)] = j > 0 && (column == j || column == 0) ? -size : size;
+                        if (column == j || column == 0)
+                        {
+                            point[first + Packed(j, 0)] *= -1;
+                        }
                     }
 
                     yield return point;
                 }
             }
+        }
+
+        double[] Pattern(int first, int order, double size)
+        {
+            var point = Uncorrelated(s_rungs[0]);
+            for (var j = 0; j < order; j++)
+            {
+                point[first + Packed(j, 0)] = size;
+            }
+
+            return order > 3 ? ChooseSigns(point, evaluate).Point : point;
         }
     }
 

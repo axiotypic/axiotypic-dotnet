@@ -59,17 +59,17 @@ public sealed class NewGroupPredictionTests
         var observed = model.Simulate(fit, 751, token);
         Assert.Same(fit, means.Source);
         Assert.Equal(751UL, means.Seed);
-        Assert.Equal(before["score"].Draws(), observed["score"].Draws());
-        Assert.Equal(original.PredictExpectedResponse(fit, token)["score"].Draws(), means["score"].Draws());
-        Assert.Equal(predicted["first"].Draws(), means["first"].Draws());
-        Assert.Equal(firstSimulated["first"].Draws(), observed["first"].Draws());
+        Assert.Equal(before["score"].Draws(0), observed["score"].Draws(0));
+        Assert.Equal(original.PredictExpectedResponse(fit, token)["score"].Draws(0), means["score"].Draws(0));
+        Assert.Equal(predicted["first"].Draws(0), means["first"].Draws(0));
+        Assert.Equal(firstSimulated["first"].Draws(0), observed["first"].Draws(0));
         Assert.Equal(means["first"].Draws(0), means["first"].Draws(5));
         Assert.Equal(means["first"].Draws(0), means["second"].Draws(2));
         Assert.Equal(means["first"].Draws(3), means["second"].Draws(0));
         Assert.NotEqual(means["first"].Draws(0), means["second"].Draws(1));
         Assert.NotEqual(observed["first"].Draws(0), observed["first"].Draws(5));
-        Assert.NotEqual(means["first"].Draws(), model.PredictExpectedResponseWithNewGroups(fit, 752, token)["first"].Draws());
-        Assert.Equal(means["first"].Draws(), model.PredictExpectedResponseWithNewGroups(fit, 751, token)["first"].Draws());
+        Assert.NotEqual(means["first"].Draws(0), model.PredictExpectedResponseWithNewGroups(fit, 752, token)["first"].Draws(0));
+        Assert.Equal(means["first"].Draws(0), model.PredictExpectedResponseWithNewGroups(fit, 751, token)["first"].Draws(0));
 
         for (var chain = 0; chain < fit.Chains; chain++)
         {
@@ -171,7 +171,7 @@ public sealed class NewGroupPredictionTests
         model.OutcomeWithNewGroups("known", spec, rows, beta, [known], trials: trials, standardDeviation: sd);
         var means = model.PredictExpectedResponse(source, token);
         var after = model.Simulate(source, 751, token);
-        Assert.Equal(before["score"].Draws(), after["score"].Draws());
+        Assert.Equal(before["score"].Draws(0), after["score"].Draws(0));
         for (var i = 0; i < source.Draws; i++)
         {
             var rng = new Philox(((UInt128)9 << 96) | 751, (uint)i);
@@ -188,8 +188,8 @@ public sealed class NewGroupPredictionTests
         var mixed = school.ForPrediction<string>(rows, ["A", "B", "D"]);
         model.OutcomeWithNewGroups("mixed", spec, rows, beta, [mixed], trials: trials, standardDeviation: sd);
         var both = model.Simulate(source, 751, token);
-        Assert.Equal(before["score"].Draws(), both["score"].Draws());
-        Assert.Equal(after["known"].Draws(), both["known"].Draws());
+        Assert.Equal(before["score"].Draws(0), both["score"].Draws(0));
+        Assert.Equal(after["known"].Draws(0), both["known"].Draws(0));
     }
 
     [Fact]
@@ -212,7 +212,7 @@ public sealed class NewGroupPredictionTests
         var outcomes = model.Simulate(weighted, 321, token);
         Assert.Equal(weighted.Weights(), means.Weights());
         Assert.Equal(weighted.Weights(), outcomes.Weights());
-        Assert.Equal(means["future"].Draws(), means["future"].Draws(2));
+        Assert.Equal(means["future"].Draws(0), means["future"].Draws(2));
         Assert.Equal(3, weighted["school.intercept.effect"].Length);
         Assert.Equal(3, u.Groups.Count);
         Assert.Equal(4, keys.Groups.Count);
@@ -249,7 +249,7 @@ public sealed class NewGroupPredictionTests
         var valid = a.ForPrediction<string>(design, ["e", "E", "A"]);
         model.OutcomeWithNewGroups("y", spec, design, beta, [valid, next], standardDeviation: 1);
         var means = model.PredictExpectedResponseWithNewGroups(draws, 123, token);
-        Assert.Equal(original["known"].Draws(), means["known"].Draws());
+        Assert.Equal(original["known"].Draws(0), means["known"].Draws(0));
         var rng = InferenceStreams.Create(123, InferenceOperation.NewGroup, 0, 0);
         var first = draws.GetDraw(0, 0);
         var expected = first["beta", 0] + first["first.intercept.scale", 0] * NormalDistribution.Standard.Sample(rng);

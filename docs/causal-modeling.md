@@ -128,7 +128,7 @@ var estimate = comparison.FitLogistic();
 var draws = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
 
 var diagram = CausalPlot.Diagram(dag).Highlight(binding.Report);
-if (estimate.Summary.Count > 0 && draws.Summary.Count > 0)
+if (estimate.Summary.Count > 0)
 {
     var effects = CausalPlot.Effects(estimate.Summary, draws.Summary);
     Console.Write(effects);
@@ -452,7 +452,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `TreatmentAbsent` | `CheckOutcome` | `Fail` | No input holds the treatment, so there is nothing to vary. |
 | `UnknownInput` | `CheckOutcome`, `CheckMechanism` | `Fail` | An input matches no variable, so the mapping cannot be checked. The graph says nothing about it. |
 | `LatentInput` | `CheckAdjustment`, `CheckOutcome`, `CheckMechanism` | `Fail` | A member of a supplied set, or an input, is a variable that the graph declares latent. |
-| `SetMismatch` | `CheckOutcome` after `AdjustFor` | `Fail` | The inputs differ from the set that the researcher declared. The diagnostic lists the differences. |
+| `SetMismatch` | `CheckOutcome` and `BindOutcome` after `AdjustFor`, `BindOutcome` on a checked formula | `Fail` | The inputs differ from the set that the researcher declared or checked. The diagnostic lists the differences. |
 | `OpenBackDoor` | `CheckAdjustment`, `CheckOutcome` | `Fail` | A path with no collider stays open. Such a path enters the treatment. The diagnostic lists observed variables that would block it. |
 | `OpenedCollider` | `CheckAdjustment`, `CheckOutcome` | `Fail` | The diagnostic lists every input that is a collider on the reported open path or descends from one. |
 | `BlockedCausalPath` | `CheckAdjustment`, `CheckOutcome` | `Fail` | An input lies on a causal path, so the model holds part of the effect fixed. |
@@ -466,7 +466,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `PostTreatmentInput` | `BindOutcome` | `Fail` | An adjustment variable is a descendant of the treatment. The first release estimates with baseline variables only. The graph report keeps its result, and the binding gives no plan. |
 | `UnnamedResponse` | `CheckOutcome`, `CheckMechanism` | `Unverified` | The response carries a default name, `response` or `successes`. The specification does not record whether the author chose it, so its identity is ambiguous. Map it to a variable. |
 | `UnsupportedTerm` | `CheckOutcome`, `CheckMechanism`, `BindOutcome` | `Unverified` | The check cannot interpret a dependency or encoding, such as an offset, a varying term or grouped counts. Binding also requires a supported outcome, discrete baseline inputs and distinguishable treatment levels. |
-| `UnverifiedInput` | The Bayesian adapter | `Unverified` | A predictor comes from code that the check cannot read, and it has no declared sources. |
+| `UnverifiedInput` | `WithUnverifiedInput` on a report | `Unverified` | A predictor comes from code that the check cannot read, and it has no declared sources. |
 | `NoCausalPath` | `TotalEffect` and reports on the question | Advisory | No causal path leads from the treatment to the outcome, so the graph implies a total effect of zero. Adjustment checks stay available, and no optimal set is offered. |
 | `TreatmentDescendant` | `CheckAdjustment`, `CheckOutcome` | Advisory | A treatment descendant is outside the forbidden set and opens no path in this check. Review whether the set needs it. `BindOutcome` declines it with `PostTreatmentInput`. |
 | `TreatmentInteraction` | `CheckOutcome` | Advisory | The treatment main effect depends on the coding and reference of another input. Include the interaction when predicting at other values. |

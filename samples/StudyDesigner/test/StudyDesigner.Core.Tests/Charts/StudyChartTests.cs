@@ -48,19 +48,21 @@ public class StudyChartTests
     [InlineData(StudyDesign.OneGroup, 3, "With 3 people, an estimate above 24.8 points counts as a gain. That happens in 7.9% of studies")]
     [InlineData(StudyDesign.TwoGroups, 3, "With 3 per group, an estimate above 22.7 points counts as a gain. That happens in 7.0% of studies")]
     [InlineData(StudyDesign.TwoGroups, 64, "With 64 per group, an estimate above 3.5 points counts as a gain. That happens in 80.1% of studies")]
+    [InlineData(StudyDesign.Regression, 6, "With 6 people, an estimate above 34.3 points counts as a gain. That happens in 4.5% of studies")]
+    [InlineData(StudyDesign.Regression, 12, "With 12 people, an estimate above 6.95 points counts as a gain. That happens in 9.7% of studies")]
     public void ShadedEstimates_AreThePower(StudyDesign design, int size, string subtitle)
     {
         // The shares come from SciPy 1.18.1. The limit in points of a small study depends on the spread that the study finds, so a
         // normal curve around the gain has far less above the planned limit: 0.03% and not 7.9% for the first study.
         var plan = new StudyPlanner().Plan(
-            Examples.Plan with { Design = design, Size = size }, TestContext.Current.CancellationToken);
-        var (limit, curve) = (plan.CriticalEstimate, new EstimateCurve(plan.Planned, plan.Inputs.Gain));
+            (design == StudyDesign.Regression ? Examples.Regression : Examples.Plan) with { Design = design, Size = size }, TestContext.Current.CancellationToken);
+        var (limit, curve) = (plan.CriticalEstimate, new EstimateCurve(plan, plan.Inputs.Gain));
         var shaded = Grid.Between(limit, curve.Last, 2001).Select(curve.GetHeight).ToArray();
         var area = (shaded.Sum() - ((shaded[0] + shaded[^1]) / 2)) * (curve.Last - limit) / 2000 / plan.Planned.StandardError;
 
         Assert.StartsWith(subtitle, PlanPage.Create(plan).Charts[0].Subtitle, StringComparison.Ordinal);
         Assert.Equal(plan.Planned.Power, curve.GetShareAbove(limit), 1e-9);
-        Assert.Equal(plan.Inputs.Level, new EstimateCurve(plan.Planned, 0).GetShareAbove(limit), 1e-9);
+        Assert.Equal(plan.Inputs.Level, new EstimateCurve(plan, 0).GetShareAbove(limit), 1e-9);
 
         // The curve leaves out its thin ends.
         Assert.InRange(area, plan.Planned.Power - 0.005, plan.Planned.Power);
@@ -74,13 +76,14 @@ public class StudyChartTests
         // Values at the ends of what the inputs accept, and combinations that no person would choose. A chart that divides by
         // zero, runs out of range or has no room for its axis throws.
         var random = new Random(20261231);
-        double[] amounts = [0.001, 0.3, 5, 40, 100_000];
+        double[] amounts = [0.001, 0.3, 5, 40, 100_000], small = [1e-9, 0.00002];
         double[] sizes = [2, 3, 64, 5000, StudyInputs.LargestSize];
         var drawn = 0;
         for (var i = 0; i < 40; i++)
         {
             var inputs = new StudyInputs
             {
+                Regression = new("Dose", "Score", [.. Enumerable.Range(0, random.Next(3)).Select(id => "V" + id)], Pick([0.1, 1, 3])),
                 Design = Pick(Enum.GetValues<StudyDesign>()),
                 Claim = Pick(Enum.GetValues<StudyClaim>()),
                 Gain = Pick(amounts),
@@ -91,6 +94,12 @@ public class StudyChartTests
                 Size = Pick(sizes),
                 TargetPercent = Pick([50, 80, 99.9]),
             };
+            inputs = inputs with { Size = double.Max(inputs.Size, inputs.SmallestSize) };
+            if (inputs.Design == StudyDesign.Regression && i % 2 == 0)
+            {
+                inputs = inputs with { Gain = small[i / 2 % 2], GainStandardDeviation = small[i / 4 % 2] };
+            }
+
             Assert.Empty(inputs.GetProblems());
             foreach (var chart in GetCharts(inputs))
             {

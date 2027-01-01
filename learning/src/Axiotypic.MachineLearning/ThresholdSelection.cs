@@ -8,14 +8,16 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>A classifier refitted on all rows and the decision rule chosen from held-out probabilities.</summary>
 /// <typeparam name="TModel">The fitted probability model, including any fitted transforms.</typeparam>
-/// <remarks>Call <c>PredictLabels</c> and <c>Save</c> on this selection to use the chosen threshold.</remarks>
+/// <remarks>Call <c>PredictProbabilities</c>, <c>PredictLabels</c> and <c>Save</c> on this selection. The labels and the
+/// saved file use the chosen threshold.</remarks>
 public sealed class ThresholdSelection<TModel> : IContentSource
 {
     private readonly PlanSelection<TModel> _selection;
 
     internal ThresholdSelection(PlanSelection<TModel> selection) => _selection = selection;
 
-    /// <summary>Gets the refitted model. Its own label methods still use the original plan's rule.</summary>
+    /// <summary>Gets the refitted model for inspection. Its own label methods and saved file still use the
+    /// original plan's rule.</summary>
     public TModel ProbabilityModel => _selection.Model;
 
     /// <summary>Gets the chosen rule, including the original labels and how to decide a tie.</summary>

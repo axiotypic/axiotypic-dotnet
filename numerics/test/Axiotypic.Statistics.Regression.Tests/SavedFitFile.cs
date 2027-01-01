@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -29,8 +28,8 @@ internal static class SavedFitFile
         foreach (var (name, (values, shape)) in arrays.OrderByDescending(item => SizeOf(item.Value.Values)))
         {
             var bytes = Bytes(values);
-            var type = (values is double[]) ? "F64" : (values is float[]) ? "F32" : "I32";
-            entries.Append(CultureInfo.InvariantCulture, $$""","{{name}}":{"dtype":"{{type}}","shape":[{{string.Join(',', shape)}}],"data_offsets":[{{end}},{{end + bytes.Length}}]}""");
+            var type = values switch { double[] => "F64", float[] => "F32", byte[] => "U8", bool[] => "BOOL", _ => "I32" };
+            entries.Append(FormattableString.Invariant($$""","{{name}}":{"dtype":"{{type}}","shape":[{{string.Join(',', shape)}}],"data_offsets":[{{end}},{{end + bytes.Length}}]}"""));
             end += bytes.Length;
             data.AddRange(bytes);
         }
@@ -39,12 +38,14 @@ internal static class SavedFitFile
         byte[] body = [.. BitConverter.GetBytes((long)header.Length), .. header, .. data];
         return [.. body, .. SHA256.HashData(body)];
 
-        static int SizeOf(Array values) => (values is double[]) ? 8 : 4;
+        static int SizeOf(Array values) => values switch { double[] => 8, byte[] or bool[] => 1, _ => 4 };
 
         static byte[] Bytes(Array values) => values switch
         {
             double[] items => [.. items.SelectMany(BitConverter.GetBytes)],
             float[] items => [.. items.SelectMany(BitConverter.GetBytes)],
+            byte[] items => items,
+            bool[] items => [.. items.Select(Convert.ToByte)],
             _ => [.. ((int[])values).SelectMany(BitConverter.GetBytes)],
         };
     }

@@ -112,7 +112,7 @@ public sealed class ArgumentNameTests
     {
         Func<int, int, object>[] slices = [new ListCollection<int>([1, 2, 3]).Slice, new ReadOnlyListCollection<int>([1, 2, 3]).Slice];
 
-        _ = Assert.Throws<ArgumentOutOfRangeException>("count", () => new ListCollection<int>(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("capacity", () => new ListCollection<int>(capacity: -1));
         Assert.All(
             slices,
             slice =>

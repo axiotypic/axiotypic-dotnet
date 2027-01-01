@@ -121,7 +121,7 @@ public sealed class CompareChainsTests
         var fit = Sample(model, [0], [1], [2], [3]);
         var comparison = Compare(model, fit);
 
-        Assert.True(fit.CheckSampling().Passed);
+        Assert.True(fit.CheckSampling(null, TestContext.Current.CancellationToken).Passed);
         Assert.Equal(ChainDisagreement.None, comparison.Disagreement);
         Assert.Null(comparison.SeparatedQuantity);
         Assert.Empty(comparison.LogProbabilities);

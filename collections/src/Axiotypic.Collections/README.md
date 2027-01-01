@@ -87,9 +87,9 @@ Three rules decide whether contents match:
 
 Keep the contents of a value collection fixed while you use it as a dictionary key or a set item. Changing its contents
 can change its hash code, and lookups then miss it. This also applies to an item inside a read-only collection, and to a
-list or set that a subclass passes with `noCopy: true` and still edits. The `==` of the mutable types `ValueList<T>`,
-`ValueSet<T>` and `ValueDictionary<TKey, TValue>` compares contents too. Use `ReferenceEquals` to ask whether two
-variables hold the same object.
+list or set that a subclass passes with `CollectionOwnership.Transfer` and still edits. The `==` of the mutable types
+`ValueList<T>`, `ValueSet<T>` and `ValueDictionary<TKey, TValue>` compares contents too. Use `ReferenceEquals` to
+ask whether two variables hold the same object.
 
 If collections are nested too deeply for the stack, or one contains itself, comparing, hashing or writing them can
 throw `InsufficientExecutionStackException`.
@@ -185,15 +185,18 @@ compiled against an earlier version fails to load.
 1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
    base class needs no comparer.
 2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
-3. Replace each comparison that needs the old rule. The compiler does not find them. They still compile, and compare by
-   the rule of the base class.
+3. Replace each comparison and each hash that needs the old rule. The compiler does not find them. They still compile,
+   and use the rule of the base class. If a type that holds the collection replaces only one of the two, its equal
+   values can have different hashes, and a `HashSet` or `Dictionary` then fails to find them.
 
 | Language | Old code | New code |
 | --- | --- | --- |
 | C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
 | C# | `x != y` | `!comparer.Equals(x, y)` |
+| C# | `x.GetHashCode()` | `comparer.GetHashCode(x)` |
 | F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
 | F# | `x <> y` | `not (comparer.Equals(x, y))` |
+| F# | `hash x` or `x.GetHashCode()` | `comparer.GetHashCode x` |
 
 ## Views and copies
 
@@ -271,6 +274,70 @@ To correct a subclass that has this fault, add the selector to its call of the b
 collection needs no change. A class that derives from your subclass and overrides `GetKeyForItem` does. Its override no
 longer sets the keys, so add a constructor to your subclass that takes a selector, and pass one from the derived class.
 Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
+
+## Give a subclass a list or set that you already have
+
+A class that derives from `ReadOnlyValueList<T>`, `ReadOnlyValueSet<T>` or `ValueSet<T>` can pass its own
+`List<T>` or `HashSet<T>` to the base constructor. A `CollectionOwnership` value says what happens to it:
+
+- **`Copy`** copies the items. You can go on using the original. A copied set keeps its comparer.
+- **`Transfer`** stores the items in that list or set, without a copy. Do not use the original again. A later change to
+  it would also change the collection, and its hash code.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+sealed class Names(IEnumerable<string> names)
+    : ReadOnlyValueSet<string>(new HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer);
+
+// The caller keeps the list, so the collection copies it.
+sealed class Scores(List<int> scores) : ReadOnlyValueList<int>(scores, CollectionOwnership.Copy);
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+type Names(names: seq<string>) =
+    inherit ReadOnlyValueSet<string>(HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer)
+
+// The caller keeps the list, so the collection copies it.
+type Scores(scores: List<int>) =
+    inherit ReadOnlyValueList<int>(scores, CollectionOwnership.Copy)
+```
+
+A class that derives from `ListCollection<T>` and passes a `List<T>` always shares it. A change to either shows in both.
+To copy the items instead, cast the list to `IEnumerable<T>`.
+
+### Update constructor calls from 0.27.0
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `new ListCollection<int>(count: 10)` | `new ListCollection<int>(capacity: 10)` |
+| `: ReadOnlyValueCollection<int>(items, noCopy: true)` | `: ReadOnlyValueList<int>(items, CollectionOwnership.Transfer)` |
+| `: ReadOnlyValueSet<int>(set, noCopy: true)` | `: ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: ValueSet<int>(set, noCopy: true)` | `: ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: base(isReadOnly)` in a class that derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` | `: base()` |
+
+In F#, make the same changes:
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `ListCollection<int>(count = 10)` | `ListCollection<int>(capacity = 10)` |
+| `inherit ReadOnlyValueCollection<int>(items, noCopy = true)` | `inherit ReadOnlyValueList<int>(items, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyValueSet<int>(set, noCopy = true)` | `inherit ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ValueSet<int>(set, noCopy = true)` | `inherit ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyKeyedValueCollection<string, int>(true)` | `inherit ReadOnlyKeyedValueCollection<string, int>()` |
+
+- **Capacity.** The constructor still creates an empty list. A negative capacity now names `capacity` in
+  `ArgumentOutOfRangeException.ParamName`.
+- **Ownership.** `noCopy` accepted only `true`. Use `CollectionOwnership.Copy` if your class does not own the list or set.
+- **Keyed collections.** Both values of `isReadOnly` created the same read-only collection.
+- **Rebuild.** Rebuild each subclass that called a constructor with `noCopy` or `isReadOnly`. A compiled call to one of
+  them throws `MissingMethodException`.
 
 ## Migrate writes to a mutable collection
 
@@ -613,9 +680,64 @@ Pass `StringComparer.Ordinal` for the same order and lookups across cultures.
 
 ## Display
 
-`CollectionWriter.WriteToString` uses the current culture and leaves quotes and control characters unescaped.
-`MaximumCount` limits the number of items. Each item can still be any length. Use a serializer to exchange data.
-Escape untrusted text before you display it in a terminal or log.
+`CollectionWriter.WriteToString` writes a collection as text to read. Use a serializer to exchange data.
+
+By default, it uses the current culture, writes null in the same way as an empty string, and leaves quotes and control
+characters unescaped. For a notebook, set options that show what is missing and what was left out:
+
+```csharp
+using System.Globalization;
+using Axiotypic.Collections.Generic;
+
+var display = new CollectionOutputOptions
+{
+    FormatProvider = CultureInfo.InvariantCulture,
+    NullText = "null",
+    EscapeText = true,
+    RecognizeAllNumericTypes = true,
+    MaximumCount = 3,
+    ShowTruncation = true,
+};
+
+double?[] scores = [1.5, null, 2, 4, 5];
+string?[] notes = [null, "", "say \"hi\""];
+Console.WriteLine(CollectionWriter.WriteToString(scores, display)); // [1.5,null,2,... (2 more)]
+Console.WriteLine(CollectionWriter.WriteToString(notes, display));  // [null,"","say \"hi\""]
+```
+
+```fsharp
+open System
+open System.Globalization
+open Axiotypic.Collections.Generic
+
+let display =
+    CollectionOutputOptions(
+        FormatProvider = CultureInfo.InvariantCulture,
+        NullText = "null",
+        EscapeText = true,
+        RecognizeAllNumericTypes = true,
+        MaximumCount = 3,
+        ShowTruncation = true
+    )
+
+let scores = [| Nullable 1.5; Nullable(); Nullable 2.0; Nullable 4.0; Nullable 5.0 |]
+printfn "%s" (CollectionWriter.WriteToString(scores, display)) // [1.5,null,2,... (2 more)]
+```
+
+- **Limits.** `MaximumCount` limits the number of items. Each item can still be any length. The writer never reads an
+  item past the limit. It gives the number left for an array, a collection type from `System.Collections.Generic`, or a
+  list, value set or value dictionary from this library. For anything else, such as a LINQ query or a derived class, the
+  marker is `... (limit reached)`, and there may be no more items.
+- **Numbers.** By default, only the primitive number types and `decimal` go without quotes. `RecognizeAllNumericTypes`
+  adds nullable numbers and the other .NET number types, such as `Half`, `Int128` and `Decimal64`. Numbers in a
+  collection of `object` keep their quotes. Set `NullText` too, or a missing number writes nothing.
+- **Decimal commas.** A comma always separates the items. In a culture with a decimal comma, 1.5 and 2.5 become
+  `[1,5,2,5]`. Set `FormatProvider` to the invariant culture to avoid this.
+- **Nested collections.** The options do not apply inside an item that is itself a collection. Write each inner
+  collection with the options first. Then write the results with new options, in which you set only
+  `QuoteNonNumericValues` to `false`. If you reuse the first options, `EscapeText` escapes the inner text twice.
+- **Untrusted text.** Set `EscapeText` to `true`, or escape the text yourself, before you display it in a terminal or
+  log. `EscapeText` leaves `NullText` and the numeric types as they are.
 
 ## Array builder
 

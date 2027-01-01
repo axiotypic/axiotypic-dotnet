@@ -105,8 +105,6 @@ public sealed class ReadOnlyValueMutationTests
     public void KeyedCollectionsRejectWrites()
     {
         CheckKeyed(new());
-        CheckKeyed(new(isReadOnly: false));
-        CheckKeyed(new(isReadOnly: true));
         CheckKeyed(new([1, 2]));
         CheckKeyed(RoundTrip<TestReadOnlyKeyedValueCollection>("[1,2]"));
 
