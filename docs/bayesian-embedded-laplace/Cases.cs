@@ -46,10 +46,15 @@ internal sealed record Fitted(Model Model, EmbeddedLaplace? Term)
 /// <param name="Name">The name in the results.</param>
 /// <param name="Settings">The parameters that NUTS samples in every form.</param>
 /// <param name="Forms">The forms to compare. The first is the embedded one, and the second gives the reference.</param>
-/// <param name="Build">Makes the model in a form.</param>
-internal sealed record Case(string Name, string[] Settings, Form[] Forms, Func<Form, Fitted> Build)
+/// <param name="Make">Makes the model in one of those forms.</param>
+internal sealed record Case(string Name, string[] Settings, Form[] Forms, Func<Form, Fitted> Make)
 {
     internal const double Jitter = 1e-6;
+
+    /// <summary>Makes the model in a form, which has to be one of <see cref="Forms"/>.</summary>
+    internal Fitted Build(Form form) => Forms.Contains(form)
+        ? Make(form)
+        : throw new ArgumentException($"{Name} has no form {form}. Use {string.Join(", ", Forms)}.", nameof(form));
 
     /// <summary>The names for <see cref="Create"/>, without the number of a dataset.</summary>
     internal static readonly string[] Names =
@@ -82,13 +87,25 @@ internal sealed record Case(string Name, string[] Settings, Form[] Forms, Func<F
 
     private static double[] Grid(int points) => [.. Enumerable.Range(0, points).Select(i => 10.0 * i / (points - 1))];
 
+    // Waves that cover the middle 95% of the prior of the length scale.
+    private static HilbertSpaceBasis Basis(double[] x, double mean, double sd) =>
+        HilbertSpaceBasis.ForLengthScales(x[0], x[^1], Math.Exp(mean - (1.96 * sd)), Math.Exp(mean + (1.96 * sd)));
+
+    // Adds the curve, and keeps its values as "hidden". The exact form of the curve already keeps them.
+    private static Expr AddCurve(Model model, Form form, double[] x, HilbertSpaceBasis basis, Expr length, Expr variance) =>
+        form == Form.Waves
+            ? model.Deterministic("hidden", model.ApproximateGaussianProcess("curve", x, basis, length, variance).Values)
+            : model.GaussianProcess("hidden", x, length, variance, jitter: Jitter).Values;
+
     // Normal errors, where the approximation is exact.
     private static Case NormalCurve(int points)
     {
         var x = Grid(points);
         var rng = new Philox((UInt128)213001);
         double[] y = [.. x.Select(value => 1.2 + (0.8 * Math.Sin(value)) + (0.3 * NormalDistribution.Standard.Sample(rng)))];
-        return new Case($"normal-{points}", ["beta", "length", "sd", "noise"], [Form.Embedded, Form.Exact], form =>
+        var basis = Basis(x, 0.3, 0.4);
+        Form[] forms = [Form.Embedded, Form.StandardNormal, Form.Waves, Form.Exact];
+        return new Case($"normal-{points}", ["beta", "length", "sd", "noise"], forms, form =>
         {
             var model = new Model();
             var beta = model.Parameter("beta", new Normal(1, 1));
@@ -101,8 +118,14 @@ internal sealed record Case(string Name, string[] Settings, Form[] Forms, Func<F
                 return new Fitted(model, null);
             }
 
-            return new Fitted(model, new EmbeddedLaplace(model, new CurveValues(x, Jitter), new NormalRows(y),
-                [.. Enumerable.Range(0, points)], beta, Concat(length, sd * sd), noise * noise));
+            if (form == Form.Embedded)
+            {
+                return new Fitted(model, new EmbeddedLaplace(model, new CurveValues(x, Jitter), new NormalRows(y),
+                    [.. Enumerable.Range(0, points)], beta, Concat(length, sd * sd), noise * noise));
+            }
+
+            model.Observe("y", new Normal(beta + AddCurve(model, form, x, basis, length, sd * sd), noise), y);
+            return new Fitted(model, null);
         });
     }
 
@@ -131,9 +154,7 @@ internal sealed record Case(string Name, string[] Settings, Form[] Forms, Func<F
     private static Case Curve(string name, double[] x, int[] rows, int[] y, RealDistribution average, (double Mean, double Sd) scale,
         bool extra)
     {
-        // The waves cover the middle 95% of the prior of the length scale.
-        var basis = HilbertSpaceBasis.ForLengthScales(x[0], x[^1], Math.Exp(scale.Mean - (1.96 * scale.Sd)),
-            Math.Exp(scale.Mean + (1.96 * scale.Sd)));
+        var basis = Basis(x, scale.Mean, scale.Sd);
         string[] settings = ["beta", "length", "sd", .. extra ? ["precision"] : Array.Empty<string>()];
         return new Case(name, settings, [Form.Embedded, Form.StandardNormal, Form.Waves], form =>
         {
@@ -148,10 +169,7 @@ internal sealed record Case(string Name, string[] Settings, Form[] Forms, Func<F
                     extra ? new NegativeBinomialRows(y) : new PoissonRows(y), rows, beta, Concat(length, sd * sd), precision));
             }
 
-            var curve = form == Form.Waves
-                ? model.ApproximateGaussianProcess("curve", x, basis, length, sd * sd).Values
-                : model.GaussianProcess("curve", x, length, sd * sd, jitter: Jitter).Values;
-            model.Deterministic("hidden", curve);
+            var curve = AddCurve(model, form, x, basis, length, sd * sd);
             var mean = Exp(beta + (rows.Length == x.Length ? curve : curve[rows]));
             model.Observe("y", precision is null ? new Poisson(mean) : new NegativeBinomial(mean, precision), Response.Poisson(y));
             return new Fitted(model, null);

@@ -166,6 +166,14 @@ public sealed class EmbeddedLaplaceTests
         }
     }
 
+    // A timing with the name of another form would mislead.
+    [Theory]
+    [InlineData("poisson-20", "Exact")]
+    [InlineData("normal-20", "GroupMeans")]
+    [InlineData("groups-5", "Waves")]
+    public void ACaseRejectsAFormThatItLacks(string name, string form) =>
+        Assert.Throws<ArgumentException>(nameof(form), () => Create(name).Build(Enum.Parse<Form>(form)));
+
     private static Case Create(string name) => Case.Create(name, AppContext.BaseDirectory);
 
     private static int[] Counts(JsonElement data, string name) =>
