@@ -883,7 +883,8 @@ internal static partial class PosteriorFormat
 
             var items = ReadItems(field, item =>
             {
-                item.CheckObject("name", "distribution", "kind", "length", "groups", "values");
+                string[] added = version >= 5 ? ["withoutTrials"] : [];
+                item.CheckObject(["name", "distribution", "kind", "length", "groups", "values", .. added]);
                 var kindField = item.Required("kind");
                 var kind = kindField.Text() switch
                 {
@@ -901,11 +902,24 @@ internal static partial class PosteriorFormat
 
                 var values = Values<double>(item.Required("values"), [_chains, _draws, length], double.IsFinite, "finite numbers");
                 return new PointwiseLogLikelihood(source, item.Required("name").NonblankText(),
-                    item.Required("distribution").NonblankText(), kind, values.ToArray(), length, groups);
+                    item.Required("distribution").NonblankText(), kind, values.ToArray(), length, groups,
+                    ReadWithoutTrials(item, kind, length));
             });
             return items.DistinctBy(item => item.Name, StringComparer.Ordinal).Count() == items.Length
                 ? source.WithLogLikelihoods(items)
                 : throw field.Invalid("a different name for each log likelihood");
+        }
+
+        private bool[]? ReadWithoutTrials(SavedField item, LikelihoodKind kind, int length)
+        {
+            if (item.Optional("withoutTrials") is not { } field)
+            {
+                return null;
+            }
+
+            var marks = Values<byte>(field, [length], value => value <= 1, "only 0 and 1").ToArray();
+            return kind == LikelihoodKind.Probability && marks.Contains((byte)1) ? Array.ConvertAll(marks, value => value == 1)
+                : throw field.Invalid("a 1 for at least one unit, and only for probabilities");
         }
 
         // A group effect names the column of its varying block that it multiplies.

@@ -84,7 +84,7 @@ public sealed partial class ModelRanking : IContentSource
         // This sort keeps the order of ties.
         models = [.. models.OrderByDescending(model => model.Value.Elpd)];
         var weights = StackingWeights.Solve(
-            Array.ConvertAll(models, model => model.Value.Pointwise.Select(unit => unit.Elpd).ToArray()));
+            Array.ConvertAll(models, model => ScoresToMix(model.Value)));
         return new ModelRanking([.. models.Select((model, i) => new RankedModel(model.Key, model.Value,
             ModelComparison.Compare(models[0].Value, model.Value), weights[i]))]);
     }
@@ -101,7 +101,8 @@ public sealed partial class ModelRanking : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var units = Models[0].Score.Pointwise.Count;
+        var best = Models[0].Score;
+        var units = best.UnitCount;
         RichText[][] rows = [.. Models.Select(model => (RichText[])
             [
                 model.Name,
@@ -118,7 +119,8 @@ public sealed partial class ModelRanking : IContentSource
             rows)
         {
             Title = options.Text($"Models ranked by {criterion} on {units} {(units == 1 ? "unit" : "units")}, best first."),
-            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote] : [],
+            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote, .. best.DescribeOmittedUnits(options)]
+                : best.DescribeOmittedUnits(options),
         };
         return RichContent.Create([
             table,
@@ -142,6 +144,13 @@ public sealed partial class ModelRanking : IContentSource
     public string ToString(IFormatProvider? provider) =>
         TextContentWriter.Render(this, new ContentOptions { FormatProvider = provider ?? CultureInfo.CurrentCulture });
 
+    // Every mix predicts a unit without trials equally well. Leave it out, so that it does not weaken the limit on the mean.
+    private static double[] ScoresToMix(PredictiveScore score)
+    {
+        var scores = score.Pointwise.Select(unit => unit.Elpd).ToArray();
+        return score.UnitCount == 0 ? scores : score.KeepUnitsWithTrials(scores);
+    }
+
     private RichText DescribeWarnings(RankedModel model, int units, ContentOptions options)
     {
         var count = model.Score.WarningCount;
@@ -160,10 +169,13 @@ public sealed partial class ModelRanking : IContentSource
     private IEnumerable<string> Doubts(int units)
     {
         var close = string.Join(", ", Models.Skip(1).Where(model => !model.IsClearlyWorse).Select(model => $"'{model.Name}'"));
-        yield return units == 1
-            ? "A single unit gives no standard error, so the order can be due to chance."
-            : $"Not clearly worse than '{Models[0].Name}': {close}. " +
-                "Each difference is at most 4 or at most twice its standard error, so it can be due to chance.";
+        yield return units switch
+        {
+            0 => "No unit has trials, so the scores say nothing about the models.",
+            1 => "A single unit gives no standard error, so the order can be due to chance.",
+            _ => $"Not clearly worse than '{Models[0].Name}': {close}. " +
+                "Each difference is at most 4 or at most twice its standard error, so it can be due to chance.",
+        };
         if (Models.Count > 2)
         {
             yield return "The best of several models tends to look better than it is, because luck helps to decide which one comes first.";

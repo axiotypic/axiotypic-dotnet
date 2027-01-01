@@ -389,6 +389,10 @@ For a [censored response](Likelihoods.md#fit-censored-and-truncated-values), the
 `LikelihoodKind.Censored`. Each exact measurement contributes a log density. Each wider range contributes a log
 probability. Compare fits only when they used the same reports and entry limits in the same row order.
 
+The file also marks each unit [without trials](Model-comparison.md#compare-predictive-accuracy), so the standard error
+still leaves it out. A file from an earlier preview of version 5, or from an older version, has no marks. Its scores
+count every unit.
+
 **The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
 response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,
 the file holds one total for each group, and the group keys.

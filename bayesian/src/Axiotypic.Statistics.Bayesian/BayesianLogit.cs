@@ -116,7 +116,8 @@ public static class BayesianLogit
     /// </para>
     /// <para>
     /// The outcome has the details <c>elpd</c>, <c>elpdStandardError</c>, <c>heldOutUnits</c> and <c>heldOutWarnings</c>. The last
-    /// one counts the units with an unreliable estimate. An older version of this library refuses a plan that asks for a score.
+    /// one counts the units with an unreliable estimate. A unit whose rows have no trials at all predicts nothing. It is in
+    /// neither the standard error nor <c>heldOutUnits</c>. An older version of this library refuses a plan that asks for a score.
     /// </para>
     /// <para>
     /// The score is a setting of the method. If the plans of a study and its replication do not ask for the same score,
@@ -358,7 +359,7 @@ public static class BayesianLogit
             details = AddNumber(details, ElpdError, score?.StandardError ?? double.NaN);
             if (score is not null)
             {
-                details = details.With(HeldOutUnits, score.Pointwise.Count).With(HeldOutWarnings, score.WarningCount);
+                details = details.With(HeldOutUnits, score.UnitCount).With(HeldOutWarnings, score.WarningCount);
             }
         }
 
