@@ -133,11 +133,15 @@ selects layers by key, for example the observations in a scatter plot, and retai
 line. The choice is part of the export request, so the same figure can still produce a fully vector file.
 
 ```csharp
-layout.WriteSvg(svg, ["observations"], scale: 300.0 / 96);
+using Axiotypic.Plot.Raster;
+
+figure.WriteSvg(svg, ["observations"], scale: 300.0 / 96);
 ```
 
 ```fsharp
-layout.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
+open Axiotypic.Plot.Raster
+
+figure.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
 ```
 
 ### Small public surface
