@@ -21,14 +21,27 @@ internal static class GraphSpacing
     /// <summary>The room for the most variables that a graph can have, all in one row or all in one column.</summary>
     public static SizeD Largest { get; } = new(GetWidth((CausalGraph.MostVariables - 1) * StepAcross), GetHeight(CausalGraph.MostVariables));
 
-    /// <summary>Finds the room for a graph. It changes only the places of a graph that would need too much.</summary>
-    /// <param name="places">The places, from 0 to 1. The variables of a layer have one height, and the layers are evenly spaced.</param>
-    /// <returns>The places across, and the smallest drawing that has room for them. A length is 0 if every drawing is long enough.
+    /// <summary>
+    /// Finds the room for a graph. It spaces the layers evenly, and changes the places across only if the graph would need too much.
+    /// </summary>
+    /// <param name="places">The places, from 0 to 1. The variables of a layer have one height.</param>
+    /// <returns>The new places, and the smallest drawing that has room for them. A length is 0 if every drawing is long enough.
     /// </returns>
-    public static (ImmutableArray<double> Across, SizeD Room) Fit(IReadOnlyList<PointD> places)
+    public static (ImmutableArray<PointD> Places, SizeD Room) Fit(IReadOnlyList<PointD> places)
     {
-        int[][] layers = [.. Enumerable.Range(0, places.Count).GroupBy(i => places[i].Y)
+        int[][] layers = [.. Enumerable.Range(0, places.Count).GroupBy(i => places[i].Y).OrderBy(layer => layer.Key)
             .Select(layer => layer.OrderBy(i => places[i].X).ToArray())];
+
+        // A name with line breaks makes a layer higher in the layout, but all boxes have one height.
+        var down = new double[places.Count];
+        for (var rank = 0; rank < layers.Length; rank++)
+        {
+            foreach (var i in layers[rank])
+            {
+                down[i] = layers.Length == 1 ? 0.5 : rank / (layers.Length - 1.0);
+            }
+        }
+
         var across = places.Select(place => place.X).ToArray();
 
         // The layout puts variables with short names close together. All boxes have one width, so a few short names among long ones
@@ -50,7 +63,7 @@ internal static class GraphSpacing
         }
 
         var width = GetWidth(length);
-        return ([.. across], new(width > GraphDrawing.SmallestWidth ? width : 0,
+        return ([.. across.Zip(down, (x, y) => new PointD(x, y))], new(width > GraphDrawing.SmallestWidth ? width : 0,
             layers.Length - 1 > UsualSteps ? GetHeight(layers.Length) : 0));
     }
 

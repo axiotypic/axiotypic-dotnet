@@ -29,6 +29,7 @@ public sealed record GraphDrawing
 
     private const double Gap = 3;
     private const double LabelHeight = 20;
+    private const double ShortestArrow = 5;
 
     // The places for an effect along its arrow. The middle is best.
     private static readonly double[] s_labelPlaces = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
@@ -192,7 +193,8 @@ public sealed record GraphDrawing
         _ => "",
     };
 
-    // The line runs between the middles of two boxes and stops at their edges. There is no arrow between boxes that touch.
+    // The line runs between the middles of two boxes and stops at their edges. In a narrow gap it has a smaller head. There is no
+    // arrow between boxes that touch.
     private static (PointD Start, PointD End, ImmutableArray<PointD> Head, double Width)? DrawArrow(
         PointD from, PointD to, ArrowKind kind)
     {
@@ -200,9 +202,15 @@ public sealed record GraphDrawing
         var length = double.Hypot(dx, dy);
         var cut = double.Min(((BoxWidth / 2) + Gap) / double.Abs(dx), ((BoxHeight / 2) + Gap) / double.Abs(dy));
         var (width, headLength, headWidth) = kind == ArrowKind.Other ? (1.5, 10.0, 4.5) : (3.0, 13.0, 6.5);
-        if (!(length * (1 - (2 * cut)) > headLength))
+        var space = length * (1 - (2 * cut));
+        if (!(space > ShortestArrow))
         {
             return null;
+        }
+
+        if (space <= headLength)
+        {
+            (headLength, headWidth) = (0.75 * space, 0.75 * space * headWidth / headLength);
         }
 
         var (ux, uy) = (dx / length, dy / length);
@@ -245,7 +253,14 @@ public sealed record GraphDrawing
         var length = double.Hypot(dx, dy);
         var (acrossX, acrossY) = (-dy / length, dx / length);
         var beside = (double.Abs(acrossX) * width / 2) + (double.Abs(acrossY) * LabelHeight / 2) + arrow.Width;
-        double[] offsets = [0, beside, -beside];
+        List<double> offsets = [0, beside, -beside];
+        if (length < width && double.Abs(dy) < double.Abs(dx))
+        {
+            // The gap between two boxes side by side is too narrow for the effect, so it can also go above or below them.
+            var outside = ((BoxHeight + LabelHeight) / 2) + 3 + (double.Abs(dy / dx) * BoxWidth / 2);
+            offsets.AddRange([-outside, outside]);
+        }
+
         var candidates = offsets.SelectMany(offset => s_labelPlaces.Select(share => new RectD(
             arrow.Start.X + (share * dx) + (offset * acrossX) - (width / 2.0),
             arrow.Start.Y + (share * dy) + (offset * acrossY) - (LabelHeight / 2), width, LabelHeight))).ToList();

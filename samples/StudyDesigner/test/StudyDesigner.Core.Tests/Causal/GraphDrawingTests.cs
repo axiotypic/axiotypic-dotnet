@@ -242,6 +242,42 @@ public class GraphDrawingTests
         }
     }
 
+    // A person can add an arrow between neighbors without another Arrange. The gap between them is narrow.
+    [Theory]
+    [InlineData("A B C D Prior_grade", 5)]
+    [InlineData("V1 V2 V3 V4 V5 V6 V7 V8 V9 V10 V11 V12 V13 V14 V15", 15)]
+    public void NewArrowBetweenNeighbors_IsDrawn(string variables, int count)
+    {
+        var graph = GraphFile.Read($"dag {{ {variables} }}").Inputs.Graph;
+        var row = graph.Variables.OrderBy(variable => variable.X).Select(variable => variable.Id).ToList();
+        for (var i = 1; i < count; i++)
+        {
+            var drawing = Draw(graph.Add(row[i - 1], row[i], -0.2));
+            var arrow = Assert.Single(drawing.Labeled);
+            var label = arrow.LabelBounds;
+            var (x, y) = (label.X + (label.Width / 2), label.Y + (label.Height / 2));
+
+            Assert.Equal("\u22120.20", arrow.Label);
+            Assert.Null(drawing.Find(arrow.Start.X, arrow.Start.Y));
+            Assert.Null(drawing.Find(arrow.Head[0].X, arrow.Head[0].Y));
+            Assert.True(arrow.Start.X < arrow.End.X && arrow.End.X < arrow.Head[0].X);
+            Assert.All(drawing.Variables, drawn => Assert.False(Overlap(label, GetBox(drawn))));
+            Assert.Equal(new(GripKind.Arrow, row[i - 1], row[i]), drawing.GetGrip(x, y, GraphSelection.None));
+        }
+    }
+
+    // A name can hold these line breaks, and the layout then makes its layer higher. The boxes stay as high as the others.
+    [Theory]
+    [InlineData('\u2028')]
+    [InlineData('\u2029')]
+    public void NamesWithLineBreaks_KeepTheLayersApart(char lineBreak)
+    {
+        var chain = GetGraph(8, (from, to) => to == from + 1, id => id < 2 ? $"V{id}" : $"V{id}{lineBreak}test{lineBreak}test");
+
+        CheckArranged("A chain with line breaks", GraphFile.Read(GraphFile.Write(new() { Graph = chain })).Inputs.Graph, 756);
+        Assert.All(chain.Arrange().Variables, variable => Assert.Equal(variable.Id / 7.0, variable.Y, 1e-12));
+    }
+
     // A box that goes away must not push the others together, or their arrows would disappear.
     [Fact]
     public void Arrows_StayWhenAVariableGoes()

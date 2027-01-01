@@ -255,8 +255,8 @@ public sealed class CausalGraph
         var (top, bottom) = (places.Values.Min(place => place.Y), places.Values.Max(place => place.Y));
         PointD[] shares = [.. Variables.Select(variable => places[variable.Name])
             .Select(place => new PointD(Share(place.X, left, right), Share(place.Y, top, bottom)))];
-        var (across, room) = GraphSpacing.Fit(shares);
-        return new([.. Variables.Select((variable, i) => At(variable, across[i], shares[i].Y))], Arrows, room);
+        var (fitted, room) = GraphSpacing.Fit(shares);
+        return new([.. Variables.Select((variable, i) => At(variable, fitted[i].X, fitted[i].Y))], Arrows, room);
 
         static double Share(double value, double first, double last) => last - first < 1e-6 ? 0.5 : (value - first) / (last - first);
     }
