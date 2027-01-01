@@ -13,14 +13,18 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
 {
     private const string OneChainNote = "With one chain, rhat compares only its two halves.";
+    private const string OneChainMark = "*";
+    private const string OneChainMarkNote = OneChainMark + " means one chain, so rhat compares only its two halves.";
 
     private readonly ElementSummary[] _rows;
-    private readonly bool _hasOneChain;
+    private readonly Predicate<int>? _hasOneChain;
 
     /// <param name="rows">The summaries.</param>
     /// <param name="options">The interval.</param>
-    /// <param name="hasOneChain">Whether the draws of a row have only one chain. A summary does not hold the number.</param>
-    internal SummaryTable(IEnumerable<ElementSummary> rows, SummaryOptions options, bool hasOneChain = false)
+    /// <param name="hasOneChain">
+    /// Whether the draws of the row at a position have only one chain, or null if none do. A summary does not hold the number.
+    /// </param>
+    internal SummaryTable(IEnumerable<ElementSummary> rows, SummaryOptions options, Predicate<int>? hasOneChain = null)
     {
         _rows = rows.ToArray();
         Options = options;
@@ -70,6 +74,7 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <remarks>
     /// The error is the Monte Carlo standard error of the mean. The effective sample sizes are for the bulk and
     /// the tails. R-hat is rank normalized. With one chain it compares only the two halves, and a note says so.
+    /// If other rows have an R-hat from several chains, an asterisk marks each one from a single chain.
     /// The error sets the last digit of the mean, and the standard deviation can add digits to the limits of the
     /// interval. Each other column has its own number of digits, so <see cref="ContentOptions.MaxDigits"/> has no
     /// effect. Neither has <see cref="ContentOptions.MaxRows"/>. Use the rows or <see cref="ToDataFrame"/> for
@@ -82,7 +87,11 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
         var tail = (1 - Options.Level) / 2;
         RichText[] statistics = ["mean", "sd", central ? Percent(tail, options) : "lower",
             central ? Percent(1 - tail, options) : "upper", "mcse", "ess bulk", "ess tail", "rhat"];
-        var rows = Array.ConvertAll(_rows, row => FormatRow(row, options));
+
+        // A table can have rows from several fits. Only a defined R-hat compares anything.
+        var hasHalves = _rows.Select((row, index) => !double.IsNaN(row.RankNormalizedRHat) && _hasOneChain?.Invoke(index) == true).ToArray();
+        var needsMarks = _rows.Zip(hasHalves).Any(row => !double.IsNaN(row.First.RankNormalizedRHat) && !row.Second);
+        var rows = _rows.Select((row, index) => FormatRow(row, needsMarks && hasHalves[index], options)).ToArray();
         return RichContent.Create(new TableBlock(
             [new TableHeading("name"), .. statistics.Select(name => new TableHeading(name, CellAlignment.End))],
             rows)
@@ -98,9 +107,9 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
                 yield return ContentNumbers.UnavailableNote;
             }
 
-            if (_hasOneChain && Array.Exists(_rows, row => !double.IsNaN(row.RankNormalizedRHat)))
+            if (hasHalves.Contains(true))
             {
-                yield return OneChainNote;
+                yield return needsMarks ? OneChainMarkNote : OneChainNote;
             }
         }
     }
@@ -118,9 +127,10 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
         return ContentNumbers.Show(percent, hidesGap ? "R" : "G12", options) + "%";
     }
 
-    private static RichText[] FormatRow(ElementSummary row, ContentOptions options)
+    private static RichText[] FormatRow(ElementSummary row, bool hasMark, ContentOptions options)
     {
         var error = row.MonteCarloStandardError;
+        var rHat = ContentNumbers.Show(row.RankNormalizedRHat, "F3", options);
         return
         [
             row.Name,
@@ -131,7 +141,7 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
             ContentNumbers.Show(error, "G2", options),
             ContentNumbers.Show(row.BulkEffectiveSampleSize, "F0", options),
             ContentNumbers.Show(row.TailEffectiveSampleSize, "F0", options),
-            ContentNumbers.Show(row.RankNormalizedRHat, "F3", options),
+            hasMark ? rHat + OneChainMark : rHat,
         ];
     }
 

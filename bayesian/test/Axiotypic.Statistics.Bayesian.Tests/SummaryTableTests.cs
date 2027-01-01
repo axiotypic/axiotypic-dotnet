@@ -28,6 +28,32 @@ public sealed class SummaryTableTests
         }
     }
 
+    // Both fits have the same parameter, so only a mark can show which R-hat compares the halves of one chain.
+    [Theory]
+    [InlineData(1, 50, 2, 50, true, "* means one chain, so rhat compares only its two halves.")]
+    [InlineData(1, 3, 2, 50, false, null)] // The only R-hat comes from two chains.
+    [InlineData(1, 50, 2, 3, false, "With one chain, rhat compares only its two halves.")]
+    [InlineData(1, 50, 1, 50, false, "With one chain, rhat compares only its two halves.")]
+    [InlineData(2, 50, 2, 50, false, null)]
+    public void ATableOfSeveralFitsMarksEachRHatFromOneChain(int chains, int draws, int otherChains, int otherDraws, bool hasMark, string? note)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        ElementDraws[] quantities = [.. Fit(chains, draws).Quantities, .. Fit(otherChains, otherDraws).Quantities];
+        foreach (var order in new[] { quantities, [.. quantities.Reverse()] })
+        {
+            var table = order.Summary(Token);
+            var block = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks));
+            var unmarked = table.Select(row => double.IsNaN(row.RankNormalizedRHat) ? "-" : row.RankNormalizedRHat.ToString("F3", CultureInfo.InvariantCulture));
+            Assert.Equal(unmarked.Zip(order, (value, quantity) => hasMark && quantity.Variable.Chains == 1 ? value + "*" : value),
+                block.Rows.Select(row => row[^1].ToString()));
+            Assert.Equal(note, block.Notes.Select(text => text.ToString()).SingleOrDefault(text => text.Contains("one chain", StringComparison.Ordinal)));
+        }
+
+        Posterior Fit(int count, int length) =>
+            model.Sample(new NutsOptions(3) { Chains = count, Warmup = 50, Draws = length }, cancellationToken: Token);
+    }
+
     [Fact]
     public void WeightsDetermineMomentsAndBothIntervals()
     {

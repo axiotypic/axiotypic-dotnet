@@ -493,7 +493,7 @@ public sealed partial class VariableDraws
     {
         ArgumentNullException.ThrowIfNull(options);
         cancellation.Start(SummaryPhase.Setup);
-        var table = new SummaryTable(Summaries(options, CreateRankWorkspace(), cancellation), options, Chains == 1);
+        var table = new SummaryTable(Summaries(options, CreateRankWorkspace(), cancellation), options, Chains == 1 ? _ => true : null);
         cancellation.Check();
         return table;
     }

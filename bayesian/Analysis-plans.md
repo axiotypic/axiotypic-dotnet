@@ -62,6 +62,10 @@ says what was wrong. Look at `Check`, or at that detail in a saved record, befor
 the limits of the check, which `NutsRecipe.Checks` sets, so that nobody can choose them after seeing the draws. With
 `Chains = 1` the draws [cannot pass](Convergence.md#explore-with-one-chain), whatever the limits are.
 
+**An older record can say `passed` for one chain.** Up to version 0.27, the check passed such draws. Loading a record does
+not check them again. So look at the setting `chains` of the method in the plan of the record too. If it is 1, run the
+study again with at least two chains before you report the estimate.
+
 **One prior serves every coefficient, and this includes the intercept.** That is rarely what you know. The intercept is
 the log odds at the center of each number and the reference of each category. A slope is a change for each unit of its
 input, so the same prior says something else about a slope for each month than about one for each year. Choose units and
