@@ -99,6 +99,8 @@ this model and the six hits, about 90% of the posterior probability for p lies b
 name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
 ----  -----  -----  ------  ------  ------  --------  --------  -----
 p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
+
+Limits interpolate between sorted draws (Linear).
 ```
 
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on

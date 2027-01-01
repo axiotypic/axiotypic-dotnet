@@ -99,13 +99,56 @@ public sealed class BayesPlotsTests
             var options = new SummaryOptions(level, interval);
             var table = fit.Quantities.Summary(options, Token);
             var figure = BayesPlots.Forest(fit.Quantities, options);
-            Assert.EndsWith($"Each line spans the {kind} {expected} credible interval.",
+            var rule = interval == SummaryInterval.Central ? " Limits interpolate between sorted draws (Linear)." : "";
+            Assert.EndsWith($"Each line spans the {kind} {expected} credible interval.{rule}",
                 FigureText.Description(figure).Split('\n')[0], StringComparison.Ordinal);
             Assert.StartsWith($"{expected} {kind} interval", table.ToString(), StringComparison.Ordinal);
             Check(figure, "intervals", Mark.Line(
                 Column.Copy<double>([table[0].Lower, table[0].Upper, double.NaN, table[1].Lower, table[1].Upper]),
                 Column.Copy<string>(["mu", "mu", "twice", "twice", "twice"])));
         }
+    }
+
+    [Fact]
+    public void ForestUsesAndNamesTheQuantileRuleOfEachKindOfDraws()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var plain = model.SamplePrior(4, 8, Token);
+        var weighted = plain.Reweight(draw => draw.Draw == 0 ? double.NegativeInfinity : 0, smooth: false, cancellationToken: Token);
+        var options = new SummaryOptions(0.5);
+
+        // Of four sorted draws, interpolation reads positions 1.75 and 3.25. With equal weights on the last three draws and
+        // none on the first, the cumulative weight reaches 25% at the lowest of the three and 75% at the highest.
+        var all = plain["x"].Draws().Order().ToArray();
+        var kept = plain["x"].Draws().Skip(1).Order().ToArray();
+        double[] linear = [all[0] + (0.75 * (all[1] - all[0])), all[2] + (0.25 * (all[3] - all[2]))];
+        double[] inverted = [kept[0], kept[2]];
+        Assert.NotEqual(all[0], linear[0], 1e-3);
+        CheckLimits(plain.Quantities, linear);
+        CheckLimits(weighted.Quantities, inverted);
+
+        Assert.EndsWith("the central 50% credible interval. Limits interpolate between sorted draws (Linear).",
+            Describe(plain.Quantities, options), StringComparison.Ordinal);
+        Assert.EndsWith("the central 50% credible interval. Each limit is the first draw where the cumulative weight reaches " +
+            "the percentile (InvertedCdf).", Describe(weighted.Quantities, options), StringComparison.Ordinal);
+        var both = Describe([plain.Quantities[0], weighted.Quantities[0]], options);
+        Assert.Contains("(Linear)", both, StringComparison.Ordinal);
+        Assert.Contains("(InvertedCdf)", both, StringComparison.Ordinal);
+        Assert.EndsWith("the shortest 50% credible interval.",
+            Describe(weighted.Quantities, new SummaryOptions(0.5, SummaryInterval.Shortest)), StringComparison.Ordinal);
+
+        void CheckLimits(IReadOnlyList<ElementDraws> quantities, double[] expected)
+        {
+            var row = Assert.Single(quantities.Summary(options, Token));
+            Assert.Equal(expected[0], row.Lower, 1e-12);
+            Assert.Equal(expected[1], row.Upper, 1e-12);
+            Check(BayesPlots.Forest(quantities, options), "intervals",
+                Mark.Line(Column.Copy<double>([row.Lower, row.Upper]), Column.Copy<string>(["x", "x"])));
+        }
+
+        static string Describe(IEnumerable<ElementDraws> quantities, SummaryOptions options) =>
+            FigureText.Description(BayesPlots.Forest(quantities, options)).Split('\n')[0];
     }
 
     [Theory]

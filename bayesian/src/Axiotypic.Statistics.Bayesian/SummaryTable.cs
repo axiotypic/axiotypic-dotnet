@@ -37,7 +37,9 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <summary>Copies the names and all the unrounded statistics into a new data frame.</summary>
     /// <remarks>
     /// Column names are the property names of <see cref="ElementSummary"/> with a lowercase first letter.
-    /// Unavailable statistics are NaN. Changes to the frame do not affect the table.
+    /// Unavailable statistics are NaN. The last three columns say how the limits were chosen, in every row. The level is
+    /// a number, and the kind and the quantile method are text, such as <c>Central</c> and <c>Linear</c>. The quantile
+    /// method of a shortest interval is null, because none applies. Changes to the frame do not affect the table.
     /// </remarks>
     public DataFrame ToDataFrame() =>
     [
@@ -52,14 +54,23 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
         Column("bulkEffectiveSampleSize", row => row.BulkEffectiveSampleSize),
         Column("tailEffectiveSampleSize", row => row.TailEffectiveSampleSize),
         Column("rankNormalizedRHat", row => row.RankNormalizedRHat),
+        Column("intervalLevel", row => row.IntervalLevel ?? double.NaN),
+        Text("intervalKind", row => row.IntervalKind?.ToString()),
+        Text("quantileMethod", row => row.QuantileMethod?.ToString()),
     ];
 
     private Series<double> Column(string name, Converter<ElementSummary, double> value) =>
         Series.Create(Array.ConvertAll(_rows, value), name: name);
 
+    // A null string is a missing value in a frame, although the type of a series does not say so.
+    private Series<string> Text(string name, Converter<ElementSummary, string?> value) =>
+        Series.Create(Array.ConvertAll(_rows, row => value(row)!), name: name);
+
     /// <summary>Describes the rows as a table, with a dash for each unavailable statistic.</summary>
     /// <param name="options">The culture for the numbers.</param>
-    /// <returns>A table with every row. Its title names the interval.</returns>
+    /// <returns>
+    /// A table with every row. Its title names the interval. A note says how the limits of a central interval were estimated.
+    /// </returns>
     /// <remarks>
     /// The error is the Monte Carlo standard error of the mean. The effective sample sizes are for the bulk and
     /// the tails. R-hat is rank normalized. The error sets the last digit of the mean, and the standard deviation can add
@@ -80,9 +91,37 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
             rows)
         {
             Title = Percent(Options.Level, options) + (central ? " central interval" : " shortest interval"),
-            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote] : [],
+            Notes = [.. Notes()],
         });
+
+        IEnumerable<RichText> Notes()
+        {
+            if (ContentNumbers.NeedNote(rows))
+            {
+                yield return ContentNumbers.UnavailableNote;
+            }
+
+            if (DescribeQuantiles() is { } quantiles)
+            {
+                yield return quantiles;
+            }
+        }
     }
+
+    /// <summary>
+    /// Says in one sentence how the limits were estimated from the draws, or gives null if no quantile method applies or the
+    /// rows do not name one.
+    /// </summary>
+    internal string? DescribeQuantiles() =>
+        (_rows.Any(row => row.QuantileMethod == QuantileMethod.Linear),
+            _rows.Any(row => row.QuantileMethod == QuantileMethod.InvertedCdf)) switch
+        {
+            (true, true) => "Limits interpolate between sorted draws (Linear). Those of weighted draws are instead the first " +
+                "draw where the cumulative weight reaches the percentile (InvertedCdf).",
+            (true, false) => "Limits interpolate between sorted draws (Linear).",
+            (false, true) => "Each limit is the first draw where the cumulative weight reaches the percentile (InvertedCdf).",
+            _ => null,
+        };
 
     /// <summary>Writes the table from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>

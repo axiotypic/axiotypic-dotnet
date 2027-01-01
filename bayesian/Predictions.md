@@ -173,6 +173,7 @@ var check = model.CheckPredictions(prior, "y", 92);
 var intervals = check.Intervals(0.90);
 var pit = check.Pit(93);
 var first = intervals[0];
+Console.WriteLine($"{first.Kind} {first.Level:P0} predictive interval, {first.QuantileMethod}");
 Console.WriteLine($"{check.Observed[0]} in [{first.Lower}, {first.Upper}]? PIT {pit[0]}");
 ```
 
@@ -182,6 +183,7 @@ let check = model.CheckPredictions(prior, "y", 92UL)
 let intervals = check.Intervals(0.90)
 let pit = check.Pit(93UL)
 let first = intervals[0]
+printfn "%O %O predictive interval, %O" first.Kind first.Level first.QuantileMethod
 printfn "%g in [%g, %g]? PIT %g" check.Observed[0] first.Lower first.Upper pit[0]
 ```
 
@@ -194,7 +196,8 @@ require every measurement because a missing value has no percentile.
 - `Intervals` takes the two equal-tail quantiles. At the default level of 0.9 these are the 5th and 95th
   percentiles. Ordinary continuous draws use linear interpolation. For counts and weighted draws each endpoint
   is the first simulated value whose cumulative probability reaches the requested percentile. `CoveredMass`
-  gives the actual share between the endpoints, including ties. This can exceed 90% for counts.
+  gives the actual share between the endpoints, including ties. This can exceed 90% for counts. Each interval records
+  its level, kind and [quantile method](Posterior-draws.md#compare-intervals-from-different-operations).
 - The probability integral transform (PIT) places each observation in its predictive distribution. For a
   continuous outcome it gives the share of replications at or below the observation. For a count it picks a
   uniform point in the step between the shares strictly below and at or below the count. For example, if 20%

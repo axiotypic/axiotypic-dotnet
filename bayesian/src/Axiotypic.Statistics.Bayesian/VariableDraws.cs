@@ -560,6 +560,8 @@ public sealed partial class VariableDraws
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
         var label = ElementLabel(element);
         var tail = (1 - level) / 2;
+        QuantileMethod? method = interval == SummaryInterval.Shortest ? null
+            : _weights is null ? QuantileMethod.Linear : QuantileMethod.InvertedCdf;
         cancellation.Start(SummaryPhase.Chains);
         if (_weights is not null)
         {
@@ -570,7 +572,13 @@ public sealed partial class VariableDraws
             cancellation.Start(SummaryPhase.Moments);
             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
             var (lower, upper) = Limits(scratch);
-            return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN) { Element = label };
+            return new ElementSummary(Name, mean, deviation, lower, upper, size, double.NaN)
+            {
+                Element = label,
+                IntervalLevel = level,
+                IntervalKind = interval,
+                QuantileMethod = method,
+            };
         }
 
         // Resampling creates dependent particles. Their storage order is not a Markov chain, so they have no effective
@@ -596,6 +604,9 @@ public sealed partial class VariableDraws
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
             Element = label,
+            IntervalLevel = level,
+            IntervalKind = interval,
+            QuantileMethod = method,
             RankNormalizedRHat = ranks.RankNormalizedRHat,
             BulkEffectiveSampleSize = ranks.BulkEffectiveSampleSize,
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
@@ -620,7 +631,7 @@ public sealed partial class VariableDraws
             }
 
             Span<double> limits = stackalloc double[2];
-            Stats.Quantiles(sorted ?? values, [tail, 1 - tail], limits);
+            Stats.Quantiles(sorted ?? values, [tail, 1 - tail], limits, QuantileMethod.Linear);
             return (limits[0], limits[1]);
         }
     }

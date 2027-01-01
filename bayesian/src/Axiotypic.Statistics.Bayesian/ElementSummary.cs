@@ -15,6 +15,11 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <see cref="RHat"/> is the classic split R-hat on the original scale. Start with <see cref="RankNormalizedRHat"/>,
 /// which can detect differences in spread even when chain means agree.
 /// </para>
+/// <para>
+/// <see cref="IntervalLevel"/>, <see cref="IntervalKind"/> and <see cref="QuantileMethod"/> say how <see cref="Lower"/>
+/// and <see cref="Upper"/> were chosen, so a row keeps its meaning outside its table. They are null in a row that you
+/// create yourself, unless you set them.
+/// </para>
 /// </remarks>
 public sealed record ElementSummary(string Name, double Mean, double StandardDeviation, double Lower,
     double Upper, double EffectiveSampleSize, double RHat)
@@ -34,6 +39,21 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
 
     // The text in the brackets.
     internal string? Element { init => _label = new(_label.Variable, value); }
+
+    /// <summary>Gets the requested probability of the interval, such as 0.9 for 90%, or null if it is unknown.</summary>
+    public double? IntervalLevel { get; init; }
+
+    /// <summary>Gets the rule for choosing the limits of the interval, or null if it is unknown.</summary>
+    public SummaryInterval? IntervalKind { get; init; }
+
+    /// <summary>Gets how the limits of a central interval were estimated from the draws.</summary>
+    /// <remarks>
+    /// <see cref="Axiotypic.Statistics.QuantileMethod.Linear"/> for ordinary draws and
+    /// <see cref="Axiotypic.Statistics.QuantileMethod.InvertedCdf"/> for weighted draws. Null for a shortest interval. Its
+    /// limits are two of the draws, chosen for the distance between them, so neither one estimates a given percentile.
+    /// Also null if the method is unknown.
+    /// </remarks>
+    public QuantileMethod? QuantileMethod { get; init; }
 
     /// <summary>Gets the larger available ranked or folded split R-hat for unweighted chains.</summary>
     public double RankNormalizedRHat { get; init; } = double.NaN;
@@ -71,6 +91,8 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     {
         builder.Append(CultureInfo.CurrentCulture, $"Name = {Name}, Mean = {Mean}, StandardDeviation = {StandardDeviation}, ")
             .Append(CultureInfo.CurrentCulture, $"Lower = {Lower}, Upper = {Upper}, ")
+            .Append(CultureInfo.CurrentCulture, $"IntervalLevel = {IntervalLevel}, IntervalKind = {IntervalKind}, ")
+            .Append(CultureInfo.CurrentCulture, $"QuantileMethod = {QuantileMethod}, ")
             .Append(CultureInfo.CurrentCulture, $"EffectiveSampleSize = {EffectiveSampleSize}, RHat = {RHat}, ")
             .Append(CultureInfo.CurrentCulture, $"RankNormalizedRHat = {RankNormalizedRHat}, ")
             .Append(CultureInfo.CurrentCulture, $"BulkEffectiveSampleSize = {BulkEffectiveSampleSize}, ")

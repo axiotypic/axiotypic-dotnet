@@ -94,6 +94,87 @@ A highest-density set can have separate parts.
 Choose the scale before computing the interval. A nonlinear transformation such as a logarithm compresses large
 values more than small ones, so a different group of draws can give the shortest interval on the new scale.
 
+## Compare intervals from different operations
+
+Two intervals at the same level can have different endpoints. The library has three ways to choose them:
+
+- A central interval with `QuantileMethod.Linear` interpolates between the two sorted draws on either side of each
+  percentile.
+- A central interval with `QuantileMethod.InvertedCdf` takes the first sorted draw where the cumulative weight reaches
+  the percentile. Draws of zero weight do not count. Each endpoint is one of the draws.
+- A shortest interval has no quantile method. It compares the distance between pairs of draws, so neither endpoint
+  estimates a given percentile.
+
+For example, take the four draws 1, 2, 3 and 10 with equal weights. These are their 50% intervals:
+
+| Interval | Lower | Upper |
+| --- | ---: | ---: |
+| Central, `Linear` | 1.75 | 4.75 |
+| Central, `InvertedCdf` | 1 | 3 |
+| Shortest | 1 | 2 |
+
+The difference is largest with few draws or long tails. With thousands of draws of a continuous quantity, it is usually
+smaller than the simulation error.
+
+Each operation has its own default level. Only the two marked as fixed have no setting for it.
+
+| Operation | Default level | Kind | Quantile method |
+| --- | --- | --- | --- |
+| `Summary`, `Summaries` and `BayesPlots.Forest` | 90% | Central, or shortest with `SummaryOptions` | `Linear`, or `InvertedCdf` for weighted draws |
+| `ShortestInterval` | 90% | Shortest | None |
+| `PredictiveCheck.Intervals` | 90% | Central | `Linear`, or `InvertedCdf` for counts and weighted draws |
+| `BayesianLogit.Plan` | None, so you must give one | Central | `Linear` |
+| `StudyPrecision.Plan` | 95%, from `tail: 0.025` | Central | `Linear` |
+| [`PosteriorShapResult`][shap] `SummarizeBaseValue`, `SummarizePrediction` and `SummarizeContribution` | 95% | Central | `InvertedCdf`, even for equal weights |
+| The ranking that `PosteriorShapResult` prints | 95%, fixed | Central | `InvertedCdf`, even for equal weights |
+| The difference in [`LogisticResult.Summary`][causal] | 95%, fixed | Central | `Linear` |
+
+`BayesPlots.Compare` and `BayesPlots.ScoreDifferences` draw no credible intervals. The lines in `Compare` extend one
+standard error each way.
+
+To report one level throughout, pass it to each operation. For the causal difference, summarize the draws of
+`difference` instead of reading `Summary`. In this example, `explanation` is a `PosteriorShapResult` and `effect` is a
+`LogisticResult` that has a posterior.
+
+```csharp
+const double level = 0.9;
+var table = fit.Summary(level);
+var figure = BayesPlots.Forest(fit.Quantities, new SummaryOptions(level));
+var contribution = explanation.SummarizeContribution(row: 0, input: 0, level: level);
+var difference = effect.Posterior!["difference"].Summary(level: level);
+Console.WriteLine($"{difference.IntervalKind} {difference.IntervalLevel:P0} interval, {difference.QuantileMethod}");
+Console.WriteLine($"{difference.Lower:G4} to {difference.Upper:G4}");
+```
+
+```fsharp
+let level = 0.9
+let table = fit.Summary level
+let figure = BayesPlots.Forest(fit.Quantities, SummaryOptions level)
+let contribution = explanation.SummarizeContribution(0, 0, level = level)
+
+match effect.Posterior with
+| null -> ()
+| posterior ->
+    let difference = posterior["difference"].Summary(level = level)
+    printfn "%O %O interval, %O" difference.IntervalKind difference.IntervalLevel difference.QuantileMethod
+    printfn "%.4g to %.4g" difference.Lower difference.Upper
+```
+
+Each result says how its endpoints were chosen:
+
+| Result | Level | Kind | Quantile method |
+| --- | --- | --- | --- |
+| `ElementSummary`, one row of a table | `IntervalLevel` | `IntervalKind` | `QuantileMethod` |
+| `SummaryTable.ToDataFrame()` | `intervalLevel` | `intervalKind` | `quantileMethod` |
+| `CredibleInterval` | `Level` | `Kind` | `QuantileMethod` |
+| `PosteriorShapSummary` | `Level` | `IntervalKind` | `QuantileMethod` |
+
+`QuantileMethod` is null for a shortest interval. All three are null in an `ElementSummary` or a `CredibleInterval`
+that you create yourself, unless you set them. Printed tables, the ranking of SHAP contributions and the description of
+a forest plot name the level, the kind and any quantile method in words. An `EffectRow` holds the kind of a causal
+interval but not its level or quantile method, so keep the printed note with it or export the summary of the draws. The
+record of a planned study holds the level of its interval only.
+
 ## Name the elements in a summary
 
 A summary shows one line for each element of a parameter or a calculation. Give a `Dimension` a name for each element
@@ -129,6 +210,7 @@ update. It prints a dash for each unavailable statistic.
   error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
 - `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
   R-hat. See [convergence and sampling precision](Convergence.md).
+- A note below a table of central intervals names the [quantile method](#compare-intervals-from-different-operations).
 
 The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
 an array, call `ToArray()` in C# or `Seq.toArray` in F#.
@@ -229,7 +311,9 @@ let average = south.Draws() |> Array.average
 
 This table shows the shortest contiguous interval covering at least 80% of the weight. The rows follow the order of
 the selection. `ToDataFrame()` copies every unrounded statistic, including the classic `rHat` and the effective sample
-size for the mean, into a new data frame. Unavailable values are `NaN`.
+size for the mean, into a new data frame. Unavailable values are `NaN`. The last three columns repeat the level, the
+kind and the quantile method in each row, so the limits keep their meaning in a file of their own. The quantile method
+is null here, because none applies to a shortest interval.
 
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.
@@ -239,4 +323,6 @@ average above counts each draw equally. After an update, multiply each draw by i
 has the same order as `Draws()`, and add the products. Leave out any draw with a weight of zero. Its value can be NaN,
 and that would make the whole sum NaN.
 
+[causal]: ../causal/src/Axiotypic.Causal.Bayesian/README.md#read-the-draws
 [posterior]: src/Axiotypic.Statistics.Bayesian/Posterior.cs
+[shap]: ../learning/src/Axiotypic.MachineLearning.Bayesian/README.md#read-individual-draws-and-summaries

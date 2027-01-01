@@ -62,9 +62,14 @@ let ``A sequence and a variable print the same summary table`` () =
     Assert.Equal(printed, draws["rate"].Summaries(level = 0.9).ToString())
     Assert.Equal("rate[A]", table[0].Name)
     Assert.Equal(2, table.ToDataFrame().Rows.Count)
+    Assert.Equal(Nullable 0.9, table[0].IntervalLevel)
+    Assert.Equal(Nullable SummaryInterval.Central, table[0].IntervalKind)
+    Assert.Equal(Nullable Axiotypic.Statistics.QuantileMethod.Linear, table[0].QuantileMethod)
 
     let options = SummaryOptions(0.8, SummaryInterval.Shortest)
     let shortest = selected.Summary(options)
+    Assert.Equal(Nullable SummaryInterval.Shortest, shortest[0].IntervalKind)
+    Assert.False(shortest[0].QuantileMethod.HasValue)
     Assert.Equal(draws.Summary(options).ToString(), shortest.ToString())
     Assert.Equal(draws["rate"].Summaries(options).ToString(), shortest.ToString())
     let token = TestContext.Current.CancellationToken
