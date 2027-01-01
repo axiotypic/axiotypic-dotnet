@@ -770,7 +770,7 @@ public static class TTest
     }
 
     /// <summary>Gets the scaled difference between two values, which can be of different types.</summary>
-    private static double GetDifference<TX, TY>(TX x, TY y, double scale)
+    internal static double GetDifference<TX, TY>(TX x, TY y, double scale)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
