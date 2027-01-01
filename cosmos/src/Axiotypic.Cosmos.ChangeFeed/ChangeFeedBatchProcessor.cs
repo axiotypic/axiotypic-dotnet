@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axiotypic.Cosmos.ChangeFeed;
 
@@ -39,7 +40,37 @@ public sealed class ChangeFeedBatchProcessor
     private readonly ILogger _logger;
 
     /// <summary>
-    /// Initializes a new instance.
+    /// Initializes a new instance that uses <see cref="ChangeFeedFailureClassifier.Default"/> and the system clock, and
+    /// records no metrics or logs.
+    /// </summary>
+    /// <remarks>
+    /// Retry delays take real time. In a test, set <see cref="ChangeFeedHostOptions.RetryDelay"/> to zero, or use the
+    /// other constructor with a clock of your own.
+    /// </remarks>
+    /// <param name="processorName">The processor name to use in quarantine records and exceptions.</param>
+    /// <param name="options">The processor's options. The other constructor lists the settings that are checked.</param>
+    /// <param name="quarantineStore">The quarantine store, which receives each item that can never be
+    /// processed.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="processorName"/> is empty or white space, or a setting in
+    /// <paramref name="options"/> is outside its limits. The message names each such setting.</exception>
+    public ChangeFeedBatchProcessor(
+        string processorName,
+        ChangeFeedHostOptions options,
+        IChangeFeedQuarantineStore quarantineStore)
+        : this(
+            processorName,
+            options,
+            quarantineStore,
+            ChangeFeedFailureClassifier.Default,
+            NoChangeFeedMetrics.Instance,
+            TimeProvider.System,
+            NullLogger.Instance)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance with its own classifier, metrics, clock and logger.
     /// </summary>
     /// <param name="processorName">The processor name to use in quarantine records, metrics and logs.</param>
     /// <param name="options">The processor's options. Only the settings that apply to a batch are checked:
