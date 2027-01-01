@@ -6,6 +6,7 @@ module Axiotypic.Plot.FSharp.Tests.CompositionTests
 open System
 open Axiotypic
 open Axiotypic.DataFrames
+open Axiotypic.Drawing
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
@@ -68,6 +69,14 @@ let ``A tick format can be set and cleared`` () =
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)
     Assert.NotEqual(Axis.linear |> Axis.withTickFormat (TickFormat.Fixed 1), percent)
     Assert.Equal(Axis.linear, percent |> Axis.withTickFormat TickFormat.Automatic)
+
+[<Fact>]
+let ``A figure can sit on the page of an app and leave the legend to it`` () =
+    let figure = responsePlot () |> Figure.withBackground Colors.Transparent |> Figure.withLegend false
+    Assert.Equal(responsePlot().WithBackground(Colors.Transparent).WithLegend(false), figure)
+    Assert.NotEqual(responsePlot () |> Figure.withLegend false, figure)
+    Assert.NotEqual(responsePlot () |> Figure.withBackground Colors.Transparent, figure)
+    Assert.Equal(responsePlot () |> Figure.withBackground Colors.Transparent, figure |> Figure.withLegend true)
 
 [<Fact>]
 let ``The short call equals the explicit composition`` () =
