@@ -67,9 +67,9 @@ Three rules decide whether contents match:
 
 Keep the contents of a value collection fixed while you use it as a dictionary key or a set item. Changing its contents
 can change its hash code, and lookups then miss it. This also applies to an item inside a read-only collection, and to a
-list or set that a subclass passes with `noCopy: true` and still edits. The `==` of the mutable types `ValueCollection<T>`,
-`ValueSet<T>` and `ValueDictionary<TKey, TValue>` compares contents too. Use `ReferenceEquals` to ask whether two
-variables hold the same object.
+list or set that a subclass passes with `CollectionOwnership.Transfer` and still edits. The `==` of the mutable types
+`ValueCollection<T>`, `ValueSet<T>` and `ValueDictionary<TKey, TValue>` compares contents too. Use `ReferenceEquals` to
+ask whether two variables hold the same object.
 
 If collections are nested too deeply for the stack, or one contains itself, comparing, hashing or writing them can
 throw `InsufficientExecutionStackException`.

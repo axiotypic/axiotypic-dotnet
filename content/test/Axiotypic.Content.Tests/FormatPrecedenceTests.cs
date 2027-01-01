@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics;
-
 namespace Axiotypic.Content.Tests;
 
 /// <summary>Which of a format, a formatter and the provider decides the text of a value, in each place that takes one.</summary>
@@ -17,10 +15,10 @@ public sealed class FormatPrecedenceTests
     [Theory]
     [InlineData("invariant", false, "1234.56789", "1234.57", "1234.57", "1234.57")]
     [InlineData("numbers", false, "1234,56789", "1234,57", "1234,57", "1234,57")]
-    [InlineData("custom", false, "1234.56789", "1234.57", "1234.57", "1234.57")]
+    [InlineData("custom", false, "custom", "custom F2", "custom", "custom F2")]
     [InlineData("invariant", true, "<1234.6>", "1234.57", "<1234.6>", "1234.57")]
     [InlineData("numbers", true, "<1234,6>", "1234,57", "<1234,6>", "1234,57")]
-    [InlineData("custom", true, "<1234.6>", "1234.57", "<1234.6>", "1234.57")]
+    [InlineData("custom", true, "<custom F1>", "custom F2", "<custom F1>", "custom F2")]
     public void AFormatComesBeforeAFormatterAndTheProviderAppliesToBoth(
         string provider, bool hasFormatter, string alone, string formatted, string cell, string formattedCell)
     {
@@ -29,7 +27,7 @@ public sealed class FormatPrecedenceTests
             FormatProvider = provider switch
             {
                 "numbers" => CultureInfo.GetCultureInfo("de-DE").NumberFormat,
-                "custom" => new CustomProvider(),
+                "custom" => new CustomProvider((format, _) => $"custom {format}".TrimEnd()),
                 _ => CultureInfo.InvariantCulture,
             },
             Formatters = hasFormatter ? s_formatters : ContentFormatters.Empty,
@@ -52,7 +50,7 @@ public sealed class FormatPrecedenceTests
             Assert.Equal(formattedCell, Cell("F2").Rows[0][0].ToString());
 
             // Only the table's own rounding has a note.
-            Assert.Equal(hasFormatter ? null : 6, Cell(null).RoundedDigits);
+            Assert.Equal(hasFormatter || provider is "custom" ? null : 6, Cell(null).RoundedDigits);
             Assert.Null(Cell("F2").RoundedDigits);
             return 0;
         });
@@ -137,20 +135,6 @@ public sealed class FormatPrecedenceTests
         Assert.Equal(["double"], calls);
     }
 
-    /// <summary>In .NET the custom formatter replaces each value. In content it does not, except where a value asks for it itself.</summary>
-    [Fact]
-    public void ACustomFormatterInTheProviderIsNotAsked()
-    {
-        var provider = new CustomProvider();
-        var options = new ContentOptions { FormatProvider = provider };
-        var date = new DateTime(2026, 12, 8);
-
-        Assert.Equal("custom custom custom", string.Create(provider, $"{1.5:F2} {date} {"a"}"));
-        Assert.Equal("1.50 2026-12-08 a", options.Text($"{1.5:F2} {date} {"a"}").ToString());
-        Assert.Equal("1.50 2026-12-08 a", options.Format($"{1.5:F2} {date} {"a"}").ToString());
-        Assert.Equal("<custom; custom>", options.Text($"{new Complex(1, 2)}").ToString());
-    }
-
     private static string WrittenWith(ContentOptions options, Action<ContentWriter> write)
     {
         using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
@@ -166,13 +150,6 @@ public sealed class FormatPrecedenceTests
 
     private static string Line(RichContent content) =>
         Assert.Single(Assert.IsType<ParagraphBlock>(Assert.Single(content.Blocks)).Lines).ToString();
-
-    private sealed class CustomProvider : IFormatProvider, ICustomFormatter
-    {
-        public object? GetFormat(Type? formatType) => formatType == typeof(ICustomFormatter) ? this : null;
-
-        public string Format(string? format, object? arg, IFormatProvider? formatProvider) => "custom";
-    }
 
     private sealed class Both : IFormattable, IContentSource
     {

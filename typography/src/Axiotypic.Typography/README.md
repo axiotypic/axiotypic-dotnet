@@ -103,9 +103,62 @@ Set `TextStyle.Language` to a BCP 47 language tag. Only its first part selects t
 both request Serbian forms. See the [language table](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/Internal/Planning/OpenTypeTags.cs)
 for the recognized tags. A font without forms for that language uses its default forms.
 
-Use `TextStyle.Features` to turn a [supported feature](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/FontFeature.cs)
-on or off. For example, `FontFeature("tnum")` requests equal-width digits and `FontFeature("liga", 0)` turns off
-standard ligatures. Layout reports `UnsupportedFeature` if a face lacks a feature you turn on for the run.
+Use `TextStyle.Features` to turn a feature on or off. This style asks for digits of equal width and turns off standard
+ligatures.
+
+```csharp
+using Axiotypic.Typography;
+
+using var stream = File.OpenRead("NotoSans-Regular.ttf");
+var style = new TextStyle(FontFace.Load(stream), size: 16)
+{
+    Features = [FontFeature.TabularFigures, FontFeature.StandardLigatures(false)],
+};
+```
+
+```fsharp
+open Axiotypic.Typography
+open System.Collections.Immutable
+open System.IO
+
+let style =
+    use stream = File.OpenRead "NotoSans-Regular.ttf"
+
+    TextStyle(
+        FontFace.Load stream,
+        size = 16.,
+        Features = ImmutableArray.Create(FontFeature.TabularFigures, FontFeature.StandardLigatures false)
+    )
+```
+
+Each name stands for an OpenType tag and a value.
+
+| Name | Same as | Without it |
+| --- | --- | --- |
+| `TabularFigures` | `FontFeature("tnum")` | The font's usual digits |
+| `ProportionalFigures` | `FontFeature("pnum")` | The font's usual digits |
+| `LiningFigures` | `FontFeature("lnum")` | The font's usual digits |
+| `OldStyleFigures` | `FontFeature("onum")` | The font's usual digits |
+| `SlashedZero` | `FontFeature("zero")` | The font's usual zero |
+| `SmallCapitals` | `FontFeature("smcp")` | Ordinary small letters |
+| `Kerning(true)` or `Kerning(false)` | `FontFeature("kern", 1)` or `FontFeature("kern", 0)` | On where the font has it |
+| `StandardLigatures(true)` or `StandardLigatures(false)` | `FontFeature("liga", 1)` or `FontFeature("liga", 0)` | On where the font has them |
+
+Use the constructor for the other [supported tags](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/FontFeature.cs).
+A style refuses contradictory choices, such as `TabularFigures` with `ProportionalFigures`, with an `ArgumentException`.
+
+A feature that you turn on is a requirement. Layout reports `UnsupportedFeature` if a face that it uses, including a
+fallback, lacks the feature for the script of the text and the language of the style. To use kerning or ligatures only
+where the font has them, leave them out of `Features`.
+
+A feature that you turn off needs nothing from the font. Rules that the font requires, or that another active feature
+uses, still apply.
+
+The names are in this package, but the glyphs come from your font. `Axiotypic.Typography.Fonts.DejaVuSans` has kerning
+for every supported script. It has standard ligatures for Latin only, and not when the language is Catalan, Galician or
+Spanish. `Axiotypic.Typography.Fonts.NotoSansMath` has kerning and no standard ligatures. Neither has the other features
+in the table, so layout reports `TabularFigures` as unsupported. The ordinary digits 0 to 9 already have equal widths in
+both.
 
 ## Read a font
 

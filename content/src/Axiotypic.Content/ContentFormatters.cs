@@ -33,7 +33,8 @@ public sealed class ContentFormatters
     /// <returns>The larger set. This one does not change.</returns>
     /// <remarks>
     /// A format that the caller gives for one value, such as <c>F2</c>, comes before every formatter if the value is an
-    /// <see cref="IFormattable"/>. Any other value ignores the format, so its formatter still applies.
+    /// <see cref="IFormattable"/>, or if an <see cref="ICustomFormatter"/> in the <see cref="ContentOptions.FormatProvider"/> gives
+    /// a text for it. Any other value ignores the format, so its formatter still applies.
     /// </remarks>
     public ContentFormatters With<T>(Func<T, ContentOptions, RichContent> format)
         where T : notnull

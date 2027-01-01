@@ -281,11 +281,7 @@ let sameValues (left: float array) (right: float array) = left.AsSpan().Sequence
 if
     chosen.BestIndex <> 0
     || loadedSelection.LabelRule <> chosen.LabelRule
-    || not (
-        sameValues
-            (loadedSelection.PredictProbabilities nextMessages)
-            (chosen.ProbabilityModel.PredictProbabilities nextMessages)
-    )
+    || not (sameValues (loadedSelection.PredictProbabilities nextMessages) (chosen.PredictProbabilities nextMessages))
     || not (sameValues (loadedSelection.PredictLabels nextMessages) flags)
     || not (sameValues (chosen.PredictLabels nextMessages) flags)
     || not (sameValues (chosen.ProbabilityModel.PredictLabels nextMessages) [| 2.; 2.; 2. |])
