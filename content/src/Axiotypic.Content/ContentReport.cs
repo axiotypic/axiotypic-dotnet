@@ -59,8 +59,18 @@ public sealed class ContentReport : IContentSource
     /// the section continues. You need not dispose of the section, and it takes no more content if you do.
     /// </returns>
     /// <remarks>
+    /// <para>
     /// If the live writer throws an error for a block, such as a figure that fails, the error reaches you and the document does
     /// not get the block.
+    /// </para>
+    /// <para>
+    /// Some live writers, such as an <see cref="HtmlContentWriter"/>, keep a paragraph until it ends. The error then comes from the
+    /// call that ends the paragraph, which can be a call to another section. That call writes nothing of its own. If the live view
+    /// already has the start of the paragraph, before the content of another section, the document keeps that part.
+    /// </para>
+    /// <para>
+    /// If the live writer fails to write its last paragraph while you dispose of it, the document keeps the paragraph.
+    /// </para>
     /// </remarks>
     public ContentWriter AddSection(RichText heading)
     {
@@ -110,18 +120,23 @@ public sealed class ContentReport : IContentSource
     {
         private readonly List<Block> _blocks = [];
 
-        // The lines of the open paragraph, which the live view already has.
-        private readonly List<RichText> _lines = [];
+        // The lines of the open paragraph, each with the paragraph of the live view that has it. That one can end first, in a call
+        // to another section or to the live writer, and can then fail. It is null if the live view had ended.
+        private readonly List<(RichText Text, KeptParagraph? Shown)> _lines = [];
 
         public RichText Heading => heading;
 
         /// <summary>Whether the live view has shown the heading.</summary>
         public bool IsStarted { get; set; }
 
+        /// <summary>That of the live view, which decides what becomes of the lines if this section is itself a live view.</summary>
+        internal override KeptParagraph OpenParagraph => report._live.OpenParagraph;
+
         /// <summary>Adds the heading and the content, if there is any. An open paragraph stays open.</summary>
         public void AddTo(List<Block> blocks)
         {
             EndOpenLine();
+            RemoveRejectedLines();
             if (_blocks.Count + _lines.Count is 0)
             {
                 return;
@@ -131,7 +146,7 @@ public sealed class ContentReport : IContentSource
             blocks.AddRange(_blocks);
             if (_lines.Count > 0)
             {
-                blocks.Add(new ParagraphBlock([.. _lines]));
+                blocks.Add(ToParagraph());
             }
         }
 
@@ -154,35 +169,50 @@ public sealed class ContentReport : IContentSource
 
         private protected override void WriteParagraphLine(RichText line, bool isFirst)
         {
+            KeptParagraph? shown = null;
             if (report.Show(this))
             {
-                if (isFirst)
+                // If the live view rejected the lines before this one, this one is the first.
+                RemoveRejectedLines();
+                if (_lines.Count is 0)
                 {
                     // The program can also write to the live view itself. Its paragraph is not part of this one.
                     report._live.EndParagraph();
                 }
 
                 report._live.WriteLine(line);
+                shown = report._live.OpenParagraph;
             }
 
-            _lines.Add(line);
+            _lines.Add((line, shown));
         }
 
         private protected override void WriteParagraphEnd()
         {
-            // If the live view has moved on to another section, the open paragraph there is not this one. If it has ended, it must
-            // get nothing more, because it may have released what it needs to write.
-            if (report._shown == this && !report._live.IsDisposed)
+            try
             {
-                report._live.EndParagraph();
+                // If the live view has moved on to another section, the open paragraph there is not this one. If it has ended, it
+                // must get nothing more, because it may have released what it needs to write.
+                if (report._shown == this && !report._live.IsDisposed)
+                {
+                    report._live.EndParagraph();
+                }
             }
-
-            if (_lines.Count > 0)
+            finally
             {
-                _blocks.Add(new ParagraphBlock([.. _lines]));
-                _lines.Clear();
+                // The paragraph has ended here, also after an error. The document keeps the lines that the live view has.
+                RemoveRejectedLines();
+                if (_lines.Count > 0)
+                {
+                    _blocks.Add(ToParagraph());
+                    _lines.Clear();
+                }
             }
         }
+
+        private void RemoveRejectedLines() => _lines.RemoveAll(line => line.Shown is { IsRejected: true });
+
+        private ParagraphBlock ToParagraph() => new([.. _lines.Select(line => line.Text)]);
 
         private static bool IsEmpty(Block block) => block switch
         {

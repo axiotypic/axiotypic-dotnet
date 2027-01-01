@@ -578,7 +578,9 @@ The page in `report.html` has `Findings` and then `Checks`, each with one headin
 - **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
   same rows. A formatter that you give only to the writer of the document does not change them.
 - **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
-- **If the live writer throws an error for a block,** the document does not get that block either.
+- **If the live writer throws an error for a block,** the document does not get that block either. A live writer of HTML
+  or Markdown keeps a paragraph until it ends, so a call to another section can get the error. That call writes nothing,
+  so make it again.
 - **After you dispose of `live`,** the sections still take content, and only the document gets it.
 
 ### Delete the images of an earlier report

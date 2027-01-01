@@ -35,7 +35,7 @@ namespace Axiotypic.Content;
 public abstract class ContentWriter : IDisposable
 {
     private readonly List<TextRun> _line = [];
-    private readonly List<RichText> _paragraph = [];
+    private KeptParagraph _paragraph = new();
     private int _level;
     private bool _isInParagraph;
     private bool _isEnding;
@@ -69,6 +69,9 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>Whether the document has ended.</summary>
     internal bool IsDisposed => _isDisposed;
+
+    /// <summary>What the writer keeps of the open paragraph. A writer that writes each line at once keeps nothing and never rejects it.</summary>
+    internal virtual KeptParagraph OpenParagraph => _paragraph;
 
     /// <summary>Gets the text.</summary>
     protected TextWriter Output { get; }
@@ -398,13 +401,24 @@ public abstract class ContentWriter : IDisposable
     /// </summary>
     /// <param name="line">The line, which is not empty.</param>
     /// <param name="isFirst">Whether the line starts a paragraph.</param>
-    private protected virtual void WriteParagraphLine(RichText line, bool isFirst) => _paragraph.Add(line);
+    private protected virtual void WriteParagraphLine(RichText line, bool isFirst) => _paragraph.Lines.Add(line);
 
     /// <summary>Writes what ends a paragraph, after its last line.</summary>
     private protected virtual void WriteParagraphEnd()
     {
-        WriteCore(new ParagraphBlock([.. _paragraph]));
-        _paragraph.Clear();
+        // The next paragraph must not get these lines, also if this one fails.
+        var paragraph = _paragraph;
+        _paragraph = new KeptParagraph();
+        try
+        {
+            WriteCore(new ParagraphBlock([.. paragraph.Lines]));
+        }
+        catch
+        {
+            // A report keeps what its live writer fails to write while it ends, because the report goes on without it.
+            paragraph.IsRejected = !_isEnding;
+            throw;
+        }
     }
 
     /// <summary>Ends the line if it has text. The paragraph stays open.</summary>
