@@ -10,7 +10,7 @@ on average. Group membership made a positive contribution in 71.8% of the draws.
 estimates the chance of success on one trial. The second tells us how often the group contribution pointed
 upward relative to the chosen reference group.
 
-Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
+Install the package in a C# or F# project. Version 0.27.0 and earlier do not include it.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Bayesian
