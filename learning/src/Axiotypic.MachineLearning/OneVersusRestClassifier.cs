@@ -39,6 +39,8 @@ public sealed class OneVersusRestClassifier<TModel> : MulticlassClassifier<OneVe
     /// <summary>Whether the classifier for two labels can use row weights.</summary>
     public override bool AcceptsWeights => _classifier is IWeightedBinaryClassifier<TModel> { AcceptsWeights: true };
 
+    private protected override bool KeepsRowsWithoutWeight => true;
+
     /// <inheritdoc/>
     protected override OneVersusRestClassificationModel<TModel> FitCore(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<int> targets, FitOptions options, CancellationToken cancellationToken)

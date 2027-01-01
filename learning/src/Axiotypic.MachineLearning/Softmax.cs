@@ -14,14 +14,42 @@ internal static class Softmax
     // Above this, the exponential of a move could overflow, and the difference of two losses keeps enough digits.
     private const double LargeMove = 100;
 
+    // Below this, an exponential has fewer digits than usual, or rounds to 0.
+    private const double SmallestOrdinary = -708;
+
     /// <summary>Replaces the scores of one row with its probabilities.</summary>
     /// <remarks>Only the differences between scores matter, so this subtracts the largest one first. No exponential can
     /// then overflow. The largest score must be finite. Another can be negative infinity, which gives 0.</remarks>
     internal static void ToProbabilities(Span<double> scores)
     {
         PinnedPrimitives.Subtract(scores, TensorPrimitives.Max<double>(scores), scores);
+        if (TensorPrimitives.Min<double>(scores) < SmallestOrdinary)
+        {
+            DivideWithTiny(scores);
+            return;
+        }
+
         ExponentialKernels.Exp<double>(scores, scores);
         PinnedPrimitives.Divide(scores, PinnedPrimitives.Sum<double>(scores), scores);
+    }
+
+    // A tiny exponential is rounded to few digits. Dividing it would round it again, and could turn a positive
+    // probability into 0. So subtract the logarithm of the sum first, and round once.
+    private static void DivideWithTiny(Span<double> scores)
+    {
+        Span<double> differences = scores.Length <= Chunk ? stackalloc double[scores.Length] : new double[scores.Length];
+        scores.CopyTo(differences);
+        ExponentialKernels.Exp<double>(scores, scores);
+        var sum = PinnedPrimitives.Sum<double>(scores);
+        PinnedPrimitives.Divide(scores, sum, scores);
+        var log = Math.Log(sum);
+        for (var i = 0; i < scores.Length; i++)
+        {
+            if (differences[i] < SmallestOrdinary)
+            {
+                scores[i] = Math.Exp(differences[i] - log);
+            }
+        }
     }
 
     /// <summary>Writes the probabilities of many rows, and how far they are from certainty about the right class.</summary>

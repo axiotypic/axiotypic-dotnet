@@ -65,5 +65,34 @@ public sealed class OneVersusRestTreesTests
         Assert.True(model.Models.Select(one => one.TreeCount).Distinct().Count() > 1);
     }
 
+    [Fact]
+    public void RowsWithoutWeightKeepTheirPlaceInAHoldout()
+    {
+        // A holdout can name its rows, or need one label for each row. Both count the rows without weight.
+        string[] y = ["low", "low", "middle", "high", "low", "middle", "high", "low", "middle", "high"];
+        double[] weights = [0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+        var x = Column([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        foreach (var holdout in new[]
+        {
+            Splits.FromAssignments([-1, -1, -1, -1, -1, -1, -1, 0, 0, 0]),
+            Splits.StratifiedHoldout(0.3, y),
+            Splits.Holdout(0.2),
+        })
+        {
+            var classifier = TreeClassifiers.BoostedTrees(trees: 5, tree: TreeRegressors.RegressionTree(minRowsPerLeaf: 1))
+                .StopEarly(holdout, patience: 5);
+            var options = new FitOptions { Seed = 5 };
+            var model = Classifiers.OneVersusRest(s_bands, classifier).FitWeighted(x, y, weights, options, Token);
+            var scores = model.PredictLogOdds(x);
+            for (var k = 0; k < 3; k++)
+            {
+                double[] targets = [.. y.Select(label => label == s_names[k] ? 1.0 : 0)];
+                var alone = classifier.FitWeighted(x, targets, weights, options, Token);
+                Assert.Equal(alone.EarlyStopping!.HeldOutRows, model.Models[k].EarlyStopping!.HeldOutRows);
+                Assert.Equal(alone.PredictLogOdds(x), Enumerable.Range(0, 10).Select(row => scores[row, k]));
+            }
+        }
+    }
+
     private static Tensor<double> Column(double[] values) => Tensor.Create(values, [values.Length, 1]);
 }
