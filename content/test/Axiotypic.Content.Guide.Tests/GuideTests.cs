@@ -84,6 +84,7 @@ public sealed class GuideTests
             WrittenModel(output => new HtmlContentWriter(output)),
             Written(examples => examples.FormatAType()),
             Written(examples => examples.AddToAType(trial)),
+            Written(examples => examples.CombineAFormatterAndACulture()),
             Written(examples => examples.WriteMarkup()),
         ];
 

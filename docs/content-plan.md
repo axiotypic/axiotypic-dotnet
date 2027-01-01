@@ -151,6 +151,10 @@ A writer looks for the content of a value in this order:
 3. text, or a number or date in the culture of the options
 4. `ToString()`, as a code block if it has several lines, so that columns stay in line
 
+A format for one value, such as `F2` in `{mean:F2}` or on a column, comes before all four if the value is an
+`IFormattable`. The caller chose it for that value, and a formatter covers a whole type. The
+[guide](../content/Guide.md#combine-a-format-a-formatter-and-a-culture) has the rules.
+
 It never lists the properties of an unknown type. That would need reflection, which does not work with trimming, and
 could print a value that nobody meant to show.
 
@@ -529,7 +533,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 
 ## Decisions
 
-Accepting the plan settled these choices:
+Accepting the plan settled the first seven of these choices. The last came later:
 
 1. Each type describes its content once. A formatter on a writer covers the exceptions.
 2. `ContentWriter` takes a `TextWriter` and does not derive from it.
@@ -540,5 +544,11 @@ Accepting the plan settled these choices:
 7. The family is `content`, the package is `Axiotypic.Content` and the writer is `ContentWriter`. The first idea was
    `ValueWriter`, but [`Axiotypic.Values`](../values/src/Axiotypic.Values/README.md) already uses "value" for validated
    types such as quantities.
+8. Content will ask the `FormatProvider` for an `ICustomFormatter`, as `string.Format` and `string.Create` do. It does
+   not yet. Support changes reports that have such a provider today, so it comes as a separate change. That change defines
+   its place in the order above, how its text is escaped and what a table says about rounding.
+
+   `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string. An
+   `ICustomFormatter` can act on a format such as `F2`, and a formatter never gets a number that has one.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

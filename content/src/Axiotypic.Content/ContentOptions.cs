@@ -16,6 +16,11 @@ public sealed record ContentOptions
     /// The culture for numbers and dates. The default is the invariant culture. A provider that lacks one kind of format, such as
     /// a <see cref="NumberFormatInfo"/>, uses the invariant one for that kind and never the culture of the machine.
     /// </summary>
+    /// <remarks>
+    /// <see cref="string.Format(IFormatProvider, string, object)"/> asks the provider for an <see cref="ICustomFormatter"/>, and
+    /// content does not. To replace the text of a type, add a formatter with <see cref="ContentFormatters.With{T}"/>. A value gets
+    /// the provider in its own <see cref="IFormattable.ToString(string, IFormatProvider)"/>, and that method can still ask for one.
+    /// </remarks>
     public IFormatProvider FormatProvider
     {
         get;
@@ -26,7 +31,10 @@ public sealed record ContentOptions
         }
     } = CultureInfo.InvariantCulture;
 
-    /// <summary>The formatters to ask before a value describes itself.</summary>
+    /// <summary>
+    /// The formatters to ask before a value describes itself. They are not asked for an <see cref="IFormattable"/> value, such as a
+    /// number or a date, that has a format of its own in an interpolated string or from <see cref="ContentColumn{TRow}.Format"/>.
+    /// </summary>
     public ContentFormatters Formatters
     {
         get;

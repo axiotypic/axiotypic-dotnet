@@ -6,6 +6,7 @@
 module Axiotypic.Content.FSharp.Tests.GuideExamples
 
 open System
+open System.Globalization
 open System.IO
 open System.Net
 open Axiotypic.Content
@@ -217,6 +218,23 @@ let addToAType (Console: GuideConsole) =
     do
         use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
         page.Write trial
+
+let combineAFormatterAndACulture (Console: GuideConsole) =
+    let german =
+        ContentOptions(
+            FormatProvider = CultureInfo.GetCultureInfo "de-DE",
+            Formatters =
+                ContentFormatters.Empty.With<float>(fun number inner ->
+                    if Double.IsNaN number then
+                        RichContent.Create(ParagraphBlock "not measured")
+                    else
+                        inner.GetContent number)
+        )
+
+    do
+        use page = new ConsoleContentWriter(Console.Out, german)
+        page.WriteLineFormat $"Without a format: {1234.5} and {Double.NaN}."
+        page.WriteLineFormat $"With a format: {1234.5:N2} and {Double.NaN:N2}."
 
 let writeMarkup (Console: GuideConsole) =
     let name = "Smith & Sons"
