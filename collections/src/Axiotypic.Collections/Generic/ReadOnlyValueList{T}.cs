@@ -52,7 +52,7 @@ public class ReadOnlyValueList<T>
     public ReadOnlyValueList(IEnumerable<T> list)
     {
         ArgumentNullException.ThrowIfNull(list);
-        _items = [.. list];
+        _items = ListCopy.Create(list);
     }
 
     /// <summary>

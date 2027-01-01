@@ -211,6 +211,11 @@ the source leaves the snapshot intact. If an item is a reference, both collectio
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
 An array or a plain `List<T>` needs no temporary copy.
 
+The constructors and `CreateRange` methods of `ReadOnlyValueList<T>` and `ReadOnlyListCollection<T>` never give the
+source access to the new collection's storage. An array, a plain `List<T>` or `HashSet<T>`, or one of this library's
+own lists is copied once. Any other source, including a query or a subclass, is copied through a temporary array.
+`ReadOnlyListCollection.CreateRange` shares the storage of another `ReadOnlyListCollection<T>` instead.
+
 The argument's declared type selects the constructor. `WrappedSet<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>`
 wraps an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
@@ -742,7 +747,66 @@ printfn "%s" (CollectionWriter.WriteToString(scores, display)) // [1.5,null,2,..
 ## Array builder
 
 The experimental `Axiotypic.Collections.Memory.ArrayBuilder<T>` can grow from a caller's span into pooled storage.
-Suppress `AXIOTYPIC001` to use it. Pass the builder by reference and dispose it once. Its `Buffer` contains only
-written elements and stays valid until the next resize or disposal. `ToArray()` copies those elements. `ToMemory()`
-and `ToReadOnlyMemory()` share an owned array and copy a rented array or a caller's span. The builder clears pooled
-arrays that contain references. It does not erase bytes or other values without references.
+Suppress `AXIOTYPIC001` to use it. F# reports warning 57 instead. Dispose the builder once.
+
+To let another method change the builder, pass it with `ref`. C# does not allow that for a `using` variable, so declare
+an ordinary variable and call `Dispose` in a `finally` block. A method that only reads the builder can take it with
+`in`. Do not call `Add`, `AddRange`, `DrainToMemory` or `Dispose` through an `in` or `ref readonly` parameter. C# runs
+them on a copy, and two copies can return the same rented array to the pool.
+
+```csharp
+#pragma warning disable AXIOTYPIC001 // The builder stays in this method.
+using var builder = new ArrayBuilder<int>(stackalloc int[64], rentFromPool: true);
+#pragma warning restore AXIOTYPIC001
+builder.Add(1);
+builder.AddRange([2, 3]);
+Memory<int> items = builder.DrainToMemory(); // Valid after the builder is disposed
+```
+
+```fsharp
+#nowarn "57"
+
+open Axiotypic.Collections.Memory
+
+let build () =
+    // A mutable binding stops F# from copying the builder before each call.
+    let mutable builder = new ArrayBuilder<int>(64, rentFromPool = true)
+
+    try
+        builder.Add 1
+        builder.AddRange [| 2; 3 |]
+        builder.DrainToMemory() // Valid after the builder is disposed
+    finally
+        builder.Dispose()
+```
+
+Each way to read the items has one rule, whatever storage the builder uses:
+
+| Member | What you get | How long it lasts |
+| --- | --- | --- |
+| `WrittenSpan` | A view of the builder's storage | Until the builder next grows, drains or is disposed |
+| `ToArray()` | A new copy, which converts to `Memory<T>` or `ReadOnlyMemory<T>` | As long as you keep it |
+| `DrainToMemory()` | The items themselves. The builder is left empty. | As long as you keep it |
+
+`DrainToMemory()` passes on an array that the builder allocated without copying it. It has to copy a rented array or a
+caller's span. No member returns memory over a rented array. Call it on the builder's own variable or on a `ref`
+parameter. Through an `in` or `ref readonly` parameter, use `ToArray()`.
+
+`AddRange` takes an array, a span or any other sequence. A span can be part of the builder's own storage, as in
+`builder.AddRange(builder.WrittenSpan)`. A null array or sequence throws `ArgumentNullException`. C# converts a null
+string to an empty span, so for an `ArrayBuilder<char>` it adds nothing.
+
+The builder clears pooled arrays that contain references. It does not erase bytes or other values without references.
+
+### Update code written for 0.27.0
+
+| 0.27.0 | Now |
+| --- | --- |
+| `Buffer` | `WrittenSpan` |
+| `BufferAllocated` | Removed. For a builder that started in your span, use `builder.Count > 0 && !builder.WrittenSpan.Overlaps(span)`. It is true once the items have moved to an array. |
+| `ToMemory()` or `ToReadOnlyMemory()` on the last use of a local builder or a `ref` parameter | `DrainToMemory()`, which avoids a copy |
+| `ToMemory()` or `ToReadOnlyMemory()` anywhere else, including an `in` or `ref readonly` parameter | `ToArray()`, which copies. Do not use `DrainToMemory()` there. |
+| `ToMemory()` to edit the builder's items | No replacement. Edit your own copy from `ToArray()`. |
+| C#: `AddRange` with a sequence that also converts to an array, such as `StringValues` | C# now converts it. An empty `StringValues` becomes a null array, which throws. To add nothing instead, use `AddRange((IEnumerable<string?>)values)`. |
+| F#: `AddRange` with a literal whose items need a conversion, such as `[ 1; "a" ]` for an `ArrayBuilder<obj>` | Give the literal a type, as in `AddRange([ 1; "a" ]: obj list)`. Without one it no longer compiles. |
+| The static class `ArrayBuilder` | Removed. It had no public members. |

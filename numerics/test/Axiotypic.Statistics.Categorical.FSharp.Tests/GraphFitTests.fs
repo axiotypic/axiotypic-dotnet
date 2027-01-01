@@ -39,6 +39,50 @@ let ``conditional stages give the same probabilities as the clique product`` () 
     Assert.Throws<ArgumentException>(fun () -> RecursiveSpec.Create(last, first) |> ignore) |> ignore
 
 [<Fact>]
+let ``C20 an offset interaction rules out the clique product`` () =
+    let counts = CountTable.Create([| a; b |], [| 10L; 10L; 10L; 10L |])
+    let terms = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b))
+    let offset = Offset.Fixed(ReadOnlySpan [| 1e17; 1e17; 0.; log 4. |])
+    let fit = Decomposable.Fit(LogLinearSpec.Create(counts, terms, SamplingPlan.FixedTotal, offset))
+    Assert.Contains("offset", fit.Ineligibility, StringComparison.Ordinal)
+    Assert.True(fit.FittedCounts.IsEmpty)
+
+[<Fact>]
+let ``C21 three stages preserve the joint response block and reject a different order`` () =
+    let axis name = TableAxis.Create(name, [| 0; 1 |])
+    let m, d, w, t = axis "M", axis "D", axis "W", axis "T"
+    let counts = [| 8L; 2L; 5L; 6L; 7L; 3L; 10L; 12L; 6L; 4L; 3L; 11L; 8L; 5L; 13L; 18L |]
+    let data = CountTable.Create([| m; d; w; t |], counts)
+
+    let first =
+        LogLinearSpec.Create(
+            data.Project(d, m),
+            GeneratorSet.Maximal(Generator.Of(m), Generator.Of(d)),
+            SamplingPlan.FixedTotal
+        )
+
+    let second =
+        LogLinearSpec.Create(
+            data.Project(w, m, d),
+            GeneratorSet.Maximal(Generator.Of(w, m)),
+            SamplingPlan.FixedBy(m, d)
+        )
+
+    let last = LogLinearSpec.Create(data, GeneratorSet.Maximal(Generator.Of(t, m, d)), SamplingPlan.FixedBy(w, m, d))
+    let ok, spec, reason = RecursiveSpec.TryCreate([| first; second; last |])
+    Assert.True(ok, reason)
+    let fit = StageFit.Combine(nonNull spec)
+    Assert.Null(fit.Rejection)
+    Assert.Equal(7, fit.DegreesOfFreedom.Value)
+    Assert.Equal(12.29402363204, fit.Deviance, 1e-8)
+    Assert.Equal(1., Array.sum (fit.JointProbabilities.ToArray()), 1e-12)
+    Assert.Equal(45. / 121. * 20. / 121. * 13. / 21., fit.JointProbabilities[0], 1e-10)
+    let accepted, invalid, problem = RecursiveSpec.TryCreate([| second; first; last |])
+    Assert.False(accepted)
+    Assert.Null(invalid)
+    Assert.Contains("Stage 1", problem, StringComparison.Ordinal)
+
+[<Fact>]
 let ``hierarchical and graph searches leave the one associated pair`` () =
     let family = CandidateSet.Create(main, largest)
     let cutoffs = System.Collections.Generic.Dictionary<int, float>(dict [ 3, 1.0; 2, 1.0 ])
@@ -62,6 +106,26 @@ let ``hierarchical and graph searches leave the one associated pair`` () =
     Assert.Equal(3, Selection.TestOrder(family, 2).DegreesOfFreedom)
     let limited = SelectionOptions(MaxCandidates = 1)
     Assert.False(Selection.Stepwise(family, SearchDirection.Backward, limited).Complete)
+
+[<Fact>]
+let ``an indicator preserves each site total and leaves the empty site in place`` () =
+    let site = TableAxis.Create("Site", [| 0; 1; 2 |])
+    let counts = [| 12L; 8L; 0L; 0L; 8L; 12L |]
+    let observed = CountTable.Create([| site; b |], counts)
+    let spec = LogLinearSpec.Create(observed, GeneratorSet.Maximal(Generator.Of(b)), SamplingPlan.FixedBy(site))
+    let fit = Assert.IsType<TableFitResult.Regular>(LogLinear.Fit(spec)).Fit
+    let cells = TableDiagnostics.From(fit)
+    // Each active mean is 10. Fixing its site total removes 10²/20 from its variance of 10 × 3/4.
+    Assert.Equal(sqrt 2.5, cells.Series[4].StandardError, 1e-9)
+    Assert.Equal("Empty fixed profile.", cells.Series[2].Ineligibility)
+    Assert.Equal("Deletion would change a fixed total.", cells.DeleteCell(4).Ineligibility)
+    Assert.Equal(6., cells.OneStep(4).FittedChanges[4], 1e-9)
+    let indicator = cells.CellOutlier(4)
+    Assert.Null(indicator.Ineligibility)
+    Assert.Equal(fit.Deviance, indicator.OutlierTest.Value.Statistic, 1e-9)
+
+    for i in 0..5 do
+        Assert.Equal(float counts[i], fit.FittedCounts[i] + indicator.FittedChanges[i], 1e-9)
 
 [<Fact>]
 let ``term tests accept fit controls and positional cancellation tokens`` () =

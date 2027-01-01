@@ -54,6 +54,11 @@
 *REMOVED*Axiotypic.Collections.Generic.ValueCollection<T>.ValueCollection() -> void
 *REMOVED*Axiotypic.Collections.Generic.ValueCollection<T>.ValueCollection(System.Collections.Generic.IEnumerable<T>! list) -> void
 *REMOVED*Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.HashSet<T>! set, bool noCopy) -> void
+*REMOVED*Axiotypic.Collections.Memory.ArrayBuilder
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.Buffer.get -> System.ReadOnlySpan<T>
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.BufferAllocated.get -> bool
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ToMemory() -> System.Memory<T>
+*REMOVED*[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.ToReadOnlyMemory() -> System.ReadOnlyMemory<T>
 *REMOVED*override Axiotypic.Collections.Generic.JsonReadOnlyValueCollectionConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>?
 *REMOVED*override Axiotypic.Collections.Generic.JsonReadOnlyValueCollectionConverter<T>.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Collections.Generic.ReadOnlyValueCollection<T>! value, System.Text.Json.JsonSerializerOptions! options) -> void
 *REMOVED*override Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(object? obj) -> bool
@@ -187,6 +192,11 @@ Axiotypic.Collections.Generic.WrappedSet<T>.UnionWith(System.Collections.Generic
 Axiotypic.Collections.Generic.WrappedSet<T>.WrappedSet() -> void
 Axiotypic.Collections.Generic.WrappedSet<T>.WrappedSet(System.Collections.Generic.IEnumerable<T>! set) -> void
 Axiotypic.Collections.Generic.WrappedSet<T>.WrappedSet(System.Collections.Generic.ISet<T>! set) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange(T[]! items) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange(scoped System.ReadOnlySpan<T> items) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange<TItem>(TItem[]! items) -> void
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.DrainToMemory() -> System.Memory<T>
+[AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.WrittenSpan.get -> System.ReadOnlySpan<T>
 override Axiotypic.Collections.Generic.JsonReadOnlyValueListConverter<T>.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> Axiotypic.Collections.Generic.ReadOnlyValueList<T>?
 override Axiotypic.Collections.Generic.JsonReadOnlyValueListConverter<T>.Write(System.Text.Json.Utf8JsonWriter! writer, Axiotypic.Collections.Generic.ReadOnlyValueList<T>! value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Axiotypic.Collections.Generic.ReadOnlyValueList<T>.ToString() -> string!

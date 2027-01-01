@@ -37,8 +37,20 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <inheritdoc/>
     public int Count => _rows.Length;
 
-    /// <inheritdoc/>
-    public ElementSummary this[int index] => _rows[index];
+    /// <summary>Gets the summary at a zero-based position, in the order requested.</summary>
+    /// <param name="index">The zero-based position of the summary.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The index is negative, or is not less than <see cref="Count"/>.
+    /// </exception>
+    public ElementSummary this[int index]
+    {
+        get
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _rows.Length);
+            return _rows[index];
+        }
+    }
 
     /// <inheritdoc/>
     public IEnumerator<ElementSummary> GetEnumerator() => ((IEnumerable<ElementSummary>)_rows).GetEnumerator();
