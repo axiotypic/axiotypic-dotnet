@@ -128,7 +128,8 @@ update. It prints a dash for each unavailable statistic.
 - `mean` and `sd` describe the draws. `mcse` estimates the Monte Carlo standard error of the mean. For example, an
   error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
 - `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
-  R-hat. See [convergence and sampling precision](Convergence.md).
+  R-hat. With one chain it compares only the two halves of that chain, and a note below the table says so. See
+  [convergence and sampling precision](Convergence.md).
 
 The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
 an array, call `ToArray()` in C# or `Seq.toArray` in F#.

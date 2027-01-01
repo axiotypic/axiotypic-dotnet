@@ -38,13 +38,14 @@ internal static class Fits
     private static string Measure(StudyCase c, int dataset)
     {
         var fit = c.Variant.Build(dataset).Sample(c.Variant.Options(new NutsOptions((ulong)(1000 + dataset)) { MaxDegreeOfParallelism = 1 }));
+        // One case has one chain, which never passes. The study compares limits, so count a fit without findings.
         var check = fit.CheckSampling();
         var ranks = fit.Quantities.Select(q => ChainDiagnostics.EvaluateRanks([.. q.Draws().ToArray().Chunk(fit.Draws)])).ToArray();
         var logDensity = ChainDiagnostics.EvaluateRanks([.. Enumerable.Range(0, fit.Chains)
             .Select(chain => Array.ConvertAll(fit.Statistics(chain).ToArray(), draw => draw.LogDensity))]);
         var findings = string.Join('+', check.Findings.Select(f => f.Diagnostic).Distinct().Order());
         var wrong = c.Exact is { } exact ? fit.Quantities.Where(q => q.Variable.Name == "x").Average(q => IsWrong(q.Draws().ToArray(), exact) ? 1.0 : 0) : double.NaN;
-        return FormattableString.Invariant($"{c.Group},{c.Case},{c.Variant.Name},{dataset},{(check.Passed ? 1 : 0)},{findings},{Warnings(logDensity, fit.Chains)},")
+        return FormattableString.Invariant($"{c.Group},{c.Case},{c.Variant.Name},{dataset},{(check.Findings.Count == 0 ? 1 : 0)},{findings},{Warnings(logDensity, fit.Chains)},")
             + FormattableString.Invariant($"{ranks.Max(r => r.RankNormalizedRHat):G5},{ranks.Min(r => r.BulkEffectiveSampleSize):F0},{ranks.Min(r => r.TailEffectiveSampleSize):F0},")
             + FormattableString.Invariant($"{Enumerable.Range(0, fit.Chains).Min(fit.Ebfmi):G3},{logDensity.RankNormalizedRHat:G5},")
             + FormattableString.Invariant($"{logDensity.BulkEffectiveSampleSize:F0},{logDensity.TailEffectiveSampleSize:F0},{wrong:G3}");

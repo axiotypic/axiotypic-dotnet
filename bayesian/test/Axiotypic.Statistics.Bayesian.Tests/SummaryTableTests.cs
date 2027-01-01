@@ -12,6 +12,22 @@ public sealed class SummaryTableTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(1, 50, true)]
+    [InlineData(1, 3, false)] // R-hat is undefined, so the table shows a dash.
+    [InlineData(2, 50, false)]
+    public void ANoteSaysWhenRHatComparesTheHalvesOfOneChain(int chains, int draws, bool hasNote)
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(3) { Chains = chains, Warmup = 50, Draws = draws }, cancellationToken: Token);
+        foreach (var table in new[] { fit.Summary(0.9, Token), fit["x"].Summaries(new SummaryOptions(), Token), fit.Quantities.Summary(Token) })
+        {
+            var notes = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks)).Notes.Select(note => note.ToString());
+            Assert.Equal(hasNote, notes.Contains("With one chain, rhat compares only its two halves."));
+        }
+    }
+
     [Fact]
     public void WeightsDetermineMomentsAndBothIntervals()
     {

@@ -12,12 +12,19 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>Indexing and enumeration give the unrounded values. Only the table from <see cref="ToContent"/> rounds them.</remarks>
 public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
 {
-    private readonly ElementSummary[] _rows;
+    private const string OneChainNote = "With one chain, rhat compares only its two halves.";
 
-    internal SummaryTable(IEnumerable<ElementSummary> rows, SummaryOptions options)
+    private readonly ElementSummary[] _rows;
+    private readonly bool _hasOneChain;
+
+    /// <param name="rows">The summaries.</param>
+    /// <param name="options">The interval.</param>
+    /// <param name="hasOneChain">Whether the draws of a row have only one chain. A summary does not hold the number.</param>
+    internal SummaryTable(IEnumerable<ElementSummary> rows, SummaryOptions options, bool hasOneChain = false)
     {
         _rows = rows.ToArray();
         Options = options;
+        _hasOneChain = hasOneChain;
     }
 
     /// <summary>Gets the interval used for all the rows.</summary>
@@ -62,10 +69,11 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <returns>A table with every row. Its title names the interval.</returns>
     /// <remarks>
     /// The error is the Monte Carlo standard error of the mean. The effective sample sizes are for the bulk and
-    /// the tails. R-hat is rank normalized. The error sets the last digit of the mean, and the standard deviation can add
-    /// digits to the limits of the interval. Each other column has its own number of digits, so
-    /// <see cref="ContentOptions.MaxDigits"/> has no effect. Neither has <see cref="ContentOptions.MaxRows"/>. Use the
-    /// rows or <see cref="ToDataFrame"/> for calculations.
+    /// the tails. R-hat is rank normalized. With one chain it compares only the two halves, and a note says so.
+    /// The error sets the last digit of the mean, and the standard deviation can add digits to the limits of the
+    /// interval. Each other column has its own number of digits, so <see cref="ContentOptions.MaxDigits"/> has no
+    /// effect. Neither has <see cref="ContentOptions.MaxRows"/>. Use the rows or <see cref="ToDataFrame"/> for
+    /// calculations.
     /// </remarks>
     public RichContent ToContent(ContentOptions options)
     {
@@ -80,8 +88,21 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
             rows)
         {
             Title = Percent(Options.Level, options) + (central ? " central interval" : " shortest interval"),
-            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote] : [],
+            Notes = [.. Notes()],
         });
+
+        IEnumerable<RichText> Notes()
+        {
+            if (ContentNumbers.NeedNote(rows))
+            {
+                yield return ContentNumbers.UnavailableNote;
+            }
+
+            if (_hasOneChain && Array.Exists(_rows, row => !double.IsNaN(row.RankNormalizedRHat)))
+            {
+                yield return OneChainNote;
+            }
+        }
     }
 
     /// <summary>Writes the table from <see cref="ToContent"/> as plain text in the invariant culture.</summary>

@@ -59,7 +59,9 @@ public static class SummaryExtensions
         ArgumentNullException.ThrowIfNull(quantities);
         ArgumentNullException.ThrowIfNull(options);
         cancellation.Start(SummaryPhase.Setup);
-        var table = new SummaryTable(Rows(), options);
+        var hasOneChain = false;
+        ElementSummary[] rows = [.. Rows()];
+        var table = new SummaryTable(rows, options, hasOneChain);
         cancellation.Check();
         return table;
 
@@ -91,6 +93,7 @@ public static class SummaryExtensions
                     cancellation.Check();
                     source = quantity.Source;
                     workspace = quantity.Variable.CreateRankWorkspace();
+                    hasOneChain |= source.Chains == 1;
                 }
 
                 yield return quantity.Variable.Summary(quantity.Element, options.Level, workspace, options.Interval,
