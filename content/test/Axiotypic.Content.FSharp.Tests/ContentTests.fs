@@ -183,6 +183,40 @@ let ``The output stays open unless the caller hands it over`` () =
 
     Assert.False closedStream.CanWrite
 
+/// A writer from outside the library. It says when it releases what it owns.
+type private OwningWriter(steps: ResizeArray<string>, fails: string) =
+    inherit ContentWriter(TextWriter.Null, null)
+
+    let step name =
+        steps.Add name
+
+        if name = fails then raise (IOException name)
+
+    override _.WriteCore _ = step "block"
+    override _.WriteEnd() = step "end"
+
+    override _.Dispose(disposing: bool) =
+        if disposing then step "release"
+
+        base.Dispose disposing
+
+[<Theory>]
+[<InlineData("", "block end release")>]
+[<InlineData("block", "block release")>]
+[<InlineData("end", "block end release")>]
+let ``A writer releases what it owns once, also if the end of the document fails`` (fails: string) (expected: string) =
+    let steps = ResizeArray()
+    let writer = new OwningWriter(steps, fails)
+    writer.WriteLine "pending"
+
+    if fails = "" then
+        writer.Dispose()
+    else
+        Assert.Equal(fails, Assert.Throws<IOException>(fun () -> writer.Dispose()).Message)
+
+    writer.Dispose()
+    Assert.Equal(expected, String.Join(' ', steps))
+
 [<Fact>]
 let ``The settings of a terminal give styles and a width`` () =
     use output = new StringWriter(NewLine = "\n")

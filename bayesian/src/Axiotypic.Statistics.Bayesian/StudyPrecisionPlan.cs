@@ -40,6 +40,7 @@ internal sealed record StudyPrecisionPlan(string EstimandId, int Chains, int War
             throw new ArgumentException("The study needs a planned logit precision method.", nameof(methodId));
         }
 
+        MethodSettings.RefuseCode(method);
         if (method.Version != 1 || method.EstimandIds.Count != 1 || method.Settings.Names.Count != 6)
         {
             throw Invalid();

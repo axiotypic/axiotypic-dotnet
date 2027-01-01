@@ -46,7 +46,10 @@ public sealed partial class PredictiveScore
     }
 
     /// <summary>Rebuilds and checks one training fit per warned LOO unit and replaces only successful scores.</summary>
-    /// <param name="options">Fit settings. Each seed is the supplied seed plus the unit's original zero-based position.</param>
+    /// <param name="options">
+    /// Fit settings. Each seed is the supplied seed plus the unit's original zero-based position. Use at least two chains,
+    /// because a fit with one chain never passes its check.
+    /// </param>
     /// <param name="rebuild">
     /// Builds a fresh model for the supplied split. Use only training rows for learned transformations and other
     /// likelihood factors. With multiple workers the function must support concurrent calls. A failure is recorded once.

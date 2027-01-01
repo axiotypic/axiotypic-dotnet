@@ -20,7 +20,8 @@ internal sealed partial class FigureLayout
         var labels = ImmutableArray.CreateBuilder<PlacedLabel>();
         var panels = ImmutableArray.CreateBuilder<PanelLayout>(figure.Panels.Length);
         var page = new PictureBuilder(size);
-        page.FillRectangle(new(0, 0, size.Width, size.Height), PanelPainter.Background(figure.Theme));
+        var color = PanelPainter.Page(figure.Style);
+        page.FillRectangle(new(0, 0, size.Width, size.Height), color);
         var top = 0.0;
         var valid = true;
         if (!string.IsNullOrWhiteSpace(figure.Title))
@@ -50,7 +51,7 @@ internal sealed partial class FigureLayout
                     var left = (size.Width - length) / 2;
                     var down = Padding + (i * line);
                     var title = new PlacedLabel(LabelRole.FigureTitle, content, new(left, down + text.Ascent), new(left, down, length, line));
-                    text.Draw(page, title, PanelPainter.Ink(figure.Theme));
+                    text.Draw(page, title, PanelPainter.Ink(figure.Style.Theme));
                     labels.Add(title);
                 }
 
@@ -77,14 +78,17 @@ internal sealed partial class FigureLayout
         var aligned = shape.Sharing.X != AxisSharing.Independent || shape.Sharing.Y != AxisSharing.Independent;
         var common = aligned ? text.ForPanel() : null;
         var placements = common is null ? null : AlignUnits(figure, new(width, cellHeight), common, cancellationToken);
+
+        // A second coat would make a translucent page denser inside the cells than between them.
+        var cellColor = color.A == byte.MaxValue ? color : Colors.Transparent;
         for (var i = 0; i < figure.Panels.Length; i++)
         {
             var cell = shape.Cells[i];
             var left = (cell % shape.Columns) * (width + CellGap);
             var down = top + ((cell / shape.Columns) * (cellHeight + CellGap));
             var bounds = new RectD(left, down, width, cellHeight);
-            var layout = CreatePanel("panel", null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Theme, out var faults,
-                cancellationToken, shape.Sharing.Legend, placements?[i]);
+            var layout = CreatePanel("panel", null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Style, cellColor,
+                out var faults, cancellationToken, shape.Sharing.Legend, placements?[i]);
             problems.AddRange(faults);
             if (layout is null)
             {
@@ -116,7 +120,7 @@ internal sealed partial class FigureLayout
         var shape = figure.Shape;
         var spaces = new SharedSpace[figure.Panels.Length];
         var edge = FindEdge(figure.Panels.AsSpan());
-        var legends = figure.Panels.Select(panel => shape.Sharing.Legend ? [] : LegendEntry.Group(panel.Layers)).ToArray();
+        var legends = figure.Panels.Select(panel => shape.Sharing.Legend || figure.Style.HidesLegend ? [] : LegendEntry.Group(panel.Layers)).ToArray();
         for (var i = 0; i < spaces.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -215,6 +219,13 @@ internal sealed partial class FigureLayout
             }
         }
 
+        if (figure.Style.HidesLegend)
+        {
+            // A legend that the caller draws needs series that look different too.
+            CheckStyles(legend, OwnerOf, problems);
+            return true;
+        }
+
         var valid = true;
         var sampleWidth = legend.Max(entry => entry.MinimumWidth);
         var left = Padding + sampleWidth + Gap;
@@ -252,8 +263,8 @@ internal sealed partial class FigureLayout
             var title = entry.Layer.Title!;
             var label = new PlacedLabel(LabelRole.Legend, title, new(left, y + text.Ascent), new(left, y, text.Measure(title), line));
             labels.Add(label);
-            text.Draw(page, label, PanelPainter.Ink(figure.Theme));
-            PanelPainter.Sample(page, entry, figure.Theme, new(Padding, y, sampleWidth, line));
+            text.Draw(page, label, PanelPainter.Ink(figure.Style.Theme));
+            PanelPainter.Sample(page, entry, figure.Style, new(Padding, y, sampleWidth, line));
             y += height + Gap;
         }
 
