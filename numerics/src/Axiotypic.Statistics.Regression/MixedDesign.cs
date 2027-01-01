@@ -30,6 +30,14 @@ internal sealed partial class MixedDesign
     // Standard deviations of correlated group effects at a starting point, in units of the residuals.
     private static readonly double[] s_correlatedEffects = [10, 100];
 
+    // Standard deviations of the group effects of one term at a starting point where the other terms have a moderate size.
+    private static readonly double[] s_unequalEffects = [30, 300];
+    private const double ModerateEffect = 3;
+
+    // The effects of one column at a starting point, relative to the largest at a peak. A factor of 1 finds about as many higher peaks,
+    // but the likelihood there is more often close to that of the first peak. So it costs more searches.
+    private const double AloneFactor = 3;
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
@@ -191,15 +199,42 @@ internal sealed partial class MixedDesign
         }
     }
 
-    // A point whose group effects all have this size, or only those of one term. The others are then small.
-    internal double[] Uncorrelated(double size, int? term = null)
+    // Points where the effects of one term are 10 or 100 times those of the others. In a ladder, two terms have the same size, or one
+    // of them is small. The likelihood along it may not show a peak where both matter but their sizes differ.
+    internal IEnumerable<double[]> Unequal()
+    {
+        int[] terms = [.. FactorBlocks.Select(block => block.First)];
+        return terms.Length == 1 ? [] : terms.SelectMany(term =>
+            s_unequalEffects.Select(size => Uncorrelated(size, term, ModerateEffect)));
+    }
+
+    // Points where one column has all the group effects, for each column. They are larger than the effects of any column at the peak.
+    internal IEnumerable<double[]> Alone(double[] peak)
+    {
+        (int Diagonal, double Size)[] columns = [.. FactorBlocks.SelectMany(block => Enumerable.Range(0, block.Order).Select(k =>
+            (block.First + Packed(k, k), PinnedPrimitives.Norm<double>(peak.AsSpan(block.First + Packed(k, 0), k + 1)))))];
+        var size = AloneFactor * columns.Max(column => column.Size);
+        foreach (var (diagonal, _) in columns)
+        {
+            // If no other column has an effect at the peak, a climb from this column would only return there.
+            if (columns.Any(column => column.Diagonal != diagonal && column.Size > s_rungs[0]))
+            {
+                var point = Uncorrelated(s_rungs[0]);
+                point[diagonal] = size;
+                yield return point;
+            }
+        }
+    }
+
+    // A point whose group effects all have this size, or only those of one term. The others are then small, unless they have a size.
+    internal double[] Uncorrelated(double size, int? term = null, double? others = null)
     {
         var point = new double[ParameterCount];
         foreach (var (first, order) in FactorBlocks)
         {
             for (var k = 0; k < order; k++)
             {
-                point[first + Packed(k, k)] = term is null || term == first ? size : s_rungs[0];
+                point[first + Packed(k, k)] = term is null || term == first ? size : others ?? s_rungs[0];
             }
         }
 

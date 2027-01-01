@@ -57,7 +57,7 @@ internal static class Preparation
             panels.Add(input.Finish());
         }
 
-        return new(figure.Title, panels.MoveToImmutable(), shape, figure.Description, figure.Theme);
+        return new(figure.Title, panels.MoveToImmutable(), shape, figure.Description, figure.Style);
     }
 }
 

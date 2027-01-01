@@ -339,6 +339,12 @@ defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Make a sample wid
 marker, with at least one period of its dashes. Leave a clear strip in a fill for a line of the same color, and keep the
 plot area far enough from each edge of the page or cell to draw a point on a limit whole.
 
+**Page color.** Paint the page once. An opaque page can go under each cell of a grid again, but a second coat of a
+translucent color would show. Paint nothing for a transparent page, so that every writer leaves it clear. An outline in
+the background color must hide what is behind the marker. On a page that is not opaque, mix its color with the background
+of the theme, and give the outline the opacity of its layer alone. Choose the ink from the theme and not from the page
+color, because a transparent page says nothing about the color behind it.
+
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
 titles, labels and guides. Try sparser automatic ticks until the labels fit. For explicit
 [numeric](plotting-api.md#numeric-ticks) or [UTC](plotting-api.md#utc-axes) ticks, project the positions within
@@ -368,7 +374,8 @@ observations before padding a single value or adding the margin once. Reserve th
 legend and horizontal title together in each vertical group. Then reserve room for the widest vertical labels in each
 horizontal group. Equal axis lengths and common limits give matching ticks. A shared legend takes space below the grid
 once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
-noncolor cues.
+noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the check that a series has
+one style and the warning about series that look alike, because the caller's own legend depends on them.
 
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks

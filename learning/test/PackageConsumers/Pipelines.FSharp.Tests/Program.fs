@@ -419,6 +419,48 @@ let sparseReport =
 
 near "three classes, sparse, held-out log loss" (log 2.) sparseReport.PooledScore
 
+// The same rows as documents of one word each. The words are columns in the order apple, bread, cake. A document without a
+// known word is as likely to be in any class.
+let orders = [ "cake"; "apple"; "bread" ]
+
+let orderPlans =
+    [
+        for penalty in [ 1000.; 3. / (4. * log 2.) ] ->
+            TextPipeline
+                .Start(Transforms.CountWords())
+                .Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance = 1e-13))
+    ]
+
+let orderSearch =
+    Validation.SelectBest(
+        ValidationScores ValidationScore.LogLoss,
+        orderPlans,
+        orders @ orders,
+        Array.append rowClasses rowClasses,
+        Splits.KFold(2, shuffle = false)
+    )
+
+near "three classes, documents, best of two penalties" 1. (float orderSearch.BestIndex)
+near "three classes, documents, held-out log loss" (log 2.) orderSearch.Best.PooledScore
+let orderModel = orderPlans[1].Fit(orders, rowClasses)
+let orderProbabilities = Array.ofSeq (orderModel.PredictProbabilities [ "Cake!"; "unknown" ])
+near "three classes, documents" 0.5 orderProbabilities[2]
+near "three classes, documents, another class" 0.25 orderProbabilities[0]
+near "three classes, documents, unknown word" (1. / 3.) orderProbabilities[5]
+
+let orderFile = new MemoryStream()
+orderModel.Save orderFile
+orderFile.Position <- 0L
+let loadedOrders = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> orderFile
+
+if
+    loadedOrders.Classes <> declared
+    || not (sameValues (Array.ofSeq (loadedOrders.PredictProbabilities [ "Cake!"; "unknown" ])) orderProbabilities)
+    || loadedOrders.PredictLabels [ "Cake!"; "unknown" ] <> [| "B"; "C" |]
+    || orderModel.PredictLabels [ "Cake!"; "unknown" ] <> [| "B"; "C" |]
+then
+    failwith "three classes, documents: the loaded classifier differs from the saved one."
+
 // The plan fits both kinds of features. A function that does not name one takes a tensor.
 let validateClasses features =
     Validation.CrossValidate(
@@ -433,6 +475,61 @@ near
     "three classes, dense, held-out log loss"
     (log 2.)
     (validateClasses (matrix 3 (Array.append indicators indicators))).PooledScore
+
+// F# must find the type of each untyped parameter below. Documents, tensors, two labels and several classes all have calls with
+// the same names, so another overload can stop these functions from compiling. This project uses F# 11.
+let lossOnly = ValidationScores ValidationScore.LogLoss
+let halves = Splits.KFold(2, shuffle = false)
+let twiceClasses = Array.append rowClasses rowClasses
+let twiceRows = matrix 3 (Array.append indicators indicators)
+let comparePlans plans features = Validation.SelectBest(lossOnly, plans, features, twiceClasses, halves)
+
+let searchPlans build features =
+    Validation.SelectBest(
+        lossOnly,
+        SearchSpace.Grid [ 1000.; 27. / (8. * log 2.) ],
+        (fun (penalty: float) -> build penalty),
+        features,
+        twiceClasses,
+        halves
+    )
+
+let standardized penalty : IMulticlassClassifier<_> =
+    start.Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance = 1e-13))
+
+near "untyped features, list of plans" (log 2.) (comparePlans classPlans twiceRows).Best.PooledScore
+near "untyped features, typed settings" (log 2.) (searchPlans standardized twiceRows).Result.Best.PooledScore
+
+let squaredError = ValidationScores ValidationScore.RootMeanSquaredError
+let validateText plan targets = Validation.CrossValidate(squaredError, plan, orders @ orders, targets, halves)
+let compareText plans targets = Validation.SelectBest(squaredError, plans, orders @ orders, targets, halves)
+
+let searchText build targets =
+    Validation.SelectBest(
+        squaredError,
+        SearchSpace.Grid [ 1. ],
+        (fun (penalty: float) -> build penalty),
+        orders @ orders,
+        targets,
+        halves
+    )
+
+// Every target is 4, so the intercept predicts it without an error.
+let constant = Array.replicate 6 4.
+let ridgeText penalty = TextPipeline.Start(Transforms.CountWords()).Then(Regressors.SparseRidge penalty)
+near "untyped text regression" 0. (validateText (ridgeText 1.) constant).PooledScore
+near "untyped text regression, list of plans" 0. (compareText [ ridgeText 1. ] constant).Scores[0].PooledScore
+near "untyped text regression, typed settings" 0. (searchText ridgeText constant).Result.Scores[0].PooledScore
+
+let countWords = TextPipeline.Start(Transforms.CountWords())
+let finishNamed classifier = countWords.Then(classifier = classifier)
+let finishStatic classifier = ClassificationPipelineExtensions.Then(countWords, classifier)
+
+if
+    (finishNamed logistic).Fit(notes, ReadOnlySpan passed).LabelRule <> textClassifier.LabelRule
+    || (finishStatic logistic).Fit(notes, ReadOnlySpan passed).LabelRule <> textClassifier.LabelRule
+then
+    failwith "untyped classifier for two labels: wrong labels."
 
 // Other number types.
 let numeric = start.Then(Regressors.Ridge(penalty = 3.)).FitNumeric(matrix 1 [| -1; 0; 1 |], [| 1; 4; 4 |])

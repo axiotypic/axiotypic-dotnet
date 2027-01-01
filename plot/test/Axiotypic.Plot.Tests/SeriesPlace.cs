@@ -34,6 +34,6 @@ internal static class SeriesPlace
 
         // Preparation has chosen the styles, so the titles can go. A legend for the others would depend on the place.
         var layers = panel.Layers.Select((prepared, i) => i == place && legend ? prepared : prepared with { Title = null });
-        return new(figure.Title, [panel with { Layers = [.. layers] }], figure.Shape, figure.Description, figure.Theme);
+        return new(figure.Title, [panel with { Layers = [.. layers] }], figure.Shape, figure.Description, figure.Style);
     }
 }
