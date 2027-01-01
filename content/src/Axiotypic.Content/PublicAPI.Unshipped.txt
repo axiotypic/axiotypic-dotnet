@@ -9,6 +9,7 @@ Axiotypic.Content.ContentReport
 Axiotypic.Content.ContentReport.AddSection(Axiotypic.Content.RichText! heading) -> Axiotypic.Content.ContentWriter!
 Axiotypic.Content.ContentReport.ContentReport(Axiotypic.Content.RichText! title, Axiotypic.Content.ContentWriter! live) -> void
 Axiotypic.Content.ContentReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ContentWriter.EndParagraph() -> void
 Axiotypic.Content.Equation
 Axiotypic.Content.Equation.Tex.get -> string!
 Axiotypic.Content.EquationBlock

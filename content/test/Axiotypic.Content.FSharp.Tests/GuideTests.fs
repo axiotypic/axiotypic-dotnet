@@ -74,6 +74,9 @@ let ``The guide shows what each F# example writes`` () =
         assertShown "markdown" (File.ReadAllText("docs/report.md").ReplaceLineEndings "\n")
         Assert.StartsWith("<svg ", File.ReadAllText "docs/images/response-by-dose.svg")
 
+        showAParagraph ()
+        assertShown "markdown" (File.ReadAllText("progress.md").ReplaceLineEndings "\n")
+
         savePngImages ()
         assertShown "markdown" (File.ReadAllText("report.qmd").ReplaceLineEndings "\n")
         Assert.Equal<byte>(

@@ -140,6 +140,20 @@ let showAReport (Console: GuideConsole) =
 
         HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
 
+let showAParagraph () =
+    do
+        use output = new StreamWriter("progress.md")
+        use page = new MarkdownContentWriter(output)
+
+        page.WriteLine "The data has 3 rows."
+        page.Write "The fit starts now."
+        page.EndParagraph()
+        output.Flush()
+
+        // The fit runs here, and a reader of the file can already see the first paragraph.
+
+        page.Write "The fit is complete."
+
 let saveReport (report: ContentReport) =
     let images =
         MarkdownContentWriter.SaveWithImages(

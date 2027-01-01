@@ -183,6 +183,54 @@ let ``The output stays open unless the caller hands it over`` () =
 
     Assert.False closedStream.CanWrite
 
+[<Fact>]
+let ``A reader sees a paragraph when the program ends it and flushes the output`` () =
+    use stream = new MemoryStream()
+    use output = new StreamWriter(stream, NewLine = "\n")
+    let shown () = Text.Encoding.UTF8.GetString(stream.ToArray())
+    let page = new MarkdownContentWriter(output)
+    page.EndParagraph()
+    page.WriteLine "First"
+    page.Write "Second"
+    output.Flush()
+    Assert.Equal("", shown ())
+
+    page.EndParagraph()
+    page.EndParagraph()
+    output.Flush()
+    Assert.Equal("First\\\nSecond\n", shown ())
+
+    page.Write "Third"
+    output.Flush()
+    Assert.Equal("First\\\nSecond\n", shown ())
+    page.Dispose()
+    Assert.Equal("First\\\nSecond\n\nThird\n", shown ())
+    Assert.Throws<ObjectDisposedException>(fun () -> page.EndParagraph()) |> ignore
+
+[<Fact>]
+let ``A section of a live report shows a paragraph once when the program ends it`` () =
+    use stream = new MemoryStream()
+    use output = new StreamWriter(stream, NewLine = "\n")
+    let shown () = Text.Encoding.UTF8.GetString(stream.ToArray())
+    use live = new HtmlContentWriter(output)
+    let report = ContentReport("Study", live)
+    let section = report.AddSection "A"
+    section.Write "a1"
+    section.EndParagraph()
+    output.Flush()
+    let first = "<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n"
+    Assert.Equal(first, shown ())
+
+    section.EndParagraph()
+    section.Write "a2"
+    section.EndParagraph()
+    output.Flush()
+    Assert.Equal(first + "<p>a2</p>\n", shown ())
+    Assert.Equal(shown (), HtmlContentWriter.Render report)
+
+    section.Dispose()
+    Assert.Throws<ObjectDisposedException>(fun () -> section.EndParagraph()) |> ignore
+
 /// A writer from outside the library. It says when it releases what it owns.
 type private OwningWriter(steps: ResizeArray<string>, fails: string) =
     inherit ContentWriter(TextWriter.Null, null)
