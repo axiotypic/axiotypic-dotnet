@@ -108,10 +108,10 @@ public enum RunIssueCode
     /// <summary>The later of two records does not replicate the earlier one, so nothing says that the two studies are independent.</summary>
     NotAReplication,
 
-    /// <summary>A method gave no estimate for one of the two studies to compare.</summary>
+    /// <summary>A method gave no estimate for one of the runs to compare.</summary>
     EstimateUnavailable,
 
-    /// <summary>An estimate does not have what a comparison of two studies needs, or the numbers are too large.</summary>
+    /// <summary>An estimate does not have what a comparison needs or answers another question, or the numbers are too large.</summary>
     EstimateNotComparable,
 
     /// <summary>A comparison needs the draws of both studies. It has none for one of them, or not the ones that its record describes.</summary>

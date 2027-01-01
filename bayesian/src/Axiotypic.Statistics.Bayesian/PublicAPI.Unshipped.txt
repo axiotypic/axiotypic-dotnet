@@ -1,5 +1,6 @@
 #nullable enable
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.LogLikelihood(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
+Axiotypic.Statistics.Bayesian.BayesianLogitResult.Sensitivity(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.SensitivityResult!
 Axiotypic.Statistics.Bayesian.Categorical
 Axiotypic.Statistics.Bayesian.Categorical.Categorical(params Axiotypic.Statistics.Bayesian.DistributionInput[]! predictors) -> void
 Axiotypic.Statistics.Bayesian.Categorical.LogProbabilities(Axiotypic.Statistics.Bayesian.UnorderedAnswers! answers) -> Axiotypic.Statistics.Bayesian.Expr!
@@ -206,3 +207,6 @@ Axiotypic.Statistics.Bayesian.CrossValidationReport.ProgressFailure.get -> Syste
 Axiotypic.Statistics.Bayesian.ForecastValidationReport.ProgressFailure.get -> System.Exception?
 Axiotypic.Statistics.Bayesian.InfluenceReport.ProgressFailure.get -> System.Exception?
 Axiotypic.Statistics.Bayesian.RefitReport.ProgressFailure.get -> System.Exception?
+Axiotypic.Statistics.Bayesian.CompiledModel.Sample(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Posterior!
+Axiotypic.Statistics.Bayesian.Model.Sample(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Posterior!
+static Axiotypic.Statistics.Bayesian.Sampling.NutsSampler.SampleRecorded(Axiotypic.Statistics.Bayesian.CompiledModel! target, Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, Axiotypic.Statistics.Bayesian.Sampling.SamplingProgress? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Sampling.SamplingRun!

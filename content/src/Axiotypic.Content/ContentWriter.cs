@@ -21,19 +21,20 @@ namespace Axiotypic.Content;
 /// interpolated string, ends the line. One inside a value or a <see cref="RichText"/> shows as an escape.
 /// </para>
 /// <para>
-/// <b>The end.</b> <see cref="Dispose"/> ends the document. It leaves the output open unless <see cref="CloseOutput"/> is
+/// <b>The end.</b> <see cref="Dispose()"/> ends the document. It leaves the output open unless <see cref="CloseOutput"/> is
 /// <see langword="true"/>. It cannot tell whether an error cut the document short. To write a file, call <c>Save</c> on the
 /// class for the format, which keeps the old file after an error.
 /// </para>
 /// <para>An instance is not safe for use by several threads at once.</para>
 /// </remarks>
-#pragma warning disable CA1063 // A derived class writes its end in WriteEnd. This class keeps the order: end, flush, close.
+#pragma warning disable CA1063 // A derived class writes its end in WriteEnd and releases what it owns in Dispose(bool). This class keeps the order.
 public abstract class ContentWriter : IDisposable
 {
     private readonly List<TextRun> _line = [];
     private readonly List<RichText> _paragraph = [];
     private int _level;
     private bool _isInParagraph;
+    private bool _isEnding;
     private bool _isDisposed;
 
     /// <param name="output">Gets the text. Its <see cref="TextWriter.NewLine"/> ends each line.</param>
@@ -54,7 +55,7 @@ public abstract class ContentWriter : IDisposable
     public ContentOptions Options { get; }
 
     /// <summary>
-    /// Whether <see cref="Dispose"/> also closes the output. The default is <see langword="false"/>, because whoever creates an
+    /// Whether <see cref="Dispose()"/> also closes the output. The default is <see langword="false"/>, because whoever creates an
     /// output closes it. Set it when you create the output in the same line.
     /// </summary>
     public bool CloseOutput { get; init; }
@@ -213,29 +214,49 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>
     /// Ends the document and flushes the output. It closes the output only if <see cref="CloseOutput"/> is
-    /// <see langword="true"/>, and then also if writing the end fails. A second call does nothing.
+    /// <see langword="true"/>, and then also if writing the end fails. A second call does nothing, also from
+    /// one of the steps.
     /// </summary>
+    /// <remarks>
+    /// The steps are the open paragraph, <see cref="WriteEnd"/>, the flush, <see cref="Dispose(bool)"/> and the close. If one of the
+    /// first three fails, the next one is <see cref="Dispose(bool)"/>. The last two always follow. If several steps fail, the first
+    /// error reaches the caller.
+    /// </remarks>
     public void Dispose()
     {
-        if (_isDisposed)
+        // A step can call this method again. The writer still takes text then, because WriteEnd can write the end with it.
+        if (_isEnding)
         {
             return;
         }
 
+        _isEnding = true;
         try
         {
-            EndParagraph();
-            WriteEnd();
-            Output.Flush();
+            try
+            {
+                EndParagraph();
+                WriteEnd();
+                Output.Flush();
+            }
+            catch
+            {
+                _isDisposed = true;
+                AfterError(() => Dispose(disposing: true));
+                throw;
+            }
+
+            _isDisposed = true;
+            Dispose(disposing: true);
         }
         catch
         {
-            CloseAfterError();
+            if (CloseOutput)
+            {
+                AfterError(Output.Dispose);
+            }
+
             throw;
-        }
-        finally
-        {
-            _isDisposed = true;
         }
 
         if (CloseOutput)
@@ -253,8 +274,57 @@ public abstract class ContentWriter : IDisposable
     /// </param>
     protected abstract void WriteCore(Block block);
 
-    /// <summary>Writes what ends the document, such as the end of a page. <see cref="Dispose"/> calls it once.</summary>
+    /// <summary>Writes what ends the document, such as the end of a page. <see cref="Dispose()"/> calls it once.</summary>
+    /// <remarks>
+    /// <see cref="Dispose()"/> does not call it if the open paragraph cannot be written. So release what your class owns in
+    /// <see cref="Dispose(bool)"/>, and not here.
+    /// </remarks>
     protected virtual void WriteEnd()
+    {
+    }
+
+    /// <summary>
+    /// Releases what a derived class owns besides the output, such as a file or a buffer. <see cref="Dispose()"/> calls it once,
+    /// also if the open paragraph, <see cref="WriteEnd"/> or the flush of the output fails. This implementation does nothing.
+    /// </summary>
+    /// <param name="disposing">
+    /// <see langword="true"/> from <see cref="Dispose()"/>. This class has no finalizer. One in your class passes
+    /// <see langword="false"/>.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// The document has ended, so write nothing here. A call to <c>Write</c> throws an <see cref="ObjectDisposedException"/>, and
+    /// nothing flushes what you write to the output. The output is still open. If <see cref="CloseOutput"/> is
+    /// <see langword="true"/>, <see cref="Dispose()"/> closes it afterwards, also if this method fails. So do not close it here.
+    /// </para>
+    /// <para>An error from this method reaches the caller only if nothing failed before.</para>
+    /// <para>
+    /// If your class has a finalizer, a call with <see langword="false"/> can follow the one with <see langword="true"/>, because
+    /// an error in any step leaves the finalizer active. So allow for a resource that is already released.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// This writer owns a file, in C# and then in F#:
+    /// <code>
+    /// protected override void Dispose(bool disposing)
+    /// {
+    ///     if (disposing)
+    ///     {
+    ///         _file.Dispose();
+    ///     }
+    ///
+    ///     base.Dispose(disposing);
+    /// }
+    /// </code>
+    /// <code>
+    /// override _.Dispose(disposing: bool) =
+    ///     if disposing then
+    ///         file.Dispose()
+    ///
+    ///     base.Dispose disposing
+    /// </code>
+    /// </example>
+    protected virtual void Dispose(bool disposing)
     {
     }
 
@@ -376,17 +446,12 @@ public abstract class ContentWriter : IDisposable
         }
     }
 
-    /// <summary>Closes the output after another error, which is the one that the caller must see.</summary>
-    private void CloseAfterError()
+    /// <summary>Does the next step after another error, which is the one that the caller must see.</summary>
+    private static void AfterError(Action step)
     {
-        if (!CloseOutput)
-        {
-            return;
-        }
-
         try
         {
-            Output.Dispose();
+            step();
         }
 #pragma warning disable CA1031 // An output that failed once often fails again here, and the first error explains both.
         catch (Exception)

@@ -19,7 +19,8 @@ const string usage = """
                                            themselves. With a commit, print only what the changes from it to HEAD can
                                            affect.
     select-tests <filter> --since <commit> Write a solution filter with the test projects that the changes from a commit
-                                           to HEAD can affect.
+                                           to HEAD can affect. Then print the families whose samples must also run from
+                                           a clean checkout, as a JSON list.
     ship-api                               Record the unshipped API changes of every published library as shipped.
     check-version [--tag <tag>]            Check that the checkout can be released, and print its version.
     check-release <directory> <version>    Check a release's packages and compare them with the feed.
@@ -138,9 +139,7 @@ static void SelectFamilies(Checkout checkout, string? since)
         testsChecks = PackageFamilies.AffectsChecks(paths);
     }
 
-    var json = $"[{string.Join(',', families.Select(family => $"\"{JsonEncodedText.Encode(family)}\""))}]";
-    Console.WriteLine(json);
-    WriteOutput("families", json);
+    WriteList("families", families);
     Console.WriteLine(testsChecks ? "true" : "false");
     WriteOutput("checks", testsChecks ? "true" : "false");
 }
@@ -160,6 +159,9 @@ static void SelectTests(Checkout checkout, string filter, string since)
     {
         Console.WriteLine($"  {Path.GetFileNameWithoutExtension(test)}");
     }
+
+    Console.WriteLine("Families whose samples must run from a clean checkout:");
+    WriteList("samples", TestSelection.SelectSamplesSince(checkout, since));
 }
 
 static void CheckVersion(Checkout checkout, string? tag)
@@ -201,6 +203,14 @@ void Release(Checkout checkout, string directory, string version, bool publish)
     {
         Console.WriteLine($"Packages to publish: {feed.PlanUpload(packages).Count} of {packages.Count}");
     }
+}
+
+// Prints names as a JSON list and passes them on too.
+static void WriteList(string name, IEnumerable<string> values)
+{
+    var json = $"[{string.Join(',', values.Select(value => $"\"{JsonEncodedText.Encode(value)}\""))}]";
+    Console.WriteLine(json);
+    WriteOutput(name, json);
 }
 
 // Passes a value to later steps of a GitHub Actions job.

@@ -32,4 +32,10 @@ public enum WithheldPart
 
     /// <summary>Other values that a method gave, such as diagnostics.</summary>
     Details,
+
+    /// <summary>What the other attempts at the study answered.</summary>
+    OtherAttempts,
+
+    /// <summary>Why there was another attempt at the study.</summary>
+    AttemptReason,
 }

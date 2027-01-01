@@ -3,7 +3,7 @@
 
 namespace Axiotypic.MachineLearning;
 
-/// <summary>Ends a pipeline with a classifier for two labels or for several classes.</summary>
+/// <summary>Ends a pipeline with a classifier for two labels.</summary>
 /// <remarks>
 /// Open <c>Axiotypic.MachineLearning</c> in F# to bring the classifier extensions into scope. When passing a
 /// classifier through a helper, give the parameter its interface type so the compiler can distinguish it from
@@ -39,19 +39,6 @@ public static class ClassificationPipelineExtensions
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(classifier);
         return new ClassificationPipeline<TModel>(pipeline.Standardizer, classifier);
-    }
-
-    /// <summary>Uses the transformed features to fit the final classifier for several declared classes.</summary>
-    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
-    /// <param name="pipeline">The plan for transforming the training and prediction rows.</param>
-    /// <param name="classifier">The classifier to fit after transforming the features. The pipeline has its classes, in
-    /// the same order.</param>
-    public static MulticlassClassificationPipeline<TModel> Then<TModel>(this Pipeline pipeline,
-        IMulticlassClassifier<TModel> classifier) where TModel : IMulticlassClassificationModel
-    {
-        ArgumentNullException.ThrowIfNull(pipeline);
-        ArgumentNullException.ThrowIfNull(classifier);
-        return new MulticlassClassificationPipeline<TModel>(pipeline.Standardizer, classifier);
     }
 
     /// <summary>Uses the scaled features to fit the final classifier.</summary>

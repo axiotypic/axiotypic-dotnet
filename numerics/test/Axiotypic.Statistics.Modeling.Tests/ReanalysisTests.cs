@@ -306,14 +306,6 @@ public sealed class ReanalysisTests
         Assert.Contains("Both runs have the same plan.", text, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AReportOfAReanalysisIsRefused()
-    {
-        var record = Finish(ChangedPlan().Bind(Data(Original, "original"), Reanalyze(OriginalRun(), 4102)));
-        var disclosure = Disclosure.Create(AnalysisKind.Planned, "commit 4f2a", "Ask the data committee.");
-        Assert.Throws<NotSupportedException>(() => PublicReport.Create(record, disclosure));
-    }
-
     internal static RunRequest Reanalyze(RunRecord earlier, ulong seed) =>
         RunRequest.Reanalyze(earlier, seed, AnalysisKind.Planned, Reason).WithExpectedGrid(OriginalRequest.ExpectedGrid!);
 
