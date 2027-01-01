@@ -39,6 +39,50 @@ let ``conditional stages give the same probabilities as the clique product`` () 
     Assert.Throws<ArgumentException>(fun () -> RecursiveSpec.Create(last, first) |> ignore) |> ignore
 
 [<Fact>]
+let ``C20 an offset interaction rules out the clique product`` () =
+    let counts = CountTable.Create([| a; b |], [| 10L; 10L; 10L; 10L |])
+    let terms = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b))
+    let offset = Offset.Fixed(ReadOnlySpan [| 1e17; 1e17; 0.; log 4. |])
+    let fit = Decomposable.Fit(LogLinearSpec.Create(counts, terms, SamplingPlan.FixedTotal, offset))
+    Assert.Contains("offset", fit.Ineligibility, StringComparison.Ordinal)
+    Assert.True(fit.FittedCounts.IsEmpty)
+
+[<Fact>]
+let ``C21 three stages preserve the joint response block and reject a different order`` () =
+    let axis name = TableAxis.Create(name, [| 0; 1 |])
+    let m, d, w, t = axis "M", axis "D", axis "W", axis "T"
+    let counts = [| 8L; 2L; 5L; 6L; 7L; 3L; 10L; 12L; 6L; 4L; 3L; 11L; 8L; 5L; 13L; 18L |]
+    let data = CountTable.Create([| m; d; w; t |], counts)
+
+    let first =
+        LogLinearSpec.Create(
+            data.Project(d, m),
+            GeneratorSet.Maximal(Generator.Of(m), Generator.Of(d)),
+            SamplingPlan.FixedTotal
+        )
+
+    let second =
+        LogLinearSpec.Create(
+            data.Project(w, m, d),
+            GeneratorSet.Maximal(Generator.Of(w, m)),
+            SamplingPlan.FixedBy(m, d)
+        )
+
+    let last = LogLinearSpec.Create(data, GeneratorSet.Maximal(Generator.Of(t, m, d)), SamplingPlan.FixedBy(w, m, d))
+    let ok, spec, reason = RecursiveSpec.TryCreate([| first; second; last |])
+    Assert.True(ok, reason)
+    let fit = StageFit.Combine(nonNull spec)
+    Assert.Null(fit.Rejection)
+    Assert.Equal(7, fit.DegreesOfFreedom.Value)
+    Assert.Equal(12.29402363204, fit.Deviance, 1e-8)
+    Assert.Equal(1., Array.sum (fit.JointProbabilities.ToArray()), 1e-12)
+    Assert.Equal(45. / 121. * 20. / 121. * 13. / 21., fit.JointProbabilities[0], 1e-10)
+    let accepted, invalid, problem = RecursiveSpec.TryCreate([| second; first; last |])
+    Assert.False(accepted)
+    Assert.Null(invalid)
+    Assert.Contains("Stage 1", problem, StringComparison.Ordinal)
+
+[<Fact>]
 let ``hierarchical and graph searches leave the one associated pair`` () =
     let family = CandidateSet.Create(main, largest)
     let cutoffs = System.Collections.Generic.Dictionary<int, float>(dict [ 3, 1.0; 2, 1.0 ])

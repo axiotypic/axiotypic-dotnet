@@ -274,11 +274,9 @@ if path.Complete then
 ```
 
 Check `chain.Ineligibility` before reading the counts. Each separator divides the product once per occurrence.
-An empty separator divides by the grand total. The active support and the offset must factor over the cliques.
-For a sequence of conditional models use `RecursiveSpec.Create` with the first block and each larger table in order.
-Each later model fixes all preceding axes and adds a joint response block. Its denominators must match the preceding
-table. `StageFit.Combine` returns each contribution to the deviance and the joint probabilities in final table order.
-Choose reference levels on the final table. Each choice takes effect when its axis first appears.
+An empty separator divides by the grand total. For the chain, every possible AC pair must combine with every
+possible BC pair at the same C. Each such pair needs a positive total. At a given C, changing B must change the
+log offset by the same amount for every A, to within 10⁻¹⁰. A large effect of A does not relax that limit.
 
 - `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
   `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
@@ -304,6 +302,47 @@ If some zeros are forced, you can ask for a [fit on the boundary](#fit-on-the-bo
 
 With only a design and its observed column totals, [fit from column totals](#fit-from-column-totals).
 `MatrixIpf.Fit` selects the update for each column and checks dependencies before iterating.
+
+## Fit a table in stages
+
+The same chain fits in two stages. First fit A and C together, with a separate probability for each pair.
+Then fit B given C. The second stage fixes the observed AC totals, so it uses the same denominators as the first
+table. The BC term makes the probabilities of B depend on C alone. Multiply the stages to get P(A,C) P(B given C).
+
+```csharp
+var first = LogLinearSpec.Create(table.Project(a, c), GeneratorSet.Maximal(Generator.Of(a, c)), SamplingPlan.FixedTotal);
+var last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(b, c)), SamplingPlan.FixedBy(a, c));
+if (!RecursiveSpec.TryCreate([first, last], out var stages, out var reason))
+    throw new ArgumentException(reason);
+var joint = StageFit.Combine(stages);
+if (joint.Rejection is null)
+    Console.WriteLine(joint.JointProbabilities[0] * table.Total);
+```
+
+```fsharp
+let first =
+    LogLinearSpec.Create(table.Project(a, c), GeneratorSet.Maximal(Generator.Of(a, c)), SamplingPlan.FixedTotal)
+let last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(b, c)), SamplingPlan.FixedBy(a, c))
+match RecursiveSpec.TryCreate([| first; last |]) with
+| true, NonNull stages, _ ->
+    let joint = StageFit.Combine(stages)
+    if isNull joint.Rejection then
+        printfn "%g" (joint.JointProbabilities[0] * float table.Total)
+| _, _, reason -> printfn "%s" (nonNull reason)
+```
+
+The first fitted count is 80 × 78 / 140. The first stage fits all four AC counts exactly. The second stage leaves
+two residual degrees of freedom, one for each level of C.
+
+Reuse the same axis objects in every stage. Each new table fixes all earlier axes and adds one or more responses
+together. Every possible earlier cell needs a positive count. An impossible cell must stay impossible. Use
+`RecursiveSpec.Create` if you want an exception for incompatible stages. `TryCreate` returns the first reason instead.
+
+Choose the initial sampling plan explicitly. When it fixes several totals, each group gets its observed share of
+the grand total. Choose reference levels on the final table. Each choice takes effect when its axis first appears.
+`Stages` gives each fit and its deviance. The joint fit sums the deviances and residual degrees of freedom and
+reports probabilities in the last table's order. If a stage fails or needs a boundary fit, inspect `Rejection`.
+The earlier fits remain available. The fit omits the joint probabilities, deviance and degrees of freedom.
 
 ## Covariance under the sampling plan
 

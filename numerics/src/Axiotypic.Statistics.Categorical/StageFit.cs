@@ -16,7 +16,8 @@ public sealed class StageFit
     /// <summary>Gets the successful stages in order, including each deviance contribution.</summary>
     public IReadOnlyList<TableFit> Stages { get; }
 
-    /// <summary>Gets the first nonregular result, or null on success.</summary>
+    /// <summary>Gets the first nonregular result, or null on success. A joint probability outside the positive
+    /// finite range at an active cell gives <see cref="TableFitError.InvalidSolution"/>.</summary>
     public TableFitResult? Rejection { get; }
 
     /// <summary>Gets probabilities in the last table's order, empty on failure. Fixed initial profiles receive their
@@ -49,7 +50,7 @@ public sealed class StageFit
                 return new StageFit(fits.ToImmutable(), [], result);
             var table = stage.Table;
             var next = regular.Fit.FittedCounts.ToArray();
-            if (fits.Count == 0)
+            if (fits.Count == 0 && stage.Sample.FixedAxes.Count == 0)
             {
                 var total = next.Sum();
                 foreach (var cell in stage.Sample.ActiveCells)
@@ -57,12 +58,37 @@ public sealed class StageFit
             }
             else
             {
-                var map = TableModels.MarginMap(table, fits[^1].Spec.Table.Axes);
+                // Fixed initial profiles have known weights. A loose solver tolerance must not change them.
+                ReadOnlySpan<int> map;
+                if (fits.Count == 0)
+                {
+                    map = stage.Sample.StratumByCell;
+                    joint = new double[stage.Sample.FixedTotals.Length];
+                    for (var i = 0; i < joint.Length; i++)
+                        joint[i] = (double)stage.Sample.FixedTotals[i] / table.Total;
+                }
+                else
+                {
+                    map = TableModels.MarginMap(table, fits[^1].Spec.Table.Axes);
+                }
+
                 var totals = new double[joint.Length];
                 foreach (var cell in stage.Sample.ActiveCells)
                     totals[map[cell]] += next[cell];
                 foreach (var cell in stage.Sample.ActiveCells)
                     next[cell] = joint[map[cell]] * (next[cell] / totals[map[cell]]);
+            }
+
+            foreach (var cell in stage.Sample.ActiveCells)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!(next[cell] > 0) || !double.IsFinite(next[cell]))
+                {
+                    var fit = regular.Fit;
+                    var failure = new TableFitResult.Failure(TableFitError.InvalidSolution, stage, fit.Options,
+                        fit.EstimatedWorkspaceBytes, fit.Basis, fit.Record, cell: cell);
+                    return new StageFit(fits.ToImmutable(), [], failure);
+                }
             }
 
             fits.Add(regular.Fit);

@@ -148,6 +148,18 @@ and Wald statistics, and 10⁻⁹ in chi-squared cutoffs. The rounded C25 refere
 | C24 | Put 80 in opposite corners and 5 elsewhere. A single pair fits 42.5 at the corners and their two neighbors in the omitted direction. A cutoff between this deviance and independence leaves three minimal models. For the edge search each pair except SA has a factor of four on agreement. Removing SA makes RO the only chord. |
 | C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². For a second table, deleting 101 leaves three 100s, so the predicted count is 100. Allow 0.01 for the first-order count approximation and 0.0001 for coefficients. |
 
+For C20 and C21 allow absolute errors of 10⁻¹⁰ in each fitted count and probability, 10⁻¹² in the total probability
+and fixed group shares, and 10⁻⁸ in each deviance. Compare degrees of freedom exactly.
+
+- For C20 with `[RSO][OA]`, the first O level permits only the second A level. At the other O level multiply the
+  four RS totals (10, 20, 30, 40) by 35/100 and 65/100. In a separate two-way table equal row offsets cancel
+  from the cross product. Adding log(4) at one corner multiplies its odds ratio by four.
+- For C21, let n(X) denote a count summed over every axis outside X. The three expected counts are
+  n(M)n(D)/121, n(WM)n(MD)/n(M) and n(WMD)n(TMD)/n(MD). In each table sum twice the observed count times
+  the log of its ratio to the expected count. The results are 0.23854129615945, 2.44469565466284 and
+  9.61078668121735. Fitting T before W moves the last two contributions to W. Their six degrees of freedom
+  stay together. Both orders give 12.29402363204 on seven degrees of freedom.
+
 For C23 and C24, a second synthetic table has 72 cells. Given O, the counts factor into R, S and A weights.
 The relative deviations from uniformity at either extreme of O are 1/2, 1/4 and 2/3. At the middle they vanish.
 The three forward gains are 558.9181, 301.3909 and 72.7694 in decreasing order. After OA, require a further gain
@@ -162,12 +174,12 @@ separates a sampling zero, a structural zero and a forced zero. In C32 the two o
 
 The [optional graph consumer](Examples/RecursiveGraph.cs) uses a separate Causal project reference. Run
 `dotnet run --file numerics/test/Axiotypic.Statistics.Categorical.Tests/Examples/RecursiveGraph.cs --` from the
-repository root. It takes a declared graph and one response per stage. The C21 test uses a joint initial block
-instead. Neither calculation infers a causal direction.
+repository root. It checks that a cycle prevents the graph from being built. The valid graph puts the roots M
+and D together, then adds W and T in order. The arrows specify the models. The fit cannot infer their directions.
 
 The original C20 table, C21 mouse data, C22 design and C23–C25 opinion table still need cleared inputs and
-independent review. The synthetic checks establish no agreement on a complete published search path, set of models
-or mouse deviance.
+independent review. For C20 compare every fitted count in Table 5.1. For C21 compare the three contributions
+in Examples 5.4.1 to 5.4.5 and the published mouse deviance of 45.82682405 separately from the synthetic result.
 
 ## Regular fits
 
