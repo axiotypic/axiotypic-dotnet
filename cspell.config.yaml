@@ -132,6 +132,7 @@ words:
   - Bowker's
   - brentq
   - Breslow
+  - bridgestan
   - brms
   - Brodlie
   - broyden
@@ -186,6 +187,7 @@ words:
   - cutoff
   - cval
   - CVODE
+  - cxxflags
   - DACFX
   - DACPAC
   - DACPACs
@@ -301,6 +303,7 @@ words:
   - Garbow
   - gdef
   - gelman
+  - gelsd
   - gelss
   - gelsy
   - gemv
@@ -495,6 +498,8 @@ words:
   - LXXVI
   - Maathuis
   - Machado
+  - machdep
+  - mapfile
   - mackinnon
   - majumdar
   - Makransky
@@ -513,6 +518,7 @@ words:
   - Mathtext
   - matérn
   - mavro
+  - maxcor
   - maxfev
   - Mayol
   - maxclust
@@ -636,6 +642,7 @@ words:
   - Olsson
   - Olver
   - oneill
+  - OPENBLAS
   - opset
   - opsets
   - optout
@@ -691,6 +698,7 @@ words:
   - printfn
   - proba
   - probit
+  - propto
   - protan
   - Pryce
   - pscustomobject
@@ -889,6 +897,7 @@ words:
   - tukey
   - uharfbuzz
   - uncentered
+  - unconstrain
   - underflowed
   - underflows
   - undrawn
@@ -916,6 +925,7 @@ words:
   - Vankelecom
   - vanzee
   - varepsilon
+  - VECLIB
   - vectorizer
   - vehtari
   - Verbeek

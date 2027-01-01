@@ -114,3 +114,13 @@ let ``a fit says if the people separate the answers`` () =
     let people = [| 4; 4; 4; 4; 0; 0; 0; 0; 0; 0 |]
     Assert.True((fit people).IsSeparated)
     Assert.False((fit (Array.append people [| 2; 1 |])).IsSeparated)
+
+[<Fact>]
+let ``a Laplace fit says if its standard deviation is too large`` () =
+    // The example of the package's guide.
+    let score = Series.Create([| 4; 4; 4; 4; 0; 0; 0; 0; 0; 0; 2; 1 |], name = "score")
+    let takers = [| 1..12 |]
+    let taker = Series.Create(takers, name = "taker", categories = CategorySet<int>(takers))
+    let exam = Binomial(score, 4).On(Intercept + Varying(Intercept, taker))
+    let quick = GeneralizedLinearMixedModel.Fit(exam).GetFitOrThrow()
+    Assert.True((quick.IsVariationOverestimated = Nullable true))

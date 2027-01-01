@@ -1,0 +1,86 @@
+# Compare the speed of a library
+
+The code here times Axiotypic against another library and against an older version of itself. A comparison is one
+program, `Compare.cs`, which includes this code and says what to time. There are two:
+
+- [SciPyComparison](../../numerics/benchmarks/SciPyComparison/README.md) times numerical methods against SciPy.
+- [PyMCComparison](../../bayesian/benchmarks/PyMCComparison/README.md) times Bayesian models against PyMC and nutpie. It
+  has its own way to run fits and score their draws, so it does not use the `suite` directory.
+
+Each has three commands. `run` times everything on one machine and writes a file. `report` makes tables from one or more
+files. `versions` compares a checkout with an older commit, and exits with 1 when something is slower.
+
+## Add a case
+
+A case is one calculation at two or more sizes. You need two edits, both in the directory of the comparison. To add one
+to the SciPy comparison:
+
+1. Add a file to `Cases` with one class that derives from [Case](suite/Case.cs). Copy a short one, such as
+   [LeastSquaresCase.cs](../../numerics/benchmarks/SciPyComparison/Cases/LeastSquaresCase.cs). The program finds the class
+   by itself, so there is no list to edit. The class supplies:
+   - a name, a unit such as "columns", and the sizes
+   - `Inputs`, which makes the arrays that both libraries get, from a fixed seed. Use
+     [FixedRandom](suite/FixedRandom.cs), so that the inputs do not depend on the version of the library.
+   - `Prepare`, which does the work that is not timed and returns the call to time, with a function that turns its result
+     into numbers to compare
+   - `Tolerance`, the largest gap between the two answers. The gap is the largest difference divided by the largest
+     number. Override `Gap` when that does not fit, as the bootstrap case does.
+   - `UsesThreads`, if Axiotypic can use more than one thread
+   - `HasPython`, set to false if there is nothing to compare with in Python. `run` then times Axiotypic alone. Leave out
+     step 2.
+2. Add a function to `cases.py` and to its dictionary `CASES`, under the same name. It gets the size and the arrays. It
+   returns the call to time and a function that turns the result into numbers in the same order as in C#. Choose options
+   that ask both libraries for the same accuracy, and say why in a comment.
+3. Check that the answers agree. `run` compares them before it times anything. This takes about half a minute:
+
+   ```bash
+   dotnet run --file Compare.cs -c Release -- run try.jsonl least-squares --repeats 1
+   ```
+
+4. Check that the same code on both sides passes. If a case is unclear here, its calls are too noisy to catch a slowdown:
+
+   ```bash
+   dotnet run --file Compare.cs -c Release -- versions HEAD least-squares
+   ```
+
+5. Describe the case in the README of the comparison, and add its results even when Axiotypic is slower.
+
+Keep one case in each file. An older version may lack a member that a new case uses. `versions` then leaves out the file
+of that case, reports the case as new, and still times the others. It also leaves out a project that the older version
+lacks. So name no library type in `Compare.cs`, and give each project that a case needs its own `#:project` line.
+
+## Add a comparison
+
+To time another family or compare with another library, make a directory `<family>/benchmarks/<Library>Comparison` with
+these files:
+
+- `Compare.cs`, the program. Copy the one of the SciPy comparison, then change the assembly name, the project that it
+  references and the name of the other library.
+- `Cases/*.cs` and `cases.py`, as above. `PACKAGES` in `cases.py` names the packages whose versions the results record.
+- `pyproject.toml` and `uv.lock`, which pin the Python packages. They must include NumPy, SciPy and
+  threadpoolctl, because [serve.py](suite/serve.py) uses them.
+
+Then add the directory to the list of suites and to the paths in the [workflow](../../.github/workflows/benchmarks.yml).
+
+## How it times a call
+
+- **Answers first.** Each new process gives an answer before its times count, also when Axiotypic runs alone. The command
+  does not time a case if a solver stops early, if an answer is not finite, or if two answers differ by more than the
+  tolerance of the case. It names the case and exits with 1.
+- **Separate processes.** Each library, and each version of Axiotypic, runs in its own process.
+- **In turns.** The processes take turns with timings of about 0.05 seconds, so a slow spell of the machine falls on all
+  of them. The first timings do not count. They go on until no process is still getting faster, because the .NET compiler
+  keeps improving code for some seconds. This also leaves out the time to compile.
+- **The lower quartile.** A measurement is the lower quartile of 24 more timings. Other work on the machine can only add
+  time, so the lower quartile varies less than the median.
+- **New processes for each repeat.** The place of an array in memory can change the time of a short calculation by a
+  quarter. In one test, the same code in two directories differed by 17%, because the runtime puts the path of the program
+  in memory first. So each repeat or pair of processes shifts its arrays by another 8 bytes, and both versions go through
+  the same shifts. The differences then widen the interval instead of favoring one side.
+- **Threads.** The part `one-thread` limits both libraries to one thread. The part `all-threads` leaves Python at its
+  defaults and lets Axiotypic use every processor. A case that uses one thread in Axiotypic anyway appears in it only next
+  to the other library. Each row of the results holds the most threads that its library may use, or null when the library
+  does not tell.
+- **Old and new.** `versions` uses new processes for each of nine pairs. The PyMC comparison explains
+  [how it decides](../../bayesian/benchmarks/PyMCComparison/README.md#check-a-change-for-slowdowns) that something is
+  slower.
