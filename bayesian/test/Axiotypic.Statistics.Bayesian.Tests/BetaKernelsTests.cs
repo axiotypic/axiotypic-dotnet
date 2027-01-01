@@ -17,16 +17,13 @@ public sealed class BetaKernelsTests
     private static readonly Case[] s_counts = Read("betaBinomial");
     private static readonly Case[] s_shapes = Read("betaShapes");
 
-    // The cases of the vector kernel alone. A row outside its range adds its derivatives after the rows beside it.
-    private static readonly Case[] s_ordinary =
-        [.. s_counts.Where(c => c.Inputs[2..].All(x => x is >= 1e-100 and <= 1e100))];
-
     private static int LongestRun => (2 * Vector<double>.Count) + 1;
 
     [Fact]
     public void CountsMatchForEveryNumberOfRows()
     {
-        Assert.NotEqual(s_counts.Length, s_ordinary.Length);
+        // Some of the shapes are outside the range of the vector kernel.
+        Assert.Contains(s_counts, c => c.Inputs[2..].Any(x => x is < 1e-100 or > 1e100));
         CheckEveryRun(s_counts, rows =>
         {
             var result = new Counts(rows);
@@ -50,11 +47,11 @@ public sealed class BetaKernelsTests
     [Fact]
     public void OneValueForAllRowsGivesTheSameResultsAsACopyInEachRow()
     {
-        for (var start = 0; start < s_ordinary.Length; start++)
+        for (var start = 0; start < s_counts.Length; start++)
         {
             for (var length = 1; length <= LongestRun; length++)
             {
-                var rows = Take(s_ordinary, start, length);
+                var rows = Take(s_counts, start, length);
                 var (alpha, beta) = (rows[0].Inputs[2], rows[0].Inputs[3]);
                 Case[] commonAlpha = [.. rows.Select(r => r with { Inputs = [.. r.Inputs[..2], alpha, r.Inputs[3]] })];
                 Case[] commonBeta = [.. rows.Select(r => r with { Inputs = [.. r.Inputs[..3], beta] })];
@@ -138,13 +135,93 @@ public sealed class BetaKernelsTests
     [Fact]
     public void OneExpressionForBothShapesReceivesBothDerivatives()
     {
-        var rows = Take(s_ordinary, 0, LongestRun);
-        Case[] equal = [.. rows.Select(r => r with { Inputs = [r.Inputs[0], r.Inputs[1], r.Inputs[2], r.Inputs[2]] })];
-        var separate = new Counts(equal);
-        var target = new double[equal.Length];
-        BetaKernels.AccumulateProbabilityDerivatives(separate.Ones, separate.Successes, separate.Failures,
-            Column(equal, 2), Column(equal, 2), target, target);
-        Assert.Equal(separate.Alpha.Zip(separate.Beta, (x, y) => x + y), target);
+        for (var start = 0; start < s_counts.Length; start++)
+        {
+            for (var length = 1; length <= LongestRun; length++)
+            {
+                var rows = Take(s_counts, start, length);
+                Case[] equal = [.. rows.Select(r => r with { Inputs = [.. r.Inputs[..3], r.Inputs[2]] })];
+                var separate = new Counts(equal);
+                Assert.Equal(separate.Alpha.Zip(separate.Beta, (x, y) => x + y), Accumulate(separate, Column(equal, 2)));
+
+                // One value for all rows takes both derivatives of a row before those of the next row.
+                var shape = rows[0].Inputs[2];
+                separate = new Counts([.. rows.Select(r => r with { Inputs = [.. r.Inputs[..2], shape, shape] })]);
+                var sum = 0.0;
+                for (var i = 0; i < length; i++)
+                {
+                    sum = sum + separate.Alpha[i] + separate.Beta[i];
+                }
+
+                Assert.Equal([sum], Accumulate(separate, [shape]));
+            }
+        }
+
+        static double[] Accumulate(Counts rows, double[] shapes)
+        {
+            var target = new double[shapes.Length];
+            BetaKernels.AccumulateProbabilityDerivatives(
+                rows.Ones, rows.Successes, rows.Failures, shapes, shapes, target, target);
+            return target;
+        }
+    }
+
+    // With equal shapes the probability of one success in one trial is 1/2 for every shape, so the slope is zero. For these
+    // shapes the two derivatives of a row are exact opposites. Adding one of them for several rows first would round.
+    [Theory]
+    [InlineData(1e-200)]
+    [InlineData(1e-21)]
+    public void DerivativesThatCancelInEveryRowLeaveNothing(double shape)
+    {
+        for (var length = 1; length <= LongestRun; length++)
+        {
+            double[] weights = [.. Enumerable.Range(1, length).Select(i => 1.0 / i)];
+            double[] successes = [.. weights.Select(_ => 1.0)];
+            double[] shapes = [shape];
+            var target = new double[1];
+            BetaKernels.AccumulateProbabilityDerivatives(
+                weights, successes, new double[length], shapes, shapes, target, target);
+            Assert.Equal(0, target[0]);
+        }
+    }
+
+    // The derivatives for the shared shape are -1e20 and 1e20 in two rows and -1 in the last one. The sum keeps the last
+    // only if it comes after the other two.
+    [Fact]
+    public void ARowOutsideTheRangeKeepsItsPlaceInTheSumOfASharedDerivative()
+    {
+        foreach (var empty in Enumerable.Range(0, Vector<double>.Count))
+        {
+            double[] before = new double[empty];
+            double[] successes = [.. before, 1, 0, 0];
+            double[] failures = [.. before, 0, 1, 1];
+            double[] beta = [.. before.Select(_ => 1.0), 1e20, 1e-200, 1];
+            double[] ones = [.. beta.Select(_ => 1.0)];
+            var target = new double[1];
+            BetaKernels.AccumulateProbabilityDerivatives(
+                ones, successes, failures, [1e-20], beta, target, new double[beta.Length]);
+            Assert.Equal(-1, target[0]);
+        }
+    }
+
+    // A tiny divisor of a log probability gives an infinite upstream derivative. The row still has nothing to add.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(1e-200)]
+    public void ARowWithoutTrialsAddsNothingToAnInfiniteUpstreamDerivative(double shape)
+    {
+        for (var length = 1; length <= LongestRun; length++)
+        {
+            double[] zeros = new double[length];
+            double[] upstream = [.. zeros.Select(_ => double.PositiveInfinity)];
+            double[] shapes = [.. zeros.Select(_ => shape)];
+            var (alpha, beta, shared) = (new double[length], new double[length], new double[1]);
+            BetaKernels.AccumulateProbabilityDerivatives(upstream, zeros, zeros, shapes, shapes, alpha, beta);
+            BetaKernels.AccumulateProbabilityDerivatives(upstream, zeros, zeros, [shape], [shape], shared, shared);
+            Assert.Equal(zeros, alpha);
+            Assert.Equal(zeros, beta);
+            Assert.Equal(0, shared[0]);
+        }
     }
 
     [Fact]

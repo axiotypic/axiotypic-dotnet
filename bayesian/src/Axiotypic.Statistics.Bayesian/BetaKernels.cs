@@ -222,36 +222,33 @@ internal static class BetaKernels
                 remainders = BetaBinomialLanes.DigammaRemainders(a, b);
             }
 
-            var (first, second) = BetaBinomialLanes.CountGradient(
-                Lanes.Load(successes, i, count), Lanes.Load(failures, i, count), a, b, remainders);
-            var weights = Vector.ConditionalSelect(ordinary, Lanes.Load(upstream, i, count), Vector<double>.Zero);
+            var (s, f) = (Lanes.Load(successes, i, count), Lanes.Load(failures, i, count));
+            var (first, second) = BetaBinomialLanes.CountGradient(s, f, a, b, remainders);
 
-            // Both targets are the same storage when one expression supplies both shapes.
-            if (!alphaTarget.IsEmpty)
-            {
-                Lanes.Accumulate(alphaTarget, i, count, weights * first);
-            }
+            // A row without trials adds nothing, even if its upstream derivative is infinite.
+            var empty = Vector.Equals(s, Vector<double>.Zero) & Vector.Equals(f, Vector<double>.Zero);
+            var weights = Vector.ConditionalSelect(empty, Vector<double>.Zero, Lanes.Load(upstream, i, count));
+            first *= weights;
+            second *= weights;
 
-            if (!betaTarget.IsEmpty)
+            // Replace the rows that need the scalar functions before the sums below, which take the rows in order.
+            if (!Vector.AllWhereAllBitsSet(ordinary))
             {
-                Lanes.Accumulate(betaTarget, i, count, weights * second);
-            }
-
-            if (Vector.AllWhereAllBitsSet(ordinary))
-            {
-                continue;
-            }
-
-            for (var row = i; row < i + count; row++)
-            {
-                if (ordinary[row - i] == 0)
+                for (var row = i; row < i + count; row++)
                 {
-                    AccumulateProbabilityByRow(upstream.Slice(row, 1), successes.Slice(row, 1), failures.Slice(row, 1),
-                        alpha.Length == 1 ? alpha : alpha.Slice(row, 1), beta.Length == 1 ? beta : beta.Slice(row, 1),
-                        alphaTarget.Length <= 1 ? alphaTarget : alphaTarget.Slice(row, 1),
-                        betaTarget.Length <= 1 ? betaTarget : betaTarget.Slice(row, 1));
+                    if (ordinary[row - i] == 0)
+                    {
+                        var (x, y) = (0.0, 0.0);
+                        AccumulateProbabilityByRow(upstream.Slice(row, 1), successes.Slice(row, 1),
+                            failures.Slice(row, 1), alpha.Length == 1 ? alpha : alpha.Slice(row, 1),
+                            beta.Length == 1 ? beta : beta.Slice(row, 1), new(ref x), new(ref y));
+                        first = first.WithElement(row - i, x);
+                        second = second.WithElement(row - i, y);
+                    }
                 }
             }
+
+            AccumulateShapes(i, count, first, second, alphaTarget, betaTarget);
         }
     }
 
@@ -291,6 +288,33 @@ internal static class BetaKernels
         if (!betaTarget.IsEmpty)
         {
             betaTarget[beta.Length == 1 ? 0 : row] += upstream * second;
+        }
+    }
+
+    private static void AccumulateShapes(int row, int count, Vector<double> first, Vector<double> second,
+        Span<double> alphaTarget, Span<double> betaTarget)
+    {
+        // If one value supplies both shapes of every row, add both derivatives of a row before those of the next one. They
+        // can cancel, and then the sum of one of them over several rows would leave its rounding error.
+        if (alphaTarget.Length == 1 && betaTarget.Length == 1)
+        {
+            for (var lane = 0; lane < count; lane++)
+            {
+                alphaTarget[0] += first[lane];
+                betaTarget[0] += second[lane];
+            }
+
+            return;
+        }
+
+        if (!alphaTarget.IsEmpty)
+        {
+            Lanes.Accumulate(alphaTarget, row, count, first);
+        }
+
+        if (!betaTarget.IsEmpty)
+        {
+            Lanes.Accumulate(betaTarget, row, count, second);
         }
     }
 
