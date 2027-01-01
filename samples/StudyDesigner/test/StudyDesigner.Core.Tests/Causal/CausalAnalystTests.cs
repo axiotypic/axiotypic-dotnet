@@ -145,6 +145,20 @@ public class CausalAnalystTests
         }
     }
 
+    // P lowers T and raises Y, and T raises Y, so most of what they do to Y cancels: 2 x 1.58^2 x (1 - 0.8) = 0.99856. Without the
+    // arrow from P to T nothing cancels. The two then explain 4.9928 next to the 0.00144 of chance, which is more than 99.9%.
+    [Fact]
+    public void RandomStudy_IsLeftOut_IfNoDataCanHaveItsEffects()
+    {
+        var inputs = Ask("P*>T, P*>Y, T>Y");
+        var (hidden, cause, outcome) = (0, inputs.Cause!.Value, inputs.Outcome!.Value);
+        var analysis = Analyze(inputs.WithGraph(
+            inputs.Graph.SetEffect(hidden, cause, -0.8).SetEffect(hidden, outcome, 1.58).SetEffect(cause, outcome, 1.58)));
+
+        Assert.Null(analysis.Impossible);
+        Assert.Equal([((int?)hidden, false)], analysis.Remedies.Select(remedy => (remedy.Measured, remedy.IsRandom)));
+    }
+
     [Fact]
     public void TwoUnmeasuredCauses_NeedBothMeasured()
     {
@@ -175,6 +189,43 @@ public class CausalAnalystTests
         Assert.Equal(fix, fault.Fix is { } id ? inputs.Graph[id].Name : null);
         Assert.NotEmpty(fault.Arrows);
         Assert.All(fault.Arrows, arrow => Assert.NotNull(inputs.Graph.Find(arrow.From, arrow.To)));
+    }
+
+    // The path from T to Y has colliders at C and D. D is first in the graph, but A and B meet at C.
+    [Fact]
+    public void Fault_NamesTheCausesOfItsOwnCollider()
+    {
+        var inputs = Ask("A>D, A>T, A>C, B>C, B>D, E>D, E>Y, T>Y", "C D");
+        inputs = inputs.WithGraph(inputs.Graph.Remove(Find("A"), Find("D")));
+        var analysis = Analyze(inputs);
+
+        Assert.All(analysis.Choices.SelectMany(choice => choice.Faults), fault =>
+            Assert.All(fault.Sources, source => Assert.NotNull(inputs.Graph.Find(source, fault.Variable))));
+        Assert.Equal((Find("C"), Find("C")), (analysis.Current.Faults[0].Variable, analysis.Current.Faults[0].Fix));
+
+        int Find(string name) => inputs.Graph.Variables.Single(variable => variable.Name == name).Id;
+    }
+
+    // X affects both T and Y, and it also follows from A and B, which affect one each. So X alone is not enough, and to leave it out
+    // is no better. Each graph starts from every choice.
+    [Theory]
+    [InlineData("X>T, X>Y, A>T, A>X, B>X, B>Y, T>Y")]
+    [InlineData("X>T, X>Y, A*>T, A*>X, B>X, B>Y, T>Y")]
+    public void Fixes_LeadToAValidChoice(string arrows)
+    {
+        var inputs = Ask(arrows);
+        foreach (var choice in Analyze(inputs).Choices)
+        {
+            var now = inputs with { Adjusted = [.. choice.Adjusted] };
+            var steps = 0;
+            while (Analyze(now).MainFault is { } fault)
+            {
+                Assert.True(steps++ < inputs.Graph.Variables.Length, $"The fixes from {string.Join(' ', choice.Adjusted)} do not end.");
+                now = now.WithAdjusted(fault.Fix!.Value, !now.Adjusted.Contains(fault.Fix.Value));
+            }
+
+            Assert.True(Analyze(now).Current.IsValid);
+        }
     }
 
     // The library also accepts sets with variables that the analysis can do without: B in the second graph, and A or M in the third.

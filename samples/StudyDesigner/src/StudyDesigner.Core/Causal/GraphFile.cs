@@ -65,8 +65,8 @@ public static partial class GraphFile
         }
         catch (DagittyFormatException error)
         {
-            throw new InvalidDataException(
-                $"The file is not a graph from this app or from DAGitty. The problem is on line {error.Line}, column {error.Column}.", error);
+            // DAGitty can draw more than the library reads, such as an arrow with two heads. The message has the place and the reason.
+            throw new InvalidDataException("The page cannot read this file as a graph. " + error.Message, error);
         }
         catch (ArgumentException error)
         {

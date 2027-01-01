@@ -43,6 +43,7 @@ internal sealed class GraphCard : Component<GraphCardProps>
             new(inputs, Props.Analysis, Props.Palette, graphWidth, selection, select, edit, card.Current, graph.Current));
         var details = Component<GraphDetailsPanel, GraphDetailsPanelProps>(
             new(inputs.Graph, selection, select, edit, () => Props.Update(old => old.Finish()),
+                action => Props.Update(old => old.Cancel(action)),
                 () => graph.Current.Current?.Focus(FocusState.Programmatic)));
         return Card(VStack(12,
             FlexRow(

@@ -43,6 +43,10 @@ public sealed class EditHistory<T>
     /// <summary>Ends an action with many edits.</summary>
     public EditHistory<T> Finish() => _open is null ? this : new(Value, _before, _after, null);
 
+    /// <summary>Goes back to the value before an action with many edits, if it has not ended. Redo does not bring it back.</summary>
+    /// <param name="action">The name of the action.</param>
+    public EditHistory<T> Cancel(string action) => _open == action ? new(_before.Peek(), _before.Pop(), [], null) : this;
+
     /// <summary>Goes back to the value before the last edit.</summary>
     public EditHistory<T> Undo() => CanUndo ? new(_before.Peek(), _before.Pop(), _after.Push(Value), null) : this;
 

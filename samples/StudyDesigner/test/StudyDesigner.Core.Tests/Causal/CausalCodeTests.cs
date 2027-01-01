@@ -49,11 +49,11 @@ public sealed class CausalCodeTests : IDisposable
     public async Task UnusualNames_StillCompile()
     {
         var graph = Tutored.Graph.Rename(Grade, "Graph").Rename(ExamVersion, "class").Rename(Distance, "10 \"km\" \\ 6 {mi}")
-            .Rename(Practice, "\u00dcben").Rename(Reply, "\u7b54").Rename(Score, "IQ").SetEffect(Tutoring, Score, -0.5);
+            .Rename(Practice, "\u00dcben").Rename(Tutoring, "Await").Rename(Reply, "\u7b54").Rename(Score, "IQ").SetEffect(Tutoring, Score, -0.5);
         var lines = await RunAsync(Tutored.WithGraph(graph) with { Adjusted = [ExamVersion] });
 
         Assert.Equal("Valid: False", lines[0]);
-        Assert.StartsWith("OpenBackDoor: Tutoring, Graph, IQ.", lines[1], StringComparison.Ordinal);
+        Assert.StartsWith("OpenBackDoor: Await, Graph, IQ.", lines[1], StringComparison.Ordinal);
         Assert.Contains("No link: Graph and 10 \"km\" \\ 6 {mi}, given", lines);
     }
 

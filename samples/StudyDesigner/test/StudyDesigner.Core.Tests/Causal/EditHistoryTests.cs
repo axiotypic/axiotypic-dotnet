@@ -39,4 +39,17 @@ public class EditHistoryTests
         // An undo also ends the action, so the next edit with its name is a new one.
         Assert.Equal(1, new EditHistory<int>(0).Edit(1, "a").Edit(2).Undo().Edit(3, "a").Undo().Value);
     }
+
+    [Fact]
+    public void Cancel_TakesBackTheOpenActionOnly()
+    {
+        var history = new EditHistory<int>(0).Edit(1, "type").Edit(2, "type");
+
+        Assert.Equal(0, history.Cancel("type").Value);
+        Assert.False(history.Cancel("type").CanUndo);
+        Assert.False(history.Cancel("type").CanRedo);
+        Assert.Same(history, history.Cancel("drag"));
+        Assert.Equal(2, history.Finish().Cancel("type").Value);
+        Assert.Equal(3, history.Edit(3).Cancel("type").Value);
+    }
 }

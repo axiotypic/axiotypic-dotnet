@@ -152,10 +152,10 @@ public sealed record CausalPage
             return null;
         }
 
-        // A page with points that are too large for the effect gets the usual ones. The smallest effect is large enough for those.
+        // If the gain would be too small or too large for that page, the study gets the usual points. Every effect fits those.
         var effect = double.Abs(Analysis.Effect);
         var points = inputs.StandardDeviation is >= StudyInputs.SmallestAmount and <= StudyInputs.LargestAmount
-            && effect * inputs.StandardDeviation >= StudyInputs.SmallestRegressionAmount
+            && effect * inputs.StandardDeviation is >= StudyInputs.SmallestRegressionAmount and <= StudyInputs.LargestAmount
             ? inputs.StandardDeviation
             : new StudyInputs().StandardDeviation;
         var gain = Round(effect * points);
@@ -298,21 +298,25 @@ public sealed record CausalPage
                 $"{name} affects {InSentence(graph[inputs.Cause.Value].Name)}. An analysis cannot tell that from an effect the other way.",
             ChoiceFaultKind.CommonCause when fault.Fix == fault.Variable =>
                 $"{name} affects both {question}, and the analysis ignores it.",
-            ChoiceFaultKind.CommonCause => $"{name} affects both {question}, and it is not measured." +
-                (fault.Fix is { } fix ? $" Adjusting for {InSentence(graph[fix].Name)} closes this path." : ""),
+            ChoiceFaultKind.CommonCause => $"{name} affects both {question}, and " +
+                (graph[fault.Variable].IsMeasured ? "the analysis ignores it." : "it is not measured.") + CloseWithAnother(),
             ChoiceFaultKind.Mediator => $"{name} carries part of the effect, and the analysis removes that part.",
             ChoiceFaultKind.Result => $"{name} follows from {Names(inputs, fault.Sources)}, so adjusting for it adds bias.",
             ChoiceFaultKind.MediatorResult =>
                 $"{name} follows from {Names(inputs, fault.Sources)}, which carries part of the effect. Adjusting for it adds bias.",
             _ => $"{name} follows from {Names(inputs, fault.Sources)}. Adjusting for it links the two, and that adds bias." +
-                (isObstacle ? " Ignoring it leaves another path open." : ""),
+                (isObstacle ? " Ignoring it leaves another path open." : CloseWithAnother()),
         };
+
+        string CloseWithAnother() => fault.Fix is { } fix && fix != fault.Variable
+            ? $" Adjusting for {InSentence(graph[fix].Name)} closes this path."
+            : "";
     }
 
     private static Suggestion? GetSuggestion(CausalInputs inputs, ChoiceFault fault) => fault switch
     {
         { Fix: null } => null,
-        { Fix: { } fix, Kind: ChoiceFaultKind.CommonCause or ChoiceFaultKind.Reversed } => new(
+        { Fix: { } fix } when !inputs.Adjusted.Contains(fix) => new(
             fix == fault.Variable ? "Adjust for it" : $"Adjust for {InSentence(inputs.Graph[fix].Name)}", inputs.WithAdjusted(fix, true)),
         { Fix: { } fix } => new("Do not adjust for it", inputs.WithAdjusted(fix, false)),
     };
@@ -435,8 +439,10 @@ public sealed record CausalPage
         var then = choice.Adjusted.IsEmpty
             ? "Then there is nothing that you have to adjust for."
             : $"Then adjust for {Names(inputs, choice.Adjusted)}.";
-        var isRescaled = remedy.IsRandom
-            && !inputs.Graph.Arrows.SequenceEqual(analysis.Inputs.Graph.RemoveCauses(inputs.Cause!.Value).Arrows);
+
+        // The random study has the same arrows in the same order, and effects with six decimals.
+        var isRescaled = remedy.IsRandom && inputs.Graph.RemoveCauses(inputs.Cause!.Value).Arrows.Zip(remedy.Inputs.Graph.Arrows)
+            .Any(pair => double.Abs(pair.First.Effect - pair.Second.Effect) > 0.000001);
         return new(
             remedy.IsRandom ? $"Choose who gets {InSentence(inputs.Graph[inputs.Cause!.Value].Name)} at random"
                 : remedy.Measured is { } id ? $"Measure {InSentence(inputs.Graph[id].Name)}"

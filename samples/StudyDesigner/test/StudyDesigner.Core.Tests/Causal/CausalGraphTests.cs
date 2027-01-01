@@ -159,7 +159,32 @@ public class CausalGraphTests
             Enumerable.Range(0, last).Select(id => new GraphArrow(id, last, 0.1))).Arrange();
 
         Assert.Equal(1, graph[last].Y);
-        Assert.Equal(last, graph.Variables.Where(variable => variable.Y == 0).Select(variable => double.Round(variable.X, 6)).Distinct().Count());
+        Assert.Equal(last, graph.Variables.Where(variable => variable.Y < 1).Select(variable => (variable.X, variable.Y)).Distinct().Count());
+    }
+
+    // A box that covers another one hides its name, and boxes that touch have no arrow. In the last graph, the two variables in the
+    // middle are close together only because the row above them is long.
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(4, 1)]
+    [InlineData(6, 1)]
+    [InlineData(7, 1)]
+    [InlineData(13, 1)]
+    [InlineData(6, 2)]
+    public void Arrange_KeepsTheBoxesApart_InTheNarrowestDrawing(int causes, int middle)
+    {
+        var last = causes + middle;
+        var arrows = from cause in Enumerable.Range(0, causes)
+                     from effect in Enumerable.Range(causes, middle + 1)
+                     select new GraphArrow(cause, effect, 0.1);
+        var graph = CausalGraph.Create(Enumerable.Range(0, last + 1).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)),
+            arrows.Concat(Enumerable.Range(causes, middle).Select(id => new GraphArrow(id, last, 0.1)))).Arrange();
+        var drawing = GraphDrawing.Create(new() { Graph = graph }, null, GraphDrawing.SmallestWidth);
+
+        Assert.All(graph.Arrows, arrow => Assert.True(graph[arrow.From].Y < graph[arrow.To].Y));
+        Assert.Equal(graph.Arrows.Length, drawing.Arrows.Length);
+        Assert.All(drawing.Variables, box => Assert.DoesNotContain(drawing.Variables, other => other != box
+            && double.Abs(other.X - box.X) < GraphDrawing.BoxWidth && double.Abs(other.Y - box.Y) < GraphDrawing.BoxHeight));
     }
 
     [Fact]

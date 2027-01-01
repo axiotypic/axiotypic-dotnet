@@ -73,6 +73,17 @@ public class GraphFileTests
     [InlineData("Hello")]
     public void OtherText_IsRefused(string text) => Assert.Throws<InvalidDataException>(() => GraphFile.Read(text));
 
+    // DAGitty draws these, but the library does not read them.
+    [Theory]
+    [InlineData("dag { T [exposure] Y [outcome] T -> Y T <-> Y }", "Line 1, column 41. Only directed arrows are supported.")]
+    [InlineData("pdag { T -- Y }", "Line 1, column 1. Expected a dag block.")]
+    public void Dagitty_ThatCannotBeRead_SaysWhy(string text, string reason)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => GraphFile.Read(text));
+
+        Assert.Equal("The page cannot read this file as a graph. " + reason, error.Message);
+    }
+
     [Fact]
     public void LargeText_IsRefused()
     {

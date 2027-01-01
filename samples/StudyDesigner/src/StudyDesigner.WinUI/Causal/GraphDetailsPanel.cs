@@ -16,7 +16,7 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
     public override Element Render()
     {
         var (graph, selection, select, edit) = (Props.Graph, Props.Selection, Props.Select, Props.Edit);
-        var (refused, setRefused) = UseState<(GraphArrow Arrow, ArrowProblem Problem)?>(null);
+        var (refused, setRefused) = UseState<GraphArrow?>(null);
         return selection.Part switch
         {
             GraphPart.Variable => Variable(graph[selection.From!.Value]),
@@ -28,7 +28,8 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
         Element Variable(GraphVariable variable) => VStack(12,
             BodyStrong("Variable"),
             Component<NameBox, NameBoxProps>(new(graph, variable,
-                name => edit(old => old.WithGraph(old.Graph.Rename(variable.Id, name)), $"name {variable.Id}"), Props.Finish)),
+                name => edit(old => old.WithGraph(old.Graph.Rename(variable.Id, name)), $"name {variable.Id}"), Props.Finish,
+                () => Props.Cancel($"name {variable.Id}"))),
             CheckBox(variable.IsMeasured, isOn => edit(old => old.WithGraph(old.Graph.SetMeasured(variable.Id, isOn))), "We can measure it"),
             When(!variable.IsMeasured, () => Parts.Note("It can still cause bias, but you cannot adjust for it.")),
             Listed("Affected by", GraphDetails.GetCauses(graph, variable.Id)),
@@ -48,7 +49,9 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
                         .AutomationName("Effect in SD").Width(110),
                     TextBlock("SD").Foreground(Theme.SecondaryText).VAlign(VerticalAlignment.Center))),
             .. GraphDetails.Describe(graph, arrow).Select(sentence => Parts.Note(sentence)),
-            When(refused is { } last && last.Arrow == arrow, () => Problem(refused!.Value.Problem)),
+
+            // Another edit can take the loop away, so this asks the graph that is on the page.
+            refused == arrow && graph.GetReconnectProblem(arrow, arrow.To, arrow.From) is { } problem ? Problem(problem) : Empty(),
             HStack(8,
                 Button("Reverse", () => Reverse(arrow)),
                 Button("Delete", () => Remove(old => old.Remove(arrow.From, arrow.To)))),
@@ -113,9 +116,9 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
 
         void Reverse(GraphArrow arrow)
         {
-            if (graph.GetReconnectProblem(arrow, arrow.To, arrow.From) is { } problem)
+            if (graph.GetReconnectProblem(arrow, arrow.To, arrow.From) is not null)
             {
-                setRefused((arrow, problem));
+                setRefused(arrow);
                 return;
             }
 

@@ -86,6 +86,12 @@ public sealed class CausalAnalyst
                     cancellationToken.ThrowIfCancellationRequested();
                     return Compare(set);
                 }));
+            if (!current.IsValid && choices[0] is { IsValid: true } best)
+            {
+                // The page offers to repair this choice, and each repair has to lead toward a valid one.
+                current = current with { Faults = GetFaults(Check(current.Adjusted), best.Adjusted) };
+            }
+
             var predictions = _dag.ImpliedIndependencies(MostPredictions, cancellationToken);
             return new()
             {
@@ -95,7 +101,7 @@ public sealed class CausalAnalyst
                 EffectArrows = [.. _graph.Arrows.Where(arrow => Reaches(Cause, arrow.From) && Reaches(arrow.To, Outcome))
                     .Select(arrow => (arrow.From, arrow.To))],
                 Current = current,
-                Choices = choices,
+                Choices = [.. choices.Select(choice => choice.Adjusted.SequenceEqual(current.Adjusted) ? current : choice)],
                 ChoiceCount = 1 << _candidates.Length,
                 HasAnswer = hasAnswer,
                 Obstacle = hasAnswer ? null : GetObstacle(),
@@ -183,6 +189,12 @@ public sealed class CausalAnalyst
             {
                 var inputs = _inputs.WithGraph(graph);
                 var study = new Study(inputs);
+                if (_model is not null && study._model is null)
+                {
+                    // The change leaves so little to chance that no data can have the effects.
+                    return null;
+                }
+
                 var best = Sort(study.GetValidSets(cancellationToken).Select(study.Compare)).First();
                 return best.IsValid ? new(measured, isRandom, inputs with { Adjusted = [.. best.Adjusted] }, best) : null;
             }
@@ -194,7 +206,7 @@ public sealed class CausalAnalyst
             var choice = new Choice
             {
                 Adjusted = set,
-                Faults = GetFaults(_question.CheckAdjustment(set.Select(id => _variables[id])).Report),
+                Faults = GetFaults(Check(set)),
             };
             if (_model is null)
             {
@@ -215,6 +227,9 @@ public sealed class CausalAnalyst
             };
         }
 
+        private AdjustmentReport Check(ImmutableArray<int> adjusted) =>
+            _question.CheckAdjustment(adjusted.Select(id => _variables[id])).Report;
+
         private static ImmutableArray<Choice> Sort(IEnumerable<Choice> choices) =>
         [
             .. choices.OrderByDescending(choice => choice.IsValid)
@@ -223,7 +238,9 @@ public sealed class CausalAnalyst
                 .ThenBy(choice => choice.Adjusted.Length),
         ];
 
-        private ImmutableArray<ChoiceFault> GetFaults(AdjustmentReport report)
+        // With a valid choice as the target, each fix adds one of its variables or removes one that it does not have. So a person who
+        // follows the fixes gets to a valid choice, and never back to one that they had.
+        private ImmutableArray<ChoiceFault> GetFaults(AdjustmentReport report, ImmutableArray<int>? target = null)
         {
             var faults = new List<ChoiceFault>();
             foreach (var found in report.Diagnostics.Where(diagnostic => !diagnostic.IsAdvisory))
@@ -231,12 +248,12 @@ public sealed class CausalAnalyst
                 var arrows = found.Arrows.Select(arrow => (GetId(arrow.From), GetId(arrow.To))).ToImmutableArray();
                 var fault = found.Code switch
                 {
-                    AdjustmentCode.OpenBackDoor => DescribeBackDoor(found, arrows),
+                    AdjustmentCode.OpenBackDoor => DescribeBackDoor(found, arrows, target),
                     AdjustmentCode.BlockedCausalPath => Remove(ChoiceFaultKind.Mediator, []),
                     AdjustmentCode.OutcomeDescendant => Remove(ChoiceFaultKind.Result,
                         _graph.Follows(GetId(found.Variables[0]), Cause, Outcome) ? [Cause, Outcome] : [Outcome]),
                     AdjustmentCode.MediatorDescendant => Remove(ChoiceFaultKind.MediatorResult, [GetId(found.Path[0])]),
-                    AdjustmentCode.OpenedCollider => Remove(ChoiceFaultKind.Collider, GetNeighbors(found.Trail!)),
+                    AdjustmentCode.OpenedCollider => DescribeCollider(found.Trail!, arrows, target),
                     _ => throw new InvalidOperationException($"The page does not explain {found.Code}."),
                 };
 
@@ -259,19 +276,31 @@ public sealed class CausalAnalyst
         }
 
         // An open path into the cause leads back to something that affects both ends, or it comes from the outcome itself.
-        private ChoiceFault DescribeBackDoor(AdjustmentDiagnostic found, ImmutableArray<(int From, int To)> arrows)
+        private ChoiceFault DescribeBackDoor(
+            AdjustmentDiagnostic found, ImmutableArray<(int From, int To)> arrows, ImmutableArray<int>? target)
         {
             var path = found.Trail!.Variables.Select(GetId).ToList();
             var source = path.First(id => arrows.All(arrow => arrow.To != id));
-            var canBlock = found.Variables.Select(GetId).ToList();
+            var canBlock = found.Variables.Select(GetId).Where(id => target?.Contains(id) != false).ToList();
             return new(source == Outcome ? ChoiceFaultKind.Reversed : ChoiceFaultKind.CommonCause, source, [], arrows,
                 canBlock.Contains(source) ? source : canBlock.Count > 0 ? canBlock[0] : null);
         }
 
-        private ImmutableArray<int> GetNeighbors(OpenTrail trail)
+        // Two arrows of the path meet at a collider, and the path is open because the analysis adjusts for something there. A path can
+        // have several colliders, so the variable and what it follows from have to come from the same one.
+        private ChoiceFault DescribeCollider(
+            OpenTrail trail, ImmutableArray<(int From, int To)> arrows, ImmutableArray<int>? target)
         {
-            var place = trail.Variables.ToList().IndexOf(trail.Colliders[0]);
-            return [GetId(trail.Variables[place - 1]), GetId(trail.Variables[place + 1])];
+            var path = trail.Variables.Select(GetId).ToList();
+            var colliders = trail.Colliders.Select(GetId).ToList();
+
+            // A valid choice closes the path. It leaves one of the colliders alone, or else it has another variable of the path.
+            var closed = target is { } valid ? colliders.FindIndex(collider => !valid.Any(id => Reaches(collider, id))) : 0;
+            var meeting = int.Max(closed, 0);
+            var adjusted = GetId(trail.OpeningRoute(trail.Colliders[meeting])[^1]);
+            var place = path.IndexOf(colliders[meeting]);
+            return new(ChoiceFaultKind.Collider, adjusted, [path[place - 1], path[place + 1]], arrows,
+                closed >= 0 ? adjusted : path.First(id => target!.Value.Contains(id) && !colliders.Contains(id)));
         }
 
         private bool Reaches(int from, int to) => from == to || _dag.CanReach(_variables[from], _variables[to]);

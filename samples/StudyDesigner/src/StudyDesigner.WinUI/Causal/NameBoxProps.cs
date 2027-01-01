@@ -10,4 +10,6 @@ namespace StudyDesigner.WinUI.Causal;
 /// <param name="Variable">The variable.</param>
 /// <param name="Rename">Gives the variable a name that is allowed.</param>
 /// <param name="Finish">Tells that the person is done.</param>
-internal sealed record NameBoxProps(CausalGraph Graph, GraphVariable Variable, Action<string> Rename, Action Finish);
+/// <param name="Cancel">Goes back to the name from before the typing.</param>
+internal sealed record NameBoxProps(
+    CausalGraph Graph, GraphVariable Variable, Action<string> Rename, Action Finish, Action Cancel);

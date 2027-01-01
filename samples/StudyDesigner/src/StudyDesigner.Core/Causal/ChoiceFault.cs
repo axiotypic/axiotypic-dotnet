@@ -13,6 +13,8 @@ namespace StudyDesigner.Core.Causal;
 /// <see cref="ChoiceFaultKind.MediatorResult"/>.
 /// </param>
 /// <param name="Arrows">The arrows that show it.</param>
-/// <param name="Fix">A variable to start or stop adjusting for, or null if no such change helps.</param>
+/// <param name="Fix">
+/// A variable to stop adjusting for, or to start with if the analysis does not adjust for it. It is null if no such change helps.
+/// </param>
 public sealed record ChoiceFault(ChoiceFaultKind Kind, int Variable, ImmutableArray<int> Sources,
     ImmutableArray<(int From, int To)> Arrows, int? Fix);

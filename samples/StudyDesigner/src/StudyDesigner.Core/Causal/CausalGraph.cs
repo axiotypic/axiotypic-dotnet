@@ -24,6 +24,9 @@ public sealed class CausalGraph
     /// <summary>The largest effect of an arrow. A standardized effect above 1 is rare, and it needs effects that cancel.</summary>
     public const double LargestEffect = 2;
 
+    // The narrowest drawing has space for three boxes side by side.
+    private const int LongestLine = 3;
+
     private CausalGraph(ImmutableArray<GraphVariable> variables, ImmutableArray<GraphArrow> arrows) =>
         (Variables, Arrows) = (variables, arrows);
 
@@ -239,13 +242,41 @@ public sealed class CausalGraph
         var places = graph.Variables.Aggregate(diagram, (labeled, variable) => labeled.WithLabel(variable, "X"))
             .Layout(Figure.DefaultTextStyle(14)).Positions;
 
-        // The diagram keeps the variables close together. Here they get the whole space, which leaves room for the effects.
+        // The diagram keeps the variables close together. Here they get the whole space, which leaves room for the effects. A row that
+        // is too long for the space becomes several lines. No arrow joins two variables of one row, so causes stay above effects.
         var (left, right) = (places.Values.Min(place => place.X), places.Values.Max(place => place.X));
-        var (top, bottom) = (places.Values.Min(place => place.Y), places.Values.Max(place => place.Y));
-        return new([.. Variables.Select(variable => At(variable, Share(places[variable.Name].X, left, right),
-            Share(places[variable.Name].Y, top, bottom)))], Arrows);
+        var lines = Variables.GroupBy(variable => double.Round(places[variable.Name].Y, 3)).OrderBy(row => row.Key)
+            .SelectMany(row => Split([.. row.OrderBy(variable => places[variable.Name].X)])).ToList();
+        var arranged = lines.SelectMany((line, i) =>
+                line.Zip(MoveApart([.. line.Select(variable => Share(places[variable.Name].X, left, right))]),
+                    (variable, x) => At(variable, x, Share(i, 0, lines.Count - 1))))
+            .ToDictionary(variable => variable.Id);
+        return new([.. Variables.Select(variable => arranged[variable.Id])], Arrows);
 
         static double Share(double value, double first, double last) => last - first < 1e-6 ? 0.5 : (value - first) / (last - first);
+
+        // Neighbors go to different lines, so that each line has the whole width.
+        static IEnumerable<List<GraphVariable>> Split(List<GraphVariable> row)
+        {
+            var count = (row.Count + LongestLine - 1) / LongestLine;
+            return Enumerable.Range(0, count).Select(line => row.Where((_, i) => i % count == line).ToList());
+        }
+
+        // Moves the variables of a line to the right until their boxes have space, and back to the left if that is too far.
+        static double[] MoveApart(double[] line)
+        {
+            for (var i = 1; i < line.Length; i++)
+            {
+                line[i] = double.Max(line[i], line[i - 1] + GraphDrawing.SmallestStep);
+            }
+
+            for (var i = line.Length - 1; i >= 0; i--)
+            {
+                line[i] = double.Min(line[i], 1 - ((line.Length - 1 - i) * GraphDrawing.SmallestStep));
+            }
+
+            return line;
+        }
     }
 
     /// <summary>The same graph for Axiotypic.Causal. The name of a variable is its identifier there.</summary>

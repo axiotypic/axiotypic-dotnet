@@ -9,7 +9,8 @@ namespace StudyDesigner.Core.Causal;
 /// <summary>Writes a small program that builds a graph and checks an analysis with the Axiotypic libraries.</summary>
 public static class CausalCode
 {
-    // The words that C# reserves, and the names that the program uses itself. A variable cannot have one of these.
+    // The words that C# reserves, and the names that the program uses itself. A variable cannot have one of these. A program without
+    // a class also reserves await.
     private static readonly string[] s_taken =
     [
         .. ("abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else " +
@@ -17,7 +18,7 @@ public static class CausalCode
             "long namespace new null object operator out override params private protected public readonly ref return sbyte sealed " +
             "short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort " +
             "using virtual void volatile while").Split(' '),
-        "args", "builder", "graph", "question", "check", "problem", "set", "pair", "effect", "spread", "others", "people",
+        "args", "await", "builder", "graph", "question", "check", "problem", "set", "pair", "effect", "spread", "others", "people",
         "largest", "tooSmall", "enough", "middle", "frontDoor",
     ];
 

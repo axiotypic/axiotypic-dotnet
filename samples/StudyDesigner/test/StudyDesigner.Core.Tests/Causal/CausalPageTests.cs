@@ -65,6 +65,19 @@ public class CausalPageTests
         Assert.Equal(11, page.Predictions.Length);
     }
 
+    // Chance then decides T, and nothing that follows from it spreads in another way.
+    [Fact]
+    public void RandomStudy_KeepsItsStandardDeviations_IfNoEffectChanges()
+    {
+        var inputs = Ask("Y>T, Y>B");
+
+        Assert.Equal("Then there is nothing that you have to adjust for.", Assert.Single(GetPage(inputs).Remedies).Message);
+
+        // A program or a file can give an effect with more than six decimals.
+        var precise = inputs.WithGraph(inputs.Graph.SetEffect(0, 2, 0.12345678));
+        Assert.Equal("Then there is nothing that you have to adjust for.", Assert.Single(GetPage(precise).Remedies).Message);
+    }
+
     [Fact]
     public void FrontDoor_IsTheAnswer()
     {
@@ -210,6 +223,10 @@ public class CausalPageTests
 
     [Theory]
     [InlineData("U*>P, P>T, U*>Y, T>Y", "", "U affects both T and Y, and it is not measured. Adjusting for P closes this path.", "Adjust for P")]
+    [InlineData("X>T, X>Y, A*>T, A*>X, B>X, B>Y, T>Y", "X",
+        "X follows from A and B. Adjusting for it links the two, and that adds bias. Adjusting for B closes this path.", "Adjust for B")]
+    [InlineData("X>P, P>T, X>Q, Q>Y, T>Y", "",
+        "X affects both T and Y, and the analysis ignores it. Adjusting for Q closes this path.", "Adjust for Q")]
     [InlineData("T>M, M>Y", "M", "M carries part of the effect, and the analysis removes that part.", "Do not adjust for it")]
     [InlineData("T>Y, Y>R", "R", "R follows from Y, so adjusting for it adds bias.", "Do not adjust for it")]
     [InlineData("A>T, A>C, B>C, B>Y, T>Y", "C", "C follows from A and B. Adjusting for it links the two, and that adds bias.", "Do not adjust for it")]
@@ -301,6 +318,19 @@ public class CausalPageTests
         Assert.Equal("The gain is how far one SD more tutoring lowers score among people with the same prior grade and exam version.",
             InputLabels.Regression(study));
         Assert.False(GetPage(Tutored).CreateStudy(new())!.Regression!.LowersOutcome);
+    }
+
+    // One SD more of T adds 1.2 SD, which is more points than the other page accepts.
+    [Fact]
+    public void LargeStudy_IsCompleteOnTheOtherPage()
+    {
+        var inputs = Ask("P>T, P>Y, T>Y", "P");
+        var page = GetPage(inputs.WithGraph(inputs.Graph.SetEffect(0, 1, 0.8).SetEffect(0, 2, -0.8).SetEffect(1, 2, 1.2)));
+
+        var study = page.CreateStudy(new() { StandardDeviation = 90_000 })!;
+        Assert.Empty(study.GetProblems());
+        Assert.Equal((12, 10), (study.Gain, study.StandardDeviation));
+        Assert.Equal(96_000, page.CreateStudy(new() { StandardDeviation = 80_000 })!.Gain);
     }
 
     // The other page has to accept each study that this one offers, however small the points or the effect are.

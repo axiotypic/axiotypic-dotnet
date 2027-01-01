@@ -21,6 +21,9 @@ public sealed record GraphDrawing
     /// <summary>The narrowest drawing that has space for three boxes side by side.</summary>
     public const double SmallestWidth = 480;
 
+    /// <summary>The part of the width that keeps two boxes side by side apart, even in the narrowest drawing.</summary>
+    internal const double SmallestStep = (BoxWidth + 12) / (SmallestWidth - BoxWidth - (2 * Margin));
+
     private const double Margin = 18;
     private const double Gap = 3;
     private const double LabelHeight = 20;
