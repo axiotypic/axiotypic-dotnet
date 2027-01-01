@@ -96,6 +96,17 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         {
             problem = "the class must not be static, abstract or generic";
         }
+        else if (converter.Name is "Default" or "ToStore" or "FromStore")
+        {
+            problem = "the class name matches a generated member. Rename the converter";
+        }
+        else if (converter.InstanceConstructors.Any(constructor => !constructor.IsImplicitlyDeclared
+            && (constructor.Parameters.IsEmpty || constructor.DeclaringSyntaxReferences.Any(
+                reference => reference.GetSyntax(ct) is ClassDeclarationSyntax))))
+        {
+            // A primary constructor on any part would require this(...) instead of the generated base(...) call.
+            problem = "the generator supplies the constructor. Remove the primary or parameterless constructor";
+        }
         else if (ValueTypesGenerator.FindFileLocalType(converter) is { } fileLocal)
         {
             problem = $"'{fileLocal.Name}' must not be file-local";
