@@ -49,6 +49,23 @@ its fields.
   the record says that the plan was changed after that. Nothing else checks it. If you registered the plan, name the
   place with `WithRegistration`.
 
+## Report one of several analyses
+
+You may have analyzed the same rows more than once. A reader who sees only one of those reports could take it for the
+only analysis. The last part of the example therefore gives `PublicReport.Create` a `StudyHistory` and the number of an
+attempt. That report has the answers of one attempt, and it lists every attempt with its seed, its status and what it
+changed in the plan. It says which attempt was the first run, and which later ones were planned or exploratory.
+
+- **A later analysis is not independent evidence.** It uses the rows of the first run, and the report says so. If the
+  first run replicates another study, the report names that study. It also says if the first run can be a copy of it.
+- **`Create` refuses the record of a later analysis on its own.** It takes the record of a first run, but one record cannot
+  say whether other analyses followed. The report states that. Use the history if there were any.
+- **An exploratory attempt stays exploratory.** `Create` refuses `Planned` if the record says `Exploratory`.
+- **The report has no estimates from the other attempts.** It lists that among the things it leaves out. Make a report of
+  each attempt whose answers a reader needs.
+- **Nobody can tell from the report whether you left out an attempt.** The history finds a missing record only if another
+  record follows it.
+
 ## Release more of the record
 
 | A report leaves out | To release it |
@@ -60,6 +77,8 @@ its fields.
 | Why a method failed or was blocked | `ReleaseReason`, for one method |
 | Other values from a method, such as diagnostics | `ReleaseDetails`, for one method and by name. Without that, the report gives only their number. |
 | Why a replication is independent, and why its plan was changed | `ReleaseEvidence` and `ReleasePlanChangeReason` |
+| Why there was another attempt | `ReleaseAttemptReason`, for one attempt of the history |
+| What the other attempts answered | You cannot in this report. Make one of each attempt. |
 | The words of each note in the record | You cannot. The report has a general description of each. Use `WithRemark` to say more. |
 
 **A hash is refused in a text from the study or its results.** A method can keep a SHA-256 hash of its draws, and a
@@ -76,7 +95,9 @@ study, ask who could be recognized before you share even the estimates.
 ## Check a report against its record
 
 If you have the record, make the report again with `PublicReport.Create(original, loaded.Disclosure)`, where `loaded` is
-the report from the file, and save it. The two files are equal if nothing from the record changed.
+the report from the file, and save it. For an attempt in a history, give the history and the number of the attempt in
+place of the record. Give the records to `StudyHistory.Create` in the same order as before. If a released reason is then
+at another place, `Create` throws. The two files are equal if nothing from the record changed.
 
 - **Read again what the authors said themselves.** It is only in the report, so this check cannot find a change there.
 - **Keep the new file private until you have compared the two.** A changed report can ask for more digits or for a
