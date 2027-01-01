@@ -166,6 +166,30 @@ public sealed class WelchTestTests
     }
 
     [Fact]
+    public void AFewLargeDeviationsInALargeSampleCostNoDigits()
+    {
+        // The first values are one more than all the others, so the small squares come after the large ones.
+        const int Count = 1_000_000;
+        const double Expected = 16.0 * (Count - 1) / ((Count - 1) + (5.0 * (Count - 5)));
+        Check(Create(0.0));
+        Check(Create((double)(1L << 32)));
+        Check(Create(1L << 32));
+
+        static void Check<T>(T[][] samples)
+            where T : struct, INumber<T>
+        {
+            AssertClose(Expected, WelchTest.IndependentSamples(samples).Statistic, Tolerance);
+        }
+
+        static T[][] Create<T>(T constant)
+            where T : struct, INumber<T>
+        {
+            return Array.ConvertAll(
+                [1, 5], ones => Enumerable.Range(0, Count).Select(i => i < ones ? constant + T.One : constant).ToArray());
+        }
+    }
+
+    [Fact]
     public void EveryInputTypeGivesTheSameResult()
     {
         var expected = WelchTest.IndependentSamples(s_samples);
@@ -354,15 +378,15 @@ public sealed class WelchTestTests
         }
     }
 
-    [Fact]
-    [Trait("Tier", "Slow")]
-    public void MeansThatAreAsFarApartAsABigIntegerAllowsAreNotEqual()
+    [Theory]
+    [InlineData(1 << 30, double.PositiveInfinity, 0.0)]
+    [InlineData(int.MaxValue, double.PositiveInfinity, 0.0)]
+    [InlineData(-(1 << 30) - 1, 0.0, 1.0)]
+    public void AnExponentThatDoesNotFitWhenDoubledKeepsItsSign(int power, double statistic, double pValue)
     {
-        // F is about 2 to the power of 2³¹, and that exponent does not fit in an int.
-        var n = BigInteger.One << (1 << 30);
-        var test = WelchTest.IndependentSamples<BigInteger>([[0, 1], [n, n + 1]]);
-        Assert.Equal((double.PositiveInfinity, 0.0), (test.Statistic, test.PValue));
-        AssertClose(2.0, test.DenominatorDegreesOfFreedom, Tolerance);
+        // Only a BigInteger of 128 MB or more gives such an exponent, so this leaves out the samples.
+        var test = WelchTest.CreateResult(1.5, power, 1, 2.0);
+        Assert.Equal((statistic, pValue), (test.Statistic, test.PValue));
     }
 
     [Fact]

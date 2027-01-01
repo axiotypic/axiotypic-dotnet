@@ -17,10 +17,12 @@ namespace Axiotypic.Statistics;
 /// say which means differ, so it does not replace a comparison of each pair.
 /// </para>
 /// <para>
-/// This is the one-way analysis of variance without its assumption of equal variances. For two samples, it gives the
-/// two-sided p-value of
-/// <see cref="TTest.TwoSample{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, double, AlternativeHypothesis, bool)"/> with its
-/// default settings.
+/// This is the one-way analysis of variance without its assumption of equal variances. For two samples, it is the same
+/// test as Welch's two-sided t-test, which
+/// <see cref="TTest.TwoSample{TX, TY}(ReadOnlySpan{TX}, ReadOnlySpan{TY}, double, AlternativeHypothesis, bool)"/> runs by
+/// default. The results of the two methods can differ for decimals or integers outside the range of a
+/// <see cref="double"/>, or close to its ends, where this one keeps more digits. This one also refuses a sample whose values
+/// are all equal.
 /// </para>
 /// <para>
 /// The observations must be independent, within a sample and between samples. The test assumes normal populations, and the
@@ -191,8 +193,12 @@ public static class WelchTest
         var lambda = uncertainty.GetSum();
         var squareLessOne = numerator * (numerator + 2.0);
         var scaled = between.GetSum() / numerator / (1.0 + (2.0 * (numerator - 1.0) * lambda / squareLessOne));
-        var denominator = squareLessOne / (3.0 * lambda);
+        return CreateResult(scaled, power, numerator, squareLessOne / (3.0 * lambda));
+    }
 
+    /// <summary>Creates a result from F divided by the square of a power of two, and from the degrees of freedom.</summary>
+    internal static WelchTestResult CreateResult(double scaled, int power, int numerator, double denominator)
+    {
         // Twice the power for a huge BigInteger does not fit in an int. F is infinite and the p-value zero long before this
         // limit.
         const int PowerLimit = 1 << 20;

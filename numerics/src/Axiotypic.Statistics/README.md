@@ -2069,7 +2069,10 @@ If the variances are equal, [`TukeyTest.PairwiseMeans`](#compare-every-pair-of-g
   often small although the population means are equal. With three values in each sample and equal standard deviations, it
   was 0.05 or less in 3.8% of the simulated data sets for three samples, 14% for 10 and 61% for 50. For 50 samples, this
   fell to 8.6% with 10 values in each and 5.8% with 20.
-- **Two samples.** F is the square of the t statistic of `TTest.TwoSample`. The p-value is its two-sided one.
+- **Two samples.** This is then the same test as Welch's two-sided t-test, which `TTest.TwoSample` runs by default. F is
+  the square of t, and the p-values are equal. The two methods can differ for decimals or integers outside the range of
+  a `double`, or close to its ends, where `WelchTest` keeps more digits. `WelchTest` also refuses a sample whose values
+  are all equal.
 - **No spread.** The test weights each sample by its size divided by its variance. If all the values of a sample are
   equal, its variance is zero and it has no finite weight. The test then throws `NumericsArgumentException`, and the
   message gives the index of the sample. Before you leave such a sample out, ask why its values are equal. They may be
