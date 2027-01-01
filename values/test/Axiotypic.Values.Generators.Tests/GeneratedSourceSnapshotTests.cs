@@ -89,6 +89,20 @@ public sealed class GeneratedSourceSnapshotTests
             }
             """,
 
+        // A date, whose text does not depend on the culture.
+        ["IsoDate"] = """
+            using System;
+            using Axiotypic.Values;
+
+            namespace Snapshots;
+
+            [ComparableValue(MaxSerializedCharLength = 10)]
+            public readonly partial struct IsoDate : IComparableValue<IsoDate, DateOnly>
+            {
+                public static bool IsValidValue(DateOnly value) => true;
+            }
+            """,
+
         // A nested signed value with an explicit downcast.
         ["NestedLevel"] = """
             using Axiotypic.Values;

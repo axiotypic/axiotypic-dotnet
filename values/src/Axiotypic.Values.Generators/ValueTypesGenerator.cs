@@ -156,6 +156,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var spec = GetValueTypeSpec(
             syntax, type, compilation, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null,
             out var diagnostic, out var equalityWarning, ct);
+        diagnostic ??= CheckDefaultText(spec, valueInterface.TypeArguments[1], syntax.Identifier.GetLocation(), compilation);
         if (spec is AddableValueTypeSpec && IsUnsigned(valueInterface.TypeArguments[1])
             && FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.INegatableValue`1")) is not null)
         {
@@ -402,6 +403,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.SourceHintName = GetSourceHintName(namedTypeSymbol, parent);
         spec.ContainedValueTypeName = containedTypeFullName;
         spec.ContainedTypeIsValueType = containedTypeSymbol.IsValueType;
+        spec.UseIsoDateText = containedTypeFullName == GlobalTypes.DateOnly;
         spec.Namespace = ns;
         spec.Accessibility = namedTypeSymbol.DeclaredAccessibility;
         spec.ParentClass = parent;
@@ -452,6 +454,45 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             spec, jsonForm, namedTypeSymbol, containedTypeSymbol, supportsUtf8, parent, syntax.Identifier.GetLocation(), compilation);
 
         return spec;
+    }
+
+    /// <summary>
+    /// Reports a value type that would use the default text of an underlying type that loses part of the value.
+    /// </summary>
+    private static EquatableDiagnostic? CheckDefaultText(
+        ValueTypeSpec spec, ITypeSymbol containedType, Location location, Compilation compilation)
+    {
+        var lost = spec.ContainedValueTypeName switch
+        {
+            "global::System.DateTime" => "fractions of a second and the Kind",
+            "global::System.DateTimeOffset" => "fractions of a second",
+            "global::System.TimeOnly" => "seconds and fractions of a second",
+            _ => null,
+        };
+
+        if (lost is null)
+        {
+            return null;
+        }
+
+        // The other generated members for text call these, or call members that the type declares itself.
+        var missing = new List<string>();
+        AddIf(spec.EmitTryFormatMethod, "TryFormat(Span<char>, out int, ReadOnlySpan<char>, IFormatProvider)");
+        AddIf(spec.EmitTryParseSpanMethod, $"TryParse(ReadOnlySpan<char>, IFormatProvider, out {spec.ValueTypeName})");
+        AddIf(spec.EmitTryFormatUtf8Method, "TryFormat(Span<byte>, out int, ReadOnlySpan<char>, IFormatProvider)");
+        AddIf(spec.EmitTryParseUtf8Method, $"TryParse(ReadOnlySpan<byte>, IFormatProvider, out {spec.ValueTypeName})");
+
+        return missing.Count == 0 ? null : EquatableDiagnostic.Create(
+            Diagnostics.DefaultTextLosesData, location, compilation, spec.ValueTypeName,
+            $"declare {string.Join(" and ", missing)}, because the default text of '{containedType.Name}' loses {lost}");
+
+        void AddIf(bool generated, string member)
+        {
+            if (generated)
+            {
+                missing.Add(member);
+            }
+        }
     }
 
     /// <summary>

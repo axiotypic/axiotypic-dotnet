@@ -105,6 +105,106 @@ public sealed class UsageDiagnosticTests
         Assert.Single(result.NewCompilation.SyntaxTrees);
     }
 
+    private const string OwnFormatter =
+        "public bool TryFormat(Span<char> text, out int written, ReadOnlySpan<char> format, IFormatProvider provider) => throw null;";
+
+    private const string OwnParser =
+        "public static bool TryParse(ReadOnlySpan<char> text, IFormatProvider provider, out Moment result) => throw null;";
+
+    private const string OwnUtf8Parser = """
+        public static int MaxSerializedByteLength => 33;
+        public static Moment Parse(ReadOnlySpan<byte> text, IFormatProvider provider) => throw null;
+        public static bool TryParse(ReadOnlySpan<byte> text, IFormatProvider provider, out Moment result) => throw null;
+        """;
+
+    [Theory]
+    [InlineData("DateTime", "fractions of a second and the Kind")]
+    [InlineData("DateTimeOffset", "fractions of a second")]
+    [InlineData("TimeOnly", "seconds and fractions of a second")]
+    public void Default_text_that_loses_data_is_an_error(string underlyingType, string lost)
+    {
+        const string Formatter = "TryFormat(Span<char>, out int, ReadOnlySpan<char>, IFormatProvider)";
+        const string Parser = "TryParse(ReadOnlySpan<char>, IFormatProvider, out Moment)";
+
+        AssertLosesData("", $"declare {Formatter} and {Parser}, because the default text of '{underlyingType}' loses {lost}");
+        AssertLosesData(OwnFormatter, $"declare {Parser}, because");
+        AssertLosesData(OwnParser, $"declare {Formatter}, because");
+
+        // The generator would still write the members for characters that the JSON converter calls.
+        AssertLosesData("""
+            public string ToString(string format, IFormatProvider provider) => throw null;
+            public static bool TryParse(string text, IFormatProvider provider, out Moment result) => throw null;
+            """, $"declare {Formatter} and {Parser}, because");
+
+        // The type cannot parse UTF-8, but the generator would write its default text as UTF-8.
+        AssertLosesData(OwnFormatter + OwnParser + OwnUtf8Parser,
+            "declare TryFormat(Span<byte>, out int, ReadOnlySpan<char>, IFormatProvider), because", ", IUtf8SpanSerializable<Moment>");
+
+        void AssertLosesData(string members, string expected, string contract = "")
+        {
+            var diagnostic = Assert.Single(RunMoment("Comparable", underlyingType, members, contract).Diagnostics);
+            Assert.Equal("AXVG0010", diagnostic.Id);
+            Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, diagnostic.Severity);
+            Assert.Contains("'Moment' must " + expected, diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            Assert.True(diagnostic.Location.IsInSource);
+        }
+    }
+
+    [Theory]
+    [InlineData("DateTime")]
+    [InlineData("DateTimeOffset")]
+    [InlineData("TimeOnly")]
+    public void A_type_that_writes_and_reads_its_own_text_compiles(string underlyingType)
+    {
+        AssertCompiles(RunMoment("Equatable", underlyingType, OwnFormatter + OwnParser));
+        AssertCompiles(RunMoment("Equatable", underlyingType, """
+            bool ISpanFormattable.TryFormat(Span<char> text, out int written, ReadOnlySpan<char> format, IFormatProvider provider)
+                => throw null;
+            static bool ISpanParsable<Moment>.TryParse(ReadOnlySpan<char> text, IFormatProvider provider, out Moment result)
+                => throw null;
+            static Moment ISpanParsable<Moment>.Parse(ReadOnlySpan<char> text, IFormatProvider provider) => throw null;
+            """));
+        AssertCompiles(RunMoment("Comparable", underlyingType, OwnFormatter + OwnParser + OwnUtf8Parser + """
+            public bool TryFormat(Span<byte> text, out int written, ReadOnlySpan<char> format, IFormatProvider provider) => throw null;
+            """, ", IUtf8SpanSerializable<Moment>"));
+    }
+
+    [Theory]
+    [InlineData("Comparable", "Guid")]
+    [InlineData("Comparable", "DateOnly")]
+    [InlineData("Comparable", "TimeSpan")]
+    [InlineData("Comparable", "System.Text.Rune")]
+    [InlineData("Equatable", "System.Net.IPNetwork")]
+    public void A_type_whose_default_text_keeps_the_whole_value_needs_no_members(string kind, string underlyingType)
+    {
+        AssertCompiles(RunMoment(kind, underlyingType, ""));
+    }
+
+    private static SourceGenerationResult RunMoment(string kind, string underlyingType, string members, string contract = "")
+    {
+        return CompilationHelper.RunValuesSourceGenerator(CompilationHelper.CreateCompilation(
+            $$"""
+            using System;
+            using Axiotypic;
+            using Axiotypic.Values;
+
+            [{{kind}}Value(MaxSerializedCharLength = 64)]
+            public readonly partial struct Moment : I{{kind}}Value<Moment, {{underlyingType}}>{{contract}}
+            {
+                public static bool IsValidValue({{underlyingType}} value) => true;
+                {{members}}
+            }
+            """,
+            [Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(typeof(System.Net.IPNetwork).Assembly.Location)]));
+    }
+
+    private static void AssertCompiles(SourceGenerationResult result)
+    {
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error));
+    }
+
     [Fact]
     public void Reports_conflicting_markers_on_partial_declarations_only_once()
     {
