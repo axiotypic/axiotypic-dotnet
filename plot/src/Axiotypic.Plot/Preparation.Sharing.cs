@@ -130,6 +130,8 @@ internal sealed partial class ScalePreparation
 
     private string PanelKey => panel;
 
+    private void CheckCancellation() => cancellation.Check();
+
     /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
     public PreparedDomain? FixedLimits => _limits;
 
@@ -154,6 +156,7 @@ internal sealed partial class ScalePreparation
             : null;
         foreach (var scale in group)
         {
+            scale.CheckCancellation();
             if (!scale.Specified)
             {
                 continue;

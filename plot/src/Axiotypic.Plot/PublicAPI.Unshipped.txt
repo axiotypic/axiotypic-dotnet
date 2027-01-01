@@ -1,6 +1,8 @@
 #nullable enable
 Axiotypic.Plot.Axis.WithGridLines(bool show = true) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Figure.Prepare(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PreparedFigure!
+Axiotypic.Plot.Figure.TryPrepare(System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PreparedFigure? prepared, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
 Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.FillPattern

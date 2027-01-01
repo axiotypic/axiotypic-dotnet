@@ -91,6 +91,7 @@ Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][
 
 `Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
 `Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
+`Figure.prepareWith` and `Figure.tryPrepareWith` do the same with a [cancellation token][cancel].
 
 `Figure.tryLayout` draws a prepared figure on a page of one size, and returns a `Result` in the same way. The Plot
 README has [an example in both languages][draw-a-figure].
@@ -166,6 +167,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band
 [layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer
 [check-a-figure-before-drawing-it]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it
+[cancel]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#cancel-a-long-preparation
 [draw-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-figure
 [png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#export-a-png
 [hold-the-data-in-columns]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#hold-the-data-in-columns

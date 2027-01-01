@@ -266,7 +266,7 @@ public partial class FigureContentTests
         var figure = Figure.Single(Plots.BoxPlot(groups, values));
         var tables = Tables(figure, ContentOptions.Default);
         Assert.Equal(["layer-1", "layer-1, outliers"], tables.Select(table => table.Title!.ToString()));
-        var prepared = figure.Prepare().GetTable("layer-1");
+        var prepared = figure.Prepare(TestContext.Current.CancellationToken).GetTable("layer-1");
         Assert.Equal([0, 7], prepared.OutlierRows[0]);
         var outliers = tables[0].Columns.Select(column => column.Text.ToString()).ToList().IndexOf("outliers");
         Assert.Equal(["2", "0"], Cells(tables[0]).Select(row => row[outliers]));

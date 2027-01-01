@@ -11,8 +11,12 @@ namespace Axiotypic.Plot;
 internal static class Preparation
 {
     /// <summary>Returns the prepared figure, or null when <paramref name="faults"/> has an item.</summary>
-    public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
+    /// <param name="figure">The figure.</param>
+    /// <param name="cancellation">Stops the work. Cancellation comes before any fault, even one that was already found.</param>
+    /// <param name="faults">Every problem that was found.</param>
+    public static PreparedFigure? Prepare(Figure figure, PreparationCancellation cancellation, out ImmutableArray<PlotDiagnostic> faults)
     {
+        cancellation.Check();
         var found = ImmutableArray.CreateBuilder<PlotDiagnostic>();
         var panels = ImmutableArray.CreateBuilder<PreparedPanel>(figure.Panels.Length);
         var shape = figure.Shape;
@@ -20,7 +24,7 @@ internal static class Preparation
         var inputs = new PanelPreparation[figure.Panels.Length];
         for (var i = 0; i < inputs.Length; i++)
         {
-            inputs[i] = new(figure.PanelKeys[i], figure.Panels[i], found);
+            inputs[i] = new(figure.PanelKeys[i], figure.Panels[i], found, cancellation);
             inputs[i].Prepare(shared ?? new SeriesIndex(false, found));
         }
 
@@ -32,6 +36,7 @@ internal static class Preparation
 
         foreach (var input in inputs)
         {
+            cancellation.Check();
             input.CheckUnits();
         }
 
@@ -46,6 +51,8 @@ internal static class Preparation
             }
         }
 
+        // A figure or a list of faults that is complete is still not returned after a cancellation.
+        cancellation.Check();
         faults = found.DrainToImmutable();
         if (!faults.IsEmpty)
         {
@@ -54,6 +61,7 @@ internal static class Preparation
 
         foreach (var input in inputs)
         {
+            cancellation.Check();
             panels.Add(input.Finish());
         }
 
@@ -62,10 +70,11 @@ internal static class Preparation
 }
 
 /// <summary>Prepares one panel. When it reports a fault, the panel that it returns is not complete.</summary>
-internal sealed partial class PanelPreparation(string key, Panel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+internal sealed partial class PanelPreparation(
+    string key, Panel panel, ImmutableArray<PlotDiagnostic>.Builder faults, PreparationCancellation cancellation)
 {
-    private readonly ScalePreparation _x = new("x", panel.X, key, faults);
-    private readonly ScalePreparation _y = new("y", panel.Y, key, faults);
+    private readonly ScalePreparation _x = new("x", panel.X, key, faults, cancellation);
+    private readonly ScalePreparation _y = new("y", panel.Y, key, faults, cancellation);
 
     private ImmutableArray<PreparedLayer> _layers;
 
@@ -79,7 +88,10 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         _x.CheckLimits();
         _y.CheckLimits();
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
-            layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer, out var look), Look = look, Style = layer.Style });
+        {
+            cancellation.Check();
+            return layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer, out var look), Look = look, Style = layer.Style };
+        });
         for (var i = 0; i < _layers.Length; i++)
         {
             // A vertical rule has no height, so it is not on this axis.
@@ -178,19 +190,20 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
     }
 
-    private static ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)
+    private ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)
         where TX : notnull
         where TY : notnull
     {
         return FindRuns(x.Values.Length, row => x.IsValid(row) && y.IsValid(row));
     }
 
-    private static ImmutableArray<RowRun> FindRuns(int length, Func<int, bool> valid)
+    private ImmutableArray<RowRun> FindRuns(int length, Func<int, bool> valid)
     {
         var runs = ImmutableArray.CreateBuilder<RowRun>();
         var start = 0;
         for (var row = 0; row <= length; row++)
         {
+            cancellation.Check();
             if (row < length && valid(row))
             {
                 continue;
@@ -210,7 +223,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 
 /// <summary>Checks the values that the layers put on one axis, and finds its limits.</summary>
 internal sealed partial class ScalePreparation(
-    string name, Axis? axis, string panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+    string name, Axis? axis, string panel, ImmutableArray<PlotDiagnostic>.Builder faults, PreparationCancellation cancellation = default)
 {
     private string AxisKind => _kind switch
     {
@@ -404,6 +417,7 @@ internal sealed partial class ScalePreparation(
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellation.Check();
                 var value = column.Values[row];
                 if (!reader.IsFinite(value))
                 {

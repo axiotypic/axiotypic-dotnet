@@ -78,7 +78,7 @@ public class NonlinearAxisTests
 
         // The same line on its side.
         var x = Axis.Log10(new Range<int>(1, 100));
-        var flat = FixedTextLayout.Create(Figure.Single(Plots.Line([1, 1000], [0, 3]).WithX(reverse ? x.Reverse() : x).WithY(Axis.Linear(new Range<int>(0, 3)))).Prepare());
+        var flat = FixedTextLayout.Create(Figure.Single(Plots.Line([1, 1000], [0, 3]).WithX(reverse ? x.Reverse() : x).WithY(Axis.Linear(new Range<int>(0, 3)))).Prepare(Token));
         var place = Assert.Single(flat.Panels);
         CheckEnds(flat, new(place.X!.ToPosition(1), place.Y!.ToPosition(0)), new(place.X.ToPosition(100), place.Y.ToPosition(2)));
 
@@ -114,7 +114,7 @@ public class NonlinearAxisTests
     {
         // Both edges rise by a factor of 100. The lower one passes 10 in the middle.
         var band = Mark.Band([0, 2], [1, 100], [10, 1000]).WithColor(Colors.Blue);
-        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(band).WithX(Axis.Linear(new Range<int>(0, 2))).WithY(Axis.Log10(new Range<int>(10, 1000)))).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(band).WithX(Axis.Linear(new Range<int>(0, 2))).WithY(Axis.Log10(new Range<int>(10, 1000)))).Prepare(Token));
         var place = Assert.Single(layout.Panels);
         var fill = XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().Single(element => element.Attribute("fill")?.Value == "#0000ff");
         var corners = SvgFile.ReadPart(fill.Attribute("d")!.Value.Trim('M', 'Z'));
@@ -176,7 +176,7 @@ public class NonlinearAxisTests
         var first = Plots.Points([1], [0]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot()).WithoutMargins();
         var second = Plots.Points([100m], [9]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot()).WithoutMargins();
         var grid = Figure.Grid(2, 2, first, null, Panel.Create(), second).WithSharedX().WithSharedY();
-        var layout = grid.Prepare().Layout(new(960, 640), _style, CultureInfo.InvariantCulture, Token);
+        var layout = grid.Prepare(Token).Layout(new(960, 640), _style, CultureInfo.InvariantCulture, Token);
         foreach (var panel in layout.Panels)
         {
             var area = panel.PlotArea;
@@ -219,7 +219,7 @@ public class NonlinearAxisTests
     public void MissingRowsSplitRunsAndDoNotContributeToTheLimits()
     {
         var panel = Plots.Line([1, -1, 10], [1.0, double.NaN, 4]).WithX(Axis.Log10().WithMargin(0)).WithY(Axis.SquareRoot());
-        var prepared = Assert.Single(Figure.Single(panel).Prepare().Panels);
+        var prepared = Assert.Single(Figure.Single(panel).Prepare(Token).Panels);
         Assert.Equal([new RowRun(0, 1), new RowRun(2, 1)], Assert.Single(prepared.Layers).Runs);
         Assert.Equal(ExactNumber.FromInteger(1), prepared.X.Domain!.Start);
         var empty = Draw(Plots.Line([0], [double.NaN]).WithX(Axis.Log10()).WithY(Axis.SquareRoot()));
@@ -280,7 +280,7 @@ public class NonlinearAxisTests
     public void SingleValuesExpandWithinTheScaleAndZeroRemainsAtTheBaseline()
     {
         var points = Plots.Points([10], [4]).WithX(Axis.Log10()).WithY(Axis.SquareRoot());
-        var prepared = Figure.Single(points).Prepare();
+        var prepared = Figure.Single(points).Prepare(Token);
         Assert.Contains("X (log10) from 1 to 100. Y (square root) from 0 to 16.", prepared.Summary, StringComparison.Ordinal);
         var zero = Draw(Plots.Points([1], [0]).WithY(Axis.SquareRoot())).Panels[0];
         Assert.Equal(zero.PlotArea.Bottom, zero.Y!.ToPosition(0));
@@ -300,7 +300,7 @@ public class NonlinearAxisTests
         }
 
         Assert.Equal("x", Fault(histogram.WithX(Axis.Log10())).Channel);
-        var prepared = Figure.Single(counts.WithY(Axis.SquareRoot())).Prepare();
+        var prepared = Figure.Single(counts.WithY(Axis.SquareRoot())).Prepare(Token);
         Assert.Equal([2, 1], prepared.GetTable("layer-1").Values<int>("count"));
         var placed = prepared.Layout(new(640, 480), _style, CultureInfo.InvariantCulture, Token).Panels[0];
         Assert.Equal(placed.PlotArea.Bottom, placed.Y!.ToPosition(0));
@@ -389,7 +389,7 @@ public class NonlinearAxisTests
             var panel = Plots.Line([0, 2], [4 - gap, 4 + gap])
                 .WithX(Axis.Linear(new Range<int>(0, 2)))
                 .WithY(axis);
-            var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+            var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare(Token));
             var place = Assert.Single(layout.Panels);
             var y = place.Y!.ToPosition(4);
             FixedTextLayout.CheckSegment(Assert.Single(SvgFile.Read(layout.Picture).Lines),
@@ -408,7 +408,7 @@ public class NonlinearAxisTests
         Check(low, high, 1);
 
         var x = Axis.SquareRoot(new Range<decimal>(1, high)).WithTicks([low]);
-        var axis = Figure.Single(Panel.Create().WithX(x)).Prepare().Panels[0].X;
+        var axis = Figure.Single(Panel.Create().WithX(x)).Prepare(Token).Panels[0].X;
         Assert.Equal(1, Assert.Single(axis.RequestedTicks!.Value).Fraction);
 
         static void Check(decimal limit, decimal value, int side)
@@ -552,7 +552,7 @@ public class NonlinearAxisTests
     public void ASmallSquareRootAxisCanUseWholeNumberLabelsAtItsEnds()
     {
         var panel = Panel.Create().WithX(Axis.SquareRoot(new Range<int>(0, 1)));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(60, 100), new FixedTextMeasurer(), out var faults, Token);
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), new(60, 100), new FixedTextMeasurer(), out var faults, Token);
         Assert.Empty(faults);
         Assert.NotNull(layout);
         Assert.Equal(["0", "1"], layout.Labels.Select(label => label.Text));

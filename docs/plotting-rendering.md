@@ -554,14 +554,15 @@ when native Chart declines a panel. Keep the exact data and chart summary availa
 ### Replacing a preview
 
 Give each request its own cancellation source and pixel buffer. On the display thread, make the new request
-current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, check
-the token before `Figure.Prepare()`. Preparation runs to completion. On the
-[measured scatter plot](../plot/benchmarks/Cancellation.md) it took about 1 ms. Layout took much longer.
+current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, prepare the new
+figure with the token. On the [measured scatter plot](../plot/benchmarks/Cancellation.md) preparation took about 1 ms and
+layout much longer. A statistic of a large sample can take longer to prepare than to lay out.
 
-On a worker, pass the same token through layout and raster rendering. For example, with one pixel per
-logical unit and a buffer of `stride * height` bytes, the two calls in C# are
+On a worker, pass the same token through preparation, layout and raster rendering. For example, with one pixel per
+logical unit and a buffer of `stride * height` bytes, the three calls in C# are
 
 ```csharp
+var prepared = figure.Prepare(token);
 var layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token);
 Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
 ```
@@ -569,15 +570,21 @@ Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
 The same calls in F# are
 
 ```fsharp
+let prepared = figure |> Figure.prepareWith token
 let layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token)
 Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken = token)
 ```
 
 `TryLayout` takes the token after the culture and before the two outputs. For the default page, call
-`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
-Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels, between runs and
-clusters within a label, and during mark placement, so even an axis with many categories can stop before drawing. It
-does not check while the font's rules shape a run.
+`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through preparation and layout.
+Each of these calls throws `OperationCanceledException` on cancellation, even if the figure also has a problem. To get every
+problem, prepare the figure first with `CancellationToken.None`.
+
+Preparation checks the token for each row that it scans and in each comparison of a sort. It does not check it inside
+the density estimate of one category of a violin plot, because `KernelDensity.Estimate` takes no token. Nor does it
+check it during one call to a quantile function, or one pass that copies, builds or compares a column. Layout checks
+between labels, between runs and clusters within a label, and during mark placement, so even an axis with many
+categories can stop before drawing. It does not check while the font's rules shape a run.
 
 A canceled or failed render can leave some rows written.
 Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.

@@ -89,7 +89,7 @@ public sealed class ShapPlotTests
         Assert.Equal(first, waterfall.Steps[0].Change, Tolerance);
         Assert.Equal(second, waterfall.Steps[1].Change, Tolerance);
         Assert.Equal(100 * both, waterfall.Prediction, Tolerance);
-        var prepared = waterfall.Figure.Prepare();
+        var prepared = waterfall.Figure.Prepare(Token);
         var bars = prepared.GetTable("increases");
         Assert.Equal(["1. age   +18.28", "2. group   +5.05"], bars.Values<string>("position"));
         Assert.Equal(100 * empty, bars.Values<double>("lower")[0], Tolerance);
@@ -146,7 +146,7 @@ public sealed class ShapPlotTests
         var waterfall = plots.Waterfall(0);
         Assert.Equal([-2d, 2, 1, 0], waterfall.Steps.Select(step => step.Change));
         Assert.Equal(longName, waterfall.Steps[0].Name);
-        var decreases = waterfall.Figure.Prepare().GetTable("decreases");
+        var decreases = waterfall.Figure.Prepare(Token).GetTable("decreases");
         Assert.Equal([-2d], decreases.Values<double>("lower"));
         Assert.Equal([0d], decreases.Values<double>("upper"));
         Assert.Contains("unused   0.00", Svg(waterfall), StringComparison.Ordinal);
@@ -199,7 +199,7 @@ public sealed class ShapPlotTests
     {
         // The running total goes from 0 to 8, 3 and then 5.
         var waterfall = ShapPlot.FromDense(Sum(8, -5, 2, 0), ["a", "b", "c", "d"], "Controls").Waterfall(0);
-        Assert.Contains(" from -0.4 to 8.4.", waterfall.Figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains(" from -0.4 to 8.4.", waterfall.Figure.Prepare(Token).Summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(waterfall));
     }
 
@@ -208,7 +208,7 @@ public sealed class ShapPlotTests
     {
         // The largest contribution is -5, so the points could span 10. A twentieth of that is 0.5.
         var distribution = ShapPlot.FromDense(Sum(4, -5, 2, 0), ["a", "b", "c", "d"], "Controls").Distribution();
-        Assert.Contains(" from -5.5 to 5.5.", distribution.Figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains(" from -5.5 to 5.5.", distribution.Figure.Prepare(Token).Summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(distribution), (0, 0));
         AxisClearance.Check(Svg(ShapPlot.FromDense(Sum(double.Epsilon), ["a"], "Controls").Distribution()), (0, 0));
     }
@@ -217,7 +217,7 @@ public sealed class ShapPlotTests
     public void ADistributionLimitIsTheNearestDouble()
     {
         var distribution = ShapPlot.FromDense(Sum(50), ["a"], "Controls").Distribution();
-        Assert.Contains(" from -55 to 55.", distribution.Figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains(" from -55 to 55.", distribution.Figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -246,8 +246,8 @@ public sealed class ShapPlotTests
     {
         var row = Tensor.Create<double>([0], [1, 1]);
         var plots = ShapPlot.FromDense(Shap.ExactBinary(new Classifier(), row, row, scale, cancellationToken: Token), ["dose"], "Untreated rows");
-        Assert.Contains(limits, plots.Waterfall(0).Figure.Prepare().Summary, StringComparison.Ordinal);
-        Assert.Contains(" from -1 to 1.", plots.Distribution().Figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains(limits, plots.Waterfall(0).Figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains(" from -1 to 1.", plots.Distribution().Figure.Prepare(Token).Summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(plots.Waterfall(0)));
         AxisClearance.Check(Svg(plots.Distribution()), (0, 0));
     }

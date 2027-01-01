@@ -238,10 +238,32 @@ public sealed class Figure : IContentSource
     /// <exception cref="PlotException">The figure has a problem. See <see cref="PlotException.Diagnostics"/> for the full list.</exception>
     public PreparedFigure Prepare()
     {
-        return Preparation.Prepare(this, out var faults) ?? throw new PlotException(faults);
+        return Prepare(CancellationToken.None);
     }
 
-    /// <summary>Checks the figure as <see cref="Prepare"/> does, and returns the problems as values.</summary>
+    /// <summary>Checks the figure as <see cref="Prepare()"/> does, with cancellation.</summary>
+    /// <remarks>
+    /// <para>
+    /// The token is checked before the work starts, for each row of a scan, in each comparison of a sort, for each group or
+    /// quantile of a statistic and before the result is returned. A cancellation comes before the problems of the figure, even
+    /// those already found. For the full list, prepare with <see cref="CancellationToken.None"/>. A later cancellation does not
+    /// affect the result.
+    /// </para>
+    /// <para>
+    /// These steps run to completion once they start: the density estimate of one category of a violin plot, one call to the
+    /// distribution of a Q–Q plot, and one pass that copies or compares a column, or the keys or labels of an axis. Text and keys
+    /// of the caller's own types run their own code, which the token does not reach.
+    /// </para>
+    /// </remarks>
+    /// <param name="cancellationToken">Stops the preparation. The figure stays usable.</param>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="PlotException">The figure has a problem. See <see cref="PlotException.Diagnostics"/> for the full list.</exception>
+    public PreparedFigure Prepare(CancellationToken cancellationToken)
+    {
+        return TryPrepare(cancellationToken, out var prepared, out var faults) ? prepared : throw new PlotException(faults);
+    }
+
+    /// <summary>Checks the figure as <see cref="Prepare()"/> does, and returns the problems as values.</summary>
     /// <param name="prepared">The result, or null when the figure has a problem.</param>
     /// <param name="diagnostics">Every problem that was found. It is empty on success.</param>
     /// <returns>True when the figure has no problem.</returns>
@@ -249,7 +271,34 @@ public sealed class Figure : IContentSource
         [NotNullWhen(true)] out PreparedFigure? prepared,
         out ImmutableArray<PlotDiagnostic> diagnostics)
     {
-        prepared = Preparation.Prepare(this, out diagnostics);
+        return TryPrepare(CancellationToken.None, out prepared, out diagnostics);
+    }
+
+    /// <summary>Checks the figure as <see cref="Prepare(CancellationToken)"/> does, and returns the problems as values.</summary>
+    /// <remarks>Cancellation throws, even when the figure has a problem. It then leaves both outputs as they were.</remarks>
+    /// <param name="cancellationToken">Stops the preparation. The figure stays usable.</param>
+    /// <param name="prepared">The result, or null when the figure has a problem.</param>
+    /// <param name="diagnostics">Every problem that was found. It is empty on success.</param>
+    /// <returns>True when the figure has no problem.</returns>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    public bool TryPrepare(
+        CancellationToken cancellationToken,
+        [NotNullWhen(true)] out PreparedFigure? prepared,
+        out ImmutableArray<PlotDiagnostic> diagnostics)
+    {
+        return TryPrepare(new PreparationCancellation(cancellationToken), out prepared, out diagnostics);
+    }
+
+    /// <summary>Checks the figure with an observer of the cancellation checks, so that a test can cancel at each one.</summary>
+    internal bool TryPrepare(
+        PreparationCancellation cancellation,
+        [NotNullWhen(true)] out PreparedFigure? prepared,
+        out ImmutableArray<PlotDiagnostic> diagnostics)
+    {
+        // Assign the caller's variables only after the last check.
+        var result = Preparation.Prepare(this, cancellation, out var faults);
+        prepared = result;
+        diagnostics = faults;
         return prepared is not null;
     }
 
@@ -275,13 +324,16 @@ public sealed class Figure : IContentSource
     }
 
     /// <summary>Prepares and draws the same page as <see cref="Layout()"/>, with cancellation.</summary>
-    /// <remarks>The token is checked before preparation and during layout. Preparation runs to completion.</remarks>
+    /// <remarks>
+    /// The token is checked during preparation, as <see cref="Prepare(CancellationToken)"/> describes, and during layout. A
+    /// cancellation comes before the problems of the figure. For the full list, call <see cref="Prepare(CancellationToken)"/>
+    /// with <see cref="CancellationToken.None"/> first.
+    /// </remarks>
     /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public PlotLayout Layout(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        return DefaultLayout(Prepare(), cancellationToken);
+        return DefaultLayout(Prepare(cancellationToken), cancellationToken);
     }
 
     private static PlotLayout DefaultLayout(PreparedFigure figure, CancellationToken cancellationToken) =>
@@ -295,7 +347,7 @@ public sealed class Figure : IContentSource
     }
 
     /// <summary>Prepares and draws the figure with localized numeric and UTC tick labels.</summary>
-    /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare"/>.</remarks>
+    /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare()"/>.</remarks>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     /// <exception cref="OverflowException">A coordinate of the drawing is too large for a double.</exception>

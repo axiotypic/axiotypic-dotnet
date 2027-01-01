@@ -16,13 +16,14 @@ internal sealed class Categories<T>
     private readonly Dictionary<T, int> _seen = new(SeededEqualityComparer<T>.Instance);
     private readonly Column<T> _column;
 
-    public Categories(Column<T> column)
+    public Categories(Column<T> column, PreparationCancellation cancellation)
     {
         _column = column;
         if (column.Categories is { } categories)
         {
             foreach (var value in ((IEnumerable)categories).Cast<T>())
             {
+                cancellation.Check();
                 if (!CategorySet.IsMissing(value))
                 {
                     Keys.Add(value);
@@ -92,7 +93,7 @@ internal sealed partial class ScalePreparation
             ReportType(layer, typeof(T), true);
         }
 
-        var levels = new Categories<T>(column);
+        var levels = new Categories<T>(column, cancellation);
         var indices = new int[column.Values.Length];
         var seen = new HashSet<int>();
         var reportedInfinity = false;
@@ -100,6 +101,7 @@ internal sealed partial class ScalePreparation
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellation.Check();
                 var value = column.Values[row];
                 if (Column<T>.IsInfinite(value))
                 {
@@ -123,6 +125,7 @@ internal sealed partial class ScalePreparation
             }
         }
 
+        cancellation.Check();
         var keys = levels.Keys.ToImmutableArray();
         // A count table exposes even unused levels as exact keys. Prefer a row diagnostic when one is available.
         if (use == CategoryUse.Counts && column.Categories is not null && !reportedInfinity && keys.Any(Column<T>.IsInfinite))
@@ -141,7 +144,12 @@ internal sealed partial class ScalePreparation
             return (indices, keys);
         }
 
-        var labels = ImmutableArray.CreateRange(keys, levels.Label);
+        // The caller's own code can write a label.
+        var labels = ImmutableArray.CreateRange(keys, key =>
+        {
+            cancellation.Check();
+            return levels.Label(key);
+        });
         var kind = column.Categories?.IsOrdered == true ? ScaleKind.Ordinal : ScaleKind.Category;
         if (_keys is null)
         {

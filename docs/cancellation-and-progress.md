@@ -222,8 +222,10 @@ Uninterrupted calls kept the same ordered statistics and probability bounds for 
 - The enumeration of [simple paths][paths] in a causal graph is lazy. The call checks its other arguments, and the
   enumeration checks the token. It does so at each request for a path, even at a limit of zero, and at each step of the
   search between two paths. The caller keeps the paths it already has.
-- [Figure layout][prepare] checks before preparation and while placing and drawing marks. Preparation runs to
-  completion. In a [trial with 100,000 points][plot-trial], one worker took about 1 ms to prepare the figure. A stop
+- [Figure preparation][prepare] checks for each row that it scans and in each comparison of a sort. The density estimate
+  of one category of a violin plot runs to completion. A cancellation comes before the problems of the figure, so prepare
+  with `CancellationToken.None` to get them all. See the [measured delays][preparation-trial].
+- [Figure layout][prepare] checks while placing and drawing marks. In a [trial with 100,000 points][plot-trial], a stop
   1 ms into layout took a median of 21.5 ms to take effect with a check only at the end and 1.1 ms with checks inside
   layout. [Raster rendering][render] also checks the token.
 - Give each plot request its own output. At display time, check that the result belongs to the current request.
@@ -497,6 +499,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
 [render]: ../drawing/src/Axiotypic.Drawing.Raster/Rasterizer.cs
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
+[preparation-trial]: ../plot/benchmarks/Cancellation.md#preparation
 [summary]: ../bayesian/src/Axiotypic.Statistics.Bayesian/DrawSet.cs
 [variables]: ../bayesian/src/Axiotypic.Statistics.Bayesian/VariableDraws.cs
 [summary-calls]: ../bayesian/Posterior-draws.md#cancel-a-summary-table

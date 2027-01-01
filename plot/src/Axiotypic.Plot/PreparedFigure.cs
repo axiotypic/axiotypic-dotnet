@@ -11,7 +11,7 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A checked figure, with its limits and tables worked out. Make one with <see cref="Figure.Prepare"/>.</summary>
+/// <summary>A checked figure, with its limits and tables worked out. Make one with <see cref="Figure.Prepare()"/>.</summary>
 /// <remarks>
 /// Original numeric values retain their types. Category positions use zero-based indices. Page sizes and positions
 /// are chosen at layout. Threads can share a prepared figure.

@@ -7,12 +7,14 @@ namespace Axiotypic.Plot.Tests;
 
 public class EcdfTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void TiesKeepSourceOrderAndOmissionsDoNotCountTowardTheDenominator()
     {
         double[] sample = [5, double.NaN, 1, 5, 2, 2, 5];
         var panel = Plots.Ecdf(Column.Copy(sample), MissingValues.Omit);
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["value", "count", "probability"], table.Names);
         Assert.Equal([1.0, 2, 5], table.Values<double>("value"));
@@ -36,7 +38,7 @@ public class EcdfTests
         var panel = Plots.Ecdf(sample);
         Assert.Equal(first + 1, sample[0]);
         sample[1] = 0;
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal([first, first + 1], table.Values<long>("value"));
         Assert.Equal(["1/3", "1"], table.ExactValues("probability"));
@@ -50,7 +52,7 @@ public class EcdfTests
     {
         foreach (var panel in new[] { Plots.Ecdf(Array.Empty<int>()), Plots.Ecdf(Column.Copy([double.NaN]), MissingValues.Omit) })
         {
-            var prepared = Figure.Single(panel).Prepare();
+            var prepared = Figure.Single(panel).Prepare(Token);
             Assert.Contains("No usable rows.", prepared.Summary, StringComparison.Ordinal);
             Assert.Null(prepared.Panels[0].X.Domain);
             Assert.Null(prepared.Panels[0].Y.Domain);
@@ -58,7 +60,7 @@ public class EcdfTests
             Assert.Empty(table.SourceRows);
             Assert.Empty(table.Values<double>("probability"));
             var fixedPanel = panel.WithX(Axis.Linear(new Range<int>(0, 5))).WithY(Axis.Linear(new Range<int>(0, 1)));
-            Assert.Empty(SvgFile.Read(FixedTextLayout.Create(Figure.Single(fixedPanel).Prepare()).Picture).Lines);
+            Assert.Empty(SvgFile.Read(FixedTextLayout.Create(Figure.Single(fixedPanel).Prepare(Token)).Picture).Lines);
         }
     }
 
@@ -130,7 +132,7 @@ public class EcdfTests
         var panel = Plots.Ecdf([3, 3]).WithX(Axis.Linear(new Range<int>(1, 5)));
         CheckPath(panel, (1, 0), (3, 0), (3, 1), (5, 1));
         var wide = panel.WithY(Axis.Linear(new Range<double>(0, 1e30)));
-        var layout = FigureLayout.Create(Figure.Single(wide).Prepare(), new(1200, 800), new FixedTextMeasurer(),
+        var layout = FigureLayout.Create(Figure.Single(wide).Prepare(Token), new(1200, 800), new FixedTextMeasurer(),
             out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         var warning = Assert.Single(diagnostics);
