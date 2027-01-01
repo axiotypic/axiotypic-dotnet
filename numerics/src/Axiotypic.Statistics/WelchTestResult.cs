@@ -5,14 +5,21 @@ namespace Axiotypic.Statistics;
 
 /// <summary>The result of a <see cref="WelchTest"/>.</summary>
 /// <remarks>
-/// The statistic, the second degrees of freedom and the p-value are NaN if the values of a sample are so far apart that
-/// their standard deviation is too large for a <see cref="double"/>.
+/// <para>
+/// The statistic, the second degrees of freedom and the p-value are NaN if the standard deviation of a sample is too large
+/// for a <see cref="double"/>, or so small that it rounds to zero.
+/// </para>
+/// <para>
+/// The statistic and the p-value are also NaN if the means are too far apart for a <see cref="double"/>. These cases need a
+/// type with a wider range, such as <see cref="System.Numerics.BigInteger"/> or <see cref="System.Numerics.Decimal128"/>.
+/// </para>
 /// </remarks>
 public readonly record struct WelchTestResult
 {
     /// <summary>
-    /// Gets the statistic F. It is near one on average if the population means are equal, and larger if the sample means
-    /// are far apart for their standard errors. With two samples, it is the square of the t statistic.
+    /// Gets the statistic F, which is large if the sample means are far apart for their standard errors. If the population
+    /// means are equal and the samples are not small, it is near one on average. With two samples, it is the square of the t
+    /// statistic.
     /// </summary>
     public required double Statistic { get; init; }
 

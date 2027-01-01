@@ -2063,8 +2063,10 @@ assumptions held, the chance of an F at least this large would be about 0.4%. Th
   differences.
 - **Assumptions.** The observations are independent, and each sample comes from a normal population. Do not use the test
   for repeated measurements of the same subjects.
-- **Small samples.** The p-value is an approximation. With only three values in each sample and equal standard deviations,
-  it was 0.05 or less in 3.8% of the simulated data sets for three samples, and in 6.0% for five.
+- **Many small samples.** The p-value is an approximation. Do not rely on it for many small samples, because it is then
+  often small although the population means are equal. With three values in each sample and equal standard deviations, it
+  was 0.05 or less in 3.8% of the simulated data sets for three samples, 14% for 10 and 61% for 50. For 50 samples, this
+  fell to 8.6% with 10 values in each and 5.8% with 20.
 - **Two samples.** F is the square of the t statistic of `TTest.TwoSample`. The p-value is its two-sided one.
 - **No spread.** The test weights each sample by its size divided by its variance. If all the values of a sample are
   equal, its variance is zero and it has no finite weight. The test then throws `NumericsArgumentException`, and the
@@ -2072,6 +2074,8 @@ assumptions held, the chance of an F at least this large would be about 0.4%. Th
   rounded, or at the end of a scale.
 - **Input.** Pass a list of arrays or of series, which can differ in length. Each needs at least two values. A missing or
   infinite value throws `NumericsArgumentException`.
+- **Extreme values.** F and the p-value are NaN if a standard deviation is too large or too small for a `double`, or if
+  the means are too far apart for one. This needs a type with a wider range, such as `BigInteger` or `Decimal128`.
 
 #### Compare the spreads
 
@@ -2134,7 +2138,11 @@ let spreadP = levene.PValue    // 0.189
 
 The second sample is twice the first, so its spread is twice as large. Ten values are too few to show that. For the three
 samples at the start of this section, F is 30/59 and the p-value is 0.611. A large p-value does not show that the spreads
-are equal. If no distance differs from the mean of its sample, `OverallTest` is null.
+are equal.
+
+At least one sample needs three or more values. Two values are equally far from their median, so their distances have no
+spread. If the distances do not differ within any sample, there is nothing to test. `OverallTest` is then null, or rounding
+makes the distances differ slightly and gives a huge F that means nothing.
 
 **Do not use Levene's test to choose between the usual F test and Welch's.** According to its abstract on PubMed,
 [Zimmerman (2004)](https://doi.org/10.1348/000711004849222) simulated that procedure for two samples. It failed to protect

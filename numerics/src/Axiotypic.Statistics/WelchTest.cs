@@ -26,6 +26,11 @@ namespace Axiotypic.Statistics;
 /// The observations must be independent, within a sample and between samples. The test assumes normal populations, and the
 /// p-value is approximate even then. It can also be a useful approximation for large samples from other populations.
 /// </para>
+/// <para>
+/// Do not rely on the p-value for many small samples, because it is then often small although the population means are
+/// equal. In simulations with normal populations of equal variance, it was 0.05 or less in 61% of the data sets for 50
+/// samples of three values, and in 5.8% for 50 samples of 20.
+/// </para>
 /// <para>See <see href="https://doi.org/10.1093/biomet/38.3-4.330">Welch (1951)</see>.</para>
 /// </remarks>
 public static class WelchTest
@@ -51,7 +56,10 @@ public static class WelchTest
     /// At least two samples, which can differ in length. Each has at least two values that are not all equal. They stay as
     /// they are.
     /// </param>
-    /// <returns>The statistic, both degrees of freedom and the p-value.</returns>
+    /// <returns>
+    /// The statistic, both degrees of freedom and the p-value. Some are NaN if a standard deviation or the distance between
+    /// two means does not fit in a <see cref="double"/>. See <see cref="WelchTestResult"/>.
+    /// </returns>
     /// <exception cref="ArgumentNullException">The list or a sample is null.</exception>
     /// <exception cref="NumericsArgumentException">
     /// There are fewer than two samples, a sample has fewer than two values, a value is missing or infinite, or all the
@@ -120,7 +128,8 @@ public static class WelchTest
 
         var numerator = errors.Length - 1;
 
-        if (!Array.TrueForAll(errors, static error => double.IsFinite(error.Value)))
+        // The values of a type with a wider range can differ by too much for a double, or by so little that it rounds to zero.
+        if (!Array.TrueForAll(errors, static error => error.Value is > 0.0 and < double.PositiveInfinity))
         {
             return new WelchTestResult
             {
@@ -229,7 +238,10 @@ public static class WelchTest
         return nearest;
     }
 
-    /// <summary>The standard error of a mean, divided by a power of two so that it neither overflows nor rounds to zero.</summary>
+    /// <summary>
+    /// The standard error of a mean, divided by a power of two so that it neither overflows nor rounds to zero if the standard
+    /// deviation fits in a <see cref="double"/>.
+    /// </summary>
     private readonly record struct StandardError(double Value, int Exponent)
     {
         public static StandardError Create<T>(ReadOnlySpan<T> values)

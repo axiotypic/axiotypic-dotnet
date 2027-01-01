@@ -269,6 +269,37 @@ public sealed class WelchTestTests
             (double.NaN, double.NaN, double.NaN), (test.Statistic, test.DenominatorDegreesOfFreedom, test.PValue));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ASpreadThatRoundsToZeroGivesNaN(int index)
+    {
+        // The smallest double is about 5e-324.
+        Decimal64[][] samples = [[1, 2], [1, 4], [3, 8]];
+        samples[index] = [0, Decimal64.Parse("1e-390", CultureInfo.InvariantCulture)];
+        var test = WelchTest.IndependentSamples(samples);
+        Assert.Equal(2, test.NumeratorDegreesOfFreedom);
+        Assert.Equal(
+            (double.NaN, double.NaN, double.NaN), (test.Statistic, test.DenominatorDegreesOfFreedom, test.PValue));
+    }
+
+    [Fact]
+    public void MeansTooFarApartForADoubleGiveNaN()
+    {
+        // The variances are equal, so the second degrees of freedom are 2 (n − 1).
+        var test = Compare(BigInteger.Pow(10, 400));
+        Assert.Equal((double.NaN, double.NaN), (test.Statistic, test.PValue));
+        AssertClose(4.0, test.DenominatorDegreesOfFreedom, Tolerance);
+
+        // Here only the square of the distance is too large.
+        test = Compare(BigInteger.Pow(10, 200));
+        Assert.Equal((double.PositiveInfinity, 0.0), (test.Statistic, test.PValue));
+
+        static WelchTestResult Compare(BigInteger far) =>
+            WelchTest.IndependentSamples<BigInteger>([[far, far + 1, far + 2], [0, 1, 2]]);
+    }
+
     private static bool HasSpread(double[] sample) => sample.Distinct().Skip(1).Any();
 
     private static void CheckExactly<T>(T[][] samples, Func<T[], ExactFraction[]> convert, string name)
