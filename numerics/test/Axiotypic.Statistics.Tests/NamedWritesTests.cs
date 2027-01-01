@@ -219,6 +219,39 @@ public sealed class NamedWritesTests
     }
 
     [Fact]
+    public void MedianInPlaceThrowsBeforeItSortsWhenTheResultCannotBeMissing()
+    {
+        double[] values = [3, double.NaN, 1];
+        _ = Assert.Throws<OverflowException>(() =>
+            Stats.MedianInPlace<double, int, Comparer<double>>(values, Comparer<double>.Default));
+        Assert.Equal([3, double.NaN, 1], values);
+
+        double[] padded = [3, -1, double.NaN, -1, 1];
+        _ = Assert.Throws<OverflowException>(() => Stats.MedianInPlace<double, int, Comparer<double>>(
+            padded.AsTensorSpan([3], [2]), Comparer<double>.Default));
+        Assert.Equal([3, -1, double.NaN, -1, 1], padded);
+    }
+
+    [Fact]
+    public void AMedianThatDoesNotFitLeavesOnlyAStridedViewInItsOrder()
+    {
+        int[] values = [400, 1, 300];
+        _ = Assert.Throws<OverflowException>(() =>
+            Stats.MedianInPlace<int, byte, Comparer<int>>(values, Comparer<int>.Default));
+        Assert.Equal([1, 300, 400], values);
+
+        int[] neighbors = [400, 1, 300];
+        _ = Assert.Throws<OverflowException>(() =>
+            Stats.MedianInPlace<int, byte, Comparer<int>>(neighbors.AsTensorSpan(), Comparer<int>.Default));
+        Assert.Equal([1, 300, 400], neighbors);
+
+        int[] padded = [400, -1, 1, -1, 300];
+        _ = Assert.Throws<OverflowException>(() => Stats.MedianInPlace<int, byte, Comparer<int>>(
+            padded.AsTensorSpan([3], [2]), Comparer<int>.Default));
+        Assert.Equal([400, -1, 1, -1, 300], padded);
+    }
+
+    [Fact]
     public void MedianInPlaceChecksItsArgumentsBeforeItSorts()
     {
         int[] values = [3, 1, 2, 4];
@@ -238,6 +271,12 @@ public sealed class NamedWritesTests
         var error = Assert.Throws<InvalidOperationException>(() =>
             Stats.MedianInPlace<int, int, Comparer<int>>(values, throws));
         _ = Assert.IsType<NotSupportedException>(error.InnerException);
+
+        // The sort takes this exception as the sign of an inconsistent comparer.
+        int[] ranks = [];
+        var outOfRange = Comparer<int>.Create((a, b) => ranks[a].CompareTo(ranks[b]));
+        _ = Assert.Throws<ArgumentException>(() =>
+            Stats.MedianInPlace<int, int, Comparer<int>>([3, 1, 2, 4], outOfRange));
     }
 
     /// <summary>The same four values, each followed by one that the view skips.</summary>

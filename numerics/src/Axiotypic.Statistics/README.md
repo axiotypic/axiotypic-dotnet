@@ -322,8 +322,12 @@ let sorted = Stats.MedianInPlace<int, int, Comparer<int>>(Span doses, Comparer<i
 **A single array after the sample is a destination.** In NumPy and R the second argument holds probabilities. On an
 array, span or tensor, `x.Quantiles(p)` writes equally spaced cuts over `p`. On a series it reads `p`.
 
-`MedianInPlace` avoids the copy that `Median` makes. Its comparer sets the order of the sort. If a value is missing, the
-median is missing and the values keep their order.
+The comparer of `MedianInPlace` sets the order of the sort. If a value is missing, the values keep their order, and the
+median is missing if the result type supports it. Otherwise the call throws `OverflowException`.
+
+On an array, a span or a tensor view of neighboring elements, `MedianInPlace` avoids the copy that `Median` makes. A call
+that fails can leave these values sorted, for example if the median does not fit the result type. For a tensor view that
+skips elements, it sorts a temporary copy and writes it back only if the call succeeds.
 
 ### Groups of about equal size
 

@@ -39,7 +39,8 @@ public static partial class Stats
     }
 
     /// <inheritdoc cref="WriteCutPoints{T}(ReadOnlySpan{T}, Span{T}, QuantileMethod)"/>
-    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    /// <exception cref="NumericsArgumentException">A tensor does not have rank one, or the destination repeats an
+    /// element.</exception>
     [OverloadResolutionPriority(-3)]
     public static void WriteCutPoints<T>(
         this ReadOnlyTensorSpan<T> span,
@@ -51,7 +52,8 @@ public static partial class Stats
     }
 
     /// <inheritdoc cref="WriteCutPoints{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
-    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    /// <exception cref="NumericsArgumentException">A tensor does not have rank one, or the destination repeats an
+    /// element.</exception>
     [OverloadResolutionPriority(-4)]
     public static void WriteCutPoints<T, TResult>(
         this ReadOnlyTensorSpan<T> span,
@@ -205,9 +207,15 @@ public static partial class Stats
 
     /// <summary>
     /// Sorts a rank-one tensor in place with <paramref name="comparer"/> and returns the median in that order. Elements
-    /// that the view skips stay where they are. If a value is missing, the median is missing and the values keep their
-    /// order.
+    /// that the view skips stay where they are. If a value is missing, the values keep their order, and the median is
+    /// missing if the result type supports it.
     /// </summary>
+    /// <remarks>
+    /// The comparer also decides which middle value is the smaller. With a descending comparer,
+    /// <see cref="MedianMethod.SmallerOfMiddleTwo"/> gives the larger number.
+    /// If the elements are next to each other in memory, they are sorted where they are, and a call that throws can
+    /// leave them in another order. Otherwise the call sorts a temporary copy and writes it back only if it succeeds.
+    /// </remarks>
     /// <inheritdoc cref="MedianInPlace{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank one, or repeats an
     /// element.</exception>

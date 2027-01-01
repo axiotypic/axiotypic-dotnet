@@ -68,16 +68,20 @@ public static partial class Stats
 
     /// <summary>
     /// Sorts <paramref name="span"/> in place with <paramref name="comparer"/> and returns the median in that order.
-    /// If a value is missing, the median is missing and the values keep their order.
+    /// If a value is missing, the values keep their order, and the median is missing if the result type supports it.
     /// </summary>
     /// <remarks>
     /// The comparer also decides which middle value is the smaller. With a descending comparer,
     /// <see cref="MedianMethod.SmallerOfMiddleTwo"/> gives the larger number.
     /// To leave the values as they are, call <see cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>, which
     /// rounds and converts in the same way.
+    /// If a middle value does not fit <typeparamref name="TResult"/>, the call throws after it has sorted the values.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="comparer"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The comparer throws an exception. <paramref name="span"/> may then no
+    /// longer hold all its original values.</exception>
+    /// <exception cref="ArgumentException">The sort finds that the comparer is inconsistent, or the comparer throws an
+    /// <see cref="IndexOutOfRangeException"/>, which the sort reads the same way. <paramref name="span"/> may then no
     /// longer hold all its original values.</exception>
     /// <example>
     /// <code>
