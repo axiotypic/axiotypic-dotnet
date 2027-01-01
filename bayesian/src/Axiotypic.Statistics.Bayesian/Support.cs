@@ -45,8 +45,7 @@ internal readonly record struct Support(ParameterTransform Transform, Interval? 
         ParameterTransform.Log => Math.Log(value),
         ParameterTransform.LowerLog => new Interval(Bounds!.Value.Lower, value).LogWidth,
         ParameterTransform.UpperLog => -new Interval(value, Bounds!.Value.Upper).LogWidth,
-        // Neither the width nor the ratio of the two distances has to fit in a double.
-        _ => new Interval(Between.Lower, value).LogWidth - new Interval(value, Between.Upper).LogWidth,
+        _ => Between.ToCoordinate(value),
     };
 
     // Completes "Use a value …".
@@ -54,9 +53,9 @@ internal readonly record struct Support(ParameterTransform Transform, Interval? 
     {
         ParameterTransform.Identity => "that is finite",
         ParameterTransform.Log => "above 0",
-        ParameterTransform.LowerLog => $"above {Bounds!.Value.Lower}",
-        ParameterTransform.UpperLog => $"below {Bounds!.Value.Upper}",
-        _ => $"strictly between {Between.Lower} and {Between.Upper}",
+        ParameterTransform.LowerLog => FormattableString.Invariant($"above {Bounds!.Value.Lower}"),
+        ParameterTransform.UpperLog => FormattableString.Invariant($"below {Bounds!.Value.Upper}"),
+        _ => FormattableString.Invariant($"strictly between {Between.Lower} and {Between.Upper}"),
     };
 
     private Interval Between => Transform switch
@@ -93,6 +92,21 @@ internal readonly record struct Interval(double Lower, double Upper)
 
     internal double LogWidth => double.IsFinite(Upper - Lower)
         ? Math.Log(Upper - Lower) : Math.Log(HalfWidth) + Math.Log(2);
+
+    // The inverse of FromCoordinate, log((value − Lower)/(Upper − value)), for a value inside the interval.
+    internal double ToCoordinate(double value)
+    {
+        var (below, above) = (value - Lower, Upper - value);
+        var ratio = below / above;
+
+        // The difference of two logs loses a value near the middle of a wide interval, where both logs are large and nearly equal.
+        return ratio is >= 0.5 and <= 2 ? VectorFunctions.LogOnePlus((below - above) / above)
+            : double.IsNormal(ratio) ? Math.Log(ratio)
+            : LogDifference(value);
+    }
+
+    // The same coordinate. Neither a distance nor the ratio of the two has to fit in a double.
+    internal double LogDifference(double value) => new Interval(Lower, value).LogWidth - new Interval(value, Upper).LogWidth;
 
     internal double FromCoordinate(double z)
     {

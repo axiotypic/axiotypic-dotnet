@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Modeling;
@@ -192,6 +193,52 @@ public sealed class StartingValuesTests
             {
                 Assert.Equal(expected[i], draws.Row(0, 0)[i], 1e-13 * Math.Abs(expected[i]));
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(-1e15, 1e15)]
+    [InlineData(-1e15, 2.5e15)]
+    [InlineData(-2.5e15, 1e15)]
+    public void AStartInsideAWideIntervalKeepsItsValue(double lower, double upper)
+    {
+        // The density is finite only above 0, which is a tiny part of the interval away from the start.
+        var model = new Model();
+        var x = model.Parameter("x", new Uniform(lower, upper));
+        model.AddLogDensity(Functions.Log(x));
+        var run = NutsSampler.SampleRecorded(model.Compile(), s_short, [Values(("x", [1.0]))], cancellationToken: Token);
+        Assert.True(run.Succeeded, run.Failure?.Message);
+        var start = Assert.Single(run.Record.Chains[0].Attempts).Position[0];
+        Assert.Equal(Math.Log((1 - lower) / (upper - 1)), start, 5e-16);
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1e-310, -713.8013788281542)]
+    [InlineData(-double.MaxValue, double.MaxValue, double.MaxValue / 2, 1.0986122886681098)]
+    [InlineData(-double.MaxValue, double.MaxValue, -double.MaxValue / 2, -1.0986122886681098)]
+    public void AStartConvertsWhenARatioOrADistanceDoesNotFitInADouble(double lower, double upper, double value, double expected)
+    {
+        var model = new Model();
+        _ = model.Parameter("x", new Uniform(lower, upper));
+        var position = Assert.Single(model.Compile().ToPositions([Values(("x", [value]))], 1));
+        Assert.Equal(expected, Assert.Single(position), 1e-12);
+    }
+
+    [Fact]
+    public void TheMessagesDoNotFollowTheCurrentCulture()
+    {
+        var model = new Model();
+        _ = model.Parameter("x", new Uniform(-0.5, 1.5));
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("") { NumberFormat = new NumberFormatInfo { NumberDecimalSeparator = ",", NegativeSign = "~" } };
+            var error = Assert.Throws<ArgumentException>(() => model.Sample(s_short, [Values(("x", [-2.5]))], Token));
+            Assert.StartsWith("'x' cannot start at -2.5. Use a value strictly between -0.5 and 1.5.", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
         }
     }
 

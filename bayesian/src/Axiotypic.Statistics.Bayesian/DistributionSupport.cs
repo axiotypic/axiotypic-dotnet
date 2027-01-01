@@ -90,5 +90,6 @@ public sealed class DistributionSupport
         return interval.LogWidth == 0 ? logSlope : logSlope + interval.LogWidth;
     }
 
-    internal double Coordinate(double value) => Support.Coordinate(value);
+    // Draws from a prior keep this form on an interval. ToCoordinate rounds in another way, which would change the draws of a seed.
+    internal double Coordinate(double value) => _interval is { } interval ? interval.LogDifference(value) : Support.Coordinate(value);
 }

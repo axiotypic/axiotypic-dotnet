@@ -75,8 +75,8 @@ public sealed partial class CompiledModel
             {
                 var support = parameter.SupportAt(i);
                 destination[i] = support.Allows(values[i]) ? support.Coordinate(values[i])
-                    : throw new ArgumentException($"'{parameter.ElementName(i)}' cannot start at {values[i]}. Use a value {support.Range}.",
-                        nameof(startingValues));
+                    : throw new ArgumentException(FormattableString.Invariant(
+                        $"'{parameter.ElementName(i)}' cannot start at {values[i]}. Use a value {support.Range}."), nameof(startingValues));
             }
         }
 
