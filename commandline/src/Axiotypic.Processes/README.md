@@ -175,17 +175,18 @@ In C#, the same function is `async (line, token) => await file.WriteLineAsync(li
   order. Two lines from different streams can swap places.
 - **A slow function.** The run stops reading until the function has finished. Once the operating system holds no more of
   its output, the program has to wait. That time counts toward `Timeout`.
-- **Memory.** The run holds at most one line from each stream and a few kilobytes that it has read ahead. It passes on
-  any line of up to 16 MiB. If a line is longer, the run stops the program and throws an `InvalidDataException`. For
-  such output, use `RunForBytesAsync`, which keeps all of it.
+- **Memory.** The run holds at most one line from each stream and a few kilobytes that it has read ahead. A line can
+  have up to 16,777,216 characters. If one is longer, the run stops the program and throws an `InvalidDataException`. If
+  such a line has no end, that happens after at most about 64 MiB. For such output, use `RunForBytesAsync`, which keeps
+  all of it.
 - **The result.** It is a `ProcessResult` with the exit code and no output. The message of `EnsureSuccess` therefore has
   no standard error. The run returns only if your function has dealt with every line. If a timeout or a cancellation
   made it miss some, the run throws, even if the program had ended with code 0. `IsOutputIncomplete` in the exception's
   `Result` says whether lines may be missing.
 - **A timeout or a cancellation.** Your function still gets lines until `GracePeriod` is over, such as those that the
   program writes while it cleans up. Its token is then canceled, and it gets no more lines. Pass that token on to what
-  your function awaits. If you use the token of the run there instead, the function stops as soon as the run is canceled
-  and misses the last lines.
+  your function awaits, alone or combined with another. If you use the token of the run there instead, the function
+  stops as soon as the run is canceled and misses the last lines.
 - **Ending early.** To stop once you have what you need, cancel the token that you passed to the run and catch the
   `ProcessCanceledException`. Your function can still get a few more lines. To report a failure, throw your own
   exception. The run then stops the program and what it started, and throws your exception.

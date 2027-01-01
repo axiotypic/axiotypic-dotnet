@@ -319,6 +319,87 @@ public sealed class ProcessLinesTests
         Assert.True(exception.Result.IsOutputIncomplete);
     }
 
+    // For example, a request of the caller's own took too long while the program cleaned up.
+    [Fact]
+    public async Task A_cancellation_of_the_callers_own_is_passed_on_during_the_grace_period()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var own = new CancellationTokenSource();
+        await own.CancelAsync();
+        var expected = new OperationCanceledException("From the caller.", own.Token);
+        var wasTold = true;
+        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"]) { GracePeriod = TimeSpan.FromMinutes(1) };
+
+        var actual = await Assert.ThrowsAsync<OperationCanceledException>(() => s_runner.RunForEachLineAsync(
+            command,
+            async (_, token) =>
+            {
+                await cancellation.CancelAsync();
+                wasTold = token.IsCancellationRequested;
+                throw expected;
+            },
+            cancellation.Token).InTime());
+
+        Assert.False(wasTold);
+        Assert.Same(expected, actual);
+    }
+
+    // A caller often combines the token with a time limit of its own, and the exception then has the combined token.
+    [Fact]
+    public async Task A_caller_can_give_up_with_a_token_that_it_made_from_the_one_it_got()
+    {
+        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"])
+        {
+            GracePeriod = TimeSpan.FromMilliseconds(100),
+            StopTimeout = s_never,
+            Timeout = TimeSpan.FromSeconds(2),
+        };
+
+        await Assert.ThrowsAsync<ProcessTimeoutException>(() => s_runner.RunForEachLineAsync(
+            command,
+            async (_, token) =>
+            {
+                using var both = CancellationTokenSource.CreateLinkedTokenSource(token);
+                await Task.Delay(Timeout.Infinite, both.Token);
+            },
+            TestContext.Current.CancellationToken).InTime());
+    }
+
+    // The caller may have closed what it writes the lines to.
+    [Fact]
+    public async Task Nothing_is_passed_on_if_the_run_ends_while_a_secret_is_removed()
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var release = new ManualResetEventSlim();
+        var calls = 0;
+        var command = new ProcessCommand(TestProgram.FullPath, ["out:first", "wait"])
+        {
+            GracePeriod = TimeSpan.Zero,
+            StopTimeout = TimeSpan.FromMilliseconds(250),
+            Redact = text =>
+            {
+                cancellation.Cancel();
+                release.Wait(TimeSpan.FromMinutes(1));
+                return text;
+            },
+        };
+        var capture = new LineStream(
+            command,
+            (_, _) =>
+            {
+                calls++;
+                return ValueTask.CompletedTask;
+            },
+            cancellation.Token);
+
+        await Assert.ThrowsAsync<ProcessCanceledException>(() => ProcessRunner.RunAsync(command, capture, cancellation.Token).InTime());
+        release.Set();
+
+        // The turn is free once the line has been dealt with.
+        await capture.WaitForTurnAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        Assert.Equal(0, calls);
+    }
+
     // RunAsync returns here, with IsOutputIncomplete set.
     [Fact]
     public async Task A_success_is_not_returned_if_the_caller_missed_a_line()
@@ -420,16 +501,55 @@ public sealed class ProcessLinesTests
     }
 
     [Fact]
-    public async Task A_line_of_the_longest_length_is_passed_on_and_a_longer_one_stops_the_program()
+    public async Task A_line_of_the_longest_length_is_passed_on()
     {
         var lengths = new List<int>();
 
         await RunAsync(TestProgram.Command($"no-line-end:{LineStream.MaxLineLength}", "out:", "out:short"), line => lengths.Add(line.Content.Length));
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(
-            TestProgram.Command("out:short", $"no-line-end:{LineStream.MaxLineLength + (1 << 16)}", "wait"), line => lengths.Add(line.Content.Length)));
 
-        Assert.Equal([LineStream.MaxLineLength, 5, 5], lengths);
-        Assert.Equal($"'{TestProgram.FullPath}' wrote a line of more than 16777216 bytes to its standard output.", exception.Message);
+        Assert.Equal([LineStream.MaxLineLength, 5], lengths);
+    }
+
+    [Theory]
+    // The output ends before the line does.
+    [InlineData(1, "exit:0")]
+    // The line ends, and another follows.
+    [InlineData(1, "out:", "out:short")]
+    // The line has no end, and the program goes on. So much is too long in any encoding.
+    [InlineData((3 * LineStream.MaxLineLength) + (1 << 16), "wait")]
+    public async Task A_longer_line_stops_the_program_and_is_not_passed_on(int excess, params string[] rest)
+    {
+        var lengths = new List<int>();
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(
+            TestProgram.Command(["out:first", $"no-line-end:{LineStream.MaxLineLength + excess}", .. rest]), line => lengths.Add(line.Content.Length)));
+
+        Assert.Equal([5], lengths);
+        Assert.Equal($"'{TestProgram.FullPath}' wrote a line of more than 16777216 characters to its standard output.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(3_000, true)]
+    [InlineData(3_001, false)]
+    public async Task The_limit_counts_characters_and_not_bytes(int length, bool isPassedOn)
+    {
+        var lengths = new List<int>();
+        // Each character takes three bytes.
+        var command = TestProgram.Command($"bytes:{Convert.ToHexString(Encoding.UTF8.GetBytes(new string('漢', length)))}");
+        var capture = new LineStream(
+            command,
+            (line, _) =>
+            {
+                lengths.Add(line.Content.Length);
+                return ValueTask.CompletedTask;
+            },
+            CancellationToken.None,
+            maxLineLength: 3_000);
+
+        var failure = await Record.ExceptionAsync(() => ProcessRunner.RunAsync(command, capture, TestContext.Current.CancellationToken).InTime());
+
+        Assert.Equal(isPassedOn ? [length] : [], lengths);
+        Assert.Equal(isPassedOn ? null : typeof(InvalidDataException), failure?.GetType());
     }
 
     [Fact]

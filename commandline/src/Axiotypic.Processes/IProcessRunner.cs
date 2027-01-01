@@ -44,14 +44,15 @@ public interface IProcessRunner
     /// <para>
     /// If the function is slow, the run stops reading, and the program has to wait once the operating system holds no more of
     /// its output. That time counts toward <see cref="ProcessCommand.Timeout"/>. The run itself holds at most one line from
-    /// each stream and a few kilobytes that it has read ahead. It passes on any line of up to 16 MiB (16,777,216 bytes). If
-    /// a line is longer, the run stops the program and throws an <see cref="InvalidDataException"/>.
+    /// each stream and a few kilobytes that it has read ahead. A line can have up to 16,777,216 characters. If
+    /// one is longer, the run does not pass it on, stops the program and throws an <see cref="InvalidDataException"/>. If such
+    /// a line has no end, that happens after at most about 64 MiB.
     /// </para>
     /// <para>
     /// After a timeout or a cancellation, the function still gets lines until <see cref="ProcessCommand.GracePeriod"/> is over.
-    /// The token that it got is then canceled, and it gets no more. If it throws an <see cref="OperationCanceledException"/>
-    /// because of that token or <paramref name="cancellationToken"/>, the run throws its usual exception for the timeout or
-    /// the cancellation. If the other stream cannot be read, the token is canceled at once.
+    /// The token that it got is then canceled, and it gets no more. If it then throws an
+    /// <see cref="OperationCanceledException"/>, or throws one with <paramref name="cancellationToken"/> before that, the run
+    /// throws its usual exception for the timeout or the cancellation. If the other stream cannot be read, the token is canceled at once.
     /// </para>
     /// <para>
     /// If the function throws anything else, the run stops the program and what it started, and then throws that exception.
