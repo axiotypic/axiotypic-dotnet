@@ -747,7 +747,8 @@ let sensitivity = posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.02))
 ```
 
 Each chain is a sequence of draws. Rank R-hat splits each chain in half and uses the ranks of the draws to check for
-differences in location and spread. A value above 1.01 calls for investigation. It does not say how far your estimate
+differences in location and spread. With `Chains = 1` it can compare only the two halves of that chain, so `Unavailable`
+lists it and `Passed` is false. A value above 1.01 calls for investigation. It does not say how far your estimate
 is from the truth. Checking many quantities gives more chances for a warning, especially if they move independently.
 
 If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates

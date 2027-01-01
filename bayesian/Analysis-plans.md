@@ -59,7 +59,12 @@ to 2.49. The difference is simulation error.
 **A successful method can have draws that you should not use.** If the draws fail [their check](Convergence.md), the
 outcome is still `Succeeded` and has the estimates. Its detail `samplingCheck` is then `failed`, and `samplingProblems`
 says what was wrong. Look at `Check`, or at that detail in a saved record, before you use an estimate. The plan holds
-the limits of the check, which `NutsRecipe.Checks` sets, so that nobody can choose them after seeing the draws.
+the limits of the check, which `NutsRecipe.Checks` sets, so that nobody can choose them after seeing the draws. With
+`Chains = 1` the draws [cannot pass](Convergence.md#explore-with-one-chain), whatever the limits are.
+
+**An older record can say `passed` for one chain.** Up to version 0.27, the check passed such draws. Loading a record does
+not check them again. So look at the setting `chains` of the method in the plan of the record too. If it is 1, run the
+study again with at least two chains before you report the estimate.
 
 **One prior serves every coefficient, and this includes the intercept.** That is rarely what you know. The intercept is
 the log odds at the center of each number and the reference of each category. A slope is a change for each unit of its
@@ -93,7 +98,7 @@ Each effect has these details. A number that cannot be calculated is text that s
 | `probabilityPositive` | The share of the draws above zero |
 | `posteriorStandardDeviation` | How uncertain the quantity is, given the data and the prior |
 | `estimateSimulationError`, `lowerSimulationError`, `upperSimulationError`, `probabilitySimulationError` | The Monte Carlo standard error of each reported number. More draws make it smaller. |
-| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity |
+| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity. With one chain, `rHat` compares only its two halves. |
 | `impliedPriorMean`, `impliedPriorStandardDeviation` | What the prior says about the quantity before any data |
 
 ## Compare a study with its replication
@@ -162,7 +167,7 @@ If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two est
 | `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
 | `PlanChanged` | The two plans differ in something that can change this estimate or its meaning, such as the prior. |
 | `EstimateUnavailable` | The method gave no estimate for one of the studies. Its draws are then ignored. |
-| `EstimateNotComparable` | The draws of a study did not pass their check, its recorded estimate is not the one that they give, or the numbers are too large. |
+| `EstimateNotComparable` | The draws of a study did not pass their check or have only one chain, its recorded estimate is not the one that they give, or the numbers are too large. |
 | `StreamOverlap` | The two samplers have some of the same random numbers. Run the replication again with another seed. |
 | `StreamIdentityUnknown` | A plan does not name the random numbers of its method. |
 | `DrawsUnavailable` | You passed null for the draws of a study, or draws that are not those of its record. |

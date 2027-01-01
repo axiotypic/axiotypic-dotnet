@@ -107,6 +107,22 @@ let ``A sampling check names a parameter that Keep dropped`` () =
 
     Assert.All(check.Unavailable, fun missing -> Assert.Contains("'sigma'", missing.Reason))
 
+[<Theory>]
+[<InlineData(1)>]
+[<InlineData(2)>]
+let ``One chain never passes and the guide shows how to explore with it`` (chains: int) =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    let draft = model.Sample(NutsOptions(42UL, Chains = chains)).CheckSampling()
+
+    let cleanSoFar =
+        draft.Findings.Count = 0
+        && draft.Unavailable |> Seq.forall (fun missing -> missing.Diagnostic = SamplingDiagnostic.RankNormalizedRHat)
+
+    Assert.True cleanSoFar
+    Assert.Equal(chains > 1, draft.Passed)
+    Assert.Equal((if chains = 1 then 1 else 0), draft.Unavailable.Count)
+
 [<Fact>]
 let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     let model = Model()

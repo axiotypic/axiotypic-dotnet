@@ -14,6 +14,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// Read <see cref="Findings"/> for warnings and <see cref="Unavailable"/> for checks
 /// that could not run. Even close agreement between chains can miss a region they all
 /// failed to visit. Check the precision of the quantity you plan to report as well.
+/// <para>
+/// A fit with one chain never passes. Its R-hat compares only the two halves of that chain, so nothing shows whether a
+/// chain from another start would agree. <see cref="Findings"/> still has every problem that the one chain shows.
+/// </para>
 /// </remarks>
 /// <example>
 /// For a standard normal parameter, symmetry gives a probability of 0.5 above zero.
@@ -47,6 +51,7 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed class SamplingCheck : IContentSource
 {
     private const int MostNames = 5;
+    private const string OneChain = "One chain cannot show whether chains from other starts agree. Run at least two, and preferably four.";
 
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
@@ -86,13 +91,14 @@ public sealed class SamplingCheck : IContentSource
     }
 
     /// <summary>Gets whether every check ran and found no problem. A pass cannot establish that every region was reached.</summary>
+    /// <remarks>It is false for a fit with one chain, because <see cref="Unavailable"/> then lists R-hat.</remarks>
     public bool Passed => Findings.Count == 0 && Unavailable.Count == 0;
 
     /// <summary>Gets every diagnostic outside its limit or undefined, in chain order then quantity order.</summary>
     public IReadOnlyList<SamplingFinding> Findings { get; }
 
-    /// <summary>Gets the checks that could not run, or could not cover every parameter, and the reason for each.</summary>
-    /// <remarks><see cref="Findings"/> still has the problems of the variables that an incomplete check did cover.</remarks>
+    /// <summary>Gets the checks that could not run, or could not cover every parameter or compare chains, and the reason for each.</summary>
+    /// <remarks><see cref="Findings"/> still has the problems that an incomplete check did find.</remarks>
     public IReadOnlyList<UnavailableSamplingCheck> Unavailable { get; }
 
     /// <summary>Describes the result, with a warning for each finding and for each check that is missing or incomplete.</summary>
@@ -240,7 +246,8 @@ public sealed class SamplingCheck : IContentSource
     {
         var omission = DescribeOmission(fit);
         var noEss = fit.Draws < 6 ? "Rank ESS needs at least six draws per chain." : null;
-        AddMissing(RankNormalizedRHat, fit.Draws < 4 ? "Rank R-hat needs at least four draws per chain." : null, omission);
+        AddMissing(RankNormalizedRHat, fit.Draws < 4 ? "Rank R-hat needs at least four draws per chain." : null,
+            fit.Chains == 1 ? OneChain : null, omission);
         AddMissing(BulkEffectiveSampleSize, noEss, omission);
         AddMissing(TailEffectiveSampleSize, noEss, omission);
         if (fit.Draws < 4)
@@ -277,13 +284,13 @@ public sealed class SamplingCheck : IContentSource
         }
     }
 
-    // Too few draws rule out a diagnostic for every variable. A dropped parameter leaves it for the variables that remain. A
-    // longer run cures only the first, so a check with both names both.
-    private void AddMissing(SamplingDiagnostic diagnostic, string? shortage, string? omission)
+    // Too few draws rule out a diagnostic for every variable. With one chain or a dropped parameter it still covers a part. A
+    // longer run cures only the first, so a check with several reasons names them all.
+    private void AddMissing(SamplingDiagnostic diagnostic, string? shortage, params string?[] gaps)
     {
-        if (shortage is not null || omission is not null)
+        var reason = string.Join(' ', gaps.Prepend(shortage).OfType<string>());
+        if (reason.Length > 0)
         {
-            var reason = shortage is null || omission is null ? shortage ?? omission! : $"{shortage} {omission}";
             _unavailable.Add(new(diagnostic, reason, isIncomplete: shortage is null));
         }
     }
