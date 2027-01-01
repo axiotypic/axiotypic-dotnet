@@ -279,16 +279,59 @@ public sealed class OneVersusRestTests
     public void AModelThatBreaksTheContractStopsTheFit()
     {
         var other = new ColumnClassifier { ModelRule = new LabelRule(0, 1) };
-        Assert.Contains("label rule", Assert.Throws<InvalidOperationException>(() => Fitted(other)).Message,
-            StringComparison.Ordinal);
         var narrow = new ColumnClassifier { ModelWidth = 2 };
-        Assert.Contains("3 and not 2", Assert.Throws<InvalidOperationException>(() => Fitted(narrow)).Message,
-            StringComparison.Ordinal);
+        foreach (var (classifier, problem) in new[] { (other, "label rule"), (narrow, "3 and not 2") })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => Fitted(classifier));
+            Assert.StartsWith("The fit for class 'A' failed: ", error.Message, StringComparison.Ordinal);
+            Assert.Contains(problem, error.Message, StringComparison.Ordinal);
+            Assert.Single(classifier.Fits);
+        }
 
         var model = Fitted();
         Assert.Throws<OverflowException>(() => model.PredictProbabilities(Matrix(3, 1, 1e300, 2)));
         Assert.Throws<OverflowException>(() => model.PredictLabels(Matrix(3, 1, 1e300, 2)));
         Assert.Throws<OverflowException>(() => model.PredictLogOdds(Matrix(3, 1, 1e300, 2)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFailedFitNamesItsClass(bool weighted)
+    {
+        var failure = new ArgumentException("Every row has the label 0.");
+        var classifier = new ColumnClassifier();
+        classifier.OnFit = () =>
+        {
+            if (classifier.Fits.Count == 2)
+            {
+                throw failure;
+            }
+        };
+        var plan = Classifiers.OneVersusRest(s_classes, classifier);
+        var x = Matrix(1, 1, 2, 3);
+        string[] y = ["A", "B", "C"];
+        var error = Assert.Throws<InvalidOperationException>(() => weighted
+            ? plan.FitWeighted(x, y, [1, 2, 3], cancellationToken: Token) : plan.Fit(x, y, cancellationToken: Token));
+        Assert.Equal("The fit for class 'B' failed: " + failure.Message, error.Message);
+        Assert.Same(failure, error.InnerException);
+        Assert.Equal(2, classifier.Fits.Count);
+        Assert.Equal(weighted, classifier.Fits[1].Weights is not null);
+    }
+
+    [Fact]
+    public void AFitThatMissesItsToleranceNamesItsClassThePlanAndTheFold()
+    {
+        var plan = Classifiers.OneVersusRest(s_classes, Classifiers.Logistic(penalty: 0.001, maxIterations: 1));
+        var error = Assert.Throws<InvalidOperationException>(() => plan.Fit(s_x, s_y, cancellationToken: Token));
+        Assert.StartsWith("The fit for class 'A' failed: The logistic fit did not reach its tolerance", error.Message,
+            StringComparison.Ordinal);
+
+        var search = Assert.Throws<InvalidOperationException>(() => Validation.SelectBest(
+            new ValidationScores(ValidationScore.LogLoss), [plan], s_x, s_y, Splits.KFold(9, shuffle: false),
+            cancellationToken: Token));
+        Assert.StartsWith("The plan at index 0 failed on fold 0: The fit for class 'A' failed: ", search.Message,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -355,6 +398,28 @@ public sealed class OneVersusRestTests
         Assert.ThrowsAny<OperationCanceledException>(
             () => plan.Fit(Matrix(1, 1, 2, 3), ["A", "B", "C"], cancellationToken: source.Token));
         Assert.Equal(2, classifier.Fits.Count);
+    }
+
+    [Fact]
+    public void OnlyTheCancellationOfTheCallerKeepsItsException()
+    {
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var canceled = new OperationCanceledException("Stopped.", source.Token);
+        var classifier = new ColumnClassifier { OnFit = () => throw canceled };
+        var plan = Classifiers.OneVersusRest(s_classes, classifier);
+
+        // Nobody canceled this call, so the fit failed for a reason of its own.
+        var error = Assert.Throws<InvalidOperationException>(
+            () => plan.Fit(Matrix(1, 1, 2, 3), ["A", "B", "C"], cancellationToken: source.Token));
+        Assert.Equal("The fit for class 'A' failed: Stopped.", error.Message);
+
+        classifier.OnFit = () =>
+        {
+            source.Cancel();
+            throw canceled;
+        };
+        Assert.Same(canceled, Assert.Throws<OperationCanceledException>(
+            () => plan.Fit(Matrix(1, 1, 2, 3), ["A", "B", "C"], cancellationToken: source.Token)));
     }
 
     [Fact]
