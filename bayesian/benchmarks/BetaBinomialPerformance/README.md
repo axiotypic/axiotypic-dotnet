@@ -21,29 +21,41 @@ Both were met on x64. Times in microseconds come before and after the change, on
 
 | Rows | Parameters | Gradient | Speedup | Beta-binomial | Its shapes from the log odds |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,500 | 970 | 440 → 176 | 2.5× | 327 → 104 | 74 → 27 |
-| 7,800 | 4,990 | 2,450 → 931 | 2.6× | 1,802 → 561 | 414 → 144 |
-| 23,700 | 15,084 | 7,500 → 2,762 | 2.7× | 5,497 → 1,630 | 1,239 → 426 |
+| 1,500 | 970 | 441 → 178 | 2.5× | 329 → 108 | 75 → 28 |
+| 7,800 | 4,990 | 2,462 → 956 | 2.6× | 1,805 → 563 | 409 → 151 |
+| 23,700 | 15,084 | 7,594 → 2,883 | 2.6× | 5,521 → 1,744 | 1,279 → 463 |
 
-The slowest run after the change was still at least twice as fast as the fastest run before it.
+The slowest run after the change was still 1.6 times as fast as the fastest run before it.
 
 **This benchmark.** Each time is the median of twelve runs.
 
 | α + β | α = β | Beta-binomial | Speedup | Beta likelihood | Beta prior | Log gamma |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.5 | 254 → 90 | 2.8× | 166 → 167 | 243 → 243 | 37 → 37 |
-| 4 | 2 | 257 → 90 | 2.9× | 168 → 170 | 248 → 232 | 36 → 37 |
-| 10 | 5 | 259 → 90 | 2.9× | 170 → 167 | 245 → 250 | 37 → 37 |
-| 33 | 16.5 | 216 → 75 | 2.9× | 124 → 123 | 192 → 184 | 20 → 21 |
-| 100 | 50 | 219 → 75 | 2.9× | 122 → 106 | 193 → 195 | 21 → 21 |
+| 1 | 0.5 | 257 → 91 | 2.8× | 169 → 168 | 248 → 249 | 37 → 39 |
+| 4 | 2 | 261 → 91 | 2.9× | 166 → 171 | 250 → 252 | 38 → 38 |
+| 10 | 5 | 261 → 92 | 2.8× | 172 → 170 | 252 → 250 | 38 → 38 |
+| 33 | 16.5 | 218 → 78 | 2.8× | 124 → 125 | 195 → 196 | 21 → 21 |
+| 100 | 50 | 221 → 77 | 2.9× | 124 → 125 | 196 → 201 | 21 → 21 |
 
-No beta row's median is more than 2% slower. Log densities were identical across the two builds for all 20 cases, and so
-were the gradient norms.
+No median of a beta row is more than 3% slower. These beta likelihoods and priors multiply the mean by the
+concentration, so none of the new code reaches them. They only check that nothing else became slower.
 
-The machine switches between two speeds about 1.35 times apart. So three runs were not enough here: in the first three,
-three beta likelihood rows looked 16% to 18% slower, and log gamma, whose code is the same, up to 23% slower. We then
-ran nine more of each build. Over all twelve, the fastest run of each beta likelihood and prior row differs by at most
-2.3% between the builds.
+**Beta models that use the new code.** `Beta.FromMeanAndConcentration` with a logistic mean converts log odds straight
+to shapes. This conversion now takes several rows at once, but the beta density itself does not. The gain is therefore
+small, from 8% to 15%.
+
+| α + β | Beta likelihood | Less time | Beta prior | Less time |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 204 → 188 | 8% | 283 → 261 | 8% |
+| 4 | 208 → 190 | 9% | 288 → 262 | 9% |
+| 10 | 210 → 192 | 9% | 288 → 260 | 10% |
+| 33 | 160 → 142 | 11% | 235 → 212 | 10% |
+| 100 | 161 → 142 | 12% | 238 → 202 | 15% |
+
+Log densities and gradient norms were identical across the two builds for all 30 cases.
+
+The machine switches between two speeds about 1.35 times apart, so a few runs can mislead. In an earlier set of three,
+log gamma looked up to 23% slower, although its code is the same. That is why we ran each build twelve times.
 
 **Other processors.** The [benchmark workflow](../PyMCComparison/README.md#run-it-on-the-github-runners) compared the
 two versions on GitHub's runners, each on one machine. It timed the `growth` model of that comparison, which is another
@@ -51,13 +63,14 @@ one: 300 rows and a curve of 28 waves. Each ratio is the median over nine pairs 
 
 | Processor | System | Rows at once | New time divided by old | Speedup |
 | --- | --- | ---: | ---: | ---: |
-| AMD EPYC 9V74 | Linux x64 | 4 | 0.36 (0.36 to 0.37) | 2.8× |
-| Apple M1 | macOS Arm64 | 2 | 0.49 (0.47 to 0.52) | 2.0× |
-| Arm Neoverse-V3 | Linux Arm64 | 2 | 0.69 (0.69 to 0.70) | 1.4× |
-| Microsoft Cobalt 100 | Windows Arm64 | 2 | 0.71 (0.71 to 0.72) | 1.4× |
+| AMD EPYC 7763 | Linux x64 | 4 | 0.40 (0.39 to 0.41) | 2.5× |
+| Apple M1 | macOS Arm64 | 2 | 0.48 (0.45 to 0.49) | 2.1× |
+| Microsoft Cobalt 200 | Windows Arm64 | 2 | 0.67 (0.67 to 0.68) | 1.5× |
+| Arm Neoverse-N2 | Linux Arm64 | 2 | 0.73 (0.72 to 0.73) | 1.4× |
 
-With two rows at once the gain is smaller, and the two Arm64 servers stay just below 1.5 times. We did not run the
-larger `growth` model or this benchmark on Arm64.
+With two rows at once the gain is smaller. We did not time the larger `growth` model of this page on Arm64. A
+[review](https://github.com/axiotypic/axiotypic-dotnet/pull/2289#pullrequestreview-6582837059) of an earlier version
+did, on an Apple M3 Max with other work running. The gradient was 1.6, 1.9 and 2.0 times as fast at the three sizes.
 
 ### What changed
 
@@ -71,7 +84,8 @@ larger `growth` model or this benchmark on Arm64.
 - **Rows outside the range.** A shape below 10⁻¹⁰⁰ or above 10¹⁰⁰ still goes through the code for one row. So does a
   shape that rejects the position.
 
-A row gives the same bits wherever it is and whatever is beside it. So the number of workers does not change a result.
+A row gives the same bits wherever it is and whatever is beside it. So the number of workers does not change a result. If
+rows share a shape, their derivatives are added in row order, as before.
 
 An earlier trial took four rows at once only for the corrections, and only when both shapes and their sum were from 0.5
 to 12. At concentration 1 it reduced the time from 149 to 118 µs. At 33 and 100 it fell back to one row at a time and
@@ -79,12 +93,11 @@ took 158 and 152 µs, compared with 127 and 128 µs without it. The logarithms a
 
 ### Where it does not help
 
-- **Beta likelihoods and priors** show no clear gain. They share only the conversion of log odds to shapes, and their
-  densities still take one row at a time.
+- **Beta likelihoods and priors** gain little or nothing, because their densities still take one row at a time.
 - **Processors without AVX2 and fused multiply-add** use the code for one row, because there each lane would need a
   function call. The same holds for a Native AOT build with default settings, which cannot assume these instructions.
-  Name a newer instruction set to get them. With `-p:IlcInstructionSet=native` the beta-binomial rows were 4.0 to 4.7
-  times as fast as before, by the median of two runs.
+  Name a newer instruction set to get them. With `-p:IlcInstructionSet=native` the beta-binomial rows were about four
+  times as fast as before. We made only a few runs of these builds.
 
 ### Accuracy
 
