@@ -45,6 +45,8 @@ public sealed class QuarantinedChangeFeedItem
 
     private static readonly char[] s_forbiddenIdCharacters = ['/', '\\', '?', '#', '"'];
 
+    private string? _documentHash;
+
     /// <summary>
     /// Gets the record's id, as <see cref="CreateId"/> builds it.
     /// </summary>
@@ -133,15 +135,20 @@ public sealed class QuarantinedChangeFeedItem
     public bool DocumentTruncated { get; init; }
 
     /// <summary>
-    /// Gets the SHA-256 hash of the raw source JSON in lowercase hexadecimal, which is present even when
-    /// <see cref="Document"/> is not.
+    /// Gets the hash of the source document as <see cref="ComputeDocumentHash"/> computes it, even when
+    /// <see cref="Document"/> leaves the document out.
     /// </summary>
     /// <remarks>
-    /// It shows whether a record with the same id holds the same source document. It leaves out <c>_lsn</c>, which
-    /// the change feed adds to the document.
+    /// It shows whether a record with the same id holds the same source document. The host always sets it. If you
+    /// create a record with a <see cref="Document"/>, you can leave it <see langword="null"/>, and
+    /// <see cref="CosmosChangeFeedQuarantineStore"/> computes it and stores it. A record without a document needs it.
     /// </remarks>
     [JsonPropertyName("document_sha256")]
-    public string? DocumentHash { get; init; }
+    public string? DocumentHash
+    {
+        get => _documentHash;
+        init => _documentHash = value;
+    }
 
     /// <summary>
     /// Gets the source document as the feed delivered it, even when <see cref="Document"/> leaves it out.
@@ -187,9 +194,19 @@ public sealed class QuarantinedChangeFeedItem
     }
 
     /// <summary>
-    /// Hashes the text of <paramref name="document"/> as it would be without its <c>_lsn</c> property.
+    /// Computes the <see cref="DocumentHash"/> of a source document.
     /// </summary>
-    internal static string ComputeDocumentHash(JsonElement document)
+    /// <remarks>
+    /// It is the SHA-256 hash of the document's JSON text as UTF-8, without the <c>_lsn</c> property that the change
+    /// feed adds to the document. White space and escapes change it, so compute it from the document as it was
+    /// delivered and not from one that was written again. An undefined <see cref="JsonElement"/> has the hash of empty
+    /// text.
+    /// </remarks>
+    /// <param name="document">The source document as it was delivered.</param>
+    /// <returns>The hash, as 64 lowercase hexadecimal digits.</returns>
+    /// <exception cref="ObjectDisposedException">The <see cref="JsonDocument"/> that holds the document was
+    /// disposed.</exception>
+    public static string ComputeDocumentHash(JsonElement document)
     {
         var json = document.ValueKind == JsonValueKind.Undefined ? [] : JsonMarshal.GetRawUtf8Value(document);
 
@@ -242,6 +259,16 @@ public sealed class QuarantinedChangeFeedItem
         hash.AppendData(json[next..]);
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// Copies the record with another <see cref="DocumentHash"/>.
+    /// </summary>
+    internal QuarantinedChangeFeedItem WithDocumentHash(string documentHash)
+    {
+        var copy = (QuarantinedChangeFeedItem)MemberwiseClone();
+        copy._documentHash = documentHash;
+        return copy;
     }
 
     /// <summary>
