@@ -148,8 +148,7 @@ Boosted trees and classifiers take the marks with their tree, as in `BoostedTree
   missing. The latter are pooled codes. They still count as known when you call `CountNewCategories`.
 
 A boosted regression with categories can be [saved](#save-a-model). A single tree and a classifier cannot.
-`TreeShap.Exact` accepts single trees and boosted regressions without marked columns. For regression models with
-categories, use the general `Shap.Exact` or `Shap.Permutation` methods.
+[TreeSHAP](#explain-a-prediction-with-treeshap) can explain all three.
 
 ### Limit rare categories
 
@@ -494,7 +493,7 @@ let predicted = model.PredictLabels x            // 0, 0, 1, 1
 ```
 
 The classifier also takes missing values, samples of rows and columns, and row weights, as in regression. It cannot yet
-be saved or explained with TreeSHAP.
+be saved. To see what each input adds to the log odds, [explain it with TreeSHAP](#explain-a-classifier).
 
 ### Check the defaults on a small data set
 
@@ -905,8 +904,9 @@ time. Credit each column with the change in prediction when it enters. TreeSHAP 
 over all column orders and all reference rows without listing every order.
 
 Repeated tests of a column always use the same value in a given combination. A numeric value equal to a cut goes left. A
-missing value follows the learned direction. Mixing columns can create combinations rarely seen together, so interpret
-the contributions as an explanation of the model's prediction. They do not measure causal effects.
+missing value follows the learned direction, and so does a category that is new to the model. Mixing columns can create
+combinations rarely seen together, so interpret the contributions as an explanation of the model's prediction. They do
+not measure causal effects.
 
 `TreeShap.Exact` accepts a `RegressionTreeModel` or `BoostedTreesRegressionModel`, including a loaded ensemble.
 It returns a `ShapResult` with method `ShapMethod.Tree` and one signed change per column in prediction units.
@@ -932,15 +932,77 @@ about 1e-16 times the largest leaf in each tree.
 nodes directly. `NodeVisits` counts every split and leaf read for those predictions and for the paired walks.
 In this example there are six evaluations and 64 node visits.
 
-`TreeShapLimits` defaults to ten million evaluations, one hundred million node visits and 64 MiB of array
-data. The byte limit covers results, sums, source choices and the traversal stack. It excludes array headers,
-the borrowed matrices and the fitted model. A request that exceeds a limit throws `NotSupportedException`.
-A cancellation token can stop the work within a long walk. Neither case returns a partial explanation.
+`TreeShapLimits` defaults to ten million evaluations, one hundred million node visits and 64 MiB of array data. The byte
+limit covers results, sums, source choices, the lookup for categories and the traversal stack. It excludes array
+headers, the borrowed matrices and the fitted model. A request that exceeds a limit throws `NotSupportedException`. A
+cancellation token can stop the work within a long walk. Neither case returns a partial explanation.
+
+### Explain a classifier
+
+`TreeShap.ExactBinary` divides the log odds of the positive label in the same way. Here sites a and c had a positive
+outcome and site b did not. The column holds [categories](#split-on-categories), and one tree separates b from the
+others.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
+using Axiotypic.MachineLearning.Explainability;
+using Axiotypic.MachineLearning.Trees;
+
+var names = CategorySet.CreateOrdered("a", "b", "c");
+var sites = Tensor.Create<double>(CategoryCodes.Encode<string>(["a", "b", "c"], names), [3, 1]);
+var categories = new CategoryColumns([0], minRows: 1, shrinkage: 0); // no limits, for three rows
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2, categories: categories);
+var model = TreeClassifiers.BoostedTrees(trees: 1, learningRate: 1, tree: tree).Fit(sites, [1, 0, 1]);
+
+var result = TreeShap.ExactBinary(model, sites, sites, ShapOutput.LogOdds);
+var start = result.BaseValue;   // 0.693, which is ln(2)
+var a = result.GetValues(0)[0]; // 1.5
+var b = result.GetValues(1)[0]; // -3
+var multiplier = Math.Exp(b);   // 0.050
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.DataFrames
+open Axiotypic.MachineLearning.Explainability
+open Axiotypic.MachineLearning.Trees
+
+let names = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b"; "c" |])
+let codes = CategoryCodes.Encode(ReadOnlySpan [| "a"; "b"; "c" |], names)
+let sites = Tensor.Create(codes, ReadOnlySpan<nativeint>([| 3n; 1n |]))
+let categories = CategoryColumns([| 0 |], minRows = 1, shrinkage = 0.) // no limits, for three rows
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2, categories = categories)
+let model = TreeClassifiers.BoostedTrees(trees = 1, learningRate = 1., tree = tree).Fit(sites, [| 1.; 0.; 1. |])
+
+let result = TreeShap.ExactBinary(model, sites, sites, ShapOutput.LogOdds)
+let start = result.BaseValue   // 0.693, which is ln(2)
+let a = result.GetValues(0)[0] // 1.5
+let b = result.GetValues(1)[0] // -3
+let multiplier = exp b         // 0.050
+```
+
+The base value is the mean of the log odds over the reference rows. Here it corresponds to odds of 2 to 1. Site b
+multiplies the odds by 0.05, so they fall to about 1 to 10. Add the contribution to `BaseValue` to recover
+`PredictLogOdds`, up to rounding.
+
+- **Which label.** `PositiveLabel` names the label that the numbers describe, for every row. If a `LabelRule` makes the
+  other label positive, the signs change. The threshold has no effect.
+- **Which trees.** After early stopping, only the trees that the model kept count. The starting log odds are part of
+  `BaseValue`.
+- **Which scale.** The contributions add up as log odds and not as probabilities, so the call requires
+  `ShapOutput.LogOdds`. To explain a probability, use
+  [`Shap.ExactBinary`](../Axiotypic.MachineLearning.Explainability/README.md) or `Shap.PermutationBinary`.
+
+Changing the numbers that stand for the categories does not change the contributions, provided that you fit the model
+with the same numbers.
 
 ## See how pairs of inputs act together
 
 A SHAP value gives one number for each input. It cannot show whether the effect of one input depends on another.
-`TreeShap.Interactions` divides the same values among pairs of inputs.
+`TreeShap.Interactions` divides the same values among pairs of inputs. It takes the models that `TreeShap.Exact` takes,
+with or without categories, but not a classifier.
 
 Suppose a model returns 1 if inputs 0 and 1 are both 1, and otherwise 0. Compare a row where both are 1 with a
 reference row where both are 0. Each input has a SHAP value of 0.5, but neither changes the prediction alone.

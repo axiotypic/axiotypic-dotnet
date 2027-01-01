@@ -153,8 +153,10 @@ test](../learning/test/Axiotypic.MachineLearning.Trees.Tests/ReferenceValues/REA
 with LightGBM on made-up data with 40 categories. Over 30 seeds, our mean held-out log loss can be at most 1% above that
 of LightGBM.
 
-Next, explain models with splits on categories. Save classifiers, explain them with TreeSHAP and follow their fits. Then
-train on tens of millions of rows.
+[TreeSHAP](shap-plan.md#trees-and-figures) explains regressions and the log odds of classifiers, with either kind of
+split.
+
+Next, save classifiers. Then train on tens of millions of rows.
 
 ## Model selection and evaluation
 

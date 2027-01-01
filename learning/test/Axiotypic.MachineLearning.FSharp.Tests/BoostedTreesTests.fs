@@ -67,6 +67,56 @@ let TreeShapSharesAnEffectBetweenTwoInputsThatOnlyActTogether () =
     |> ignore
 
 [<Fact>]
+let TreeShapExplainsTheLogOddsOfAClassifierWithCategories () =
+    // The example in the package guide.
+    let order = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b"; "c" |])
+    let encode (values: (string | null)[]) = matrix 1 (CategoryCodes.Encode(ReadOnlySpan values, order))
+    let sites = encode [| "a"; "b"; "c" |]
+    let categories = CategoryColumns([| 0 |], minRows = 1, shrinkage = 0.)
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2, categories = categories)
+    let plan = TreeClassifiers.BoostedTrees(trees = 1, learningRate = 1., tree = tree)
+    let model = plan.Fit(sites, [| 1.; 0.; 1. |])
+    let result = TreeShap.ExactBinary(model, sites, sites, ShapOutput.LogOdds)
+    Assert.Equal(ShapOutput.LogOdds, result.Output)
+    Assert.Equal(Nullable 1., result.PositiveLabel)
+    Assert.Equal(log 2., result.BaseValue, 1e-11)
+    Assert.Equal(1.5, result.GetValues(0)[0], 1e-11)
+    Assert.Equal(-3., result.GetValues(1)[0], 1e-11)
+    Assert.Equal<float>(model.PredictLogOdds sites, result.Predictions.ToArray())
+
+    // A new category and a missing one share a branch.
+    let others = TreeShap.ExactBinary(model, sites, encode [| "d"; null |], ShapOutput.LogOdds)
+    Assert.Equal(others.GetValues(0)[0], others.GetValues(1)[0])
+
+    // With the labels reversed, every sign changes.
+    let rule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
+    let reversed = TreeClassifiers.BoostedTrees(trees = 1, learningRate = 1., labelRule = rule, tree = tree)
+    let opposite = TreeShap.ExactBinary(reversed.Fit(sites, [| 1.; 0.; 1. |]), sites, sites, ShapOutput.LogOdds)
+    Assert.Equal(Nullable 0., opposite.PositiveLabel)
+    Assert.Equal(-1.5, opposite.GetValues(0)[0], 1e-11)
+    Assert.Equal(3., opposite.GetValues(1)[0], 1e-11)
+
+    // A regression uses the same call as before.
+    let prices = tree.Fit(sites, [| 10.; 0.; 10. |])
+    Assert.Equal(-20. / 3., TreeShap.Exact(prices, sites, sites).GetValues(1)[0], 1e-11)
+
+    Assert.Throws<ArgumentOutOfRangeException>(fun () ->
+        TreeShap.ExactBinary(model, sites, sites, ShapOutput.Probability) |> ignore)
+    |> ignore
+
+    Assert.Throws<NotSupportedException>(fun () ->
+        TreeShap.ExactBinary(model, sites, sites, ShapOutput.LogOdds, limits = TreeShapLimits(MaxNodeVisits = 1))
+        |> ignore)
+    |> ignore
+
+    use source = new Threading.CancellationTokenSource()
+    source.Cancel()
+
+    Assert.Throws<OperationCanceledException>(fun () ->
+        TreeShap.ExactBinary(model, sites, sites, ShapOutput.LogOdds, cancellationToken = source.Token) |> ignore)
+    |> ignore
+
+[<Fact>]
 let NullableValuesUseTheSameOrderedKeys () =
     let keys = CategorySet.CreateOrdered(ReadOnlySpan [| "a"; "b" |])
     let values: (string | null)[] = [| "b"; null; "c" |]

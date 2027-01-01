@@ -4,7 +4,6 @@
 using System.Buffers.Binary;
 using System.Numerics.Tensors;
 using System.Text.Json.Nodes;
-using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.MachineLearning.SavedFiles;
@@ -191,16 +190,6 @@ public sealed class SavedCategorySplitTests
             // The model still refuses a value that is not a category.
             Assert.Throws<ArgumentException>(() => loaded.Predict(Tensor.Create([1.5, 0, 0], [1, 3])));
         }
-    }
-
-    [Fact]
-    public void ALoadedModelIsNotExplainedAsNumbers()
-    {
-        var model = LoadVersionTwo();
-        var x = Tensor.Create([3.0, 0, 0, 7, 9, 0], [2, 3]);
-        Assert.Contains("categories", Assert.Throws<NotSupportedException>(() => TreeShap.Exact(model, x, x,
-            cancellationToken: Token)).Message, StringComparison.Ordinal);
-        Assert.Equal(2, Shap.Exact(model, x, x, cancellationToken: Token).Predictions.Length);
     }
 
     public static TheoryData<string, string, string> InvalidFields => new()

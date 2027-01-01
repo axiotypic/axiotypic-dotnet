@@ -219,7 +219,7 @@ public sealed class TreeShapTests
     public void LimitsIncludeBothPredictionsAndTheMixedWalk()
     {
         var model = Chain(1, 0, 3);
-        var bytes = 2 * sizeof(double) + 3 * sizeof(int) + TreeShapWalk.WorkspaceBytes(1, 1);
+        var bytes = 2 * sizeof(double) + 3 * sizeof(int) + TreeShapWalk.WorkspaceBytes(new FittedTrees(model));
         var limits = new TreeShapLimits { MaxEvaluations = 2, MaxNodeVisits = 7, MaxBytes = bytes };
         ShapResult Run(TreeShapLimits budget) => TreeShap.Exact(model, Column(0), Column(1), budget, Token);
         Assert.Equal(7, Run(limits).NodeVisits);
@@ -239,7 +239,7 @@ public sealed class TreeShapTests
         var reference = Matrix(Depth, 0).AsReadOnlyTensorSpan();
         var rows = Matrix(Depth, 1).AsReadOnlyTensorSpan();
         using var source = new CancellationTokenSource();
-        var walk = new TreeShapWalk(model, reference, rows, Depth, int.MaxValue, source.Token);
+        var walk = new TreeShapWalk(new FittedTrees(model), reference, rows, int.MaxValue, source.Token);
         Assert.Equal(0, walk.Predict(reference, 0));
         source.Cancel();
         try
