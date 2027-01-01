@@ -549,6 +549,10 @@ module ModelProgram =
     /// <c>InvalidOperationException</c>. For continuous measurements, <c>CustomDistribution</c> lets you supply a draw
     /// function for simulation and a mean for expected responses.
     /// </para>
+    /// <para>
+    /// For counts of successes in known numbers of trials, use <c>observeLogLikelihoodsWithTrials</c>. It also keeps the
+    /// trial counts, which a comparison with a binomial model needs.
+    /// </para>
     /// </remarks>
     /// <example>
     /// For independent trials with success probability p, one success followed by one failure has log likelihood ln(p)
@@ -574,6 +578,50 @@ module ModelProgram =
     /// </exception>
     val observeLogLikelihoods:
         name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>
+
+    /// <summary>
+    /// Adds one natural log probability per count of successes and keeps the number of trials in each row.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This works like <c>observeLogLikelihoods</c>, and also copies <c>trials</c>, with one total per row.
+    /// <c>ModelComparison.Compare</c> refuses two scores whose trial counts differ. With the totals, you can compare this
+    /// model with one that passes the same counts to <c>observeSuccesses</c>.
+    /// </para>
+    /// <para>
+    /// The kind must be <c>LikelihoodKind.Probability</c>. Each value in <c>observed</c> must be a whole number from zero
+    /// to the total for its row. The trial counts do not enter the formula automatically, so <c>terms</c> must already
+    /// use them. Include the log of the binomial coefficient, which counts the ways to arrange the successes among the
+    /// trials. Without it the posterior stays the same, but the scores are wrong.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// The first row has 6 successes in 9 trials and the second has 3 in 5. There are 84 ways to arrange the first row
+    /// and 10 ways to arrange the second.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open type Axiotypic.Statistics.Bayesian.Functions
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! p = parameter "p" (Beta(2., 2.))
+    ///         let ways = Expr.Constant [| log 84.; log 10. |]
+    ///         let hits = Expr.Constant [| 6.; 3. |]
+    ///         let misses = Expr.Constant [| 3.; 2. |]
+    ///         let terms = ways + hits * Log p + misses * Log(1. - p)
+    ///         do! observeLogLikelihoodsWithTrials "hits" terms LikelihoodKind.Probability [| 6.; 3. |] [| 9; 5 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// The observations or trial counts are empty or differ in length, a count of successes is not a whole number from
+    /// zero to its trial count, the kind is not a probability, the expression does not supply one term per row from this
+    /// model, or terms without a parameter include a log probability above zero.
+    /// </exception>
+    val observeLogLikelihoodsWithTrials:
+        name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> trials: int array -> Step<unit>
 
     /// <summary>Copies a matrix of measurements and adds one joint normal log density per row.</summary>
     /// <remarks>

@@ -8,6 +8,7 @@ open Xunit
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Statistics.Distributions
+open Axiotypic.Statistics.Modeling
 
 let private gaussian (mu: Expr) (sd: Expr) =
     CustomDistribution(
@@ -85,3 +86,86 @@ let ``An observation without a draw function leaves prior draws available`` () =
     Assert.Contains("Unit density", error.Message)
     let fit = model.Sample(NutsOptions(86UL, Chains = 1, Warmup = 40, Draws = 40))
     Assert.Equal(LikelihoodKind.Probability, model.LogLikelihood(fit, "hit").Kind)
+
+// Six successes in nine trials and three in five, with 84 and 10 ways to arrange them.
+let private binomialTerms (p: Expr) =
+    Expr.Constant [| log 84.; log 10. |]
+    + Expr.Constant [| 6.; 3. |] * Functions.Log p
+    + Expr.Constant [| 3.; 2. |] * Functions.Log(1. - p)
+
+let private scores (observations: Expr -> Step<unit>) =
+    let model =
+        bayes {
+            let! p = parameter "p" (Beta(2., 2.))
+            do! scope "site" (observations p)
+        }
+        |> build
+    let fit = model.Sample(NutsOptions(96UL, Chains = 1, Warmup = 60, Draws = 80))
+    model, model.LogLikelihood(fit, "site.y")
+
+let private binomial (trials: int array) =
+    let counts = Response.Binomial(ReadOnlySpan<int>([| 6; 3 |]), ReadOnlySpan<int>(trials))
+    scores (fun p -> observeSuccesses "y" (Binomial p) counts)
+
+[<Fact>]
+let ``Custom terms with trial counts compare with a binomial model`` () =
+    let observed = [| 6.; 3. |]
+    let trials = [| 9; 5 |]
+
+    let model, rows =
+        scores (fun p ->
+            let step = observeLogLikelihoodsWithTrials "y" (binomialTerms p) LikelihoodKind.Probability observed trials
+            // The step already holds copies, so these changes must not reach the model.
+            observed[0] <- 0.
+            trials[0] <- 20
+            step)
+
+    let reference, baseline = binomial [| 9; 5 |]
+    let actual = Array.zeroCreate<float> 1
+    let expected = Array.zeroCreate<float> 1
+    let density = model.Compile().Evaluate(ReadOnlySpan [| 0.6 |], Span actual)
+    Assert.Equal(reference.Compile().Evaluate(ReadOnlySpan [| 0.6 |], Span expected), density, 12)
+    Assert.Equal(expected[0], actual[0], 12)
+
+    Assert.Equal(LikelihoodKind.Probability, rows.Kind)
+    Assert.Equal<int>([| 0; 1 |], rows.Units)
+    let p = rows.Source["p"].Draws()
+    let logChoose = [| log 84.; log 10. |]
+    for draw in 0 .. p.Length - 1 do
+        for row, hits, misses in [ 0, 6., 3.; 1, 3., 2. ] do
+            let term = logChoose[row] + hits * log p[draw] + misses * log (1. - p[draw])
+            Assert.Equal(term, rows.AsTensorSpan()[ReadOnlySpan [| 0n; nativeint draw; nativeint row |]], 12)
+
+    let comparison = ModelComparison.Compare(baseline.Loo(), rows.Loo())
+    Assert.Equal(2, comparison.PointwiseDifferences.Count)
+    Assert.All(comparison.PointwiseDifferences, fun difference -> Assert.Equal(0., difference, 9))
+
+[<Fact>]
+let ``A comparison refuses custom terms with other trial counts or none`` () =
+    let _, baseline = binomial [| 10; 5 |]
+    let kind = LikelihoodKind.Probability
+    let _, other = scores (fun p -> observeLogLikelihoodsWithTrials "y" (binomialTerms p) kind [| 6.; 3. |] [| 9; 5 |])
+    let _, none = scores (fun p -> observeLogLikelihoods "y" (binomialTerms p) kind [| 6.; 3. |])
+    for rows in [ other; none ] do
+        let error =
+            Assert.Throws<ArgumentException>(fun () -> ModelComparison.Compare(baseline.Loo(), rows.Loo()) |> ignore)
+        Assert.Contains("The trial counts differ.", error.Message)
+
+[<Fact>]
+let ``Invalid successes or trial counts are refused when the model is built`` () =
+    let refuses name kind observed trials =
+        let program =
+            bayes {
+                let! p = parameter "p" (Beta(2., 2.))
+                do! observeLogLikelihoodsWithTrials "y" (binomialTerms p) kind observed trials
+            }
+        Assert.Throws<ArgumentException>(name, fun () -> build program |> ignore) |> ignore
+
+    let probability = LikelihoodKind.Probability
+    refuses "trials" probability [| 10.; 3. |] [| 9; 5 |]
+    refuses "trials" probability [| -1.; 3. |] [| 9; 5 |]
+    refuses "trials" probability [| 6.5; 3. |] [| 9; 5 |]
+    refuses "trials" probability [| 6.; 3. |] [| 9 |]
+    refuses "trials" probability [| 6.; 3. |] [||]
+    refuses "trials" LikelihoodKind.Density [| 6.; 3. |] [| 9; 5 |]
+    refuses "observed" probability [| nan; 3. |] [| 9; 5 |]

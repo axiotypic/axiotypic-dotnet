@@ -187,10 +187,26 @@ let terms = Functions.Concat(Functions.Log p, Functions.Log(1. - p))
 do! observeLogLikelihoods "toss" terms LikelihoodKind.Probability [| 1.; 0. |]
 ```
 
-Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant.
-The model sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. To
-compare with a binomial model, also pass the trial counts to `ObserveLogLikelihoods`. You can still draw priors.
-Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
+Use `LikelihoodKind.Density` for continuous measurements. The expression includes the data and every constant. The model
+sums the terms for fitting, keeps one per row for scoring and copies the responses for comparison. You can still draw
+priors. Simulation and expected responses fail by name because the expression supplies neither a generator nor a mean.
+
+**To compare with a binomial model,** also pass the number of trials in each row. `ModelComparison.Compare` refuses two
+scores whose trial counts differ. Suppose that the first row has 6 successes in 9 trials and the second has 3 in 5.
+There are 84 ways to arrange the first row and 10 ways to arrange the second. The terms need the logarithms of these
+numbers, because the scores of a binomial model include them.
+
+```csharp
+var ways = Expr.Constant([Math.Log(84), Math.Log(10)]);
+var terms = ways + Expr.Constant([6, 3]) * Functions.Log(p) + Expr.Constant([3, 2]) * Functions.Log(1 - p);
+model.ObserveLogLikelihoods("hits", terms, LikelihoodKind.Probability, [6, 3], [9, 5]);
+```
+
+```fsharp
+let ways = Expr.Constant [| log 84.; log 10. |]
+let terms = ways + Expr.Constant [| 6.; 3. |] * Functions.Log p + Expr.Constant [| 3.; 2. |] * Functions.Log(1. - p)
+do! observeLogLikelihoodsWithTrials "hits" terms LikelihoodKind.Probability [| 6.; 3. |] [| 9; 5 |]
+```
 
 **A log probability cannot be above zero,** because a probability is at most one. If you pass `p` instead of
 `Functions.Log(p)`, the fit would multiply the density by exp(p). The model therefore checks every row of
