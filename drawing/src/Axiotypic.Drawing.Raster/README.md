@@ -139,6 +139,79 @@ and rounds only after applying the background, which defaults to transparent.
   coverage and compression is separate.
 - Cancellation throws `OperationCanceledException`. Discard partial rows or files after any failure.
 
+## Handle a picture that cannot be rendered
+
+`Render`, `RenderInto`, `PngWriter.Write` and `MixedSvgWriter.Write` throw `RasterizationException` if a picture exceeds
+a limit or has geometry that they cannot draw. Its `Reason` says which, and its `Limit` gives the number if there is a
+fixed one. Test the reason and never the message.
+
+This example tries again at scale 1, but only for two reasons where fewer pixels can help. The second attempt can fail too.
+Each attempt writes to its own stream, so no partial file is left behind.
+
+```csharp
+static byte[] EncodePng(Picture picture, double scale)
+{
+    try
+    {
+        return Encode(picture, scale);
+    }
+    catch (RasterizationException error) when (scale > 1 && error.Reason
+        is RasterizationFailureReason.TooMuchScanlineWork or RasterizationFailureReason.TooManySteps)
+    {
+        return Encode(picture, 1);
+    }
+
+    static byte[] Encode(Picture picture, double scale)
+    {
+        using var output = new MemoryStream();
+        PngWriter.Write(picture, output, scale);
+        return output.ToArray();
+    }
+}
+```
+
+```fsharp
+let encodePng (picture: Picture) scale =
+    let encode scale =
+        use output = new MemoryStream()
+        PngWriter.Write(picture, output, scale)
+        output.ToArray()
+
+    try
+        encode scale
+    with :? RasterizationException as error when
+        scale > 1.
+        && (error.Reason = RasterizationFailureReason.TooMuchScanlineWork
+            || error.Reason = RasterizationFailureReason.TooManySteps) ->
+        encode 1.
+```
+
+| Reason | Limit | What to change | Can a lower scale help? |
+| --- | --- | --- | --- |
+| `TooManySteps` | 16 million steps | Draw fewer points or marks | Sometimes |
+| `TooManyEdges` | 2 million nonhorizontal edges | Draw fewer points, or use longer dashes | Only if curves or rounded corners make most of the edges |
+| `TooMuchScanlineWork` | 1 billion edges, clips, scanlines and pixels | Draw fewer marks over each other, or use simpler outlines | Often |
+| `TooManyMarks` | 1 million marks, counting each copy | Draw fewer marks | No |
+| `TooManyVertices` | 500,000 vertices in one contour of a stroke | Draw the line as several contours, which adds caps where they meet | Only if curves make most of the vertices |
+| `NestingTooDeep` | 256 levels of pictures | Nest fewer pictures inside each other | No |
+| `CurveTooLarge` | 16 levels of subdivision | Look for a control point far outside the page | Only if it is much lower |
+| `PenTooWide` | 65,536 edges in one rounded corner or cap | Use a narrower pen | Only if it is much lower |
+| `DashesTooShort` | 1 million ends of dashes and gaps in one contour, or none if a dash is too short to add to the distance | Use longer dashes or a solid pen | No |
+| `DashPatternTooLong` | None | Use shorter dashes and gaps or a solid pen | No |
+| `ClipNotInvertible` | None | Look for nested pictures made extremely small, large or flat | Only if they are made extremely large |
+
+- **Retry.** The same picture fails again at the same scale. After a failure, dispose the stream and start with a new one,
+  or set its length to zero if it can seek. A new scale gives an image of another size, so ask `GetPixelSize` again and
+  allocate a new buffer for `RenderInto`.
+- **SVG instead.** `SvgWriter` has none of these limits. A viewer can still be slow to open a very dense file.
+- **Partial output.** `TooManySteps` and `TooMuchScanlineWork` can stop a picture after some rows are written. The other
+  reasons come up before the first row. Discard the output in every case, because a later version can check at another time.
+- **Other failures.** An invalid argument, a canceled call, a calculation that overflows and a stream that fails throw
+  other exceptions. The sections above and the documentation of each method name them.
+- **Base type.** `RasterizationException` derives from `InvalidOperationException`, so a `catch` of that type still handles
+  it. Code that compares the exact type, such as `error.GetType() == typeof(InvalidOperationException)` or xUnit's
+  `Assert.Throws<InvalidOperationException>`, must name the new type.
+
 ## Scope and limits
 
 Fills support both winding rules. Strokes support caps, joins, miter limits and dashes. Rectangular clips follow
@@ -160,11 +233,11 @@ An odd dash pattern repeats after two passes. Their combined length must fit in 
 length overflows before scaling, rendering throws `OverflowException`.
 
 For each clip, the combined transform from the child picture to pixels must pass `Affine2D.TryInvert`. Even when
-each step has an inverse, their product can be too large or small to invert. Rendering then throws
-`InvalidOperationException`.
+each step has an inverse, their product can be too large or small to invert, which throws `RasterizationException`.
 
 The renderer limits preparation and band replay to 16 million steps. The scanline budget counts up to one billion
-edges, clips, scanlines and pixels in total. Exceeding a geometry or replay limit throws `InvalidOperationException`.
+edges, clips, scanlines and pixels in total. Exceeding a limit throws `RasterizationException`, and
+[its reason](#handle-a-picture-that-cannot-be-rendered) says which one.
 
 Run the [scatter benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Scatter.cs)
 from the repository root with `dotnet run --file drawing/benchmarks/Scatter.cs -c Release --`.

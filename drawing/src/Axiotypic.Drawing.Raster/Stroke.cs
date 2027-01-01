@@ -6,6 +6,10 @@ namespace Axiotypic.Drawing.Raster;
 /// <summary>Expands a stroke in path coordinates, before any shear or nonuniform scale.</summary>
 internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit limit)
 {
+    private const int MaximumVertices = 500_000;
+    private const int MaximumFanEdges = 65_536;
+    private const int MaximumDashBoundaries = 1_000_000;
+
     private readonly List<Vertex> _vertices = [];
     private readonly double _radius = pen.Width / 2;
     // A short segment can still be visible after a large or nonuniform scale.
@@ -27,9 +31,10 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         limit.Step();
         if ((end - _vertices[^1].Point).Length > _sliver)
         {
-            if (Count >= 500_000)
+            if (Count >= MaximumVertices)
             {
-                throw new InvalidOperationException("A stroke has more than 500,000 vertices in one contour.");
+                throw new RasterizationException(
+                    RasterizationFailureReason.TooManyVertices, MaximumVertices, "A stroke has more than 500,000 vertices in one contour.");
             }
 
             _vertices.Add(new(end, corner));
@@ -184,9 +189,10 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
     private void Fan(PointD center, VectorD start, VectorD end, double angle)
     {
         var steps = Math.Ceiling(angle / _angle);
-        if (!(steps <= 65_536))
+        if (!(steps <= MaximumFanEdges))
         {
-            throw new InvalidOperationException("A rounded corner needs too many edges.");
+            throw new RasterizationException(
+                RasterizationFailureReason.PenTooWide, MaximumFanEdges, "A rounded corner needs too many edges.");
         }
 
         var last = center + start;
@@ -209,7 +215,8 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         var cycle = pen.DashCycle;
         if (!double.IsFinite(cycle))
         {
-            throw new InvalidOperationException("The dash cycle is too long.");
+            throw new RasterizationException(
+                RasterizationFailureReason.DashPatternTooLong, null, "The dash cycle is too long.");
         }
 
         var boundaries = 0;
@@ -246,7 +253,8 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
                 var next = AddDistance(done, left);
                 if (left > 0 && next <= done)
                 {
-                    throw new InvalidOperationException("The dash is too short to advance along the path.");
+                    throw new RasterizationException(
+                        RasterizationFailureReason.DashesTooShort, null, "The dash is too short to advance along the path.");
                 }
 
                 var boundary = next <= length;
@@ -383,9 +391,10 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         void Advance(bool backward = false)
         {
             limit.Step();
-            if (++boundaries > 1_000_000)
+            if (++boundaries > MaximumDashBoundaries)
             {
-                throw new InvalidOperationException("A contour has more than one million dash boundaries.");
+                throw new RasterizationException(
+                    RasterizationFailureReason.DashesTooShort, MaximumDashBoundaries, "A contour has more than one million dash boundaries.");
             }
 
             // An odd pattern swaps dashes and gaps on each pass.

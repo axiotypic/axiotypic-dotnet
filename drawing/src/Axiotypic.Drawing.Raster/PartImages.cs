@@ -85,10 +85,11 @@ internal sealed class PartImages
 
     private static void CheckDepth(int depth)
     {
-        // The rasterizer has the same limit. Without one, deep nesting could use up the stack.
-        if (depth > 256)
+        // Finding the parts also goes down level by level, so it needs the same limit as the rasterizer.
+        if (depth > RenderPlan.MaximumDepth)
         {
-            throw new InvalidOperationException("A named part is inside more than 256 nested pictures.");
+            throw new RasterizationException(
+                RasterizationFailureReason.NestingTooDeep, RenderPlan.MaximumDepth, "A named part is inside more than 256 nested pictures.");
         }
     }
 

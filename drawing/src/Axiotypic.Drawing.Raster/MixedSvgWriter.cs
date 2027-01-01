@@ -49,8 +49,8 @@ public static class MixedSvgWriter
     /// or closed. Nothing is written.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite, or it makes an image too large.</exception>
-    /// <exception cref="InvalidOperationException">
-    /// A part exceeds a geometry or replay limit, or a named part is inside more than 256 nested pictures.
+    /// <exception cref="RasterizationException">
+    /// A part exceeds a limit or has geometry that cannot be drawn, or a named part is inside more than 256 nested pictures.
     /// </exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>

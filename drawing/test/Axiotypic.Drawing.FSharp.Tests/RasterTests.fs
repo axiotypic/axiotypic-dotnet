@@ -58,3 +58,52 @@ let ``A named part becomes an image between the vectors around it`` () =
     let file = System.Xml.Linq.XElement.Load svg
     let names = [ for element in file.Elements() -> element.Name.LocalName ]
     Assert.Equal<string list>([ "title"; "path"; "image"; "path" ], names)
+
+// The example in the README.
+let private encodePng (picture: Picture) scale =
+    let encode scale =
+        use output = new MemoryStream()
+        PngWriter.Write(picture, output, scale)
+        output.ToArray()
+
+    try
+        encode scale
+    with :? RasterizationException as error when
+        scale > 1.
+        && (error.Reason = RasterizationFailureReason.TooMuchScanlineWork
+            || error.Reason = RasterizationFailureReason.TooManySteps) ->
+        encode 1.
+
+[<Fact>]
+let ``A failure is told apart by its reason`` () =
+    let page = PictureBuilder(SizeD(16384., 16.))
+    let symbol = PathBuilder()
+    symbol.MoveTo(PointD(0., 0.))
+
+    for i in 0..99_999 do
+        symbol.LineTo(PointD(1., 1000. + float (i % 2)))
+
+    // At scale 1 the page needs one band. At scale 2 it needs two, which is too much work.
+    page.DrawSymbols(symbol.Build(), Array.zeroCreate<PointD> 6000, Colors.Black)
+    let crowded = page.Build()
+
+    let error = Assert.Throws<RasterizationException>(fun () -> PngWriter.Write(crowded, Stream.Null, 2.))
+
+    Assert.Equal(RasterizationFailureReason.TooMuchScanlineWork, error.Reason)
+    Assert.Equal(Nullable 1_000_000_000L, error.Limit)
+    Assert.NotEmpty(encodePng crowded 2.)
+
+[<Fact>]
+let ``A reason that a lower scale cannot help is not tried again`` () =
+    let inside = PictureBuilder(SizeD(4., 4.))
+    inside.FillRectangle(RectD(0., 0., 1., 1.), Colors.Black)
+    let mutable picture = inside.Build()
+
+    for _ in 1..257 do
+        let page = PictureBuilder(SizeD(4., 4.))
+        page.DrawPicture(picture, Affine2D.Identity)
+        picture <- page.Build()
+
+    let error = Assert.Throws<RasterizationException>(fun () -> encodePng picture 2. |> ignore)
+
+    Assert.Equal(RasterizationFailureReason.NestingTooDeep, error.Reason)

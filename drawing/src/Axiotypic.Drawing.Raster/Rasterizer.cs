@@ -30,7 +30,7 @@ public static class Rasterizer
     /// <param name="cancellationToken">Stops preparation and rendering.</param>
     /// <exception cref="ArgumentNullException">The picture is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite or the page is empty or too large.</exception>
-    /// <exception cref="InvalidOperationException">The picture exceeds a geometry or replay limit.</exception>
+    /// <exception cref="RasterizationException">The picture exceeds a limit or has geometry that cannot be drawn.</exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     public static RasterBitmap Render(
@@ -67,7 +67,7 @@ public static class Rasterizer
     /// <exception cref="ArgumentNullException">The picture is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale, size or stride is invalid.</exception>
     /// <exception cref="ArgumentException">The destination is too short.</exception>
-    /// <exception cref="InvalidOperationException">The picture exceeds a geometry or replay limit.</exception>
+    /// <exception cref="RasterizationException">The picture exceeds a limit or has geometry that cannot be drawn.</exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     public static void RenderInto(

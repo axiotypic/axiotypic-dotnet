@@ -18,7 +18,7 @@ public static class PngWriter
     /// The stream is not writable, for example because it is read-only or closed. Nothing is written.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale or scaled dimensions are invalid.</exception>
-    /// <exception cref="InvalidOperationException">The picture exceeds a geometry or replay limit.</exception>
+    /// <exception cref="RasterizationException">The picture exceeds a limit or has geometry that cannot be drawn.</exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     /// <exception cref="IOException">
