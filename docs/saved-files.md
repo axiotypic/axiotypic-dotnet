@@ -1890,9 +1890,10 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | `population` | From version 3. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
 | `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. It is the text `"unknown"` if the plan cannot say which numbers the method draws. |
 
-- **The reader accepts all four versions.** Version 1 has no methods. The writer uses version 2 for a plan without a
-  reference population. Version 3 adds one required field, `population`. The writer uses version 4 only if a method has
-  `code`. At least one method must then have it, and `population` is optional.
+- **The reader accepts all four versions.** If any method has `code`, the writer uses version 4. Otherwise it uses
+  version 3 for a plan with a `population` and version 2 for a plan without one. Version 1 has no methods, and the
+  writer no longer uses it. Version 3 must have a `population`. In version 4 at least one method must have `code`, and
+  the `population` is optional.
 - **A plan names code and does not hold it.** The reader checks that all three texts of `code` are there, and it opens
   nothing. It refuses a `source` that is a web address with a user name or a password.
 - **The population fixes the quantity across studies.** Each cell has a `profile` in the plan's input units, a

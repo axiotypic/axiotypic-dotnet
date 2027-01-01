@@ -205,5 +205,5 @@ Both print this output.
 - **Anyone who reads the plan can read these texts.** A public report has the whole plan. Do not name a private place,
   and leave passwords out. `Create` refuses a web address with a user name or a password in it, and finds no other
   secret.
-- **`WaldLogit` and `BayesianLogit` refuse a method with code of its own.** They would run their own code, and the
-  record would name another.
+- **`WaldLogit`, `BayesianLogit` and `StudyPrecision` refuse a method with code of its own.** They would run their own
+  code, and the record would name another.
