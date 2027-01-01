@@ -235,6 +235,9 @@ internal static partial class PanelPainter
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
 
+    /// <summary>Gets the pen for the faint line at each tick.</summary>
+    internal static Pen GridPen(PlotTheme theme) => new(Ink(theme) with { A = GridAlpha }, AxisWidth);
+
     /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
     internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
@@ -381,7 +384,7 @@ internal static partial class PanelPainter
 
         // Without the clip, half the width of a line at a limit would be in the margin.
         var lines = new PictureBuilder(size);
-        lines.DrawPath(path.Build(), new(Ink(theme) with { A = GridAlpha }, AxisWidth));
+        lines.DrawPath(path.Build(), GridPen(theme));
         builder.DrawPicture(lines.Build(), Affine2D.Identity, area);
     }
 
