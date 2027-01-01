@@ -77,12 +77,30 @@ public class ReadOnlyValueCollection<T>
         ArgumentNullException.ThrowIfNull(items);
         _items = ownership switch
         {
-            CollectionOwnership.Copy => [.. items],
+            CollectionOwnership.Copy => CopyItems(items),
             CollectionOwnership.Transfer => items,
             _ => throw new ArgumentOutOfRangeException(nameof(ownership), ownership, null),
         };
     }
 #pragma warning restore CA1002
+
+    private static List<T> CopyItems(List<T> items)
+    {
+        if (items.GetType() == typeof(List<T>))
+        {
+            return [.. items];
+        }
+
+        // The List<T> constructor passes its new array to CopyTo. A subclass could keep that array and change the copy.
+        // It can also enumerate different items.
+        List<T> copy = [];
+        foreach (var item in (IEnumerable<T>)items)
+        {
+            copy.Add(item);
+        }
+
+        return copy;
+    }
 
     /// <inheritdoc/>
     public int Count => _items.Count;

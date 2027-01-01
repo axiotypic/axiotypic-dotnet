@@ -100,6 +100,45 @@ public class ReadOnlyValueCollectionTests
     private sealed class BackedCollection(List<int> items, CollectionOwnership ownership) : ReadOnlyValueCollection<int>(items, ownership);
 
     [Fact]
+    public void BackingStoreCtor_CopiesASubclassWithoutGivingItTheNewArray()
+    {
+        var items = new ArrayKeepingList { 1, 2 };
+        var copy = new BackedCollection(items, CollectionOwnership.Copy);
+
+        // The cast reaches the CopyTo that the subclass replaces, so the test cannot pass because nothing calls it.
+        var destination = new int[2];
+        ((ICollection<int>)items).CopyTo(destination, 0);
+        Assert.Same(destination, Assert.Single(items.Destinations));
+
+        Assert.Equal([1, 2], copy);
+    }
+
+    [Fact]
+    public void BackingStoreCtor_CopiesTheItemsThatASubclassEnumerates()
+    {
+        Assert.Equal([7], new BackedCollection(new ProjectedList { 1, 2 }, CollectionOwnership.Copy));
+    }
+
+    private sealed class ArrayKeepingList : List<int>, ICollection<int>
+    {
+        public List<int[]> Destinations { get; } = [];
+
+        void ICollection<int>.CopyTo(int[] array, int arrayIndex)
+        {
+            Destinations.Add(array);
+            CopyTo(array, arrayIndex);
+        }
+    }
+
+    private sealed class ProjectedList : List<int>, IEnumerable<int>
+    {
+        IEnumerator<int> IEnumerable<int>.GetEnumerator()
+        {
+            yield return 7;
+        }
+    }
+
+    [Fact]
     public void Equal_returns_true_identical_value_collections()
     {
         var c1 = new ReadOnlyValueCollection<int>(Enumerable.Range(0, 20));
