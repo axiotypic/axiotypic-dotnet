@@ -48,6 +48,7 @@ public sealed class TextMulticlassClassificationPipeline<TModel> where TModel : 
         _ = MulticlassTargets.EncodeTraining(Classes, targets);
         var (words, weighter, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
         var model = _classifier.Fit(features, targets, run, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         Validation.CheckClasses(Classes, model.Classes);
         return new FittedTextMulticlassClassificationPipeline<TModel>(words, weighter, scaler, model);
     }
