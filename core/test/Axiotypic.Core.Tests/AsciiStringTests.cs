@@ -549,5 +549,6 @@ public class AsciiStringTests
 
         Assert.True(text.AsSpan().Overlaps(text.Slice(2, 3).AsSpan(), out var offset));
         Assert.Equal(2, offset);
+        Assert.True(text.Slice(2, 0).AsMemory().Equals(text.AsMemory().Slice(2, 0)));
     }
 }
