@@ -2328,8 +2328,8 @@ Console.WriteLine($"{errors.FalsePositives} false alarms, {errors.FalseNegatives
 // 6 false alarms, 1 miss, cost 10
 
 var final = Validation.SelectThreshold(plans, messages, urgent, folds, search);
-string[] newMessages = ["my parcel is broken", "thanks"];
-double[] alarmChances = final.PredictProbabilities(newMessages); // about 0.804 and 0.162
+string[] newMessages = ["my parcel is late", "thanks"];
+double[] alarmChances = final.PredictProbabilities(newMessages); // about 0.341 and 0.162
 double[] alarms = final.PredictLabels(newMessages); // 1 and 0
 ```
 
@@ -2356,8 +2356,8 @@ printfn $"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, co
 // 6 false alarms, 1 miss, cost 10
 
 let final = Validation.SelectThreshold(plans, messages, urgent, folds, search)
-let newMessages = [ "my parcel is broken"; "thanks" ]
-let alarmChances = final.PredictProbabilities newMessages // about 0.804 and 0.162
+let newMessages = [ "my parcel is late"; "thanks" ]
+let alarmChances = final.PredictProbabilities newMessages // about 0.341 and 0.162
 let alarms = final.PredictLabels newMessages // 1 and 0
 ```
 
@@ -2381,7 +2381,8 @@ using (var file = File.Create("alarms.pipeline"))
 
 using var savedAlarms = File.OpenRead("alarms.pipeline");
 var loadedAlarms = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedAlarms);
-double[] laterAlarms = loadedAlarms.PredictLabels(["my parcel is late", "thanks"]); // 1 and 0
+double[] laterChances = loadedAlarms.PredictProbabilities(newMessages); // the same probabilities
+double[] laterAlarms = loadedAlarms.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2397,7 +2398,8 @@ let loadAlarms path =
 
 saveAlarms final "alarms.pipeline"
 let loadedAlarms = loadAlarms "alarms.pipeline"
-let laterAlarms = loadedAlarms.PredictLabels [ "my parcel is late"; "thanks" ] // 1 and 0
+let laterChances = loadedAlarms.PredictProbabilities newMessages // the same probabilities
+let laterAlarms = loadedAlarms.PredictLabels newMessages // 1 and 0
 ```
 
 `final.ProbabilityModel.Save` also works, but [that file](#save-a-classifier-for-documents) holds the plan's threshold of

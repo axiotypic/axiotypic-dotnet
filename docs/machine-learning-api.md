@@ -1185,9 +1185,9 @@ as `NaN` and cannot win. The search fails if a plan has no defined score. A scor
 rows even if it is undefined in one fold. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the
 decisions without changing any fit. `FitOnly` and `FitAndScore` also weight the refit.
 
-For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new
-rows. Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on
-those rows and applies the chosen rule to the outer test rows.
+For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new rows.
+Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on those rows and
+applies the chosen rule to the outer test rows. The features in `next` are for new rows, which have no labels yet.
 
 In C#,
 
@@ -1196,8 +1196,8 @@ var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 4
 var plan = Classifiers.Logistic(0.3);
 var report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold(5), _ => Splits.KFold(3), search);
 var selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3), search);
-double[] probabilities = selected.PredictProbabilities(x);
-double[] decisions = selected.PredictLabels(x);
+double[] probabilities = selected.PredictProbabilities(next);
+double[] decisions = selected.PredictLabels(next);
 ```
 
 In F#,
@@ -1211,13 +1211,16 @@ let inner _ = Splits.KFold(3, shuffle = false) :> ValidationSplit
 let outer = Splits.KFold(5, shuffle = false)
 let report = Validation.EvaluateThreshold(plan, x, y, outer, inner, search)
 let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = false), search)
-let probabilities = selected.PredictProbabilities x
-let decisions = selected.PredictLabels x
+let next = column [| 1.5; 3.5 |]
+let probabilities = selected.PredictProbabilities next // about 0.151 and 0.296
+let decisions = selected.PredictLabels next // 0 and 1
 ```
 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
 `NaN` for rows used only for training. `report.Selections[i].LabelRule` gives the rule for outer fold `i`.
 `report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
+In the F# example it is 6, which estimates the cost on ten new rows. The labels that `selected` gives for `x` cost only
+4, because the same rows trained the classifier and chose its threshold.
 
 The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
 and scores in `selected.Scores[i].Thresholds.Points`. Call `selected.PredictProbabilities`, `selected.PredictLabels`

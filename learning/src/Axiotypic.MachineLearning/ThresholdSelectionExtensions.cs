@@ -14,6 +14,10 @@ public static class ThresholdSelectionExtensions
     /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
     /// <param name="selection">Refitted classifier together with the rule chosen during validation.</param>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
+    /// <returns>One probability per row in input order. The array is new, so the caller can change it.</returns>
+    /// <exception cref="ArgumentNullException">The selection or feature matrix is null.</exception>
+    /// <exception cref="ArgumentException">The features have the wrong shape, or a value is not valid.</exception>
+    /// <exception cref="OverflowException">A calculation left the range of a double, so a result is not a number.</exception>
     public static double[] PredictProbabilities<TModel>(this ThresholdSelection<TModel> selection, Tensor<double> features)
         where TModel : IBinaryClassificationModel
     {
@@ -30,6 +34,10 @@ public static class ThresholdSelectionExtensions
     /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
     /// <param name="selection">Refitted classifier together with the rule chosen during validation.</param>
     /// <param name="features">One row per observation, with the same columns in the same order as in training.</param>
+    /// <returns>One label per row in input order. The array is new, so the caller can change it.</returns>
+    /// <exception cref="ArgumentNullException">The selection or feature matrix is null.</exception>
+    /// <exception cref="ArgumentException">The features have the wrong shape, or a value is not valid.</exception>
+    /// <exception cref="OverflowException">A calculation left the range of a double, so a result is not a number.</exception>
     public static double[] PredictLabels<TModel>(this ThresholdSelection<TModel> selection, Tensor<double> features)
         where TModel : IBinaryClassificationModel
     {
@@ -44,6 +52,11 @@ public static class ThresholdSelectionExtensions
     /// <param name="selection">Refitted classifier together with the rule chosen during validation.</param>
     /// <param name="features">One row per observation, with the training columns in their original order. Unstored
     /// entries are zero.</param>
+    /// <returns>One probability per row in input order. The array is new, so the caller can change it.</returns>
+    /// <exception cref="ArgumentNullException">The selection or feature matrix is null.</exception>
+    /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a value
+    /// is not finite.</exception>
+    /// <exception cref="OverflowException">A scaled value is outside the finite double range.</exception>
     public static double[] PredictProbabilities<TModel>(this ThresholdSelection<TModel> selection,
         SparseMatrix<double> features)
         where TModel : ISparseBinaryClassificationModel
@@ -60,6 +73,11 @@ public static class ThresholdSelectionExtensions
     /// <param name="selection">Refitted classifier together with the rule chosen during validation.</param>
     /// <param name="features">One row per observation, with the training columns in their original order. Unstored
     /// entries are zero.</param>
+    /// <returns>One label per row in input order. The array is new, so the caller can change it.</returns>
+    /// <exception cref="ArgumentNullException">The selection or feature matrix is null.</exception>
+    /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a value
+    /// is not finite.</exception>
+    /// <exception cref="OverflowException">A scaled value is outside the finite double range.</exception>
     public static double[] PredictLabels<TModel>(this ThresholdSelection<TModel> selection, SparseMatrix<double> features)
         where TModel : ISparseBinaryClassificationModel
     {
