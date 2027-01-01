@@ -152,6 +152,7 @@ Axiotypic.Statistics.ItemResponse.ItemGroupChecks.this[int index].get -> Axiotyp
 Axiotypic.Statistics.ItemResponse.ItemGroupChecks.this[string! item].get -> Axiotypic.Statistics.ItemResponse.ItemGroupCheck!
 Axiotypic.Statistics.ItemResponse.ItemGroupChecks.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Statistics.ItemResponse.ItemGroupChecks.ToDataFrame() -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.UnresolvedLinks.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.ItemResponse.UnresolvedItem!>!
 Axiotypic.Statistics.ItemResponse.ItemModel
 Axiotypic.Statistics.ItemResponse.ItemModel.Rasch = 0 -> Axiotypic.Statistics.ItemResponse.ItemModel
 Axiotypic.Statistics.ItemResponse.ItemModel.TwoParameter = 1 -> Axiotypic.Statistics.ItemResponse.ItemModel

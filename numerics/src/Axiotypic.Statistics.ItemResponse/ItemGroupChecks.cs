@@ -15,14 +15,17 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
 {
     private readonly ItemModel _model;
     private readonly ImmutableArray<ItemGroupCheck> _checks;
+    private readonly ImmutableArray<UnresolvedItem> _unresolvedLinks;
     private readonly Lazy<Dictionary<string, ItemGroupCheck>> _byName;
 
-    internal ItemGroupChecks(ItemModel model, string firstGroup, string secondGroup, ImmutableArray<ItemGroupCheck> checks)
+    internal ItemGroupChecks(ItemModel model, string firstGroup, string secondGroup, ImmutableArray<ItemGroupCheck> checks,
+        ImmutableArray<UnresolvedItem> unresolvedLinks)
     {
         _model = model;
         FirstGroup = firstGroup;
         SecondGroup = secondGroup;
         _checks = checks;
+        _unresolvedLinks = unresolvedLinks;
         _byName = new(() => _checks.ToDictionary(check => check.Name, StringComparer.Ordinal));
         TestedCount = checks.Count(check => !double.IsNaN(check.PValue));
     }
@@ -42,6 +45,13 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
     /// give about five such values by chance.
     /// </remarks>
     public int TestedCount { get; }
+
+    /// <summary>Gets the links that the caller named and that the check could not use.</summary>
+    /// <remarks>
+    /// If every other item has values of its own in each group, the answers can be too few to place a link. The check then leaves
+    /// out the answers to it, and only the other links say how far apart the groups are.
+    /// </remarks>
+    public IReadOnlyList<UnresolvedItem> UnresolvedLinks => _unresolvedLinks;
 
     /// <summary>Gets the check at a place in the list.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There is no item at that place.</exception>
@@ -117,6 +127,8 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
         {
             notes.Add("A blank means that the answers cannot tell.");
         }
+
+        notes.AddRange(_unresolvedLinks.Select(link => options.Text($"The check could not use the link {link.ToString()}.")));
 
         List<ContentColumn<ItemGroupCheck>> columns =
         [

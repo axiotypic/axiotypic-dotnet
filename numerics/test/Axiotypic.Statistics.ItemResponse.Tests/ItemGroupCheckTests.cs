@@ -99,19 +99,9 @@ public sealed class ItemGroupCheckTests
     {
         // The two groups differ in size, so this also changes which curve stays in place during a step of a fit.
         var answers = Simulate(seed: 101, second: [0.5, 0, 0, 0, 0, 0, 0, 0]);
-        var turned = new AnswerRows();
-        foreach (var person in Enumerable.Range(0, answers.Responses.People.Count).Reverse())
-        {
-            var (items, yes) = answers.Responses.GetAnswers(person);
-            for (var i = items.Length - 1; i >= 0; i--)
-            {
-                turned.Add(answers.Responses.People[person], answers.Responses.Items[items.Span[i]], yes.Span[i] ? 1 : 0);
-            }
-        }
-
         string[]? links = hasLinks ? ["word 1", "word 6"] : null;
         var checks = Check(answers, model, links);
-        var reversed = Check(answers with { Responses = turned.ToResponses() }, model, links);
+        var reversed = Check(PutSouthFirst(answers), model, links);
 
         Assert.Equal(("north", "south"), (checks.FirstGroup, checks.SecondGroup));
         Assert.Equal(("south", "north"), (reversed.FirstGroup, reversed.SecondGroup));
@@ -155,22 +145,8 @@ public sealed class ItemGroupCheckTests
     [Fact]
     public void AnItemThatRunsBackwardsInOneGroupHasNoDifferenceInDifficulty()
     {
-        // The south gave the opposite answer to item 4, as if someone had coded it the wrong way round.
-        var ordinary = Simulate(seed: 103);
-        var rows = new AnswerRows();
-        for (var person = 0; person < ordinary.Responses.People.Count; person++)
-        {
-            var (items, yes) = ordinary.Responses.GetAnswers(person);
-            var name = ordinary.Responses.People[person];
-            for (var i = 0; i < items.Length; i++)
-            {
-                var isTurned = items.Span[i] == 4 && ordinary.Groups[name] == "south";
-                rows.Add(name, ordinary.Responses.Items[items.Span[i]], yes.Span[i] != isTurned ? 1 : 0);
-            }
-        }
-
-        var responses = rows.ToResponses();
-        var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, ordinary.Groups, cancellationToken: Token).GetFitOrThrow();
+        var (responses, groups) = TurnItem4InSouth(Simulate(seed: 103));
+        var fit = ItemResponseModel.Fit(responses, ItemModel.TwoParameter, groups, cancellationToken: Token).GetFitOrThrow();
         foreach (var check in new[] { Check(null), Check(["word 0", "word 2", "word 3", "word 6"]) })
         {
             Assert.InRange(check.PValue, 0, 1e-12);
@@ -184,7 +160,25 @@ public sealed class ItemGroupCheckTests
         Assert.Equal(double.NaN, Check(["word 0", "word 2"]).PValue);
 
         ItemGroupCheck Check(string[]? links) =>
-            fit.CheckGroups(responses, ordinary.Groups, links, cancellationToken: Token)["word 4"];
+            fit.CheckGroups(responses, groups, links, cancellationToken: Token)["word 4"];
+    }
+
+    [Theory]
+    [InlineData(10, "word 1", "word 6", true)]
+    [InlineData(93, "word 0", "word 2", false)]
+    public void TheOrderOfTheGroupsDoesNotMatterForAnItemThatRunsBackwards(ulong seed, string link, string otherLink, bool hasPValue)
+    {
+        // If the two parts of item 4 become one item, the likelihood has more than one peak. A fit from the values of the north can
+        // end at another peak than a fit from the values of the south. With seed 10 both fits settle, on different peaks. With seed
+        // 93 only one settles, and the other gets to a higher likelihood before it fails. So there is no best fit to compare with.
+        var answers = TurnItem4InSouth(Simulate(seed));
+
+        var checks = Check(answers, ItemModel.TwoParameter, [link, otherLink]);
+        var reversed = Check(PutSouthFirst(answers), ItemModel.TwoParameter, [link, otherLink]);
+
+        Assert.Equal("south", reversed.FirstGroup);
+        Assert.Equal(hasPValue, !double.IsNaN(checks["word 4"].PValue));
+        Assert.All(checks, check => Assert.Equal(Math.Log(check.PValue), Math.Log(reversed[check.Name].PValue), 1e-5));
     }
 
     [Theory]
@@ -250,6 +244,37 @@ public sealed class ItemGroupCheckTests
     }
 
     [Fact]
+    public void ALinkThatTheFitCannotPlaceIsReported()
+    {
+        // If every other item has values of its own in each group, these few people leave the discrimination of item 2 without a limit.
+        var answers = GroupedAnswers.Simulate(ItemFitTests.MakeBank(Items), 50, [("north", 65, -0.4, 0.9), ("south", 81, 0.3, 0.9)],
+            (_, _, _) => true);
+        var without = new AnswerRows().Add(answers.Responses, (_, item) => answers.Responses.Items[item] != "word 2").ToResponses();
+
+        var checks = Check(answers, ItemModel.TwoParameter, ["word 2", "word 3", "word 6"]);
+        var expected = Check(answers with { Responses = without }, ItemModel.TwoParameter, ["word 3", "word 6"]);
+
+        var link = Assert.Single(checks.UnresolvedLinks);
+        Assert.Equal(("word 2", UnresolvedReason.UnlimitedDiscrimination, 146), (link.Name, link.Reason, link.AnswerCount));
+        Assert.Contains("The check could not use the link word 2: the discrimination has no limit.", checks.ToString(), StringComparison.Ordinal);
+        Assert.Empty(expected.UnresolvedLinks);
+        Assert.Contains(checks, check => check.PValue > 0);
+        Assert.All(checks, check => Assert.Equal(expected[check.Name].PValue, check.PValue, 1e-6));
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch, 46337)]
+    [InlineData(ItemModel.TwoParameter, 23169)]
+    public void ACheckCannotHaveMoreItemsThanAFitCanHold(ItemModel model, int most)
+    {
+        // The factor of the second derivatives is one array with a row and a column for each value. An array has at most
+        // 2,147,483,591 elements, so there are at most 46,340 rows. The second group takes two, and Rasch items share one.
+        ItemGroupTest.EnsureCanHold(model, most);
+
+        Assert.Throws<ArgumentException>(() => ItemGroupTest.EnsureCanHold(model, most + 1));
+    }
+
+    [Fact]
     public void ATableShowsTheSmallestPValuesFirst()
     {
         var answers = Simulate(seed: 107, second: [0, 0, 0, 0, 0, 1, 0, 0]);
@@ -299,6 +324,9 @@ public sealed class ItemGroupCheckTests
         Assert.Throws<ArgumentNullException>("groups", () => fit.CheckGroups(responses, null!, cancellationToken: Token));
         Assert.Throws<ArgumentException>("linkingItems", () => fit.CheckGroups(responses, groups, [], cancellationToken: Token));
         Assert.Throws<ArgumentException>("linkingItems", () => fit.CheckGroups(responses, groups, ["word 1", "Item 1"], cancellationToken: Token));
+        Assert.Throws<ArgumentException>("linkingItems", () => fit.CheckGroups(responses, groups, [null!], cancellationToken: Token));
+        Assert.Throws<ArgumentException>("linkingItems",
+            () => fit.CheckGroups(responses, groups, [null!, "Item 1", "word 1"], cancellationToken: Token));
         Assert.Throws<ArgumentException>("responses", () => fit.CheckGroups(responses, turned, cancellationToken: Token));
         Assert.Throws<ArgumentOutOfRangeException>("maxDegreeOfParallelism",
             () => fit.CheckGroups(responses, groups, maxDegreeOfParallelism: 0, cancellationToken: Token));
@@ -326,6 +354,34 @@ public sealed class ItemGroupCheckTests
             bank.Items.Select((item, place) => item.Difficulty + (second?[place] ?? 0)));
         return GroupedAnswers.Simulate([bank, south], seed, [.. s_groups.Select(group => group with { People = times * group.People })],
             keep ?? ((_, _, _) => true));
+    }
+
+    /// <summary>Gives the south the opposite answer to item 4, as if someone had coded it the wrong way round.</summary>
+    private static GroupedAnswers TurnItem4InSouth(GroupedAnswers answers) => answers with
+    {
+        Responses = Rewrite(answers, people => people, (person, item, yes) => yes != (item == 4 && answers.Groups[person] == "south")),
+    };
+
+    private static GroupedAnswers PutSouthFirst(GroupedAnswers answers) => answers with
+    {
+        Responses = Rewrite(answers, people => people.Reverse(), (_, _, yes) => yes),
+    };
+
+    private static ItemResponses Rewrite(GroupedAnswers answers, Func<IEnumerable<int>, IEnumerable<int>> order,
+        Func<string, int, bool, bool> change)
+    {
+        var rows = new AnswerRows();
+        foreach (var person in order(Enumerable.Range(0, answers.Responses.People.Count)))
+        {
+            var (items, yes) = answers.Responses.GetAnswers(person);
+            var name = answers.Responses.People[person];
+            foreach (var i in order(Enumerable.Range(0, items.Length)))
+            {
+                rows.Add(name, answers.Responses.Items[items.Span[i]], change(name, items.Span[i], yes.Span[i]) ? 1 : 0);
+            }
+        }
+
+        return rows.ToResponses();
     }
 
     private static ItemGroupChecks Check(GroupedAnswers answers, ItemModel model, string[]? links = null, int threads = 1) =>

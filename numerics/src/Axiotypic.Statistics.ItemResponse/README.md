@@ -564,10 +564,14 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 ```
 
 - **Wrong links make the check blame the wrong item.** Nothing in the answers says which items to trust. If half of the
-  items are harder for one group, the other half are easier for the other group, and both descriptions fit equally well.
+  items are harder for one group, the other half can seem easier for that same group, and both descriptions fit equally
+  well.
   So choose the links by what you know about them, before you look at the result. The check does not test the links.
 - **A few good links are better than many doubtful ones,** but each good link makes the differences more exact. With only
   one, the whole result rests on that item.
+- **The check can fail to use a link.** With few people, the answers sometimes cannot place a link once every other item
+  has values of its own in each group. Then the other links do all the work. `UnresolvedLinks` and a note under the table
+  say which link it was and why.
 - **The difference in difficulty is in units of ability.** The standard deviation of ability over everyone is 1. The
   error says how far the estimate is from the truth, typically.
 - **The chance of a yes is easier to read.** It is the average difference for the people who answered the item. At equal

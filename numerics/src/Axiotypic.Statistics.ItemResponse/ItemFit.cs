@@ -254,7 +254,8 @@ public sealed class ItemFit : IContentSource
     /// Only the other items can say how far apart the groups are. By default the check of an item takes all the others to work in
     /// the same way in both groups. If several of them do not, the groups seem to be in the wrong place, and the check can blame
     /// good items. Then name the items that you trust in <paramref name="linkingItems"/>. Every other item gets values of its
-    /// own in each group, and the trusted ones are not checked.
+    /// own in each group, and the trusted ones are not checked. <see cref="ItemGroupChecks.UnresolvedLinks"/> lists the ones that
+    /// the check could not use.
     /// </para>
     /// <para>
     /// A difference does not show that an item is unfair. Someone has to read the item to decide that.
@@ -278,7 +279,8 @@ public sealed class ItemFit : IContentSource
     /// <exception cref="InvalidOperationException">The fit does not have two groups.</exception>
     /// <exception cref="ArgumentException">
     /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
-    /// Or the list of linking items is empty, or has a name that is not in <see cref="Items"/>.
+    /// Or the list of linking items is empty, or has a name that is null or not in <see cref="Items"/>. Or the fit with values of
+    /// their own for each group has more items than a fit can hold, which can happen with more than 11,000 items.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
@@ -293,22 +295,26 @@ public sealed class ItemFit : IContentSource
                 $"This check compares two groups, and the fit has {_groups.Length}. Pass the group of each person to the fit."));
         }
 
-        var links = linkingItems?.ToHashSet(StringComparer.Ordinal);
-        if (links is { Count: 0 })
+        string[]? names = linkingItems is null ? null : [.. linkingItems];
+        if (names is [])
         {
             throw new ArgumentException(
                 "Name at least one linking item, or pass null to use all the other items for each check.", nameof(linkingItems));
         }
 
-        if (links?.Except(_items.Select(item => item.Name), StringComparer.Ordinal).FirstOrDefault() is { } unknown)
+        var known = _items.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var name in names ?? [])
         {
-            throw new ArgumentException($"The fit has no item {MessageText.Describe(unknown)}.", nameof(linkingItems));
+            if (name is null || !known.Contains(name))
+            {
+                throw new ArgumentException(name is null ? "The name of a linking item is null."
+                    : $"The fit has no item {MessageText.Describe(name)}.", nameof(linkingItems));
+            }
         }
 
         var answers = FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken);
-        bool[]? isLink = links is null ? null : [.. answers.Names.Select(links.Contains)];
-        return new ItemGroupChecks(Model, _groups[0].Name, _groups[1].Name,
-            ItemGroupTest.Run(this, answers, isLink, maxDegreeOfParallelism, cancellationToken));
+        bool[]? isLink = names is null ? null : [.. answers.Names.Select(names.ToHashSet(StringComparer.Ordinal).Contains)];
+        return ItemGroupTest.Run(this, answers, isLink, maxDegreeOfParallelism, cancellationToken);
     }
 
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>

@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Collections.Immutable;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -29,6 +28,7 @@ internal sealed class ItemGroupTest
     private readonly FitData _parts;
     private readonly int _workers;
     private readonly CancellationToken _cancellationToken;
+    private readonly List<UnresolvedItem> _unresolvedLinks = [];
 
     private ItemGroupTest(ItemFit fit, FittedAnswers answers, int workers, CancellationToken cancellationToken)
     {
@@ -51,14 +51,16 @@ internal sealed class ItemGroupTest
     /// <param name="workers">The most threads at once, or −1 for no limit.</param>
     /// <param name="cancellationToken">Stops the test.</param>
     /// <returns>A check for each item that is not a link, in the order of <see cref="ItemFit.Items"/>.</returns>
-    internal static ImmutableArray<ItemGroupCheck> Run(ItemFit fit, FittedAnswers answers, bool[]? isLink, int workers,
+    /// <exception cref="ArgumentException">A fit would have too many items.</exception>
+    internal static ItemGroupChecks Run(ItemFit fit, FittedAnswers answers, bool[]? isLink, int workers,
         CancellationToken cancellationToken)
     {
         var test = new ItemGroupTest(fit, answers, workers, cancellationToken);
         int[] tested = [.. Enumerable.Range(0, answers.Data.ItemCount).Where(item => isLink is null || !isLink[item])];
         var evidence = isLink is null ? test.SplitEach(tested) : test.JoinEach(tested, isLink);
-        return [.. tested.Zip(evidence).OrderBy(pair => answers.Places[pair.First])
-            .Select(pair => test.Describe(pair.First, pair.Second))];
+        return new ItemGroupChecks(fit.Model, fit.Groups[0].Name, fit.Groups[1].Name,
+            [.. tested.Zip(evidence).OrderBy(pair => answers.Places[pair.First]).Select(pair => test.Describe(pair.First, pair.Second))],
+            [.. test._unresolvedLinks]);
     }
 
     /// <summary>Compares the fit with a fit in which one item is split, for each item.</summary>
@@ -66,6 +68,7 @@ internal sealed class ItemGroupTest
     {
         var count = _data.ItemCount;
         var values = _answers.Values;
+        EnsureCanHold(_fit.Model, count + 1);
         return RunEach(tested, item =>
         {
             if (!HasEnough(item) || !HasEnough(count + item))
@@ -76,7 +79,7 @@ internal sealed class ItemGroupTest
             int[][] places = [[.. Enumerable.Range(0, count)], [.. Enumerable.Range(0, count)]];
             places[1][item] = count;
             var start = new ItemValues([.. values.Slopes, values.Slopes[item]], [.. values.Intercepts, values.Intercepts[item]]);
-            return Fit(places, start, _answers.Curves, workers: 1) is { } split && IsSettled(split)
+            return Fit(places, start, _answers.Curves, workers: 1) is (var split, HasResult: true) && IsSettled(split)
                 ? Compare(split, item, count, _fit.LogLikelihood)
                 : null;
         });
@@ -95,12 +98,33 @@ internal sealed class ItemGroupTest
         return RunEach(tested, item =>
         {
             var (first, second) = (places[0][item], places[1][item]);
-            return first >= 0 && second >= 0 &&
-                Fit(Replace(places, second, first), split.Values.Without(second), split.Curves, workers: 1) is { } joined &&
-                IsSettled(joined)
-                ? Compare(split, first, second, joined.LogLikelihood)
+            return first >= 0 && second >= 0 && Join(split, places, first, second) is { } joined
+                ? Compare(split, first, second, joined)
                 : null;
         });
+    }
+
+    /// <summary>Fits two parts of an item as one.</summary>
+    /// <remarks>
+    /// The likelihood can have several peaks if the parts differ a lot, such as when an item runs backwards in one group. So try
+    /// the values of each part as a start. This also gives the same result whichever group comes first. If a start that fails got
+    /// further than one that settles, the settled one is not the best fit, and it would make the p-value too small.
+    /// </remarks>
+    /// <returns>The logarithm of the likelihood, or null if the best fit has no result.</returns>
+    private double? Join(ItemFitter split, int[][] places, int first, int second)
+    {
+        var joined = Replace(places, second, first);
+        var (best, isSettled) = (double.NegativeInfinity, false);
+        foreach (var part in new[] { first, second })
+        {
+            var start = split.Values.Copy(part, first).Without(second);
+            if (Fit(joined, start, split.Curves, workers: 1) is var (fitter, hasResult) && fitter.LogLikelihood > best)
+            {
+                (best, isSettled) = (fitter.LogLikelihood, hasResult && IsSettled(fitter));
+            }
+        }
+
+        return isSettled ? best : null;
     }
 
     /// <summary>Fits the links together with a part for each group of every other item.</summary>
@@ -115,16 +139,24 @@ internal sealed class ItemGroupTest
             places[1][item] = isLink[item] ? places[0][item] : HasEnough(isLink.Length + item) ? Add(item) : -1;
         }
 
+        EnsureCanHold(_fit.Model, slopes.Count);
         var start = new ItemValues([.. slopes], [.. intercepts]);
-        while (Fit(places, start, _answers.Curves, _workers) is { } fitter)
+        while (Fit(places, start, _answers.Curves, _workers) is (var fitter, HasResult: true))
         {
             if (IsSettled(fitter))
             {
                 return (fitter, places);
             }
 
-            start = fitter.Values.Without(fitter.ItemToSetAside);
-            places = Replace(places, fitter.ItemToSetAside, -1);
+            var aside = fitter.ItemToSetAside;
+            if (Array.IndexOf(places[0], aside) is >= 0 and var item && isLink[item])
+            {
+                _unresolvedLinks.Add(new UnresolvedItem(_answers.Names[item], fitter.Reason,
+                    _data.GetAnswerCount(item), _data.YesCounts[item]));
+            }
+
+            start = fitter.Values.Without(aside);
+            places = Replace(places, aside, -1);
         }
 
         return null;
@@ -158,7 +190,21 @@ internal sealed class ItemGroupTest
         return Math.Min(yes, _parts.GetAnswerCount(part) - yes) >= ItemFitSettings.Default.FewestAnswers;
     }
 
-    private ItemFitter? Fit(int[][] places, ItemValues start, AbilityCurves curves, int workers)
+    /// <summary>Throws if a fit would have more items than it can hold.</summary>
+    internal static void EnsureCanHold(ItemModel model, int items)
+    {
+        var most = ItemResponseModel.GetMostItems(model, freeCurves: 1);
+        if (items > most)
+        {
+            throw new ArgumentException(FormattableString.Invariant(
+                $"The check would fit {items} items, because an item counts twice if it has values of its own in each group. ") +
+                FormattableString.Invariant($"This model can be fitted to at most {most}."));
+        }
+    }
+
+    /// <summary>Fits the answers under other items.</summary>
+    /// <returns>The fit, and whether it has a result. It is null if the answers leave too few items or do not link the groups.</returns>
+    private (ItemFitter Fitter, bool HasResult)? Fit(int[][] places, ItemValues start, AbilityCurves curves, int workers)
     {
         var data = _data.Rearrange(places, start.Count);
 
@@ -169,7 +215,7 @@ internal sealed class ItemGroupTest
         }
 
         var fitter = new ItemFitter(data, _fit.Model, start, curves, ItemFitSettings.Default, workers, _cancellationToken);
-        return fitter.Run() is null ? fitter : null;
+        return (fitter, fitter.Run() is null);
     }
 
     /// <summary>
