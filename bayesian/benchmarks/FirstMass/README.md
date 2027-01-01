@@ -36,7 +36,7 @@ acceptance of 0.9. These are the defaults of the library.
 ## Rules
 
 A comment on the issue fixed the models, seeds, measures and rules before the main run. The change goes in only if all
-of these hold. The limits apply to the estimates, and not to their intervals.
+of these hold. The limits apply to the estimates, and not to their intervals. An undefined estimate meets no limit.
 
 1. The warm-up gradients of the three models with about 5,000 parameters fall to at most 0.8 times as many, as a
    geometric mean over the three.
@@ -53,7 +53,8 @@ Three exceptions:
 
 - **`growth-5000` counts only for rules 1, 2 and 6.** One pair takes about two hours of processor time, even with 100
   draws. Two pairs are too few to judge the draws.
-- **The targets with `(0.8)` count only for rules 6 to 8.**
+- **The targets with `(0.8)` count only for rules 6 to 8, and rules 7 and 8 use no other runs.** The report also gives
+  the accuracy of these targets with the default target acceptance of 0.9. No rule uses it.
 - **The centered funnel does not count for rules 7 and 8.** Its fits miss the answer with either start.
 
 ## Run it
@@ -68,4 +69,5 @@ dotnet run --file Run.cs -c Release -- report again.csv
 ```
 
 To run a part, name the models, the first seed and the last seed, as in `run again.csv poisson,radon 1 5`. The report then
-gives the tables, but no decision.
+gives the tables, but no decision. The same holds for a run that stopped. Its tables leave out a fit whose partner is
+missing.

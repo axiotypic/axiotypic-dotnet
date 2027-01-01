@@ -53,8 +53,9 @@ if (args is ["run", var output, .. var rest] && rest.Length is 0 or 1 or 3)
         .Where(task => !done.Contains((task.Item.Name, task.Arm, task.Seed))).ToArray();
     var gate = new Lock();
 
-    // Each fit runs on one thread, so the results do not depend on the number of processors.
-    Parallel.ForEach(Partitioner.Create(tasks, loadBalance: true), new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, task =>
+    // Each fit runs on one thread, so the results do not depend on the number of processors. Fits differ in length, so each
+    // thread takes one at a time.
+    Parallel.ForEach(Partitioner.Create(tasks, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, task =>
     {
         var clock = Stopwatch.GetTimestamp();
         var row = Fit.Run(task.Item, task.Arm, task.Seed);

@@ -22,21 +22,21 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
     private const double LostAccuracy = 0.01;
     private const double LargestDistance = 5;
 
-    private readonly string[] _cases = [.. Case.Names.Where(name => rows.Any(row => row.Case == name))];
-
     internal void Write(TextWriter output)
     {
+        string[] cases = [.. Case.Names.Where(name => Pairs(name).Length > 0)];
         output.WriteLine("| Model | Pairs | Share of warm-up gradients in the first 100 iterations, equal masses | Warm-up gradients, ratio | ESS per gradient, ratio | Passed, equal masses | Passed, mass from the gradient | Lost | Gained |");
         output.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
-        foreach (var name in _cases.Where(Case.JudgesCost))
+        foreach (var name in cases.Where(Case.JudgesCost))
         {
             var pairs = Pairs(name);
             output.WriteLine(Line($"| `{name}` | {pairs.Length} | {100.0 * pairs.Sum(pair => pair.Equal.Early) / pairs.Sum(pair => pair.Equal.Warmup):F0}% | {Show(Ratio(pairs, row => row.Warmup))} | {Show(Ratio(pairs, row => row.Yield))} | {pairs.Count(pair => pair.Equal.Passed)} | {pairs.Count(pair => pair.Gradient.Passed)} | {pairs.Count(Lost)} | {pairs.Count(Gained)} |"));
         }
 
-        output.WriteLine("\n| Model with the settings of its own study | Pairs | Inaccurate fits, equal masses | Inaccurate fits, mass from the gradient | Largest distance, equal masses | Largest distance, mass from the gradient |");
+        // The rule uses only the runs with the settings of the targets' own study. The others show the accuracy with the defaults.
+        output.WriteLine("\n| Target with a known answer | Pairs | Inaccurate fits, equal masses | Inaccurate fits, mass from the gradient | Largest distance, equal masses | Largest distance, mass from the gradient |");
         output.WriteLine("| --- | ---: | ---: | ---: | ---: | ---: |");
-        foreach (var name in _cases.Where(name => !Case.JudgesCost(name)))
+        foreach (var name in cases.Where(name => plan(name).Known.Length > 0))
         {
             var pairs = Pairs(name);
             output.WriteLine(Line($"| `{name}` | {pairs.Length} | {pairs.Count(pair => Inaccurate(pair.Equal))} | {pairs.Count(pair => Inaccurate(pair.Gradient))} | {Distance(name, Fit.Equal):F1} | {Distance(name, Fit.Gradient):F1} |"));
@@ -44,7 +44,7 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
 
         output.WriteLine("\n| Model | Masses | Failed fits by kind of check | Steps per draw | Divergences in warm-up, for each fit | Smallest inverse mass at the start |");
         output.WriteLine("| --- | --- | --- | ---: | ---: | ---: |");
-        foreach (var name in _cases)
+        foreach (var name in cases)
         {
             foreach (var arm in new[] { Fit.Equal, Fit.Gradient })
             {
@@ -87,7 +87,7 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
         string[] sampled = [.. judged.Where(Case.JudgesDraws)];
         var yields = sampled.ToDictionary(name => name, name => Ratio(Pairs(name), row => row.Yield).Mean);
         var largest = Math.Exp(judged.Where(Case.IsLargest).Average(name => Math.Log(costs[name])));
-        var (dearest, lowest) = (judged.MaxBy(name => costs[name])!, sampled.MinBy(name => yields[name])!);
+        var (dearest, lowest) = (judged.MaxBy(name => double.IsNaN(costs[name]) ? double.PositiveInfinity : costs[name])!, sampled.MinBy(name => yields[name])!);
 
         // A model whose fits never pass cannot show a loss, and would only make the change in the share look smaller. The small
         // models have most of the seeds, so the large ones also have a test of their own.
@@ -101,7 +101,7 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
         // No fit of the centered funnel passes its own study with either start, so it cannot lose a pass.
         string[] accurate = [.. known.Where(name => !name.StartsWith("centered", StringComparison.Ordinal))];
         var errors = accurate.Max(name => Pairs(name).Average(pair => (Inaccurate(pair.Gradient) ? 1.0 : 0) - (Inaccurate(pair.Equal) ? 1 : 0)));
-        var distance = accurate.Max(name => Distance(name, Fit.Gradient));
+        var distance = accurate.Select(name => Distance(name, Fit.Gradient)).Aggregate(Math.Max);
         return
         [
             new("Warm-up gradients with about 5,000 parameters, mean over the three models", Line($"{largest:F3}"), Line($"At most {LargeCost}"), largest <= LargeCost),
@@ -110,8 +110,8 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
             new("Large models: pairs that lost a pass and pairs that gained one", Line($"{lost} and {gained} (chance {chance:F3})"), Line($"Chance at least {LeastChance}"), chance >= LeastChance),
             new("ESS per gradient after warm-up, the model with the lowest ratio", Line($"{yields[lowest]:F3} (`{lowest}`)"), Line($"At least {LeastYield}"), yields.Values.All(value => value >= LeastYield)),
             new("Fits that stopped with an error", $"{broken.Sum(pair => pair.Gradient)}, against {broken.Sum(pair => pair.Equal)}", "No more than with equal masses", broken.Sum(pair => pair.Gradient) <= broken.Sum(pair => pair.Equal)),
-            new("Rise in the share of inaccurate fits of a target with a known answer", Line($"{100 * errors:F1} points"), Line($"At most {100 * LostAccuracy:F0} point"), errors <= LostAccuracy),
-            new("Largest distance from a known answer over all fits, in standard errors", Line($"{distance:F1}"), Line($"At most {LargestDistance}"), distance <= LargestDistance),
+            new("Rise in the share of inaccurate fits of a target with a known answer, in the `(0.8)` runs", Line($"{100 * errors:F1} points"), Line($"At most {100 * LostAccuracy:F0} point"), errors <= LostAccuracy),
+            new("Largest distance from a known answer over all fits, in standard errors, in the `(0.8)` runs", Line($"{distance:F1}"), Line($"At most {LargestDistance}"), distance <= LargestDistance),
         ];
     }
 
@@ -125,14 +125,15 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
     private static bool Inaccurate(Row row) => Broken(row) || row.Inaccurate.Length > 0;
 
     // The distance of the mean over all fits of one arm from the known answer, for the quantity that is furthest away. The spread
-    // between the fits gives the standard error, so a fit that misjudges its own error does no harm.
+    // between the fits gives the standard error, so a fit that misjudges its own error does no harm. Math.Max keeps a NaN, which
+    // meets no limit. Enumerable.Max would ignore it.
     private double Distance(string name, string arm)
     {
         var fits = Of(name, arm).Where(row => !Broken(row)).ToArray();
-        return plan(name).Known.SelectMany((quantity, i) => new[]
+        return fits.Length == 0 ? double.NaN : plan(name).Known.SelectMany((quantity, i) => new[]
         {
             Away(2 * i, quantity.Mean, quantity.MeanError), Away((2 * i) + 1, quantity.MeanSquare, quantity.MeanSquareError),
-        }).Max();
+        }).Aggregate(Math.Max);
 
         double Away(int i, double expected, double error)
         {
@@ -142,14 +143,15 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
     }
 
     // Both arms of a pair have the same start and random numbers, so compare them seed by seed. The interval is a 95% t interval
-    // for the mean logarithm of the ratio. A pair with a fit that stopped has no ratio.
+    // for the mean logarithm of the ratio. A pair with a fit that stopped has no ratio. A model with an
+    // undefined ratio gets NaN, which meets no limit.
     private static (double Mean, double Low, double High) Ratio((Row Equal, Row Gradient)[] pairs, Func<Row, double> measure)
     {
         double[] logs = [.. pairs.Where(pair => !Broken(pair.Equal) && !Broken(pair.Gradient)).Select(pair => Math.Log(measure(pair.Gradient) / measure(pair.Equal)))];
-        var mean = logs.Average();
+        var mean = logs.DefaultIfEmpty(double.NaN).Average();
         if (!double.IsFinite(mean))
         {
-            throw new InvalidOperationException($"A fit of '{pairs[0].Equal.Case}' has no usable measure.");
+            return (double.NaN, double.NaN, double.NaN);
         }
 
         if (logs.Length < 2)
@@ -167,16 +169,17 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
         return Math.Sqrt(values.Sum(value => (value - mean) * (value - mean)) / (values.Length - 1));
     }
 
-    private (Row Equal, Row Gradient)[] Pairs(string name)
-    {
-        var (equal, gradient) = (Of(name, Fit.Equal), Of(name, Fit.Gradient));
-        return equal.Select(row => row.Seed).SequenceEqual(gradient.Select(row => row.Seed)) ? [.. equal.Zip(gradient)]
-            : throw new InvalidOperationException($"The two arms of '{name}' do not have the same seeds.");
-    }
+    // A run that stopped can leave a fit without its partner. The tables leave that fit out, and Decide refuses the file.
+    private (Row Equal, Row Gradient)[] Pairs(string name) =>
+    [
+        .. rows.Where(row => row.Case == name && row.Arm == Fit.Equal).OrderBy(row => row.Seed)
+            .Join(rows.Where(row => row.Case == name && row.Arm == Fit.Gradient), row => row.Seed, row => row.Seed, (equal, gradient) => (equal, gradient)),
+    ];
 
-    private Row[] Of(string name, string arm) => [.. rows.Where(row => row.Case == name && row.Arm == arm).OrderBy(row => row.Seed)];
+    private Row[] Of(string name, string arm) => [.. Pairs(name).Select(pair => arm == Fit.Equal ? pair.Equal : pair.Gradient)];
 
-    private static double Mean(Row[] fits, Func<Row, double> measure) => fits.Where(row => !Broken(row)).Average(measure);
+    private static double Mean(Row[] fits, Func<Row, double> measure) =>
+        fits.Where(row => !Broken(row)).Select(measure).DefaultIfEmpty(double.NaN).Average();
     private static string Show((double Mean, double Low, double High) ratio) => Line($"{ratio.Mean:F2} ({ratio.Low:F2} to {ratio.High:F2})");
     private static string Line(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
@@ -204,11 +207,23 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
             && Fails(6, row => row is { Case: "rotated (0.8)", Seed: <= 2 } ? row with { Inaccurate = "M" } : row)
             && Meets(row => row.Case == "centered (0.8)" ? row with { Inaccurate = "T" } : row)
             && Fails(7, row => row.Case == "radon (0.8)" ? row with { Averages = [row.Averages[0] + 0.1, row.Averages[1]] } : row)
-            && new Report(study[1..], Plan).Decide() is null && new Report([.. study, study[0]], Plan).Decide() is null;
+            && Fails(1, row => row.Case == "poisson" ? row with { Failed = "X" } : row)
+            && Fails(4, row => row is { Case: "poisson", Seed: 1 } ? row with { Bulk = double.NaN } : row)
+            && Fails(7, row => row.Case == "rotated (0.8)" ? row with { Failed = "X" } : row)
+            && new Report([.. study, study[0]], Plan).Decide() is null
+            && Refuses(study[1..]) && Refuses([.. study[1..].Select(row => row.Arm == Fit.Gradient ? row with { Failed = "X" } : row)]);
 
         bool Meets(Func<Row, Row> change) => Decision(change).All(part => part.Met);
         bool Fails(int part, Func<Row, Row> change) => !Decision(change)[part].Met;
         Part[] Decision(Func<Row, Row> change) => new Report([.. study.Select(row => row.Arm == Fit.Equal ? row : change(row))], Plan).Decide()!;
+
+        // The tables must still appear for a file that gives no decision.
+        static bool Refuses(Row[] stopped)
+        {
+            using var text = new StringWriter();
+            new Report(stopped, Plan).Write(text);
+            return text.ToString().Contains("No decision", StringComparison.Ordinal);
+        }
 
         static Row Made(string name, string arm, int seed) => new(name, arm, (ulong)seed, 500, 1_000, 1_000, 0, 500, 500, 1, 1, 0, 0, 1, 1, 1, "", "",
             Case.JudgesCost(name) ? [] : [0.1 * (((seed % 2) * 2) - 1), 1 + (0.1 * (((seed % 2) * 2) - 1))]);
