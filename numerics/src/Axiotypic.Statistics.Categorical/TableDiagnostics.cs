@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
@@ -75,15 +77,17 @@ public sealed class TableDiagnostics
         if (Check(cell) is { } reason)
             return Decline(reason);
 
+        // The inverse information is B Bᵀ. Form x B first because a change of score units
+        // can make the variance in B Bᵀ overflow or round to zero.
         var row = _fit.Basis.Design.CellToRow[cell];
-        var change = new double[_fit.Rank];
+        var root = _fit.Poisson.State.Factor;
+        var direction = new double[_fit.Rank];
+        new CoefficientFactor(_fit.Poisson.Coefficients, root).GetRow(_fit.Columns.RowSpan(row), direction);
         var factor = (_fit.FittedCounts[cell] - Spec.Table.Counts[cell]) / (1 - Series[cell].Leverage);
-        var covariance = _fit.Poisson.Covariance;
+        PinnedPrimitives.Multiply(direction, factor, direction);
+        var change = new double[_fit.Rank];
         for (var j = 0; j < change.Length; j++)
-        {
-            for (var k = 0; k < change.Length; k++)
-                change[j] += covariance[j, k] * _fit.Columns[row, k] * factor;
-        }
+            change[j] = PinnedPrimitives.Dot(root.Span.Slice(j * _fit.Rank, _fit.Rank), direction);
 
         return Changes(change, true, 0, cell, null);
     }
@@ -162,20 +166,44 @@ public sealed class TableDiagnostics
         ChiSquaredTestResult? test = null;
         if (indicator)
         {
-            var statistic = _fit.Deviance - fit.Deviance;
-            if (statistic < -1e-10 * Math.Max(1, _fit.Deviance))
+            if (IndicatorStatistic(fit, token) is not double statistic)
                 return Decline("The indicator fit failed the likelihood check.");
-            statistic = Math.Max(0, statistic);
             test = new ChiSquaredTestResult
             {
                 Statistic = statistic,
                 DegreesOfFreedom = 1,
                 PValue = new ChiSquaredDistribution(1).UpperProbability(statistic),
-                SmallestExpectedCount = _fit.Poisson.FittedValues.ToArray().Min()
+                SmallestExpectedCount = TensorPrimitives.Min(_fit.Poisson.FittedValues)
             };
         }
 
         return Changes(changes, false, indicator ? fit.Coefficients[_fit.Rank] : 0, cell, test);
+    }
+
+    private double? IndicatorStatistic(PoissonFit refit, CancellationToken token)
+    {
+        // Subtraction loses at most one bit here and avoids rounding the refitted counts again.
+        var difference = _fit.Deviance - refit.Deviance;
+        if (refit.Deviance <= _fit.Deviance / 2)
+            return difference;
+
+        // A poorly fitted profile can make both deviances large and nearly equal. The change
+        // in log means is in the indicator design, so its product with the refit residuals sums
+        // to zero. We can replace the observed counts in the log likelihood ratio by the
+        // refitted means and sum nonnegative contributions instead.
+        var statistic = 0.0;
+        var original = _fit.Poisson;
+        for (var row = 0; row < refit.ObservationCount; row++)
+        {
+            token.ThrowIfCancellationRequested();
+            var mean = original.FittedValues[row];
+            statistic += 2 * CountRow.UnitDeviance(refit.FittedValues[row], 1, mean, Math.Log(mean));
+        }
+
+        // As in LikelihoodRatioTest, allow for rounding in both sets of log means.
+        var allowance = 1e-12 * Math.Max(1, _fit.Deviance) + CountRow.GetDevianceRounding(original.Rows)
+            + CountRow.GetDevianceRounding(refit.Rows);
+        return Math.Abs(difference - statistic) <= allowance ? statistic : null;
     }
 
     private CellChange Changes(double[] change, bool linear, double indicator, int cell, ChiSquaredTestResult? test)

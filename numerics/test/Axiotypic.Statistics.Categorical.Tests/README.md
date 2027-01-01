@@ -146,7 +146,24 @@ and Wald statistics, and 10⁻⁹ in chi-squared cutoffs. The rounded C25 refere
 | C21 | Multiply P(M) P(D) P(W given M) P(T given M,D) directly from counts by bit position. Compare the joint deviance with the sum on 1 + 2 + 4 df. |
 | C22, C23 | In [SelectionTests](SelectionTests.cs), the AB diagonal has 18 in each cell and the other cells have 2. The main effects give 10 throughout. The signed AB contrast has variance 4/18 + 4/2. Only AB is needed. |
 | C24 | Put 80 in opposite corners and 5 elsewhere. A single pair fits 42.5 at the corners and their two neighbors in the omitted direction. A cutoff between this deviance and independence leaves three minimal models. For the edge search each pair except SA has a factor of four on agreement. Removing SA makes RO the only chord. |
-| C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². For a second table, deleting 101 leaves three 100s, so the predicted count is 100. Allow 0.01 for the first-order count approximation and 0.0001 for coefficients. |
+| C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². The 72 leverages sum to 27. |
+
+For C25, treat each level of O as a table with four RS rows and six A columns. Let r and c be the row and column
+totals for a cell with count k in a stratum of size n. Independence gives a mean m = rc/n and leverage
+h = (r + c − m)/n. Fixing the grand total reduces the fitted count variance from mh by m²/2385. Check leverage
+and Cook distance to 10⁻¹⁰ and residuals and variance to 10⁻⁹. For Cook distance, sum the squared one-step changes
+divided by their respective fitted counts and divide by 27.
+
+Group the other rows together and the other columns together. The indicator fits the four totals k, r − k,
+c − k and n − r − c + k. Compare its likelihood ratio statistic with the deviance for independence in this
+two by two table. Deletion predicts (r − k)(c − k)/(n − r − c + k) from the other three totals. Allow 10⁻⁸ for
+the statistic and refitted counts. On a separate table, deleting 101 leaves three 100s. The predicted count is 100.
+Allow 0.01 for the first-order count approximation and 0.0001 for coefficients.
+
+Two smaller checks isolate rounding errors. Give each pair in (10, 10, 9, 11) its own mean. Deleting 11 lowers
+the second mean by one, whatever the score units. Allow 10⁻⁹ for the changes and 10⁻¹⁰ on the log scale. For two
+counts one either side of ten million, the indicator statistic is 2 × 10⁻⁷ to within 10⁻²⁰ by the log series.
+Allow 10⁻¹² for rounding the fitted means even when a second profile adds over 800 million to both deviances.
 
 For C23 and C24, a second synthetic table has 72 cells. Given O, the counts factor into R, S and A weights.
 The relative deviations from uniformity at either extreme of O are 1/2, 1/4 and 2/3. At the middle they vanish.
@@ -681,7 +698,8 @@ two independent readings by key and have another reviewer check the measurements
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
-- C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
+- C25 needs the 72 original counts of Example 6.7.1 to compare leverages, indicator tests and deletions. Check why
+  the book reports 0.222 and 1.77 for the highlighted cell. The stated margins give 0.22382302 and 1.77818093.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C30 needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6. The test has the same degrees of
   freedom, with other counts. The model for the paired comparisons is separate work.

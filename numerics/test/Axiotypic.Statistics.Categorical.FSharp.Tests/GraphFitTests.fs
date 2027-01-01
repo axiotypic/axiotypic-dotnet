@@ -64,6 +64,26 @@ let ``hierarchical and graph searches leave the one associated pair`` () =
     Assert.False(Selection.Stepwise(family, SearchDirection.Backward, limited).Complete)
 
 [<Fact>]
+let ``an indicator preserves each site total and leaves the empty site in place`` () =
+    let site = TableAxis.Create("Site", [| 0; 1; 2 |])
+    let counts = [| 12L; 8L; 0L; 0L; 8L; 12L |]
+    let observed = CountTable.Create([| site; b |], counts)
+    let spec = LogLinearSpec.Create(observed, GeneratorSet.Maximal(Generator.Of(b)), SamplingPlan.FixedBy(site))
+    let fit = Assert.IsType<TableFitResult.Regular>(LogLinear.Fit(spec)).Fit
+    let cells = TableDiagnostics.From(fit)
+    // Each active mean is 10. Fixing its site total removes 10²/20 from its variance of 10 × 3/4.
+    Assert.Equal(sqrt 2.5, cells.Series[4].StandardError, 1e-9)
+    Assert.Equal("Empty fixed profile.", cells.Series[2].Ineligibility)
+    Assert.Equal("Deletion would change a fixed total.", cells.DeleteCell(4).Ineligibility)
+    Assert.Equal(6., cells.OneStep(4).FittedChanges[4], 1e-9)
+    let indicator = cells.CellOutlier(4)
+    Assert.Null(indicator.Ineligibility)
+    Assert.Equal(fit.Deviance, indicator.OutlierTest.Value.Statistic, 1e-9)
+
+    for i in 0..5 do
+        Assert.Equal(float counts[i], fit.FittedCounts[i] + indicator.FittedChanges[i], 1e-9)
+
+[<Fact>]
 let ``term tests accept fit controls and positional cancellation tokens`` () =
     let family = CandidateSet.Create(main, largest)
     let pairs = family.AllOfOrder(2)
