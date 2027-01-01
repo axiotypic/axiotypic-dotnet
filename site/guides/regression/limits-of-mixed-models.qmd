@@ -131,9 +131,10 @@ size, the solver then tries both signs of each column after the first, one colum
 It searches from this combination, and from those where one column after the first has the opposite sign. This adds two
 searches for each column, and four evaluations of the likelihood for each column after the first.
 
-The order of the rows does not change these points for the model. But it changes the rounding of the sums, and a few
-difficult models are so sensitive that the last digits decide where a search ends. So with four or more correlated
-columns, the order of the rows can still change the result of such a model, or decide whether there is a fit.
+The order of the rows does not change these points for the model. But it changes the rounding of the sums, and so does
+the order of the groups. A few difficult models are so sensitive that the last digits decide where a search ends. So
+with four or more correlated columns, either order can still change the result of such a model, or decide whether there
+is a fit.
 
 The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
 the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never

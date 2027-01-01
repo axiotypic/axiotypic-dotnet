@@ -46,10 +46,18 @@ internal sealed partial class MixedDesign
     private const int SpreadPoints = 100;
     private const int CorrelatedSpreadPoints = 20;
 
+    // Two signs of a column are equally good if their values differ by less than this, relative to the values. Another order of the
+    // rows changes the rounding, and that must not decide between them.
+    private const double TieTolerance = 1e-9;
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
         public required double[] Values { get; init; }
+
+        // The sign of the diagonal entry of R for that column. It changes with the sign of an orthonormal column. An original
+        // column has a positive one.
+        public required double Orientation { get; init; }
     }
 
     private readonly Entry[] _entries;
@@ -117,10 +125,11 @@ internal sealed partial class MixedDesign
                     values[i] = basis.Q is null ? block.Design[i, j] : basis.Q[j * n + i];
                 }
 
+                var orientation = basis.R is { } r && r[j * q + j] < 0 ? -1.0 : 1;
                 var first = block.Covariance == Covariance.Diagonal ? j : 0;
                 for (var k = first; k <= j; k++)
                 {
-                    entries.Add(new(block, j, k, slot + k) { Values = values });
+                    entries.Add(new(block, j, k, slot + k) { Values = values, Orientation = orientation });
                 }
 
                 for (var i = 0; i < n; i++)
@@ -281,7 +290,8 @@ internal sealed partial class MixedDesign
     // The point with the better sign for each column, and its value there. A lower value is better. If a column changes its sign, so do
     // its covariances. The order of the rows can do this to an orthonormal column. So try both signs of each column after the first in
     // turn, while the later ones have no covariances yet. Each column with covariances adds two evaluations. To try all combinations
-    // would double them.
+    // would double them. If both signs are equally good, decide by the directions of the original columns, because these do not depend
+    // on the order of the rows.
     internal (double[] Point, double Value) ChooseSigns(double[] point, Func<double[], double> evaluate)
     {
         double[] chosen = [.. point.Select((size, j) => Diagonal(j) == j ? size : 0)];
@@ -292,16 +302,18 @@ internal sealed partial class MixedDesign
             signs[0] = 1;
             for (var column = 1; column < order; column++)
             {
+                var usual = _entries[first].Orientation * _entries[first + Packed(column, 0)].Orientation;
                 if (point.AsSpan(first + Packed(column, 0), column).IndexOfAnyExcept(0) < 0)
                 {
-                    signs[column] = 1;
+                    signs[column] = usual;
                     continue;
                 }
 
-                var (same, opposite) = (WithColumn(column, 1), WithColumn(column, -1));
-                var (valueOfSame, valueOfOpposite) = (evaluate(same), evaluate(opposite));
-                (chosen, value, signs[column]) = valueOfSame <= valueOfOpposite || !double.IsFinite(valueOfOpposite)
-                    ? (same, valueOfSame, 1) : (opposite, valueOfOpposite, -1);
+                var (preferred, opposite) = (WithColumn(column, usual), WithColumn(column, -usual));
+                var (valueOfPreferred, valueOfOpposite) = (evaluate(preferred), evaluate(opposite));
+                var limit = valueOfOpposite + TieTolerance * (1 + Math.Abs(valueOfOpposite));
+                (chosen, value, signs[column]) = valueOfPreferred <= limit || !double.IsFinite(valueOfOpposite)
+                    ? (preferred, valueOfPreferred, usual) : (opposite, valueOfOpposite, -usual);
             }
 
             double[] WithColumn(int column, double sign)

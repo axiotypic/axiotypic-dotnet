@@ -384,6 +384,51 @@ public sealed class LikelihoodPeaksTests
         }
     }
 
+    [Fact]
+    public void TheCorrelatedPointsDoNotDependOnTheOrderOfTheRowsIfBothSignsAreEquallyGood()
+    {
+        // The predictors are balanced, so both signs of the first slope give the same likelihood.
+        static double[] Repeat(params double[] values) => [.. values, .. values, .. values, .. values];
+        var example = new Example(Maximum, [4, 0, 0, 0, 2, -2, -2, -2, -3, 5, 3, -1, -3, -3, -1, 3],
+            [Repeat(1, -1, 1, -1), Repeat(1, 1, -1, -1), Repeat(1, -1, -1, 1)],
+            new Term([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], new double[10]));
+        var (expected, ties) = Covariances(example);
+        Assert.InRange(ties, 1, int.MaxValue);
+        for (var i = 0; i < example.Y.Length; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                var covariances = Covariances(example.Swap(i, j)).Points;
+                Assert.Equal(expected.Length, covariances.Length);
+                for (var k = 0; k < expected.Length; k++)
+                {
+                    Assert.Equal(expected[k], covariances[k], (a, b) => Math.Abs(a - b) < 1e-6);
+                }
+            }
+        }
+
+        // The covariance of the original columns at each point, and the number of pairs of signs with the same likelihood.
+        static (double[][] Points, int Ties) Covariances(Example example)
+        {
+            var design = new MixedDesign(example.Specify(), orthonormal: true);
+            var values = new List<double>();
+            double[][] points = [.. design.Correlated(point =>
+            {
+                values.Add(-(example with { Terms = [example.Terms[0] with { Covariance = Covariance(point) }] }).Evaluate().LogLikelihood);
+                return values[^1];
+            }).Select(Covariance)];
+            return (points, values.Chunk(2).Count(pair => Math.Abs(pair[0] - pair[1]) < 1e-9));
+
+            double[] Covariance(double[] point)
+            {
+                var factor = design.RestoreFactors(point);
+                return [.. from row in Enumerable.Range(0, 4)
+                           from column in Enumerable.Range(0, row + 1)
+                           select Enumerable.Range(0, column + 1).Sum(k => factor[row * (row + 1) / 2 + k] * factor[column * (column + 1) / 2 + k])];
+            }
+        }
+    }
+
     // The row and column of each parameter of DesignOfFourAndTwoColumns. The factors of the two terms follow each other by rows.
     private static readonly (int Row, int Column)[] s_entries =
         [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2), (3, 3), (4, 4), (5, 4), (5, 5)];
@@ -450,6 +495,9 @@ public sealed class LikelihoodPeaksTests
     // a column. If all covariances are zero, the intercept and the slopes are independent.
     private sealed record Term(int[] Keys, double[] Covariance)
     {
+        // The order in which the keys first appear. A swap of rows keeps it, so only the rows change.
+        public int[] Levels { get; init; } = [.. Keys.Distinct()];
+
         public int Order => Covariance.Length switch { 1 => 1, 3 => 2, 6 => 3, _ => 4 };
     }
 
@@ -460,7 +508,7 @@ public sealed class LikelihoodPeaksTests
             return Terms.Select((term, j) => (term, j)).Aggregate(
                 new RegressionSpec(Design(Columns.Length), Response.Gaussian(Y), Link.Identity),
                 (spec, item) => spec.WithVarying(
-                    GroupIndex.Create(Series.Create(item.term.Keys, name: $"g{item.j}"), item.term.Keys.Distinct().ToArray()),
+                    GroupIndex.Create(Series.Create(item.term.Keys, name: $"g{item.j}"), item.term.Levels),
                     Design(item.term.Order - 1),
                     item.term.Covariance is [_, 0, _] or [_, 0, _, 0, 0, _] ? Covariance.Diagonal : Covariance.Unstructured));
 
