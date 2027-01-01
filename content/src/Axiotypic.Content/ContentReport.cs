@@ -13,6 +13,11 @@ namespace Axiotypic.Content;
 /// neither.
 /// </para>
 /// <para>
+/// <b>Paragraphs.</b> A live view of text shows each line as soon as it ends. Any other live writer keeps a paragraph until it ends,
+/// so call <see cref="ContentWriter.EndParagraph"/> on the section to show it. If the output of the live writer has a buffer, flush
+/// that output too.
+/// </para>
+/// <para>
 /// <b>The document.</b> Give the report to any writer, such as with <c>page.Write(report)</c> in the function that you pass to a
 /// <c>Save</c> method. You can save it several times, and add to it in between.
 /// </para>

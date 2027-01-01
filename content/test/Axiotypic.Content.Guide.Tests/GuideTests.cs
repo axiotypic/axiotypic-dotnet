@@ -77,6 +77,7 @@ public sealed class GuideTests
             Written(examples => examples.ShowAFigure(figure)).Replace(
                 Path.GetFullPath("figures/response-by-dose.html"), "/home/ann/figures/response-by-dose.html", StringComparison.Ordinal),
             Written(examples => report = examples.ShowAReport(trial, figure)),
+            Saved("progress.md", GuideExamples.ShowAParagraph),
             Saved("docs/report.md", () => GuideExamples.SaveAReport(report!)),
             Written(examples => examples.DescribeAType()),
             Written(examples => examples.WriteATable()),
