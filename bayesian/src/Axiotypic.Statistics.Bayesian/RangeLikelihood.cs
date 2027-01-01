@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>One term and its two input derivatives per continuous report.</summary>
@@ -230,9 +232,21 @@ internal sealed class RangeLikelihood(RealDistribution law, Interval[] rows, boo
             return NarrowNormal(a + (0.5 * width), width);
         }
 
-        // Reflect positive intervals before subtracting. Both CDFs would otherwise round to one in the right tail.
-        var high = NormalKernels.LogProbability(a > 0 ? -a : b);
-        var low = NormalKernels.LogProbability(a > 0 ? -b : a);
+        if (a >= 0 || b <= 0)
+        {
+            // Reflect the left tail. Factor exp(−near²/2) out of both tails and both endpoint densities.
+            // Subtracting logs of order near² to recover the slopes can lose every significant digit.
+            var (near, far) = a >= 0 ? (a, b) : (-b, -a);
+            var ratio = Math.Exp(-width * (near + (0.5 * width)));
+            var mass = NormalFunctions.ScaledTail(near) - (ratio * NormalFunctions.ScaledTail(far));
+            var denominator = NormalFunctions.SqrtTwoPi * mass;
+            var location = (1 - ratio) / denominator;
+            return (Math.Log(mass) - (0.5 * near * near), a >= 0 ? location : -location,
+                (near - (far * ratio)) / denominator);
+        }
+
+        var high = NormalKernels.LogProbability(b);
+        var low = NormalKernels.LogProbability(a);
         var log = high + BinomialKernels.LogOneMinusExp(low - high);
         var left = Math.Exp((-0.5 * a * a) - log - NormalDensityKernels.HalfLogTwoPi);
         var right = Math.Exp((-0.5 * b * b) - log - NormalDensityKernels.HalfLogTwoPi);
