@@ -5,6 +5,7 @@ using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -24,16 +25,16 @@ public sealed class SummaryTableTests
         foreach (var table in new[] { fit.Summary(0.9, Token), fit["x"].Summaries(new SummaryOptions(), Token), fit.Quantities.Summary(Token) })
         {
             var notes = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks)).Notes.Select(note => note.ToString());
-            Assert.Equal(hasNote, notes.Contains("With one chain, rhat compares only its two halves."));
+            Assert.Equal(hasNote, notes.Contains("With one chain, rank R-hat compares only its two halves."));
         }
     }
 
     // Both fits have the same parameter, so only a mark can show which R-hat compares the halves of one chain.
     [Theory]
-    [InlineData(1, 50, 2, 50, true, "* means one chain, so rhat compares only its two halves.")]
+    [InlineData(1, 50, 2, 50, true, "* means one chain, so rank R-hat compares only its two halves.")]
     [InlineData(1, 3, 2, 50, false, null)] // The only R-hat comes from two chains.
-    [InlineData(1, 50, 2, 3, false, "With one chain, rhat compares only its two halves.")]
-    [InlineData(1, 50, 1, 50, false, "With one chain, rhat compares only its two halves.")]
+    [InlineData(1, 50, 2, 3, false, "With one chain, rank R-hat compares only its two halves.")]
+    [InlineData(1, 50, 1, 50, false, "With one chain, rank R-hat compares only its two halves.")]
     [InlineData(2, 50, 2, 50, false, null)]
     public void ATableOfSeveralFitsMarksEachRHatFromOneChain(int chains, int draws, int otherChains, int otherDraws, bool hasMark, string? note)
     {
@@ -52,6 +53,64 @@ public sealed class SummaryTableTests
 
         Posterior Fit(int count, int length) =>
             model.Sample(new NutsOptions(3) { Chains = count, Warmup = 50, Draws = length }, cancellationToken: Token);
+    }
+
+    // All the half chains have mean zero, so the classic R-hat accepts these chains. Their spreads differ, so the rank R-hat does
+    // not. A report that showed one under the name of the other would change the decision. The reference comes from R's posterior.
+    [Fact]
+    public void EveryReportGivesTheSameRankRHatForChainsWithUnequalSpreads()
+    {
+        var reference = ChainCase.Load("scales");
+        var chains = reference.ReadChains();
+        var fit = Fit(chains);
+        var table = fit.Summary(Token);
+        var row = Assert.Single(table);
+        reference.AssertMatches(new RankDiagnostics(row.RankNormalizedRHat, row.BulkEffectiveSampleSize, row.TailEffectiveSampleSize));
+        Assert.Equal(Math.Sqrt(39.0 / 40), row.RHat, 12);
+        Assert.Equal(ChainDiagnostics.EffectiveSampleSize(chains), row.EffectiveSampleSize);
+
+        var frame = table.ToDataFrame();
+        Assert.Equal(row.RankNormalizedRHat, Number("rankNormalizedRHat"));
+        Assert.Equal(row.RHat, Number("rHat"));
+        Assert.Equal(row.EffectiveSampleSize, Number("effectiveSampleSize"));
+        Assert.Equal(row.BulkEffectiveSampleSize, Number("bulkEffectiveSampleSize"));
+        Assert.Equal(row.TailEffectiveSampleSize, Number("tailEffectiveSampleSize"));
+
+        var block = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks));
+        var printed = block.Columns.Zip(block.Rows[0]).ToDictionary(cell => cell.First.Text.ToString(), cell => cell.Second.ToString());
+        Assert.Equal("1.871", printed["rank R-hat"]);
+        Assert.Equal(row.BulkEffectiveSampleSize.ToString("F0", CultureInfo.InvariantCulture), printed["ess bulk"]);
+        Assert.Equal(row.TailEffectiveSampleSize.ToString("F0", CultureInfo.InvariantCulture), printed["ess tail"]);
+
+        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0));
+        var finding = Assert.Single(check.Findings);
+        Assert.Equal(SamplingDiagnostic.RankNormalizedRHat, finding.Diagnostic);
+        Assert.Equal(row.RankNormalizedRHat, finding.Value);
+        Assert.True(row.RHat <= finding.Limit);
+        Assert.StartsWith("x  rank R-hat 1.871 (maximum 1.01). ", finding.ToString(), StringComparison.Ordinal);
+
+        double Number(string column) => ((Series<double>)frame[column]!)[0];
+
+        // The energies alternate, so that the check has nothing to report about them.
+        static Posterior Fit(double[][] chains)
+        {
+            var draws = chains[0].Length;
+            var variable = new VariableDraws(chains.Length, draws, "x", 1, null, null, derived: false);
+            var records = new ReadOnlyMemory<NutsDrawDiagnostics>[chains.Length];
+            for (var chain = 0; chain < chains.Length; chain++)
+            {
+                for (var draw = 0; draw < draws; draw++)
+                {
+                    variable.Store(chain, draw, [chains[chain][draw]], ParameterTransform.Identity);
+                }
+
+                records[chain] = Enumerable.Range(0, draws)
+                    .Select(draw => new NutsDrawDiagnostics(-1, draw % 2, NutsTermination.Turning, 1, 1, 0.9, 0)).ToArray();
+            }
+
+            var options = new NutsOptions(1) { Draws = draws, Chains = chains.Length };
+            return new Posterior(new SavedDraws(options.Seed, [variable], [], 0, Sampler: new SamplerDiagnostics(options, records)));
+        }
     }
 
     [Fact]
@@ -237,7 +296,7 @@ public sealed class SummaryTableTests
         {
             var block = Block(options);
             Assert.Equal("95% central interval", block.Title!.ToString());
-            Assert.Equal(["name", "mean", "sd", "2.5%", "97.5%", "mcse", "ess bulk", "ess tail", "rhat"],
+            Assert.Equal(["name", "mean", "sd", "2.5%", "97.5%", "mcse", "ess bulk", "ess tail", "rank R-hat"],
                 block.Columns.Select(column => column.Text.ToString()));
             Assert.Equal(expected, block.Rows.Select(row => row.Select(cell => cell.ToString()).ToArray()));
             Assert.Equal("- means unavailable.", Assert.Single(block.Notes).ToString());

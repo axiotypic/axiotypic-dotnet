@@ -310,12 +310,22 @@ update. It prints a dash for each unavailable statistic.
 
 - `mean` and `sd` describe the draws. `mcse` estimates the Monte Carlo standard error of the mean. For example, an
   error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
-- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
+- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rank R-hat` is the rank-normalized
   R-hat. With one chain it compares only the two halves of that chain, and a note below the table says so. If other rows
   come from a fit with several chains, a `*` marks each value from one chain. See
   [convergence and sampling precision](Convergence.md).
 - A note below a table of central intervals names the [quantile method](#compare-intervals-from-different-operations).
   If only some of the rows come from weighted draws, it gives their numbers.
+
+To read the printed R-hat in code, use the property `RankNormalizedRHat` or the column `rankNormalizedRHat` of
+`ToDataFrame()`. `CheckSampling()` tests the same number and also calls it rank R-hat. The property `RHat` and the column
+`rHat` hold a different statistic, the classic split R-hat on the original scale. It can miss chains with the same mean
+but different spreads. In [one such example](Convergence.md#inspect-one-quantity), the classic value is 0.987 and the
+rank-normalized one is 1.871. Only the second is above the limit of 1.01.
+
+Up to version 0.27, the heading of the last column was `rhat`, and the notes about one chain used that word too. The number
+has not changed. If your code reads the printed text, look for `rank R-hat`. The heading is wider and now contains a space.
+To avoid depending on the text, read the rows or the data frame.
 
 The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
 an array, call `ToArray()` in C# or `Seq.toArray` in F#.

@@ -74,13 +74,13 @@ Divergences: 0
 
 89% central interval
 
-name      mean       sd     5.5%   94.5%    mcse  ess bulk  ess tail   rhat
--------  -----  -------  -------  ------  ------  --------  --------  -----
-a        0.487   0.3019  0.01657  0.9706  0.0066      2086      1922  1.001
-bl        0.86     1.98   -2.293   4.089   0.051      1539      1694  1.001
-br        1.27    1.977   -1.912   4.408    0.05      1546      1713  1.001
-sigma    0.625  0.04509   0.5579  0.6998   0.001      1875      1843  1.001
-bl + br  2.126  0.06771    2.018   2.233  0.0015      2142      2096  1.001
+name      mean       sd     5.5%   94.5%    mcse  ess bulk  ess tail  rank R-hat
+-------  -----  -------  -------  ------  ------  --------  --------  ----------
+a        0.487   0.3019  0.01657  0.9706  0.0066      2086      1922       1.001
+bl        0.86     1.98   -2.293   4.089   0.051      1539      1694       1.001
+br        1.27    1.977   -1.912   4.408    0.05      1546      1713       1.001
+sigma    0.625  0.04509   0.5579  0.6998   0.001      1875      1843       1.001
+bl + br  2.126  0.06771    2.018   2.233  0.0015      2142      2096       1.001
 
 Limits interpolate between sorted draws (Linear).
 
@@ -101,18 +101,18 @@ long, narrow ridge. The sampler needs long paths to cross it, so this fit raises
 m11.7
 =====
 
-name              mean       sd     5.5%    94.5%     mcse  ess bulk  ess tail   rhat
--------------  -------  -------  -------  -------  -------  --------  --------  -----
-male - female    0.688   0.1102   0.5128   0.8643    0.001     11685      9768  1.000
+name              mean       sd     5.5%    94.5%     mcse  ess bulk  ess tail  rank R-hat
+-------------  -------  -------  -------  -------  -------  --------  --------  ----------
+male - female    0.688   0.1102   0.5128   0.8643    0.001     11685      9768       1.000
 
 m11.8
 =====
 
-name             mean      sd     5.5%    94.5%    mcse  ess bulk  ess tail   rhat
--------------  ------  ------  -------  -------  ------  --------  --------  -----
-a[male]         -0.25  0.6864   -1.334   0.8422    0.02      1157      1592  1.006
-delta[A]         0.67  0.6881  -0.4208    1.768    0.02      1163      1621  1.006
-male - female  -0.064   0.134  -0.2784   0.1482  0.0011     15873     11527  1.000
+name             mean      sd     5.5%    94.5%    mcse  ess bulk  ess tail  rank R-hat
+-------------  ------  ------  -------  -------  ------  --------  --------  ----------
+a[male]         -0.25  0.6864   -1.334   0.8422    0.02      1157      1592       1.006
+delta[A]         0.67  0.6881  -0.4208    1.768    0.02      1163      1621       1.006
+male - female  -0.064   0.134  -0.2784   0.1482  0.0011     15873     11527       1.000
 ```
 
 The book uses real counts from Berkeley. The counts here are invented, but show the same reversal. Overall, 50% of the
@@ -140,11 +140,11 @@ difference in the largest. This is one simulated dataset, so other seeds give ot
 ### Monks, m12.3
 
 ```text
-name     mean       sd      5.5%   94.5%     mcse  ess bulk  ess tail   rhat
------  ------  -------  --------  ------  -------  --------  --------  -----
-drink   0.149  0.05169   0.06506   0.231   0.0015      1228      1624  1.002
-rate    1.041  0.08219    0.9153   1.183   0.0023      1263      1492  1.001
-zeros  0.4513  0.02551     0.411  0.4926  0.00049      2708      2097  1.003
+name     mean       sd      5.5%   94.5%     mcse  ess bulk  ess tail  rank R-hat
+-----  ------  -------  --------  ------  -------  --------  --------  ----------
+drink   0.149  0.05169   0.06506   0.231   0.0015      1228      1624       1.002
+rate    1.041  0.08219    0.9153   1.183   0.0023      1263      1492       1.001
+zeros  0.4513  0.02551     0.411  0.4926  0.00049      2708      2097       1.003
 ```
 
 In the simulation, the monks drink on 20% of days and finish one manuscript on an average working day. A day with no
