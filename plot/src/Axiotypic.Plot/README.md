@@ -1670,7 +1670,8 @@ let column = Column.FromNullable groups
 let figure = Mark.counts MissingValues.Omit column |> Panel.single |> Figure.single
 ```
 
-F# needs the type of the values when the array does not show it, as in `Column.FromNullable<float> [||]`.
+F# needs the type of the values when the array or span does not show it, as in `Column.FromNullable<float> [||]` and
+`Column.FromNullable<int>(ReadOnlySpan<_>.Empty)`.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
