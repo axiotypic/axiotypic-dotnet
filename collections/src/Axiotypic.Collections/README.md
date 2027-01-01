@@ -354,6 +354,9 @@ let noCounts = ReadOnlyValueDictionary<string, int>.Empty
   comparison to a read-only type, change the other side too. For dictionaries, you can use
   `DictionaryEqualityComparer<TKey, TValue>.Default` instead.
 - **Identity.** If code compares a reference with `Empty` to find out whether there are items, test `Count == 0`.
+- **JSON.** System.Text.Json can read a `ListCollection<T>` but not a `ReadOnlyListCollection<T>`. If a property is read
+  from JSON, use `ReadOnlyValueCollection<T>`, which compares its contents, or keep `ListCollection<T>` and call its
+  constructor. The other read-only types in the table can be read.
 - **Compiled programs.** A program built against an earlier version throws `MissingFieldException` when it reads one of
   these fields. Rebuild it.
 - **`IsReadOnly`.** It is now always `false` on these four types. `ValueSet<T>` has it as a public property, as the
