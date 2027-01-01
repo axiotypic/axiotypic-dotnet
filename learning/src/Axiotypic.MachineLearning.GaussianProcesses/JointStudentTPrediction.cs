@@ -38,6 +38,8 @@ public sealed class JointStudentTPrediction
             covariance => new Lazy<double[]>(() => Factor(covariance, _means[0].Length)));
         cancellationToken.ThrowIfCancellationRequested();
         _mean = new double[means[0].Length];
+        var moments = new KernelMoments(candidates, means, degreesOfFreedom);
+        var averages = new KernelMoments.Mean[_mean.Length];
         for (var q = 0; q < _mean.Length; q++)
         {
             if (q % UnknownScaleGaussianProcessModel.CancellationInterval == 0)
@@ -45,11 +47,12 @@ public sealed class JointStudentTPrediction
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            _mean[q] = UnknownScaleGaussianProcessModel.Average(candidates, means, q);
+            averages[q] = moments.Average(q);
+            _mean[q] = averages[q].Value;
             completed?.Invoke(JointPredictionStep.Mean, q + 1);
         }
 
-        _covariance = degreesOfFreedom > 2 ? MixtureCovariance(completed, cancellationToken) : [];
+        _covariance = degreesOfFreedom > 2 ? MixtureCovariance(moments, averages, completed, cancellationToken) : [];
         cancellationToken.ThrowIfCancellationRequested();
     }
 
@@ -174,7 +177,8 @@ public sealed class JointStudentTPrediction
         return last;
     }
 
-    private double[] MixtureCovariance(Action<JointPredictionStep, int>? completed, CancellationToken cancellationToken)
+    private double[] MixtureCovariance(in KernelMoments moments, KernelMoments.Mean[] averages,
+        Action<JointPredictionStep, int>? completed, CancellationToken cancellationToken)
     {
         var n = _mean.Length;
         cancellationToken.ThrowIfCancellationRequested();
@@ -190,8 +194,7 @@ public sealed class JointStudentTPrediction
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                result[i * n + j] = result[j * n + i] = UnknownScaleGaussianProcessModel.Covariance(DegreesOfFreedom,
-                    _candidates, _means, _covariances, i * n + j, (i, _mean[i]), (j, _mean[j]));
+                result[i * n + j] = result[j * n + i] = moments.Covariance(_covariances, i * n + j, averages[i], averages[j]);
                 pairs++;
                 completed?.Invoke(JointPredictionStep.Pair, pairs);
             }

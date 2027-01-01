@@ -431,16 +431,29 @@ public sealed class UnknownScaleTests
         Assert.Equal(80.0 / 81, observed.Variance[0], 1e-14);
     }
 
-    [Fact]
-    public void TheVarianceOfAdjacentPointPredictionsSurvivesRoundingTheirMean()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void TheVarianceOfAdjacentPointPredictionsSurvivesRoundingTheirMean(double degrees)
     {
         // The predictions 2^52 and 2^52 + 1 are adjacent doubles. Each is half a unit
         // from the true mean, even though the reported mean rounds to the smaller value.
         var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Linear(1)], [1, 1], 0,
-            new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [Math.ScaleB(1, 52)], cancellationToken: Token);
-        var latent = model.PredictLatent(Rows(1, Math.BitIncrement(1)), Token);
+            new VarianceScalePrior(degrees, 1)).Fit(Rows(1, 1), [Math.ScaleB(1, 52)], cancellationToken: Token);
+        var queries = Rows(1, Math.BitIncrement(1), 1 + Math.ScaleB(3, -52));
+        var latent = model.PredictLatent(queries, Token);
 
+        // At the second query the predictions differ by three units. The same kernel
+        // makes the higher prediction at both queries, giving covariance 0.5 × 1.5.
         Assert.Equal(0.25, latent.Variance[0]);
+        Assert.Equal(2.25, latent.Variance[1]);
+        if (model.DegreesOfFreedom > 2)
+        {
+            var joint = model.PredictJointLatent(queries, Token);
+            Assert.Equal(0.25, joint.Covariance[0, 0]);
+            Assert.Equal(0.75, joint.Covariance[0, 1]);
+            Assert.Equal(2.25, joint.Covariance[1, 1]);
+        }
     }
 
     [Fact]

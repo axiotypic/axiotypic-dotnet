@@ -600,16 +600,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                         var row = workspace.AsSpan(i * n, n);
                         var variance = LatentVariance(block, i, variances[start + i], row,
                             refine[i], ref clamped, out _, null, cancellationToken);
-                        var total = variance + queryNoise;
-                        if (queryNoise > 0 && total >= double.MaxValue / 2)
-                        {
-                            // Rounding the latent variance before adding noise can
-                            // move the observation to either side of overflow.
-                            var projection = Project(block, i, null, cancellationToken);
-                            total = QueryProjection.Covariance(projection, projection, queryNoise);
-                        }
-
-                        variances[start + i] = CheckResult(total);
+                        variances[start + i] = AddNoise(block, i, variance, queryNoise, cancellationToken);
                     }
                 }
 
@@ -623,6 +614,20 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
         cancellationToken.ThrowIfCancellationRequested();
         return clamped;
+    }
+
+    internal double AddNoise(in ReadOnlyTensorSpan<double> queries, int index, double variance, double queryNoise,
+        CancellationToken cancellationToken)
+    {
+        var total = variance + queryNoise;
+        if (queryNoise > 0 && total >= double.MaxValue / 2)
+        {
+            // Rounding the latent variance before adding noise can move the observation to either side of overflow.
+            var projection = Project(queries, index, null, cancellationToken);
+            total = QueryProjection.Covariance(projection, projection, queryNoise);
+        }
+
+        return CheckResult(total);
     }
 
     // Each contiguous row b holds the covariances of one query with all training rows.
