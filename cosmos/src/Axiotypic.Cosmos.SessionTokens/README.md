@@ -105,12 +105,14 @@ split. Check that it fits where you put it. Browsers limit a cookie to about 4 K
 ## Limits
 
 - **Bulk execution.** The SDK refuses a session token, or an owner, on an operation of a client with
-  `AllowBulkExecution`.
+  `AllowBulkExecution`. To use the same options again, set `SessionToken` to null and call `SetSessionTokenOwner(null)`.
+  This is enough only if `Properties` is then null, because the SDK refuses any other properties too, even an empty
+  dictionary. If you need to keep other properties, use new options for the bulk operation.
 - **Strong consistency between regions.** Merging does not add it. A process that has no token for a write can still
   read an older version.
 - **Unknown formats.** If a carried token cannot be read, the SDK uses its own session for that request. If a response
-  has a token that cannot be read, the client ignores carried tokens for that container until it is created again.
-  Reads still keep to what this client has seen, but not to what another process wrote.
+  has a token that cannot be read, or whose entries conflict, the client ignores carried tokens for that container until
+  it is created again. Reads still keep to what this client has seen, but not to what another process wrote.
 - **Responses without a container ID.** Cosmos sends a token but no ID when an item is not found. Once the client has
   seen the ID, it counts these responses for that container. Before that, they may be from an older container with the
   same name. The client then ignores carried tokens until its progress in the known container has caught up in the

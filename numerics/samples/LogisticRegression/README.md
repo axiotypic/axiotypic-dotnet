@@ -7,6 +7,9 @@ the two fits.
 The builder, series formula and named formula give the same fit. At age 12, group B has a fitted probability of
 0.7. The last section compares its log odds with those of group A at the same age.
 
+The [guide](../../../site/guides/regression/fit-logistic-regression.qmd) includes both programs and the text that they print.
+That text is in [LogisticRegression.txt](LogisticRegression.txt), and a test compares it.
+
 ## Run the sample
 
 From the repository root, run [LogisticRegression.cs](LogisticRegression.cs) or [LogisticRegression.fsx](LogisticRegression.fsx)

@@ -102,7 +102,7 @@ public static class NutsWarmup
             ? new DualAveraging(step, targetAcceptance) : optimizer(step, targetAcceptance);
 
         var adaptation = Start(initial);
-        var mass = adaptMass && iterations >= 20
+        var mass = adaptMass && iterations >= MassAdaptation.MinimumIterations
             ? new MassAdaptation(start.Integrator.CoordinateCount, iterations, mode, report) : null;
         restarts = 0;
         var state = start;

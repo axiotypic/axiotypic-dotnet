@@ -27,6 +27,18 @@ public sealed class SamplingRun
         Succeeded = record.Succeeded;
     }
 
+    /// <summary>Copies the result, and puts the name of the target in its record. The sample then has the new record too.</summary>
+    internal SamplingRun WithTarget(string target)
+    {
+        var record = Record.WithTarget(target);
+        if (Sample is not null)
+        {
+            Sample.Record = record;
+        }
+
+        return new(record, Sample, Failure);
+    }
+
     /// <summary>Gets the private record even when a starting point was rejected or a chain failed.</summary>
     public SamplingRecord Record { get; }
     /// <summary>True if all chains completed and <see cref="Sample"/> is available. Otherwise, read <see cref="Failure"/>.</summary>

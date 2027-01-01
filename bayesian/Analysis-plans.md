@@ -77,13 +77,14 @@ report them as results of the study.
 | --- | --- | --- | --- |
 | `Succeeded` | The sampler finished. The draws can still fail their check. | The record of the starts and the warm-up | The draws and their check |
 | `Failed` | There are no draws, or they are too large to summarize. `Outcome.Reason` says why. | The record, or null if the plan asks for too many draws | Null, unless the draws are too large |
-| `Blocked` | The check of the plan blocked the method, for example because an earlier study used the same seed. The sampler never starts. | Null | Null |
+| `Blocked` | The check of the plan blocked the method, for example because an earlier study used the same seed. Or a [replay](#replay-a-saved-sampling-record) got the sampling record of another run. The sampler never starts. | Null | Null |
 | `Canceled` | The caller canceled the token. | Null | Null |
 
 The posterior has the variable `coefficients`, and the variable `estimands` with one element for each estimand of the
 method. A saved run holds neither the draws nor the starts. [Save them](Saved-draws.md) as files of their own. The
 detail `orderedDrawsSha256` of the outcome is a fingerprint of `estimands`, so that a
-[comparison](#compare-a-study-with-its-replication) can tell whether a file belongs to the record.
+[comparison](#compare-a-study-with-its-replication) can tell whether a file belongs to the record. The detail
+`samplingRecordSha256` does the same for the starts and the warm-up, and a failed run has it too.
 
 Each effect has these details. A number that cannot be calculated is text that says why.
 
@@ -196,6 +197,10 @@ let comparison = ModelComparison.Compare(small.LogLikelihood().Loo(), full.LogLi
 printfn $"{comparison}"
 ```
 
+To record why you tried the second model, bind it with the request that
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) makes from the first
+record.
+
 `LogLikelihood` gives one term for each row, with the row keys of the study. A positive difference favors the second
 score. In this example the difference is -2.2, with a standard error of 0.6, so the smaller model predicts better. Treat
 that as rough. The score of the full model has a warning for two of the nine rows, and for five of them with another seed.
@@ -232,6 +237,30 @@ The names of the study and its version are the ones that you gave to `StudyData.
 whether a name is true. To compare a study with its replication, use [the change in the effect](#compare-a-study-with-its-replication)
 instead. Two studies have no rows in common, so their scores cannot be paired.
 
+## See how much the prior matters
+
+`Sensitivity` shows whether a slightly stronger or weaker prior would move the estimates. It gives the draws of one fit
+new weights, so it is quick. It answers the same question for the likelihood, which is what the rows say.
+
+```csharp
+var sensitivity = result.Sensitivity();
+Console.WriteLine(sensitivity); // the four weight checks, then a row for each coefficient and estimand
+```
+
+```fsharp
+let sensitivity = result.Sensitivity()
+printfn $"{sensitivity}" // the four weight checks, then a row for each coefficient and estimand
+```
+
+[Priors](Priors.md#how-much-does-the-prior-matter) explains the weight checks and the two sensitivities. The four changes
+are small. With a prior standard deviation of 1, they are those of about 0.995 and 1.005. To know what a standard
+deviation of 0.5 or 2 would give, make a plan for each and fit it. Record each fit with
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again), so that a reader sees all
+that you tried.
+
+The [sample with four priors](samples/PriorScales/README.md) does both in C# and F#. It keeps one attempt that failed and
+one that nobody had planned.
+
 ## Repeat the draws of a plan
 
 The plan and the seed of the request decide the draws. The number of workers does not, so it is a parameter of `Run` and
@@ -247,6 +276,52 @@ When you [replay a run](../site/guides/modeling/record-a-run.qmd#replay-a-run) o
 compare each change with the simulation error of that number. Two sets of draws seldom differ by more than five times
 that error. The largest of the errors of the estimate and its two limits, times five, is therefore a reasonable
 tolerance. It cannot find a fault that is smaller than that. In the same environment the draws must be equal.
+
+### Replay a saved sampling record
+
+`BayesianLogit.Run` repeats the draws of a replay from the plan and the seed alone. If you also have the file of
+`Sampling`, `BayesianLogit.Replay` checks that it belongs to the run before it samples. A file from another target can
+have the same number of coefficients, the same settings, the same random starts and even the same warm-up. The file
+therefore names its target with a hash of the ordered rows, the formula and the prior. It does so even if the run found
+no valid start.
+
+Here `original` is the saved record of the first study and `data` has its rows.
+
+```csharp
+using var file = File.OpenRead("original.sampling");
+var sampling = SamplingRecord.Load(file); // using Axiotypic.Statistics.Bayesian.Sampling;
+var again = original.Plan.Bind(data, RunRequest.Replay(original));
+var replay = BayesianLogit.Replay(again, original, "nuts", sampling);
+Console.WriteLine($"{replay.Outcome.Status} {replay.Outcome.Reason}");
+```
+
+```fsharp
+let sampling =
+    use file = File.OpenRead "original.sampling"
+    SamplingRecord.Load file // open Axiotypic.Statistics.Bayesian.Sampling
+
+let again = original.Plan.Bind(data, RunRequest.Replay original)
+let replay = BayesianLogit.Replay(again, original, "nuts", sampling)
+printfn $"{replay.Outcome.Status} {replay.Outcome.Reason}"
+```
+
+`Bind` throws if the plan, the study or a row differs from those of the first run. `Replay` throws if `original` is not
+the record that the study was bound with. That includes a record with another grid, or one that replicates another study.
+`Replay` builds the target from what `Bind` checked, and takes no target from you or from the file. The outcome is
+`Blocked` in these cases:
+
+- The file has another seed, other settings or another number of coefficients than the run.
+- The file names another target.
+- The starts and the warm-up in the file do not give the fingerprint `samplingRecordSha256` of the saved run.
+- The saved run has no such fingerprint, because an older version made it or the method never finished.
+- The file names no target, because an older version made it or it comes from `NutsSampler` alone.
+
+In the last two cases nothing can verify the file. Use `Run` to repeat the draws without it. The checks find a wrong file
+or an accidental change. Someone who can change both files can also change the hashes.
+
+Keep the file private. If a study has few rows, someone could guess them and check each guess against the hash.
+
+Record the outcome in each case, and compare the two runs with `ReplayComparison.Compare`.
 
 ## Settings in the plan
 
@@ -264,7 +339,7 @@ version or a setting that this library does not know.
 | `initialStepSize` | The first step size, left out if the sampler looks for one |
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
 
-[frequentist-comparison]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#compare-a-study-with-its-replication
+[frequentist-comparison]: ../site/guides/regression/run-an-analysis-plan.qmd#compare-a-study-with-its-replication
 [study-precision]: ../docs/statistical-replication.md#measure-monte-carlo-error-for-a-study-and-its-replication
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
 [replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication

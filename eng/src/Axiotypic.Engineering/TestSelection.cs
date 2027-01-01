@@ -26,11 +26,23 @@ internal static partial class TestSelection
     private static partial Regex OtherCheck { get; }
 
     /// <summary>
-    /// What counts as prose, as Git pathspecs. No test depends on it. The CI workflow skips the builds for a change that
-    /// touches nothing else.
+    /// What counts as prose, as Git pathspecs. The CI workflow skips the builds for a change that touches nothing else.
     /// </summary>
     public static IReadOnlyList<string> Prose { get; } =
         ["*.md", "*.qmd", "site/references.bib", "cspell.config.yaml"];
+
+    /// <summary>
+    /// The files among the prose that a build or a test reads, as Git pathspecs. The compiler reads the AnalyzerReleases
+    /// files, and tests compare the page with the types and properties in the library.
+    /// </summary>
+    public static IReadOnlyList<string> ProseThatBuildsRead { get; } = ["*AnalyzerReleases.*.md", "docs/data-frame-json.md"];
+
+    /// <summary>
+    /// Code and data of a family's libraries and tests, without its project files. The sample tests build the programs with
+    /// them, so a change to them cannot break only a clean checkout.
+    /// </summary>
+    [GeneratedRegex(@"^(?!eng/)[^/]+/(src|test)/(?!.*(proj|\.props|\.targets)$)")]
+    private static partial Regex LibraryOrTestCode { get; }
 
     /// <summary>Lists the test projects in the solution, in its order.</summary>
     public static IReadOnlyList<string> List(Checkout checkout)
@@ -41,13 +53,29 @@ internal static partial class TestSelection
     /// <summary>Finds the test projects that the changes since a commit can affect.</summary>
     public static IReadOnlyList<string> SelectSince(Checkout checkout, string since)
     {
-        // The compiler reads the AnalyzerReleases files.
-        return SelectChanged(
-            checkout,
-            [
-                .. checkout.ListChanges(since, [".", .. Prose.Select(prose => $":!{prose}")]),
-                .. checkout.ListChanges(since, "*AnalyzerReleases.*.md"),
-            ]);
+        return SelectChanged(checkout, ListChanges(checkout, since));
+    }
+
+    /// <summary>
+    /// Finds the families whose samples must run from a clean checkout after the changes since a commit. There, each program
+    /// builds the libraries that it names, while the sample tests get them from the build of the tests.
+    /// </summary>
+    public static IReadOnlyList<string> SelectSamplesSince(Checkout checkout, string since)
+    {
+        return SelectSamples(checkout, ListChanges(checkout, since));
+    }
+
+    /// <summary>Finds the families whose samples must run from a clean checkout after a change to some files.</summary>
+    /// <param name="checkout">The checkout that holds the solution.</param>
+    /// <param name="paths">The changed files other than prose, relative to the root, with forward slashes.</param>
+    public static IReadOnlyList<string> SelectSamples(Checkout checkout, IReadOnlyCollection<string> paths)
+    {
+        return
+        [
+            .. SelectChanged(checkout, [.. paths.Where(path => !LibraryOrTestCode.IsMatch(path))])
+                .Where(test => test.EndsWith("Samples.Tests.csproj", StringComparison.Ordinal))
+                .Select(test => test.Split('/')[0]),
+        ];
     }
 
     /// <summary>Finds the test projects that a change to some files can affect.</summary>
@@ -86,6 +114,15 @@ internal static partial class TestSelection
         var relative = Path.GetRelativePath(checkout.Root, project).Replace('\\', '/');
         var consumer = Project.Read(checkout, relative, isConsumer: true);
         return paths.Any(consumer.Reads);
+    }
+
+    private static IReadOnlyList<string> ListChanges(Checkout checkout, string since)
+    {
+        return
+        [
+            .. checkout.ListChanges(since, [".", .. Prose.Select(prose => $":!{prose}")]),
+            .. checkout.ListChanges(since, ProseThatBuildsRead),
+        ];
     }
 
     private static bool IsTest(string project)

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
@@ -144,12 +145,12 @@ internal static class GskProjection
     private static Column Standardize(double[] column, double[] response)
     {
         var scale = TensorPrimitives.MaxMagnitude<double>(column);
-        TensorPrimitives.Divide(column, scale, column);
+        PinnedPrimitives.Divide(column, scale, column);
         if (column.AsSpan().ContainsAnyExcept(1.0))
             return new Column(scale, 0);
 
         var center = Math.Clamp(0.0, TensorPrimitives.Min<double>(response), TensorPrimitives.Max<double>(response));
-        TensorPrimitives.Subtract(response, center, response);
+        PinnedPrimitives.Subtract(response, center, response);
         return new Column(scale, center);
     }
 

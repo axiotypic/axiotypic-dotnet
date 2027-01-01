@@ -129,7 +129,8 @@ to `SparsePipeline.Start` unambiguous when the caller passes a parameter without
   has no options, because in the
   [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1499#issuecomment-8231513176) neither the weights nor the
   length of 1 did as well alone. `FittedWordWeighter` refuses a value that is not a count, because 1 + ln k is negative
-  for a small k. A pipeline has word weights or column scales and not both. A saved file has no form for weights yet.
+  for a small k. A pipeline has word weights or column scales and not both. A saved file
+  [holds the weight of each word](saved-files.md#word-weights).
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
@@ -292,11 +293,45 @@ public interface IMulticlassClassificationModel
 * **Result type.** `CrossValidationResult` holds one prediction per row, so `CrossValidate` returns a
   `MulticlassValidationResult` for several classes. It keeps a matrix, the classes and the decisions. `SelectBest`
   returns a `MulticlassPlanSelection`, whose `Best` is that result for the winner.
+* **Sparse features.** `ISparseMulticlassClassifier<TModel>` and `ISparseMulticlassClassificationModel` have the same
+  methods for fitting and prediction, with a `SparseMatrix<double>` in place of the tensor.
+  `Classifiers.MultinomialLogistic` and its model implement both kinds of contract. A row with no entries has the
+  intercepts as its scores. Neither kind of fit accepts row weights, so there is no contract for a weighted sparse fit.
+  `CrossValidate` takes both kinds. For sparse features, it accepts weights for the scores and rejects weights for the
+  fits before the first fit. The dense call also has an overload without options. With it, F# infers a tensor in a
+  function such as `let validate x = Validation.CrossValidate(scores, plan, x, y, split)`, even if the plan fits both
+  kinds of features. With options, such a function must name the type of its features in F# 11.
+* **One versus rest.** `Classifiers.OneVersusRest(classes, classifier)` fits an `IBinaryClassifier<TModel>` once for each
+  class, on the same rows with the same options. For separate probabilities `pₖ`, it predicts `pₖ / Σⱼ pⱼ`. This leaves
+  probabilities alone that already add up to 1. It works with `log pₖ = −log(1 + exp(−sₖ))`, where `sₖ` is the log odds,
+  so a row whose `pₖ` all round to 0 keeps their ratios. If every `sₖ` is negative infinity, each class gets `1 / K`.
+  Dividing the odds `pₖ / (1 − pₖ)` by their total picks the same class, but changes probabilities that are already
+  right. Nothing calibrates the result. A classifier with a threshold other than 0.5 is rejected, because the largest
+  probability decides. The fitted type exposes the separate models and their log odds, and has no saved form.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Documents.** A `TextPipeline` also ends in an `ISparseMulticlassClassifier<TModel>`. `CrossValidate` and
+  `SelectBest` take the resulting `TextMulticlassClassificationPipeline<TModel>` with a list of strings. Each fit learns
+  its words, and any weights or scales, from its own training documents. The word counter rejects weights for the fits.
+* **Types in F# 11.** `Then` for several classes is in `MulticlassPipelineExtensions`, for a `Pipeline` and for
+  documents, and its parameter is `multiclassClassifier`. An F# function that passes on a classifier without a type
+  therefore still gets the one for two labels. The calls of `CrossValidate` and `SelectBest` for a text regressor, and
+  those of `SelectBest` for a tensor and several classes, also have overloads without options. With them, F# 11 still
+  infers the documents' regression or the tensor. A function must name a type if it passes on options or a cancellation
+  token. So must one that passes on its plan, features and targets to `CrossValidate`, for example `(y: string[])`. F#
+  preview infers the types in both cases.
+* **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
+  text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
+  not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
+  kind of plan. `CrossValidate` for two labels has an overload without options. With it, an F# function that gives no
+  type for its plan, data or target still infers the ones for two labels. If the call also passes options, a split key or
+  a cancellation token, F# 11 needs the type of the plan or the target. The type of the data does not help, because both
+  methods take the same one. The fitted type saves to
+  [a format of its own](saved-files.md#the-fields-of-a-frame-predictor).
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
-  for ties. The format for two labels did not change.
+  for ties. A pipeline for documents has [another format](saved-files.md#the-fields-of-a-text-classifier-for-several-classes)
+  with the same classes and rule. The formats for two labels did not change.
 
 ### Numerical choices that change the answer
 
@@ -417,10 +452,15 @@ and the intercepts have none, as in scikit-learn. These choices follow:
   `||g|| / (4√(λn))`.
 * **Search.** L-BFGS searches the slopes alone. Each step finds the best intercepts by Newton's method. On random
   problems with rare classes, searching for both together took more iterations.
+* **Sparse features.** The columns get the centers and scales of the sparse fit for two labels above. Each step of the
+  search multiplies the features by slopes and their transpose by residuals, and reads only the stored entries.
 * **Scales.** The second derivatives for a class grow with its number of rows, so each class has its own scale for each
   column. In a [test](../learning/test/Axiotypic.MachineLearning.Tests/MultinomialLogisticClassifierTests.cs) with ten
   classes, the rarest with two of the 200 rows, that takes 141 iterations instead of 604. Subtracting the mean over the
   classes from the slopes keeps the constraint during the search.
+* **Prediction.** Only the differences between the scores of a row affect its probabilities. Rounding can spoil them if
+  large terms cancel, as with a column of years. If the gap between the two largest scores may have lost about half its
+  digits, or a score is not finite, the model works out the differences from exact products and sums.
 
 The comments in [MultinomialLogisticSolver](../learning/src/Axiotypic.MachineLearning/MultinomialLogisticSolver.cs) give
 the reasons in full.
@@ -1228,8 +1268,8 @@ Each addition needs something that ridge does not.
 
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
-| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
-| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). Add one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
+| Binary logistic regression | Reuse the [statistical fitter](../site/guides/regression/fit-logistic-regression.qmd) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
+| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). `Classifiers.OneVersusRest` fits a classifier for two labels once for each class. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |

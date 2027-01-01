@@ -133,8 +133,9 @@ This gives the same number, because $L V L^\top = P R^\top R P^\top$.
 
 The code subtracts the two deviances. The larger model cannot fit worse, so a difference below zero can come only from
 rounding, or from a fit that did not reach its best estimate. Let $R_0$ and $R_1$ be the sums of
-$\lvert y_i - \mu_i \rvert$ over the rows of the smaller and the larger model, where $\mu_i$ is the fitted mean. The code
-replaces a negative difference by zero if it is at least
+$\lvert y_i - \mu_i \rvert$ over the rows of the smaller and the larger model, where $\mu_i$ is the fitted mean.
+For grouped binomial data, $y_i$ and $\mu_i$ count observed and expected successes. The code replaces a negative
+difference by zero if it is at least
 
 $$ -\left[ 10^{-12} \max(1, D_0) + 10^{-13} (R_0 + R_1) \right] , $$ {#eq-tests-allowance}
 
@@ -142,18 +143,19 @@ and throws below that. The second part allows for rounding in $x_i^\top \beta$, 
 
 ### Score statistic
 
-Let $X$ be the design of the larger model, and $y$ the responses. The smaller model gives the means $\mu$ and a diagonal
-matrix $W$ of the variances of the responses. For these models
+Let $X$ be the design of the larger model and $y$ the observed counts, including the number of successes for binomial
+data. The smaller model gives their means $\mu$ and a diagonal matrix $W$ of their variances. For these models
 
 $$ u = X^\top (y - \mu) , \qquad J = X^\top W X . $$ {#eq-test-information}
 
-The code first subtracts an origin from each column if the model has an intercept, and divides the column by its largest
-absolute value. This changes no statistic. With the singular value decomposition $W^{1/2} X = U \Sigma K^\top$, the
-statistic is the squared length of $\Sigma^{-1} K^\top u$. The code throws if the columns of $W^{1/2} X$ depend on each
-other.
+If the smaller model has an intercept, the code first subtracts an origin from each predictor. It then divides each
+column by its largest absolute value. This changes no statistic. The code factors $W^{1/2} X = U \Sigma K^\top$ and
+throws if the columns depend on each other.
 
-@smyth2003 [section 2] uses only the $q$ slopes of the extra coefficients. The other slopes are zero at the estimate of
-the smaller model, so both forms give the same number.
+At the exact maximum of the smaller model, the scores for its coefficients are zero. Then the statistic is the squared
+length of $\Sigma^{-1} K^\top u$. In a numerical fit those scores can still be small but nonzero. The code projects
+this vector onto the space spanned by the columns of $\Sigma^{-1} K^\top$ for the extra coefficients, then takes its
+squared length. This removes the contribution of the retained terms [@smyth2003, section 2].
 
 ### Comparison of two Gaussian fits
 
@@ -185,7 +187,6 @@ reports each log odds ratio with the interval for logistic fits.
 | @rodriguez2001 and @sas2015b write the Wald statistic with the inverse of $L V L^\top$. The code factorizes $(L B)^\top$. | The factorization shows whether rows depend on each other, without forming that matrix. |
 | @sas2015b [p. 61] allow rows that depend on each other, with fewer degrees of freedom. The code refuses them. | Not recorded in the source code. |
 | Both sources of @eq-test-f subtract two sums of squares. The code uses @eq-test-residuals. | The two sums can be nearly equal, and their difference would then lose digits. |
-| @smyth2003 uses the part of the score and of the information that belongs to the extra coefficients. The code uses all of both. | The slopes for the other coefficients are zero at the estimate of the smaller model. |
 | @rodriguez2001 [section A.2.2] allows the information at either estimate. The code uses the one at the smaller model. | The test then does not need the fit of the larger model. |
 | @altman2003 also test whether the difference between two studies is zero. `FrequentistComparison` gives only the interval. | Not recorded in the source code. |
 
@@ -223,11 +224,11 @@ reports each log odds ratio with the interval for logistic fits.
   $5 \times 10^{-324}$.
 
 The guide has examples for [Gaussian
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#test-coefficients-and-terms),
+fits](../../guides/regression/predict-and-test.qmd#test-coefficients-and-terms),
 [logistic
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression)
+fits](../../guides/regression/fit-logistic-regression.qmd)
 and [Poisson
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-poisson-regression).
+fits](../../guides/regression/fit-poisson-regression.qmd).
 
 ## Validation
 

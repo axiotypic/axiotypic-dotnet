@@ -698,8 +698,10 @@ counts. Where only the ten most common words mattered, it was 0.085 higher. So c
 did not test regression, pairs of words or languages other than English.
 
 **Limits.** The step takes counts only, so `Fit` and `Transform` throw `ArgumentException` for a value such as 0.5. A
-pipeline cannot use it together with `ScaleSparse`, which would undo the length of 1. A pipeline with weights cannot be
-saved yet. `Save` throws `NotSupportedException` and writes nothing.
+pipeline cannot use it together with `ScaleSparse`, which would undo the length of 1.
+
+**Saved files.** `Save` and the methods that load a file work as [for any model of
+documents](#save-a-model-for-documents), with words or pairs. Version 0.27.0 and older cannot read a file with weights.
 
 ## Fit and predict with other number types
 
@@ -892,7 +894,7 @@ on a very large scale beside a small penalty, for example values that spread ove
 standardize the features.
 
 For standard errors and tests of a fit without a penalty, use
-[Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression).
+[Regression](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-logistic-regression.html).
 
 ### Classify features that are mostly zero
 
@@ -958,10 +960,11 @@ would need 8 GB.
 Some outcomes have more than two labels, such as a reading level below, at or above what is expected. Declare every
 class first with `ClassLabels`. The order in which you list them is the order of the probability columns.
 
-Two classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
+Three classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
 each class, whatever the features are. `Classifiers.MultinomialLogistic`
-[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better. You can also
-[write your own](#write-a-classifier-for-several-classes).
+[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better.
+`Classifiers.OneVersusRest` [builds on a classifier for two labels](#use-a-classifier-for-two-labels), such as boosted
+trees. You can also [write your own](#write-a-classifier-for-several-classes).
 
 ```csharp
 var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
@@ -1071,6 +1074,123 @@ Then standardize the features, or try a larger penalty.
 
 This classifier does not accept row weights yet.
 
+### Classify sparse features into several classes
+
+`Classifiers.MultinomialLogistic` also fits a [`SparseMatrix<double>`][sparse-matrices], such as a table of word counts.
+It never makes a dense matrix.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+var tickets = SparseMatrix.FromCoordinates<double>(6, 4,
+    [0, 1, 1, 2, 3, 3, 4, 5], [0, 0, 1, 2, 0, 2, 1, 2], [2, 1, 2, 1, 1, 1, 1, 2]);
+string[] subjects = ["billing", "delivery", "returns", "billing", "delivery", "returns"];
+var topics = new ClassLabels("billing", "delivery", "returns");
+
+var router = Classifiers.MultinomialLogistic(topics, penalty: 0.5).Fit(tickets, subjects);
+var topicChances = router.PredictProbabilities(tickets); // The first row is 0.888, 0.081, 0.031
+string[] routed = router.PredictLabels(tickets); // The same as subjects
+double returnsSlope = router.Slopes[2, 2]; // 0.768
+```
+
+```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
+// Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
+let tickets =
+    SparseMatrix.FromCoordinates(
+        6,
+        4,
+        ReadOnlySpan [| 0; 1; 1; 2; 3; 3; 4; 5 |],
+        ReadOnlySpan [| 0; 0; 1; 2; 0; 2; 1; 2 |],
+        ReadOnlySpan [| 2.; 1.; 2.; 1.; 1.; 1.; 1.; 2. |]
+    )
+
+let subjects = [| "billing"; "delivery"; "returns"; "billing"; "delivery"; "returns" |]
+let topics = ClassLabels("billing", "delivery", "returns")
+
+let router = Classifiers.MultinomialLogistic(topics, penalty = 0.5).Fit(tickets, subjects)
+let topicChances = router.PredictProbabilities tickets // The first row is 0.888, 0.081, 0.031
+let routed = router.PredictLabels tickets // The same as subjects
+let returnsSlope = router.Slopes[ReadOnlySpan<nativeint> [| 2n; 2n |]] // 0.768
+```
+
+**Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
+tolerance and rounding. The columns keep the declared order of the classes. A word that no training message contains
+gets a slope of zero for every class. The scores of a message with no words are the intercepts.
+
+**What does not work yet.** A sparse fit does not accept row weights. Outside a
+[pipeline for documents](#classify-documents-into-several-classes), sparse scaling and the comparison of plans do not
+support several classes. If a few words have much larger counts than the others, you can store the logarithm
+of 1 plus each count instead. A count of zero then stays zero.
+
+**Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns, 100 words in each row and three classes,
+a fit took between 0.8 and 3.8 seconds on one thread, depending on the penalty. It allocated less than 270 MB, and the
+whole process never used more than 300 MB. A dense matrix would need 8 GB. Predicting all the rows took under 0.1
+seconds.
+
+### Use a classifier for two labels
+
+Some classifiers know only two labels. [Boosted trees][trees-classes] are an example. `Classifiers.OneVersusRest` fits
+such a classifier once for each class. Each fit separates the rows of its class from all the others, so these are its
+targets for the four children above:
+
+| Child | Level | Model "below" | Model "expected" | Model "above" |
+| --- | --- | --- | --- | --- |
+| 1 | expected | 0 | 1 | 0 |
+| 2 | expected | 0 | 1 | 0 |
+| 3 | below | 1 | 0 | 0 |
+| 4 | above | 0 | 0 | 1 |
+
+Each model then gives a new row the probability of its own class. The models do not know about each other, so these
+separate probabilities need not add up to 1. `OneVersusRest` divides each one by their total:
+
+| Row | Separate probabilities | Total | Result | Prediction |
+| --- | --- | --- | --- | --- |
+| Usual | 0.6, 0.3, 0.3 | 1.2 | 0.5, 0.25, 0.25 | below |
+| A tie | 0.4, 0.4, 0 | 0.8 | 0.5, 0.5, 0 | below, which is declared first |
+| All zero | 0, 0, 0 | 0 | 1/3, 1/3, 1/3 | below, which is declared first |
+
+The example uses logistic regression, because this package has it, and the nine children above.
+
+```csharp
+var separate = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty: 1.0)).Fit(hours, grades);
+var two = Tensor.Create(new double[] { 2, 9 }, [2, 1]);
+var combined = separate.PredictProbabilities(two); // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+string[] chosen = separate.PredictLabels(two); // "below" and "above"
+double[] aboveAlone = separate.Models[2].PredictProbabilities(two); // 0.011 and 0.716
+```
+
+```fsharp
+let separate = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty = 1.0)).Fit(hours, grades)
+let two = column [| 2.; 9. |]
+let combined = separate.PredictProbabilities two // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+let chosen = separate.PredictLabels two // "below" and "above"
+let aboveAlone = separate.Models[2].PredictProbabilities two // 0.011 and 0.716
+```
+
+**When to use it.** For logistic regression, prefer `Classifiers.MultinomialLogistic`, which fits all the classes
+together. For a classifier that knows only two labels, compare this one with others on
+[held-out rows](#compare-plans-for-several-classes).
+
+**What the probabilities mean.** They are only as good as the separate models. Nothing calibrates them. So among rows
+with a result of 0.5 for a class, the share that is in the class can differ from one half.
+
+**Very small probabilities.** The calculation starts from the log odds, which stay finite where a probability rounds
+to 0. A row with log odds of −800, −801 and −900 gets about 0.73, 0.27 and 0. `PredictLogOdds` returns these raw scores,
+with one column per class. Two log odds above about 37 can both give a probability of 1, and then the classes tie.
+
+**What each fit gets.** Each model gets the same rows, weights, seed and number of workers. So it is the model that the
+classifier gives alone with the targets in the table. The fits run one after another. Row weights and missing features
+work if the classifier for two labels accepts them.
+
+**What is rejected.** The classifier must have a probability threshold of 0.5. Another one would have no effect here, so
+it is an error. Its rule for a tie has no effect either. A class without a training row is an error before the first
+fit. You cannot save the combined model yet.
+
+[trees-classes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Trees/README.md#predict-several-classes
+
 ### Score predictions of several classes
 
 **Log loss** is the mean of −ln(p), where p is the probability that the model gave to the class that occurred. Lower is
@@ -1136,6 +1256,31 @@ lacks a class. A row that is never held out has `NaN` in each column and null in
 `Splits.StratifiedKFold` avoids it if every fitting weight is above 0. It balances the numbers of rows and does not see
 the weights. It needs at least as many rows of each class as there are folds.
 
+**Sparse features.** The same call takes a `SparseMatrix<double>`. Here it uses the messages from
+[the sparse example](#classify-sparse-features-into-several-classes).
+
+```csharp
+var routerPlan = Classifiers.MultinomialLogistic(topics, penalty: 0.5);
+var routerCheck = Validation.CrossValidate(measures, routerPlan, tickets, subjects, Splits.KFold(2, shuffle: false));
+double routerLoss = routerCheck.PooledScore; // 0.574
+double routerAccuracy = routerCheck.Metrics[1].PooledScore.Value; // 5/6
+```
+
+```fsharp
+let routerPlan = Classifiers.MultinomialLogistic(topics, penalty = 0.5)
+let routerCheck = Validation.CrossValidate(measures, routerPlan, tickets, subjects, Splits.KFold(2, shuffle = false))
+let routerLoss = routerCheck.PooledScore // 0.574
+let routerAccuracy = routerCheck.Metrics[1].PooledScore.Value // 5/6
+```
+
+Each fit gets a sparse matrix of its training rows. The scores can use [row weights](#weight-the-rows), but the fits cannot.
+So pass `WeightUse.ScoreOnly` to `WithWeights`. With any other use the call throws `NotSupportedException` before the
+first fit.
+
+No step makes a dense copy of the features, and the result does not depend on the number of workers. On the word counts
+from the [size test](#classify-sparse-features-into-several-classes), five folds with four workers took 3 or 8 seconds,
+depending on the penalty. The process never used more than 1 GB.
+
 ### Compare plans for several classes
 
 `SelectBest` also takes a list of classifiers for several classes. It validates each plan on the same folds and fits the
@@ -1177,8 +1322,50 @@ same order. You can also
 [search a grid or sample settings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings)
 with a function that builds each plan.
 
-You can [save the winner](#save-a-classifier-for-several-classes). Nested and repeated selection, learning curves, sparse
-features and documents do not support several classes yet.
+You can [save the winner](#save-a-classifier-for-several-classes). To compare plans that start from text, see
+[the next section](#classify-documents-into-several-classes). Nested and repeated selection and learning curves do not
+support several classes yet. Neither does a comparison on
+[sparse features](#classify-sparse-features-into-several-classes).
+
+### Classify documents into several classes
+
+End a [text pipeline](#classify-documents) with a classifier for several classes. These are the six messages behind the
+counts in the [sparse example](#classify-sparse-features-into-several-classes), and the example compares two penalties:
+
+```csharp
+string[] mail =
+    ["invoice invoice", "invoice parcel parcel", "refund", "invoice refund", "parcel", "refund refund"];
+double[] mailPenalties = [5, 0.5];
+var mailPlans = mailPenalties.Select(penalty => TextPipeline.Start(Transforms.CountWords())
+    .Then(Classifiers.MultinomialLogistic(topics, penalty))).ToArray();
+var mailChoice = Validation.SelectBest(measures, mailPlans, mail, subjects, Splits.KFold(2, shuffle: false));
+
+double mailPenalty = mailPenalties[mailChoice.BestIndex]; // 0.5
+double mailLoss = mailChoice.Best.PooledScore; // 0.574
+string[] sortedMail = mailChoice.Model.PredictLabels(["Where is my parcel?"]); // "delivery"
+```
+
+```fsharp
+let mail = [ "invoice invoice"; "invoice parcel parcel"; "refund"; "invoice refund"; "parcel"; "refund refund" ]
+let mailPenalties = [ 5.; 0.5 ]
+let mailPlans =
+    [ for penalty in mailPenalties ->
+        TextPipeline.Start(Transforms.CountWords()).Then(Classifiers.MultinomialLogistic(topics, penalty)) ]
+let mailChoice = Validation.SelectBest(measures, mailPlans, mail, subjects, Splits.KFold(2, shuffle = false))
+
+let mailPenalty = mailPenalties[mailChoice.BestIndex] // 0.5
+let mailLoss = mailChoice.Best.PooledScore // 0.574
+let sortedMail = mailChoice.Model.PredictLabels [ "Where is my parcel?" ] // "delivery"
+```
+
+Each fit learns its words from its own training documents, and so does the final fit to all of them. The model ignores a
+word that it did not learn, such as `where`. A message without a known word gets its probabilities from the intercepts
+alone. To scale the counts or weight the words, insert `.Then(Transforms.ScaleSparse())` or
+`.Then(Transforms.WeightWords())` before the classifier.
+
+`CrossValidate` takes one such plan, and `SelectBest` also takes a grid of settings. The rules for the classes are
+[those for dense features](#validate-a-classifier-for-several-classes). Only the scores can use weights, with
+`WeightUse.ScoreOnly`. You can [save the winner](#save-a-classifier-for-documents-and-several-classes).
 
 ### Write a classifier for several classes
 
@@ -1186,6 +1373,9 @@ Derive the plan from `MulticlassClassifier<TModel>` and the fitted model from `M
 classes check the data. `FitCore` gets the position of each row's class instead of its label. The model writes its
 probabilities row by row, in class order. `PredictLabels` asks for a batch of rows at a time to save memory, so the
 probabilities of a row must not depend on the other rows.
+
+For sparse features there is no base class. Implement `ISparseMulticlassClassifier<TModel>` and
+`ISparseMulticlassClassificationModel`, and check the data yourself.
 
 ## Divide rows into clusters
 
@@ -2388,6 +2578,8 @@ search throws `NotSupportedException` and names the step.
 | Mean and ordinary least squares | Yes | No sparse plan |
 | Ridge and logistic regression | Yes | No |
 | Positive share | Yes | Yes |
+| Class shares | Yes | No sparse plan |
+| Logistic regression for several classes | No | No |
 | Standardization and sparse scaling | Yes, weighted means and scales | No |
 | Boosted trees for regression and classification, including early stopping, in `Axiotypic.MachineLearning.Trees` (no package yet) | Yes | No sparse plan |
 | Single regression tree in `Axiotypic.MachineLearning.Trees`, exact Gaussian process in `Axiotypic.MachineLearning.GaussianProcesses` | No | No sparse plan |
@@ -2636,7 +2828,7 @@ let loadText path =
 documents, so they can include names, places and account numbers. `TrainingData` is still `None`, because it only says
 that the file has no training rows. Read `textModel.WordCounter.Words` before you share a file. A higher `minDocuments`
 leaves out more of the rare words, but a name can occur in many documents. If the pipeline counts pairs, the list can
-also hold a first name and a surname together.
+also hold a first name and a surname together. Word weights show how common each word was in the training documents.
 
 **Newer Unicode data.** A later version of `Meziantou.Framework.Unicode` can treat a few characters differently, such as
 those that Unicode has just added. A document with one of them can then split into other words, and its prediction can
@@ -2841,6 +3033,45 @@ After a [search for a threshold](#choose-a-text-classifier-and-its-threshold), c
 `TextPipeline.LoadClassifier` then gives a classifier with the chosen threshold.
 
 The file holds the words but no training document. The advice on
+[privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
+
+### Save a classifier for documents and several classes
+
+This saves the winner of the [example with six messages](#classify-documents-into-several-classes).
+`TextPipeline.LoadMulticlassClassifier` reads the file.
+
+```csharp
+using (var file = File.Create("mail.pipeline"))
+{
+    mailChoice.Model.Save(file);
+}
+
+using var savedMail = File.OpenRead("mail.pipeline");
+var loadedMail = TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel>(savedMail);
+string[] laterMail = loadedMail.PredictLabels(["Where is my parcel?"]); // "delivery"
+```
+
+```fsharp
+open System.IO
+
+let saveMail (model: FittedTextMulticlassClassificationPipeline<MultinomialLogisticClassificationModel>) path =
+    use file = File.Create path
+    model.Save file
+
+let loadMail path =
+    use file = File.OpenRead path
+    TextPipeline.LoadMulticlassClassifier<MultinomialLogisticClassificationModel> file
+
+saveMail mailChoice.Model "mail.pipeline"
+let laterMail = (loadMail "mail.pipeline").PredictLabels [ "Where is my parcel?" ] // "delivery"
+```
+
+The file holds the words, any weights or scales, the classes in the declared order and the coefficients. It also names
+the rule for ties, by which the class declared first wins. The loaded model predicts from exactly the same words and
+numbers. The last digits of a probability can still depend on the processor, the version of .NET and the other documents
+in the call, as they do without a file.
+
+The file holds no training document, but the words and the labels are readable text. The advice on
 [privacy, Unicode versions and size](#save-a-model-for-documents) applies here too.
 
 ## Data and ownership

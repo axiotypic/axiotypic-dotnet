@@ -20,6 +20,7 @@ internal static class GlobalTypes
     public const string IFormatProvider = "global::System.IFormatProvider";
 
     public const string ArgumentOutOfRangeException = "global::System.ArgumentOutOfRangeException";
+    public const string Exception = "global::System.Exception";
     public const string InvalidOperationException = "global::System.InvalidOperationException";
     public const string FormatException = "global::System.FormatException";
 

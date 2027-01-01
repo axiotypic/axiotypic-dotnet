@@ -120,7 +120,7 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
         }
     }
 
-    private static async Task CheckQuarantineAsync(
+    private async Task CheckQuarantineAsync(
         Database database,
         ChangeFeedHostOptions options,
         List<string> failures,
@@ -151,7 +151,7 @@ internal sealed class ChangeFeedContainersHealthCheck : IHealthCheck
         {
             failures.Add(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Container '{options.QuarantineContainerName}' has no DefaultTimeToLive, so the records that processor '{options.ProcessorName}' quarantines would never expire; set it (-1 turns on per-item expiry only)."));
+                $"Container '{options.QuarantineContainerName}' has no DefaultTimeToLive, so the records that processor '{_optionsName}' quarantines would never expire; set it (-1 turns on per-item expiry only)."));
         }
     }
 

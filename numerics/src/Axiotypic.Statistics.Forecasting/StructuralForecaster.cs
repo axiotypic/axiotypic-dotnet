@@ -12,8 +12,19 @@ internal readonly record struct StructuralVariances(double Level, double Slope, 
 {
     internal double Largest => Math.Max(Math.Max(Level, Slope), Math.Max(Season, Measurement));
 
-    internal StructuralVariances Scale(int exponent) => new(Math.ScaleB(Level, exponent), Math.ScaleB(Slope, exponent),
-        Math.ScaleB(Season, exponent), Math.ScaleB(Measurement, exponent));
+    internal StructuralVariances Scale(int exponent)
+    {
+        return new(ChangeUnit(Level), ChangeUnit(Slope), ChangeUnit(Season), ChangeUnit(Measurement));
+
+        // A power of two changes no digits unless a smaller variance runs out of range.
+        double ChangeUnit(double variance)
+        {
+            var scaled = Math.ScaleB(variance, exponent);
+            return Math.ScaleB(scaled, -exponent) == variance
+                ? scaled
+                : throw new ArithmeticException("The variances differ too much to express in the same units.");
+        }
+    }
 }
 
 /// <summary>A changing level with an optional slope and season, all with unknown starting values.</summary>
@@ -25,8 +36,8 @@ internal readonly record struct StructuralVariances(double Level, double Slope, 
 /// </para>
 /// <para>
 /// This is the usual model, in which an effect is minus the sum of the others plus a change. That sum is a poor way to
-/// calculate it here. For a season that never changes, an effect that no reading has shown yet has an error variance of
-/// exactly zero until then, and the rounded sum can fall below it.
+/// calculate it here. For a season that never changes, some unseen effects have exactly zero variance in the finite
+/// part of the state. A rounded sum can make that variance negative.
 /// </para>
 /// </remarks>
 internal sealed class StructuralForecaster : Forecaster
@@ -58,13 +69,15 @@ internal sealed class StructuralForecaster : Forecaster
 
     private int FirstEffect => _hasSlope ? 2 : 1;
 
-    private int StateLength => FirstEffect + (_season > 1 ? _season + 1 : 0);
+    private int StateLength => GetStateLength(_hasSlope, _season);
+
+    private static int GetStateLength(bool hasSlope, int season) =>
+        checked((hasSlope ? 2 : 1) + (season > 1 ? season + 1 : 0));
 
     protected override ForecastModel FitCore(ReadOnlySpan<double> history) => Filter(history);
 
     internal StructuralModel Filter(ReadOnlySpan<double> history)
     {
-        // This also bounds the size of the state by the length of the history.
         var first = CheckHistory(history, _hasSlope, _season);
 
         // Measure from the first reading, in a unit near the largest standard deviation.
@@ -152,6 +165,13 @@ internal sealed class StructuralForecaster : Forecaster
         var missing = 0;
         if (known >= season)
         {
+            // Every state needs a square covariance, even if the history has only one season.
+            var length = GetStateLength(hasSlope, season);
+            if ((long)length * length > Array.MaxLength)
+            {
+                throw new OverflowException($"The state covariance for a season of {season} is too large for an array.");
+            }
+
             var seen = new bool[season];
             for (var row = first; row < history.Length; row++)
             {

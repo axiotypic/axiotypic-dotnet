@@ -81,6 +81,29 @@ public static partial class Validation
         => Candidates(plans, features, targets, new Scoring(scores, classifier: true, severalClasses: true),
             cancellationToken).SelectClasses(split, options);
 
+    // F# 11 prefers an overload without optional parameters. Without this one and the one for typed settings, a function that
+    // passes on features without a type would not compile, because documents fit too.
+
+    /// <summary>Compares classifiers for the same declared classes by the primary score and fits the winner to all rows,
+    /// with the default options.</summary>
+    /// <remarks>This gives the same result as the overload with options. An F# function that passes on its features can leave
+    /// out their type, and F# then infers a tensor.</remarks>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="plans">Plans in order of preference for ties. All have the same classes in the same order.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One declared label per row, in source order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <returns>The winner refitted on all rows and the scores used to choose it.</returns>
+    /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
+    /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
+    /// <exception cref="InvalidOperationException">Fitting or scoring a plan failed.</exception>
+    public static MulticlassPlanSelection<TModel> SelectBest<TModel>(ValidationScores scores,
+        IReadOnlyList<IMulticlassClassifier<TModel>> plans, Tensor<double> features, string[] targets,
+        ValidationSplit split)
+        where TModel : IMulticlassClassificationModel
+        => SelectBest(scores, plans, features, targets, split, options: null, CancellationToken.None);
+
     /// <summary>Compares classifiers for several declared classes from typed settings and refits the winner on all
     /// rows.</summary>
     /// <remarks>Every plan must have the same classes in the same order. The first candidate wins a tie. Keep some rows out
@@ -109,6 +132,30 @@ public static partial class Validation
         => Search(new Scoring(scores, classifier: true, severalClasses: true), space, plan, options,
             (plans, scoring, run) => Candidates(plans, features, targets, scoring, cancellationToken)
                 .SelectClasses(split, run), cancellationToken);
+
+    /// <summary>Compares classifiers for several declared classes from typed settings and refits the winner on all rows,
+    /// with the default options.</summary>
+    /// <remarks>This gives the same result as the overload with options. An F# function that passes on its features can leave
+    /// out their type, and F# then infers a tensor.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
+    /// <param name="targets">One declared label per row, in source order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <returns>The drawn settings and the selection, including the winner refitted on all rows.</returns>
+    /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
+    /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
+    /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring
+    /// failed.</exception>
+    public static SearchResult<TSettings, MulticlassPlanSelection<TModel>> SelectBest<TSettings, TModel>(
+        ValidationScores scores, SearchSpace<TSettings> space, Func<TSettings, IMulticlassClassifier<TModel>> plan,
+        Tensor<double> features, string[] targets, ValidationSplit split)
+        where TSettings : notnull
+        where TModel : IMulticlassClassificationModel
+        => SelectBest(scores, space, plan, features, targets, split, options: null, CancellationToken.None);
 #pragma warning restore RS0026
 
     private static PlanSearch<TModel> Candidates<TModel>(
@@ -119,7 +166,7 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
-        var classes = SharedClasses(candidates, scoring);
+        var classes = SharedClasses(candidates, plan => plan.Classes, scoring);
         var observed = CheckClassRows(classes, features, targets, scoring,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return new(scoring with { Classes = classes }, Array.ConvertAll(observed, position => (double)position), null,
@@ -129,11 +176,10 @@ public static partial class Validation
     }
 
     // One matrix holds the probabilities of a plan, so scores and decisions compare only if every plan has the same columns.
-    private static ClassLabels SharedClasses<TModel>(IMulticlassClassifier<TModel>[] plans, Scoring scoring)
-        where TModel : IMulticlassClassificationModel
+    private static ClassLabels SharedClasses<TPlan>(TPlan[] plans, Func<TPlan, ClassLabels> classesOf, Scoring scoring)
     {
-        var first = plans[0].Classes;
-        var other = Array.FindIndex(plans, plan => !first.Equals(plan.Classes));
+        var first = classesOf(plans[0]);
+        var other = Array.FindIndex(plans, plan => !first.Equals(classesOf(plan)));
         return other < 0 ? first
             : throw new ArgumentException($"The plan at index {scoring.DescribePlan(other)} has other classes than the "
                 + "first plan, or has them in another order.",

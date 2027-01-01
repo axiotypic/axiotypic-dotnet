@@ -408,4 +408,13 @@ public sealed class FeaturePlanTests
             Assert.Contains("row 1", error.Message, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void CombineNamesTheFeaturesIfThereAreNoneOrOneIsNull()
+    {
+        var branch = Hours.ImputeMean();
+        Assert.Throws<ArgumentOutOfRangeException>("features", () => Features.Combine());
+        Assert.Throws<ArgumentNullException>("features", () => Features.Combine(null!));
+        Assert.Throws<ArgumentNullException>("features", () => Features.Combine(branch, null!));
+    }
 }

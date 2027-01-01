@@ -26,8 +26,8 @@ public sealed class ValueTypeSchemaTests
         new(() => OpenApiDocuments.CreateAsync<Model>(options => options.AddValueTypeSchemas()));
 
     [Theory]
-    [InlineData("identifier", """{"type":"string","format":"identifier","examples":["cat_YTRBuEVPtNac6vF"]}""")]
-    [InlineData("tag", """{"type":"string","format":"tag","examples":["writing-card"]}""")]
+    [InlineData("identifier", """{"maxLength":280,"type":"string","format":"identifier","examples":["cat_YTRBuEVPtNac6vF"]}""")]
+    [InlineData("tag", """{"maxLength":120,"type":"string","format":"tag","examples":["writing-card"]}""")]
     [InlineData("languageTag", """{"maxLength":35,"type":"string","format":"bcp47","examples":["en-GB"]}""")]
     [InlineData("currency", """{"maxLength":3,"minLength":3,"type":"string","format":"iso4217","examples":["GBP"]}""")]
     [InlineData("country", """{"maxLength":2,"type":"string","format":"country-code"}""")]
@@ -43,7 +43,7 @@ public sealed class ValueTypeSchemaTests
     [InlineData("binary", """{"type":"string","format":"byte"}""")]
     [InlineData("hex", """{"type":"string","format":"hex"}""")]
     [InlineData("moneyText", """{"type":"string","format":"money"}""")]
-    [InlineData("tags", """{"type":"array","items":{"type":"string","format":"tag","examples":["writing-card"]}}""")]
+    [InlineData("tags", """{"type":"array","items":{"maxLength":120,"type":"string","format":"tag","examples":["writing-card"]}}""")]
     [InlineData("features", """{"type":"array","items":{"type":"string","format":"word-feature"}}""")]
     public async Task Value_is_published_as_the_json_it_is_written_as(string property, string expected)
     {

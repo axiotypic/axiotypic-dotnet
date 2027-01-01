@@ -201,16 +201,21 @@ recursion costs O(nm) time and storage for n parameters and m saved pairs. Each 
 temporary storage from the array pool. The initial vector is copied. Never retain references to the callback buffers.
 
 The line search checks the strong Wolfe conditions with sufficient decrease coefficient `1e-4` and curvature coefficient
-`0.9`. Near a minimum, rounding can hide the decrease in the loss. If the predicted decrease and the absolute change are
-both at most `2^-30 * abs(previous loss)`, about 1e-9 of it, the search judges the trial by its slopes. These are the
-approximate Wolfe conditions of [Hager and Zhang (2005)](https://doi.org/10.1137/030601880). If the loss rises by more
-than `2^-46` of it, the search also evaluates the middle of the step. It accepts the trial only if the three slopes show
-a decrease, because two flat slopes can also belong to a minimum and a maximum. The loss can then rise by up to the
-first amount in a step. `Converged` still needs a gradient within the tolerance. See
-[how the number of rows affects rounding](#sum-the-loss-over-many-rows).
+`0.9`. Near a minimum, rounding can hide the decrease in the loss. The search then judges a trial by its slopes, with the
+approximate Wolfe conditions of [Hager and Zhang (2005)](https://doi.org/10.1137/030601880). It does this only if:
 
-A large constant in the loss hides real changes as well as rounding. Leave out terms that do not depend on the
-parameters.
+- the predicted decrease and the absolute change are both at most `2^-30 * abs(previous loss)`, about 1e-9 of it
+- the predicted decrease is also at most 1/64 of the decrease since the initial point, or at most `2^-46` of the loss.
+
+If the loss rises by more than `2^-46` of it, the search also evaluates the middle of the step. It accepts the trial only
+if the three slopes lie near a line and show a decrease, because two flat slopes can also belong to a minimum and a
+maximum. The loss can then rise by up to `2^-30` of it in a step. `Converged` still needs a gradient within the
+tolerance. See [how the number of rows affects rounding](#sum-the-loss-over-many-rows).
+
+A large constant in the loss hides real changes as well as rounding. If it is more than about 1e9 times the changes that
+matter, the search can occasionally accept a step that raises the loss. Leave out terms that do not depend on the
+parameters. A search that starts very close to the minimum has little decrease to compare with, so there a long plain sum
+can still end it with `LineSearchFailed`.
 
 If the tolerance is smaller than the rounding error of the gradient, no point may meet it. The search stops with
 `Stagnation` after 100 evaluations without progress. A step makes progress if it gives a new lowest loss or gradient
@@ -222,7 +227,8 @@ A loss with more rounding error than the search allows can end it in the same wa
 loss, for example between correlated predictors, and remove it. If the gradient is still more accurate than the loss,
 search again from the last point x₀ with gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is
 the change in a quadratic, so it is only valid near the minimum. Reject a trial if its true loss rises by more than the
-rounding error. The [mixed-model solver](src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits) does this.
+rounding error. The
+[mixed-model solver](../site/guides/regression/limits-of-mixed-models.qmd#derivatives-and-rounding) does this.
 
 After a trial overshoots, interpolation chooses the next step between the best step so far and the overshoot. The search
 bisects that bracket instead if the overshoot gave a non-finite value or the bracket has barely shrunk. Until a trial
@@ -322,13 +328,17 @@ values. The [integration benchmarks](benchmarks/Integration-performance.md#integ
 cause. This table gives the time in seconds of one run of the No-U-Turn sampler (NUTS) on a Poisson log density written
 by hand, with 5,000 rows, 20 parameters and 400 transitions. The draws are the same in every case.
 
-| Build | `Fill(0)` | `Clear` | `Clear`, then a delegate made from `Math.Exp` |
-| --- | ---: | ---: | ---: |
-| JIT with default settings | 0.62 | 0.63 | 3.01 |
-| JIT without profile-guided optimization | 0.63 | 3.18 | 3.31 |
-| Native AOT with `IlcInstructionSet=native` | 0.62 | 2.98 | 3.16 |
+| Build | `Fill(0)`, direct calls | `Clear`, direct calls | `Fill(0)`, delegate | `Clear`, delegate |
+| --- | ---: | ---: | ---: | ---: |
+| JIT with default settings | 0.67 | 0.67 | 3.21 | 3.25 |
+| JIT without profile-guided optimization | 0.66 | 3.17 | 0.68 | 3.27 |
+| Native AOT with `IlcInstructionSet=native` | 0.66 | 3.19 | 0.66 | 3.28 |
 
-The figures are from 29 December 2026 on a shared virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the
+In the Linux test, the default JIT inlined `Fill` into the density, which then used 256-bit registers.
+It emitted `vzeroupper` to clear their upper halves before the direct call to `Math.Exp`, but omitted it before
+the delegate call. That explains why the delegate was slow even after `Fill(0)`.
+
+The figures are from 31 December 2026 on a shared virtual machine with an Intel Xeon at 2.1 GHz and Linux. Each is the
 median of five processes, which each gave the median of three runs. Other processors and systems can differ. To repeat
 the comparison, follow [these steps](../notes/performance/aot-jit-comparison/Reproduce.md#compare-ways-to-reset-a-gradient).
 

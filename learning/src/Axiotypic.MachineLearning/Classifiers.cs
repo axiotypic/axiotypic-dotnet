@@ -141,4 +141,55 @@ public static class Classifiers
     /// </example>
     public static MultinomialLogisticClassifier MultinomialLogistic(ClassLabels classes, double penalty,
         double tolerance = 1e-8, int maxIterations = 10_000) => new(classes, penalty, tolerance, maxIterations);
+
+    /// <summary>Predicts several classes with a classifier for two labels, fitted once for each class.</summary>
+    /// <remarks>
+    /// <para>The fit for a class gives its rows the positive label and all other rows the negative one. To predict,
+    /// each model gives the probability of its own class, and these are divided by their total. The prediction is the
+    /// class with the largest result. Equal ones go to the class declared first.</para>
+    /// <para>Use it for a classifier that knows only two labels, such as boosted trees. For logistic regression,
+    /// <see cref="MultinomialLogistic"/> fits all the classes together. Nothing calibrates the probabilities, so check
+    /// them on rows that the fit did not see.</para>
+    /// </remarks>
+    /// <typeparam name="TModel">Type of the fitted classifier for one class.</typeparam>
+    /// <param name="classes">The classes in the order of the probability columns. Each needs a training row with a
+    /// weight above 0.</param>
+    /// <param name="classifier">The classifier to fit for each class. Any two labels will do. Its probability threshold
+    /// must be 0.5, and its rule for a tie has no effect, because the largest probability decides.</param>
+    /// <exception cref="ArgumentException">The classifier has a probability threshold other than 0.5.</exception>
+    /// <example>
+    /// Nine children read for 1 to 9 hours a week. Each of three models separates one level from the other two.
+    /// <code>
+    /// using Axiotypic.MachineLearning;
+    /// using System.Numerics.Tensors;
+    ///
+    /// var levels = new ClassLabels("below", "expected", "above");
+    /// var hours = Tensor.Create(new double[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, [9, 1]);
+    /// string[] observed =
+    ///     ["below", "below", "expected", "below", "expected", "expected", "above", "expected", "above"];
+    ///
+    /// var model = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty: 1)).Fit(hours, observed);
+    /// var next = Tensor.Create(new double[] { 2, 9 }, [2, 1]);
+    /// Tensor&lt;double&gt; probabilities = model.PredictProbabilities(next); // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+    /// string[] predicted = model.PredictLabels(next);                    // "below", "above"
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open System.Numerics.Tensors
+    /// open Axiotypic.MachineLearning
+    ///
+    /// let column (data: float[]) = Tensor.Create(data, ReadOnlySpan&lt;nativeint&gt; [| nativeint data.Length; 1n |])
+    /// let levels = ClassLabels("below", "expected", "above")
+    /// let hours = column [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9. |]
+    /// let observed =
+    ///     [| "below"; "below"; "expected"; "below"; "expected"; "expected"; "above"; "expected"; "above" |]
+    ///
+    /// let model = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty = 1.)).Fit(hours, observed)
+    /// let next = column [| 2.; 9. |]
+    /// let probabilities = model.PredictProbabilities next // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+    /// let predicted = model.PredictLabels next            // "below", "above"
+    /// </code>
+    /// </example>
+    public static OneVersusRestClassifier<TModel> OneVersusRest<TModel>(ClassLabels classes,
+        IBinaryClassifier<TModel> classifier) where TModel : IBinaryClassificationModel => new(classes, classifier);
 }

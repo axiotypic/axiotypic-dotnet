@@ -511,6 +511,16 @@ let ``every split accepts F# lists and arrays of labels`` () =
     Assert.Equal<(int * int) list>([ -1, 1; 0, 2; 1, 3 ], validate (Splits.FromAssignments [ 0; 1; -1; 1; 0; 1 ]))
 
 [<Fact>]
+let ``the kernel and candidate views stay with the plan and model`` () =
+    let kernels = [| Kernels.Constant 4.; Kernels.Linear 1. |]
+    let plan =
+        GaussianProcessRegressors.UnknownScale(kernels, ReadOnlySpan [| 1.; 1. |], 0., VarianceScalePrior(1., 1.))
+    let model = plan.Fit(column [| 1. |], [| 2. |])
+    Assert.Same(plan.Kernels, plan.Kernels)
+    Assert.Same(model.Candidates, model.Candidates)
+    Assert.Equal(26. / 9., model.Predict(column [| 2. |])[0], 1e-14)
+
+[<Fact>]
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)
     let y = Array.create 95 1.

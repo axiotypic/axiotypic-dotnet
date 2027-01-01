@@ -184,6 +184,10 @@ public sealed partial class ValidationScore
         new(nameof(Metrics.AveragePrecision), ranking => ranking.AveragePrecision, BestScore.Largest,
             ComparedScore.MeanOfFolds, "Average precision needs a positive row.");
 
+    // For scores whose input is a regression value, no ranking or decision table is needed.
+    internal double MeasureValues(double[] targets, double[] predictions, double[]? weights) =>
+        weights is null ? _metric!(targets, predictions) : _weighted!(targets, predictions, weights);
+
     internal ScoreValue Measure(double[] targets, double[] predictions, double[]? weights, ref ScoreRanking? ranking,
         ref Dictionary<LabelRule, ConfusionMatrix.Counts>? decisions)
     {
@@ -206,7 +210,7 @@ public sealed partial class ValidationScore
         }
         else
         {
-            value = weights is null ? _metric!(targets, predictions) : _weighted!(targets, predictions, weights);
+            value = MeasureValues(targets, predictions, weights);
         }
 
         if (!double.IsNaN(value))

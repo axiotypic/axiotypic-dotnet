@@ -2,22 +2,42 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Optimization;
 using Axiotypic.Numerics.RandomNumbers;
+using static Axiotypic.MachineLearning.MultinomialProblem;
 
 namespace Axiotypic.MachineLearning;
 
 public sealed class MultinomialLogisticClassifierTests
 {
-    private static readonly JsonElement s_reference = ReferenceFile.Load("multinomial.json");
-    private static readonly JsonElement s_problems = s_reference.GetProperty("problems");
     private static readonly ClassLabels s_classes = new("A", "B", "C");
 
-    public static TheoryData<string> Problems => ReferenceFile.Names(s_problems);
+    public static TheoryData<string> Problems => MultinomialProblem.Names;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(300)]
+    public void ATinyProbabilityIsRoundedOnce(int classes)
+    {
+        // Of two equal scores, each gets half. Here exp(-744.2) is 1.27 times the smallest double, and half of it is
+        // nearer to that double than to 0.
+        var scores = new double[classes];
+        Array.Fill(scores, double.NegativeInfinity);
+        (scores[0], scores[1], scores[^1]) = (5, 5, 5 - 744.2);
+        Softmax.ToProbabilities(scores);
+        Assert.Equal([0.5, 0.5, double.Epsilon], [scores[0], scores[1], scores[^1]]);
+        Assert.All(scores[2..^1], value => Assert.Equal(0, value));
+
+        // A probability with fewer digits than usual, next to one that has them all.
+        double[] small = [0, -1, -720];
+        Softmax.ToProbabilities(small);
+        var largest = 1 / (1 + Math.Exp(-1));
+        Assert.Equal(largest, small[0], 1e-15);
+        Assert.Equal(1, small[2] / Math.Exp(-720 + Math.Log(largest)), 1e-9);
+    }
 
     [Fact]
     public void FitsAndPredictsAnExampleSolvedByHand()
@@ -50,7 +70,7 @@ public sealed class MultinomialLogisticClassifierTests
     public void TheErrorIsWithinTheReportedBound(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var problem = Problem.Read(name);
+        var problem = MultinomialProblem.Read(name);
         var rows = problem.Targets.Length;
 
         // A fit with no slopes would give every row the shares of the classes. That must be far outside the bounds.
@@ -94,7 +114,7 @@ public sealed class MultinomialLogisticClassifierTests
     public void InterceptsMatchTheExactFit(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var problem = Problem.Read(name);
+        var problem = MultinomialProblem.Read(name);
         var model = Classifiers.MultinomialLogistic(problem.Classes, problem.Penalty, 1e-12)
             .Fit(problem.Features, problem.Targets, cancellationToken: Token);
         for (var k = 0; k < problem.Intercepts.Length; k++)
@@ -108,7 +128,7 @@ public sealed class MultinomialLogisticClassifierTests
     public void HeldOutProbabilitiesMatchExactFits(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var problem = Problem.Read(name);
+        var problem = MultinomialProblem.Read(name);
         var plan = Classifiers.MultinomialLogistic(problem.Classes, problem.Penalty, 1e-11);
         var split = Splits.KFold(problem.Json.GetProperty("folds").GetInt32(), shuffle: false);
         var report = Validation.CrossValidate(new(ValidationScore.LogLoss), plan, problem.Features, problem.Targets, split,
@@ -245,7 +265,7 @@ public sealed class MultinomialLogisticClassifierTests
     public void TheOrderOfTheClassesMovesOnlyTheColumns(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var problem = Problem.Read(name);
+        var problem = MultinomialProblem.Read(name);
         var reversed = new ClassLabels([.. problem.Classes.Labels.Reverse()]);
         var model = Classifiers.MultinomialLogistic(problem.Classes, problem.Penalty, 1e-11)
             .Fit(problem.Features, problem.Targets, cancellationToken: Token);
@@ -263,7 +283,7 @@ public sealed class MultinomialLogisticClassifierTests
     [InlineData(50)]
     public void TwoClassesGiveTheLogisticFitWithHalfThePenalty(double penalty)
     {
-        var problem = Problem.Read("two classes");
+        var problem = MultinomialProblem.Read("two classes");
         double[] numbers = [.. problem.Targets.Select(label => label == "class 1" ? 1.0 : 0)];
         var binary = Classifiers.Logistic(penalty / 2, tolerance: 1e-11).Fit(problem.Features, numbers, cancellationToken: Token);
         var model = Classifiers.MultinomialLogistic(problem.Classes, penalty, 1e-11)
@@ -364,7 +384,7 @@ public sealed class MultinomialLogisticClassifierTests
     [Fact]
     public void ExtremeFeaturesGiveFiniteProbabilitiesThatAddUpToOne()
     {
-        var problem = Problem.Read("classes that lines separate");
+        var problem = MultinomialProblem.Read("classes that lines separate");
         var model = Classifiers.MultinomialLogistic(problem.Classes, 1e-9).Fit(problem.Features, problem.Targets,
             cancellationToken: Token);
         var random = new Pcg64Dxsm(5);
@@ -574,7 +594,7 @@ public sealed class MultinomialLogisticClassifierTests
     [Fact]
     public void AChangeInTheLossKeepsItsDigits()
     {
-        foreach (var entry in s_reference.GetProperty("loss_changes").EnumerateArray())
+        foreach (var entry in LossChanges.EnumerateArray())
         {
             double[] start = ReferenceFile.Doubles(entry[0]), move = ReferenceFile.Doubles(entry[1]);
             var (label, expected) = (entry[2].GetInt32(), entry[3].GetDouble());
@@ -632,48 +652,5 @@ public sealed class MultinomialLogisticClassifierTests
         Assert.Equal(0, model.Intercepts.ToArray().Sum(), 1e-13 * Math.Max(1, size));
     }
 
-    private static void AssertClose(ReadOnlySpan<double> expected, ReadOnlySpan<double> actual, double tolerance)
-    {
-        Assert.Equal(expected.Length, actual.Length);
-        for (var i = 0; i < expected.Length; i++)
-        {
-            Assert.Equal(expected[i], actual[i], tolerance);
-        }
-    }
-
     private static Tensor<double> Column(double[] values) => Tensor.Create(values, [values.Length, 1]);
-
-    // The root mean square over the rows of half the sum of the absolute differences.
-    private static double RootMeanSquare(double[] exact, Tensor<double> probabilities)
-    {
-        var values = Values(probabilities.AsReadOnlyTensorSpan());
-        var classes = (int)probabilities.Lengths[1];
-        Assert.Equal(exact.Length, values.Length);
-        var distances = exact.Zip(values, (a, b) => Math.Abs(a - b)).Chunk(classes).Select(row => row.Sum() / 2);
-        return Math.Sqrt(distances.Average(distance => distance * distance));
-    }
-
-    private static double[] Values(ReadOnlyTensorSpan<double> matrix)
-    {
-        var values = new double[matrix.FlattenedLength];
-        matrix.FlattenTo(values);
-        return values;
-    }
-
-    private sealed record Problem(Tensor<double> Features, string[] Targets, ClassLabels Classes, double Penalty,
-        double[] Intercepts, double[] Slopes, double[] Probabilities, double Objective, JsonElement Json)
-    {
-        internal double[] Doubles(string property) => ReferenceFile.Doubles(Json.GetProperty(property));
-
-        internal static Problem Read(string name)
-        {
-            var json = ReferenceFile.Find(s_problems, name);
-            double[] Doubles(string property) => ReferenceFile.Doubles(json.GetProperty(property));
-            var classes = new ClassLabels([.. Enumerable.Range(0, json.GetProperty("classes").GetInt32()).Select(k => $"class {k}")]);
-            string[] targets = [.. json.GetProperty("targets").EnumerateArray().Select(target => classes.Labels[target.GetInt32()])];
-            var features = Tensor.Create(Doubles("features"), [targets.Length, json.GetProperty("columns").GetInt32()]);
-            return new(features, targets, classes, json.GetProperty("penalty").GetDouble(), Doubles("intercepts"),
-                Doubles("slopes"), Doubles("probabilities"), json.GetProperty("objective").GetDouble(), json);
-        }
-    }
 }

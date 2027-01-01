@@ -10,8 +10,9 @@ namespace Axiotypic.Numerics.Optimization;
 /// Every slope is the directional derivative divided by the same positive divisor.
 /// Near a minimum the change in the loss can be smaller than its rounding error. The slopes then replace the values, as in
 /// the approximate Wolfe conditions of <see href="https://doi.org/10.1137/030601880">Hager and Zhang (2005)</see>.
+/// The gain is how far the whole minimization has lowered the loss before this search.
 /// </remarks>
-internal struct WolfeBracket(double value, double slope, double divisor, double limit, double step)
+internal struct WolfeBracket(double value, double gain, double slope, double divisor, double limit, double step)
 {
     private const double Decrease = 1e-4;
     private const double Curvature = 0.9;
@@ -24,6 +25,13 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
 
     // Accept an increase up to this size without another evaluation to check it.
     private readonly double _negligible = Math.ScaleB(Math.Abs(value), -46);
+
+    // The largest predicted reduction that rounding error can hide. A large constant in the loss makes the allowance above
+    // larger than every real change. Rounding matters only late in a minimization, when a step promises far less than the
+    // steps before it gained, so limit the prediction to 1/64 of the gain. A search can also start at the minimum, with
+    // no gain yet, so always permit a negligible prediction.
+    private readonly double _hidden = Math.Max(Math.ScaleB(Math.Abs(value), -46),
+        Math.Min(Math.ScaleB(Math.Abs(value), -30), gain / 64));
 
     // Low is the best sufficient-decrease step so far. Its derivative points toward
     // high, which can lie on either side of low after a slope reversal.
@@ -81,7 +89,7 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
         // The predicted reduction must be small too, so that a step that should have reduced the loss by
         // more than its rounding error cannot pass here. For a quadratic the mean of the two slopes gives
         // the exact change, so this slope test is then the same as the test of the values.
-        var unresolved = finite && -slope * Step * divisor <= _roundoff && Math.Abs(trialValue - value) <= _roundoff;
+        var unresolved = finite && -slope * Step * divisor <= _hidden && Math.Abs(trialValue - value) <= _roundoff;
         var sufficient = unresolved
             ? trialSlope <= (2 * Decrease - 1) * slope
             : trialValue <= value + change * divisor;
@@ -145,8 +153,10 @@ internal struct WolfeBracket(double value, double slope, double divisor, double 
     }
 
     // Simpson's rule gives the change in the loss from the slopes at the start, halfway and at the trial. It is exact for
-    // polynomials of degree four or less, and has none of the rounding error of the loss.
-    private readonly bool Decreases(double middle, double end) => slope / 6 + middle / 1.5 + end / 6 <= Decrease * slope;
+    // polynomials of degree four or less, and has none of the rounding error of the loss. A long step can cross several
+    // bends that three slopes do not show. Close to a minimum the slopes lie near a line, so require that too.
+    private readonly bool Decreases(double middle, double end) =>
+        slope / 6 + middle / 1.5 + end / 6 <= Decrease * slope && Math.Abs(middle - 0.5 * (slope + end)) <= -0.1 * slope;
 
     // Fit a quadratic to the two values and the slope at low, where the divisor restores the scale of the
     // slope. A steep value at high puts every vertex next to low, so the bracket would shrink by only a

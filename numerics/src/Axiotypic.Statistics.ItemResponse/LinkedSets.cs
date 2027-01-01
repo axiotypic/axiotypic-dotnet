@@ -33,6 +33,14 @@ internal sealed class LinkedSets
         }
     }
 
+    internal void LinkAll()
+    {
+        for (var i = 1; i < _next.Length; i++)
+        {
+            Link(0, i);
+        }
+    }
+
     /// <summary>Gets one member of a set, which is the same for every member until the next link.</summary>
     internal int Find(int member)
     {

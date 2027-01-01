@@ -14,6 +14,15 @@ public sealed class OrdinalFitTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void AnEmptyProfileCannotRestrictProportionalOdds()
+    {
+        var spec = Example([[2, 1], [1, 2], [0, 0]], [0, 1, double.MaxValue]);
+        var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        AllNear([Math.Log(2), -Math.Log(4)], fit.Coefficients);
+        Assert.Throws<OverflowException>(() => fit.Predict(spec.Design));
+    }
+
+    [Fact]
     public void C17CutLogitsAndTheirCovarianceFollowFromTwoNestedProportions()
     {
         var spec = Example([[2, 3, 5]]);

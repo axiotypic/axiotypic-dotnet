@@ -92,8 +92,8 @@ quantities on this page.
 6. **Calculate $R^2$.** Let $M = S_0 - S$, which is also the sum of the squares of the fitted $z_i$ about $c$. If
    $S / S_0 \le 0.5$, the result is $1 - S / S_0$. Otherwise it is $M / S_0$, with $M$ from the fitted values.
 
-If the intercept is the only column, the estimate is the mean of the $z_i$ and its variance is $s^2 / n$. Then $R^2$ is
-zero.
+If the intercept is the only column, the estimate is the mean of the $z_i$ and its estimated variance is $s^2 / n$.
+Then $R^2$ is zero unless all the $z_i$ are equal, in which case it is undefined.
 
 ### Covariance factor
 
@@ -151,11 +151,10 @@ after an earlier factor has brought the columns closer to orthogonal. We read [v
 - **Missing values give `MissingData`.** The code leaves out no rows.
 - **`Covariance` gives no warning about rounding.** If rounding could change the standard errors by more than 1%, the
   tests throw an exception, but this property still returns its numbers. [The
-  guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#when-rounding-could-change-a-test)
+  guide](../../guides/regression/rounding-in-tests.qmd)
   gives the rules.
 
-The guide also has [examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-gaussian-model)
-in C# and F#.
+The guide also has [examples](../../guides/regression/fit-a-gaussian-model.qmd) in C# and F#.
 
 ## Validation
 

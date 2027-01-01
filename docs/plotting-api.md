@@ -139,7 +139,7 @@ line. Keep this choice on the export request so the same figure can still produc
 | `Column<T>` | An owned snapshot of typed values, validity and metadata | Select once from a frame and reuse in several layers |
 | `Layer` | A mark and its input channels, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
-| `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
+| `Figure` | One or more panels, page title, description, layout, theme, background and choice of legend | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` (proposed) | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
@@ -156,9 +156,15 @@ same figure independently.
 
 By default the panels have separate axes and legends. Choose `WithSharedX` and `WithSharedY` independently to
 [compare panels](../plot/src/Axiotypic.Plot/README.md#compare-panels-on-common-axes) by row, column or grid.
-`WithSharedLegend` matches titled layers across the page by explicit key, falling back to the title for layers
-with generated keys. A series needs one title and one set of style overrides. Compare a marker, dashes or a pattern only
-between layers that can use it.
+`WithSharedLegend` matches titled layers across the page by explicit key, falling back to the title for layers with
+generated keys. A series needs one title and one set of style overrides. Compare a line width, a marker, dashes or a
+pattern only between layers that can use it.
+
+An app that embeds a figure can supply [the page and the
+legend](../plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app). `WithBackground` takes one color, which can be
+transparent, and leaves the ink to the theme. `WithLegend(false)` hides every legend of the figure. The two are choices
+of the figure and not of a writer, so SVG and bitmaps agree. Keep the title of a layer apart from its place in a legend.
+It also names the series in the summary, the tables and the warnings.
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
 Let callers provide keys across refreshes. Validate uniqueness within the parent. A layer with no key gets one from
@@ -390,6 +396,13 @@ fixed value. For a layer, use `Mark.Area` or `Mark.area`. The [filled area examp
 crosses the target twice. Supply the baseline in the numeric type of y. Each complete pair contributes
 one row to the table, with columns `x`, `y` and `baseline`. The summary reports the baseline even for empty input.
 
+### Text
+
+Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
+Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
+setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
+series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+
 ### Bands
 
 Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric or UTC x positions and the two y bounds.
@@ -475,6 +488,16 @@ Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of
 Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
 shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
 difference is no conflict.
+
+## Equal units
+
+Use `Panel.WithEqualUnits()` or `Panel.withEqualUnits true` to give one unit the same length on both axes. Pass `false`
+to restore the default. The [example](../plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction) shows
+both languages. The setting belongs to the panel, because it ties its two axes together.
+
+Accept two linear axes only. Report any other kind during preparation, with one `AxisTypeMismatch` for each axis. Keep the
+limits, and [shorten one axis](plotting-rendering.md#portable-rendering) instead. In F#, `MeasuredPlot.withEqualUnits`
+requires the same unit of measure on both axes.
 
 ## UTC axes
 

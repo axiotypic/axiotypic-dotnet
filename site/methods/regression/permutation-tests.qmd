@@ -47,13 +47,16 @@ $$ F = \frac{(S_0 - S_1) / q}{S_1 / (n - p)} . $$ {#eq-perm-f}
 
 @winkler2014 [equation 3] write the same number in terms of the coefficients.
 
-For a logistic or Poisson fit, the code uses Rao's score statistic. It needs only the smaller model. Let $r$ be the
-vector of the residuals of that fit, $W$ the diagonal matrix of the variances that it gives the responses, and $A$ the
-matrix with the columns of $Z$ and $X$:
+For a logistic or Poisson fit, the code uses Rao's score statistic. Only the smaller model needs a fit. Let $r$ be the
+observed counts less their fitted means, $W$ the diagonal matrix of their fitted variances, and $A$ the matrix with
+the columns of $Z$ and $X$. For binomial data the counts are successes. At the exact maximum of the smaller model,
+the statistic is
 
 $$ T = r^\top A \, (A^\top W A)^{-1} A^\top r . $$ {#eq-perm-score}
 
-@winkler2014 do not cover these models. The page on [score tests](tests.qmd) explains the statistic and gives its sources.
+The smaller model has the same predictors, offsets and trial counts within each block. Its fitted means and $W$
+therefore stay fixed as the code permutes $r$. The [score test](tests.qmd) removes any contribution from the retained
+terms due to the solver's stopping tolerance. @winkler2014 do not cover these models.
 
 ### What moves
 
@@ -134,8 +137,7 @@ as $t_0$ if it is at least $t_0 - 10^{-10} \max(1, t_0)$.
 - **A p-value from random draws varies with the seed.** It varies less with more permutations. The same seed gives the
   same result.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#permutation-tests-of-nested-models)
-has examples and says more about ties and large means.
+[The guide](../../guides/regression/permutation-tests.qmd) has examples and says more about ties and large means.
 
 ## Validation
 

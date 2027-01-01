@@ -136,6 +136,7 @@ public static partial class LbfgsB
                 ? options.Stop(norm, iterations, evaluations)
                 : SolverStatus.NonFiniteValue;
             var plateau = new RoundingPlateau(value, norm);
+            var initialValue = value;
             while (status is null)
             {
                 if (!BuildTarget(point))
@@ -150,7 +151,7 @@ public static partial class LbfgsB
                     continue;
                 }
 
-                var search = LineSearch(objective, options, point, value, norm, ref evaluations,
+                var search = LineSearch(objective, options, point, value, initialValue - value, norm, ref evaluations,
                     out var nextValue, out var nextNorm);
                 if (search != SolverStatus.Converged)
                 {

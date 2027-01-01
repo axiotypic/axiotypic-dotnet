@@ -20,8 +20,9 @@ others. The three group columns add up to the intercept. If the intercept rises 
 between two groups, because the same change leaves it as it was.
 
 A *contrast* here is any combination $c^\top \beta$ of the coefficients. It has an entry $c_j$ for each column. It is
-*estimable* if some combination of the responses has $c^\top \beta$ as its mean, whatever $\beta$ is. This is true if and
-only if $c$ is a combination of the rows of $X$ [@sas2015, "Estimability"].
+*estimable* if every choice of coefficients that gives the same $X \beta$ gives the same contrast. This holds exactly
+when $c$ is a combination of the rows of $X$. In a Gaussian model, the same combination of the responses less their
+offsets then has mean $c^\top \beta$ [@sas2015, "Estimability"].
 
 @majumdar1980 [abstract] says that Bose, in 1944, was the first to study designs with dependent columns, and that he gave
 this definition. We did not read Bose. Of Majumdar's thesis, we read only the abstract.
@@ -165,7 +166,7 @@ a column. `CountFitOptions.RankTolerance` adds the check on this page.
 - **The code can refuse a small difference that you calculate yourself.** `Contrast.Linear` gets only the result, not the
   rows behind it. Use `Contrast.Difference` for the difference between two rows.
 
-[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#estimate-contrasts-of-an-aliased-design)
+[The guide](../../guides/regression/estimate-aliased-contrasts.qmd)
 has examples in C# and F#, and describes more cases of this kind.
 
 ## Validation

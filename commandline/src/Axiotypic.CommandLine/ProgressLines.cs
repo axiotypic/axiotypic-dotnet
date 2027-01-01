@@ -12,7 +12,10 @@ namespace Axiotypic.CommandLine;
 /// erases from there down. If the window becomes narrower, some terminals wrap the lines and others cut them off, so the
 /// number of lines to clear is not known. The cursor stays with the text in both.
 /// </summary>
-internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal)
+/// <param name="error">The writer to draw on.</param>
+/// <param name="terminal">The terminal that it shows on, if there is one.</param>
+/// <param name="hasEnded">Whether the run is over. The writer then belongs to the caller again, so nothing more is drawn.</param>
+internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal, Func<bool>? hasEnded = null)
 {
     private ProgressStep[] _steps = [];
     private int _rows;
@@ -22,6 +25,8 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
     private bool _isLineOpen;
 
     public bool IsTerminal => terminal is not null;
+
+    private bool HasEnded => hasEnded?.Invoke() == true;
 
     public void Show(ProgressStep[] steps, TimeSpan elapsed)
     {
@@ -35,7 +40,13 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         {
             foreach (var step in steps)
             {
-                error.WriteLine(Line(step, elapsed, width: null));
+                // Making a line reads the writer's encoding, so look before that too.
+                if (HasEnded)
+                {
+                    return;
+                }
+
+                Put(Line(step, elapsed, width: null), endsLine: true);
             }
 
             return;
@@ -45,22 +56,38 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         Draw(elapsed);
     }
 
-    public void WriteLine(string message, TimeSpan elapsed) => Write(Escape(message), endsLine: true, elapsed);
-
-    /// <summary>Clears the display, writes text as it is, and draws the display again once the line has ended.</summary>
-    public void Write(string? text, bool endsLine, TimeSpan elapsed)
+    /// <summary>Writes a message of the display. Unlike what the command writes itself, it is left out once the run has ended.</summary>
+    public void WriteLine(string message, TimeSpan elapsed)
     {
-        var previous = _steps;
-        Clear();
+        var text = Escape(message);
+        Write(() => Put(text, endsLine: true), text, endsLine: true, elapsed);
+    }
+
+    /// <summary>Clears the display, writes text of the command as it is, and draws the display again once the line has ended.</summary>
+    public void Write(string? text, bool endsLine, TimeSpan elapsed) => Write(() =>
+    {
         if (endsLine)
         {
             error.WriteLine(text);
-            _isLineOpen = false;
         }
         else
         {
             error.Write(text);
-            _isLineOpen = string.IsNullOrEmpty(text) ? _isLineOpen : text[^1] is not '\n';
+        }
+    }, text, endsLine, elapsed);
+
+    private void Write(Action write, string? text, bool endsLine, TimeSpan elapsed)
+    {
+        var previous = _steps;
+        Clear();
+        write();
+        if (endsLine)
+        {
+            _isLineOpen = false;
+        }
+        else if (!string.IsNullOrEmpty(text))
+        {
+            _isLineOpen = text[^1] is not '\n';
         }
 
         _steps = previous;
@@ -80,7 +107,7 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         var (width, height) = terminal.Size;
         if (width == 0 || height == 0)
         {
-            error.Write(Erase());
+            Put(Erase());
             return;
         }
 
@@ -88,6 +115,11 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
         var lines = new StringBuilder();
         for (var i = 0; i < rows; i++)
         {
+            if (HasEnded)
+            {
+                return;
+            }
+
             if (i > 0)
             {
                 _ = lines.Append("\r\n");
@@ -109,7 +141,7 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
             }
         }
 
-        error.Write(erase + lines);
+        Put(erase + lines);
     }
 
     public void Clear()
@@ -122,12 +154,35 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
 
         try
         {
-            error.Write(Erase());
+            Put(Erase());
         }
 #pragma warning disable CA1031 // A failed display must not hide the result, even if the writer itself failed.
         catch (Exception)
 #pragma warning restore CA1031
         {
+        }
+    }
+
+    /// <summary>Writes a part of the display, unless the run ended while this waited for the writer.</summary>
+    private void Put(string text, bool endsLine = false)
+    {
+#pragma warning disable CA2002 // A synchronized writer locks itself for each call. Only that lock keeps the check and the write together.
+        lock (error)
+#pragma warning restore CA2002
+        {
+            if (HasEnded)
+            {
+                return;
+            }
+
+            if (endsLine)
+            {
+                error.WriteLine(text);
+            }
+            else
+            {
+                error.Write(text);
+            }
         }
     }
 
@@ -148,7 +203,7 @@ internal sealed class ProgressLines(TextWriter error, ProgressTerminal? terminal
 
     internal string Line(ProgressStep step, TimeSpan elapsed, int? width)
     {
-        var name = Escape(step.Name ?? "");
+        var name = Escape(step.Name);
         var count = step.Completed.ToString("N0", CultureInfo.InvariantCulture);
         var counts = step.Total is { } total ? FormattableString.Invariant($"{count} of {total:N0}") : count;
         var values = FormattableString.Invariant($"{counts}  {(long)elapsed.TotalMinutes}:{elapsed.Seconds:00}");

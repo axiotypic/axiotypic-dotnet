@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
@@ -176,7 +176,7 @@ public static class LogLinear
 
         var found = new TableBasis(design, options.Counts.RankTolerance ?? DesignRank.DefaultTolerance, cancellationToken, columns, scores);
         cancellationToken.ThrowIfCancellationRequested();
-        if (found.HasScores && !KeepsFixedTotals(spec.Sample, found.FittingMatrix))
+        if (!KeepsFixedTotals(found))
         {
             failure = new TableFitResult.Failure(TableFitError.RankDeficient, spec, options, bytes, found);
             return false;
@@ -275,8 +275,21 @@ public static class LogLinear
             cancellationToken, restriction, fixedPart);
     }
 
+    // The protected terms span the fixed totals by construction. Only a dropped column can change that.
+    internal static bool KeepsFixedTotals(TableBasis basis)
+    {
+        var design = basis.Design;
+        foreach (var column in basis.ColumnRank.AliasedColumns)
+        {
+            if (column.Index < design.Columns.Count && design.Columns[column.Index].Term.IsProtected)
+                return KeepsFixedTotals(design.Spec.Sample, basis.FittingMatrix);
+        }
+
+        return true;
+    }
+
     // A fit keeps a fixed total only if a constant for its cells is a combination of the columns.
-    internal static bool KeepsFixedTotals(TableSample sample, DesignMatrix design)
+    private static bool KeepsFixedTotals(TableSample sample, DesignMatrix design)
     {
         if (sample.Kind == SamplingKind.Poisson)
             return true;
@@ -285,9 +298,12 @@ public static class LogLinear
         var vector = new double[design.RowCount];
         for (var i = 0; i < sample.FixedTotals.Length; i++)
         {
+            if (sample.FixedTotals[i] == 0)
+                continue;
+
             for (var row = 0; row < vector.Length; row++)
                 vector[row] = sample.StratumByCell[sample.ActiveCells[row]] == i ? 1 : 0;
-            var size = TensorPrimitives.Norm<double>(vector);
+            var size = PinnedPrimitives.Norm<double>(vector);
             if (!(ColumnSpace.PartOutside(basis, vector) <= ColumnSpace.LargestPartOutside * size))
                 return false;
         }

@@ -211,7 +211,7 @@ public readonly partial struct AsciiTag
         global::System.ReadOnlySpan<char> s,
         global::System.IFormatProvider? provider,
         out AsciiTag result)
-        => global::Axiotypic.Values.ValueParser.TryParse<AsciiTag, global::Axiotypic.AsciiString>(s, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParseUnderlying<AsciiTag, global::Axiotypic.AsciiString>(s, provider, out result);
 
     /// <summary>
     /// Attempts to parse a span of characters into a <see cref="AsciiTag"/> using the default format provider.
@@ -301,7 +301,7 @@ public readonly partial struct AsciiTag
         global::System.ReadOnlySpan<byte> utf8Source,
         global::System.IFormatProvider? provider,
         out AsciiTag result)
-        => global::Axiotypic.Values.ValueParser.TryParse<AsciiTag, global::Axiotypic.AsciiString>(utf8Source, provider, out result);
+        => global::Axiotypic.Values.ValueParser.TryParseUnderlying<AsciiTag, global::Axiotypic.AsciiString>(utf8Source, provider, out result);
 
     /// <inheritdoc/>
     public int CompareTo(AsciiTag other)

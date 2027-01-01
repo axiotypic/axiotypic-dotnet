@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Regression;
 
@@ -52,7 +53,7 @@ public sealed class TableEstimate
             for (var j = 0; j < i; j++)
             {
                 _covariance[(i * values.Length) + j] = _covariance[(j * values.Length) + i] =
-                    TensorPrimitives.Dot(row, rows.AsSpan(j * width, width));
+                    PinnedPrimitives.Dot(row, rows.AsSpan(j * width, width));
             }
         }
     }
@@ -73,8 +74,8 @@ public sealed class TableEstimate
 
     /// <summary>Gets one estimate with its standard error, a two-sided normal test against zero and its intervals.</summary>
     /// <remarks>
-    /// The standard error is exactly zero if the sampling plan or the model fixes the value. There is then nothing to test,
-    /// so the statistic and the p-value are NaN.
+    /// The statistic and p-value are NaN when the standard error is zero. This can happen when the plan or model fixes
+    /// the value, when the derivatives vanish or when rounding hides a small standard error.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such estimate.</exception>
     public MarginalEstimate this[int index]

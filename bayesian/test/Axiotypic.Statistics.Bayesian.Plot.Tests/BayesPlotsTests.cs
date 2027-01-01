@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
@@ -78,6 +79,79 @@ public sealed class BayesPlotsTests
             table[2].Lower, table[2].Upper]),
             Column.Copy<string>([names[0], names[0], names[1], names[1], names[1], names[2], names[2], names[2]])));
         Assert.Throws<ArgumentException>(() => BayesPlots.Forest([]));
+    }
+
+    [Theory]
+    [InlineData(0.00001, "0.001%")]
+    [InlineData(0.07, "7%")]
+    [InlineData(0.5, "50%")]
+    [InlineData(0.9, "90%")]
+    [InlineData(0.95, "95%")]
+    [InlineData(0.12345678, "12.345678%")]
+    [InlineData(0.975, "97.5%")]
+    [InlineData(0.99999, "99.999%")]
+    [InlineData(0.9999999999999999, "99.99999999999999%")]
+    public void ForestNamesTheRequestedLevelAsTheTableDoes(double level, string expected)
+    {
+        var (_, fit) = Fit();
+        foreach (var (interval, kind) in new[] { (SummaryInterval.Central, "central"), (SummaryInterval.Shortest, "shortest") })
+        {
+            var options = new SummaryOptions(level, interval);
+            var table = fit.Quantities.Summary(options, Token);
+            var figure = BayesPlots.Forest(fit.Quantities, options);
+            Assert.EndsWith($"Each line spans the {kind} {expected} credible interval.",
+                FigureText.Description(figure).Split('\n')[0], StringComparison.Ordinal);
+            Assert.StartsWith($"{expected} {kind} interval", table.ToString(), StringComparison.Ordinal);
+            Check(figure, "intervals", Mark.Line(
+                Column.Copy<double>([table[0].Lower, table[0].Upper, double.NaN, table[1].Lower, table[1].Upper]),
+                Column.Copy<string>(["mu", "mu", "twice", "twice", "twice"])));
+        }
+    }
+
+    [Theory]
+    [InlineData(SummaryInterval.Central, "central")]
+    [InlineData(SummaryInterval.Shortest, "shortest")]
+    public void ForestNamesTheRequestedLevelWhenTiedDrawsCoverMore(SummaryInterval interval, string kind)
+    {
+        var model = new Model();
+        model.Observe("y", new Poisson(model.Parameter("rate", new Gamma(1, 4))), Response.Poisson([0]));
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 50 }, cancellationToken: Token);
+        var counts = model.CheckPredictions(fit, "y", 19, cancellationToken: Token).Simulations.Quantities;
+        var options = new SummaryOptions(0.5, interval);
+        var row = Assert.Single(counts.Summary(options, Token));
+        var covered = Assert.Single(counts).Draws().Count(value => value >= row.Lower && value <= row.Upper);
+        Assert.InRange(covered, 60, 100);
+        Assert.Contains($"the {kind} 50% credible interval.", FigureText.Description(BayesPlots.Forest(counts, options)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.00001, "0.001%")]
+    [InlineData(0.95, "95%")]
+    [InlineData(0.99999, "99.999%")]
+    public void RankNamesTheRequestedLevelOfTheBand(double level, string expected)
+    {
+        var (_, fit) = Fit();
+        var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), level, pointCount: 10, iterations: 500, cancellationToken: Token);
+        Assert.Contains($"curves leave the {expected} band", FigureText.Description(BayesPlots.Rank(fit.Quantities, band, 5)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLevelDoesNotFollowTheCurrentCulture()
+    {
+        var (_, fit) = Fit();
+        var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), 0.975, pointCount: 10, iterations: 500, cancellationToken: Token);
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("") { NumberFormat = new NumberFormatInfo { NumberDecimalSeparator = "," } };
+            Assert.Contains("central 97.5% credible", FigureText.Description(BayesPlots.Forest(fit.Quantities, new SummaryOptions(0.975))),
+                StringComparison.Ordinal);
+            Assert.Contains("the 97.5% band", FigureText.Description(BayesPlots.Rank(fit.Quantities, band, 5)), StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
     }
 
     [Fact]

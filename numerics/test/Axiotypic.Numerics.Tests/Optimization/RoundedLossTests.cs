@@ -196,6 +196,30 @@ public sealed class RoundedLossTests
     }
 
     [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 1e12)]
+    [InlineData(true, 1e12)]
+    public void ALargeConstantDoesNotHideAStepAcrossSeveralBends(bool bounded, double constant)
+    {
+        // A long step can end on the maximum at 0, with slopes at its start and middle that look like a descent. The
+        // constant makes the allowance for rounding larger than any change in the rest of the loss.
+        const double start = 2;
+        var (status, _, point) = Search(bounded, Waves, [start], new());
+        Assert.Equal(SolverStatus.Converged, status);
+        Assert.True(0.1 - 25 * Math.Cos(5 * point[0]) > 0, $"{point[0]} is not a minimum");
+        Assert.True(Varying(point[0]) < Varying(start), $"The loss is higher at {point[0]}");
+
+        double Waves(ReadOnlySpan<double> x, Span<double> gradient)
+        {
+            gradient[0] = 0.1 * x[0] - 5 * Math.Sin(5 * x[0]);
+            return constant + Varying(x[0]);
+        }
+
+        static double Varying(double x) => 0.05 * x * x + Math.Cos(5 * x);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ASearchThatStillMovesIsNotStoppedWithoutALowerLossOrGradient(bool bounded)

@@ -7,15 +7,17 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed class PlaneIntegralTests
 {
     private static readonly double s_logTwoPi = Math.Log(2 * Math.PI);
+    private static readonly PlaneFrame s_standard = PlaneFrame.Normal(0, 0, 1, 1, 0);
 
     private static double LogLogistic(double x) => x > 0 ? -double.LogP1(Math.Exp(-x)) : x - double.LogP1(Math.Exp(x));
 
     private static PlaneIntegral Integrate(Func<double, double, double> log, double x = 0, double y = 0, double widthX = 1,
-        double widthY = 1, double correlation = 0)
+        double widthY = 1, double correlation = 0, PlaneFrame? prior = null)
     {
         var integral = new PlaneIntegral();
-        integral.Start(x, y, widthX, widthY, correlation);
-        while (integral.IsActive)
+        integral.Start(PlaneFrame.Normal(x, y, widthX, widthY, correlation), prior ?? s_standard);
+        // The calculation pauses twice, once after the search and once after the sum.
+        while (integral.IsActive || integral.Continue())
         {
             integral.Add(log(integral.X, integral.Y));
         }
@@ -40,7 +42,7 @@ public sealed class PlaneIntegralTests
             var first = (x - 500) / WidthX;
             var second = (((y + 1) / WidthY) - (correlation * first)) / root;
             return (-0.5 * ((first * first) + (second * second))) - s_logTwoPi - Math.Log(WidthX * WidthY * root);
-        });
+        }, prior: PlaneFrame.Normal(500, -1, WidthX, WidthY, correlation));
         Assert.True(integral.IsSettled);
         Assert.Equal(0, integral.Value, 1e-9);
     }
@@ -96,6 +98,55 @@ public sealed class PlaneIntegralTests
         Assert.Equal(1000 + Math.Log(2 * Math.PI / 100), both.Value, 1e-9);
     }
 
+    // A ripple of 1% with a wave of half a step or so. If it fits the lattice, every point is at the top of a wave, and so are
+    // those of the three coarser lattices. All sums are then too high by 1%. The scan passes the wave that fits.
+    [Fact]
+    public void ARippleThatFitsTheLatticeIsNotMissed()
+    {
+        for (var wave = 0.265; wave < 0.28; wave += 0.0005)
+        {
+            var integral = Integrate((x, y) => (-0.5 * ((x * x) + (y * y))) - s_logTwoPi
+                + double.LogP1(0.01 * Math.Cos(2 * Math.PI * x / wave)));
+            Assert.True(integral.IsSettled);
+            Assert.Equal(0, integral.Value, 1e-5);
+        }
+    }
+
+    // A quarter of the integral is in a normal density with standard deviation 1, and the rest in a much narrower one on top
+    // of it. The wide part is below the usual limit for a negligible value in all but the first case.
+    [Theory]
+    [InlineData(1e-2)]
+    [InlineData(1e-6)]
+    [InlineData(1e-9)]
+    [InlineData(1e-12)]
+    public void AWidePartFarBelowAPeakIsNotLeftOut(double width)
+    {
+        var integral = Integrate((x, y) =>
+        {
+            var squares = (x * x) + (y * y);
+            var (narrow, wide) = (Math.Log(0.75) - (2 * Math.Log(width)) - (0.5 * squares / (width * width)), Math.Log(0.25) - (0.5 * squares));
+            return Math.Max(narrow, wide) + double.LogP1(Math.Exp(-Math.Abs(narrow - wide))) - s_logTwoPi;
+        }, widthX: width, widthY: width);
+        // One lattice cannot cover both unless their widths are similar. The caller then gets no value.
+        Assert.False(integral.IsSettled);
+        Assert.True(double.IsNaN(integral.Value));
+    }
+
+    // The same with so little in the wide part that it does not matter.
+    [Fact]
+    public void AWidePartThatHoldsAlmostNothingIsLeftOut()
+    {
+        const double Width = 1e-4;
+        var integral = Integrate((x, y) =>
+        {
+            var squares = (x * x) + (y * y);
+            var (narrow, wide) = (-(2 * Math.Log(Width)) - (0.5 * squares / (Width * Width)), Math.Log(1e-9) - (0.5 * squares));
+            return Math.Max(narrow, wide) + double.LogP1(Math.Exp(-Math.Abs(narrow - wide))) - s_logTwoPi;
+        }, widthX: Width, widthY: Width);
+        Assert.True(integral.IsSettled);
+        Assert.Equal(0, integral.Value, 1e-6);
+    }
+
     [Fact]
     public void OneInstanceCanIntegrateAgain()
     {
@@ -105,8 +156,8 @@ public sealed class PlaneIntegralTests
         {
             // The middle integral needs many more points, and so a larger table.
             var scale = i == 1 ? 50.0 : 1;
-            integral.Start(0, 0, 1, 1, 0);
-            while (integral.IsActive)
+            integral.Start(s_standard, s_standard);
+            while (integral.IsActive || integral.Continue())
             {
                 integral.Add((-0.5 * ((integral.X * integral.X) + (integral.Y * integral.Y))) + LogLogistic(scale * integral.X));
             }

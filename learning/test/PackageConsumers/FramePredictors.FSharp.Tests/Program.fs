@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with C#, fits a classifier and
+// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with C#, fits classifiers and
 // explains a fitted formula. The package checks also publish this program trimmed, with Native AOT and for the browser,
 // and every form must print the same lines. A calculated value is checked to a tolerance and printed with six decimals.
 // A loaded predictor must give the same bits as the original.
@@ -295,6 +295,43 @@ let peopleVisits =
 let person = Col.Named<int>("person")
 let plans = [ classifierPlan (1. / log 3.); classifierPlan 2. ]
 
+// No argument has a type here, so F# must choose the plan for two labels. The person is not a predictor.
+let validateClassifier classifierPlan data target =
+    FrameValidation.CrossValidate(
+        ValidationScores ValidationScore.BrierScore,
+        classifierPlan,
+        data,
+        target,
+        Splits.GroupKFold(3, people)
+    )
+
+let heldOut = (validateClassifier plans[0] peopleVisits missed).Predictions
+
+// With options, F# 11 needs the type of the plan or the target.
+let validateWithoutPerson (classifierPlan: FrameLogisticPlan) data target =
+    FrameValidation.CrossValidate(
+        ValidationScores ValidationScore.BrierScore,
+        classifierPlan,
+        data,
+        target,
+        Splits.GroupKFold(3, people),
+        splitKey = person
+    )
+
+require
+    ((validateWithoutPerson plans[0] peopleVisits missed).Predictions = heldOut)
+    "A split key that is no predictor changed the predictions."
+
+// The name of the argument is enough for F# to choose the classifier for two labels.
+let chainClassifier (inputs: FeaturePlan) named = inputs.Then(classifier = named)
+
+require
+    ((chainClassifier plans[0].Features (Classifiers.Logistic 1.)).Classifier.Penalty = 1.)
+    "The plan has another classifier."
+
+near "held-out chance to miss, one hour" (1. - heldOut[0]) heldOut[1]
+near "held-out chance to miss, hours missing" 0.5 heldOut[2]
+
 // A false alarm costs 4 and a miss costs 1, so it is best to flag only the first visit of each person and miss the last
 // one. Both penalties cost the same, so the first one wins.
 let search =
@@ -332,6 +369,80 @@ sameBits "the decisions of the selection" [| 7.; 2. |] (chosen.PredictLabels las
 sameBits "the decisions of the loaded selection" [| 7.; 2. |] (loadedChoice.PredictLabels lastVisits)
 sameBits "the decisions of the plan's own rule" [| 2.; 2. |] (chosen.ProbabilityModel.PredictLabels lastVisits)
 Console.WriteLine "classifier: the saved selection keeps its decisions"
+
+// The visits mirror each other around two hours. The standardized hours are -r, 0 and r with r = √1.5. Only the slopes of
+// "on time" and "missed" differ from zero, by -b and b. With u = exp(b r) and an intercept of ln 2 for "late", the visit at
+// one hour has the powers u, 2 and 1/u. This penalty makes u + 1/u = 6, so they add up to 8.
+let u = 3. + 2. * sqrt 2.
+let arrivalPenalty = 1.5 * (1. - sqrt 0.5) / log u
+let classes = ClassLabels("on time", "late", "missed")
+let arrival = Col.Named<string>("arrival")
+
+let arrivalPlan penalty =
+    Features
+        .Combine(
+            hours.ImputeMean().Standardize(),
+            site.Trim().Treatment(reference = "A", levels = [| "A"; "B" |], unknownLevel = "other")
+        )
+        .Then(Classifiers.MultinomialLogistic(classes, penalty, tolerance = 1e-13))
+
+let arrivals =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1.; 2.; 3. |], "hours"),
+        ReadOnlySeries.Create([| " A "; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| "on time"; "late"; "missed" |], "arrival")
+    )
+
+let nextArrivals =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " C "; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| nan; 3.; 1. |], "hours")
+    )
+
+let arrivalChances (model: FittedFrameMultinomialLogistic) =
+    let values = Array.zeroCreate<float> 9
+    model.PredictProbabilitiesInto(nextArrivals, Span values)
+    values
+
+let arrivalModel = (arrivalPlan arrivalPenalty).Fit(arrivals, arrival)
+let threeChances = arrivalChances arrivalModel
+near "chance to be late, unknown site, hours missing" 0.5 threeChances[1]
+near "chance to miss, three hours" (u / 8.) threeChances[5]
+near "chance to miss, one hour" (1. / (8. * u)) threeChances[8]
+
+let loadedArrivals =
+    use file = new MemoryStream()
+    arrivalModel.Save file
+    file.Position <- 0L
+    FittedFrameMultinomialLogistic.Load file
+
+require (loadedArrivals.Classes = classes) "The loaded classifier has other classes."
+sameBits "the loaded classifier for several classes" threeChances (arrivalChances loadedArrivals)
+
+require (loadedArrivals.PredictLabels nextArrivals = [| "late"; "missed"; "on time" |]) "The loaded labels are wrong."
+
+rejects<ArgumentException> "several classes without the site" "site" (fun () ->
+    loadedArrivals.PredictLabels(nextArrivals.DropColumns site) |> ignore)
+
+// Three people made the same three visits. Two people have twice the loss, so twice the penalty gives the same fit.
+let threePeople = [| 0; 0; 0; 1; 1; 1; 2; 2; 2 |]
+
+let allArrivals =
+    arrivals.TakeRows([| 0; 1; 2; 0; 1; 2; 0; 1; 2 |]).WithColumn(ReadOnlySeries.Create(threePeople, "person"))
+
+let best =
+    FrameValidation.SelectBest(
+        ValidationScores ValidationScore.LogLoss,
+        [ arrivalPlan 1000.; arrivalPlan (2. * arrivalPenalty) ],
+        allArrivals,
+        arrival,
+        Splits.GroupKFold(3, threePeople, shuffle = false),
+        splitKey = person
+    )
+
+require (best.BestIndex = 1) "The larger penalty must score worse."
+near "held-out chance to miss" (u / 8.) best.Best.Probabilities[ReadOnlySpan<nativeint> [| 8n; 2n |]]
+near "held-out log loss of three classes" ((log 2. - 2. * log (u / 8.)) / 3.) best.Best.PooledScore
 
 // The worked example in docs/shap-plan.md. Each expected mean averages the probabilities that R fitted.
 let reference =

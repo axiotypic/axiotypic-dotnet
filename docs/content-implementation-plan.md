@@ -101,6 +101,7 @@ public sealed class ParagraphBlock(RichText text) : Block
 
 public sealed class ListBlock(ListKind kind, params RichText[] items) : Block;
 public sealed class CodeBlock(string text, string? language = null) : Block;
+public sealed class EquationBlock(string tex) : Block;
 public sealed class CalloutBlock(CalloutKind kind, RichText text) : Block;
 public sealed class RawBlock(string mediaType, string markup, RichContent otherwise) : Block;
 
@@ -147,6 +148,7 @@ public sealed class RichText : IEquatable<RichText>
     public static RichText Emphasis(string text);
     public static RichText Code(string text);
     public static RichText Link(string text, Uri target);
+    public static RichText Equation(string tex);
     public static RichText FromString(string text); // the same as the conversion
     public static RichText FromRuns(params TextRun[] runs);
     public ImmutableArray<TextRun> Runs { get; }
@@ -155,7 +157,17 @@ public sealed class RichText : IEquatable<RichText>
     public static RichText Add(RichText left, RichText right); // the same as +
 }
 
-public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null);
+public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null)
+{
+    public Equation? Equation { get; }
+}
+
+public sealed class Equation
+{
+    public static string Text(string text); // TeX that shows a name from data as it is
+    public string Tex { get; }
+    public override string ToString(); // plain text, such as beta[1]
+}
 
 public enum RunStyle { Plain, Strong, Emphasis, Code }
 public enum ListKind { Bulleted, Numbered }
@@ -190,11 +202,11 @@ Stage 1 added a few members to the first list. These four change how the types a
 
 The [design](content-plan.md#2-borrow-from-textwriter-but-do-not-derive-from-it) lists the members of `ContentWriter`.
 F# also needs `WriteLineFormat`, which matches `WriteFormat`. A derived class can override `WriteEnd` to write what ends
-the document. `CloseOutput` is `false`, so a writer leaves its output open unless the caller asks it to close it. Each
-writer takes a `TextWriter` and optional `ContentOptions`. Each has a static
-`Render(object? value, ContentOptions? options = null)`, apart from `ConsoleContentWriter`. For a string, that would give
-the same text as `TextContentWriter`. The same three have a static `Save`, which writes a file only if the whole document
-succeeds.
+the document, and `Dispose(bool)` to release what it owns. If the last write fails, only `Dispose(bool)` still runs.
+`CloseOutput` is `false`, so a writer leaves its output open unless the caller asks it to close it. Each writer takes a
+`TextWriter` and optional `ContentOptions`. Each has a static `Render(object? value, ContentOptions? options = null)`,
+apart from `ConsoleContentWriter`. For a string, that would give the same text as `TextContentWriter`. The same three have
+a static `Save`, which writes a file only if the whole document succeeds.
 
 Stage 3 added `WriteTable`. Without it, each table in a sample needed `WriteBlock`, `TableBlock.Create` and the options
 of the writer. It takes no title, because a heading can do that job.

@@ -19,9 +19,10 @@ public static partial class Lbfgs
     /// <remarks>
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. When both the predicted
     /// and observed changes are at most 2^-30 of the previous value, they can be rounding error, and the
-    /// search judges the step by its directional derivatives. If the value rises, it also evaluates the
-    /// middle of the step, and accepts the step only if the three derivatives show a decrease. The value can
-    /// then rise by up to that amount. The search stops with <see cref="SolverStatus.Stagnation"/> after 100
+    /// search judges the step by its directional derivatives. The predicted change must also be at most 1/64 of
+    /// the decrease since the initial point, or at most 2^-46 of the value. If the value rises, the search also
+    /// evaluates the middle of the step, and accepts the step only if the three derivatives lie near a line and
+    /// show a decrease. The value can then rise by up to 2^-30 of it. The search stops with <see cref="SolverStatus.Stagnation"/> after 100
     /// evaluations in which no step changes any parameter by more than 2^-26 of it and none gives a new lowest
     /// value or gradient norm. Non-finite trial values or derivatives cause backtracking. If a search along a
     /// quasi-Newton direction fails, the solver drops the saved pairs and tries steepest descent once from the
@@ -73,6 +74,7 @@ public static partial class Lbfgs
             ? options.Stop(norm, iterations, evaluations)
             : SolverStatus.NonFiniteValue;
         var plateau = new RoundingPlateau(value, norm);
+        var initialValue = value;
         while (status is null)
         {
             var slope = history.Direction(point, gradient, norm, direction, out var step);
@@ -82,8 +84,8 @@ public static partial class Lbfgs
                 break;
             }
 
-            var search = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
-                kept, ref evaluations, out var trialValue, out var trialNorm);
+            var search = Search(objective, options, point, value, initialValue - value, norm, direction, slope, step, trial,
+                trialGradient, kept, ref evaluations, out var trialValue, out var trialNorm);
             if (search != SolverStatus.Converged)
             {
                 if (search != SolverStatus.EvaluationLimit && history.Clear())

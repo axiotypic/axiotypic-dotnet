@@ -20,6 +20,41 @@ public sealed class EarlyStoppingClassifierTests
 
     private static BoostedTreesClassifier Plan => Trees(300);
 
+    [Fact]
+    public void EveryScoreMustAcceptWeightsEvenWhenOnlyTheFirstCanStopTraining()
+    {
+        var split = Splits.FromAssignments([-1, -1, 0, 0]);
+        ValidationScore[] scores = [ValidationScore.LogLoss, Improving("other", -1, 3)];
+        var stopping = Plan.StopEarly(split, scores: scores);
+        scores[1] = ValidationScore.AveragePrecision;
+        ReadOnlyLists.TryReplaceFirst(stopping.Scores, ValidationScore.BrierScore);
+        Assert.Same(ValidationScore.LogLoss, stopping.Scores[0]);
+        Assert.Equal("other", stopping.Scores[1].Name);
+        Assert.False(stopping.AcceptsWeights);
+        IWeightedBinaryClassifier<BoostedTreesClassificationModel> classifier = stopping;
+        Assert.False(classifier.AcceptsWeights);
+        Assert.False(Pipeline.Start(Transforms.Standardize()).Then(stopping).AcceptsWeights);
+        Assert.Throws<NotSupportedException>(() => stopping.FitWeighted(Column(1, 2, 3, 4), [0, 1, 0, 1], [1, 1, 1, 1],
+            s_options, Token));
+        Assert.True(Plan.StopEarly(split, scores: scores).AcceptsWeights);
+    }
+
+    [Fact]
+    public void ByDefaultASecondaryScoreCannotStopAnImprovingClassifier()
+    {
+        var (x, y) = MakeLabels(RowCount, 4);
+        var plan = Trees(8).StopEarly(Splits.Holdout(0.25), 2,
+            [Improving("loss", -1, 8), Improving("precision", 1, 1)]);
+        var monitor = new BoostingProgress();
+        var model = plan.FitWithProgress(x, y, monitor, options: s_options, cancellationToken: Token);
+        Assert.False(plan.StopOnAnyScore);
+        Assert.Equal(8, model.TreeCount);
+        Assert.Equal(8, monitor.Read().RetainedTreeCount);
+        Assert.Null(model.EarlyStopping!.EndedBy);
+        Assert.Equal([8, 1], model.EarlyStopping.BestTreeCounts);
+        Assert.Equal(9, model.EarlyStopping.Scores[1].Count);
+    }
+
     [Theory]
     [InlineData("LogLoss")]
     [InlineData("AveragePrecision")]
@@ -71,7 +106,8 @@ public sealed class EarlyStoppingClassifierTests
         // Each score improves up to a number of trees and then stays the same.
         var (x, y) = MakeLabels(RowCount, 4);
         var model = Plan.StopEarly(Splits.Holdout(0.25), 5,
-            [Improving("loss", -1, lossTrees), Improving("precision", 1, precisionTrees)]).Fit(x, y, s_options, Token);
+            [Improving("loss", -1, lossTrees), Improving("precision", 1, precisionTrees)], stopOnAnyScore: true)
+            .Fit(x, y, s_options, Token);
         var report = model.EarlyStopping!;
         Assert.Equal(ended, report.EndedBy!.Name);
         Assert.Equal(kept, model.TreeCount);

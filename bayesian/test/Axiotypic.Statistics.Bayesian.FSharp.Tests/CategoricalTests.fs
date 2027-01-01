@@ -7,6 +7,7 @@ open System
 open Xunit
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Bayesian.FSharp.Tests.Testing
 
 let private labels = [| "home"; "school"; "clinic" |]
@@ -54,3 +55,29 @@ let ``The first answer is the reference and unknown labels fail`` () =
     Assert.Equal(0.5, slopes[0], 1e-14)
     Assert.Throws<ArgumentException>(fun () -> UnorderedAnswers(labels, ReadOnlySpan<string> [| "other" |]) |> ignore)
     |> ignore
+
+[<Fact>]
+let ``The guide predicts counts that sum to the number of trials`` () =
+    let rows = [| [| 3; 2; 1 |]; [| 1; 4; 0 |] |]
+    let counts = Response.Multinomial(ReadOnlySpan<int array> rows)
+    let miles = [| -1.; 1. |]
+    let grouped =
+        bayes {
+            let! a = parameter "school" (Normal(0., 1.))
+            let! b = parameter "clinic" (Normal(0., 1.))
+            do! observeAnswerCounts "place" (categorical [| a * miles; b * miles |]) labels counts
+            do! outcomeAnswerCounts "next" (categorical [| a; b |]) labels [| 10 |]
+        }
+        |> build
+
+    let token = TestContext.Current.CancellationToken
+    let draws = grouped.Sample(NutsOptions(1691UL, Chains = 2, Warmup = 200, Draws = 200), cancellationToken = token)
+    let expected = grouped.PredictExpectedResponse(draws, token)["next"]
+    let totals = grouped.Simulate(draws, 1692UL, token)["next"]
+    Assert.Equal(2, grouped.LogLikelihood(draws, "place", token).Loo(token).Pointwise.Count)
+    let p = expected.Draws 0
+    let first, second = draws["school"].Draws(), draws["clinic"].Draws()
+    let home, school, clinic = totals.Draws 0, totals.Draws 1, totals.Draws 2
+    for i in 0 .. p.Length - 1 do
+        Assert.Equal(10. / (1. + exp first[i] + exp second[i]), p[i], 1e-13)
+        Assert.Equal(10., home[i] + school[i] + clinic[i])

@@ -74,12 +74,14 @@ Push your branch and open a draft pull request against `main`. The "Rules for ev
 [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) say how to write its title. The description
 starts from a template. Fill in every section.
 
-CI then runs the checks. If your pull request comes from a fork, a maintainer may have to approve the run first. Fix
-each check that fails.
+CI then runs [the checks for a draft](docs/development.md#what-ci-checks), which are lint and the Ubuntu x64 build. If
+you changed only prose, such as Markdown, it runs only lint. If your pull request comes from a fork, a maintainer may
+have to approve the run first. Fix each check that fails.
 
 ## 8. Ask for review
 
-1. When the checks pass, mark the pull request as ready for review.
+1. When the checks pass, mark the pull request as ready for review. That starts the rest of the checks. Fix each one that
+   fails.
 2. Request a review from the owner of the stream. If you cannot request one, or do not know the owner, ask for a review
    in a comment. A change to a [shared file](docs/workplan.md#files-that-several-streams-change) also needs a review from
    the integrator.
@@ -127,9 +129,10 @@ A test is fast unless it has one of these marks:
 - **One group.** Use `--filter-trait "Tier=Functional"`. Acceptance tests also need `--explicit on`.
 - **CI.** Pull requests ignore the marks. They run every test that
   [the change can affect](docs/development.md#which-tests-a-pull-request-runs), except the acceptance tests and those that
-  need a database server. Three of the five builds also leave out the published posteriors, which take long. The full
-  checks run those everywhere and add the ones that need a server. A pull request that changes the SQL deployment code runs
-  the SQL Server tests too, and one that changes the import from databases runs the PostgreSQL tests.
+  need a database server. One job runs the sample tests, and one of the five builds runs the published posteriors, because
+  both take long. The full checks run those everywhere and add the ones that need a server. A pull request that changes
+  the SQL deployment code runs the SQL Server tests too, and one that changes the import from databases runs the
+  PostgreSQL tests.
 
 ### Public API baselines
 

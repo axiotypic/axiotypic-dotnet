@@ -16,7 +16,8 @@ dotnet run --file docs/bayesian-diagnosis/Trial.cs -c Release -- known 201 8
 ```
 
 Replace `known 201 8` with one of these to write the other files. `tables docs/bayesian-diagnosis` prints the tables on
-this page. Most commands take one to four minutes on four cores. `published`, `chains` and `pilot` take longer.
+this page. Most commands take one to four minutes on four cores. `published`, `chains`, `pilot`,
+`calibration` and `faults` take longer.
 
 | Arguments | File |
 | --- | --- |
@@ -24,12 +25,15 @@ this page. Most commands take one to four minutes on four cores. `published`, `c
 | `unseen 201 8` | [unseen.csv](unseen.csv) |
 | `published 201 8 golf_data_new.txt` | [published.csv](published.csv) |
 | `golf 201 20 golf_data_new.txt` | [golf.csv](golf.csv) |
+| `starts 201 6` | [starts.csv](starts.csv) |
 | `chains 201 8 golf_data_new.txt` | [chains.csv](chains.csv) |
 | `pilot 201 8 golf_data_new.txt` | [pilot.csv](pilot.csv) |
 | `forms 1 6` and `forms 101 6` | [forms-first.csv](forms-first.csv) and [forms-fresh.csv](forms-fresh.csv) |
 | `refits 101 6` | [refits.csv](refits.csv) |
 | `repairs 201 12` | [repairs.csv](repairs.csv) |
 | `depth 201 8` | [depth.csv](depth.csv) |
+| `calibration` | [calibration.csv](calibration.csv) |
+| `faults 2001 10` | [faults.csv](faults.csv) |
 | `library 1 6` | [library.csv](library.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
 
@@ -48,8 +52,8 @@ differently, so a fit near a limit can pass on one and fail on the other. A revi
 fit with a Cauchy prior on dataset 201 passed there and failed here. Compare totals across datasets, and not single
 fits.
 
-The files `repairs.csv` and `depth.csv` came later, after a [change to the sampler][sampler-change]. The same seed now gives
-other draws, so compare fits within one of these files, and not with the older ones.
+The files `repairs.csv`, `depth.csv` and `starts.csv` came later, after a [change to the sampler][sampler-change]. The
+same seed now gives other draws, so compare fits within one of these files, and not with the older ones.
 
 The trial reads the model graph through library internals, because no public call returns it.
 
@@ -274,6 +278,29 @@ article.
 That extra error has a weakness of its own. If every putt from some distance goes in, the error can shrink toward zero
 without limit, and the density keeps rising. A separate check, not in these files, fitted four simulated datasets of
 that kind. The error fell below 1e-14 in each, and no fit passed. The published data have misses at every distance.
+
+### A value or a narrower range?
+
+Random starts lie between -2 and 2 on the scale of the sampler. In the first experiment, starts between -0.5 and 0.5
+repaired all 8 fits of the planet. A setting for the range would then look useful. But the strength of gravity in that
+model is 1, and its logarithm is 0, which is the middle of the range. So the range may only suit this answer.
+
+To test that, we measured time in other units. The orbit, the data and the prior keep their meaning, and the strength
+of gravity becomes 0.1 or 10. *Named* starts give each chain a value within a factor of 1.6 of a guess. The guess is the
+square of the speed, which is the strength that holds a circular orbit of radius 1.
+
+| Strength | Random, -2 to 2 | Random, -0.5 to 0.5 | Zero | Named |
+| --- | --- | --- | --- | --- |
+| 0.1 | 0 of 6 | 0 of 6 | 0 of 6 | 6 of 6 |
+| 1 | 0 of 6 | 6 of 6 | 6 of 6 | 6 of 6 |
+| 10 | 0 of 6 | 0 of 6 | 0 of 6 | 6 of 6 |
+
+The narrower range helped only where the answer was in its middle. Named values helped every time, and the sampling
+record kept all of them. The planet suits this test well, because the guess is good. A poor guess would do less.
+
+A separate check, not in these files, fitted the 30 other models of `known`, `unseen` and `published`, without the
+golf data. Each had 6 datasets. Of 180 fits, 81 passed with the default range, 80 with starts between -0.5 and 0.5 and
+81 with every start at zero.
 
 ### Which kind of disagreement?
 
@@ -646,6 +673,79 @@ scaled to 40.
 
 The numbers after ± are standard errors over 120 searches. With one predictor the score is honest. The more the search
 tries, the better the winner looks and the worse it is.
+
+## The faults as slow tests
+
+[KnownFaultTests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/KnownFaultTests.cs) fits 18 of the models on
+this page, and the same models with their fix, to many datasets. It asks two questions about each fault:
+
+- **Does the fault show its sign?** For 12 faults the sign is one warning of `CheckSampling` that most of the faulty
+  fits raise. An undefined value does not count, because it has another cause. The other 6 models sample well but do not
+  suit the data. For 5 of them the sign is an unusual spread, largest or smallest value, compared with data simulated
+  from the fit. For the prior far from the data it is an unusual mean, compared with data simulated from the prior.
+- **Is the fit clean with the fix?** It must pass `CheckSampling` and not show the sign.
+
+The advice of `CheckSampling` rests on both answers. If a later change to the sampler alters them, the test fails and
+the advice needs another look.
+
+Each platform rounds differently, so a single fit is not a safe test. The test counts fits instead. We set its limits
+before the run that confirmed them:
+
+1. We counted how often each fault shows its sign and each fit is clean with the fix. The counts are in
+   [calibration.csv](calibration.csv). No dataset was fitted twice with the same model:
+
+   | Faults | Datasets with the fault | Datasets with the fix |
+   | --- | --- | --- |
+   | The three that reach the depth limit, which are slow | 1001 to 1050 and 1101 to 1130 | 1001 to 1050 and 1101 to 1260 |
+   | All others | 1001 to 1200 | 1001 to 1200 |
+
+   The slow faults got datasets 1001 to 1050 first. We then added the others, to allow a higher limit. We chose how many
+   to add before we fitted them.
+
+2. A count only estimates the true rate. So we took a cautious rate, the lower end of a one-sided 95% exact interval.
+   For 200 of 200 it is 98.5%.
+3. Each limit is the highest one that a model with the cautious rate would miss at most once in 3,600 runs.
+
+There are 36 limits. If every true rate were as low as its cautious rate, at least one limit would fail by chance in
+about 4 runs of 1,000. The test always uses the same datasets, so on one platform its result changes only when the code
+does.
+
+| Fault | Sign | Fits that showed it | Limit | Clean with the fix | Limit |
+| --- | --- | --- | --- | --- | --- |
+| Centered groups, weak data | Divergences | 200 of 200 | 7 of 10 | 198 of 200 | 15 of 20 |
+| Success rates in 12 small groups, centered | Divergences | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| A predictor separates all outcomes, Cauchy priors | Divergences | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| Two values for a mean and a spread | Divergences | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| An effect for each row | Low E-BFMI | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| Year as a predictor, not centered | Depth limit | 80 of 80 | 2 of 4 | 210 of 210 | 17 of 20 |
+| Only the sum of two parameters matters | Depth limit | 80 of 80 | 2 of 4 | 210 of 210 | 17 of 20 |
+| Two predictors that are nearly equal | Depth limit | 80 of 80 | 2 of 4 | 210 of 210 | 17 of 20 |
+| Noncentered groups, strong data | Low bulk ESS | 200 of 200 | 7 of 10 | 199 of 200 | 16 of 20 |
+| 100 steps and 100 draws | Low bulk ESS | 200 of 200 | 7 of 10 | 199 of 200 | 16 of 20 |
+| Mixture of two groups with free labels | High R-hat | 180 of 200 | 11 of 20 | 199 of 200 | 16 of 20 |
+| Cauchy prior, little data | High R-hat | 139 of 200 | 5 of 20 | 200 of 200 | 17 of 20 |
+| Poisson for counts that vary more | Unusual values | 200 of 200 | 7 of 10 | 192 of 200 | 13 of 20 |
+| Poisson for counts with extra zeros | Unusual values | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| One rate for batches that vary | Unusual values | 200 of 200 | 7 of 10 | 200 of 200 | 17 of 20 |
+| Normal for data with four outliers | Unusual values | 189 of 200 | 5 of 10 | 200 of 200 | 17 of 20 |
+| Normal for skewed values | Unusual values | 182 of 200 | 4 of 10 | 200 of 200 | 17 of 20 |
+| Prior ten standard deviations from the data | Unusual mean under the prior | 200 of 200 | 7 of 10 | 199 of 200 | 16 of 20 |
+
+We then ran the test ten times on datasets 2001 to 2200, which nothing had used before. All 360 counts were within their
+limits. They are in [faults.csv](faults.csv).
+
+- **What the test can notice.** Suppose that a fix came to work for only half of the datasets. The test would then fail
+  with a chance of 87% for the first negative binomial, and at least 97% for any other fix. If a sign came to show in
+  only one fit in ten, the chance would be at least 94%.
+- **What it cannot notice.** A small loss mostly stays hidden. If a fix came to work for 90% of datasets, its test would
+  fail with a chance of 13% at most. More datasets would help, but CI runs the test on five builds for each pull request.
+- **Two deliberate errors.** Without the scale of each coordinate that the warm-up learns, the fix for groups with
+  strong data passed for 0 of 20 datasets. With a limit on the energy error 10¹² times as high, 0 of 10 fits with a
+  separating predictor had a divergence. Each error made one of the 18 tests fail. The other three models whose sign
+  is a divergence still showed it after the second error.
+- **What it leaves out.** Two faults have a fix that does not work, and one has no fix here. The missed curve and the
+  omitted groups pass every check in the test. The groups with 100 rows, the model with two faults and the planet are too
+  slow. The published putts are not in this repository, and the two models of simulated putts add no new kind of sign.
 
 ## Limits
 

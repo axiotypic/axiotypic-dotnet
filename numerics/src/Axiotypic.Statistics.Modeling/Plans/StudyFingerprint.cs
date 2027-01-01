@@ -35,6 +35,34 @@ internal sealed record StudyFingerprint(int RowCount, string Rows, string? Obser
     public static Lazy<StudyFingerprint> For(AnalysisPlan plan, StudyData data) =>
         new(() => new StudyFingerprint(data.RowCount, OfRows(plan, data), OfObservedCells(plan, data)));
 
+    /// <summary>Whether two plans hash the same columns of a study in the same way.</summary>
+    public static bool HasSameColumns(AnalysisPlan first, AnalysisPlan second)
+    {
+        return Columns(first).SequenceEqual(Columns(second));
+
+        static IEnumerable<(string Name, bool IsNumber)> Columns(AnalysisPlan plan) => plan.Description.Inputs
+            .Select(input => (input.Name, input is PlanNumber))
+            .Prepend((plan.Sample!.KeyColumn, false))
+            .Append((plan.Description.Response.Successes.Name, true))
+            .Append((plan.Description.Response.Trials.Name, true));
+    }
+
+    /// <summary>Hashes the rows as an earlier plan did, for a study that was checked against another plan.</summary>
+    /// <returns>The hash, or null if a column of the earlier plan is missing, has a missing label or has another type.</returns>
+    public static string? FindRows(AnalysisPlan plan, StudyData data)
+    {
+        var response = plan.Description.Response;
+        return IsComplete(plan.Sample!.KeyColumn, values => SavedKeyType.TryReadLabels(values)) &&
+            plan.Description.Inputs.All(input => input is PlanNumber number
+                ? IsComplete(input.Name, values => number.TryRead(values)) && Digits(data, input.Name)?.Contains(null) != true
+                : IsComplete(input.Name, values => SavedKeyType.TryReadLabels(values))) &&
+            IsComplete(response.Successes.Name, values => response.Successes.TryRead(values)) &&
+            IsComplete(response.Trials.Name, values => response.Trials.TryRead(values)) ? OfRows(plan, data) : null;
+
+        bool IsComplete(string column, Func<ReadOnlySeries, Array?> read) =>
+            data.Find(column).ToArray() is [{ Values: { } values }] && read(values) is { } found && (found as string?[])?.Contains(null) != true;
+    }
+
     /// <summary>Hashes the names of the columns, and then the key, the inputs, the successes and the trials of each row.</summary>
     private static string OfRows(AnalysisPlan plan, StudyData data)
     {
@@ -111,12 +139,12 @@ internal sealed record StudyFingerprint(int RowCount, string Rows, string? Obser
     }
 
     /// <summary>Whether text has the form of a hash of rows, or of observed cells.</summary>
-    public static bool IsValid(string text, bool isRows)
-    {
-        var rule = isRows ? RowRule : CellRule;
-        return text.Length == rule.Length + 1 + (2 * SHA256.HashSizeInBytes) && text.StartsWith(rule, StringComparison.Ordinal) &&
-            text[rule.Length] == ':' && text.AsSpan(rule.Length + 1).IndexOfAnyExcept(s_digits) < 0;
-    }
+    public static bool IsValid(string text, bool isRows) => IsValid(text, isRows ? RowRule : CellRule);
+
+    /// <summary>Whether text is the name of a rule, a colon and a SHA-256 hash.</summary>
+    public static bool IsValid(string text, string rule) =>
+        text.Length == rule.Length + 1 + (2 * SHA256.HashSizeInBytes) && text.StartsWith(rule, StringComparison.Ordinal) &&
+        text[rule.Length] == ':' && text.AsSpan(rule.Length + 1).IndexOfAnyExcept(s_digits) < 0;
 
     // The study passed its checks, so each column is there once, has the right type and has no missing value.
     private static double[] Numbers(AnalysisPlan plan, StudyData data, string column) =>
@@ -148,7 +176,8 @@ internal sealed record StudyFingerprint(int RowCount, string Rows, string? Obser
         }
     }
 
-    private static string?[] Labels(StudyData data, string column) =>
+    /// <summary>Gets the text of each key in a column that passed its checks.</summary>
+    public static string?[] Labels(StudyData data, string column) =>
         SavedKeyType.TryReadLabels(data.Find(column).Single().Values!)!;
 
     private static (int[] Successes, int[] Trials) Counts(AnalysisPlan plan, StudyData data)

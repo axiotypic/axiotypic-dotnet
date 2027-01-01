@@ -25,7 +25,7 @@ public sealed class LbfgsTests
     {
         const double slope = -1e-300;
         const double overshoot = 1e-60;
-        var bracket = new WolfeBracket(0, slope, 1, double.PositiveInfinity, overshoot);
+        var bracket = new WolfeBracket(0, 0, slope, 1, double.PositiveInfinity, overshoot);
         Assert.Null(bracket.Advance(double.PositiveInfinity, double.NaN, double.NaN));
         var low = bracket.Step;
 
@@ -314,7 +314,9 @@ public sealed class LbfgsTests
     [InlineData(1e-16, 9.5e-17, -1, false)] // Too far past the minimum, although the loss is lower
     [InlineData(1e-16, 0, 4194304, true)] // An increase of 2^-30, the largest that can be rounding error
     [InlineData(1e-16, 0, 4194305, false)] // Resolvable increase
-    [InlineData(1, 0, 1, false)] // A real reduction was expected
+    [InlineData(1.4e-14, 0, 1, true)] // Just below 2^-46, the largest predicted decrease before the loss has fallen
+    [InlineData(1.5e-14, 0, 1, false)] // A real reduction was expected
+    [InlineData(1, 0, 1, false)]
     public void RoundingAllowanceRequiresSmallChangesAndAFlatterSlope(
         double initialNorm, double derivative, int ulps, bool accepted)
     {
@@ -335,6 +337,32 @@ public sealed class LbfgsTests
             gradient[0] = point[0] == 0 ? -initialNorm : point[0] == 1 ? derivative : 0.5 * (derivative - initialNorm);
             return point[0] == 0 ? 1 : 1 + Math.ScaleB(ulps, -52);
         }
+    }
+
+    [Theory]
+    [InlineData(0, 1e-14, 0, true)]
+    [InlineData(0, 2e-14, 0, false)] // Above 2^-46 of the loss
+    [InlineData(6.4e-8, 9e-10, 0, true)]
+    [InlineData(6.4e-8, 1.1e-9, 0, false)] // Above 2^-30 of the loss
+    [InlineData(6.4e-10, 9e-12, 0, true)]
+    [InlineData(6.4e-10, 1.1e-11, 0, false)] // Above 1/64 of the gain
+    [InlineData(6.4e-8, 9e-10, 0.09, true)]
+    [InlineData(6.4e-8, 9e-10, 0.11, false)] // The middle slope is too far from the line between the other two
+    [InlineData(6.4e-8, 9e-10, -0.11, false)]
+    public void AHiddenDecreaseMustBeSmallNextToTheGainAndHaveSlopesNearALine(
+        double gain, double predicted, double bend, bool accepted)
+    {
+        // The loss rises by 1e-12 from 1, and the step ends where the slope is zero.
+        var bracket = new WolfeBracket(1, gain, -predicted, 1, double.PositiveInfinity, 1);
+        var status = bracket.Advance(1 + 1e-12, 0, 0);
+        if (bracket.Checking)
+        {
+            Assert.Null(status);
+            Assert.Equal(0.5, bracket.Step);
+            status = bracket.Advance(1, (bend - 0.5) * predicted, 0.5 * predicted);
+        }
+
+        Assert.Equal(accepted, status == SolverStatus.Converged && bracket.Checking);
     }
 
     [Theory]

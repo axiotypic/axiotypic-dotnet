@@ -44,3 +44,12 @@ let ``A diagnostic can be read by pattern`` () =
     match code with
     | Some TextDiagnosticCode.UnsupportedFont -> ()
     | other -> failwith $"Expected an unsupported font and got {other}."
+
+[<Fact>]
+let ``A closed stream is refused as unreadable`` () =
+    let stream = new MemoryStream("a font"B)
+    stream.Dispose()
+
+    let error = Assert.Throws<ArgumentException>("stream", fun () -> FontFace.Load stream |> ignore)
+
+    Assert.Contains("cannot be read", error.Message)

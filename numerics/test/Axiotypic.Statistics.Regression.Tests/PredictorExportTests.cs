@@ -148,7 +148,13 @@ public sealed class PredictorExportTests
         Assert.Equal("events", predictor.ResponseName);
         Assert.Equal([("x", typeof(double), PredictorInputRoles.Predictor), ("site", typeof(string), PredictorInputRoles.Predictor),
             ("days", typeof(int), PredictorInputRoles.Exposure)], predictor.Inputs.Select(input => (input.Name, input.ItemType, input.Roles)));
-        CheckBits([.. poisson.FittedValues], frame, predictor);
+        // Both prediction methods use the rounded coefficients. Fitted values keep the solver's linear predictors.
+        var means = poisson.PredictMean(poisson.Specification.Design, poisson.Specification.Offset);
+        CheckBits(means, frame, predictor);
+        for (var i = 0; i < means.Length; i++)
+        {
+            Assert.Equal(poisson.FittedValues[i], means[i], 1e-12);
+        }
 
         var binomial = GeneralizedLinearModel.FitBinomial(Formula.Binomial<int, short>("passed", "sat").On(Formula.Intercept + x)
             .Bind(frame)).GetFitOrThrow().ToPredictor();

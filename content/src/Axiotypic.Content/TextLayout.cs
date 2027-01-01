@@ -44,6 +44,10 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 StartBlock();
                 WriteCode(code);
                 break;
+            case EquationBlock { Equation: var equation }:
+                StartBlock();
+                WriteText(equation.ToString());
+                break;
             case CalloutBlock callout:
                 StartBlock();
                 WriteText(RichText.Strong(callout.Kind + ":") + " " + callout.Text);
@@ -191,12 +195,6 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
 
     private void WriteTable(TableBlock table)
     {
-        var notes = table.Notes.Select(note => Show(note));
-        if (table.RoundedDigits is { } digits)
-        {
-            notes = notes.Append(Show(TableNotes.Rounded(digits, options)));
-        }
-
         TableText.Write(
             new TextTable
             {
@@ -205,7 +203,10 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 AlignsEnd = [.. table.Columns.Select(column => column.Alignment is CellAlignment.End)],
                 Rows = [.. table.Rows.Select(row => (StyledText[])[.. row.Select(cell => Show(cell))])],
                 Omitted = table.Omitted is { } omitted ? (omitted.Index, Show(TableNotes.Omitted(omitted, options))) : null,
-                Notes = [.. notes],
+                Notes = [.. table.Notes.Select(note => Show(note))],
+                RoundedNote = table.RoundedDigits is { } digits
+                    ? (first, last) => table.SaysRounded(first, last) ? Show(TableNotes.Rounded(digits, options)) : default(StyledText?)
+                    : null,
                 EmptyMessage = table.EmptyText is { } text ? Show(text) : default(StyledText?),
                 DroppedColumns = table.CanDropColumns ? (count, total, isTooWide) => Show(TableNotes.Dropped(count, total, isTooWide, options)) : null,
                 MostColumns = options.MaxColumns ?? int.MaxValue,
@@ -251,6 +252,7 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
     // A terminal need not support italic, so stressed text is underlined, as it was on a typewriter.
     private static TerminalStyles Style(TextRun run) => run.Style switch
     {
+        _ when run.Equation is not null => TerminalStyles.None,
         RunStyle.Strong => TerminalStyles.Bold,
         RunStyle.Emphasis => TerminalStyles.Underline,
         _ => TerminalStyles.None,

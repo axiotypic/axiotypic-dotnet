@@ -150,7 +150,14 @@ public sealed class FitContentTests
         file.Position = 0;
         var loaded = GeneralizedLinearMixedModel.Load(file);
         Assert.False(loaded.HasTrainingRows);
-        Assert.Equal(fit.ToString(), loaded.ToString());
+
+        // A binomial fit needs its rows to give the warning about separation, so the text of a loaded one says that it cannot.
+        const string Note = "This fit is from a file, so it cannot show whether the data set an upper limit on the variation between the groups.\n";
+        Assert.Equal(example is "binomial" or "quadrature", loaded.ToString().Contains(Note, StringComparison.Ordinal));
+
+        // None of the examples is a Laplace fit with one deviation for each row, so none has the other note.
+        Assert.DoesNotContain("overestimated", loaded.ToString(), StringComparison.Ordinal);
+        Assert.Equal(fit.ToString(), loaded.ToString().Replace(Note, "", StringComparison.Ordinal));
         Assert.Equal(TextContentWriter.Render(fit), fit.ToString());
         AssertColumnsAreExplained(fit);
         Assert.Equal(fit.IsSingular, Warnings(fit).Any(text => text.StartsWith("The fit is singular.", StringComparison.Ordinal)));
@@ -165,6 +172,23 @@ public sealed class FitContentTests
         Assert.Contains("no tests or intervals", warning, StringComparison.Ordinal);
         Assert.Contains("Use KenwardRoger", warning, StringComparison.Ordinal);
         Assert.Equal(["Term", "Estimate", "Std. error"], Headings(Table(fit)));
+    }
+
+    [Fact]
+    public void AFitThatSeparatesTheAnswersHasAWarning()
+    {
+        // In the first fit, each person gives the same answer to both questions. In the second, one person does not.
+        Assert.StartsWith("The coefficients and the group deviations separate the yes answers from the no answers.",
+            Assert.Single(Warnings(Fit([1, 1, 1, 1, 0, 0, 0, 0]))), StringComparison.Ordinal);
+        Assert.Empty(Warnings(Fit([1, 1, 1, 1, 0, 0, 0, 1])));
+
+        static MixedModelFit Fit(int[] answers)
+        {
+            var ones = new DesignMatrixBuilder(8).Intercept().Build();
+            var person = GroupIndex.Create(Series.Create([1, 1, 2, 2, 3, 3, 4, 4], name: "person"), [1, 2, 3, 4]);
+            return GeneralizedLinearMixedModel.Fit(new RegressionSpec(ones, Response.Binomial(answers, 1), Link.Logit)
+                .WithVarying(person, ones)).GetFitOrThrow();
+        }
     }
 
     [Fact]

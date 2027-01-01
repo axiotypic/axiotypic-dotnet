@@ -189,6 +189,12 @@ var decisions = Metrics.MulticlassDecisionsFromLabels(observed, fittedShares.Pre
 Near("class accuracy", 0.5, decisions.Accuracy);
 Near("B predicted as A", 1, decisions.GetCount("B", "A"));
 
+// One model for each class gives the same shares, and they already add up to 1.
+var oneVersusRest = Classifiers.OneVersusRest(classes, Classifiers.PositiveShare()).Fit(classRows, observed);
+Near("one versus rest", 0.25, oneVersusRest.PredictProbabilities(classRows)[3, 2]);
+Near("log odds of one class", -Math.Log(3), oneVersusRest.PredictLogOdds(classRows)[3, 2]);
+Near("separate models", 0.5, oneVersusRest.Models[0].PredictProbabilities(classRows)[0]);
+
 // Hold out only the first A, then only the first B. Each has a share of 1/4 in the other four rows.
 var folds = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss), shares, Matrix([1d, 2, 3, 4, 5], 1),
     ["A", "B", "A", "C", "B"], Splits.FromAssignments([0, 1, -1, -1, -1]));
@@ -216,6 +222,55 @@ var search = Validation.SelectBest(new ValidationScores(ValidationScore.LogLoss)
     Splits.KFold(2, shuffle: false));
 Near("best of two penalties", 1, search.BestIndex);
 Near("held-out log loss", Math.Log(2), search.Best.PooledScore);
+
+// The same rows as a sparse matrix, without the standardization. The slopes on each column are a for its class and -a/2 for
+// the others. With this penalty the minimum is at a = 2 ln 2 / 3, which gives the same probabilities as above. A row with
+// no entries is as likely to be in any class, and the tie goes to the class declared first.
+var sparseClasses = Classifiers.MultinomialLogistic(declared, 3 / (4 * Math.Log(2)), tolerance: 1e-13)
+    .Fit(SparseMatrix.FromDense<double>(indicators), rowClasses);
+var sparseRows = SparseMatrix.FromCoordinates<double>(2, 3, [0], [2], [1]);
+var sparseProbabilities = sparseClasses.PredictProbabilities(sparseRows);
+Near("three classes, sparse", 0.5, sparseProbabilities[0, 2]);
+Near("three classes, sparse, another class", 0.25, sparseProbabilities[0, 0]);
+Near("three classes, sparse, no entries", 1.0 / 3, sparseProbabilities[1, 2]);
+if (!sparseClasses.PredictLabels(sparseRows).AsSpan().SequenceEqual(["B", "C"]))
+{
+    throw new InvalidOperationException("three classes, sparse: wrong labels.");
+}
+
+// Each fold trains on the same three rows, so every held-out row has the probability 1/2 again.
+var sparseReport = Validation.CrossValidate(new ValidationScores(ValidationScore.LogLoss),
+    Classifiers.MultinomialLogistic(declared, 3 / (4 * Math.Log(2)), tolerance: 1e-13), SparseMatrix.FromDense<double>(twice),
+    [.. rowClasses, .. rowClasses], Splits.KFold(2, shuffle: false), new FitOptions { MaxDegreeOfParallelism = 2 });
+Near("three classes, sparse, held-out log loss", Math.Log(2), sparseReport.PooledScore);
+
+// The same rows as documents of one word each. The words are columns in the order apple, bread, cake. A document without a
+// known word is as likely to be in any class.
+string[] orders = ["cake", "apple", "bread"];
+var orderPlans = new[] { 1000, 3 / (4 * Math.Log(2)) }.Select(penalty =>
+    words.Then(Classifiers.MultinomialLogistic(declared, penalty, tolerance: 1e-13))).ToArray();
+var orderSearch = Validation.SelectBest(new ValidationScores(ValidationScore.LogLoss), orderPlans, [.. orders, .. orders],
+    [.. rowClasses, .. rowClasses], Splits.KFold(2, shuffle: false));
+Near("three classes, documents, best of two penalties", 1, orderSearch.BestIndex);
+Near("three classes, documents, held-out log loss", Math.Log(2), orderSearch.Best.PooledScore);
+var orderModel = orderPlans[1].Fit(orders, rowClasses);
+var orderProbabilities = orderModel.PredictProbabilities(["Cake!", "unknown"]);
+Near("three classes, documents", 0.5, orderProbabilities[0, 2]);
+Near("three classes, documents, another class", 0.25, orderProbabilities[0, 0]);
+Near("three classes, documents, unknown word", 1.0 / 3, orderProbabilities[1, 2]);
+using (var file = new MemoryStream())
+{
+    orderModel.Save(file);
+    file.Position = 0;
+    var loaded = TextPipeline.LoadMulticlassClassifier<ISparseMulticlassClassificationModel>(file);
+    if (!loaded.Classes.Equals(declared) ||
+        !loaded.PredictProbabilities(["Cake!", "unknown"]).SequenceEqual(orderProbabilities) ||
+        !loaded.PredictLabels(["Cake!", "unknown"]).AsSpan().SequenceEqual(["B", "C"]) ||
+        !orderModel.PredictLabels(["Cake!", "unknown"]).AsSpan().SequenceEqual(["B", "C"]))
+    {
+        throw new InvalidOperationException("three classes, documents: the loaded classifier differs from the saved one.");
+    }
+}
 
 // Other number types.
 var numeric = start.Then(Regressors.Ridge(penalty: 3)).FitNumeric(Matrix([-1, 0, 1], 1), [1, 4, 4]);

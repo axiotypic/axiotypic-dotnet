@@ -14,7 +14,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// choice of values explains the observations. To obtain the posterior density, multiply the prior density
 /// by the likelihood and divide by the integral of that product over all parameter values.
 /// The integral must be positive and finite. This division makes the total probability one.
-/// <see cref="Sample"/> generates approximate posterior draws.
+/// <see cref="Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/> generates approximate posterior draws.
 /// <para>
 /// A declaration builds a calculation. For example, <see cref="Parameter(string, RealDistribution, Dimension?)"/>
 /// returns an <see cref="Expr"/> that stands for the unknown value. Read its draws by name from the resulting
@@ -97,8 +97,10 @@ public sealed partial class Model
     /// prior draws if they share an uncertain input, such as a mean.
     /// <para>
     /// The sampler moves along the whole real line. The model therefore chooses a coordinate from the values that the
-    /// prior allows, and adds the change of variables to the density. The coordinate is the value itself for any real
-    /// number, the logarithm for a positive number and the log odds of the fraction along a bounded interval.
+    /// prior allows, and adds the change of variables to the density. An unrestricted value is its own coordinate.
+    /// With only a lower bound, the coordinate is the logarithm of the distance above it. With only an upper bound,
+    /// it is minus the logarithm of the distance below it. With both bounds, it is the log odds of the fraction
+    /// along the interval.
     /// For example, a beta prior gives the sampler the coordinate ln(p / (1 − p)), but the expression and the
     /// saved draws both give p.
     /// </para>
@@ -228,7 +230,9 @@ public sealed partial class Model
     /// <summary>Adds one log probability or log density per observation to the target and to pointwise scores.</summary>
     /// <param name="name">The response name for scoring and comparison.</param>
     /// <param name="logLikelihoods">One term per row in order, including all normalizing constants.</param>
-    /// <param name="kind">What each term measures. Log probabilities must be nonpositive.</param>
+    /// <param name="kind">
+    /// What each term measures. A log probability cannot be above zero. A log density can be positive.
+    /// </param>
     /// <param name="observed">The finite responses in row order. The model copies them for comparison.</param>
     /// <param name="trials">For successes in known trials, the number of trials per row. The model copies them.</param>
     /// <remarks>
@@ -236,8 +240,17 @@ public sealed partial class Model
     /// unit. Prior sampling remains available. Simulation and expected responses require a distribution and will
     /// throw <see cref="InvalidOperationException"/> naming this response. See <see cref="CustomDistribution"/> and
     /// <see cref="CustomCountDistribution"/>.
+    /// <para>
+    /// The model checks every log probability wherever it calculates one, such as in a fit, an update or a score. A term
+    /// above zero by more than 1e-6 stops the calculation with an <see cref="ArithmeticException"/> that names the
+    /// response and the row, even if the total is negative. During a fit it can arrive inside an
+    /// <see cref="AggregateException"/>. The model keeps a smaller excess as it is, because rounding can cause it.
+    /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentException">The name, kind, expression, responses or trial counts are invalid.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name, kind, expression, responses or trial counts are invalid, or the terms depend on no parameter and one of
+    /// them is a log probability above zero. The model then stays as it was.
+    /// </exception>
     public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
         ReadOnlySpan<int> trials = default)
     {
@@ -248,7 +261,9 @@ public sealed partial class Model
         }
 
         PointwiseLogLikelihood.CheckObservations(kind, observed, trials);
-        var factor = new ObservedFactor(name, "Custom", kind, logLikelihoods, observed.ToArray(),
+        var terms = kind == LikelihoodKind.Probability
+            ? LogProbabilityCheck.Apply(name, logLikelihoods, nameof(logLikelihoods)) : logLikelihoods;
+        var factor = new ObservedFactor(name, "Custom", kind, terms, observed.ToArray(),
             trials.IsEmpty ? null : trials.ToArray())
         {
             ScoresOnly = true,
@@ -256,7 +271,7 @@ public sealed partial class Model
         Reserve(name);
         _observations.Add(factor);
         _outcomes.Add(new(name, observed.Length, null, ScoresOnly: true));
-        AddFactor(Functions.Sum(logLikelihoods));
+        AddFactor(Functions.Sum(terms));
     }
 
     /// <summary>Copies counts of successes and adds their independent log likelihoods, with every constant.</summary>
@@ -314,8 +329,8 @@ public sealed partial class Model
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// A count is missing, the name is invalid or in use, or the distribution does not fit the rows or model. A
-    /// <see cref="CustomCountDistribution"/> does not fit if its formula gives another number of terms or uses a parameter
-    /// that no input depends on.
+    /// <see cref="CustomCountDistribution"/> does not fit if its formula gives another number of terms, uses a parameter
+    /// that no input depends on, or gives a log probability above zero without a parameter.
     /// </exception>
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts)
     {
@@ -385,7 +400,7 @@ public sealed partial class Model
     private void AddCounts(string name, CountDistribution distribution, PoissonResponse counts, int[]? upper = null,
         string? parameter = null)
     {
-        var terms = distribution.LogTerms(counts, upper, parameter);
+        var terms = distribution.CheckedTerms(name, counts, upper, parameter);
         CountOutcome(name, distribution, counts.Count, useDrawStream: false);
         AddProbabilities(name, distribution.Name, terms, counts.Counts, null, upper);
     }
@@ -548,7 +563,8 @@ public sealed partial class Model
     /// <param name="options">The seed, number of chains and settings for each chain.</param>
     /// <param name="initialPositions">
     /// One starting vector per chain, copied in unconstrained coordinate order, or null for random starts.
-    /// For example, start a probability at 0.5 by supplying its log odds, zero.
+    /// For example, start a probability at 0.5 by supplying its log odds, zero. To give the probability itself, use
+    /// <see cref="Sample(NutsOptions, ReadOnlySpan{IReadOnlyDictionary{string, double[]}}, CancellationToken)"/>.
     /// </param>
     /// <param name="cancellationToken">Cancels the fit without returning partial chains.</param>
     /// <returns>One joint draw of the parameters and named calculations per retained step of each chain.</returns>
@@ -562,6 +578,72 @@ public sealed partial class Model
     public Posterior Sample(NutsOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
         => Compile().Sample(options, initialPositions, cancellationToken);
+
+    /// <summary>Fits the model with chains that start at values on the scales of the model.</summary>
+    /// <remarks>
+    /// Name only the parameters that need a start. The library converts each value to the scale of the sampler. It draws the
+    /// other parameters at random, as <see cref="Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/> does. If the
+    /// density is not finite at a start, the chain keeps your values and draws the others again, up to 100 times in all. A set
+    /// that names every parameter gets one try.
+    /// <para>
+    /// R-hat compares chains that began apart. If you give every chain the same values, it is less able to show that they all
+    /// missed a region. Give each chain its own values if you can.
+    /// </para>
+    /// <para>
+    /// Give an array with one number for a single parameter. Give a vector in the order of its elements, coefficients in the
+    /// order of the columns, and proportions as shares that add up to one. These are the scales and the order of the draws.
+    /// </para>
+    /// </remarks>
+    /// <param name="options">The seed, number of chains and settings for each chain.</param>
+    /// <param name="startingValues">
+    /// One set of values for all chains, or one set per chain. A set pairs the names of parameters with their values.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the fit without returning partial chains.</param>
+    /// <returns>One joint draw of the parameters and named calculations per retained step of each chain.</returns>
+    /// <example>
+    /// Five groups of 60 people recalled a list after 0 to 14 days. Every chain starts with a recall of 0.85 on day 0 and a
+    /// loss rate of 0.1 per day.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    /// double[] days = [0, 1, 3, 7, 14];
+    /// var model = new Model();
+    /// var start = model.Parameter("start", new Uniform(0, 1));
+    /// var rate = model.Parameter("rate", new Exponential(1));
+    /// model.Observe("recalled", new Binomial(start * Functions.Exp(-rate * days)), Response.Binomial([51, 44, 35, 22, 12], 60));
+    /// var first = new Dictionary&lt;string, double[]&gt; { ["start"] = [0.85], ["rate"] = [0.1] };
+    /// var fit = model.Sample(new NutsOptions(1), [first]);
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let days = [| 0.; 1.; 3.; 7.; 14. |]
+    /// let model = Model()
+    /// let start = model.Parameter("start", Uniform(0., 1.))
+    /// let rate = model.Parameter("rate", Exponential 1.)
+    /// let recall = start * Functions.Exp(-rate * days)
+    /// model.Observe("recalled", Binomial recall, Response.Binomial([| 51; 44; 35; 22; 12 |], 60))
+    /// let first = readOnlyDict [ "start", [| 0.85 |]; "rate", [| 0.1 |] ]
+    /// let fit = model.Sample(NutsOptions 1UL, [| first |])
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The options are null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The settings are invalid, or a chain finds no valid start. A set names something that is not a parameter, or gives a
+    /// parameter the wrong number of values or a value outside its range. The number of sets is neither one nor the number of
+    /// chains.
+    /// </exception>
+    /// <exception cref="ArithmeticException">A named calculation gives a nonfinite result on a retained draw.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit.</exception>
+    /// <exception cref="InvalidOperationException">The graph cannot compile or the density leaves an element of a
+    /// <see cref="FreeParameter"/> unused in direct gathers.</exception>
+#pragma warning disable RS0026 // The required starting values separate the overloads. No call without them can select this one.
+    [OverloadResolutionPriority(-1)] // A null or an empty list by position keeps the meaning that it had before.
+    public Posterior Sample(NutsOptions options, ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues,
+        CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+        => Compile().Sample(options, startingValues, cancellationToken);
 
     /// <summary>Captures the current graph and parameter order for concurrent evaluation.</summary>
     /// <remarks>Later declarations affect only new compilations. Reuse the result to fit the same model again.</remarks>
@@ -590,6 +672,7 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
             DeclaredPriors = [.. _priors],
+            ScaleChecks = [.. _scaleChecks],
             Owner = _owner,
         };
     }
@@ -601,7 +684,8 @@ public sealed partial class Model
             ? dimension!.Length - (proportionGroups?.Count ?? 1) : dimension?.Length ?? 1;
         var next = checked(_count + length);
         Reserve(name);
-        dimension = Dimension.ForOtherValues(dimension);
+        // ProportionsBy makes a dimension of its own, and only that one can have groups of categories.
+        dimension = proportionGroups is null ? Dimension.ForOtherValues(dimension) : dimension;
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count,
             dimension: length == dimension?.Length ? dimension : null);
         _parameters.Add(new ModelParameter(name, _count, length, dimension, support.Transform, schema)

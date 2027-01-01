@@ -10,7 +10,8 @@ namespace Axiotypic.Statistics.Bayesian.Samples.Launches;
 /// <summary>The highest point of a log density, and how fast the density falls in each direction from there.</summary>
 /// <remarks>
 /// At the top, the second derivatives describe a normal distribution with the same curvature. Its main axes do not depend
-/// on each other. This code is for an example with a few parameters. To fit a model, use <see cref="Model.Sample"/>.
+/// on each other. This code is for an example with a few parameters. To fit a model, use
+/// <see cref="Model.Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/>.
 /// </remarks>
 public sealed class Peak
 {
