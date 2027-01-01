@@ -8,6 +8,7 @@
 #:include Models.cs
 #:include Scoring.cs
 #:include Engines.cs
+#:include StanCheck.cs
 #:include Study.cs
 #:include Report.cs
 #:include Versions.cs
@@ -28,6 +29,8 @@ const string Usage = """
         With --no-python it times Axiotypic alone. It then needs no Python, and leaves out the check.
         Parts:  check gradients matched defaults launch
         Models: schools radon logistic items visits growth curve volatility
+    Compare.cs check-stan <cmdstan-directory> [model ...]
+        Builds the selected models with CmdStan and checks their log densities and gradients. Needs no Python.
     Compare.cs report <file> [file ...]
         Writes tables from one file, or compares the machines of several.
     Compare.cs versions <commit> [part ...] [model ...] [--pairs <n>] [--limit <ratio>]
@@ -38,7 +41,7 @@ const string Usage = """
     """;
 
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
-if (args is ["run" or "versions", ..] && Machine.IsDebugBuild(typeof(NutsOptions).Assembly))
+if (args is ["run" or "versions" or "check-stan", ..] && Machine.IsDebugBuild(typeof(NutsOptions).Assembly))
 {
     Console.Error.WriteLine("This is a Debug build, which can be ten times as slow. Add '-c Release' before the '--'.");
     return 2;
@@ -51,6 +54,9 @@ switch (args)
             && chosen.Count("--repeats", 5) is { } repeats and >= 1
             && !(chosen.Has("--no-python") && rest.Contains("check")):
         return Run(directory, file, chosen, repeats, python: !chosen.Has("--no-python"));
+    case ["check-stan", var cmdstan, .. var rest]
+        when Selection.Parse(rest, [], Models.Names, [], []) is { } chosen:
+        return StanCheck.Run(directory, Path.GetFullPath(cmdstan), chosen.Names);
     case ["report", _, ..]:
         Report.Write(args[1..], Console.Out);
         return 0;
