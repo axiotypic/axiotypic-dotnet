@@ -139,6 +139,24 @@ let progress =
 
     command
 
+let copy =
+    let command = Command("copy")
+    let finish (progress: IProgress<int64>) = progress.Report 2L
+
+    command.SetAction(
+        Action<ParseResult>(fun parsed ->
+            let counter = ProgressCounter("Files", 2L)
+
+            using (ProgressDisplay.Start(parsed, counter, writeToLog = false)) (fun display ->
+                counter.Increment()
+                finish counter
+                display.WriteLine "Copied the files.")
+
+            parsed.InvocationConfiguration.Output.WriteLine(counter.Read().Completed))
+    )
+
+    command
+
 let clean =
     let yes = Option<bool>("--yes")
     let command = Command("clean")
@@ -160,6 +178,7 @@ let tool =
     root.Add list
     root.Add wait
     root.Add progress
+    root.Add copy
     root.Add clean
 
     let trace =
@@ -194,6 +213,7 @@ let require arguments exitCode output error =
         failwith $"%A{arguments} gave %A{result}. Expected %A{(exitCode, output, error)}."
 
 require [| "progress" |] 0 "" "One file left."
+require [| "copy" |] 0 "2" "Copied the files."
 require [| "clean"; "--yes" |] 0 "" ""
 
 let path = Path.GetTempFileName()

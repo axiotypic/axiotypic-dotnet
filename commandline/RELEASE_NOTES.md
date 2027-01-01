@@ -8,6 +8,15 @@ Use [`ProgressDisplay`](src/Axiotypic.CommandLine/README.md#show-progress) to sh
 a command runs. The display reads counts on a separate thread. Redirected standard error gets occasional plain
 lines unless you turn them off. The command's result still goes to standard output.
 
+### One count without a function that reads it
+
+Pass a `ProgressCounter` to `ProgressDisplay.Start` to show one count. `Increment` adds to it and `Report` sets it. It is
+an `IProgress<long>`, so a method that reports its progress can take it. The
+[guide](src/Axiotypic.CommandLine/README.md#show-one-count) shows a loop and such a method.
+
+A `ProgressDisplay` now also works with a plain `using`, so a synchronous action can stop it. `await using` works as
+before.
+
 ### Confirmation before an action
 
 `Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
