@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 
@@ -244,8 +245,140 @@ public sealed class ContentTests
         Assert.False(Directory.Exists(directory));
     }
 
+    [Theory]
+    [InlineData(null, true, true)]
+    [InlineData(null, false, false)]
+    [InlineData(SavedFiles.AtTerminal, true, true)]
+    [InlineData(SavedFiles.AtTerminal, false, false)]
+    [InlineData(SavedFiles.Always, true, true)]
+    [InlineData(SavedFiles.Always, false, true)]
+    [InlineData(SavedFiles.Never, true, false)]
+    [InlineData(SavedFiles.Never, false, false)]
+    public async Task The_policy_decides_whether_text_makes_and_saves_a_figure(SavedFiles? files, bool isTerminal, bool saves)
+    {
+        var requests = 0;
+        var figure = new ImageBlock("Counts by year", ImageSource.Svg(_ => requests++)) { Title = "Counts" };
+        var writer = files is { } policy
+            ? new ResultWriter<ImageBlock> { Content = Show, Files = policy }
+            : new ResultWriter<ImageBlock> { Content = Show };
+        using var output = new StringWriter { NewLine = "\n" };
+
+        // Without settings for a terminal, the writer sees that a StringWriter is not one.
+        await writer.WriteAsync(
+            figure, OutputFormat.Text, output, isTerminal ? new TerminalSettings { Width = 80 } : null, TestContext.Current.CancellationToken);
+
+        // The writer makes the image before the directory, so without a request there is no directory either.
+        Assert.Equal(saves ? 1 : 0, requests);
+        var lines = output.ToString().Split('\n');
+        Assert.Equal(["Counts", "Counts by year"], lines[..2]);
+        if (!saves)
+        {
+            Assert.Equal([""], lines[2..]);
+            return;
+        }
+
+        Assert.Equal(4, lines.Length);
+        var directory = Path.GetDirectoryName(lines[2])!;
+        try
+        {
+            Assert.Equal(Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar), Path.GetDirectoryName(directory));
+            Assert.Equal([lines[2]], Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        static RichContent Show(ImageBlock image, ContentOptions options) => RichContent.Create(image);
+    }
+
+    [Fact]
+    public async Task Always_saves_nothing_for_formats_other_than_text()
+    {
+        var title = $"other-{Guid.NewGuid():N}";
+        var requests = 0;
+        var writer = new ResultWriter<int>
+        {
+            Content = (_, _) => RichContent.Create(new ImageBlock("Counts by year", ImageSource.Svg(_ => requests++)) { Title = title }),
+            Json = JsonSerializerOptions.Web.GetTypeInfo<int>(),
+            Files = SavedFiles.Always,
+        };
+        foreach (var (format, images) in new[] { (OutputFormat.Json, 0), (OutputFormat.Markdown, 0), (OutputFormat.Html, 1) })
+        {
+            using var output = new StringWriter();
+            await writer.WriteAsync(0, format, output, new TerminalSettings { Width = 80 }, TestContext.Current.CancellationToken);
+            Assert.Equal(images, requests);
+        }
+
+        Assert.DoesNotContain(
+            Directory.EnumerateDirectories(Path.GetTempPath(), "axiotypic-*"), directory => File.Exists(Path.Combine(directory, $"{title}.html")));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void A_policy_that_does_not_exist_is_refused(int files) =>
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new ResultWriter<int> { Files = (SavedFiles)files });
+
+    [Theory]
+    [InlineData("the second figure")]
+    [InlineData("a cancellation")]
+    [InlineData("the output")]
+    public async Task A_page_that_cannot_be_deleted_does_not_hide_the_first_error(string problem)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var buffer = new StringWriter();
+        using var broken = new BrokenWriter();
+        var title = $"kept-{Guid.NewGuid():N}";
+        string? directory = null;
+        var second = ImageSource.Svg(_ =>
+        {
+            directory = Directory.EnumerateDirectories(Path.GetTempPath(), "axiotypic-*")
+                .Single(candidate => File.Exists(Path.Combine(candidate, $"{title}.html")));
+            // A file in place of the directory makes its deletion fail on every system, also for an administrator.
+            Directory.Delete(directory, recursive: true);
+            File.WriteAllText(directory, "");
+            if (problem is "the second figure")
+            {
+                throw new InvalidOperationException("first");
+            }
+
+            if (problem is "a cancellation")
+            {
+                cancellation.Cancel();
+            }
+        });
+        var writer = new ResultWriter<RichContent> { Content = (result, _) => result, Files = SavedFiles.Always };
+        var content = RichContent.Create(new ImageBlock("One", ImageSource.Svg(_ => { })) { Title = title }, new ImageBlock("Two", second));
+        try
+        {
+            var error = await Record.ExceptionAsync(() => writer.WriteAsync(
+                content, OutputFormat.Text, problem is "the output" ? broken : buffer, cancellation.Token));
+
+            if (problem is "a cancellation")
+            {
+                Assert.Equal(cancellation.Token, Assert.IsType<OperationCanceledException>(error).CancellationToken);
+            }
+            else
+            {
+                Assert.Equal(problem is "the output" ? typeof(IOException) : typeof(InvalidOperationException), error?.GetType());
+                Assert.Equal("first", error?.Message);
+            }
+
+            Assert.Empty(buffer.ToString());
+            Assert.True(File.Exists(directory));
+        }
+        finally
+        {
+            if (directory is not null)
+            {
+                File.Delete(directory);
+            }
+        }
+    }
+
     private sealed class BrokenWriter : StringWriter
     {
-        public override Task WriteAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default) => throw new IOException();
+        public override Task WriteAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default) => throw new IOException("first");
     }
 }

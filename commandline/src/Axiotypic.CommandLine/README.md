@@ -130,9 +130,40 @@ At a terminal, text fits the available width where possible. A frame shows up to
 six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows`, `MaxColumns`
 and `MaxDigits` to `null` so the frame keeps all rows, columns and digits.
 
-HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also saves each
-figure as a temporary HTML page and prints its path. The page can contain private data. Delete it when you finish with
-it. If making or writing the text fails, or the command is canceled first, the writer deletes the pages that it saved.
+HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also
+[saves each figure](#choose-whether-to-save-figures) as a temporary HTML page and prints its path.
+
+### Choose whether to save figures
+
+A saved page can contain private data. If your tool handles confidential data, or must leave no files behind, set `Files`
+to `Never`. The text then has only the title and description of each figure, and the image is not made.
+
+```csharp
+var results = new ResultWriter<Report>
+{
+    Content = (report, options) => options.GetContent(report),
+    Files = SavedFiles.Never,
+};
+```
+
+```fsharp
+let results =
+    ResultWriter<Report>(Content = (fun report options -> options.GetContent report), Files = SavedFiles.Never)
+```
+
+| `Files` | When text output saves a figure |
+| --- | --- |
+| `AtTerminal`, the default | Only if the text goes to a terminal |
+| `Always` | Also if the text is redirected or in memory. The path is then part of the redirected text |
+| `Never` | Not at all |
+
+This setting changes only text. Markdown, HTML and JSON save no files.
+
+- **After a successful write, the pages are yours.** The writer never deletes them, even if your command fails later. Delete
+  them, or tell your users to, when nobody needs them.
+- **After an error or a cancellation, the writer tries to delete the pages that it saved.** A page can stay if the system
+  refuses to delete it, or if the process ends first. You get the original error, and nothing reports the page that
+  stayed. If no page may ever reach the disk, use `Never`.
 
 ## Write a result
 

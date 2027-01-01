@@ -26,9 +26,8 @@ public sealed class ResultWriter<T>
     /// <remarks>
     /// <para>The options use <see cref="Culture"/>. Redirected output has no limit on rows, columns or digits.</para>
     /// <para>
-    /// At a terminal, text saves each figure as a temporary HTML page and shows its path. The page can hold private data
-    /// and the writer leaves it in place. If making or writing the result fails, or is canceled, the writer deletes the
-    /// pages that it saved. Redirected text and Markdown describe each figure. HTML embeds it in the page.
+    /// Text and Markdown describe each figure, and HTML embeds it in the page. At a terminal, text also saves the figure as
+    /// a temporary HTML page, which can hold private data. Set <see cref="Files"/> to choose when.
     /// </para>
     /// </remarks>
     public Func<T, ContentOptions, RichContent>? Content { get; init; }
@@ -52,6 +51,36 @@ public sealed class ResultWriter<T>
             field = value;
         }
     } = CultureInfo.InvariantCulture;
+
+    /// <summary>
+    /// When text output saves each figure as a temporary HTML page and shows its path. The default is
+    /// <see cref="SavedFiles.AtTerminal"/>. Markdown, HTML and JSON output never save one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="SavedFiles.Always"/> also saves the pages if the text is redirected or in memory.
+    /// <see cref="SavedFiles.Never"/> writes only the title and the description, and does not make the image.
+    /// </para>
+    /// <para>
+    /// A page can hold private data. Once the result is written, its pages belong to the caller. The writer never deletes
+    /// them, even if the command fails later.
+    /// </para>
+    /// <para>
+    /// If making or writing the result fails, or is canceled, the writer tries to delete the pages that it saved. A page
+    /// stays if it cannot be deleted or if the process ends first. The caller gets the first error, and not one from the
+    /// deletion.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of those of <see cref="SavedFiles"/>.</exception>
+    public SavedFiles Files
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)value, (uint)SavedFiles.Never, nameof(value));
+            field = value;
+        }
+    }
 
     /// <summary>
     /// Writes each table in text output, for example with borders. The table has its control characters escaped for
@@ -158,7 +187,7 @@ public sealed class ResultWriter<T>
         }
         catch
         {
-            // The command failed, so its private pages must not stay in a directory that the user may never hear of.
+            // The command failed, so try not to leave its private pages in a directory that the user may never hear of.
             figures.ForEach(Delete);
             throw;
         }
@@ -199,7 +228,7 @@ public sealed class ResultWriter<T>
 
         foreach (var block in content.Blocks)
         {
-            // At a terminal a figure can create a file before the buffer reaches the output.
+            // A figure can create a file before the buffer reaches the output.
             cancellationToken.ThrowIfCancellationRequested();
             if (format == OutputFormat.Text && block is RawBlock raw)
             {
@@ -260,6 +289,7 @@ public sealed class ResultWriter<T>
             return new ConsoleContentWriter(lines, options)
             {
                 Terminal = terminal,
+                Files = Files,
                 MakeTemporaryDirectory = () =>
                 {
                     // Making the first image can take time. Check again before creating any files.

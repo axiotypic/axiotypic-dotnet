@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.CommandLine.ResultWriter<T>.Files.get -> Axiotypic.Content.SavedFiles
+Axiotypic.CommandLine.ResultWriter<T>.Files.init -> void

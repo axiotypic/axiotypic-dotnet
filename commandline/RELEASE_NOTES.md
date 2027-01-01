@@ -8,6 +8,13 @@ Use [`ProgressDisplay`](src/Axiotypic.CommandLine/README.md#show-progress) to sh
 a command runs. The display reads counts on a separate thread. Redirected standard error gets occasional plain
 lines unless you turn them off. The command's result still goes to standard output.
 
+### Results that save no figure files
+
+Set `Files = SavedFiles.Never` on a `ResultWriter<T>` to show figures at a terminal without saving them as HTML pages.
+`SavedFiles.Always` saves them for redirected text too. The default has not changed. The
+[guide](src/Axiotypic.CommandLine/README.md#choose-whether-to-save-figures) says who deletes the pages and when one can
+stay after an error.
+
 ### Confirmation before an action
 
 `Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
