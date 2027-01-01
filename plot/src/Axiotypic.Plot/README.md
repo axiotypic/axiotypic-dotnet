@@ -522,12 +522,14 @@ open System
 open System.Threading
 open Axiotypic.Plot.FSharp
 
-use source = new CancellationTokenSource(TimeSpan.FromSeconds 30.)
-let figure = Plots.ecdf [| 3.; 1.; 2. |] |> Figure.single
+let describe figure =
+    use source = new CancellationTokenSource(TimeSpan.FromSeconds 30.)
 
-match figure |> Figure.tryPrepareWith source.Token with
-| Ok prepared -> printfn $"{prepared.Summary}"
-| Error diagnostics -> printfn $"{diagnostics.Length} problems"
+    match figure |> Figure.tryPrepareWith source.Token with
+    | Ok prepared -> printfn $"{prepared.Summary}"
+    | Error diagnostics -> printfn $"{diagnostics.Length} problems"
+
+Plots.ecdf [| 3.; 1.; 2. |] |> Figure.single |> describe
 ```
 
 - **Result.** A cancellation throws `OperationCanceledException` with your token, from `TryPrepare` too. You get no
