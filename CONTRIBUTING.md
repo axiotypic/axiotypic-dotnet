@@ -127,7 +127,7 @@ A test is fast unless it has one of these marks:
 - **One group.** Use `--filter-trait "Tier=Functional"`. Acceptance tests also need `--explicit on`.
 - **CI.** Pull requests ignore the marks. They run every test that
   [the change can affect](docs/development.md#which-tests-a-pull-request-runs), except the acceptance tests and those that
-  need a database server. One job runs the sample tests, and one of the five builds runs the published posteriors, because
+  need a database server. Two jobs run the sample tests, and one of the five builds runs the published posteriors, because
   both take long. The full checks run those everywhere and add the ones that need a server. A pull request that changes
   the SQL deployment code runs the SQL Server tests too, and one that changes the import from databases runs the
   PostgreSQL tests.
