@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning;
 
@@ -13,6 +14,9 @@ public sealed class ThresholdTests
     private static readonly double[] s_labels = [0, 0, 1, 1];
     private static readonly double[] s_probabilities = [0.1, 0.4, 0.35, 0.8];
     private static readonly ThresholdSearch s_cost = new(ValidationScore.TotalCost(new LabelRule(), 1, 4));
+    private static readonly double[] s_tiedLabels = [2, 7, 2, 7, 2, 7, 2, 7];
+    private static readonly ValidationSplit s_tiedSplit = Splits.FromAssignments([0, 0, 0, 0, 1, 1, 1, 1]);
+    private static readonly ThresholdSearch s_tiedCost = new(ValidationScore.TotalCost(new LabelRule(7, 2), 1, 4));
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -250,8 +254,110 @@ public sealed class ThresholdTests
             Splits.FromAssignments([0, 1, 0, 1]), s_cost, s_options, Token);
         IBinaryClassificationModel model = selected.ProbabilityModel;
         var probabilities = model.PredictProbabilities(x);
+        var ours = selected.PredictProbabilities(x);
         Assert.Equal([0, 1, 1, 1], selected.PredictLabels(x));
         Assert.Equal(s_probabilities, probabilities);
+        Assert.Equal(s_probabilities, ours);
+
+        // This model returns an array that it keeps, so the selection must return its own.
+        ours[0] = 1;
+        Assert.Equal(s_probabilities, probabilities);
+    }
+
+    [Fact]
+    public void ADenseSelectionGivesProbabilitiesAndLabelsBeforeAndAfterSaving()
+    {
+        // Negative rows have label 2 and positive rows have label 7. Rows at zero have both, so their probability is one
+        // half. The plan and the chosen rule share that threshold and differ only in what happens at a tie.
+        var x = Tensor.Create([-1.0, 1, 0, 0, -1, 1, 0, 0], [8, 1]);
+        var next = Tensor.Create([0.0, 1, -1], [3, 1]);
+        var original = new LabelRule(7, 2, threshold: 0.5, tieIsPositive: false);
+        var logistic = Classifiers.Logistic(0.3, original);
+
+        var alone = Validation.SelectThreshold(logistic, x, s_tiedLabels, s_tiedSplit, s_tiedCost, s_options, Token);
+        var fit = logistic.Fit(x, s_tiedLabels, cancellationToken: Token);
+        CheckBothOutputs(alone.LabelRule, alone.PredictProbabilities(next), alone.PredictLabels(next),
+            fit.PredictProbabilities(next), fit.PredictLabels(next));
+        var loaded = SaveAndLoad(alone.Save, file => LogisticClassificationModel.Load(file));
+        Assert.Equal(alone.PredictProbabilities(next), loaded.PredictProbabilities(next));
+        Assert.Equal(alone.PredictLabels(next), loaded.PredictLabels(next));
+        Assert.Equal(original, SaveAndLoad(alone.ProbabilityModel.Save, file => LogisticClassificationModel.Load(file)).LabelRule);
+
+        // This model takes both kinds of matrix, and so does its selection.
+        var sparseNext = SparseMatrix.FromDense(next.AsReadOnlyTensorSpan());
+        Assert.Equal(fit.PredictProbabilities(sparseNext), alone.PredictProbabilities(sparseNext));
+        Assert.Equal([7, 7, 2], alone.PredictLabels(sparseNext));
+
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(logistic);
+        var scaled = Validation.SelectThreshold(plan, x, s_tiedLabels, s_tiedSplit, s_tiedCost, s_options, Token);
+        var scaledFit = plan.Fit(x, s_tiedLabels, cancellationToken: Token);
+        CheckBothOutputs(scaled.LabelRule, scaled.PredictProbabilities(next), scaled.PredictLabels(next),
+            scaledFit.PredictProbabilities(next), scaledFit.PredictLabels(next));
+        var loadedPipeline = SaveAndLoad(scaled.Save, file => Pipeline.LoadClassifier<LogisticClassificationModel>(file));
+        Assert.Equal(scaled.PredictProbabilities(next), loadedPipeline.PredictProbabilities(next));
+        Assert.Equal(scaled.PredictLabels(next), loadedPipeline.PredictLabels(next));
+    }
+
+    [Fact]
+    public void ASparseSelectionGivesProbabilitiesAndLabelsBeforeAndAfterSaving()
+    {
+        // These are the rows of the dense test. A row at zero stores nothing.
+        var x = SparseMatrix.FromDense(Tensor.Create([-1.0, 1, 0, 0, -1, 1, 0, 0], [8, 1]).AsReadOnlyTensorSpan());
+        var next = SparseMatrix.FromDense(Tensor.Create([0.0, 1, -1], [3, 1]).AsReadOnlyTensorSpan());
+        var original = new LabelRule(7, 2, threshold: 0.5, tieIsPositive: false);
+        var plan = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Classifiers.Logistic(0.3, original));
+        var selected = Validation.SelectThreshold(plan, x, s_tiedLabels, s_tiedSplit, s_tiedCost, s_options, Token);
+        var fit = plan.Fit(x, s_tiedLabels, cancellationToken: Token);
+        CheckBothOutputs(selected.LabelRule, selected.PredictProbabilities(next), selected.PredictLabels(next),
+            fit.PredictProbabilities(next), fit.PredictLabels(next));
+
+        var loaded = SaveAndLoad(selected.Save, file => SparsePipeline.LoadClassifier<LogisticClassificationModel>(file));
+        Assert.Equal(selected.PredictProbabilities(next), loaded.PredictProbabilities(next));
+        Assert.Equal(selected.PredictLabels(next), loaded.PredictLabels(next));
+        var loadedModel = SaveAndLoad(selected.ProbabilityModel.Save,
+            file => SparsePipeline.LoadClassifier<LogisticClassificationModel>(file));
+        Assert.Equal(original, loadedModel.LabelRule);
+        Assert.Equal([2, 7, 2], loadedModel.PredictLabels(next));
+    }
+
+    [Fact]
+    public void PredictingProbabilitiesChecksItsArguments()
+    {
+        var x = Tensor.Create([-1.0, 1, 0, 0, -1, 1, 0, 0], [8, 1]);
+        var selected = Validation.SelectThreshold(Classifiers.Logistic(0.3, new LabelRule(7, 2)), x, s_tiedLabels,
+            s_tiedSplit, s_tiedCost, s_options, Token);
+        ThresholdSelection<LogisticClassificationModel> missing = null!;
+        Assert.Throws<ArgumentNullException>("selection", () => missing.PredictProbabilities(x));
+        Assert.Throws<ArgumentNullException>("selection", () => missing.PredictLabels(x));
+        Assert.Throws<ArgumentNullException>("features", () => selected.PredictProbabilities((Tensor<double>)null!));
+        Assert.Throws<ArgumentNullException>("features", () => selected.PredictLabels((Tensor<double>)null!));
+        Assert.Throws<ArgumentException>("features", () => selected.PredictProbabilities(Tensor.Create(new double[4], [2, 2])));
+
+        var sparse = SparseMatrix.FromDense(x.AsReadOnlyTensorSpan());
+        Assert.Throws<ArgumentNullException>("selection", () => missing.PredictProbabilities(sparse));
+        Assert.Throws<ArgumentNullException>("selection", () => missing.PredictLabels(sparse));
+        Assert.Throws<ArgumentNullException>("features", () => selected.PredictProbabilities((SparseMatrix<double>)null!));
+        Assert.Throws<ArgumentNullException>("features", () => selected.PredictLabels((SparseMatrix<double>)null!));
+    }
+
+    // The first new row is a tie. Only the chosen rule gives it the positive label.
+    private static void CheckBothOutputs(LabelRule chosen, double[] probabilities, double[] labels, double[] fitted,
+        double[] fittedLabels)
+    {
+        Assert.Equal(new LabelRule(7, 2, threshold: 0.5, tieIsPositive: true), chosen);
+        Assert.Equal(fitted, probabilities);
+        Assert.Equal(0.5, probabilities[0]);
+        Assert.True(probabilities[1] > 0.5 && probabilities[2] < 0.5);
+        Assert.Equal([7, 7, 2], labels);
+        Assert.Equal([2, 7, 2], fittedLabels);
+    }
+
+    private static TModel SaveAndLoad<TModel>(Action<Stream, SavedFileLimits?> save, Func<Stream, TModel> load)
+    {
+        using var file = new MemoryStream();
+        save(file, null);
+        file.Position = 0;
+        return load(file);
     }
 
     [Fact]

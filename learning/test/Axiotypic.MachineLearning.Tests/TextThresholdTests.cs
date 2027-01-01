@@ -319,6 +319,8 @@ public sealed class TextThresholdTests
         string[] next = ["Broken, LATE!", "", "unknown"];
         Assert.Equal([0.5, 0.5, 0.5], selected.ProbabilityModel.PredictProbabilities(next));
         Assert.Equal([2, 2, 2], selected.ProbabilityModel.PredictLabels(next));
+        Assert.Equal([0.5, 0.5, 0.5], selected.PredictProbabilities(next));
+        Assert.Equal([7, 7, 7], selected.PredictLabels(next));
 
         using var file = new MemoryStream();
         selected.Save(file);
@@ -326,6 +328,7 @@ public sealed class TextThresholdTests
         var loaded = TextPipeline.LoadClassifier<LogisticClassificationModel>(file);
         Assert.Equal(file.Length, file.Position);
         Assert.Equal(selected.LabelRule, loaded.LabelRule);
+        Assert.Equal(selected.PredictProbabilities(next), loaded.PredictProbabilities(next));
         Assert.Equal([7, 7, 7], loaded.PredictLabels(next));
 
         // A plan that starts with the chosen rule writes the same file, so the search leaves nothing else in it.
@@ -393,6 +396,7 @@ public sealed class TextThresholdTests
         var loaded = SaveAndLoad(selected.Save);
         Assert.Equal(selected.LabelRule, loaded.LabelRule);
         Assert.Equal(selected.PredictLabels(s_documents), loaded.PredictLabels(s_documents));
+        Assert.Equal(fitted.PredictProbabilities(s_documents), selected.PredictProbabilities(s_documents));
         Assert.Equal(fitted.PredictProbabilities(s_documents), loaded.PredictProbabilities(s_documents));
         Assert.Equal(fitted.WordCounter.Words, loaded.WordCounter.Words);
         Assert.Equal(fitted.Scaler?.Scales.ToArray(), loaded.Scaler?.Scales.ToArray());
@@ -508,8 +512,11 @@ public sealed class TextThresholdTests
         var selection = Select(plan);
         Assert.Throws<ArgumentNullException>("documents", () => selection.PredictLabels(documents: null!));
         Assert.Throws<ArgumentException>("documents", () => selection.PredictLabels(["late", null!]));
+        Assert.Throws<ArgumentNullException>("documents", () => selection.PredictProbabilities(documents: null!));
+        Assert.Throws<ArgumentException>("documents", () => selection.PredictProbabilities(["late", null!]));
         selection = null!;
         Assert.Throws<ArgumentNullException>("selection", () => selection.PredictLabels(s_documents));
+        Assert.Throws<ArgumentNullException>("selection", () => selection.PredictProbabilities(s_documents));
 
         ThresholdSelection<FittedTextClassificationPipeline<LogisticClassificationModel>> Select(
             TextClassificationPipeline<LogisticClassificationModel> plan) =>
