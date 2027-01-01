@@ -3,9 +3,9 @@
 This library composes statistical figures from [series and data frames][dataframes]. See the [paired
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
-Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Labels use one
-horizontal line. The preview declines right-to-left text, paragraph layout and color fonts. Plot writes SVG. Add
-[Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
+Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Labels use one line.
+Figure and axis titles can wrap to three lines. Plot declines right-to-left text, paragraph layout and color fonts.
+Plot writes SVG. Add [Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
 
 See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the reasons behind the calls
 and for the calls that are still proposals.
@@ -231,12 +231,13 @@ several set it, they must agree. A fixed range on any panel applies to the group
 fixed ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
 same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
 
-`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
+`WithSharedLegend` puts one legend below the grid. Titled series match by explicit key, or by title when neither has an
 explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
 sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
 agree between the layers that can use them. A choice that repeats the default of the series agrees with it. A layer
-without a title has no entry and [takes no style](#style-a-layer). Pass `false` to restore local legends. Add
-`WithLegend(false)` to match the series and [draw no legend](#fit-a-figure-into-an-app).
+without a title has no entry and [takes no style](#style-a-layer). Text layers never appear in a legend, even with a
+title. Pass `false` to restore local legends. Add `WithLegend(false)` to match the series and
+[draw no legend](#fit-a-figure-into-an-app).
 
 An untitled layer used to move the series after it on to the next style, and no longer does. A shared legend that worked
 before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
@@ -718,8 +719,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 - **Another renderer.** Pass a `PictureSink` to `layout.Picture.Replay` to
   [draw the figure another way](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md#draw-it-another-way).
-  It receives the key of each panel and layer as a name. Each point, bar, bin and rectangle has an item number, which is
-  its zero-based row in your data. A counted category or a bin has its row in the layer's table instead.
+  It receives the key of each panel and layer as a name. A point, bar or rectangle has its zero-based input row as its
+  item number. For a counted category or histogram bin, the item number is the row in the layer's table.
 
 ## Put a figure in a page
 
@@ -763,15 +764,17 @@ HtmlContentWriter.Save(
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
 - **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, contours, residuals,
-  ranges, bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside its edges. Plain
-  points, lines and overlay bars have no table. `MaxRows` limits each table, including the separate table of outliers.
+  text labels, ranges, bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside
+  its edges. Plain points, lines and overlay bars have no table. `MaxRows` limits each table, including the separate table
+  of outliers.
 
 `figure.ToString()` prepares the figure each time. It gives the title and description as text. If preparation reports
 problems, the text lists the first ten.
 
 Check the output before sharing a figure made from sensitive data. The summary can include category labels, column
 names and layer keys. A custom description replaces the summary, but the SVG still contains the axis and legend labels.
-Writing the figure to a page also supplies its data tables. Write the layout to omit the tables.
+Writing the figure to a page also supplies its data tables, which can include values and labels outside the visible
+limits. Write the layout to omit the tables.
 
 ## Put several figures in one HTML page
 
@@ -872,29 +875,31 @@ let figure =
 
 ## Export a PNG
 
-Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
-of [Draw a figure](#draw-a-figure). A scale of 2 makes a 1280 × 960 PNG from the 640 × 480 page, keeping
-the same ticks, labels and margins.
+Add the `Axiotypic.Plot.Raster` package to the application. A scale of 2 makes a 1280 × 960 PNG from the 640 × 480 page,
+keeping the same ticks, labels and margins. If you already have a [layout](#draw-a-figure), reuse it.
 
 ```csharp
+using System.IO;
 using Axiotypic.Plot;
 using Axiotypic.Plot.Raster;
 
-static void WritePng(PlotLayout layout)
-{
-    using var png = File.Create("dose.png");
-    layout.WritePng(png, scale: 2);
-}
+var layout = Figure.Single(Plots.Points([0, 1, 10], [10.0, -7.0, 22.0])).Layout();
+using var png = File.Create("dose.png");
+layout.WritePng(png, scale: 2);
 ```
 
 ```fsharp
 open System.IO
-open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
 open Axiotypic.Plot.Raster
 
-let writePng (layout: PlotLayout) =
+let writePng () =
+    let figure = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single
+    let layout = figure.Layout()
     use png = File.Create "dose.png"
     layout.WritePng(png, scale = 2.)
+
+writePng ()
 ```
 
 `WritePng` leaves the stream open. The page is opaque unless you [choose a transparent
@@ -1441,25 +1446,25 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 
 | Setting | Applies to | Values and default |
 | --- | --- | --- |
-| `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
+| `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. Text and untitled rules use the axis color by default. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
 | `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, contours, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 | `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
 | `WithMarker` | Points, residuals, Q–Q plots and the outliers of box plots | A `MarkerShape`: `Disc`, `Square`, `Triangle`, `Diamond`, `InvertedTriangle` or `Cross`. |
 | `WithMarkerSize` | The same marks as `WithMarker` | The diameter in logical page units of a disc with the same area, greater than 0 and at most 16, default 6. |
 | `WithFillPattern` | Bars, counts, histograms and rectangles | A `FillPattern`: `Plain`, `RisingLines`, `FallingLines`, `Dots`, `CrossedLines` or `HorizontalLines`. Bands and areas are always plain and reject a pattern. |
+| `WithTextPlacement` | [Text labels](#name-positions-with-text) | `Above` by default, or `Below`, `Left`, `Right` or `Center`. The distance must be finite and nonnegative. It defaults to 6 logical units. `Center` ignores it. |
 
-By default the place of a titled layer among the series of the panel chooses its marker, dashes and pattern. Each list
-above is in the order of these six styles. They let a reader match a mark to its name in the legend without color.
+By default the order of the titled series in a panel sets their markers, dashes and patterns. The table lists these
+six styles in order. They let a reader match a mark to its name in the legend without color.
 
-A layer without a title has no name to match, so it takes a color and no style. Its lines are solid, its points are
-discs and its fills are plain, unless you set them. The layers after it move on to the next color but not to the next
-style. Two untitled layers of one kind then differ only in color. If a reader must tell them apart, give them titles.
+Text layers and untitled rules take no series color or style. Other layers without a title take a color and no style.
+Their lines are solid, their points are discs and their fills are plain, unless you set them. Two such layers of one
+kind then differ only in color. If a reader must tell them apart, give them titles.
 
-There are six colors, so the seventh layer has the first color again. If six untitled lines come before a line with a
-title, that line and the first one are both solid and have the same color. The sample in the legend then matches both,
-and layout does not report it. Give a title to each line that a reader must tell apart, or set a style on the titled
-line, such as `WithDashes(LineDashes.Dashed)`.
+The six series colors repeat. If six untitled lines come before a titled line, that line and the first one are both
+solid and have the same color. The legend sample then matches both, and layout does not report it. Give each line a
+title or set a style on the titled line, such as `WithDashes(LineDashes.Dashed)`.
 
 To keep a style when you add or remove a series, set it. This tells a plan from its measurements without color:
 

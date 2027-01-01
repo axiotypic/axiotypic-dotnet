@@ -4,8 +4,8 @@ This library composes figures from F# with pipelines over [Axiotypic.Plot][plot]
 for examples of figures, statistics and SVG export in both languages.
 
 Call `figure.WriteSvg(stream)` to write SVG. Add `Axiotypic.Plot.Raster` to [export the same picture as PNG][png].
-Labels use the same single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are
-outside the preview. Load only trusted fonts when supplying a text style.
+Labels use one line. Figure and axis titles can wrap to three lines. Plot declines right-to-left text, paragraph layout
+and color fonts. Load only trusted fonts when supplying a text style.
 
 The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `MeasuredPlot` and `Figure`. They return
 the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
@@ -32,7 +32,7 @@ The layer keeps the values and leaves a gap at each nonfinite result.
 
 Use `Mark.contours x y &values` to draw [lines of equal value][contours] from a tensor with a row for each y and a
 column for each x. `Mark.functionContours` samples a function of x and y. Plot chooses the levels. To give your own, use
-`Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Each line has its level as a label.
+`Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Plot labels each line with its level where space allows.
 
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
@@ -59,8 +59,8 @@ The [violin plot table][violins] gives the bandwidth, the width and the quartile
 Use `Plots.area baseline x y` or `Mark.areaColumns baseline x y` to [fill an area to a baseline][area].
 The curve can cross the baseline. A missing observation breaks the fill.
 
-Use `Mark.text x y labels` or `Mark.textColumns` to [name positions with text][text]. A null label leaves its row out.
-Choose the side and the distance with `Mark.withTextPlacement TextPlacement.Right 8.`.
+Use `Mark.text x y labels` or `Mark.textColumns` to [name positions with text][text]. A null or blank label leaves its
+row out. Choose the side and the distance with `Mark.withTextPlacement TextPlacement.Right 8.`.
 
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.

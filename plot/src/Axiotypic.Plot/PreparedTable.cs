@@ -112,7 +112,7 @@ public sealed class PreparedTable
         throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
     }
 
-    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for gaps in a sampled function.</summary>
+    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for missing numbers.</summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
     public ImmutableArray<string> ExactValues(string name)
