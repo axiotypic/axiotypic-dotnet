@@ -10,6 +10,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | --- | --- |
 | Fit and count | [Fitted line](samples/FittedLine/), [Residuals](samples/Residuals/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
 | Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Q–Q plot](samples/QqPlot/), [Function curve](samples/FunctionCurve/) |
+| Two inputs | [Lines of equal value](samples/Contours/) |
 | Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Equal units](samples/EqualUnits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/), [Filled area](samples/FilledArea/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
@@ -52,6 +53,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
 | `CountHistogram` | `countHistogram` | Whole-number ticks and a line between neighboring bins | [Text](test/Axiotypic.Plot.Tests/ExpectedText/count-histogram.txt) |
 | `FunctionCurve` | `density` | A triangular density over a histogram on the same scale | [Text](test/Axiotypic.Plot.Tests/ExpectedText/density.txt) |
+| `Contours` | `contours` | Four levels of an error around its lowest value, with the last level cut by the grid | [Text](test/Axiotypic.Plot.Tests/ExpectedText/contours.txt) |
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities as percentages and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
@@ -82,6 +84,10 @@ codes and locations from C# `TryPrepare` and `TryLayout` with the F# `Result` er
 
 [Margin tests](test/Axiotypic.Plot.Tests/MarginTests.cs) check the limits on each kind of axis. They also check that a
 margin of zero and fixed limits give the same SVG bytes as before margins were added.
+
+[Contour tests](test/Axiotypic.Plot.Tests/ContourTests.cs) check where the lines of equal value go and how they join.
+[Layer tests](test/Axiotypic.Plot.Tests/ContourLayerTests.cs) check how a figure draws and describes them.
+[Label tests](test/Axiotypic.Plot.Tests/ContourLabelTests.cs) check the levels on the lines and the gaps around them.
 
 [Count axis tests](test/Axiotypic.Plot.Tests/CountAxisTests.cs) check which axes have whole-number ticks.
 [Equal unit tests](test/Axiotypic.Plot.Tests/EqualUnitsTests.cs) compare the length of one unit on both axes, in single

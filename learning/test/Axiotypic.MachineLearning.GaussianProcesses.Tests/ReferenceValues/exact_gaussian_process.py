@@ -6,6 +6,9 @@ How scikit-learn's settings map to ours:
 - Kernels.Linear(v) is ConstantKernel(v) * DotProduct(sigma_0=0). Our linear kernel has no constant term.
 - Kernels.SquaredExponential(v, l) is ConstantKernel(v) * RBF(l). Both use exp(-d² / (2 l²)).
 - Kernels.Exponential(v, l) is ConstantKernel(v) * Matern(l, nu=0.5). Both use exp(-d / l).
+- Kernels.Matern32(v, l) is ConstantKernel(v) * Matern(l, nu=1.5). Both use (1 + t) exp(-t) with t = sqrt(3) d / l.
+- Kernels.Matern52(v, l) is ConstantKernel(v) * Matern(l, nu=2.5). Both use (1 + t + t² / 3) exp(-t) with
+  t = sqrt(5) d / l.
 - noiseVariance is GaussianProcessRegressor's alpha. Both are variances that are added to the diagonal of the
   training covariance. scikit-learn's default alpha is 1e-10, so every fit here sets it.
 - optimizer=None keeps the parameters fixed, and normalize_y=False leaves the responses as they are. Both
@@ -43,6 +46,10 @@ KERNELS = {
     },
     "exponential": {"exponential": 1.8, "lengthScale": 0.9},
     "constant+linear+exponential": {"constant": 2.5, "linear": 0.7, "exponential": 1.8, "lengthScale": 0.9},
+    "matern32": {"matern32": 1.8, "lengthScale": 0.9},
+    "constant+linear+matern32": {"constant": 2.5, "linear": 0.7, "matern32": 1.8, "lengthScale": 0.9},
+    "matern52": {"matern52": 1.8, "lengthScale": 0.9},
+    "constant+linear+matern52": {"constant": 2.5, "linear": 0.7, "matern52": 1.8, "lengthScale": 0.9},
 }
 NOISE_VARIANCES = {"small": 1e-4, "medium": 0.3, "large": 100.0}
 
@@ -74,9 +81,10 @@ def covariance(parameters):
     if "squaredExponential" in parameters:
         shape = RBF(parameters["lengthScale"], length_scale_bounds="fixed")
         terms.append(scale(parameters["squaredExponential"]) * shape)
-    if "exponential" in parameters:
-        shape = Matern(parameters["lengthScale"], length_scale_bounds="fixed", nu=0.5)
-        terms.append(scale(parameters["exponential"]) * shape)
+    for name, smoothness in (("exponential", 0.5), ("matern32", 1.5), ("matern52", 2.5)):
+        if name in parameters:
+            shape = Matern(parameters["lengthScale"], length_scale_bounds="fixed", nu=smoothness)
+            terms.append(scale(parameters[name]) * shape)
     return sum(terms[1:], terms[0])
 
 

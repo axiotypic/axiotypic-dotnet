@@ -10,7 +10,7 @@ internal static partial class PanelPainter
     private const double QuartileBarWidth = 6;
 
     private static void PaintViolins(
-        PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Rgba32 color, FigureStyle style,
         CancellationToken cancellationToken)
     {
         var outlines = ((ViolinSource)layer.Source).Outlines;
@@ -69,8 +69,8 @@ internal static partial class PanelPainter
         }
 
         // The bar and the dot differ from every fill in lightness, because each has an edge in the opposite color.
-        var ink = Ink(theme) with { A = color.A };
-        var background = Background(theme) with { A = color.A };
+        var ink = Ink(style.Theme) with { A = color.A };
+        var background = Edge(style) with { A = color.A };
         builder.FillPath(shapes.Build(), color);
         builder.DrawPath(edges.Build(), new(background, 1));
         builder.FillPath(bars.Build(), ink);
@@ -85,7 +85,7 @@ internal static partial class PanelPainter
 
         if (points.Count > 0)
         {
-            PaintOutlined(builder, layer, [.. points], color, theme);
+            PaintOutlined(builder, layer, [.. points], color, style);
         }
     }
 

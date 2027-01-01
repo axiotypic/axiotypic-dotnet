@@ -4,6 +4,7 @@
 module Axiotypic.Causal.Regression.FSharp.Tests.TutoringTests
 
 open System
+open System.Threading
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
 open Axiotypic.Causal.Regression
@@ -32,7 +33,7 @@ let ``Tutoring changes the standardized probability by fifteen percentage points
     let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms)
     let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
     let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
-    let result = comparison.FitGlm()
+    let result = comparison.FitLogistic(cancellationToken = TestContext.Current.CancellationToken)
 
     Assert.Same(comparison, result.Comparison)
     Assert.Same(plan.Specification, result.Fit.GetFitOrThrow().Specification)
@@ -43,3 +44,11 @@ let ``Tutoring changes the standardized probability by fifteen percentage points
     Assert.Equal(EffectInterval.Confidence, result.Summary[2].Interval)
     Assert.Equal(plan.Target, result.Summary[2].Target)
     Assert.Contains("Probability difference", sprintf "%O" result, StringComparison.Ordinal)
+
+    // F# can leave out the token, and the original entry point gives the same estimates.
+    Assert.Equal(sprintf "%O" (comparison.FitGlm()), sprintf "%O" (comparison.FitLogistic()))
+    let canceled = CancellationToken(canceled = true)
+
+    let error = Assert.Throws<OperationCanceledException>(fun () -> comparison.FitLogistic canceled |> ignore)
+
+    Assert.Equal(canceled, error.CancellationToken)

@@ -66,7 +66,7 @@ public sealed class StudySimulationReport<TResult>
     /// <summary>Gets the number of studies that a cancellation kept from starting.</summary>
     public int NotStarted => Scheduled - Completed - Failed - Canceled;
 
-    // The number of parameters of the goal tells the two overloads apart.
+    // The number of functions, and of the parameters of the goal, tells the overloads apart.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Calculates how often the result of a study meets a goal, such as a p-value of at most 0.05.</summary>
@@ -93,6 +93,55 @@ public sealed class StudySimulationReport<TResult>
     {
         ArgumentNullException.ThrowIfNull(goal);
         return Count(outcome => goal(outcome.Result, outcome.Truth.GetValueOrDefault()), level);
+    }
+
+    /// <summary>
+    /// Calculates how often the result of a study meets a goal while its true effect meets a condition, such as a claim of a gain
+    /// where there really is one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The rate is a share of all studies, as in the other overloads. The two functions are apart so that a study without a result
+    /// can be judged by its true effect. If that does not meet the condition, no result could have met both, so the study is not
+    /// missing. <see cref="GetRate(Func{TResult, double, bool}, double)"/> cannot know this and counts it as missing.
+    /// </para>
+    /// <para>
+    /// A study still counts as missing if its true effect is unknown, because it never started or its data could not be made.
+    /// </para>
+    /// </remarks>
+    /// <param name="goal">Says whether a result meets the goal. It is called once for each study that has a result and a true
+    /// effect that meets the condition.</param>
+    /// <param name="truth">Says whether a true effect meets the condition. It is called once for each study with a known true
+    /// effect.</param>
+    /// <param name="level">The confidence level of the interval for the rate.</param>
+    /// <returns>The rate. It is NaN, with bounds, if any study is missing.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    public SimulatedRate GetRate(Func<TResult, bool> goal, Func<double, bool> truth, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        ArgumentNullException.ThrowIfNull(truth);
+
+        // Check this before the functions run. One that throws would hide the wrong level.
+        StudentTInference.ValidateLevel(level);
+        var (met, missing) = (0, 0);
+        foreach (var outcome in _outcomes)
+        {
+            if (outcome?.Truth is { } effect && !truth(effect))
+            {
+                continue;
+            }
+
+            if (outcome is null || !outcome.TryGetResult(out var result))
+            {
+                missing++;
+            }
+            else if (goal(result))
+            {
+                met++;
+            }
+        }
+
+        return new(met, missing, Scheduled, level);
     }
 #pragma warning restore RS0026
 

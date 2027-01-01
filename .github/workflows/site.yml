@@ -10,6 +10,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Marking a draft as ready starts the checks that it skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # The build runs code from the pull request, so it has no secrets and a read-only token.
@@ -25,6 +27,7 @@ concurrency:
 jobs:
   build:
     name: Build the site
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     env:

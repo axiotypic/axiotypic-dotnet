@@ -55,7 +55,7 @@ public static partial class LbfgsB
             _count = Math.Min(_count + 1, _gamma.Length);
         }
 
-        private readonly bool BuildTarget(ReadOnlySpan<double> point)
+        private readonly bool BuildTarget(ReadOnlySpan<double> point, LbfgsOptions options)
         {
             var largest = 0.0;
             var coordinate = 0;
@@ -77,7 +77,7 @@ public static partial class LbfgsB
 
             // Solve in units where the steepest descent ray has infinity norm one.
             // After a restart, choose a displacement large enough to move the point.
-            var radius = Math.Max(1, Math.Abs(point[coordinate]));
+            var radius = options.SteepestStep(point[coordinate]);
             if (_count != 0)
             {
                 var scale = _gamma[_next == 0 ? _gamma.Length - 1 : _next - 1];

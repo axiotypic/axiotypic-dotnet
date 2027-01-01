@@ -12,27 +12,23 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality requires equal element comparers as well as equal contents.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// </remarks>
 [CollectionBuilder(typeof(ValueSet), nameof(ValueSet.Create))]
 public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
 {
-    /// <summary>
-    /// An empty <see cref="ValueSet{T}"/> that every caller shares and that rejects changes.
-    /// </summary>
-    public static readonly ValueSet<T> Empty = new(isReadOnly: true);
-
     private readonly HashSet<T> _set;
-    private readonly bool _isReadOnly;
 
     internal HashSet<T> InnerSet => _set;
 
     /// <summary>
     /// Initializes a new, empty <see cref="ValueSet{T}"/>.
     /// </summary>
-    public ValueSet() : this(isReadOnly: false)
+    public ValueSet()
     {
+        _set = [];
     }
 
     internal ValueSet(HashSet<T> set)
@@ -40,24 +36,26 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
         _set = set;
     }
 
-    private ValueSet(bool isReadOnly)
-    {
-        _set = [];
-        _isReadOnly = isReadOnly;
-    }
-
     /// <summary>
-    /// Provides a method for derived types to directly set the backing store. <paramref name="noCopy"/> must be <c>true</c>.
+    /// Initializes a derived collection that takes over the specified set or copies it.
     /// </summary>
-    /// <param name="set">The set to use as the backing store.</param>
-    /// <param name="noCopy">Must be true.</param>
+    /// <remarks>
+    /// After <see cref="CollectionOwnership.Transfer"/>, do not use <paramref name="set"/> again. The two would share
+    /// their items, so a change to either would show in both.
+    /// </remarks>
+    /// <param name="set">The set that holds the items. Both choices keep its comparer.</param>
+    /// <param name="ownership">Whether to copy the items or to store them in <paramref name="set"/> itself.</param>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="noCopy"/> is <c>false</c>.</exception>
-    protected ValueSet(HashSet<T> set, bool noCopy)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="ownership"/> is not a defined value.</exception>
+    protected ValueSet(HashSet<T> set, CollectionOwnership ownership)
     {
         ArgumentNullException.ThrowIfNull(set);
-        Guard.IsTrue(noCopy);
-        _set = set;
+        _set = ownership switch
+        {
+            CollectionOwnership.Copy => new(BackingSet.Unwrap(set), set.Comparer),
+            CollectionOwnership.Transfer => set,
+            _ => throw new ArgumentOutOfRangeException(nameof(ownership), ownership, null),
+        };
     }
 
     /// <summary>
@@ -77,34 +75,29 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     /// <inheritdoc/>
     public int Count => _set.Count;
 
-#pragma warning disable CA1033 // A derived class can cast itself to the interface, as other callers do.
-    bool ICollection<T>.IsReadOnly => _isReadOnly;
-#pragma warning restore CA1033
+    /// <inheritdoc/>
+    public bool IsReadOnly => false;
 
     /// <inheritdoc/>
     public bool Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Add(item);
     }
 
     void ICollection<T>.Add(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _ = _set.Add(item);
     }
 
     /// <inheritdoc/>
     public void Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.Clear();
     }
 
     /// <inheritdoc/>
     public bool Remove(T item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _set.Remove(item);
     }
 
@@ -165,33 +158,29 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     /// <inheritdoc/>
     public void ExceptWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.ExceptWith(other);
     }
 
     /// <inheritdoc/>
     public void IntersectWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.IntersectWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void SymmetricExceptWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.SymmetricExceptWith(BackingSet.Unwrap(other));
     }
 
     /// <inheritdoc/>
     public void UnionWith(IEnumerable<T> other)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _set.UnionWith(BackingSet.ForUnion(_set, other));
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return obj is ValueSet<T> set && Equals(set);
     }
@@ -213,13 +202,13 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         return ValueSet.ContentHashCode(_set);
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ValueSet<T>? other)
+    public bool Equals(ValueSet<T>? other)
     {
         return other is not null && ValueSet.ContentEquals(_set, other._set);
     }

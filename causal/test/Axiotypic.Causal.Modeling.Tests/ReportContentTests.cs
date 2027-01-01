@@ -58,6 +58,17 @@ public sealed class ReportContentTests
     }
 
     [Fact]
+    public void ALongPathGivesACountInPlaceOfItsMiddle()
+    {
+        var (question, variables) = Question();
+        var check = question.AdjustFor(variables["prior"]).CheckOutcome(Bind(Formula.Intercept + Tutoring + Prior + Reply));
+
+        var text = TextContentWriter.Render(check.ToContent(ContentOptions.Default with { MaxRows = 2 }));
+        Assert.Contains(" Path passed -> reply.\n", text, StringComparison.Ordinal);
+        Assert.Contains(" Path tutoring -> (1 more variable not shown) <- passed.\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AFailedBindingNamesTheTreatmentAndTheRowWithoutSupport()
     {
         var (question, variables) = Question();

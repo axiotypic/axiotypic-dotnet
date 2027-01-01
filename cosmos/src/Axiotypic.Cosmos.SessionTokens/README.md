@@ -44,40 +44,118 @@ With a `CosmosClientBuilder`, call `AddCustomHandlers(new CosmosSessionTokenHand
 
 ## Carry a token
 
-Save two values from each response to a request for items: the token, and the ID of the container that it came from. The
-token has every range that the client has seen, together with the ranges that the request carried. If a response has no
-token, for example because Cosmos limited the rate of requests, keep the values that you have.
+A token does not say which container it came from. Only the container's ID does, which this library calls the owner.
+`CosmosSessionProgress` takes both from the same response and holds them together in a value that cannot change. Capture
+it from the response to a request for items:
 
 ```csharp
 var response = await container.CreateItemAsync(order, new PartitionKey(order.Id));
 
-var token = response.Headers.Session;
-var owner = response.Headers.GetSessionTokenOwner();
+var progress = CosmosSessionProgress.FromHeaders(response.Headers);
 ```
 
-Set both on the next request, in this process or another:
+Save `progress.Token` and `progress.OwnerId`. Restore them for the next request, in this process or another:
 
 ```csharp
-var options = new ItemRequestOptions { SessionToken = token };
-options.SetSessionTokenOwner(owner);
+var progress = new CosmosSessionProgress(token, ownerId);
+var options = new ItemRequestOptions();
+options.SetSessionProgress(progress);
 
-var order = await container.ReadItemAsync<Order>(id, new PartitionKey(id), options);
+var response = await container.ReadItemAsync<Order>(id, new PartitionKey(id), options);
+progress = progress.Advance(response.Headers);
 ```
 
 ```fsharp
-let options = ItemRequestOptions(SessionToken = token)
-options.SetSessionTokenOwner owner
+let progress = CosmosSessionProgress(token, ownerId)
+let options = ItemRequestOptions()
+options.SetSessionProgress progress
 
-let! order = container.ReadItemAsync<Order>(id, PartitionKey id, options)
+let! response = container.ReadItemAsync<Order>(id, PartitionKey id, options)
+let next = progress.Advance response.Headers
 ```
 
-**Always set the owner.** Once the client has seen the container's ID, it ignores a token that has another ID or none,
-and the SDK uses its own session for that request. If a container is deleted and created again with the same name, a
-token from the old one can ask for writes that the new one does not have. Only the ID tells the two apart.
+`SetSessionProgress` also takes the `QueryRequestOptions` of a query. It replaces the token and the owner, and leaves
+your other properties alone.
 
-If requests of one user run at the same time, their responses can arrive in any order. To combine two tokens that have
-the same owner, use `CosmosSessionTokens.TryMerge`. If the owners differ, keep the token and owner of the latest
-response.
+System.Text.Json can write and read the value, if you prefer that to two strings. The names are always `Token` and
+`OwnerId`, so the process that reads can have other naming settings than the one that wrote:
+
+```csharp
+var json = JsonSerializer.Serialize(progress, JsonSerializerOptions.Web);
+
+// In another process.
+var progress = JsonSerializer.Deserialize<CosmosSessionProgress>(json);
+```
+
+```fsharp
+let json = JsonSerializer.Serialize(progress, JsonSerializerOptions.Web)
+
+// In another process.
+let progress = JsonSerializer.Deserialize<CosmosSessionProgress> json
+```
+
+Other serializers can use other names. If the names do not match, you get a value with no progress, and no error.
+
+If you use source generation and set `PreferredObjectCreationHandling` to `Populate`, System.Text.Json does not change a
+property that holds the value, and gives no error. Put `[JsonObjectCreationHandling(JsonObjectCreationHandling.Replace)]`
+on that property. Without source generation, you do not need the attribute.
+
+### Capture or advance
+
+`FromHeaders` gives you only what one response says. `Advance` adds a response to what you already have, and returns a new
+value. Use `Advance` if you have earlier progress, because a response can have no token, for example when Cosmos limited
+the rate of requests.
+
+| The response has | `Advance` returns |
+| --- | --- |
+| The same owner, or none, and a token | Both tokens merged, or the response's token if they cannot be merged |
+| The same owner, or none, and no token | The progress that you had |
+| An owner, and yours is different or not known | The response's token and owner, even if it has no token |
+
+### Missing values
+
+An empty string counts as null. Both parts can be null:
+
+- **Neither.** `default(CosmosSessionProgress)`, or `CosmosSessionProgress()` in F#, means that nothing has been seen. The
+  SDK uses its own session for the request. Start from it if you have no saved progress.
+- **A token with no owner.** Cosmos sends this when an item is not found. Once the client has seen the container's ID, it
+  ignores the token, and the SDK uses its own session.
+- **An owner with no token.** You know which container answered, but not how far it had got. The SDK uses its own session.
+
+### Recreated containers
+
+If a container is deleted and created again with the same name, a token from the old one can ask for writes that the new
+one does not have. A client ignores a token from another owner only if it has seen the new container's ID, or the deletion.
+Before that, it sends the old token.
+
+`Advance` drops the old progress when a response has the new ID. A response with no ID, such as one for an item that is
+not found, does not show that the container changed, so `Advance` keeps the old owner. If your application knows that the
+container was deleted, discard the saved progress and start again from the default value.
+
+### Use the two strings
+
+You can carry the two strings yourself. Other types of options, such as `TransactionalBatchRequestOptions`, need this.
+**Always set the owner** with the token.
+
+```csharp
+var token = response.Headers.Session;
+var owner = response.Headers.GetSessionTokenOwner();
+
+var options = new ItemRequestOptions { SessionToken = token };
+options.SetSessionTokenOwner(owner);
+```
+
+```fsharp
+let token = response.Headers.Session
+let owner = response.Headers.GetSessionTokenOwner()
+
+let options = ItemRequestOptions(SessionToken = token)
+options.SetSessionTokenOwner owner
+```
+
+If requests of one user run at the same time on different servers, you can have two saved tokens. To combine two that
+have the same owner, use `CosmosSessionTokens.TryMerge`. If only one has an owner, keep that token and its owner, because
+clients can ignore the other. If the owners differ, or neither is known, keep the token and owner of the latest response.
 
 ```csharp
 if (CosmosSessionTokens.TryMerge(saved, token, out var merged))
@@ -86,7 +164,8 @@ if (CosmosSessionTokens.TryMerge(saved, token, out var merged))
 }
 ```
 
-If you use the same options for several requests, update them after each response:
+If you use the same options for several requests, update them after each response. This follows the same rules as
+`Advance`, and changes the owner in the options:
 
 ```csharp
 options.SessionToken = options.MergeSessionToken(options.SessionToken, response.Headers);
@@ -98,6 +177,9 @@ A token contains no data from your items, but it changes how a read behaves. A c
 for a write that does not exist, which makes the SDK retry and then fail, or can lower its own minimum. Sign or
 encrypt a token that passes through a browser, and limit its length. A carried token never changes what the client
 has recorded for other requests.
+
+`CosmosSessionProgress.ToString()` says only whether the token and the owner are present, so a log message that includes
+the value does not repeat the token. A serializer, or a logger that records each property, still writes both.
 
 A token grows with the number of ranges that the client has seen, and keeps the entries of ranges that have since been
 split. Check that it fits where you put it. Browsers limit a cookie to about 4 KB.

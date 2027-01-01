@@ -48,6 +48,21 @@ let writeAReport (Console: GuideConsole) =
         page.WriteLine "Each dose is in milligrams."
         page.Write trial
 
+let renderText (Console: GuideConsole) =
+    let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+    let dose = RichText.Strong "dose"
+    let protocol = RichText.Link("protocol", Uri "https://example.com/protocol")
+    let mean = 1.4567
+
+    let html =
+        HtmlContentWriter.Render(options.Format $"The {dose} in the {protocol} is {mean:F2} mg for ages < 65.", options)
+    Console.Out.Write html
+
+let writeAHeading (options: ContentOptions) (dose: RichText) (mean: float) (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out, options)
+        page.WriteHeadingFormat(1, $"The {dose} is {mean:F2} mg")
+
 let saveAPage () =
     HtmlContentWriter.Save(
         "report.html",
@@ -141,6 +156,20 @@ let showAReport (Console: GuideConsole) =
 
         HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
 
+let showAParagraph () =
+    do
+        use output = new StreamWriter("progress.md")
+        use page = new MarkdownContentWriter(output)
+
+        page.WriteLine "The data has 3 rows."
+        page.Write "The fit starts now."
+        page.EndParagraph()
+        output.Flush()
+
+        // The fit runs here, and a reader of the file can already see the first paragraph.
+
+        page.Write "The fit is complete."
+
 let saveReport (report: ContentReport) =
     let images =
         MarkdownContentWriter.SaveWithImages(
@@ -218,6 +247,23 @@ let addToAType (Console: GuideConsole) =
     do
         use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
         page.Write trial
+
+let combineAFormatterAndACulture (Console: GuideConsole) =
+    let german =
+        ContentOptions(
+            FormatProvider = CultureInfo.GetCultureInfo "de-DE",
+            Formatters =
+                ContentFormatters.Empty.With<float>(fun number inner ->
+                    if Double.IsNaN number then
+                        RichContent.Create(ParagraphBlock "not measured")
+                    else
+                        inner.GetContent number)
+        )
+
+    do
+        use page = new ConsoleContentWriter(Console.Out, german)
+        page.WriteLineFormat $"Without a format: {1234.5} and {Double.NaN}."
+        page.WriteLineFormat $"With a format: {1234.5:N2} and {Double.NaN:N2}."
 
 let display (result: obj) = HtmlContentWriter.Render(result, ContentOptions(MaxRows = 2))
 

@@ -20,6 +20,10 @@ public sealed class FrontDoorReport : IContentSource
     public IReadOnlyList<FrontDoorDiagnostic> Diagnostics { get; }
 
     /// <summary>Shows the verdict, findings and paths.</summary>
+    /// <remarks>
+    /// A path with more variables than <see cref="ContentOptions.MaxRows"/> shows both ends and says how many variables it leaves
+    /// out of the middle. Set the limit to <see langword="null"/> to show every path in full.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {

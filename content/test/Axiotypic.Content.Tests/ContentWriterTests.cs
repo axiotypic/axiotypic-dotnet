@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
+
 namespace Axiotypic.Content.Tests;
 
 /// <summary>Lines, paragraphs, headings and values, as every writer gets them.</summary>
@@ -97,6 +99,150 @@ public sealed class ContentWriterTests
         page.WriteLine("Fitting");
 
         Assert.Equal("Fitting\n", output.ToString());
+    }
+
+    /// <summary>What a reader can see after each call, if the output has no buffer.</summary>
+    [Theory]
+    [InlineData("text", "First\n", "First\nSecond\n", "First\nSecond\n", "\nThird\n", "\nFourth\n")]
+    [InlineData("console", "First\n", "First\nSecond\n", "First\nSecond\n", "\nThird\n", "\nFourth\n")]
+    [InlineData("markdown", "", "", "First\\\nSecond\n", "\nThird\n", "\nFourth\n")]
+    [InlineData("html", "", "", "<p>First<br>\nSecond</p>\n", "<p>Third</p>\n", "<p>Fourth</p>\n")]
+    public void AReaderSeesALineOrAParagraphWhenItEnds(string format, string line, string secondLine, string paragraph, string third, string fourth)
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using var page = Start(format, output);
+
+        page.Write("First");
+        Assert.Equal("", output.ToString());
+        page.WriteLine();
+        Assert.Equal(line, output.ToString());
+        page.WriteLine("Second");
+        Assert.Equal(secondLine, output.ToString());
+        page.WriteLine();
+        Assert.Equal(paragraph, output.ToString());
+
+        // One call ends both the line and the paragraph.
+        page.Write("Third");
+        Assert.Equal(paragraph, output.ToString());
+        page.EndParagraph();
+        Assert.Equal(paragraph + third, output.ToString());
+
+        page.WriteLine("Fourth");
+        page.EndParagraph();
+        Assert.Equal(paragraph + third + fourth, output.ToString());
+        page.Dispose();
+        Assert.Equal(paragraph + third + fourth, output.ToString());
+    }
+
+    [Theory]
+    [InlineData("text", "a\n\nb\n")]
+    [InlineData("console", "a\n\nb\n")]
+    [InlineData("markdown", "a\n\nb\n")]
+    [InlineData("html", "<p>a</p>\n<p>b</p>\n")]
+    public void ToEndAParagraphThatIsNotOpenWritesNothing(string format, string expected)
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using var page = Start(format, output);
+        page.EndParagraph();
+        page.Write("");
+        page.EndParagraph();
+        page.WriteLine();
+        page.EndParagraph();
+        Assert.Equal("", output.ToString());
+
+        page.WriteLine("a");
+        page.EndParagraph();
+        page.EndParagraph();
+        page.WriteLine();
+        page.EndParagraph();
+        page.Write("b");
+        page.EndParagraph();
+        page.EndParagraph();
+        page.Dispose();
+
+        Assert.Equal(expected, output.ToString());
+    }
+
+    [Fact]
+    public void AWriterFromOutsideTheLibraryGetsAParagraphThatTheCallerEnds()
+    {
+        using var recorder = new Recorder();
+        recorder.EndParagraph();
+        recorder.WriteLine("one");
+        recorder.Write("two");
+        Assert.Empty(recorder.Blocks);
+
+        recorder.EndParagraph();
+        Assert.Equal(["one|two"], recorder.Blocks);
+
+        recorder.EndParagraph();
+        recorder.WriteBlock(s_table);
+        recorder.EndParagraph();
+        recorder.Write("three");
+        recorder.Dispose();
+        Assert.Equal(["one|two", "TableBlock", "three"], recorder.Blocks);
+    }
+
+    /// <summary>A flush shows only what the writer has given to the output, and the document is the same as without one.</summary>
+    [Theory]
+    [InlineData("text", "First\n", "First\nSecond\n")]
+    [InlineData("console", "First\n", "First\nSecond\n")]
+    [InlineData("markdown", "", "First\\\nSecond\n")]
+    [InlineData("html", "", "<p>First<br>\nSecond</p>\n")]
+    [InlineData("page", "", "<p>First<br>\nSecond</p>\n")]
+    public void AFlushOfTheOutputDoesNotChangeTheDocument(string format, string line, string paragraph)
+    {
+        var (shown, document) = Flushed(flushes: true);
+        var (_, expected) = Flushed(flushes: false);
+
+        Assert.Equal(["", line, line], shown[..3]);
+        Assert.EndsWith(paragraph, shown[3], StringComparison.Ordinal);
+        Assert.Equal(shown[3], shown[4]);
+        Assert.Equal(expected, document);
+        Assert.Equal(format is "page" ? 2 : 1, document.Split("</html>").Length);
+
+        // What a reader of the stream sees after each call, and the whole document.
+        (string[] Shown, string Document) Flushed(bool flushes)
+        {
+            using var stream = new MemoryStream();
+            using var output = new StreamWriter(stream) { NewLine = "\n" };
+            using var page = Start(format, output);
+            List<string> shown = [];
+            Action[] calls =
+            [
+                () => page.Write("First"),
+                page.WriteLine,
+                () => page.Write("Second"),
+                page.EndParagraph,
+                () => page.Write("Third"),
+            ];
+            foreach (var call in calls)
+            {
+                call();
+                if (flushes)
+                {
+                    output.Flush();
+                }
+
+                shown.Add(Encoding.UTF8.GetString(stream.ToArray()));
+            }
+
+            page.Dispose();
+            Assert.True(stream.CanWrite);
+            return ([.. shown], Encoding.UTF8.GetString(stream.ToArray()));
+        }
+    }
+
+    /// <summary>The end of a paragraph reaches the output, but not what is behind the buffer of the output.</summary>
+    [Fact]
+    public void TheEndOfAParagraphDoesNotFlushTheOutput()
+    {
+        using var output = new Output();
+        using var page = new MarkdownContentWriter(output);
+        page.Write("a");
+        page.EndParagraph();
+
+        Assert.Equal((0, "a\n"), (output.Flushed, output.ToString()));
     }
 
     [Fact]
@@ -301,6 +447,7 @@ public sealed class ContentWriterTests
         Assert.Throws<ObjectDisposedException>(() => page.Write((object)1));
         Assert.Throws<ObjectDisposedException>(() => page.Write($"{1}"));
         Assert.Throws<ObjectDisposedException>(page.WriteLine);
+        Assert.Throws<ObjectDisposedException>(page.EndParagraph);
         Assert.Throws<ObjectDisposedException>(() => page.WriteHeading(1, "a"));
     }
 
@@ -314,6 +461,16 @@ public sealed class ContentWriterTests
 
         return output.ToString();
     }
+
+    private static ContentWriter Start(string format, TextWriter output) => format switch
+    {
+        "text" => new TextContentWriter(output),
+        "console" => new ConsoleContentWriter(output),
+        "markdown" => new MarkdownContentWriter(output),
+        "html" => new HtmlContentWriter(output),
+        "page" => new HtmlContentWriter(output) { Page = new HtmlPage("Study") },
+        _ => throw new ArgumentOutOfRangeException(nameof(format)),
+    };
 
     private static List<string> Record(Action<ContentWriter> action)
     {

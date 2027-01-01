@@ -43,6 +43,24 @@ internal sealed class GuideExamples(TextWriter output)
         page.Write(trial);
     }
 
+    public void RenderText()
+    {
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+        var dose = RichText.Strong("dose");
+        var protocol = RichText.Link("protocol", new Uri("https://example.com/protocol"));
+        var mean = 1.4567;
+
+        var html = HtmlContentWriter.Render(
+            options.Text($"The {dose} in the {protocol} is {mean:F2} mg for ages < 65."), options);
+        Console.Out.Write(html);
+    }
+
+    public void WriteAHeading(ContentOptions options, RichText dose, double mean)
+    {
+        using var page = new MarkdownContentWriter(Console.Out, options);
+        page.WriteHeading(1, $"The {dose} is {mean:F2} mg");
+    }
+
     public static void SaveAPage(DataFrame trial)
     {
         HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page =>
@@ -148,6 +166,21 @@ internal sealed class GuideExamples(TextWriter output)
         return report;
     }
 
+    public static void ShowAParagraph()
+    {
+        using var output = new StreamWriter("progress.md");
+        using var page = new MarkdownContentWriter(output);
+
+        page.WriteLine("The data has 3 rows.");
+        page.Write("The fit starts now.");
+        page.EndParagraph();
+        output.Flush();
+
+        // The fit runs here, and a reader of the file can already see the first paragraph.
+
+        page.Write("The fit is complete.");
+    }
+
     public static void SaveAReport(ContentReport report)
     {
         SaveReport(report);
@@ -223,6 +256,20 @@ internal sealed class GuideExamples(TextWriter output)
 
         using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
         page.Write(trial);
+    }
+
+    public void CombineAFormatterAndACulture()
+    {
+        var german = new ContentOptions
+        {
+            FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+            Formatters = ContentFormatters.Empty.With<double>((number, inner) =>
+                double.IsNaN(number) ? RichContent.Create(new ParagraphBlock("not measured")) : inner.GetContent(number)),
+        };
+
+        using var page = new ConsoleContentWriter(Console.Out, german);
+        page.WriteLine($"Without a format: {1234.5} and {double.NaN}.");
+        page.WriteLine($"With a format: {1234.5:N2} and {double.NaN:N2}.");
     }
 
     public static string ReturnHtml(DataFrame trial)

@@ -5,6 +5,8 @@ namespace Axiotypic.Causal;
 
 public sealed class DagTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void AConditionedDescendantOpensTheTrailThroughALatentCollider()
     {
@@ -28,9 +30,62 @@ public sealed class DagTests
         Assert.Equal([c], trail.Colliders);
         Assert.Equal([c, d], trail.OpeningRoute(c));
         Assert.Throws<ArgumentException>(() => trail.OpeningRoute(a));
-        Assert.Equal(trail.Variables, Assert.Single(graph.SimplePaths(a, b, 1)));
+        Assert.Equal(trail.Variables, Assert.Single(graph.SimplePaths(a, b, 1, Token)));
         Assert.False(graph.IsDSeparated(a, b, [c, d], out var direct));
         Assert.Equal([c], direct.OpeningRoute(c));
+    }
+
+    [Theory]
+    [InlineData("A -> M M -> B", true, false)] // A chain.
+    [InlineData("M -> A M -> B", true, false)] // A fork.
+    [InlineData("A -> M B -> M", false, true)] // A collider.
+    [InlineData("A -> C B -> C C -> M", false, true)] // A descendant of a collider.
+    public void AMiddleVariableClosesAChainOrForkAndOpensACollider(string arrows, bool openAlone, bool openGivenM)
+    {
+        var graph = Dagitty.Read($"dag {{ {arrows} }}").Graph;
+        var a = graph.GetVariable("A");
+        var b = graph.GetVariable("B");
+        var m = graph.GetVariable("M");
+
+        Assert.Equal(!openAlone, graph.IsDSeparated(a, b));
+        Check([], openAlone);
+        Check([m], openGivenM);
+
+        void Check(DagVariable[] given, bool open)
+        {
+            Assert.Equal(!open, graph.IsDSeparated(a, b, given));
+            Assert.Equal(!open, graph.IsDSeparated(a, b, given, out var explained));
+            Assert.Equal(open, graph.TryFindOpenTrail(a, b, given, out var trail));
+            Assert.Equal(open, trail is not null);
+            Assert.Equal(explained?.Variables, trail?.Variables);
+            if (trail is not null)
+            {
+                Assert.Equal(a, trail.Variables[0]);
+                Assert.Equal(b, trail.Variables[^1]);
+                Assert.All(trail.Colliders, collider => Assert.Equal(m, trail.OpeningRoute(collider)[^1]));
+            }
+        }
+    }
+
+    [Fact]
+    public void FindingATrailReadsTheConditioningSequenceOnce()
+    {
+        var graph = Dagitty.Read("dag { A -> C B -> C }").Graph;
+        var a = graph.GetVariable("A");
+        var b = graph.GetVariable("B");
+        var c = graph.GetVariable("C");
+        var reads = 0;
+
+        Assert.True(graph.TryFindOpenTrail(a, b, Once(), out var trail));
+        Assert.Equal([a, c, b], trail.Variables);
+        Assert.Equal(1, reads);
+
+        IEnumerable<DagVariable> Once()
+        {
+            Assert.Equal(1, ++reads);
+            yield return c;
+            yield return c;
+        }
     }
 
     [Fact]
@@ -64,10 +119,10 @@ public sealed class DagTests
         var d = builder.Observed("D");
         var graph = builder.Arrow(a, b).Arrow(c, b).Arrow(c, d).Arrow(b, d).Build();
 
-        Assert.Empty(graph.SimplePaths(a, d, 0));
-        Assert.Equal([a, b, c, d], Assert.Single(graph.SimplePaths(a, d, 1)));
-        Assert.Equal([[a, b, c, d], [a, b, d]], graph.SimplePaths(a, d, 3));
-        Assert.Throws<ArgumentOutOfRangeException>(() => graph.SimplePaths(a, d, -1));
+        Assert.Empty(graph.SimplePaths(a, d, 0, Token));
+        Assert.Equal([a, b, c, d], Assert.Single(graph.SimplePaths(a, d, 1, Token)));
+        Assert.Equal([[a, b, c, d], [a, b, d]], graph.SimplePaths(a, d, 3, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.SimplePaths(a, d, -1, Token));
     }
 
     [Fact]
@@ -82,7 +137,7 @@ public sealed class DagTests
         var graph = builder.Arrow(a, dead).Arrow(a, b).Arrow(a, c).Arrow(c, b).Arrow(b, end).Build();
 
         // From A, B the route via C would have to revisit B. From A alone it can still reach the end.
-        Assert.Equal([[a, b, end], [a, c, b, end]], graph.SimplePaths(a, end, 3));
+        Assert.Equal([[a, b, end], [a, c, b, end]], graph.SimplePaths(a, end, 3, Token));
     }
 
     [Fact]
@@ -102,7 +157,7 @@ public sealed class DagTests
         }
 
         var dag = builder.Arrow(first, second).Build();
-        Assert.Equal([first, second], Assert.Single(dag.SimplePaths(first, second, 1)));
+        Assert.Equal([first, second], Assert.Single(dag.SimplePaths(first, second, 1, Token)));
     }
 
     [Fact]
@@ -120,8 +175,8 @@ public sealed class DagTests
         Assert.Throws<ArgumentException>(() => dag.Descendants(other));
         Assert.Throws<ArgumentException>(() => dag.CanReach(a, other));
         Assert.Throws<ArgumentException>(() => dag.CanReach(a, a));
-        Assert.Throws<ArgumentException>(() => dag.SimplePaths(other, b, 1));
-        Assert.Throws<ArgumentException>(() => dag.SimplePaths(b, b, 0));
+        Assert.Throws<ArgumentException>(() => dag.SimplePaths(other, b, 1, Token));
+        Assert.Throws<ArgumentException>(() => dag.SimplePaths(b, b, 0, Token));
         Assert.Throws<ArgumentException>("first", () => dag.IsDSeparated(other, b, []));
         Assert.Throws<ArgumentException>("second", () => dag.IsDSeparated(a, other, []));
         Assert.Throws<ArgumentException>(() => dag.IsDSeparated(a, a, []));
@@ -130,5 +185,19 @@ public sealed class DagTests
         Assert.Throws<ArgumentException>("given", () => dag.IsDSeparated(a, b, [b]));
         Assert.Throws<ArgumentNullException>("given", () => dag.IsDSeparated(a, b, null!));
         Assert.Throws<ArgumentNullException>("given", () => dag.IsDSeparated(a, b, [null!]));
+        Assert.Throws<ArgumentNullException>("first", () => dag.IsDSeparated(null!, b));
+        Assert.Throws<ArgumentNullException>("second", () => dag.IsDSeparated(a, null!));
+        Assert.Throws<ArgumentException>("first", () => dag.IsDSeparated(other, b));
+        Assert.Throws<ArgumentException>("second", () => dag.IsDSeparated(a, other));
+        Assert.Throws<ArgumentException>("second", () => dag.IsDSeparated(a, a));
+        Assert.Throws<ArgumentNullException>("first", () => dag.TryFindOpenTrail(null!, b, [], out _));
+        Assert.Throws<ArgumentException>("first", () => dag.TryFindOpenTrail(other, b, [], out _));
+        Assert.Throws<ArgumentException>("second", () => dag.TryFindOpenTrail(a, other, [], out _));
+        Assert.Throws<ArgumentException>("second", () => dag.TryFindOpenTrail(a, a, [], out _));
+        Assert.Throws<ArgumentException>("given", () => dag.TryFindOpenTrail(a, b, [other], out _));
+        Assert.Throws<ArgumentException>("given", () => dag.TryFindOpenTrail(a, b, [a], out _));
+        Assert.Throws<ArgumentException>("given", () => dag.TryFindOpenTrail(a, b, [b], out _));
+        Assert.Throws<ArgumentNullException>("given", () => dag.TryFindOpenTrail(a, b, null!, out _));
+        Assert.Throws<ArgumentNullException>("given", () => dag.TryFindOpenTrail(a, b, [null!], out _));
     }
 }

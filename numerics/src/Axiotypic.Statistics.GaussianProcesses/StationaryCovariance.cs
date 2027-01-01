@@ -195,7 +195,7 @@ public sealed class StationaryCovariance
         };
     }
 
-    private static double Polynomial(GaussianProcessKernel kernel, double t) => kernel switch
+    internal static double Polynomial(GaussianProcessKernel kernel, double t) => kernel switch
     {
         GaussianProcessKernel.Matern32 => 1 + t,
         GaussianProcessKernel.Matern52 => 1 + t + t * t / 3,

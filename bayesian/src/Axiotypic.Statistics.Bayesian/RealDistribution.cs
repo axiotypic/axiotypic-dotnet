@@ -115,6 +115,11 @@ public abstract class RealDistribution
     /// <summary>Returns a sentence for an error that says why these inputs give no mean, or null if they give one.</summary>
     internal virtual string? WhyNoMean(ReadOnlySpan<double> inputs) => null;
 
+    /// <summary>
+    /// Returns the same distribution with location zero and scale one, and the location and the scale, or null if it has none.
+    /// </summary>
+    internal virtual (RealDistribution Standard, Expr Location, Expr Scale)? Standardize() => null;
+
     internal virtual bool CanDraw => true;
 
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>

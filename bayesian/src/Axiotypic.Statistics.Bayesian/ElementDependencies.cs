@@ -578,7 +578,7 @@ internal static class ElementDependencies
                 yield break;
             // The right operand joins the inputs of the distribution, each with one value or one per row.
             case Operation.BetaLogit or Operation.BetaProbit or Operation.BetaCloglog or Operation.GammaLog or
-                Operation.GammaData or Operation.InverseGammaData:
+                Operation.GammaData or Operation.InverseGammaData or Operation.GammaScaleLog or Operation.GammaScaleData:
                 yield return Row(node.Left!);
                 yield return Row(node.Right!.Left!);
                 yield return Row(node.Right.Right!);
