@@ -136,7 +136,7 @@ public abstract class ContentWriter : IDisposable
     /// <see cref="TextWriter.Flush()"/> on it afterwards.
     /// </para>
     /// <para>
-    /// <see cref="WriteLine()"/> ends the paragraph only if the line is empty. After a <c>Write</c> it ends just the line.
+    /// <see cref="WriteLine()"/> ends the paragraph if the current line is empty. Otherwise it ends only the line.
     /// </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">The document has ended.</exception>

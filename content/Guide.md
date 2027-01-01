@@ -628,10 +628,14 @@ The fit is complete.
 ```
 
 - **If no paragraph is open, `EndParagraph()` does nothing.** You can call it before every long step.
-- **`WriteLine()` can need two calls.** After `Write("...")`, the first call ends the line and the second ends the paragraph.
+- **`WriteLine()` ends the paragraph if the current line is empty.** Otherwise it ends only the line, and a second call
+  ends the paragraph.
 - **To flush the output alone never changes the document.** An open line or paragraph stays open, and the writer still
   keeps it. So a writer has no `Flush` of its own. To show all the text, it would have to end your paragraph.
 - **In a report, call `EndParagraph()` on the section,** and flush the output of the live writer.
+- **Before you write a message to `live` itself,** end the paragraph of the section. Then end the message with
+  `live.EndParagraph()` before you return to the section. In another order, the end of the section's paragraph can split
+  your message in two.
 - **`Save` shows nothing until your function returns,** so the example makes the writer itself.
 
 ### Delete the images of an earlier report

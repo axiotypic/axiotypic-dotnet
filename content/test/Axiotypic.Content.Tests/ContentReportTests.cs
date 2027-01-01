@@ -156,6 +156,26 @@ public sealed class ContentReportTests : IDisposable
         string Shown() => System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    /// <summary>The order that the guide gives for a message that only the live view gets.</summary>
+    [Fact]
+    public void AMessageBetweenTwoParagraphsOfASectionStaysWhole()
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.WriteLine("a1");
+        a.EndParagraph();
+        live.Write("50");
+        live.Write("%");
+        live.EndParagraph();
+        a.WriteLine("a2");
+        a.EndParagraph();
+
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n<p>50%</p>\n<p>a2</p>\n", output.ToString());
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n<p>a2</p>\n", HtmlContentWriter.Render(report));
+    }
+
     [Fact]
     public void ASectionEndsOnlyItsOwnParagraph()
     {
