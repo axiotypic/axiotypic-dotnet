@@ -40,7 +40,8 @@ internal sealed class SamplingCapture
         }
 
         return new(new SamplingData(options, _workers, _coordinates, InferenceStreams.Scheme,
-            InferenceOperation.Fit, 0, 0, options.Chains, _supplied.IsEmpty ? SamplingData.Generated : SamplingData.Supplied,
+            InferenceOperation.Fit, 0, 0, options.Chains, _supplied.IsEmpty ? SamplingData.Generated
+                : _supplied.Any(NutsSampler.HasMissing) ? SamplingData.PartlySupplied : SamplingData.Supplied,
             _supplied, chains.MoveToImmutable(), succeeded));
     }
 }

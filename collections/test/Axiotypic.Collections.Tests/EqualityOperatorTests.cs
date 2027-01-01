@@ -70,8 +70,9 @@ public class EqualityOperatorTests
     [Fact]
     public void DictionariesCompareWithNull()
     {
-        Assert.False(ValueDictionary<int, int>.Empty == None<ValueDictionary<int, int>>());
-        Assert.False(None<ValueDictionary<int, int>>() == ValueDictionary<int, int>.Empty);
+        var dictionary = new ValueDictionary<int, int>();
+        Assert.False(dictionary == None<ValueDictionary<int, int>>());
+        Assert.False(None<ValueDictionary<int, int>>() == dictionary);
         Assert.True(None<ValueDictionary<int, int>>() == None<ValueDictionary<int, int>>());
 
         Assert.False(ReadOnlyValueDictionary<int, int>.Empty == None<ReadOnlyValueDictionary<int, int>>());

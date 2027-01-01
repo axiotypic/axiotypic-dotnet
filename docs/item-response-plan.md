@@ -20,6 +20,7 @@ that work.
 | How hard is each item, and how well does it tell people apart? | A fit to the answers of many people |
 | Can we compare people who were asked different items? | The same fit. Items that both groups answered link the two. If age or expected ability decides who gets which items, the fit also needs a group for each person. If earlier answers decide, it needs those answers |
 | Does an item belong in the test? | Checks of each item, and of pairs of items that are too alike |
+| Is the assumed curve of ability right? | A check of its shape |
 | Is an item harder for one group of equally able people? | A test of the item between groups |
 | Where on the scale does the test measure well? | Its information at each ability. More information means a smaller standard error |
 | Can we ask fewer items? | An adaptive test, which picks each item from the answers so far |
@@ -609,9 +610,12 @@ check reports. It can also check the graded model. Real answers must come with a
 | Shape of ability | Normal by default, with a choice to bend it by two numbers | Two numbers removed most of the error with exponential ability, and the fit has one answer or fails. The alternative is a free weight for each node with a fixed rule for stopping. It had smaller errors with exponential ability, but the result depends on the rule |
 | Prior for scores | The bank holds it, and it is the same for everyone | People with the same answers get the same score, and an adaptive test agrees with `Score`. One alternative is a normal curve for every bank, whose intervals fit less well when ability is not normal. The other is the curve of each person's group, which has smaller errors but gives two people with the same answers different scores |
 | Check of an item | A score test for the square of ability, with the distance to the best curve as its size | It works when people answered different items, and it found guessing more often in the trial. The alternative is S-X², which many programs offer. It gives false alarms when earlier answers decide which items come next |
+| Check of a pair of items | A score test for an odds ratio of the two answers that is the same at every ability, with the correlation at equal ability as its size | It works when people answered different items, and its p-values were right in the trial even at 0.01%. The alternative is the X² of [Chen and Thissen][chen], which compares each pair with its expected table and which mirt offers |
+| Check of ability | A score test for the two numbers that bend the curve, with the largest distance between the two cumulative curves as its size | It works when people answered different items, and it finds any shape that the fit can estimate. The alternative is to compare the counts of the total scores with the expected counts. That needs people who answered the same items, and it found two populations in 66% of the sets in the trial, against 99% |
 | Default score | The mean of the posterior | It always exists, but its intervals hold too rarely for extreme people. The alternative is weighted likelihood, which has almost no average error at the extremes and a larger typical error in the middle |
 | Ordered outcomes | One definition of thresholds, shared with the categorical plan | Whichever comes first sets the names. The alternative is two definitions, which users would have to convert |
 
+[chen]: https://doi.org/10.3102/10769986022003265
 [fischer]: https://doi.org/10.1007/978-1-4612-4230-7
 [fox]: https://doi.org/10.1007/978-1-4419-0742-4
 [kachergis]: https://doi.org/10.1044/2022_JSLHR-21-00372

@@ -55,6 +55,13 @@ public closed class DrawSet
     public int Chains => Variables[0].Chains;
     /// <summary>Gets the number of draws per chain.</summary>
     public int Draws => Variables[0].DrawsPerChain;
+    /// <summary>Gets whether the draws carry importance weights, which can differ from draw to draw.</summary>
+    /// <remarks>
+    /// This is true after an update or a reweighting, even if the weights turn out equal, and for predictions from such
+    /// draws. A plain average of the values would then ignore the weights. Use <see cref="Summary()"/> or
+    /// <see cref="VariableDraws.Mean()"/>. It is false after resampling, because every row then counts equally.
+    /// </remarks>
+    public bool HasImportanceWeights => Importance is not null;
     /// <summary>Gets the variables in declaration order within each kind.</summary>
     public IReadOnlyList<VariableDraws> Variables { get; }
     /// <summary>Gets each element of each variable, in the order of <see cref="Summary(double)"/>.</summary>
@@ -200,7 +207,7 @@ public closed class DrawSet
         cancellation.Start(SummaryPhase.Setup);
         // Every element has the same draw order and count, so all can share one workspace.
         var workspace = Variables[0].CreateRankWorkspace();
-        var table = new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace, cancellation)), options);
+        var table = new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace, cancellation)), options, Chains == 1 ? _ => true : null);
         cancellation.Check();
         return table;
     }

@@ -378,6 +378,7 @@ parameterBy               : string -> GroupIndex -> RealDistribution -> Step<Exp
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> RealDistribution -> float array -> Step<unit>
 observeLogLikelihoods     : string -> Expr -> LikelihoodKind -> float array -> Step<unit>
+observeLogLikelihoodsWithTrials : string -> Expr -> LikelihoodKind -> float array -> int array -> Step<unit>
 observeMultivariateNormal : string -> MultivariateNormal -> float[,] -> Step<unit>
 observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeSuccesses          : string -> SuccessDistribution -> BinomialResponse -> Step<unit>
@@ -459,6 +460,8 @@ observeWith               : string -> RegressionSpec -> CoefficientExpr -> Obser
   `outcomeMultivariateNormal` takes a row count and predicts complete rows.
 - `observeLogLikelihoods` takes one log probability or log density per observation, including all constants.
   This supports fitting and scoring. Simulation and expected responses require a distribution.
+  `observeLogLikelihoodsWithTrials` also takes the number of trials per row, for a [comparison with a binomial
+  model](../bayesian/Custom-models.md#supply-log-likelihoods-directly).
 - `coefficients` takes any `RealDistribution`. Use `coefficientsByColumn` to assign different scalar priors to
   design columns. Pass `None` if every column has a prior or `Some prior` to cover omitted columns.
   Use `coefficientsFromProbabilities` to [set the prior through

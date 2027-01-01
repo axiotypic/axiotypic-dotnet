@@ -1,0 +1,39 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using static StudyDesigner.Core.StudyText;
+
+namespace StudyDesigner.Core.Pages;
+
+/// <summary>The words next to the inputs that depend on other inputs.</summary>
+public static class InputLabels
+{
+    /// <summary>The name of each <see cref="StudyDesign"/>, in the order of its values.</summary>
+    public static ImmutableArray<string> Designs { get; } = [.. Enum.GetValues<StudyDesign>().Select(StudyText.Name)];
+
+    /// <summary>The name of the size: people per group, or people.</summary>
+    /// <param name="design">Who takes part.</param>
+    public static string Size(StudyDesign design) => SizeName(design);
+
+    /// <summary>What the standard deviation belongs to.</summary>
+    /// <param name="design">Who takes part.</param>
+    public static string Spread(StudyDesign design) => design == StudyDesign.Paired ? "SD of the changes" : "SD of the scores";
+
+    /// <summary>The range that the plausible gains span, or null if the inputs do not say.</summary>
+    /// <param name="inputs">The inputs, complete or not.</param>
+    public static string? PlausibleGains(StudyInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        if (!inputs.GainIsUncertain || !double.IsFinite(inputs.Gain + inputs.GainStandardDeviation)
+            || inputs.GainStandardDeviation <= 0)
+        {
+            return null;
+        }
+
+        // 95% of a normal distribution is within 1.96 standard deviations of its mean.
+        var reach = 1.96 * inputs.GainStandardDeviation;
+        var (lower, upper) = RoundedPair(inputs.Gain - reach, inputs.Gain + reach);
+        return $"About 95% of plausible gains are from {lower} to {upper} points.";
+    }
+}

@@ -297,6 +297,71 @@ For a live set view, keep the original `Set<T>` and edit it. For a fixed set of 
 to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a completed sequence to a read-only value list, sorted
 dictionary or keyed collection.
 
+### Replace `Empty` on a mutable collection
+
+`ListCollection<T>`, `ValueCollection<T>`, `ValueSet<T>` and `ValueDictionary<TKey, TValue>` no longer have an `Empty`
+field. Their type said that you could edit the shared instance, but every edit threw `NotSupportedException`. Choose the
+replacement by what happens to the collection next.
+
+| Removed | To edit it | To share it as fixed, empty data |
+| --- | --- | --- |
+| `ListCollection<T>.Empty` | `new ListCollection<T>()` | `ReadOnlyListCollection<T>.Empty` |
+| `ValueCollection<T>.Empty` | `new ValueCollection<T>()` | `ReadOnlyValueCollection<T>.Empty` |
+| `ValueSet<T>.Empty` | `new ValueSet<T>()` | `ReadOnlyValueSet<T>.Empty` |
+| `ValueDictionary<TKey, TValue>.Empty` | `new ValueDictionary<TKey, TValue>()` | `ReadOnlyValueDictionary<TKey, TValue>.Empty` |
+
+```csharp
+// To edit: each line creates a new collection. For these declared types, [] does the same as new().
+ListCollection<int> list = [];
+ValueCollection<int> values = [];
+ValueSet<int> set = [];
+ValueDictionary<string, int> counts = [];
+list.Add(1);
+
+// To share: each line returns the one instance of its type, which rejects every change.
+var noList = ReadOnlyListCollection<int>.Empty;
+var noValues = ReadOnlyValueCollection<int>.Empty;
+var noSet = ReadOnlyValueSet<int>.Empty;
+var noCounts = ReadOnlyValueDictionary<string, int>.Empty;
+```
+
+If the variable, parameter or property has an interface type, call the constructor. For `ICollection<T>` and `IList<T>`,
+`[]` creates a `List<T>`, which keeps duplicates and does not compare its contents.
+
+```csharp
+ICollection<int> ids = new ValueSet<int>(); // still a set
+ICollection<int> plain = [];                // a List<int>, which keeps duplicates
+```
+
+F# has no collection expressions for these types, so call the constructor.
+
+```fsharp
+open Axiotypic.Collections.Generic
+
+let list = ListCollection<int>()
+let values = ValueCollection<int>()
+let set = ValueSet<int>()
+let counts = ValueDictionary<string, int>()
+list.Add 1
+
+let noList = ReadOnlyListCollection<int>.Empty
+let noValues = ReadOnlyValueCollection<int>.Empty
+let noSet = ReadOnlyValueSet<int>.Empty
+let noCounts = ReadOnlyValueDictionary<string, int>.Empty
+```
+
+- **Equality.** A read-only collection never equals a mutable one, even if both are empty. If you change one side of a
+  comparison to a read-only type, change the other side too. For dictionaries, you can use
+  `DictionaryEqualityComparer<TKey, TValue>.Default` instead.
+- **Identity.** If code compares a reference with `Empty` to find out whether there are items, test `Count == 0`.
+- **Compiled programs.** A program built against an earlier version throws `MissingFieldException` when it reads one of
+  these fields. Rebuild it.
+- **`IsReadOnly`.** It is now always `false` on these four types. `ValueSet<T>` has it as a public property, as the
+  others do.
+- **Subclasses of `ValueSet<T>`.** If your subclass declares its own `IsReadOnly`, the compiler warns that it hides the
+  inherited property (CS0108). Delete yours if it only forwards to `ICollection<T>.IsReadOnly`. This applies even if you
+  never used `Empty`.
+
 ### Read existing JSON for a keyed collection
 
 If your class derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` and relies on System.Text.Json to add
@@ -316,6 +381,44 @@ options.Converters.Add(JsonKeyedValueCollectionConverter<Products, string, Produ
 
 Alternatively, put `[JsonConverter(typeof(JsonKeyedValueCollectionConverter<Products, string, Product>))]` on the
 concrete class in C#. A custom converter that already builds the collection from a sequence needs no change.
+
+### Catch `JsonException` for a repeated key in JSON
+
+If two items in the JSON array of a keyed collection have the same key, `JsonKeyedValueCollectionConverter` now throws
+`JsonException`. It used to throw `ArgumentException`. If you catch that for a repeated key, catch `JsonException`
+instead. It also covers JSON that is malformed in other ways.
+
+```csharp
+try
+{
+    return JsonSerializer.Deserialize<Products>(json, options);
+}
+catch (JsonException error) // was ArgumentException
+{
+    // $: The item at index 1 has the same key as an earlier item.
+    Console.Error.WriteLine($"{error.Path}: {error.Message}");
+    return null;
+}
+```
+
+```fsharp
+try
+    JsonSerializer.Deserialize<Products>(json, options) |> Option.ofObj
+with :? JsonException as error -> // was ArgumentException
+    // $: The item at index 1 has the same key as an earlier item.
+    eprintfn $"{error.Path}: {error.Message}"
+    None
+```
+
+- **Where the item is.** The message gives the index of the later item, counted from 0, and not its key. `Path` leads to
+  the collection and can end with the same index. The line and byte position do not point to the item.
+- **A collection inside another.** `Path` starts at the nearest enclosing collection that is read by its own converter,
+  as in `$[1].Tags`. The read-only value collections and other keyed collections have one. Mutable collections, such as
+  `ValueCollection<T>`, and arrays do not. For the path from the root of the document, such as `$.Lines[1].Tags[1]`,
+  call [`WithValueCollections()`](#describe-the-contents-to-systemtextjson).
+- **What stays the same.** A constructor that copies a sequence still throws `ArgumentException` for a repeated key. The
+  converter passes exceptions from your key selector through. System.Text.Json can wrap its own errors in
+  `JsonException`, for example when the selector calls `JsonElement.GetGuid()` on a value of the wrong kind or format.
 
 ## Read-only types and `Empty`
 
@@ -347,16 +450,17 @@ when you build a C# project:
 By default, a JSON schema or an OpenAPI document does not say what these collections hold.
 [Describe the contents](#describe-the-contents-to-systemtextjson) to correct that.
 
-With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
-`ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
-for a repeated key.
+With the default System.Text.Json options, a dictionary keeps the last value for a repeated name in a JSON object. Set
+`AllowDuplicateProperties` to `false` to reject it. That option does not apply to a keyed collection, which is an array.
+Its converter always throws `JsonException` for a repeated key. Constructors that copy entries throw `ArgumentException`.
 
 System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappedSet<T>` or
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
-Each `Empty` field holds a shared instance that rejects every change. For a read-only list or set with an `Empty`
-field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both create a new instance.
-An empty read-only collection rejects writes regardless of how you created it.
+Only read-only types have an `Empty` field. It holds a shared instance that rejects every change. For a read-only list
+or set with an `Empty` field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both
+create a new instance. An empty read-only collection rejects writes regardless of how you created it.
+To replace `Empty` on a mutable type, see [the migration](#replace-empty-on-a-mutable-collection).
 
 ### Describe the contents to System.Text.Json
 
