@@ -25,29 +25,6 @@ public static class OutcomeBinder
         return Bind(question, null, formula, frame, map);
     }
 
-    /// <summary>
-    /// Binds a comparison from a checked adjustment formula. The predictors must match its variables exactly, as for the
-    /// same set in <see cref="RegressionChecks.AdjustFor"/>.
-    /// </summary>
-    /// <remarks>
-    /// The formula establishes a graph criterion only. The binding still checks the actual predictors, treatment levels,
-    /// missing values and data support.
-    /// </remarks>
-    /// <exception cref="ArgumentNullException">The adjustment, formula or frame is null.</exception>
-    /// <exception cref="ArgumentException">
-    /// The mapping is invalid, or the formula cannot bind the columns of the frame. The second error names the frame.
-    /// </exception>
-    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
-    // No call can match both of these, because no value is a question and a checked formula.
-#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
-    public static OutcomeBinding BindOutcome(this AdjustmentFormula adjustment, RegressionFormula formula,
-        IReadOnlyDataFrame frame, VariableMap? map = null)
-#pragma warning restore RS0026
-    {
-        ArgumentNullException.ThrowIfNull(adjustment);
-        return Bind(adjustment.Question, adjustment.Variables, formula, frame, map);
-    }
-
     internal static OutcomeBinding Bind(TotalEffectQuestion question, IReadOnlyList<DagVariable>? declared,
         RegressionFormula formula, IReadOnlyDataFrame frame, VariableMap? map)
     {

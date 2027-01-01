@@ -145,3 +145,18 @@ let ``A checked formula binds the same comparison as the declared set`` () =
             adjustment.BindOutcome(Formula.Bernoulli("passed").On(Formula.Intercept + tutoring), students, names)
         Assert.Contains(omitted.Report.Diagnostics, fun d -> d.Code = ModelCode.SetMismatch)
         Assert.False(fst (omitted.TryGetPlan()))
+
+// F# infers the types of the arguments only if OutcomeBinder has a single BindOutcome.
+let private bind question recipe rows = OutcomeBinder.BindOutcome(question, recipe, rows)
+
+[<Fact>]
+let ``A function can bind a question without type annotations`` () =
+    let builder = DagBuilder()
+    let t = builder.Observed "t"
+    let y = builder.Observed "y"
+    let question = builder.Arrow(t, y).Build().TotalEffect(t, y)
+    let rows = DataFrame()
+    rows.Add(Series.Create([| 0; 1; 0; 1 |], name = "t"))
+    rows.Add(Series.Create([| 0; 1; 1; 0 |], name = "y"))
+    let recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"))
+    Assert.True(fst ((bind question recipe rows).TryGetPlan()))

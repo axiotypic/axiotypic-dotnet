@@ -95,6 +95,7 @@ public sealed class FormulaBindingTests
 
         var unknown = BindBothWays(adjustment, Formula.Bernoulli("y").On(terms + Formula.Continuous<int>("x")), frame);
         Assert.Contains(unknown.Report.Diagnostics, d => d.Code == ModelCode.UnknownInput && d.SourceName == "x");
+        Assert.DoesNotContain(unknown.Report.Diagnostics, d => d.Code == ModelCode.SetMismatch);
         NoPlan(unknown);
 
         var wrong = BindBothWays(adjustment, Formula.Bernoulli("x").On(terms), frame);
@@ -192,6 +193,15 @@ public sealed class FormulaBindingTests
         Assert.Throws<ArgumentNullException>("formula", () => adjustment.BindOutcome(null!, Frame()));
         Assert.Throws<ArgumentNullException>("frame", () => adjustment.BindOutcome(recipe, null!));
         Assert.Throws<ArgumentException>("frame", () => adjustment.BindOutcome(recipe, new DataFrame()));
+    }
+
+    [Fact]
+    public void TheBinderOfAQuestionKeepsOneMethodSoThatItsTypeCanBeInferred()
+    {
+        // This does not compile if OutcomeBinder has a second BindOutcome.
+        var bind = OutcomeBinder.BindOutcome;
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment);
+        Assert.True(bind(Question(), recipe, Frame()).TryGetPlan(out _));
     }
 
     private static ModelDiagnostic DataFault(AdjustmentFormula adjustment, RegressionFormula recipe, DataFrame frame,

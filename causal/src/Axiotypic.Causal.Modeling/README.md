@@ -241,8 +241,9 @@ match question.FindAdjustmentSet().Formula with
 ```
 
 The result is the same as from `question.AdjustFor(adjustment.Variables).BindOutcome(recipe, students)`. The predictors
-other than the treatment must match `adjustment.Variables` exactly. An omitted or extra input gives `SetMismatch`, even
-if the predictors are another valid set. With an empty set, the treatment must be the only predictor.
+other than the treatment must match `adjustment.Variables` exactly. Omitting a checked variable or adding another
+adjustment variable from the graph gives `SetMismatch`, even if the resulting set is valid. A predictor that matches no
+graph variable gives `UnknownInput`. With an empty set, the treatment must be the only predictor.
 
 The formula shows only that the set is valid under the graph. The binding still checks the predictors in the
 regression, the treatment levels, missing values and the support in the data. It can therefore refuse a plan for a set
