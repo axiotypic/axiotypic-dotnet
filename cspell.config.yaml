@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
+  - filename: 'bayesian/benchmarks/{FirstMass,TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -79,6 +79,7 @@ words:
   - arandiga
   - arctan
   - arev
+  - Argb
   - Aràndiga
   - ascontiguousarray
   - asymptotics
@@ -170,6 +171,7 @@ words:
   - configfile
   - congruential
   - conlim
+  - Consolas
   - corrcoef
   - Correia
   - Correll
@@ -750,6 +752,7 @@ words:
   - rescored
   - restext
   - resumable
+  - retstep
   - resvg
   - reweight
   - reweighted
@@ -786,6 +789,7 @@ words:
   - rvalue
   - Schipf
   - Schucany
+  - segoeui
   - Silvapulle
   - sivula
   - Skaug

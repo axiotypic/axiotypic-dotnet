@@ -142,7 +142,8 @@ internal static class ConlluText
         where TKey : notnull
         where T : ISpanParsable<T>
     {
-        var items = new Dictionary<TKey, T>();
+        // The values go to the new collection in the order of the text.
+        var items = new OrderedDictionary<TKey, T>();
 
         while (TryReadItem(ref text, trimEnd, out var item))
         {

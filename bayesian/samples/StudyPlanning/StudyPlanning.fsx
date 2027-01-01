@@ -21,16 +21,6 @@ open Axiotypic.Statistics.Distributions
 // What we keep from the analysis of one study.
 type Answer = { ProbabilityOfGain: float; Width: float }
 
-// Met looks at the answer of a study. A goal can also need a true gain, which the analysis does not know.
-type Goal =
-    {
-        Name: string
-        Met: Answer -> bool
-        NeedsGain: bool
-    }
-
-    member goal.Allows gain = not goal.NeedsGain || gain > 0.
-
 let sureEnough = 0.975 // Claim a gain if its probability is above this.
 let narrow = 7. // An interval no wider than this, in points, would tell us enough about the gain.
 let sizes = [| 50; 70 |] // Pupils in each group.
@@ -52,33 +42,7 @@ let analysis (usual: float array) (lesson: float array) =
     |> build
 
 let claims answer = answer.ProbabilityOfGain > sureEnough
-
-// A study without an answer could have met the goal, unless its true gain rules that out. If any could have, give the
-// lowest and the highest share that are possible instead of one number.
-let describe (report: StudySimulationReport<Answer>) (goal: Goal) =
-    let share = report.GetRate(fun answer gain -> goal.Allows gain && goal.Met answer)
-    let ruledOut =
-        report.Outcomes
-        |> Seq.filter (fun outcome ->
-            outcome.Status <> StudyStatus.Completed && outcome.Truth.HasValue && not (goal.Allows outcome.Truth.Value))
-        |> Seq.length
-    let most = share.Met + share.Missing - ruledOut
-    let struct (_, upper) = ProportionInterval.Wilson(most, share.Studies)
-    let lowest = $"{100. * share.LowestRate:F1}"
-    let percent = if most = share.Met then lowest else $"{lowest}-{100. * float most / float share.Studies:F1}"
-    $"{percent}%% ({100. * share.Lower:F1} to {100. * upper:F1})"
-
-let goals =
-    [|
-        { Name = "Claim a gain"; Met = claims; NeedsGain = false }
-        { Name = "Claim a gain that is there"; Met = claims; NeedsGain = true }
-        { Name = "Narrow interval"; Met = (fun answer -> answer.Width <= narrow); NeedsGain = false }
-        {
-            Name = "Claim and narrow interval"
-            Met = fun answer -> claims answer && answer.Width <= narrow
-            NeedsGain = false
-        }
-    |]
+let isNarrow answer = answer.Width <= narrow
 
 let plan (page: ConsoleContentWriter) (heading: string) (drawTruth: IRandomSource -> struct (float * float * float)) =
     let generate (size: int) (random: IRandomSource) =
@@ -90,32 +54,42 @@ let plan (page: ConsoleContentWriter) (heading: string) (drawTruth: IRandomSourc
 
     let analyze (struct (usual, lesson)) (study: StudyReplicate) (cancellationToken: CancellationToken) =
         // The simulation already runs several studies at once, so give each fit one worker.
-        let options = NutsOptions(study.AnalysisSeed, Warmup = 500, Draws = 1000, MaxDegreeOfParallelism = 1)
+        let options = NutsOptions(study.AnalysisSeed, MaxDegreeOfParallelism = 1)
         let fit = (analysis usual lesson).Sample(options, cancellationToken = cancellationToken)
 
         // A study without a sound fit has no answer. It counts as missing.
-        if not (fit.CheckSampling().Passed) then invalidOp "The fit did not pass its checks."
-
+        fit.CheckSampling().ThrowIfFailed()
         let gain = fit["gain"]
         {
             ProbabilityOfGain = gain.Probability(fun points -> points > 0.)
             Width = gain.Quantile 0.975 - gain.Quantile 0.025
         }
 
-    let reports = StudySimulation.Run(sizes, studies, 1702UL, generate, analyze)
     page.WriteHeading(1, heading)
     page.WriteTable(
-        goals,
-        [|
-            ContentColumn("Goal", _.Name)
-            for report in reports do
-                ContentColumn($"{report.Size} in each group", (fun goal -> describe report goal))
-        |]
+        StudySimulation.Run(sizes, studies, 1702UL, generate, analyze),
+        ContentColumn("In each group", _.Size),
+        ContentColumn("Claim", _.GetRate(claims)),
+        ContentColumn("Right claim", _.GetRate(claims, truth = fun gain -> gain > 0.)),
+        ContentColumn("Narrow", _.GetRate(isNarrow)),
+        ContentColumn("Claim and narrow", _.GetRate(fun answer -> claims answer && isNarrow answer)),
+        ContentColumn("No answer", _.Failed)
     )
-    page.WriteLineFormat $"Studies without an answer: {reports |> Seq.sumBy _.Failed} of {sizes.Length * studies}"
 
 do
     use page = new ConsoleContentWriter(Console.Out)
+
+    // Plan with four ideas of what is true. The analysis sees none of them.
+    page.WriteHeading(1, "The goals")
+    page.WriteLineFormat $"Claim: the probability of a gain is above {sureEnough}. A claim is right if there is a gain."
+    page.WriteLineFormat $"Narrow: the 95%% interval is no wider than {narrow} points."
+    page.WriteLineFormat $"Each share below comes from {studies} simulated studies, with a 95%% interval in brackets."
+    plan page "If there is no gain" (fun _ -> 50., 0., 10.)
+    plan page "If the gain is 5 points" (fun _ -> 50., 5., 10.)
+
+    // We expect 5 points but are unsure.
+    let belief = NormalDistribution(mean = 5., standardDeviation = 3.)
+    plan page "If the gain is uncertain" (fun random -> 50., belief.Sample random, 10.)
 
     // An earlier study had 12 pupils in each group. The data are made up.
     let usualBefore = [| 46.; 58.; 39.; 51.; 62.; 44.; 55.; 48.; 35.; 53.; 60.; 47. |]
@@ -125,32 +99,11 @@ do
     let check = earlier.CheckSampling()
     page.Write check
     if check.Passed then
-        page.WriteTable(
-            [ "center"; "gain"; "noise" ] |> List.map (fun name -> name, earlier[name].Summary()),
-            ContentColumn("Quantity", (fun (name, _) -> name)),
-            ContentColumn("Mean", (fun (_, summary) -> summary.Mean), Format = "F1"),
-            ContentColumn("SD", (fun (_, summary) -> summary.StandardDeviation), Format = "F1")
-        )
+        page.Write(earlier.Summary())
 
-    // Plan with four ideas of what is true. The analysis sees none of them.
-    page.WriteHeading(1, "The goals")
-    page.WriteLineFormat $"Claim a gain: its probability is above {sureEnough}."
-    page.WriteLineFormat $"Narrow interval: the 95%% interval is no wider than {narrow} points."
-    page.WriteLineFormat $"Each share below comes from {studies} simulated studies, with a 95%% interval in brackets."
-    plan page "If there is no gain" (fun _ -> 50., 0., 10.)
-    plan page "If the gain is 5 points" (fun _ -> 50., 5., 10.)
-
-    // We expect 5 points but are unsure.
-    let belief = NormalDistribution(mean = 5., standardDeviation = 3.)
-    plan page "If the gain is uncertain" (fun random -> 50., belief.Sample random, 10.)
-
-    let guide = "If the earlier study is the guide"
-    if check.Passed then
         // Take all three values from the same draw, because the fit may link them.
-        let centers, gains, noises = earlier["center"].Draws(), earlier["gain"].Draws(), earlier["noise"].Draws()
-        plan page guide (fun random ->
-            let draw = random.NextInt32 gains.Length
-            centers[draw], gains[draw], noises[draw])
+        plan page "If the earlier study is the guide" (fun random ->
+            let draw = earlier.GetDraw(random.NextInt32 earlier.Chains, random.NextInt32 earlier.Draws)
+            draw["center"], draw["gain"], draw["noise"])
     else
-        page.WriteHeading(1, guide)
-        page.WriteLine "There is no plan, because the fit of the earlier study did not pass its checks."
+        page.WriteLine "It cannot guide a plan, because its fit did not pass its checks."

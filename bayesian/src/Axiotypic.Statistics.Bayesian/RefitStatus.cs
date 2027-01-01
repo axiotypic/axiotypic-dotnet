@@ -14,7 +14,7 @@ public enum RefitStatus
     Scoring,
     /// <summary>Sampling passed and the requested score or estimate was computed.</summary>
     Succeeded,
-    /// <summary>The sampler had a finding or a diagnostic was unavailable.</summary>
+    /// <summary>The sampler had a finding, or a diagnostic was unavailable or incomplete. With one chain, R-hat always is.</summary>
     CheckFailed,
     /// <summary>Building, sampling, scoring or estimating the quantity failed.</summary>
     Failed,

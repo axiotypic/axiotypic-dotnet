@@ -87,6 +87,29 @@ public sealed class BentNormalTests
     }
 
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-2, 3)]
+    [InlineData(8, -9)]
+    public void TheShareBelowAnAbilityMatchesASum(double tilt, double split)
+    {
+        // Add up small steps of the curve after it moves to a mean of 0 and a standard deviation of 1.
+        const double Step = 1e-4;
+        var shape = new BentNormal(tilt, split);
+        var below = 0.0;
+        for (var i = -80_000; i < 30_000; i++)
+        {
+            if (i % 5_000 == 0)
+            {
+                Assert.Equal(below, shape.GetShareBelow(i * Step), 1e-8);
+            }
+
+            below += Step * shape.Deviation * Math.Exp(shape.GetLogDensity(shape.Mean + shape.Deviation * (i + 0.5) * Step));
+        }
+
+        Assert.Equal((0, 1), (shape.GetShareBelow(double.NegativeInfinity), shape.GetShareBelow(double.PositiveInfinity)));
+    }
+
+    [Theory]
     [MemberData(nameof(Shapes))]
     public void DrawsFollowTheCurve(double tilt, double split)
     {

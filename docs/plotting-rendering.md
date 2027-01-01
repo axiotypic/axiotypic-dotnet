@@ -332,6 +332,13 @@ background color outside the marker, so that it covers none of it. Leave room in
 its outline. Treat a rule without a title as part of the frame. Draw it solid in the axis color, give it no series number
 and let each explicit setting replace only its own default. A rule with a title is a series like any other.
 
+A marker, dashes or a pattern lets a reader match a mark to its name in the legend without color. Give one by default
+only to a titled layer. Any other layer has no name to match, and a style that comes from the order of the layers would
+look as if it meant something. Draw it with solid lines, discs and plain fills. Still give it the next color, so that
+several untitled layers differ and the series after them keep their colors. It uses up none of the six styles. Colors
+and styles can then fall out of step, so choose the styles such that no two series among the first 36 layers have both
+the same color and the same style.
+
 Keep a series' dashes, point shape and fill pattern when the caller supplies a color. Let an explicit marker, dashes or
 pattern replace the one that the place of the series gives. Compare these choices only between layers that can use them,
 so that a line and its points share a sample. Compare what is drawn when looking for series that differ only in color,
