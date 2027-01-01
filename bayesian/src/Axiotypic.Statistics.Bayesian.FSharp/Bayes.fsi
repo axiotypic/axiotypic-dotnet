@@ -591,8 +591,13 @@ module ModelProgram =
     /// <para>
     /// The kind must be <c>LikelihoodKind.Probability</c>. Each value in <c>observed</c> must be a whole number from zero
     /// to the total for its row. The trial counts do not enter the formula automatically, so <c>terms</c> must already
-    /// use them. Include the log of the binomial coefficient, which counts the ways to arrange the successes among the
-    /// trials. Without it the posterior stays the same, but the scores are wrong.
+    /// use them.
+    /// </para>
+    /// <para>
+    /// Supply the full log probability of each count. If you write out the binomial formula as in the example below,
+    /// include the log of the binomial coefficient once. The coefficient counts the ways to arrange the successes among
+    /// the trials. Without it the posterior stays the same, but the scores are wrong. The terms from
+    /// <c>Binomial(p).LogProbabilities(counts)</c> already include it.
     /// </para>
     /// </remarks>
     /// <example>
@@ -618,7 +623,7 @@ module ModelProgram =
     /// <exception cref="T:System.ArgumentException">
     /// The observations or trial counts are empty or differ in length, a count of successes is not a whole number from
     /// zero to its trial count, the kind is not a probability, the expression does not supply one term per row from this
-    /// model, or terms without a parameter include a log probability above zero.
+    /// model, or terms without a parameter include a log probability above zero by more than 1e-6.
     /// </exception>
     val observeLogLikelihoodsWithTrials:
         name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> trials: int array -> Step<unit>
