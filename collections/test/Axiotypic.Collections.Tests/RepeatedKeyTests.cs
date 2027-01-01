@@ -90,6 +90,10 @@ public class RepeatedKeyTests
         await AssertRepeatedKey<Market>(
             """{"Stalls":[],"Baskets":[{"Name":"a","Fruit":["apple","banana","avocado"],"Next":null}]}""", 2,
             resolver ? "$.Baskets[0].Fruit" : "$[0].Fruit", reader);
+        // A mutable collection has no converter of its own, so the path goes through it.
+        await AssertRepeatedKey<Market>(
+            """{"Stalls":[],"Baskets":[],"Mutable":[{"Name":"a","Fruit":["apple","avocado"],"Next":null}]}""", 1,
+            "$.Mutable[0].Fruit", reader);
         // The outer collection itself repeats a key, so no collection is around it.
         await AssertRepeatedKey<Market>(
             """{"Stalls":[{"Name":"a","Fruit":[]},{"Name":"a","Fruit":[]}],"Baskets":[]}""", 1, "$.Stalls", reader);
@@ -125,16 +129,18 @@ public class RepeatedKeyTests
 
     [Theory]
     [MemberData(nameof(Readers))]
-    public void A_key_of_the_wrong_kind_is_a_fault_in_the_json(string reader)
+    public void A_key_of_the_wrong_kind_or_format_is_a_fault_in_the_json(string reader)
     {
-        // The serializer recognizes the exception that JsonElement throws, and reports it as its own.
-        var error = Assert.Throws<JsonException>(() =>
-            JsonSerializer.Deserialize<KeyedElements>("""[{"id":"a"},{"id":1}]""", s_readers[reader]));
+        // The serializer recognizes the exceptions that JsonElement throws, and wraps them in its own.
+        var kind = Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize<KeyedElements>("""[{"id":1}]""", s_readers[reader]));
+        var format = Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize<KeyedElements>("""[{"id":"abc"}]""", s_readers[reader]));
 
-        _ = Assert.IsType<InvalidOperationException>(error.InnerException);
+        _ = Assert.IsType<InvalidOperationException>(kind.InnerException);
+        _ = Assert.IsType<FormatException>(format.InnerException);
         // It does not recognize this one, which says that the property is missing.
-        _ = Assert.Throws<KeyNotFoundException>(() =>
-            JsonSerializer.Deserialize<KeyedElements>("""[{"id":"a"},{}]""", s_readers[reader]));
+        _ = Assert.Throws<KeyNotFoundException>(() => JsonSerializer.Deserialize<KeyedElements>("[{}]", s_readers[reader]));
     }
 
     private static async Task AssertRepeatedKey<T>(string json, int index, string path, string reader)
@@ -183,10 +189,10 @@ internal sealed class KeyedByFaultySelector : ReadOnlyKeyedValueCollection<strin
     };
 }
 
-[JsonConverter(typeof(JsonKeyedValueCollectionConverter<KeyedElements, string, JsonElement>))]
-internal sealed class KeyedElements : ReadOnlyKeyedValueCollection<string, JsonElement>
+[JsonConverter(typeof(JsonKeyedValueCollectionConverter<KeyedElements, Guid, JsonElement>))]
+internal sealed class KeyedElements : ReadOnlyKeyedValueCollection<Guid, JsonElement>
 {
-    protected override string GetKeyForItem(JsonElement item) => item.GetProperty("id").GetString()!;
+    protected override Guid GetKeyForItem(JsonElement item) => item.GetProperty("id").GetGuid();
 }
 
 internal sealed record Basket(string Name, KeyedByFirstLetter? Fruit, Basket? Next);
@@ -199,7 +205,7 @@ internal sealed class Stalls : ReadOnlyKeyedValueCollection<string, Stall>
     protected override string GetKeyForItem(Stall item) => item.Name;
 }
 
-internal sealed record Market(Stalls Stalls, ReadOnlyValueCollection<Basket> Baskets);
+internal sealed record Market(Stalls Stalls, ReadOnlyValueCollection<Basket> Baskets, ValueCollection<Basket>? Mutable);
 
 [JsonSerializable(typeof(Basket))]
 [JsonSerializable(typeof(Basket[]))]
