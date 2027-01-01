@@ -184,6 +184,71 @@ For a live set view, keep the original `Set<T>` and edit it. For a fixed set of 
 to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a completed sequence to a read-only value list, sorted
 dictionary or keyed collection.
 
+### Replace `Empty` on a mutable collection
+
+`ListCollection<T>`, `ValueCollection<T>`, `ValueSet<T>` and `ValueDictionary<TKey, TValue>` no longer have an `Empty`
+field. Their type said that you could edit the shared instance, but every edit threw `NotSupportedException`. Choose the
+replacement by what happens to the collection next.
+
+| Removed | To edit it | To share it as fixed, empty data |
+| --- | --- | --- |
+| `ListCollection<T>.Empty` | `new ListCollection<T>()` | `ReadOnlyListCollection<T>.Empty` |
+| `ValueCollection<T>.Empty` | `new ValueCollection<T>()` | `ReadOnlyValueCollection<T>.Empty` |
+| `ValueSet<T>.Empty` | `new ValueSet<T>()` | `ReadOnlyValueSet<T>.Empty` |
+| `ValueDictionary<TKey, TValue>.Empty` | `new ValueDictionary<TKey, TValue>()` | `ReadOnlyValueDictionary<TKey, TValue>.Empty` |
+
+```csharp
+// To edit: each line creates a new collection. For these declared types, [] does the same as new().
+ListCollection<int> list = [];
+ValueCollection<int> values = [];
+ValueSet<int> set = [];
+ValueDictionary<string, int> counts = [];
+list.Add(1);
+
+// To share: each line returns the one instance of its type, which rejects every change.
+var noList = ReadOnlyListCollection<int>.Empty;
+var noValues = ReadOnlyValueCollection<int>.Empty;
+var noSet = ReadOnlyValueSet<int>.Empty;
+var noCounts = ReadOnlyValueDictionary<string, int>.Empty;
+```
+
+If the variable, parameter or property has an interface type, call the constructor. For `ICollection<T>` and `IList<T>`,
+`[]` creates a `List<T>`, which keeps duplicates and does not compare its contents.
+
+```csharp
+ICollection<int> ids = new ValueSet<int>(); // still a set
+ICollection<int> plain = [];                // a List<int>, which keeps duplicates
+```
+
+F# has no collection expressions for these types, so call the constructor.
+
+```fsharp
+open Axiotypic.Collections.Generic
+
+let list = ListCollection<int>()
+let values = ValueCollection<int>()
+let set = ValueSet<int>()
+let counts = ValueDictionary<string, int>()
+list.Add 1
+
+let noList = ReadOnlyListCollection<int>.Empty
+let noValues = ReadOnlyValueCollection<int>.Empty
+let noSet = ReadOnlyValueSet<int>.Empty
+let noCounts = ReadOnlyValueDictionary<string, int>.Empty
+```
+
+- **Equality.** A read-only collection never equals a mutable one, even if both are empty. If you change one side of a
+  comparison to a read-only type, change the other side too. For dictionaries, you can use
+  `DictionaryEqualityComparer<TKey, TValue>.Default` instead.
+- **Identity.** If code compares a reference with `Empty` to find out whether there are items, test `Count == 0`.
+- **Compiled programs.** A program built against an earlier version throws `MissingFieldException` when it reads one of
+  these fields. Rebuild it.
+- **`IsReadOnly`.** It is now always `false` on these four types. `ValueSet<T>` has it as a public property, as the
+  others do.
+- **Subclasses of `ValueSet<T>`.** If your subclass declares its own `IsReadOnly`, the compiler warns that it hides the
+  inherited property (CS0108). Delete yours if it only forwards to `ICollection<T>.IsReadOnly`. This applies even if you
+  never used `Empty`.
+
 ### Read existing JSON for a keyed collection
 
 If your class derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` and relies on System.Text.Json to add
@@ -279,9 +344,10 @@ Its converter always throws `JsonException` for a repeated key. Constructors tha
 System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappedSet<T>` or
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
-Each `Empty` field holds a shared instance that rejects every change. For a read-only list or set with an `Empty`
-field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both create a new instance.
-An empty read-only collection rejects writes regardless of how you created it.
+Only read-only types have an `Empty` field. It holds a shared instance that rejects every change. For a read-only list
+or set with an `Empty` field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both
+create a new instance. An empty read-only collection rejects writes regardless of how you created it.
+To replace `Empty` on a mutable type, see [the migration](#replace-empty-on-a-mutable-collection).
 
 ### Describe the contents to System.Text.Json
 

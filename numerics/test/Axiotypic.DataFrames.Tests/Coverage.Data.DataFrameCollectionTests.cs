@@ -42,12 +42,13 @@ public class CoverageDataDataFrameCollectionTests
     }
 
     [Fact]
-    public void ASetOverAReadOnlyCollection_ReportsReadOnly()
+    public void ASetOverAnEmptyCollection_CanChange()
     {
-        var set = new DataFrameCollection(ListCollection<DataFrame>.Empty);
+        var set = new DataFrameCollection(new ListCollection<DataFrame>());
 
-        Assert.True(set.IsReadOnly);
-        Assert.Empty(set);
+        Assert.False(set.IsReadOnly);
+        set.Add(new DataFrame("first"));
+        Assert.Equal("first", Assert.Single(set).Name);
     }
 
     [Fact]
