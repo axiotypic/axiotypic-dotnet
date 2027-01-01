@@ -1,7 +1,9 @@
 # Reference values
 
 [ScoreReferenceTests.cs](../ScoreReferenceTests.cs) compares the scores with two files in this directory.
-[ItemCheckTests.cs](../ItemCheckTests.cs) compares the checks of the items with `checks.json` and `Mirt/gaps.json`, and
+[ItemCheckTests.cs](../ItemCheckTests.cs) compares the checks of the items with `checks.json` and `Mirt/gaps.json`.
+[ItemPairCheckTests.cs](../ItemPairCheckTests.cs) compares the checks of the pairs with `pairs.json`.
+[AbilityCheckTests.cs](../AbilityCheckTests.cs) compares the checks of ability with `ability.json`, and
 [ItemFitReferenceTests.cs](../ItemFitReferenceTests.cs) compares the fits with the others. The .NET build and tests only
 read the files, so they need neither Python nor R. All items and answers are invented.
 
@@ -15,6 +17,8 @@ read the files, so they need neither Python nor R. All items and answers are inv
 | `Mirt/mirt.R` | `Mirt/mirt.json` | The same two fits from [mirt](https://doi.org/10.18637/jss.v048.i06) |
 | `shape.py` | `shape.json` | Rasch and two-parameter fits to people with exponential ability, together with the two numbers that bend the normal curve, and the scores of the first 12 people. SciPy finds the values. The file also holds the answers |
 | `checks.py` | `checks.json` | The p-value, the gap and the shares by range of ability for each item of the fits from `fits.py`, `groups.py` and `shape.py`, and of the fits to the answers from `shape.py` after every second person loses three. SciPy finds the curve that describes each item best |
+| `pairs.py` | `pairs.json` | The p-value and the extra correlation of each pair of items of the fits in `checks.json`, and the number of people who answered both. SciPy finds the best two curves if the size needs them |
+| `ability.py` | `ability.json` | The evidence against a normal curve in the fits to the four items, to the six items and to the groups: the derivatives for the two numbers that bend the curve, their variances and the p-value. Also the gap and the shares by range of ability for the fits in `shape.json`, and the variances for a group of 40 people beside one of 100,000 |
 | `Mirt/gaps.R` | `Mirt/gaps.json` | The gap of each item after a Rasch and a two-parameter fit with normal ability to the answers from `shape.py`. mirt finds the best curve, with the other items fixed |
 
 The scripts share no code with the library and use other methods. The library adds up equal steps that go outward from
@@ -29,9 +33,18 @@ SciPy is the more independent check of the groups.
 
 No package that we know of fits the same two numbers for the shape, so only SciPy checks them. The same is true of the
 p-values of the items. `checks.py` works out how the chance of each answer moves with the values of the item, given the
-person's other answers. It uses complex steps, and the library uses algebra. For people with few answers, both go through
-every pattern of answers. The script puts the information about all the values in one matrix and solves for each item. The
-library factors a matrix with only the values of the fit.
+person's other answers. It uses complex steps, and the library uses algebra. Both go through every pattern of answers.
+The script puts the information about all the values in one matrix and solves for each item. The library factors a matrix
+with only the values of the fit.
+
+No package that we know of offers the same test for a pair of items either. mirt has the X² and G² of
+[Chen and Thissen](https://doi.org/10.3102/10769986022003265), the Q3 of Yen and a jackknife, which measure the likeness
+in other ways. `pairs.py` moves the odds ratio of two answers with complex steps, and finds the best curves from the
+derivatives of the likelihood alone. The library uses algebra and Fisher's scoring steps.
+
+The same is true of the check of ability. `ability.py` goes through every pattern of answers, and finds the derivatives
+for the two numbers that bend the curve with complex steps. The library draws answers from the fit instead, because a
+long test has too many patterns. So its variances differ from the exact ones by chance.
 
 catR, ltm and mirt use the GPL. The scripts run them, and this directory holds none of their code or data.
 
@@ -48,6 +61,8 @@ and its values are then up to 2e-6 from those of SciPy. The first limit of 1e-6 
 | `ltm.json` | 1e-5 |
 | `groups.json` and `shape.json` | 1e-7 |
 | `checks.json` | 1e-7, and 1e-5 for the shares by range of ability |
+| `pairs.json` | 1e-7 |
+| `ability.json` | 1e-7 for the derivatives, 5% for the variances, 0.02 for the p-values, and 1e-5 for the gaps and shares |
 | `Mirt/mirt.json` and `Mirt/gaps.json` | 1e-4 |
 | The [table in the plan](../../../../docs/item-response-plan.md#reference-values), which has eight decimals | 1e-7 |
 
@@ -72,10 +87,18 @@ uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked groups.
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked shape.py
 ```
 
-Run this one last, because it reads the files of the three before it:
+Run these three last, because they read the files of the three before them:
 
 ```shell
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked checks.py
+```
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked pairs.py
+```
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked ability.py
 ```
 
 For the others, [install R and

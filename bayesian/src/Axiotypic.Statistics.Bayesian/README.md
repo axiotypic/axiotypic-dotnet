@@ -58,14 +58,15 @@ var p = model.Parameter("p", new Beta(1, 1));
 model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
 
 var prior = model.SamplePrior(20_000, 1);
-var before = model.Simulate(prior, 2)["water"].Draws();
+var before = model.Simulate(prior, 2)["water"].Summary().Mean;
+Console.WriteLine($"Mean hits before observing the data {before:F2}");
+
 var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000 });
-var expected = model.PredictExpectedResponse(fit)["water"].Draws();
-var after = model.Simulate(fit, 4)["water"].Draws();
-Console.WriteLine($"Divergences {fit.Divergences}");
+Console.WriteLine(fit.CheckSampling()); // Read this before the estimates.
 Console.WriteLine(fit.Summary());
-Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
-Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicated hits {after.Average():F2}");
+var expected = model.PredictExpectedResponse(fit)["water"].Summary().Mean;
+var after = model.Simulate(fit, 4)["water"].Summary().Mean;
+Console.WriteLine($"Posterior mean of 9p {expected:F2}, mean replicated hits {after:F2}");
 ```
 
 The F# version calls the same API. The numbers such as `3UL` are seeds for the random number generator.
@@ -80,14 +81,15 @@ let p = model.Parameter("p", Beta(1., 1.))
 model.Observe("water", Binomial(p), Response.Binomial(ReadOnlySpan<int> [| 6 |], 9))
 
 let prior = model.SamplePrior(20_000, 1UL)
-let before = model.Simulate(prior, 2UL).["water"].Draws()
+let before = model.Simulate(prior, 2UL).["water"].Summary().Mean
+printfn "Mean hits before observing the data %.2f" before
+
 let fit = model.Sample(NutsOptions(3UL, Chains = 4, Draws = 2000))
-let expected = model.PredictExpectedResponse(fit).["water"].Draws()
-let after = model.Simulate(fit, 4UL).["water"].Draws()
-printfn "Divergences %d" fit.Divergences
+printfn "%O" (fit.CheckSampling()) // Read this before the estimates.
 printfn "%O" (fit.Summary())
-printfn "Mean hits before observing the data %.2f" (Array.average before)
-printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average expected) (Array.average after)
+let expected = model.PredictExpectedResponse(fit).["water"].Summary().Mean
+let after = model.Simulate(fit, 4UL).["water"].Summary().Mean
+printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" expected after
 ```
 
 One run gave this table. Read the 5% and 95% columns as the ends of a central 90% credible interval. Given
@@ -104,13 +106,17 @@ p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
   earlier parameters. `Observe` registers evidence. `SamplePrior` ignores that evidence. Simulating from these prior
   draws gives `before`. Every count from 0 through 9 has probability 1/10.
-- `Sample` uses the evidence to produce a `Posterior` containing joint draws. Check divergences, R-hat and effective
-  sample sizes [before interpreting the draws](#check-convergence-and-sampling-precision). The likelihood is
+- `Sample` uses the evidence to produce a `Posterior` containing joint draws. `CheckSampling` looks for problems with the
+  chains. Read its result [before the estimates](#check-convergence-and-sampling-precision). The likelihood is
   proportional to p⁶(1 − p)³, one factor of p per hit and one of (1 − p) per miss. Multiplying by the uniform prior
   gives a Beta(1 + 6, 1 + 3) posterior. Its exact mean is 7/11, close to the sampled mean of 0.639.
 - At each draw, `PredictExpectedResponse` gives the expected count 9p. `Simulate` replicates the row with fresh binomial
-  noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
+  noise. The replicated count has a beta-binomial distribution. Both counts have theoretical mean 63/11. Their
   variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
+- `Summary().Mean` uses the weight of each draw. The weights are equal here, but an
+  [update](#update-a-posterior-with-new-evidence) changes them. `Draws()` returns the values without the weights, so
+  their plain average would then be wrong. For one number alone, call [`Mean()`, `StandardDeviation()` or
+  `Median()`][single-estimates].
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence. Use
   [`Calculate`][calculate] for a quantity that you think of after the fit.
@@ -123,21 +129,26 @@ pairs the book's R notation with C# and F#, and fits four more kinds of model.
 
 ## Check convergence and sampling precision
 
-This section and the next three continue the globe example. Check a fit before you use its draws.
+This section and the next three continue the globe example. Check a fit before you use its draws. The example printed
+the result of the check. You can also test it in code.
 
 ```csharp
 var check = fit.CheckSampling();
-Console.WriteLine(check);
+if (!check.Passed)
+    Console.WriteLine("Read the warnings before you use the draws.");
 ```
 
 ```fsharp
 let check = fit.CheckSampling()
-printfn "%O" check
+
+if not check.Passed then
+    printfn "Read the warnings before you use the draws."
 ```
 
 The check looks for steps where the sampler failed, chains that disagree and too few effective draws. `Passed` is true
 only when every check ran and found no problem. That does not prove that the sampler reached every region. All the
-chains can miss the same one. The [guide][convergence] lists the limits and says what to do about each warning.
+chains can miss the same one. A fit with one chain never passes, because nothing shows whether another start would agree.
+The [guide][convergence] lists the limits and says what to do about each warning.
 
 - R-hat compares variation across and within chains. Values near 1 suggest agreement.
 - Neighboring draws can be similar. Effective sample size (ESS) estimates how many independent draws would give
@@ -668,6 +679,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [plans]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Analysis-plans.md
 [netmc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Move-from-NetMC.md
 [table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#read-a-summary-table
+[single-estimates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#get-a-mean-standard-deviation-or-median
 [precision]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#check-the-precision-of-a-reported-statistic
 [new-rows]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#predict-at-new-rows
 [calculate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#calculate-another-quantity

@@ -26,8 +26,10 @@ public sealed class UniversalPosTagToStringConverter : ValueConverter<UniversalP
     /// Converts a <see cref="UniversalPosTag"/> to its string representation.
     /// </summary>
     /// <remarks>Public for EF Core model compilation.</remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="value"/> is uninitialized.</exception>
     public static string ConvertTo(UniversalPosTag value)
     {
+        UninitializedValue.ThrowIfDefault(value);
         return value.ToString();
     }
 

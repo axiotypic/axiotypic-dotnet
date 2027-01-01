@@ -471,7 +471,7 @@ public sealed partial class CompiledModel
     private readonly record struct PriorSampler(Law? Law = null, double[]? Partials = null, Law[]? Columns = null,
         InducedPrior? Induced = null)
     {
-        // Gives all the priors one plan and returns the length of its workspace.
+        // Gives all the priors one plan and returns the length of its workspace. Each draw must then use every one of them, in order.
         internal static int Compile(PriorSampler[] samplers) => CompiledModel.Law.Compile(
             [.. samplers.SelectMany(sampler => sampler.Law is { } law ? [law] : sampler.Columns ?? [])]);
     }

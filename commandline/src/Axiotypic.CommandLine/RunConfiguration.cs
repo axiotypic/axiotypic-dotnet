@@ -13,13 +13,19 @@ internal sealed class RunConfiguration : InvocationConfiguration
     // without wrapping Console.Out or changing how results detect a terminal.
     private static readonly AsyncLocal<RunConfiguration?> s_current = new();
 
-    /// <summary>How long the last message has after a cancellation. A writer that is only slow takes far less.</summary>
+    /// <summary>
+    /// How long the last message has after a cancellation, once the thread that writes it runs. A writer that is only slow takes
+    /// far less.
+    /// </summary>
     private static readonly TimeSpan s_lastMessageLimit = TimeSpan.FromSeconds(1);
 
     private readonly Lock _gate = new();
+    private readonly Queue<Task> _writes = new();
     private ProgressDisplay? _display;
     private bool _finished;
-    private Task _writes = Task.CompletedTask;
+
+    // Ends when the thread that writes has begun to run. There is no such thread while this is null.
+    private Task? _hasThread;
     private volatile bool _hasEnded;
 
     /// <summary>
@@ -43,6 +49,9 @@ internal sealed class RunConfiguration : InvocationConfiguration
 
     /// <summary>The clock for the cancellation notice and the limit on waiting.</summary>
     public required TimeProvider Clock { get; init; }
+
+    /// <summary>Starts the thread for the runner's own writes. A test can start it later, as a busy computer does.</summary>
+    public required Action<Thread> StartThread { get; init; }
 
     /// <summary>The token that the caller gave. A signal does not cancel it.</summary>
     public required CancellationToken CallerToken { get; init; }
@@ -238,7 +247,10 @@ internal sealed class RunConfiguration : InvocationConfiguration
             return;
         }
 
-        var end = Enqueue(() => End(message));
+        var (end, hasThread) = Enqueue(() => End(message));
+        // The limit is for the writer. A busy computer can take longer than that to run the thread, and must not lose the message.
+        // The thread itself goes on here and sets the limit, just before it writes.
+        await hasThread.ConfigureAwait(false);
         await end.WaitAsync(s_lastMessageLimit, Clock, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         if (end.IsCompleted)
         {
@@ -289,14 +301,51 @@ internal sealed class RunConfiguration : InvocationConfiguration
     private string Format(string message) => DisplayText.Message(RawError.Encoding, message);
 
     /// <summary>
-    /// Runs the runner's own writes one after another. Each has a thread of its own, because the writer can block it, and the
+    /// Runs the runner's own writes one after another. They have a thread of their own, because the writer can block it, and the
     /// thread pool may have no thread free.
     /// </summary>
-    private Task Enqueue(Action write)
+    /// <returns>The write, and a task that ends when its thread has begun to run.</returns>
+    private (Task Write, Task HasThread) Enqueue(Action action)
     {
+        // Whoever waits for the write must not go on in the thread below, which has a higher priority.
+        var write = new Task(action, TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
-            return _writes = _writes.ContinueWith(_ => write(), CancellationToken.None, TaskContinuationOptions.LongRunning, TaskScheduler.Default);
+            _writes.Enqueue(write);
+            if (_hasThread is null)
+            {
+                var hasThread = new TaskCompletionSource();
+                // When every processor is busy, Windows makes a new thread of normal priority wait for its turn, which can take
+                // a second. This thread does little, so let it go first.
+                StartThread(new Thread(() => RunWrites(hasThread))
+                {
+                    IsBackground = true,
+                    Name = "Command messages",
+                    Priority = ThreadPriority.AboveNormal,
+                });
+                _hasThread = hasThread.Task;
+            }
+
+            return (write, _hasThread);
+        }
+    }
+
+    private void RunWrites(TaskCompletionSource hasThread)
+    {
+        hasThread.SetResult();
+        while (true)
+        {
+            Task? write;
+            lock (_gate)
+            {
+                if (!_writes.TryDequeue(out write))
+                {
+                    _hasThread = null;
+                    return;
+                }
+            }
+
+            write.RunSynchronously(TaskScheduler.Default);
         }
     }
 }

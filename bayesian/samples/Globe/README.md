@@ -30,6 +30,9 @@ Both programs use the same seeds. One run gave these estimates.
 Divergences: 0
 R-hat: 1.002
 Bulk ESS: 2746
+
+Every sampling check ran and found no problem. This does not prove that the sampler reached every region.
+
 Mean probability of water: 0.6392
 
 Hits         Mean  Variance
@@ -49,7 +52,7 @@ SD           0.1370  0.0016  2880  yes
 
 The first three lines help you check the sampler. Look for zero divergences and an R-hat near 1, which indicates
 that the four chains agree. Bulk ESS estimates how many independent draws would give similar precision in the
-center of the distribution.
+center of the distribution. The next line sums up every check of the sampler. Read it before the estimates.
 
 - **Prior** simulates nine tosses before using the observations. Each count from 0 to 9 has probability 1/10.
 - **Expected** gives the average count `9p` for each draw of `p` after seeing the data.

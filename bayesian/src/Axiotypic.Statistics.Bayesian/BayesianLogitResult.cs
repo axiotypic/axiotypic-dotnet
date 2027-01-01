@@ -14,8 +14,9 @@ public sealed class BayesianLogitResult
     private readonly Func<CancellationToken, SensitivityResult>? _sensitivity;
 
     internal BayesianLogitResult(MethodOutcome outcome, SamplingRecord? sampling = null, Posterior? posterior = null, SamplingCheck? check = null,
-        Func<CancellationToken, PointwiseLogLikelihood>? score = null, Func<CancellationToken, SensitivityResult>? sensitivity = null) =>
-        (Outcome, Sampling, Posterior, Check, _score, _sensitivity) = (outcome, sampling, posterior, check, score, sensitivity);
+        Func<CancellationToken, PointwiseLogLikelihood>? score = null, Func<CancellationToken, SensitivityResult>? sensitivity = null,
+        PredictiveScore? plannedScore = null) =>
+        (Outcome, Sampling, Posterior, Check, _score, _sensitivity, Score) = (outcome, sampling, posterior, check, score, sensitivity, plannedScore);
 
     /// <summary>Gets the outcome to give to <see cref="AnalysisRun.Record"/>.</summary>
     /// <remarks>
@@ -38,10 +39,21 @@ public sealed class BayesianLogitResult
     /// <summary>Gets the check of the draws with the limits in the plan, or null if there are no draws.</summary>
     public SamplingCheck? Check { get; }
 
+    /// <summary>Gets the score that the plan asks for, or null if it asks for none or the draws have none.</summary>
+    /// <remarks>
+    /// <para>
+    /// It leaves out the <see cref="HeldOutUnit"/> in the plan. The outcome has its total, its standard error, the number of units
+    /// and the number of warnings. It does not have the score of each unit, so you cannot compare two saved records. Give the
+    /// scores of two results to <see cref="ModelComparison.Compare"/>, which refuses them if they leave out different rows.
+    /// </para>
+    /// Look at <see cref="Check"/> first, and then at <see cref="PredictiveScore.WarningCount"/>.
+    /// </remarks>
+    public PredictiveScore? Score { get; }
+
     /// <summary>Evaluates the log probability of the successes in each row at each draw, to compare models of the same study.</summary>
     /// <remarks>
     /// <para>
-    /// Score it with <see cref="PointwiseLogLikelihood.Loo"/>, and give the scores of two models to
+    /// To plan the score, see <see cref="Score"/>. Otherwise score this with <see cref="PointwiseLogLikelihood.Loo"/>, and give the scores of two models to
     /// <see cref="ModelComparison.Compare"/>. The two plans can have different inputs or priors. The comparison refuses them unless
     /// they were bound to the same version of the same study, with the same row keys, successes and trials in the same order.
     /// It also refuses draws that did not pass <see cref="Check"/>, and values that you supplied with

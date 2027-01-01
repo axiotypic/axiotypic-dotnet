@@ -24,6 +24,10 @@ public sealed record NutsOptions(ulong Seed)
     internal const double DefaultTargetAcceptance = 0.9;
 
     /// <summary>Gets the number of independent streams, indexed from zero.</summary>
+    /// <remarks>
+    /// One chain is enough to explore a model, but it never passes <see cref="ParameterDraws.CheckSampling"/>. Use at least
+    /// two for a fit that must pass, such as each refit of a cross-validation.
+    /// </remarks>
     public int Chains { get; init; } = 4;
     /// <summary>Gets the number of steps used for tuning and then discarded. Use at least one.</summary>
     public int Warmup { get; init; } = 500;
