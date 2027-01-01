@@ -33,7 +33,8 @@ public sealed class ContentColumn<TRow>
 
     /// <summary>
     /// The format of the numbers or dates, such as <c>F2</c>. If it is <see langword="null"/>, floating-point numbers follow
-    /// <see cref="ContentOptions.MaxDigits"/>.
+    /// <see cref="ContentOptions.MaxDigits"/>. With a format, a number or a date does not go to the
+    /// <see cref="ContentOptions.Formatters"/>, and the table has no note about rounding it.
     /// </summary>
     public string? Format { get; init; }
 }

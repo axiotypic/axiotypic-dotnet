@@ -151,6 +151,10 @@ A writer looks for the content of a value in this order:
 3. text, or a number or date in the culture of the options
 4. `ToString()`, as a code block if it has several lines, so that columns stay in line
 
+A format for one value, such as `F2` in `{mean:F2}` or on a column, comes before all four if the value is an
+`IFormattable`. The caller chose it for that value, and a formatter covers a whole type. The
+[guide](../content/Guide.md#combine-a-format-a-formatter-and-a-culture) has the rules.
+
 It never lists the properties of an unknown type. That would need reflection, which does not work with trimming, and
 could print a value that nobody meant to show.
 
@@ -517,7 +521,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 
 ## Decisions
 
-Accepting the plan settled these choices:
+Accepting the plan settled the first seven of these choices. The last came later:
 
 1. Each type describes its content once. A formatter on a writer covers the exceptions.
 2. `ContentWriter` takes a `TextWriter` and does not derive from it.
@@ -528,5 +532,17 @@ Accepting the plan settled these choices:
 7. The family is `content`, the package is `Axiotypic.Content` and the writer is `ContentWriter`. The first idea was
    `ValueWriter`, but [`Axiotypic.Values`](../values/src/Axiotypic.Values/README.md) already uses "value" for validated
    types such as quantities.
+8. Content does not ask the `FormatProvider` for an `ICustomFormatter`. The reasons are:
+   - **A formatter for the type does the same work.** `ContentFormatters.With<T>` can return any content. An
+     `ICustomFormatter` gives only a string.
+   - **It gets values of every type.** .NET passes it strings and values without a format too. Content would need a rule
+     for which of them it may replace, and for a value that describes itself.
+   - **A table could not say what it rounded.** The table adds its note because it rounds the number itself. It cannot
+     tell whether a custom string lost digits.
+   - **Reports would change.** A provider that has one today has no effect on most values.
+
+   Some types, such as `Complex`, ask for one in their own `ToString`. Content passes them the provider and does not hide
+   it. If a caller needs full support, first decide its place in the order above, how to escape its text and what the table
+   says about rounding. Review it as a change in behavior.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

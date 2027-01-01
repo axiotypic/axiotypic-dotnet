@@ -164,6 +164,49 @@ let ``A formatter can add to the usual content of its value`` () =
         lines text
     )
 
+/// Gives a custom formatter, and no numbers or dates. .NET lets it replace each value of an interpolated string.
+type private CustomProvider() =
+    interface IFormatProvider with
+        member this.GetFormat formatType = if formatType = typeof<ICustomFormatter> then box this else null
+
+    interface ICustomFormatter with
+        member _.Format(_, _, _) = "custom"
+
+[<Fact>]
+let ``A format comes before a formatter, and the provider gives only the form of a number`` () =
+    let number = 1234.56789
+
+    let formatters =
+        ContentFormatters.Empty.With<float>(fun number inner ->
+            RichContent.Create(ParagraphBlock(inner.Format $"<{number:F1}>")))
+
+    let check provider formatters (alone: string) (formatted: string) =
+        let options = ContentOptions(FormatProvider = provider, Formatters = formatters)
+        use output = new StringWriter(NewLine = "\n")
+
+        do
+            use page = new TextContentWriter(output, options)
+            page.WriteLineFormat $"{number} {number:F2}"
+
+        Assert.Equal($"{alone} {formatted}\n", output.ToString())
+        Assert.Equal($"{alone} {formatted}", options.Format($"{number} {number:F2}").ToString())
+        Assert.Equal($"{alone}\n", TextContentWriter.Render(number, options))
+
+        let cell (format: string | null) =
+            let column = ContentColumn<float>("a", (fun value -> box value), Format = format)
+            let table = TableBlock.Create(options, [ number ], column)
+            string (table.Rows[0][0])
+
+        Assert.Equal(formatted, cell "F2")
+        cell null
+
+    let numbers = CultureInfo.GetCultureInfo("de-DE").NumberFormat
+
+    Assert.Equal("1234.57", check (CustomProvider()) ContentFormatters.Empty "1234.56789" "1234.57")
+    Assert.Equal("1234,57", check numbers ContentFormatters.Empty "1234,56789" "1234,57")
+    Assert.Equal("<1234.6>", check (CustomProvider()) formatters "<1234.6>" "1234.57")
+    Assert.Equal("<1234,6>", check numbers formatters "<1234,6>" "1234,57")
+
 [<Fact>]
 let ``The output stays open unless the caller hands it over`` () =
     let openStream = new MemoryStream()

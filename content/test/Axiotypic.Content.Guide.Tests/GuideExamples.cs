@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Net;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
@@ -222,6 +223,20 @@ internal sealed class GuideExamples(TextWriter output)
 
         using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
         page.Write(trial);
+    }
+
+    public void CombineAFormatterAndACulture()
+    {
+        var german = new ContentOptions
+        {
+            FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+            Formatters = ContentFormatters.Empty.With<double>((number, inner) =>
+                double.IsNaN(number) ? RichContent.Create(new ParagraphBlock("not measured")) : inner.GetContent(number)),
+        };
+
+        using var page = new ConsoleContentWriter(Console.Out, german);
+        page.WriteLine($"Without a format: {1234.5} and {double.NaN}.");
+        page.WriteLine($"With a format: {1234.5:N2} and {double.NaN:N2}.");
     }
 
     public void WriteMarkup()

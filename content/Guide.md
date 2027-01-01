@@ -759,8 +759,9 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 - **Alignment.** A column of numbers, possibly with empty cells, goes to the right. Set `Alignment` to choose.
 - **Digits.** By default, the table rounds `double`, `float` and `Half` values to six significant digits. Below 1E+15 in
   magnitude it rounds at most to a whole number. If rounding would give infinity, the value keeps its digits. The table
-  says when rounding changes a value. Set `Format` on the column to choose another format. A number in a sentence keeps
-  all its digits unless you give a format.
+  says when rounding changes a value. Set `Format` on the column to choose another format, which also
+  [comes before a formatter](#combine-a-format-a-formatter-and-a-culture). A number in a sentence keeps all its digits
+  unless you give a format.
 - **Empty cells.** A `null` leaves the cell empty.
 - **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to treat it like the table of a
   data frame. It then shows at most 100 columns, and fewer if a terminal is too narrow for them.
@@ -939,6 +940,76 @@ Source: the 2026 trial.
   the last one that you added wins.
 - **Headings.** If you put a heading above the usual content, call `Nest()` on that content to lower its own headings.
 
+### Combine a format, a formatter and a culture
+
+Three things can change the text of a number or a date: a format such as `N2`, a formatter, and the `FormatProvider` in
+the options. Here a formatter replaces the numbers that are missing, and the options ask for German numbers:
+
+```csharp
+var german = new ContentOptions
+{
+    FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+    Formatters = ContentFormatters.Empty.With<double>((number, inner) =>
+        double.IsNaN(number) ? RichContent.Create(new ParagraphBlock("not measured")) : inner.GetContent(number)),
+};
+
+using var page = new ConsoleContentWriter(Console.Out, german);
+page.WriteLine($"Without a format: {1234.5} and {double.NaN}.");
+page.WriteLine($"With a format: {1234.5:N2} and {double.NaN:N2}.");
+```
+
+```fsharp
+let german =
+    ContentOptions(
+        FormatProvider = CultureInfo.GetCultureInfo "de-DE",
+        Formatters =
+            ContentFormatters.Empty.With<float>(fun number inner ->
+                if Double.IsNaN number then
+                    RichContent.Create(ParagraphBlock "not measured")
+                else
+                    inner.GetContent number)
+    )
+
+do
+    use page = new ConsoleContentWriter(Console.Out, german)
+    page.WriteLineFormat $"Without a format: {1234.5} and {Double.NaN}."
+    page.WriteLineFormat $"With a format: {1234.5:N2} and {Double.NaN:N2}."
+```
+
+```text
+Without a format: 1234,5 and not measured.
+With a format: 1.234,50 and NaN.
+```
+
+The writer uses the first of these that applies to the value:
+
+1. **The format that you give for this one value,** in `{value:N2}` or as the `Format` of a column. This step needs a value
+   that is an `IFormattable`, such as a number, a date or an `enum`. Any other value ignores the format and goes to the
+   next step. An empty format counts as none, and so does a width alone, as in `{value,8}`.
+2. **A formatter for its type,** the last one added first. `Write(value)`, `GetContent` and a column without a `Format`
+   start here, because they have no format.
+3. **The content that the value gives itself.**
+4. **Its text.** A number or a date has the form that the `FormatProvider` gives.
+
+The rules in more detail:
+
+- **The culture applies with each of the others.** It sets the form of a number in step 1 and in step 4. A formatter gets
+  it in its options, so use `inner.Text($"{number:N2}")` there, or `inner.Format` in F#, and not `ToString`.
+- **The order of the formatters matters, and not how specific their types are.** A formatter for `object` that you add
+  after one for `double` also gets each `double`. Add the general one first.
+- **A formatter can ask for the usual content of its own value.** Its `inner` options hold every other formatter but not
+  itself, so `inner.GetContent(number)` goes to the formatters before it and then to steps 3 and 4. It never calls the
+  same formatter again.
+- **A formatter for `double` replaces the rounding in a table.** The cell shows what the formatter returns, and
+  `inner.GetContent(number)` has all the digits. The note below the table about rounding does not count these cells, or
+  those of a column with a `Format`.
+- **A provider can have only part of a culture.** A `NumberFormatInfo` has no dates, so dates then use the invariant form,
+  such as `2026-12-08`. The culture of the machine is never used.
+- **Content does not use an `ICustomFormatter`.** `string.Format` and `string.Create` ask the provider for one and let it
+  replace the text of any value. Content does not ask. Use `With<T>` for the type instead, or make the string first and
+  write that: `page.WriteLine(string.Create(provider, $"{value:F2}"))`. Some types ask for one in their own `ToString`,
+  such as `Complex` and `Vector2`, and Content passes the provider to them. Their parts can then have its text.
+
 ## Show content in F# Interactive
 
 F# Interactive runs F# code as you type it, and prints each value. By default it shows a data frame as
@@ -994,7 +1065,7 @@ Every writer takes a `ContentOptions` after its output. `Render` takes one after
 
 | Property | Default | What it does |
 | --- | --- | --- |
-| `FormatProvider` | The invariant culture | Chooses the form of numbers and dates. The culture of the machine never matters |
+| `FormatProvider` | The invariant culture | Chooses the form of numbers and dates, also [with a format or a formatter](#combine-a-format-a-formatter-and-a-culture). The culture of the machine never matters |
 | `MaxRows` | 20 | The most rows to show of a data frame. It does not limit a table that you make yourself |
 | `MaxColumns` | 100 | The most columns to show of a data frame, or of another table that has `CanDropColumns` |
 | `MaxDigits` | 6 | The target number of significant digits [in a table](#make-a-table-from-your-own-rows) |

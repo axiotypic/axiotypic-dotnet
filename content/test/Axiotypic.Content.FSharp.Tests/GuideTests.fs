@@ -44,7 +44,16 @@ let private assertShown fence (output: string) = Assert.Contains($"```{fence}\n{
 [<Fact>]
 let ``The guide shows what each F# example writes`` () =
     inNewDirectory (fun () ->
-        for example in [ printAFrame; describeAType; writeATable; titleATable; formatAType; addToAType ] do
+        for example in
+            [
+                printAFrame
+                describeAType
+                writeATable
+                titleATable
+                formatAType
+                addToAType
+                combineAFormatterAndACulture
+            ] do
             assertShown "text" (written example)
 
         assertShown "markdown" (written writeAReport)
