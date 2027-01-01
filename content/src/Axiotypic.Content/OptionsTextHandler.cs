@@ -27,7 +27,7 @@ public readonly ref struct OptionsTextHandler
 
     /// <summary>Adds the text between two values.</summary>
     /// <param name="value">The text.</param>
-    public void AppendLiteral(string value) => _runs.Add(new TextRun(value));
+    public void AppendLiteral(string value) => _runs.Add(new TextRun(value ?? throw new ArgumentNullException(nameof(value))));
 
     /// <summary>Adds a value.</summary>
     /// <typeparam name="T">The type of the value.</typeparam>
@@ -36,7 +36,7 @@ public readonly ref struct OptionsTextHandler
     /// <param name="format">The format of a number or a date.</param>
     /// <exception cref="ArgumentException">The content of the value does not fit on one line of a paragraph.</exception>
     public void AppendFormatted<T>(T value, int alignment = 0, string? format = null) =>
-        _runs.AddRange(_options.InLine(value, alignment, format).Runs);
+        _runs.AddRange(_options.InLine(value, alignment, format, nameof(value)).Runs);
 
     internal RichText ToText() => RichText.Join(_runs ?? []);
 }

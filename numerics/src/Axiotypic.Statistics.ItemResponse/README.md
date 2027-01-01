@@ -171,17 +171,131 @@ model placed them in 398. With discriminations of 0.8 to 2, the two-parameter mo
 
 ### Know what the fit assumes
 
-- **Everyone comes from one population, and ability follows a normal curve.** Do not fit two age groups together if the
-  younger group got a shorter form. In a [trial for the
-  plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#what-a-dedicated-fit-can-do),
-  difficulties were then off by up to 0.24 on average.
+- **Everyone comes from one population.** If age or expected ability decided who got which items, [name the
+  groups](#name-the-groups-if-age-chose-the-items).
+- **Ability follows a normal curve.** You can also [let the fit estimate the
+  shape](#check-the-result-with-another-shape-of-ability).
 - **People can answer different items.** A missing row means that the item was not asked.
 - **If a first score chose the next items, include the answers behind that score.** We simulated 2,000 people and 40
   items, where a score below 5 on the first ten items led to ten more items instead of 30. Over 120 such sets, the largest
-  average error in difficulty was 0.11. It was 0.88 when the fit left out the first ten answers.
+  average error in difficulty was 0.11. It was 0.88 when the fit left out the first ten answers. Do not make a group of
+  each route, because that [makes the errors larger](#name-the-groups-if-age-chose-the-items).
 - **People must link the items.** Two items are linked if one person answered both, and links can form chains. If
   `LinkedSetCount` is more than 1, nothing in the answers ties one set to another. Their difficulties can be compared
   only if the people behind each set have the same average ability and the same spread.
+
+### Name the groups if age chose the items
+
+Suppose that younger children get the easy words and older children get the hard ones. A fit with one population takes
+the two ages for people of the same kind. It then makes the easy words too hard and the hard words too easy. To avoid
+this, pass a group for each person. Each group then has its own mean and standard deviation.
+
+This example simulates such a test with the eight words [above](#score-some-answers). Both ages were asked "car" and
+"jump":
+
+```csharp
+List<string> children = [], asked = [];
+List<int> said = [];
+var ages = new Dictionary<string, string>();
+foreach (var (age, average, range, seed) in new[] { ("younger", -0.8, ..5, 1UL), ("older", 0.8, 3.., 2UL) })
+{
+    var form = ItemBank.FromDifficulty(words[range], discrimination[range], difficulty[range])
+        .WithPrior(AbilityPrior.Normal(average, standardDeviation: 0.6));
+    var rows = form.Simulate(people: 1_000, seed).ToDataFrame();
+    foreach (var (number, item, answer) in rows.Column<string>("person")
+        .Zip(rows.Column<string>("item"), rows.Column<int>("answer")))
+    {
+        children.Add($"{age} {number}");
+        asked.Add(item);
+        said.Add(answer);
+        ages[$"{age} {number}"] = age;
+    }
+}
+
+var twoAges = ItemResponses.Create(Series.Create([.. children]), Series.Create([.. asked]), Series.Create([.. said]));
+var one = ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter).GetFitOrThrow();
+var two = ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages).GetFitOrThrow();
+
+Console.WriteLine(one.Items[2].Difficulty);        // -0.20, but the true value is -0.7
+Console.WriteLine(two.Items[2].Difficulty);        // -0.61
+Console.WriteLine(two.Groups[0]);
+```
+
+```text
+younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65
+```
+
+In F#, pass the groups as a dictionary too:
+
+```fsharp
+let ages = dict [ for child in twoAges.People -> child, child.Split(' ')[0] ] |> Dictionary
+
+match ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages) with
+| :? ItemFitResult.Fitted as result -> printfn "%O" result.Fit.Groups[0]
+| :? ItemFitResult.Failure as failure -> printfn "%O %s" failure.Error failure.Group
+| _ -> ()
+```
+
+- **You must decide whether you need groups.** Nothing in the result shows that they were left out. The errors of the fit
+  with one population look as small as ever. In a trial, half of 2,000 people were two standard deviations below the
+  others and got only the easier 20 of 40 items. The largest average error in difficulty was 0.18 with one population and
+  0.03 with groups.
+- **A group is something you knew before the first answer,** such as age, school or country. If everyone could get every
+  item, or chance decided, you do not need groups.
+- **A route through a test is not a group.** People who took the same route have similar scores on the first items, so
+  their abilities do not follow a normal curve. In the trial with a first score [above](#know-what-the-fit-assumes), the
+  largest average error in difficulty was 0.11 with one population and 0.34 with a group for each route.
+- **The groups must share items.** The fit fails with `UnlinkedGroup` if a group shares no item with the others, directly
+  or through a third group. It fails with `UnresolvedGroup` if the answers do not settle the mean or the spread of a
+  group. `Failure.Group` names the group. It is null if the groups form separate sets of two or more, because then no
+  single group is the cause. A shared item that the fit [set aside](#look-at-the-items-that-were-set-aside) does not
+  count.
+
+Over everyone, ability still has a mean of 0 and a standard deviation of 1. `fit.Bank` scores people with the mix of all
+the groups, so two people with the same answers get the same score. To use the curve of one group, pass its mean and
+standard deviation to [`WithPrior`](#use-the-spread-of-one-group).
+
+### Check the result with another shape of ability
+
+If ability is far from normal, a normal curve puts the items in the wrong places. `AbilityShape.Estimated` bends the
+curve with two numbers, which the fit finds along with the items. The curve can then lean to one side, be flatter than
+normal, or have two humps.
+
+```csharp
+var bent = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated);
+Console.WriteLine(bent is ItemFitResult.Failure { Error: ItemFitError.UnresolvedShape });  // True
+```
+
+```fsharp
+match ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated) with
+| :? ItemFitResult.Fitted as result -> printfn "%O" result.Fit
+| :? ItemFitResult.Failure as failure -> printfn "%O" failure.Error
+| _ -> ()
+```
+
+The 1,000 people and eight words of the sample do not settle the shape, so this fit fails. Then use the normal curve, or
+ask more items. We simulated 100 sets of 1,000 people and 10 items with each of two true shapes:
+
+| True ability | Sets that settled the shape | Value | Largest average error, normal curve | Largest average error, estimated shape |
+| --- | --- | --- | --- | --- |
+| Exponential, far from normal | 99 | Discrimination | 1.50 | 0.39 |
+| | | Difficulty | 0.79 | 0.28 |
+| Normal | 60 | Discrimination | 0.08 | 0.17 |
+| | | Difficulty | 0.08 | 0.08 |
+
+Both columns use only the sets that settled the shape. We averaged the signed error of each item over those sets. The
+table gives the size of the largest of these averages. Over all 100 sets with normal ability, the normal curve gives
+0.08 for discrimination and 0.10 for difficulty.
+
+The estimated shape helps a lot if ability is far from normal, but it does not remove the error. It costs some accuracy
+if ability is normal. So run both shapes. If the items hardly move, keep the normal curve. If they move, look closer at
+who answered and at the items that moved most. The fit can also refuse a longer test if the people form two groups that
+lie far apart.
+
+A normal curve can fail to place an item that the estimated shape places, and the other way round. The fit tries the
+shape that you ask for before it sets such an item aside.
+
+You cannot combine an estimated shape with groups.
 
 ### Look at the items that were set aside
 
@@ -195,8 +309,8 @@ again. `Unresolved` lists these items, and the bank leaves them out.
 | `FlatLikelihood` | Different values fit equally well. In a two-parameter fit this happens if the people who answered the item answered nothing else, or only one other item | Ask people who also answer other items |
 | `NoPositiveDiscrimination` | A yes was not more likely from people with more ability | Check whether the answers were coded the wrong way round |
 
-If too few items are left, or the answers show no shared ability, the result is a `Failure` with the reason.
-`GetFitOrThrow` throws in that case.
+If too few items are left, or the answers show no shared ability, the result is a `Failure` with the reason. The same
+happens if the answers do not settle a group or an estimated shape. `GetFitOrThrow` throws in that case.
 
 ### Trust the errors within limits
 
@@ -204,6 +318,54 @@ The errors come from the second derivatives of the likelihood, which say how fas
 away from its best one. For 500 simulated people and 10 items, 95% intervals held the true discrimination in 95.2% of
 1,000 sets on average, and the true difficulty in 95.6%. For the Rasch model the shares were 95.4% and 95.1%. This trial
 had no items that almost everyone said yes to, or almost no one.
+
+A fit with more than one group or with an estimated shape gives no errors, because no trial has shown yet that their
+intervals hold. `HasErrors` is then `false`, and each error is NaN.
+
+## Save the items
+
+A fit needs the answers of many people, but a score needs only the bank. Save the bank to a file, and another program can
+load it and score people.
+
+```csharp
+using (var file = File.Create("words.bank"))
+{
+    fit.Bank.Save(file);
+}
+
+using var saved = File.OpenRead("words.bank");
+var loaded = ItemBank.Load(saved);
+var zoeLater = loaded.Score(answers)["Zoe"];       // 0.50 with an error of 0.66
+```
+
+```fsharp
+open System.IO
+
+let save (path: string) (bank: ItemBank) =
+    use file = File.Create path
+    bank.Save file
+
+let load (path: string) =
+    use file = File.OpenRead path
+    ItemBank.Load file
+
+save "words.bank" bank
+let loaded = load "words.bank"
+```
+
+- **The bank keeps its prior.** That includes one that you set with [`WithPrior`](#use-the-spread-of-one-group), the mix
+  of several groups and an estimated shape. Everyone who loads the file scores people in the same way.
+- **To keep the errors of the items too, save the fit.** `fit.Save` also writes the groups, the counts of answers and the
+  items that were set aside. `ItemFit.Load` reads that file, and `ItemBank.Load` does not.
+- **Neither file has the names of the people or a list of their answers.** That does not make them anonymous. They have
+  the names of the items, and the file of a fit also has the names of the groups. If only one person answered an item,
+  the counts in the file of a fit show what that person said.
+- **The scores have the same bits** on the same machine with the same version of .NET. Elsewhere the last digits can
+  differ, as they do without a file.
+- **A damaged file does not load.** `Load` throws a `FormatException` if the file is too short or if any byte has changed.
+
+The [rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-item-bank)
+list the fields.
 
 ## Know what the error of a score leaves out
 

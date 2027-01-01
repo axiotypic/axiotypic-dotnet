@@ -540,6 +540,10 @@ module ModelProgram =
     /// measurements. A log probability is at most zero, while a log density can be positive.
     /// </para>
     /// <para>
+    /// If a log probability is above zero by more than 1e-6, a fit, an update or a score throws
+    /// <c>ArithmeticException</c> with the response and the row. Terms without a parameter fail when you build the model.
+    /// </para>
+    /// <para>
     /// Prior sampling remains available with suitable priors. The terms alone give no rule for generating observations
     /// or their means. Calling <c>Simulate</c> or <c>PredictExpectedResponse</c> on this model throws
     /// <c>InvalidOperationException</c>. For continuous measurements, <c>CustomDistribution</c> lets you supply a draw
@@ -565,8 +569,8 @@ module ModelProgram =
     /// </code>
     /// </example>
     /// <exception cref="T:System.ArgumentException">
-    /// The observations are empty or nonfinite, the kind is invalid, or the expression does not supply one term per row
-    /// from this model.
+    /// The observations are empty or nonfinite, the kind is invalid, the expression does not supply one term per row
+    /// from this model, or terms without a parameter include a log probability above zero.
     /// </exception>
     val observeLogLikelihoods:
         name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>

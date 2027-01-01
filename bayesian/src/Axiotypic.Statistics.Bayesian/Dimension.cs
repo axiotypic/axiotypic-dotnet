@@ -105,6 +105,13 @@ public sealed partial class Dimension
         return new Dimension(cells.Name, cells.ElementNames!) { RowGroups = rows.Groups, ColumnGroups = columns.Groups };
     }
 
+    // The shares of several groups. The parameter already keeps the groups of the rows.
+    internal static Dimension ForShares(Dimension groups, Dimension categories)
+    {
+        var cells = ForCells(groups, categories);
+        return new Dimension(cells.Name, cells.ElementNames!) { ColumnGroups = categories.Groups };
+    }
+
     // Reads back a table. The length is the number of cells, so each set of groups must divide it.
     internal Dimension? WithTableGroups(GroupIndex? rows, GroupIndex? columns)
     {
@@ -116,10 +123,13 @@ public sealed partial class Dimension
     /// <summary>Gets the fitted membership for group dimensions.</summary>
     public GroupIndex? Groups { get; private init; }
 
-    // The groups of the rows and the columns of a table, if groupings declared them.
+    // The groups of the rows and the columns of a table, if groupings declared them. The shares of several groups have only
+    // those of their categories, as columns.
     internal GroupIndex? RowGroups { get; private init; }
 
     internal GroupIndex? ColumnGroups { get; private init; }
+
+    internal bool HasTableGroups => RowGroups is not null || ColumnGroups is not null;
 
     // A saved file must say that it holds a value for each training row.
     internal bool HasTrainingRows { get; init; }
@@ -132,8 +142,9 @@ public sealed partial class Dimension
 
     // What a file must know about recorded values stays with them under any name and dimension.
     // A caller can take the dimension of a curve's coefficients and give it to other values. Those are not coefficients.
+    // In the same way, only a table and the shares of several groups keep their groups. Other values keep the names.
     internal static Dimension? ForOtherValues(Dimension? chosen) =>
-        chosen is { HoldsCoefficients: true } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
+        chosen is { HoldsCoefficients: true } or { HasTableGroups: true } ? new Dimension(chosen, chosen) { HoldsCoefficients = false } : chosen;
 
     internal static Dimension? ForRecord(Dimension? chosen, Dimension? origin) =>
         origin is not ({ HasTrainingRows: true } or { Basis: not null }) ? ForOtherValues(chosen)

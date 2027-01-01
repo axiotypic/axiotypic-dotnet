@@ -5,6 +5,8 @@
 module Axiotypic.Statistics.ItemResponse.FSharp.Tests.ItemBankTests
 
 open System
+open System.Collections.Generic
+open System.IO
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.ItemResponse
 open Xunit
@@ -69,6 +71,69 @@ let ``simulated answers can be fitted`` () =
         | _ -> ""
 
     Assert.Equal("milk: discrimination 1.78 with an error of 0.19, difficulty -0.63 with an error of 0.07", text)
+
+[<Fact>]
+let ``a bank can be saved to a file and loaded`` () =
+    let save (path: string) (bank: ItemBank) =
+        use file = File.Create path
+        bank.Save file
+
+    let load (path: string) =
+        use file = File.OpenRead path
+        ItemBank.Load file
+
+    let path = Path.GetTempFileName()
+
+    try
+        save path bank
+        let loaded = load path
+
+        let score (bank: ItemBank) = bank.ScorePerson([| "milk"; "jump"; "think" |], [| 1; 1; 0 |])
+
+        Assert.Equal((score bank).Value, (score loaded).Value)
+        Assert.Equal((score bank).StandardError, (score loaded).StandardError)
+    finally
+        File.Delete path
+
+[<Fact>]
+let ``a fit can give each group its own curve`` () =
+    let simulate (age: string) average (range: string array) seed =
+        let isAsked = words |> Array.map (fun word -> Array.contains word range)
+        let take values = Array.zip isAsked values |> Array.filter fst |> Array.map snd
+
+        let form =
+            ItemBank
+                .FromDifficulty(range, take discrimination, take difficulty)
+                .WithPrior(AbilityPrior.Normal(average, 0.6))
+
+        let rows = form.Simulate(people = 1_000, seed = seed).ToDataFrame()
+
+        Seq.zip3 (rows.Column<string> "person") (rows.Column<string> "item") (rows.Column<int> "answer")
+        |> Seq.map (fun (number, item, answer) -> $"{age} {number}", item, answer)
+
+    let children, asked, said =
+        Seq.append (simulate "younger" -0.8 words[..4] 1UL) (simulate "older" 0.8 words[3..] 2UL)
+        |> Array.ofSeq
+        |> Array.unzip3
+
+    let twoAges = ItemResponses.Create(Series.Create children, Series.Create asked, Series.Create said)
+    let ages = dict [ for child in twoAges.People -> child, child.Split(' ')[0] ] |> Dictionary
+
+    let text =
+        match ItemResponseModel.Fit(twoAges, ItemModel.TwoParameter, ages) with
+        | :? ItemFitResult.Fitted as result -> string result.Fit.Groups[0]
+        | :? ItemFitResult.Failure as failure -> $"{failure.Error} {failure.Group}"
+        | _ -> ""
+
+    Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", text)
+
+[<Fact>]
+let ``a fit can estimate the shape of ability`` () =
+    let sample = bank.Simulate(people = 1_000, seed = 42UL)
+
+    match ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated) with
+    | :? ItemFitResult.Failure as failure -> Assert.Equal(ItemFitError.UnresolvedShape, failure.Error)
+    | _ -> Assert.Fail "Eight items do not settle the shape."
 
 [<Fact>]
 let ``answers that give no fit name the reason`` () =

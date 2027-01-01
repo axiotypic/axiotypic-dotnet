@@ -45,6 +45,38 @@ let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
+## Choose a color
+
+Use a name from `Colors` or three numbers for an opaque color. To share a color with CSS, Matplotlib or R, use
+hexadecimal text.
+
+```csharp
+var blue = Rgba32.FromRgb(70, 130, 180);
+var purple = Rgba32.ParseHex("#8B5CF6");
+var faded = Rgba32.ParseHex("#8B5CF680"); // alpha 128
+if (Rgba32.TryParseHex("#8b5cf6", out var color))
+    Console.WriteLine(color.ToHexString()); // #8B5CF6
+```
+
+```fsharp
+let blue = Rgba32.FromRgb(70uy, 130uy, 180uy)
+let purple = Rgba32.ParseHex "#8B5CF6"
+let faded = Rgba32.ParseHex "#8B5CF680" // alpha 128
+
+match Rgba32.TryParseHex "#8b5cf6" with
+| true, color -> printfn "%s" (color.ToHexString()) // #8B5CF6
+| false, _ -> ()
+```
+
+- **Forms.** Write `#RRGGBB` for an opaque color or `#RRGGBBAA` with the alpha last, in upper or lower case. The text
+  needs the `#`. Short forms such as `#F80`, color names and spaces around the text are not accepted.
+- **Invalid text.** `ParseHex` throws `FormatException`, or `ArgumentNullException` for a null string. `TryParseHex`
+  returns `false` and gives `Colors.Transparent`. Both take a string or a span of characters.
+- **Output.** `ToHexString` uses upper case. It leaves out the alpha of an opaque color and writes any other alpha, so
+  reading the text back gives the same four numbers.
+- **Alpha first.** Some .NET libraries, such as WPF, write `#AARRGGBB`. Move the alpha to the end before you parse such
+  text, because both orders have eight digits.
+
 ## Record a picture
 
 Draw three bars with a marker on each. Then place the picture twice, once whole and once enlarged with only its left
@@ -251,7 +283,8 @@ builder.DrawNumberedSymbols(disc.Build(), visits, rows, Colors.White)
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.
 - **Bounds.** `Path2D.Bounds` measures the curves themselves and excludes the stroke. It has no value for an empty path.
 - **Colors.** `Rgba32` is sRGB, and its alpha does not change the other three numbers. `Colors` has the CSS values, so
-  `Colors.Green` is dark.
+  `Colors.Green` is dark. `new Rgba32 { R = 255 }` leaves the alpha at zero, so nothing shows. Use `Rgba32.FromRgb` for
+  an opaque color.
 - **Pens.** The defaults are those of SVG: pointed corners up to a limit of 4, ends that stop at the last point, and
   solid lines. A transform that enlarges a picture widens its strokes too.
 - **Pictures.** A picture never changes once it is built, and the builder copies the arrays that it is given. Later

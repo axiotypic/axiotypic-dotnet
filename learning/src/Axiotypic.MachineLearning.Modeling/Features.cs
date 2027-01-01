@@ -139,7 +139,7 @@ public static class Features
     public static FeaturePlan Combine(params Feature[] features)
     {
         ArgumentNullException.ThrowIfNull(features);
-        ArgumentOutOfRangeException.ThrowIfZero(features.Length);
+        ArgumentOutOfRangeException.ThrowIfZero(features.Length, nameof(features));
         foreach (var feature in features)
         {
             ArgumentNullException.ThrowIfNull(feature, nameof(features));

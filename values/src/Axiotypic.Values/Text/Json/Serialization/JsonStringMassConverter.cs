@@ -10,6 +10,7 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// <summary>
 /// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="Mass"/> as a JSON string
 /// with a unit. It writes grams, such as <c>"2500g"</c>, and reads any unit that <see cref="UnitOfMass"/> can parse.
+/// The amount uses the invariant culture. Group separators are refused, so <c>"2,5 kg"</c> is an error.
 /// </summary>
 public class JsonStringMassConverter : JsonConverter<Mass>
 {
@@ -25,7 +26,7 @@ public class JsonStringMassConverter : JsonConverter<Mass>
         {
             var value = JsonEscapedValue.GetPaddedString<Mass>(ref reader);
 
-            if (Mass.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var mass))
+            if (Mass.TryParse(value, QuantityText.JsonStyle, CultureInfo.InvariantCulture, out var mass))
             {
                 return mass;
             }
