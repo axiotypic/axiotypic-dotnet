@@ -74,10 +74,10 @@ let elements = a.MultiplyElementwise a // rows [1, 4] and [9, 16]
 padded rows needs a decision. `AsReadOnlyTensorSpan()` shares the storage and throws if the rows are padded. Copy such a
 matrix with `ToArray()` first, or view its storage with a strided tensor.
 
-`a.Add(b)` and `a.MultiplyElementwise(b)` take writable and read-only matrices, with or without padding, and return a new
-matrix. To reuse a matrix for the result, call `Matrix.Add(a, b, destination)` or
-`Matrix.MultiplyElementwise(a, b, destination)`. The destination can be one of the inputs, but it cannot overlap one in
-any other way. If an input is writable, F# needs the element type, as in
+`a.AddElementwise(b)` and `a.MultiplyElementwise(b)` take writable and read-only matrices, with or without padding, and
+return a new matrix. `a.Add(b)` gives the same sum but takes only a writable `b`. To reuse a matrix for the result, call
+`Matrix.Add(a, b, destination)` or `Matrix.MultiplyElementwise(a, b, destination)`. The destination can be one of the
+inputs, but it cannot overlap one in any other way. If the first input is writable, F# needs the element type, as in
 `Matrix.MultiplyElementwise<float>(a, b, destination)`.
 
 ### Symmetric products

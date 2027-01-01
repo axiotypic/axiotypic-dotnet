@@ -112,10 +112,31 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
         return _data.Span.GetRowSpan(row);
     }
 
+    // Add has no overload or extension for a read-only matrix, because either would break existing callers. With a second
+    // method called Add, F# cannot infer the type of m in (fun acc m -> acc.Add m), and C# 12 and earlier cannot infer the
+    // type of var add = matrix.Add.
+
     /// <summary>Adds <paramref name="other"/> to this matrix and returns a new matrix containing the result.</summary>
+    /// <remarks>To add a read-only matrix, use <see cref="AddElementwise"/>.</remarks>
     /// <exception cref="ArgumentException">The matrices have different dimensions.</exception>
-    public NumericMatrix<T> Add(NumericMatrix<T> other) =>
-        MatrixExtensions.Add(this, (ReadOnlyNumericMatrix<T>)other);
+    public NumericMatrix<T> Add(NumericMatrix<T> other) => AddElementwise(other);
+
+    /// <summary>
+    /// Adds each element of <paramref name="other"/> to the element of this matrix in the same position and returns a new
+    /// matrix containing the results.
+    /// </summary>
+    /// <remarks>
+    /// To write to a matrix that you supply, use
+    /// <see cref="Matrix.Add{T}(ReadOnlyNumericMatrix{T}, ReadOnlyNumericMatrix{T}, NumericMatrix{T})"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The matrices have different dimensions.</exception>
+    public NumericMatrix<T> AddElementwise(ReadOnlyNumericMatrix<T> other)
+    {
+        GuardMatrix.EnsureSameDimensions(Span, other.Span, nameof(other));
+        var destination = new NumericMatrix<T>(RowCount, ColumnCount);
+        Matrix.Add(this, other, destination);
+        return destination;
+    }
 
     /// <summary>
     /// Multiplies each element of this matrix by the element of <paramref name="other"/> in the same position and returns

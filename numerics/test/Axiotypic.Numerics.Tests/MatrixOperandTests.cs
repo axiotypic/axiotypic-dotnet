@@ -18,7 +18,7 @@ public sealed class MatrixOperandTests
 
     [Theory]
     [MemberData(nameof(Layouts))]
-    public void AddTakesEveryPairOfWritableAndReadOnlyMatrices(bool paddedLeft, bool paddedRight)
+    public void AddElementwiseTakesEveryPairOfWritableAndReadOnlyMatrices(bool paddedLeft, bool paddedRight)
     {
         var left = Build([1, 2, 3, 4], paddedLeft, out _);
         var right = Build([10, 20, 30, 40], paddedRight, out _);
@@ -27,7 +27,8 @@ public sealed class MatrixOperandTests
 
         NumericMatrix<int>[] sums =
         [
-            left.Add(right), left.Add(readOnlyRight), readOnlyLeft.Add(right), readOnlyLeft.Add(readOnlyRight),
+            left.AddElementwise(right), left.AddElementwise(readOnlyRight),
+            readOnlyLeft.AddElementwise(right), readOnlyLeft.AddElementwise(readOnlyRight),
         ];
 
         AssertIndependentResults([11, 22, 33, 44], sums, left, right);
@@ -51,8 +52,8 @@ public sealed class MatrixOperandTests
         AssertIndependentResults([10, 40, 90, 160], products, left, right);
     }
 
-    // These forms compiled when Add took only a writable matrix. A second Add on the matrix types would break the
-    // declarations with var, because the compiler could not choose between the two.
+    // A second Add on the matrix types would break the declarations with var, because the compiler could not choose
+    // between the two. MatrixConsumerTests checks earlier versions of C#, which a second Add elsewhere would also break.
     [Fact]
     public void ExistingCallsToAddStillCompile()
     {
@@ -74,12 +75,14 @@ public sealed class MatrixOperandTests
     }
 
     [Fact]
-    public void ReadOnlyOperandsCanBeNamed()
+    public void ElementwiseMethodsTakeNamedDefaultAndMethodGroupCalls()
     {
         var writable = new NumericMatrix<int>([1, 2, 3, 4], 2, 2);
         ReadOnlyNumericMatrix<int> readOnly = writable;
 
-        Assert.Equal([2, 4, 6, 8], Entries(writable.Add(other: readOnly)));
+        Assert.Equal([2, 4, 6, 8], Entries(writable.AddElementwise(other: readOnly)));
+        Assert.Equal([2, 4, 6, 8], Entries(new[] { readOnly }.Select(writable.AddElementwise).Single()));
+        Assert.Equal(0, NumericMatrix<int>.Empty.AddElementwise(default).RowCount);
         Assert.Equal([1, 4, 9, 16], Entries(writable.MultiplyElementwise(other: readOnly)));
         Assert.Equal(0, NumericMatrix<int>.Empty.MultiplyElementwise(default).RowCount);
     }
@@ -158,8 +161,8 @@ public sealed class MatrixOperandTests
         var wrongDestination = Ones(rows, columns);
         var destination = Ones(2, 2);
 
-        Assert.Throws<ArgumentException>("other", () => x.Add(wrong));
-        Assert.Throws<ArgumentException>("other", () => readOnly.Add(wrong));
+        Assert.Throws<ArgumentException>("other", () => x.AddElementwise(wrong));
+        Assert.Throws<ArgumentException>("other", () => readOnly.AddElementwise(wrong));
         Assert.Throws<ArgumentException>("other", () => x.MultiplyElementwise(wrong));
         Assert.Throws<ArgumentException>("other", () => readOnly.MultiplyElementwise(wrong));
         Assert.Throws<ArgumentException>("y", () => Matrix.MultiplyElementwise(x, wrong, destination));

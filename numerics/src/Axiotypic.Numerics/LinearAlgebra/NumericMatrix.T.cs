@@ -186,8 +186,11 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     }
 
     /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.Add"/>
-    public NumericMatrix<T> Add(NumericMatrix<T> other) =>
-        MatrixExtensions.Add(this, (ReadOnlyNumericMatrix<T>)other);
+    public NumericMatrix<T> Add(NumericMatrix<T> other) => AddElementwise(other);
+
+    /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.AddElementwise"/>
+    public NumericMatrix<T> AddElementwise(ReadOnlyNumericMatrix<T> other) =>
+        ((ReadOnlyNumericMatrix<T>)this).AddElementwise(other);
 
     /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.MultiplyElementwise"/>
     public NumericMatrix<T> MultiplyElementwise(ReadOnlyNumericMatrix<T> other) =>

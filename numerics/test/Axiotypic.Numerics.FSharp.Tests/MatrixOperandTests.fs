@@ -18,7 +18,7 @@ let ``add and multiply every pair of writable and read-only matrices`` () =
     let a = matrix ()
     let r = readOnly ()
 
-    for sum in [ a.Add a; a.Add r; r.Add a; r.Add r ] do
+    for sum in [ a.AddElementwise a; a.AddElementwise r; r.AddElementwise a; r.AddElementwise r ] do
         Assert.Equal<float>([| 2.0; 4.0; 6.0; 8.0 |], entries sum)
 
     for product in
@@ -53,13 +53,23 @@ let ``the matrix product differs from the element-wise product`` () =
     Matrix.MultiplyElementwise<float>(a, a, product)
     Assert.Equal<float>([| 1.0; 4.0; 9.0; 16.0 |], entries product)
 
+// F# infers the element type from the first input if that is read-only, whatever the second one is.
+[<Fact>]
+let ``a read-only first input needs no element type`` () =
+    let a = matrix ()
     let r = readOnly ()
-    Matrix.MultiplyElementwise(r, r, product)
-    Assert.Equal<float>([| 1.0; 4.0; 9.0; 16.0 |], entries product)
+    let result = NumericMatrix<float>(2, 2)
+
+    Matrix.MultiplyElementwise(r, r, result)
+    Assert.Equal<float>([| 1.0; 4.0; 9.0; 16.0 |], entries result)
+    Matrix.MultiplyElementwise(r, a, result)
+    Assert.Equal<float>([| 1.0; 4.0; 9.0; 16.0 |], entries result)
+    Matrix.Add(r, a, result)
+    Assert.Equal<float>([| 2.0; 4.0; 6.0; 8.0 |], entries result)
 
 [<Fact>]
 let ``a read-only operand of another shape is rejected`` () =
     let wrong = ReadOnlyNumericMatrix<float>(1, 2)
     let a = matrix ()
-    Assert.Throws<ArgumentException>("other", fun () -> a.Add wrong |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("other", fun () -> a.AddElementwise wrong |> ignore) |> ignore
     Assert.Throws<ArgumentException>("other", fun () -> a.MultiplyElementwise wrong |> ignore) |> ignore

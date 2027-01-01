@@ -58,7 +58,7 @@ scaling and transposition. `Matrix.Gram` and `Matrix.SymmetricRankK` compute a s
 product once per pair and mirror the result. Supply a destination for each operation.
 
 `Matrix.Multiply` is the matrix product, like `@` in NumPy and `%*%` in R. For the element-wise product, which is `*` in
-both, call `a.MultiplyElementwise(b)`. Both `Add` and `MultiplyElementwise` accept read-only matrices. The guide
+both, call `a.MultiplyElementwise(b)`. `AddElementwise` and `MultiplyElementwise` accept read-only matrices. The guide
 [compares the two products](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Linear-algebra.md#multiply-matrices-or-their-elements)
 in C# and F#.
 
