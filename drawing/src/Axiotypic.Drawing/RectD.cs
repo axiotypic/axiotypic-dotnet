@@ -86,33 +86,46 @@ public readonly record struct RectD
 
     /// <summary>Finds the area that two rectangles share, or no value if they do not overlap.</summary>
     /// <remarks>
-    /// The result always has a width and a height. If one rectangle contains the other, the result is the inner one.
-    /// Otherwise it covers the whole overlap, and rounding can make it larger by one step of a double.
+    /// The result always has a width and a height. It covers the whole overlap, and rounding can make it larger by one step of a
+    /// double. Where its edges are those of one rectangle, it takes that rectangle's width or height unchanged. If both have
+    /// these edges, it takes the smaller. The order of the rectangles does not matter.
     /// </remarks>
     public static RectD? Intersect(RectD first, RectD second)
     {
-        return !first.IntersectsWith(second) ? null
-            : first.Contains(second) ? second
-            : second.Contains(first) ? first
-            : FromCorners(
-                new(Math.Max(first.X, second.X), Math.Max(first.Y, second.Y)),
-                new(Math.Min(first.Right, second.Right), Math.Min(first.Bottom, second.Bottom)));
+        if (!first.IntersectsWith(second))
+        {
+            return null;
+        }
+
+        var (x, width) = Shared(first.X, first.Width, second.X, second.Width);
+        var (y, height) = Shared(first.Y, first.Height, second.Y, second.Height);
+        return new(x, y, width, height);
+
+        static (double Start, double Length) Shared(double first, double firstLength, double second, double secondLength)
+        {
+            var end = Math.Min(first + firstLength, second + secondLength);
+            return Span(Math.Max(first, second), end, first, firstLength, second, secondLength, Math.Min);
+        }
     }
 
     /// <summary>Finds the smallest rectangle that contains two others.</summary>
     /// <remarks>
-    /// A rectangle with no width or no height still counts, even <c>default(RectD)</c>, which is a point at the origin. If one
-    /// rectangle contains the other, the result is the outer one. Otherwise, rounding can make the result larger by one step of
-    /// a double.
+    /// A rectangle with no width or no height still counts, even <c>default(RectD)</c>, which is a point at the origin. Rounding
+    /// can make the result larger by one step of a double. Where its edges are those of one rectangle, it takes that rectangle's
+    /// width or height unchanged. If both have these edges, it takes the larger. The order of the rectangles does not matter.
     /// </remarks>
     /// <exception cref="OverflowException">The rectangles are too far apart.</exception>
     public static RectD Union(RectD first, RectD second)
     {
-        return first.Contains(second) ? first
-            : second.Contains(first) ? second
-            : FromCorners(
-                new(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y)),
-                new(Math.Max(first.Right, second.Right), Math.Max(first.Bottom, second.Bottom)));
+        var (x, width) = Whole(first.X, first.Width, second.X, second.Width);
+        var (y, height) = Whole(first.Y, first.Height, second.Y, second.Height);
+        return new(x, y, width, height);
+
+        static (double Start, double Length) Whole(double first, double firstLength, double second, double secondLength)
+        {
+            var end = Math.Max(first + firstLength, second + secondLength);
+            return Span(Math.Min(first, second), end, first, firstLength, second, secondLength, Math.Max);
+        }
     }
 
     /// <summary>Says whether a point is in this rectangle. The left and top edges are in it. The right and bottom are not.</summary>
@@ -139,10 +152,29 @@ public readonly record struct RectD
         return Math.Max(X, other.X) < Math.Min(Right, other.Right) && Math.Max(Y, other.Y) < Math.Min(Bottom, other.Bottom);
     }
 
+    /// <summary>Finds the span between two edges, and keeps the length of an input that has the same ones.</summary>
+    /// <remarks>
+    /// Subtracting the edges can give a different length, or overflow. If both inputs have these edges, <paramref name="choose"/>
+    /// picks one of their lengths.
+    /// </remarks>
+    private static (double Start, double Length) Span(
+        double start, double end, double first, double firstLength, double second, double secondLength,
+        Func<double, double, double> choose)
+    {
+        var isFirst = first == start && first + firstLength == end;
+        var isSecond = second == start && second + secondLength == end;
+        return isFirst && isSecond ? (start, choose(firstLength, secondLength))
+            : isFirst ? (start, firstLength)
+            : isSecond ? (start, secondLength)
+            : Span(start, end);
+    }
+
     private static (double Start, double Length) Span(double first, double second)
     {
         var (start, end) = first <= second ? (first, second) : (second, first);
-        var length = end - start;
+
+        // The difference can round to infinity even where the largest double is long enough.
+        var length = Math.Min(end - start, double.MaxValue);
 
         // Rounding can leave start + length short of the end, as it does from -7.1 to 0.3.
         if (start + length < end)

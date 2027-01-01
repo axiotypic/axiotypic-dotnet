@@ -299,13 +299,116 @@ public class RectangleTests
         _ = Assert.Throws<OverflowException>(() => RectD.Union(left, right));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASharedWidthOrHeightIsKeptEvenWhenItsEdgesAreTooFarApartToSubtract(bool isTall)
+    {
+        // The right edge rounds up, so the distance back to the left edge rounds to infinity.
+        var start = -3 * Math.ScaleB(1, 970);
+        var (first, second) = (Create(0, 2), Create(1, 2));
+        Assert.Equal(double.PositiveInfinity, isTall ? first.Bottom - first.Top : first.Right - first.Left);
+
+        Assert.Equal(Create(1, 1), RectD.Intersect(first, second));
+        Assert.Equal(Create(1, 1), RectD.Intersect(second, first));
+        Assert.Equal(Create(0, 3), RectD.Union(first, second));
+        Assert.Equal(Create(0, 3), RectD.Union(second, first));
+
+        RectD Create(double position, double length)
+        {
+            return isTall ? new(position, start, length, Large) : new(start, position, Large, length);
+        }
+    }
+
+    [Fact]
+    public void AUnionThatOnlyTheLargestWidthCoversDoesNotOverflow()
+    {
+        var left = new RectD(-3 * Math.ScaleB(1, 970), 0, 5, 1);
+        var right = new RectD(0, 0, Math.BitDecrement(Large), 1);
+        var expected = new RectD(left.X, 0, Large, 1);
+
+        Assert.Equal(right.Right, expected.Right);
+        Assert.Equal(expected, RectD.Union(left, right));
+        Assert.Equal(expected, RectD.Union(right, left));
+        Assert.Equal(expected, RectD.FromCorners(left.Location, new(right.Right, right.Bottom)));
+    }
+
+    [Theory]
+    [InlineData(0.1, 0.2, 0.20000000000000004)]
+    [InlineData(1e16, 1.5, 2.5)]
+    public void RectanglesWithTheSameEdgesGiveTheSameResultInEitherOrder(double start, double small, double large)
+    {
+        Assert.Equal(start + small, start + large);
+
+        // Each rectangle has one of the two smaller sizes, so the order cannot decide both.
+        var wide = new RectD(start, start, large, small);
+        var tall = new RectD(start, start, small, large);
+
+        Assert.Equal(new RectD(start, start, small, small), RectD.Intersect(wide, tall));
+        Assert.Equal(new RectD(start, start, small, small), RectD.Intersect(tall, wide));
+        Assert.Equal(new RectD(start, start, large, large), RectD.Union(wide, tall));
+        Assert.Equal(new RectD(start, start, large, large), RectD.Union(tall, wide));
+    }
+
+    [Fact]
+    public void TheOrderOfRectanglesNeverMatters()
+    {
+        // Measuring a rectangle again from its corners can change its size but not its edges.
+        double[] starts = [0.1, 0.2, 0.3];
+        double[] lengths = [0.1, 0.2];
+        var boxes = (
+            from x in starts
+            from y in starts
+            from width in lengths
+            from height in lengths
+            select new RectD(x, y, width, height)).ToArray();
+        var measured = boxes.Select(box => RectD.FromCorners(box.Location, new(box.Right, box.Bottom))).ToArray();
+        Assert.Contains(boxes.Zip(measured), pair => pair.First != pair.Second);
+
+        RectD[] all = [.. boxes, .. measured];
+        foreach (var first in all)
+        {
+            foreach (var second in all)
+            {
+                Assert.Equal(RectD.Union(first, second), RectD.Union(second, first));
+                Assert.Equal(RectD.Intersect(first, second), RectD.Intersect(second, first));
+            }
+        }
+    }
+
+    [Fact]
+    public void AnOverlapNearTheLimitOfADoubleNeverOverflows()
+    {
+        // The step between the largest doubles is 2^971. Parts of it decide how the far edges round.
+        var step = Math.ScaleB(1, 971);
+        double[] starts = [.. Enumerable.Range(-12, 25).Select(i => i * step / 4), -Large, -Large / 2, Large / 2];
+        double[] lengths = [1, Large / 2, Large - (2 * step), Large - step, Large];
+        var spans = (
+            from start in starts
+            from length in lengths
+            where double.IsFinite(start + length)
+            select (Start: start, Length: length)).ToArray();
+        foreach (var (start, length) in spans)
+        {
+            foreach (var (otherStart, otherLength) in spans)
+            {
+                var (first, second) = (new RectD(start, 0, length, 1), new RectD(otherStart, 0, otherLength, 1));
+                var shared = RectD.Intersect(first, second);
+
+                Assert.Equal(first.IntersectsWith(second), shared.HasValue);
+                Assert.True(shared is null || shared.Value.Right >= Math.Min(first.Right, second.Right));
+            }
+        }
+    }
+
     [Fact]
     public void TextAndEqualityLeaveOutTheAddedMembers()
     {
-        // The records generated this text before they had Left, Top, Location, Size and Center.
+        // The records generated this text before they had Left, Top, Location, Size and Center. No number is negative,
+        // because the minus sign depends on the culture.
         Assert.Equal(
-            "RectD { X = -10, Y = -20, Width = 30, Height = 40, Right = 20, Bottom = 20 }",
-            s_box.ToString());
+            "RectD { X = 1, Y = 2, Width = 3, Height = 4, Right = 4, Bottom = 6 }",
+            new RectD(1, 2, 3, 4).ToString());
         _ = Assert.Single(new HashSet<RectD> { s_box, new(s_box.Location, s_box.Size), new(-10, -20, 30, 40) });
     }
 
