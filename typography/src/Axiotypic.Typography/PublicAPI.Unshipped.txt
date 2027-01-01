@@ -1,2 +1,5 @@
 #nullable enable
+Axiotypic.Typography.FontFace.GlyphCount.get -> int
+Axiotypic.Typography.FontFace.TryGetGlyphId(System.Text.Rune scalar, out int glyphId) -> bool
 static Axiotypic.Typography.TextLayout.TrySingleLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool
+Axiotypic.Typography.TextStyle.WithSize(double size) -> Axiotypic.Typography.TextStyle!

@@ -46,6 +46,7 @@ public static partial class Matrix
     /// Creates a matrix by copying <paramref name="source"/> into the specified
     /// shape in row-major order. Cells beyond the end of the source retain their default value.
     /// </summary>
+    /// <remarks>To reject a source that is too short, call <see cref="Copy{T}(ReadOnlySpan{T}, int, int)"/>.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="rows"/> or <paramref name="columns"/> is negative.</exception>
     /// <exception cref="OverflowException"><c>rows * columns</c> overflows <see cref="int"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="source"/> is too long.</exception>
@@ -77,6 +78,7 @@ public static partial class Matrix
     /// Creates a matrix whose width is the length of the first row. Shorter rows are padded
     /// with <c>default(T)</c> and longer rows are truncated.
     /// </summary>
+    /// <remarks>To reject rows of unequal length, call <see cref="Copy{T}(IReadOnlyList{IReadOnlyList{T}})"/>.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A row is null.</exception>
     /// <exception cref="OverflowException">The number of cells overflows <see cref="int"/>.</exception>

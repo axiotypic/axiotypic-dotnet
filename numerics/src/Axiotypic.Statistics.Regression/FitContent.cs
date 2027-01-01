@@ -134,6 +134,18 @@ internal static class FitContent
             warnings = [.. warnings, new CalloutBlock(CalloutKind.Warning,
                 "The coefficients and the group deviations separate the yes answers from the no answers. The data may then set no upper limit on the variation between the groups, and the coefficients grow with it. Do not rely on the size of either.")];
         }
+        else if (fit.IsVariationOverestimated == true)
+        {
+            warnings = [.. warnings, new CalloutBlock(CalloutKind.Warning, "The Laplace approximation probably overestimated how much the groups vary. A more accurate calculation of the likelihood prefers a smaller standard deviation"
+                + (fit.DeviationCount == 1
+                    ? ". Fit the model again with adaptive quadrature, and check that twice as many nodes give a similar result."
+                    : $" for {OverestimatedTerms()}. Do not rely on the size of the standard deviations or the coefficients. Adaptive quadrature cannot fit a model with several deviations in each row, so compare this fit with a simpler model or a Bayesian model."))];
+        }
+
+        if (fit.QuadratureOrder == 1 && fit.DeviationCount <= 2 && !fit.HasTrainingRows)
+        {
+            notes.Add("This fit is from a file, so it cannot show whether the Laplace approximation overestimated how much the groups vary.");
+        }
 
         var content = RichContent.Create(warnings).Add(
             Coefficients($"Coefficients of a {family} mixed model, {Scale(fit.Summary.Link)}", fit.Schema, rows, notes, options));
@@ -146,6 +158,10 @@ internal static class FitContent
             MixedModelMethod.AdaptiveQuadrature => options.Text($"adaptive quadrature with {fit.QuadratureOrder} nodes"),
             _ => "the Laplace approximation",
         };
+
+        string OverestimatedTerms() => string.Join(" and ", fit.Varying
+            .SelectMany(block => block.Schema.Columns.Select(column => $"'{column.DisplayName}' of '{block.Groups.Name}'"))
+            .Zip(fit.OverestimatedDeviations!, (name, isTooLarge) => (name, isTooLarge)).Where(term => term.isTooLarge == true).Select(term => term.name));
 
         CoefficientRow[] WithoutTests() => [.. Enumerable.Range(0, fit.Rank).Select(StandardErrorAlone)];
 

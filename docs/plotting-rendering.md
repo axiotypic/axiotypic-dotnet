@@ -197,6 +197,17 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   Store only the samples. Use the distribution's upper-tail method for small tail probabilities. A nonfinite
   result breaks the path. A fixed grid cannot detect a discontinuity between positions. Bound any future
   adaptive sampling by screen error, recursion depth and evaluation count.
+* **Contours.** On each side of a grid cell, interpolate linearly between the two values to find where they reach the
+  level. Count a value equal to the level as above it. If two opposite corners are above the level and the other two are
+  below, compare the exact mean of the four corners with the level to choose how the lines join. Draw nothing in a cell
+  with a missing corner. Keep higher values on the left of each line, so that the order of its points is always the
+  same. A ridge at the level has lower values on both sides, and both cells give the same piece. Draw it once, because a
+  second stroke would fill the gaps of a dashed line. Tell crossings apart by their place on the grid, since two of them
+  can round to the same doubles. If the sum in the interpolation nearly cancels, calculate it exactly and round the
+  result once. Keep exact positions when fewer than 2²⁴ doubles fit across a cell. Work in data units. The axis limits
+  come from the whole grid, and the axes only move the finished lines. To check for lost precision, project the grid
+  positions, and compare neighboring levels that cross the same side of a cell. Other points of a line can differ by a
+  rounding error alone.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.
@@ -239,6 +250,14 @@ reverse to close each run. Clip each polygon against all four limits before roun
 uses exact data coordinates, and on a nonlinear axis exact shares of the axis. Reversing an axis changes only the
 projection. Fill all contours in one operation so adjacent intervals share a seamless translucent fill. SVG and raster
 output replay the same path with the layer's opacity.
+
+**Text.** Select rows with a position and a nonblank label before choosing limits. Project the position with the scale
+of the marks, then apply the distance in page units, so that reversing an axis keeps the label on its side. Skip a
+position outside the limits. Measure the labels of a panel together and give them one line height, but keep it apart
+from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
+one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
+and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
+in the color of the axes by default.
 
 **Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
 start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
@@ -313,6 +332,13 @@ background color outside the marker, so that it covers none of it. Leave room in
 its outline. Treat a rule without a title as part of the frame. Draw it solid in the axis color, give it no series number
 and let each explicit setting replace only its own default. A rule with a title is a series like any other.
 
+A marker, dashes or a pattern lets a reader match a mark to its name in the legend without color. Give one by default
+only to a titled layer. Any other layer has no name to match, and a style that comes from the order of the layers would
+look as if it meant something. Draw it with solid lines, discs and plain fills. Still give it the next color, so that
+several untitled layers differ and the series after them keep their colors. It uses up none of the six styles. Colors
+and styles can then fall out of step, so choose the styles such that no two series among the first 36 layers have both
+the same color and the same style.
+
 Keep a series' dashes, point shape and fill pattern when the caller supplies a color. Let an explicit marker, dashes or
 pattern replace the one that the place of the series gives. Compare these choices only between layers that can use them,
 so that a line and its points share a sample. Compare what is drawn when looking for series that differ only in color,
@@ -323,6 +349,12 @@ order so SVG and raster output composite the same drawing commands. See the [uni
 defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Make a sample wide enough to show the line beside a large
 marker, with at least one period of its dashes. Leave a clear strip in a fill for a line of the same color, and keep the
 plot area far enough from each edge of the page or cell to draw a point on a limit whole.
+
+**Page color.** Paint the page once. An opaque page can go under each cell of a grid again, but a second coat of a
+translucent color would show. Paint nothing for a transparent page, so that every writer leaves it clear. An outline in
+the background color must hide what is behind the marker. On a page that is not opaque, mix its color with the background
+of the theme, and give the outline the opacity of its layer alone. Choose the ink from the theme and not from the page
+color, because a transparent page says nothing about the color behind it.
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
 titles, labels and guides. Try sparser automatic ticks until the labels fit. For explicit
@@ -353,7 +385,8 @@ observations before padding a single value or adding the margin once. Reserve th
 legend and horizontal title together in each vertical group. Then reserve room for the widest vertical labels in each
 horizontal group. Equal axis lengths and common limits give matching ticks. A shared legend takes space below the grid
 once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
-noncolor cues.
+noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the check that a series has
+one style and the warning about series that look alike, because the caller's own legend depends on them.
 
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
@@ -372,6 +405,73 @@ a key or an aggregate. For sorted lines search by x and refine in screen space. 
 index. A linked view consumes keys or a typed interval with a source revision. A resize invalidates layout. A selection
 can repaint only an overlay. A changed filter invalidates dependent statistics and domains. Provide a readable summary,
 exact table, non-color series cues and keyboard access wherever there is a pointer action.
+
+### A surface in a box
+
+A [surface](plotting-api.md#surfaces) is a height over each position of a rectangular grid. It uses a parallel
+projection, so equal steps along a linear axis stay equal on the page and parallel edges stay parallel.
+
+**Projection.** Place x and y on the floor as u and v, and the value as w, each from −½ to ½ along its axis. Let t be
+the turn, e the elevation, h = ½ the height of the box as a share of its width, and s the width in page units.
+
+```text
+right = u cos t + v sin t
+away  = v cos t − u sin t
+page x = s × right
+page y = −s × (h w cos e + away sin e)
+```
+
+Use exact sines and cosines at quarter turns. Choose the largest s at which the box, labels and titles fit.
+
+**Paint order.** Paint the floor and the two far walls with a grid line at each tick, then the floor lines, then the
+cells. Go through the columns and the rows of the grid from far to near. The signs of cos t and sin t give the
+directions along u and v. On a reversed axis the positions run the other way along u or v, so take them in the opposite
+order. Seen from above, a line of sight is straight, so it never turns back in x or in y. Each cell that it meets is at
+or beyond the last one in both directions. The nearer cell is therefore always painted later, and no depth sort is
+needed.
+
+**One cell.** Four corners seldom lie in one plane. Split the cell into four triangles that meet at the mean position of
+its corners in the box. On linear axes, its height is the mean that
+[#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816) uses to join lines. If the four projected corners
+form a convex shape, the triangles fill it exactly, so paint the plain outline. Otherwise the cell folds over itself on
+the page. Paint its triangles as one path, each wound the same way, so that overlaps do not cancel. The plain outline of
+a folded cell would leave part of it unpainted.
+
+**Gaps.** Fills that only touch let the background through at their shared edge. After each fill, draw a line one unit
+wide in the same color along the edges of the cell, then the grid line, 0.5 units wide. Draw only the far edges, and a
+near edge when no cell lies in front of it. The next cell draws the others after its own fill. This halves the strokes.
+A folded cell can hide part of its own far edge. Leave out the grid line where another triangle of the cell lies in
+front of the edge. With all four edges, a grid of 201 × 201 positions exceeds the limit of two million edges in
+Drawing.Raster. With the far edges alone, a trial drew 241 × 241 positions and failed at 251 × 251. The PNG writer then
+throws `InvalidOperationException`. The trial wrote both grids as SVG.
+
+**Holes and cuts.** Leave out a cell with a missing corner. At fixed limits, cut the triangles, the grid lines and the
+strokes that close the gaps before projecting them. Paint a cut cell from its triangles, even if its four corners form a
+convex shape. Draw no line along the cut. The surface then stays inside the box. A stroke along its edge still reaches
+out by half of its width, which is at most 0.5 units.
+
+**Ticks, labels and titles.** Draw the x and y axes along the two near edges of the floor. At a quarter turn, two side
+edges are equally near. Use the right one, because the z axis takes the left side. Draw the z axis on the left side of
+the box or on the right, whichever meets the flatter floor edge, and on the left for a tie. A z axis that always
+stays on the left runs into the floor labels at some turns. Point each tick straight out from its edge. Put a label
+beyond its tick, on the outer side of the line through the edge. The whole box is on the inner side, so no label can
+touch it. Write the x and y titles upright beyond the labels, and turn the z title by 90°.
+
+Start with the most ticks and keep at least four units between labels. If two touch, move the floor labels out by up to
+a line, then try fewer automatic ticks. Keep every tick from `Axis.WithTicks`. Report `NotEnoughSpace` with the channel
+if an axis still has no room. This always happens to an axis seen end on, such as y at a turn and an elevation of 0, and
+to z just below 90°. It can happen at other steep views too. A trial drew the example at 640 × 480 and at 480 × 640, at
+every whole turn. All turns had room at 30°, and none had room at 85°. At 60° and 75° all turns had room with the z
+title "Error". With "Root mean squared error", 19 turns failed at 60° and 25 at 75°, because the title is longer than
+the axis.
+
+**Checks.** Compare the painted cell at sampled page positions with a direct search along the line of sight. Use a ridge
+that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn, at an
+elevation of 30° and at 640 × 480 and 480 × 640.
+
+Also check the lines, because a test that compares only cells misses a line drawn over its own cell. Take one cell with
+limits from 0 to 1 on each axis. Its heights are 1 and 0 at the first y, then 0 and 1 at the second. At a turn of 0 and
+an elevation of arctan ¼, the cell hides its far edge at x = 0.3, so the page shows the fill there.
 
 ## Managed drawing
 

@@ -475,6 +475,43 @@ arrows and cycles. `Line` and `Column` start at one. Columns count UTF-16 code u
 code units, 10,000 variables, 100,000 arrows after expansion and 64 nested groups. If expanding groups takes the output
 over the text limit, both writers throw `InvalidOperationException`.
 
+### Check text as someone types it
+
+`Dagitty.Parse` does the same as `Dagitty.Read`. An editor often holds text that is not yet valid. There, use one of
+these methods, which return false instead of throwing:
+
+- `TryParse` gives the document if the text is valid.
+- `TryParseWithFault` also gives the `Line`, `Column` and `Reason` of the fault that stopped the reader.
+
+Both accept the same text as `Read`. They return false for null, and the fault is then at line 1, column 1. `Parse` and
+`Read` throw `ArgumentNullException` for null.
+
+In C#, the compiler knows that `document` is not null after true and that `fault` is not null after false:
+
+```csharp
+using Axiotypic.Causal;
+
+if (Dagitty.TryParseWithFault("dag { X <-> Y }", out var document, out var fault))
+{
+    Console.WriteLine($"The graph has {document.Graph.Variables.Count} variables.");
+}
+else
+{
+    Console.WriteLine($"{fault.Line}:{fault.Column} {fault.Reason}");
+}
+```
+
+This writes `1:9 Only directed arrows are supported.` In F#, leave out the `out` arguments and match the result:
+
+```fsharp
+open Axiotypic.Causal
+
+match Dagitty.TryParseWithFault "dag { X <-> Y }" with
+| true, NonNull document, _ -> printfn "The graph has %d variables." document.Graph.Variables.Count
+| _, _, NonNull fault -> printfn "%d:%d %s" fault.Line fault.Column fault.Reason
+| _ -> ()
+```
+
 ## Build and edit
 
 A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a` can

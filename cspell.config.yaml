@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
+  - filename: 'bayesian/benchmarks/{FirstMass,TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -79,6 +79,7 @@ words:
   - arandiga
   - arctan
   - arev
+  - Argb
   - Aràndiga
   - ascontiguousarray
   - asymptotics
@@ -170,6 +171,7 @@ words:
   - configfile
   - congruential
   - conlim
+  - Consolas
   - corrcoef
   - Correia
   - Correll
@@ -303,6 +305,7 @@ words:
   - Garbow
   - gdef
   - gelman
+  - gelsd
   - gelss
   - gelsy
   - gemv
@@ -325,6 +328,7 @@ words:
   - gonnet
   - Gosset
   - gough
+  - gpgsign
   - gpos
   - größe
   - gsub
@@ -497,6 +501,8 @@ words:
   - LXXVI
   - Maathuis
   - Machado
+  - machdep
+  - mapfile
   - mackinnon
   - majumdar
   - Makransky
@@ -515,6 +521,7 @@ words:
   - Mathtext
   - matérn
   - mavro
+  - maxcor
   - maxfev
   - Mayol
   - maxclust
@@ -533,6 +540,8 @@ words:
   - mgcv
   - Michaelis
   - michelso
+  - microliter
+  - microliters
   - Milnes
   - minibatch
   - minibatches
@@ -573,6 +582,7 @@ words:
   - Nesterov
   - netcore
   - netmc
+  - netsdk
   - netstandard
   - neumaier
   - newbyteorder
@@ -637,6 +647,7 @@ words:
   - Olsson
   - Olver
   - oneill
+  - OPENBLAS
   - opset
   - opsets
   - optout
@@ -744,6 +755,7 @@ words:
   - rescored
   - restext
   - resumable
+  - retstep
   - resvg
   - reweight
   - reweighted
@@ -780,6 +792,7 @@ words:
   - rvalue
   - Schipf
   - Schucany
+  - segoeui
   - Silvapulle
   - sivula
   - Skaug
@@ -919,6 +932,7 @@ words:
   - Vankelecom
   - vanzee
   - varepsilon
+  - VECLIB
   - vectorizer
   - vehtari
   - Verbeek

@@ -167,6 +167,24 @@ let density () =
     |> Figure.single
     |> Figure.withTitle "Observed and model densities"
 
+let contours () =
+    let observations = [| (-1., -1.); (0., 1.); (1., 0.) |]
+
+    let square (value: float) = value * value
+
+    // The root mean squared error of a line.
+    let error slope intercept =
+        observations |> Array.averageBy (fun (x, y) -> square (y - intercept - slope * x)) |> sqrt
+
+    Mark.functionContoursAt [| 1.; 1.5; 2.; 2.5 |] (Range<float>(-2., 3.)) (Range<float>(-2., 2.)) 41 33 error
+    |> Mark.withKey "error"
+    |> Mark.withTitle "Error"
+    |> Panel.single
+    |> Panel.withX (Axis.linear |> Axis.withTitle "Slope")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Intercept")
+    |> Figure.single
+    |> Figure.withTitle "Error of a line by slope and intercept"
+
 let boxes () =
     let routes = [| "North"; "South"; "North"; "South"; "North"; "South"; "North"; "South"; "North" |]
     let minutes = [| 2; 3; 3; 5; 4; 7; 5; 9; 14 |]

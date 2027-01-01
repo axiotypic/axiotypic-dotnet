@@ -83,6 +83,61 @@ let ``Each kind of value can be written without a cast`` () =
     Assert.Equal<string>([| "text"; "1.5"; "strong"; "x is 2026-12-08"; ""; "1. one"; "2. two"; "" |], written)
 
 [<Fact>]
+let ``Characters, arrays and spans are text, as a string is`` () =
+    let letters = [| 'a'; '\r'; '\n'; 'b' |]
+    let missing: string | null = null
+
+    let written =
+        write (fun page ->
+            for letter in letters do
+                page.Write letter
+
+            page.Write letters
+            page.Write(letters.AsSpan(1, 2))
+            page.Write("(c)".AsSpan(1, 1))
+            page.Write(ArraySegment<char>(letters, 3, 1))
+            page.Write missing
+            page.Write $"{1.5}"
+            page.WriteLine 'd'
+            page.WriteLine letters
+            page.WriteLine(letters.AsSpan(3)))
+
+    Assert.Equal<string>([| "a"; "ba"; "b"; "cb1.5d"; "a"; "b"; "b"; "" |], written)
+
+[<Fact>]
+let ``A line feed in an interpolated string ends the line only if F# makes the string first`` () =
+    let feed = '\n'
+    Assert.Equal<string>([| "a"; "b"; "" |], write (fun page -> page.Write $"a{feed}b"))
+    Assert.Equal<string>([| "a\\nb"; "" |], write (fun page -> page.WriteFormat $"a{feed}b"))
+
+[<Fact>]
+let ``A method that takes an array can be the writer`` () =
+    let written =
+        write (fun page ->
+            let write = Action<char[]> page.Write
+            write.Invoke [| 'a' |]
+            [| [| 'b' |]; [| 'c' |] |] |> Array.iter page.WriteLine)
+
+    Assert.Equal<string>([| "ab"; "c"; "" |], written)
+
+[<Fact>]
+let ``A formatter gets a character or an array only if the caller boxes it`` () =
+    let text (content: string) = RichContent.Create(ParagraphBlock content)
+
+    let formatters = ContentFormatters.Empty.With<char>(fun _ _ -> text "one").With<char[]>(fun _ _ -> text "many")
+
+    use output = new StringWriter(NewLine = "\n")
+
+    do
+        use page = new TextContentWriter(output, ContentOptions(Formatters = formatters))
+        page.Write 'a'
+        page.WriteLine [| 'b'; 'c' |]
+        page.Write(box 'a')
+        page.Write(box [| 'b'; 'c' |])
+
+    Assert.Equal("abc\n\none\n\nmany\n", output.ToString())
+
+[<Fact>]
 let ``An equation with a number and a name is the same in F# as in C#, on a machine set to German`` () =
     inGerman (fun () ->
         let slope, name = -0.25, Equation.Text "hours_slept"
