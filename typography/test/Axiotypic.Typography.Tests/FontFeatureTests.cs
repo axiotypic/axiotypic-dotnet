@@ -119,8 +119,21 @@ public class FontFeatureTests
 
         // It has standard ligatures for Latin only.
         var ligatures = new TextStyle(s_dejaVu, 2048) { Features = [FontFeature.StandardLigatures(true)] };
-        Assert.Equal(4, Set("office", ligatures).Length);
+        Assert.Equal([(5039, 1290)], Set("fi", ligatures));
         AssertUnsupported("\u0436", 0, 1, ligatures);
+    }
+
+    [Theory]
+    [InlineData("ca")]
+    [InlineData("es")]
+    [InlineData("gl")]
+    public void AFontCanLackAFeatureForOneLanguage(string language)
+    {
+        // DejaVu Sans has standard ligatures for Latin, but not in these languages.
+        var required = new TextStyle(s_dejaVu, 2048) { Language = language, Features = [FontFeature.StandardLigatures(true)] };
+        AssertUnsupported("fi", 0, 2, required);
+
+        Assert.Equal([(73, 721), (76, 569)], Set("fi", new(s_dejaVu, 2048) { Language = language }));
     }
 
     [Fact]

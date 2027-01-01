@@ -16,8 +16,8 @@ namespace Axiotypic.Typography;
 /// </para>
 /// <para>
 /// A feature that is on is a requirement. Layout reports <see cref="TextDiagnosticCode.UnsupportedFeature"/> if a face
-/// that it uses, including a fallback, lacks the feature for the script of the text. A feature that is off needs nothing
-/// from the font.
+/// that it uses, including a fallback, lacks the feature for the script of the text and the language of the style. A
+/// font can have a feature for some languages and not for others. A feature that is off needs nothing from the font.
 /// </para>
 /// </remarks>
 public sealed record FontFeature
@@ -71,10 +71,11 @@ public sealed record FontFeature
 
     /// <summary>Turns kerning on or off. Kerning adjusts the space between pairs of letters. The tag is <c>kern</c>.</summary>
     /// <param name="enabled">
-    /// <see langword="false"/> to turn kerning off, or <see langword="true"/> to require it. Without this feature, layout
-    /// uses kerning where the font has it.
+    /// <see langword="false"/> to turn optional kerning off, or <see langword="true"/> to require kerning. Without this
+    /// feature, layout uses kerning where the font has it.
     /// </param>
     /// <returns>The feature <c>kern</c> with the value 1 or 0.</returns>
+    /// <remarks>When it is off, rules that the font requires or that another active feature uses still apply.</remarks>
     public static FontFeature Kerning(bool enabled)
     {
         return new("kern", enabled ? 1 : 0);
@@ -85,11 +86,14 @@ public sealed record FontFeature
     /// <c>liga</c>.
     /// </summary>
     /// <param name="enabled">
-    /// <see langword="false"/> to turn standard ligatures off, or <see langword="true"/> to require them. Without this
-    /// feature, layout uses them where the font has them.
+    /// <see langword="false"/> to turn optional standard ligatures off, or <see langword="true"/> to require standard
+    /// ligatures. Without this feature, layout uses them where the font has them.
     /// </param>
     /// <returns>The feature <c>liga</c> with the value 1 or 0.</returns>
-    /// <remarks>It does not change contextual (<c>clig</c>) or discretionary (<c>dlig</c>) ligatures.</remarks>
+    /// <remarks>
+    /// It does not change contextual (<c>clig</c>) or discretionary (<c>dlig</c>) ligatures. When it is off, rules that the
+    /// font requires or that another active feature uses still apply.
+    /// </remarks>
     public static FontFeature StandardLigatures(bool enabled)
     {
         return new("liga", enabled ? 1 : 0);

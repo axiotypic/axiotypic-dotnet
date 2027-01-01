@@ -178,7 +178,8 @@ let style =
 * **What the style refuses.** Two choices that contradict each other, such as `tnum` with `pnum`, throw an
   `ArgumentException`.
 * **What layout reports.** An unknown language, an unsupported feature or value, and a feature that is turned on but
-  absent from the font. A known language without its own forms in the font uses the ordinary forms.
+  absent from the font for the script and language. A known language without its own forms in the font uses the
+  ordinary forms.
 
 Four outcomes stay apart when a font runs its lookups. A lookup that does not match changes nothing. An operation that
 the library lacks gives `UnsupportedLookup`, damaged data gives `UnsupportedFont`, and too much work gives

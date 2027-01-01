@@ -133,13 +133,17 @@ Use the constructor for the other [supported tags](https://github.com/axiotypic/
 A style refuses contradictory choices, such as `TabularFigures` with `ProportionalFigures`, with an `ArgumentException`.
 
 A feature that you turn on is a requirement. Layout reports `UnsupportedFeature` if a face that it uses, including a
-fallback, lacks the feature for the script of the text. A feature that you turn off needs nothing from the font. To use
-kerning or ligatures only where the font has them, leave them out of `Features`.
+fallback, lacks the feature for the script of the text and the language of the style. To use kerning or ligatures only
+where the font has them, leave them out of `Features`.
+
+A feature that you turn off needs nothing from the font. Rules that the font requires, or that another active feature
+uses, still apply.
 
 The names are in this package, but the glyphs come from your font. `Axiotypic.Typography.Fonts.DejaVuSans` has kerning
-for every supported script and standard ligatures for Latin only. `Axiotypic.Typography.Fonts.NotoSansMath` has kerning
-and no standard ligatures. Neither has the other features in the table, so layout reports `TabularFigures` as
-unsupported. The ordinary digits 0 to 9 already have equal widths in both.
+for every supported script. It has standard ligatures for Latin only, and not when the language is Catalan, Galician or
+Spanish. `Axiotypic.Typography.Fonts.NotoSansMath` has kerning and no standard ligatures. Neither has the other features
+in the table, so layout reports `TabularFigures` as unsupported. The ordinary digits 0 to 9 already have equal widths in
+both.
 
 ## Read a font
 
