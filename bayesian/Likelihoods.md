@@ -354,23 +354,24 @@ row the two models are the same, so the data cannot tell you α + β.
 
 For a Poisson count, the variance equals the mean. `NegativeBinomial(mean, precision)` lets the variance exceed it.
 With mean μ and positive precision r, the variance is **μ + μ² / r**. For example, a mean of 3 and a precision of 2
-give a variance of 7.5. Larger precisions bring the variance closer to 3.
+give a variance of 7.5. Larger precisions bring the variance closer to 3. PyMC calls the precision `alpha` and R calls
+it `size`. See [the table of names](Priors.md#choose-a-rate-or-a-scale).
 
 ```csharp
 var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6]);
 var visits = new Model();
-var mean = visits.Parameter("mean", new Gamma(2, 1));
-var precision = visits.Parameter("precision", new Exponential(0.5));
-visits.Observe("events", new NegativeBinomial(mean, precision), counts);
+var mean = visits.Parameter("mean", new Gamma(shape: 2, rate: 1));
+var precision = visits.Parameter("precision", new Exponential(rate: 0.5));
+visits.Observe("events", new NegativeBinomial(mean: mean, precision: precision), counts);
 ```
 
 ```fsharp
 let counts = Response.Poisson(ReadOnlySpan<int>([| 3; 0; 10; 0; 5; 1; 2; 6 |]))
 let visits =
     bayes {
-        let! mean = parameter "mean" (Gamma(2., 1.))
-        let! precision = parameter "precision" (Exponential 0.5)
-        do! observeCounts "events" (NegativeBinomial(mean, precision)) counts
+        let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
+        let! precision = parameter "precision" (Exponential(rate = 0.5))
+        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) counts
     }
     |> build
 ```
@@ -744,7 +745,7 @@ in this example, but they record different information.
 
 ```csharp
 var study = new Model();
-var rate = study.Parameter("rate", new Gamma(2, 1));
+var rate = study.Parameter("rate", new Gamma(shape: 2, rate: 1));
 ValueRange[] recovery = [ValueRange.Exactly(1.3), ValueRange.Above(2), new ValueRange(0.5, 1)];
 study.Observe("recovery", new Exponential(rate), recovery);
 study.Observe("enrolled", new Truncated(new Exponential(rate), lower: 1), [1.2, 1.7, 3.1]);
@@ -759,7 +760,7 @@ var scores = study.LogLikelihood(fit, "recovery").Loo();
 let recovery = [| ValueRange.Exactly 1.3; ValueRange.Above 2.; ValueRange(0.5, 1.) |]
 let study =
     bayes {
-        let! rate = parameter "rate" (Gamma(2., 1.))
+        let! rate = parameter "rate" (Gamma(shape = 2., rate = 1.))
         do! observeValueRanges "recovery" (Exponential rate) recovery
         do! observeValues "enrolled" (Truncated(Exponential rate, lower = 1.)) [| 1.2; 1.7; 3.1 |]
     }

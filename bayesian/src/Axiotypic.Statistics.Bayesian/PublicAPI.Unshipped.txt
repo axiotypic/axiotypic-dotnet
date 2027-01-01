@@ -216,6 +216,7 @@ static Axiotypic.Statistics.Bayesian.DistributionSupport.Below(double upper) -> 
 static Axiotypic.Statistics.Bayesian.Functions.Custom(string! name, Axiotypic.Statistics.Bayesian.Expr![]! inputs, int length, Axiotypic.Statistics.Bayesian.ValueFunction! values, Axiotypic.Statistics.Bayesian.DerivativeFunction! derivatives, int workspaceLength = 0) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.InverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
 static Axiotypic.Statistics.Bayesian.Functions.LogInverseCloglog(Axiotypic.Statistics.Bayesian.Expr! value) -> Axiotypic.Statistics.Bayesian.Expr!
+static Axiotypic.Statistics.Bayesian.Gamma.FromShapeAndScale(Axiotypic.Statistics.Bayesian.DistributionInput shape, Axiotypic.Statistics.Bayesian.DistributionInput scale) -> Axiotypic.Statistics.Bayesian.Gamma!
 static Axiotypic.Statistics.Bayesian.HeldOutUnit.Group(string! column) -> Axiotypic.Statistics.Bayesian.HeldOutUnit!
 static Axiotypic.Statistics.Bayesian.HeldOutUnit.Row.get -> Axiotypic.Statistics.Bayesian.HeldOutUnit!
 static Axiotypic.Statistics.Bayesian.InducedPrior.Cloglog(Axiotypic.Statistics.Bayesian.ProfileProbabilityPrior! prior) -> Axiotypic.Statistics.Bayesian.InducedPrior!
