@@ -22,8 +22,7 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(y);
         ArgumentNullException.ThrowIfNull(labels);
 
-        // A column can hold a null, which is then a missing value.
-        return Text(Column.Copy(x), Column.Copy(y), Column.Copy<string>(labels!));
+        return Text(Column.Copy(x), Column.Copy(y), Column.FromNullable(labels));
     }
 
     /// <summary>Writes a label at each position.</summary>
