@@ -14,6 +14,13 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use the same arrays or columns for a panel and for a layer. `Plots.line x y |> Panel.add (Mark.points x y)` draws a line
+with a point at each pair. For columns, use `Plots.lineColumns` and `Mark.pointsColumns`.
+
+Use `Plots.countsArray values` to count each distinct value, or `Plots.histogram bins scale values` to count numbers in
+intervals. To choose what happens to missing values, use `Plots.countsColumn` or `Plots.histogramColumn`.
+See [counts and histograms][counts].
+
 Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a [residual plot][residuals]. If at least one
 pair is complete, the panel includes a horizontal reference at zero.
 
@@ -27,7 +34,7 @@ Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with nor
 [Q–Q plot table][quantiles] keeps each observation and source index, including ties.
 
 Use `Panel.withBarLayout BarLayout.Grouped` to [compare series within each category][grouped].
-Supply a layer per series with `Mark.bars`, `Mark.barsColumns` or `Mark.counts`.
+Supply a layer per series with `Mark.bars`, `Mark.barsColumns`, `Mark.countsArray` or `Mark.countsColumn`.
 
 Use `Panel.withBarLayout BarLayout.Stacked` to [add each series to a running total][stacked].
 Positive and negative values accumulate separately within each category.
@@ -129,6 +136,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [utc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
+[counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#count-observations-and-draw-intervals
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
 [stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line

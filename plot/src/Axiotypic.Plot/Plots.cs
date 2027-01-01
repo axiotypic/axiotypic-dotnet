@@ -23,9 +23,7 @@ public static partial class Plots
         where TX : notnull
         where TY : notnull
     {
-        ArgumentNullException.ThrowIfNull(x);
-        ArgumentNullException.ThrowIfNull(y);
-        return Points(Column.Copy(x), Column.Copy(y));
+        return Panel.Create(Mark.Points(x, y));
     }
 
     /// <summary>Draws a point for each row of two columns.</summary>
@@ -101,9 +99,7 @@ public static partial class Plots
         where TX : notnull
         where TY : notnull
     {
-        ArgumentNullException.ThrowIfNull(x);
-        ArgumentNullException.ThrowIfNull(y);
-        return Line(Column.Copy(x), Column.Copy(y));
+        return Panel.Create(Mark.Line(x, y));
     }
 
     /// <summary>Joins the rows of two columns with a line, in order.</summary>

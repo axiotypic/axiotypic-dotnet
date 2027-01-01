@@ -145,7 +145,7 @@ line. Keep this choice on the export request so the same figure can still produc
 | `ViewState` (proposed) | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
 
 `Plots` and `Mark` are factories. With arrays, `Plots.Line(x, y)` means
-`Panel.Create(Mark.Line(Column.Copy(x), Column.Copy(y)))`, so the two give equal panels. Figures, panels, layers,
+`Panel.Create(Mark.Line(x, y))`, so the two give equal panels. Both copy the arrays into columns. Figures, panels, layers,
 axes and columns are equal when they describe the same thing with equal data. The plural name `Plots` keeps the
 factory distinct from the namespace, so `using Axiotypic.Plot;` can precede `namespace Axiotypic.Consumer;`.
 
