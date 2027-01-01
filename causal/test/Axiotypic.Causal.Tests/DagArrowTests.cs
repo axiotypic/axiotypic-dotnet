@@ -37,12 +37,12 @@ public sealed class DagArrowTests
         Assert.Empty(builder.Build().Arrows);
     }
 
-    [Fact]
-    public void AnImportedGraphHasItsArrowsInTheOrderOfTheText()
+    [Theory]
+    [InlineData("dag { A B C D B -> C A -> C D <- B {A C} -> D }", "B -> C, A -> C, B -> D, A -> D, C -> D")]
+    [InlineData("dag { A -> { B -> C } }", "B -> C, A -> B, A -> C")]
+    public void AnImportedGraphHasItsArrowsInTheOrderThatTheReaderDeclaresThem(string text, string expected)
     {
-        var graph = Dagitty.Read("dag { A B C D B -> C A -> C D <- B {A C} -> D }").Graph;
-
-        Assert.Equal(["B -> C", "A -> C", "B -> D", "A -> D", "C -> D"], graph.Arrows.Select(arrow => arrow.ToString()));
+        Assert.Equal(expected, string.Join(", ", Dagitty.Read(text).Graph.Arrows));
     }
 
     [Fact]

@@ -51,7 +51,7 @@ public sealed class AdjustmentDiagnostic
         get
         {
             var path = Path;
-            List<DagArrow> arrows = [];
+            List<DagArrow> arrows = new(Math.Max(0, path.Count - 1));
             for (var i = 1; i < path.Count; i++)
             {
                 var a = path[i - 1];

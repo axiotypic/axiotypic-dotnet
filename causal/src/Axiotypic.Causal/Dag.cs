@@ -31,8 +31,9 @@ public sealed partial class Dag : IContentSource
 
     /// <summary>Gets each arrow once, in declaration order.</summary>
     /// <remarks>
-    /// An imported graph has its arrows in the order of the text. <see cref="ToString"/> groups them by cause instead, so
-    /// its order can differ.
+    /// An imported graph has its arrows in the order in which the DAGitty reader declared them. The reader finishes a nested
+    /// group before it connects the group to anything else, so <c>A -> { B -> C }</c> declares <c>B -> C</c> first.
+    /// <see cref="ToString"/> groups arrows by cause instead, so its order can differ.
     /// </remarks>
     public IReadOnlyList<DagArrow> Arrows { get; }
 
