@@ -2,8 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using System.Text.RegularExpressions;
-using Axiotypic.Testing;
 using StudyDesigner.Core.Simulation;
 
 namespace StudyDesigner.Core.Pages;
@@ -12,9 +10,9 @@ namespace StudyDesigner.Core.Pages;
 [Trait("Tier", "Functional")]
 public sealed class StudyCodeTests : IDisposable
 {
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("study-designer-");
+    private readonly ShownProgram _program = new();
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    public void Dispose() => _program.Dispose();
 
     [Fact]
     public async Task OneSidedPlan_PrintsTheNumbersOfThePage() => Assert.Equal(
@@ -47,6 +45,59 @@ public sealed class StudyCodeTests : IDisposable
     public async Task CertainPlan_PrintsTheNumbersOfThePage() => Assert.Equal(
         ["Power: 80.1%", "Exaggeration: 1.12", "Size for the target power: 64", "Smallest gain it finds: 4.99"],
         await RunAsync(Examples.Plan with { GainIsUncertain = false }));
+
+    [Theory]
+    [InlineData(StudyClaim.GainOnly, true, false)]
+    [InlineData(StudyClaim.GainOrLoss, true, false)]
+    [InlineData(StudyClaim.GainOnly, false, false)]
+    [InlineData(StudyClaim.GainOnly, true, true)]
+    [InlineData(StudyClaim.GainOrLoss, true, true)]
+    public async Task Regression_PrintsTheNumbersOfThePage(StudyClaim claim, bool isUncertain, bool lowersOutcome)
+    {
+        var inputs = Examples.Regression with
+        {
+            Regression = Examples.Regression.Regression! with { LowersOutcome = lowersOutcome },
+            Claim = claim,
+            Level = 0.05,
+            GainIsUncertain = isUncertain,
+        };
+        Assert.Equal(lowersOutcome, StudyCode.Create(inputs).Contains("effect: -2)", StringComparison.Ordinal));
+        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
+        var tiles = PlanPage.Create(plan).Tiles;
+        string[] expected =
+        [
+            "Power: " + tiles[0].Value, $"Exaggeration: {tiles[3].Value.TrimEnd('\u00d7')}", $"Size for the target power: {plan.SizeForPower.Size}",
+        ];
+
+        Assert.Equal(
+            isUncertain
+                ? [.. expected, "Probability of success: " + tiles[1].Value, $"Size for the target success: {plan.SizeForSuccess!.Value.Size}"]
+                : expected,
+            await RunAsync(inputs));
+    }
+
+    // SciPy gives the size of 465, and 1,037,874 people for the first gain. The second gain is above zero with a probability of
+    // 97.7%, so no size reaches 99%.
+    [Theory]
+    [InlineData(0.00275, 0.001, 80, "over 1,000,000", "over 1,000,000")]
+    [InlineData(2, 1, 99, "465", "none")]
+    public async Task RegressionWithoutASize_SaysWhy(double gain, double spread, double target, string forPower, string forSuccess)
+    {
+        var inputs = Examples.Regression with
+        {
+            Regression = new("T", "Y", [], 1),
+            Gain = gain,
+            GainStandardDeviation = spread,
+            StandardDeviation = gain < 1 ? 1 : 10,
+            TargetPercent = target,
+        };
+        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
+
+        Assert.Equal([$"Size for the target power: {forPower}", $"Size for the target success: {forSuccess}"],
+            (await RunAsync(inputs)).Where(line => line.StartsWith("Size", StringComparison.Ordinal)));
+        Assert.Equal(forPower == "465" ? 465 : null, plan.SizeForPower.Size);
+        Assert.Null(plan.SizeForSuccess!.Value.Size);
+    }
 
     [Fact]
     public async Task PlanThatNeedsTooMany_SaysWhereTheSearchStopped()
@@ -86,30 +137,5 @@ public sealed class StudyCodeTests : IDisposable
             : $"{share.Lowest.ToString("P1", StudyText.Culture)} to {share.Highest.ToString("P1", StudyText.Culture)} ({ShareText.Interval(share)})";
     }
 
-    private async Task<string[]> RunAsync(StudyInputs inputs)
-    {
-        // The program gets the libraries of this build in place of the published packages. It is outside the repository, so that
-        // it has only the settings of a new project.
-        var code = StudyCode.Create(inputs);
-        Assert.Matches(new Regex("^#:package Axiotypic\\."), code);
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "Program.cs"), string.Join('\n', code.Split('\n').Skip(1)),
-            TestContext.Current.CancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "Directory.Build.props"), $"""
-            <Project>
-              <PropertyGroup><PublishAot>false</PublishAot><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
-              <ItemGroup>
-                <Reference Include="{Path.Combine(AppContext.BaseDirectory, "Axiotypic.*.dll")}" />
-                <Reference Include="{Path.Combine(AppContext.BaseDirectory, "System.Numerics.Tensors.dll")}" />
-              </ItemGroup>
-            </Project>
-            """, TestContext.Current.CancellationToken);
-
-        var result = await SampleProgram.RunAsync("dotnet", SampleProgram.DefaultLimit, TestContext.Current.CancellationToken,
-            "run", "--file", Path.Combine(_directory.FullName, "Program.cs"));
-        result.EnsureSuccess();
-
-        // The invariant culture writes "80.1 %".
-        return [.. result.StandardOutput.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Replace(" %", "%", StringComparison.Ordinal))];
-    }
+    private Task<string[]> RunAsync(StudyInputs inputs) => _program.RunAsync(StudyCode.Create(inputs));
 }

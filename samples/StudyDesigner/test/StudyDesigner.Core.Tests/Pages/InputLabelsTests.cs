@@ -17,8 +17,26 @@ public class InputLabelsTests
     [Fact]
     public void Designs_AreInTheOrderOfTheirValues()
     {
-        Assert.Equal("Two independent groups", InputLabels.Designs[(int)StudyDesign.TwoGroups]);
-        Assert.Equal("The same people twice", InputLabels.Designs[(int)StudyDesign.Paired]);
-        Assert.Equal("One group", InputLabels.Designs[(int)StudyDesign.OneGroup]);
+        var designs = InputLabels.GetDesigns(Examples.Regression);
+
+        Assert.Equal("Two independent groups", designs[(int)StudyDesign.TwoGroups]);
+        Assert.Equal("The same people twice", designs[(int)StudyDesign.Paired]);
+        Assert.Equal("One group", designs[(int)StudyDesign.OneGroup]);
+        Assert.Equal("From the causal graph", designs[(int)StudyDesign.Regression]);
+
+        // Without a graph there is no regression to choose.
+        Assert.Equal(designs.Take(3), InputLabels.GetDesigns(Examples.Plan));
+    }
+
+    [Fact]
+    public void Regression_SaysWhatAGainIs()
+    {
+        Assert.Equal("The gain is what one SD more tutoring adds to score among people with the same prior grade and exam version.",
+            InputLabels.Regression(Examples.Regression));
+        Assert.Equal("The gain is what one SD more tutoring adds to score.",
+            InputLabels.Regression(Examples.Regression with { Regression = new("Tutoring", "Score", [], 1) }));
+        Assert.Equal("The gain is how far one SD more dose lowers pain.",
+            InputLabels.Regression(Examples.Regression with { Regression = new("Dose", "Pain", [], 1, LowersOutcome: true) }));
+        Assert.Null(InputLabels.Regression(Examples.Regression with { Design = StudyDesign.OneGroup }));
     }
 }
