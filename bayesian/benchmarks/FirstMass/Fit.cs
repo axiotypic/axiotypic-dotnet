@@ -9,10 +9,11 @@ using Axiotypic.Statistics.Bayesian.Sampling;
 namespace Axiotypic.Statistics.Bayesian.FirstMass;
 
 // One fit, and one line of the results. Early counts the gradients of the first 100 warm-up iterations, before the first change
-// of the mass. Warmup counts all of them, with the searches for a step. Steps counts the gradients after warm-up. Failed has a
+// of the mass and the search for a step that follows it. Warmup counts all of them, with the searches. Steps counts the gradients after warm-up. Failed has a
 // letter for each limit of CheckSampling that the fit missed. Inaccurate has one for each check against a known answer that it
 // failed. In a large model only the shared quantities count, and LargestRHat covers the others too. Averages holds the mean and
-// the mean square of each known quantity, in the order of the target.
+// the mean square of each known quantity, in the order of the target. The rule uses Bulk and Averages, so a line keeps every digit
+// of them.
 internal sealed record Row(string Case, string Arm, ulong Seed, long Early, long Warmup, long Steps, int WarmupDivergences,
     double Bulk, double Tail, double RHat, double LargestRHat, int Divergences, int DepthHits, double Bfmi,
     double SmallestMass, double MeanStep, string Failed, string Inaccurate, double[] Averages)
@@ -26,9 +27,17 @@ internal sealed record Row(string Case, string Arm, ulong Seed, long Early, long
     internal double Yield => Bulk / Steps;
 
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Case},{Arm},{Seed},{Early},{Warmup},{Steps},{WarmupDivergences},")
-        + string.Create(CultureInfo.InvariantCulture, $"{Bulk:F1},{Tail:F1},{RHat:F4},{LargestRHat:F4},{Divergences},{DepthHits},{Bfmi:F2},")
+        + string.Create(CultureInfo.InvariantCulture, $"{Bulk:R},{Tail:F1},{RHat:F4},{LargestRHat:F4},{Divergences},{DepthHits},{Bfmi:F2},")
         + string.Create(CultureInfo.InvariantCulture, $"{SmallestMass:G3},{MeanStep:G4},{Failed},{Inaccurate},")
-        + string.Join(' ', Averages.Select(value => value.ToString("G6", CultureInfo.InvariantCulture)));
+        + string.Join(' ', Averages.Select(value => value.ToString("R", CultureInfo.InvariantCulture)));
+
+    // The first line must be the header. In another file it could be a fit, which would be lost.
+    internal static Row[] Read(string file)
+    {
+        string[] lines = File.ReadAllLines(file);
+        return lines is [Header, .. var fits] ? [.. fits.Select(Parse)]
+            : throw new InvalidDataException($"The first line of '{file}' is not the header of the results.");
+    }
 
     internal static Row Parse(string line)
     {
@@ -82,15 +91,10 @@ internal static class Fit
                 }
 
                 var before = counter.Calls;
-                var iteration = 0;
+                var window = new FirstWindow(counter);
                 var warm = NutsWarmup.RunChain(start, rng, options, MassAdaptationMode.Position, out _, CancellationToken.None,
-                    observe: _ =>
-                    {
-                        if (++iteration == FirstWindowEnd)
-                        {
-                            early += counter.Calls - before;
-                        }
-                    });
+                    searches: window);
+                early += window.Calls - before;
                 warmup += counter.Calls - before;
                 chains[i] = Sample(warm, rng, options, i);
             }
@@ -111,8 +115,18 @@ internal static class Fit
         double[] averages = [];
         if (item.Shared.Length > 0)
         {
-            // The ranks do not change with a transformation that keeps the order, so the sampled coordinates serve.
-            var ranks = Enumerable.Range(0, coordinates).Select(j => ChainDiagnostics.EvaluateRanks(Series(chains, j))).ToArray();
+            // CheckSampling judges each parameter on its declared scale. A transformation can change R-hat even if it keeps the
+            // order, because R-hat also ranks the distances from the median.
+            var ranks = new RankDiagnostics[coordinates];
+            foreach (var parameter in item.Model.Parameters)
+            {
+                for (var element = 0; element < parameter.Length; element++)
+                {
+                    var j = parameter.Offset + element;
+                    ranks[j] = ChainDiagnostics.EvaluateRanks(Series(chains, j, parameter.TransformAt(element)));
+                }
+            }
+
             foreach (var (_, j) in item.Shared)
             {
                 Add(ranks[j]);
@@ -196,8 +210,34 @@ internal static class Fit
         return new(chain, values, diagnostics, warm);
     }
 
-    private static double[][] Series(NutsChain[] chains, int coordinate) =>
-        [.. chains.Select(chain => Enumerable.Range(0, chain.Diagnostics.Length).Select(draw => chain.Position(draw)[coordinate]).ToArray())];
+    private static double[][] Series(NutsChain[] chains, int coordinate, ParameterTransform transform)
+    {
+        Func<double, double> declare = transform switch
+        {
+            ParameterTransform.Identity => value => value,
+            ParameterTransform.Log => Math.Exp,
+            _ => throw new ArgumentException($"The large models have no parameter with the transform {transform}."),
+        };
+        return [.. chains.Select(chain => Enumerable.Range(0, chain.Diagnostics.Length).Select(draw => declare(chain.Position(draw)[coordinate])).ToArray())];
+    }
+
+    // Notes the count before the first change of the mass. The sampler evaluates the state once more before that search starts.
+    private sealed class FirstWindow(Counter counter) : IStepSearchObserver
+    {
+        internal long Calls { get; private set; }
+
+        public void Starting(int iteration)
+        {
+            if (iteration == FirstWindowEnd)
+            {
+                Calls = counter.Calls - 1;
+            }
+        }
+
+        public void Finished()
+        {
+        }
+    }
 
     private static double Bfmi(double[] energy)
     {

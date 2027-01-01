@@ -28,7 +28,8 @@ acceptance of 0.9. These are the defaults of the library.
 - **Cost.** We count the gradients of warm-up, with the searches for a step. The count does not depend on the speed of
   the machine.
 - **Passing.** A fit passes if it meets the default limits of `CheckSampling`. In the large models these apply to the
-  parameters that all groups share, as in the ManyGroups study.
+  parameters that all groups share, on the scales that the model declares. The ManyGroups study judged the logarithms of
+  the positive ones, which can give another R-hat.
 - **Yield.** This is the smallest bulk effective sample size (ESS) for each gradient after warm-up. The ESS is the
   number of independent draws that would be as informative.
 - **Ratios.** Each is the geometric mean over the pairs of the new start over the present one, with a 95% interval.

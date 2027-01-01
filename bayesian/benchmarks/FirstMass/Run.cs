@@ -32,7 +32,7 @@ if (args is ["check"])
 if (args is ["report", var file])
 {
     var plan = Case.Names.ToDictionary(name => name, name => Case.Create(name) is var item ? (item.Pairs, item.Draws, item.Known?.Quantities ?? []) : default);
-    new Report([.. File.ReadLines(file).Skip(1).Select(Row.Parse)], name => plan[name]).Write(Console.Out);
+    new Report(Row.Read(file), name => plan[name]).Write(Console.Out);
     return 0;
 }
 
@@ -40,12 +40,12 @@ if (args is ["report", var file])
 // part of it. Two more numbers give the first and the last seed. A run adds to its file, so a stopped one can continue.
 if (args is ["run", var output, .. var rest] && rest.Length is 0 or 1 or 3)
 {
-    if (!File.Exists(output))
+    if (!File.Exists(output) || new FileInfo(output).Length == 0)
     {
         File.WriteAllText(output, Row.Header + "\n");
     }
 
-    HashSet<(string, string, ulong)> done = [.. File.ReadLines(output).Skip(1).Select(Row.Parse).Select(row => (row.Case, row.Arm, row.Seed))];
+    HashSet<(string, string, ulong)> done = [.. Row.Read(output).Select(row => (row.Case, row.Arm, row.Seed))];
     var cases = (rest.Length == 0 ? Case.Names : rest[0].Split(',')).Select(Case.Create);
     var first = rest.Length == 3 ? int.Parse(rest[1], CultureInfo.InvariantCulture) : 1;
     var tasks = cases.SelectMany(item => Enumerable.Range(first, rest.Length == 3 ? int.Parse(rest[2], CultureInfo.InvariantCulture) - first + 1 : item.Pairs)

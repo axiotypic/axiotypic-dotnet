@@ -92,7 +92,7 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
         // A model whose fits never pass cannot show a loss, and would only make the change in the share look smaller. The small
         // models have most of the seeds, so the large ones also have a test of their own.
         var able = sampled.Select(Pairs).Where(pairs => pairs.Any(pair => pair.Equal.Passed || pair.Gradient.Passed)).SelectMany(pairs => pairs).ToArray();
-        var change = able.Average(pair => (pair.Gradient.Passed ? 1.0 : 0) - (pair.Equal.Passed ? 1 : 0));
+        var change = able.Select(pair => (pair.Gradient.Passed ? 1.0 : 0) - (pair.Equal.Passed ? 1 : 0)).DefaultIfEmpty(double.NaN).Average();
         var large = sampled.Where(Case.IsLarge).SelectMany(Pairs).ToArray();
         var (lost, gained) = (large.Count(Lost), large.Count(Gained));
         var chance = Chance(lost, gained);
@@ -210,12 +210,18 @@ internal sealed class Report(IReadOnlyList<Row> rows, Func<string, (int Pairs, i
             && Fails(1, row => row.Case == "poisson" ? row with { Failed = "X" } : row)
             && Fails(4, row => row is { Case: "poisson", Seed: 1 } ? row with { Bulk = double.NaN } : row)
             && Fails(7, row => row.Case == "rotated (0.8)" ? row with { Failed = "X" } : row)
+            && Fails(4, row => row.Case == "poisson" ? row with { Bulk = 449.96 } : row)
+            && !new Report([.. study.Select(row => row with { Failed = "D" })], Plan).Decide()![2].Met
+            && Row.Parse((study[0] with { Averages = [1 / 3.0] }).ToString()).Averages[0] == 1 / 3.0
             && new Report([.. study, study[0]], Plan).Decide() is null
             && Refuses(study[1..]) && Refuses([.. study[1..].Select(row => row.Arm == Fit.Gradient ? row with { Failed = "X" } : row)]);
 
         bool Meets(Func<Row, Row> change) => Decision(change).All(part => part.Met);
         bool Fails(int part, Func<Row, Row> change) => !Decision(change)[part].Met;
-        Part[] Decision(Func<Row, Row> change) => new Report([.. study.Select(row => row.Arm == Fit.Equal ? row : change(row))], Plan).Decide()!;
+
+        // The rows go through the format of the file, as the recorded ones do.
+        Part[] Decision(Func<Row, Row> change) =>
+            new Report([.. study.Select(row => Row.Parse((row.Arm == Fit.Equal ? row : change(row)).ToString()))], Plan).Decide()!;
 
         // The tables must still appear for a file that gives no decision.
         static bool Refuses(Row[] stopped)
