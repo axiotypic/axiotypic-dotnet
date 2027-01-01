@@ -1196,6 +1196,8 @@ var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 4
 var plan = Classifiers.Logistic(0.3);
 var report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold(5), _ => Splits.KFold(3), search);
 var selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3), search);
+double[] probabilities = selected.PredictProbabilities(x);
+double[] decisions = selected.PredictLabels(x);
 ```
 
 In F#,
@@ -1209,6 +1211,8 @@ let inner _ = Splits.KFold(3, shuffle = false) :> ValidationSplit
 let outer = Splits.KFold(5, shuffle = false)
 let report = Validation.EvaluateThreshold(plan, x, y, outer, inner, search)
 let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = false), search)
+let probabilities = selected.PredictProbabilities x
+let decisions = selected.PredictLabels x
 ```
 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
@@ -1216,16 +1220,17 @@ let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = 
 `report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
 
 The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
-and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
-`selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
-use the chosen rule. The probability model itself keeps the plan's original rule.
+and scores in `selected.Scores[i].Thresholds.Points`. Call `selected.PredictProbabilities`, `selected.PredictLabels`
+and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection. The labels and the saved file use the
+chosen rule. Use `selected.ProbabilityModel` to inspect the fitted model. It gives the same probabilities but keeps the
+plan's original rule.
 
 `SelectThreshold` and `EvaluateThreshold` also take
 [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
 with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
-scales from its own training documents. Call `PredictLabels` with documents and
-[`Save`](saved-files.md#the-fields-of-a-text-classifier) on the selection to use the chosen rule. A file from the
-probability model's own `Save` holds the plan's original rule.
+scales from its own training documents. Call `PredictProbabilities` and `PredictLabels` with documents, and
+[`Save`](saved-files.md#the-fields-of-a-text-classifier), on the selection. The labels and the saved file use the chosen
+rule. A file from the probability model's own `Save` holds the plan's original rule.
 
 For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
 `SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and

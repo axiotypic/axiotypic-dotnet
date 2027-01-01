@@ -2264,8 +2264,9 @@ include every row. The calculations use the weight in each cell, such as `FalseP
 
 To learn the cutoff from data, use `Validation.SelectThreshold`. It compares rules on pooled held-out probabilities.
 For example, a fold with no predicted positives has undefined precision, but precision across all folds can still be
-defined. Call `PredictLabels` on the returned selection to use the chosen rule. Its `ProbabilityModel` still uses the
-original rule. To estimate performance on separate rows, see [Choose and test a decision threshold][threshold].
+defined. Call `PredictProbabilities` and `PredictLabels` on the returned selection. The labels use the chosen rule. Its
+`ProbabilityModel` gives the same probabilities but still uses the original rule. To estimate performance on separate
+rows, see [Choose and test a decision threshold][threshold].
 
 **Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
 Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
@@ -2327,7 +2328,9 @@ Console.WriteLine($"{errors.FalsePositives} false alarms, {errors.FalseNegatives
 // 6 false alarms, 1 miss, cost 10
 
 var final = Validation.SelectThreshold(plans, messages, urgent, folds, search);
-double[] alarms = final.PredictLabels(["my parcel is broken", "thanks"]); // 1 and 0
+string[] newMessages = ["my parcel is broken", "thanks"];
+double[] alarmChances = final.PredictProbabilities(newMessages); // about 0.804 and 0.162
+double[] alarms = final.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2353,7 +2356,9 @@ printfn $"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, co
 // 6 false alarms, 1 miss, cost 10
 
 let final = Validation.SelectThreshold(plans, messages, urgent, folds, search)
-let alarms = final.PredictLabels [ "my parcel is broken"; "thanks" ] // 1 and 0
+let newMessages = [ "my parcel is broken"; "thanks" ]
+let alarmChances = final.PredictProbabilities newMessages // about 0.804 and 0.162
+let alarms = final.PredictLabels newMessages // 1 and 0
 ```
 
 At a threshold of 0.5, the same outer probabilities would give three false alarms and four misses, for a cost of 19. But
@@ -2364,9 +2369,9 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and `Save`
-on `final` itself, because the probability model keeps the threshold of its plan. The file then holds the chosen
-threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictProbabilities`,
+`PredictLabels` and `Save` on `final` itself, because the probability model keeps the threshold of its plan. The file
+then holds the chosen threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
 
 ```csharp
 using (var file = File.Create("alarms.pipeline"))
